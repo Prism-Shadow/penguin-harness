@@ -6,7 +6,7 @@
  *   rest, the goal line reads resting and names the evaluation, and after a reload it still
  *   does.
  * - Given the goal at rest, the goal line's stop ends it as cancelled, with no further model
- *   request.
+ *   request; a reload still says so, until the person writes again.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -76,4 +76,12 @@ test("a persistent goal rests on its evaluation, survives a reload, and stops at
   await expect(restored.getByText("已取消")).toBeVisible();
   const after = await (await page.request.get(`${BASE}/api/sessions/${sessionId}/goal`)).json();
   expect(after.goal.status).toBe("cancelled");
+
+  await page.reload();
+  const ended = page.locator(".ui-frame", { hasText: OBJECTIVE }).first();
+  await expect(ended.getByText("已取消")).toBeVisible({ timeout: 15_000 });
+  await expect(ended.getByText(/已用 .+ \/ 1h 00m/)).toBeVisible();
+  await page.getByPlaceholder(/输入消息/).fill("thanks");
+  await page.getByRole("button", { name: "发送" }).click();
+  await expect(ended.getByText("已取消")).toBeHidden();
 });

@@ -5853,6 +5853,8 @@ export const zh = {
     } as Record<string, string>,
     /** A persistent goal's line: what a rest waits for, the time it has run against its limit, and its stop button. */
     goalWaitingFor: (what: string): string => `等待 ${what}`,
+    /** The state of a persistent goal that has reached a limit and is finishing its last turn. */
+    goalWrappingUp: "收尾中",
     goalElapsed: (elapsed: string, limit: string | null): string =>
       limit ? `已用 ${elapsed} / ${limit}` : `已用 ${elapsed}`,
     goalStop: "停止目标",
@@ -7415,6 +7417,8 @@ export const zh = {
       system_app_module_locked: "该插件为应用中心里的系统应用提供服务，不能停用或移除。",
       goal_plugin_not_installed:
         "目标模式需要 goal 插件——请先在插件库中为该 Agent 安装，并确认其钩子包已启用。",
+      goal_plugin_outdated: "此 Agent 的 goal 插件版本较旧，不支持持续目标：请先更新该插件。",
+      no_goal: "当前没有可停止的目标，它可能刚刚结束。",
       prompt_hook_not_installed:
         "这个 Agent 已没有该开关所需的钩子包，或钩子已关闭。请关闭这个开关，或重新安装对应插件。",
       skill_too_large: "该技能目录过大，超出了导入限制。",

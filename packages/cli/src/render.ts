@@ -306,11 +306,12 @@ export function renderHistory(
           }
           // Mid-run steering ([user_steering]-wrapped user text delivered between turns):
           // rendered as distinct user-speech lines instead of a raw marker block or a prompt.
+          // What the harness tells a running Task prints like its other messages.
           const steering = parseUserSteeringText(text);
-          if (steering !== null) {
+          if (steering !== null && !isHarnessInput(msg)) {
             writeSteeringLines(out, steering, t, c);
           } else {
-            out.write(`\n> ${text}\n`);
+            out.write(`\n> ${steering ?? text}\n`);
           }
         } else {
           // A reply's a2ui blocks print as their text fallback, as they do while streaming.
@@ -879,7 +880,7 @@ export class StreamRenderer {
           const p = payload as TextPayload;
           if (p.role === "user") {
             const steering = parseUserSteeringText(p.text);
-            if (steering !== null) {
+            if (steering !== null && !isHarnessInput(msg)) {
               this.finishLine();
               writeSteeringLines(this.out, steering, this.t, this.c);
               this.lastLineKey = null;

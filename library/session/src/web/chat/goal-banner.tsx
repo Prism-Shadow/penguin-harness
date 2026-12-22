@@ -4,8 +4,8 @@
  * terminal state once the run ends. For a goal that is not persistent the stop control is the
  * regular abort (one signal spans the whole goal loop server-side). A persistent goal
  * (PRFC-0032) also lives between runs, so its line adds what a rest waits for and the time the
- * goal has run against its limit, and carries a stop of its own, which also ends a goal at rest:
- * there is no run then for the composer's stop to interrupt. (Round inputs themselves render as
+ * goal has run against its limit, the total once it has ended, and carries a stop of its own,
+ * which also ends a goal at rest: there is no run then for the composer's stop to interrupt. (Round inputs themselves render as
  * regular user messages with a harness-origin caption — see message-item.tsx; no goal-specific
  * message rendering remains.)
  */
@@ -40,7 +40,7 @@ const STATUS_TONE: Record<GoalBannerState["status"], ToneName> = {
 };
 
 /** The longest awaited label the line shows whole: past it the label is cut, so the objective keeps its room. */
-const AWAITED_LABEL_MAX = 40;
+const AWAITED_LABEL_MAX = 24;
 
 /** What a rest waits for, as the line names it: the first piece of work, then how many more. */
 function awaitedText(labels: readonly string[]): string {
@@ -78,15 +78,20 @@ export function GoalStatusBanner({
     goal.budget > 0 && goal.budget !== UNLIMITED_BUDGET
       ? `${humanizeTokens(goal.used)}/${humanizeTokens(goal.budget)}`
       : humanizeTokens(goal.used);
-  const started = persistent ? Date.parse(persistent.startedAt) : NaN;
-  const deadline = persistent?.deadline ? Date.parse(persistent.deadline) : NaN;
-  const elapsed =
-    live && Number.isFinite(started)
-      ? S.chat.goalElapsed(
-          formatGoalDuration(now - started),
-          Number.isFinite(deadline) ? formatGoalDuration(deadline - started) : null,
-        )
-      : null;
+  const progress = S.chat.goalProgress(goal.rounds, tokens);
+  const started = Date.parse(persistent?.startedAt ?? "");
+  const deadline = Date.parse(persistent?.deadline ?? "");
+  const until = live ? now : Date.parse(persistent?.endedAt ?? "");
+  const elapsed = Number.isFinite(until - started)
+    ? S.chat.goalElapsed(
+        formatGoalDuration(until - started),
+        Number.isFinite(deadline) ? formatGoalDuration(deadline - started) : null,
+      )
+    : null;
+  const status =
+    goal.status === "active" && persistent?.wrapUp
+      ? S.chat.goalWrappingUp
+      : S.chat.goalStatus[goal.status];
   const waiting =
     goal.status === "resting" && persistent && persistent.awaiting.length > 0
       ? S.chat.goalWaitingFor(awaitedText(persistent.awaiting))
@@ -109,19 +114,25 @@ export function GoalStatusBanner({
       label={S.chat.goalLabel}
       subject={goal.objective}
       truncate
-      meta={[S.chat.goalProgress(goal.rounds, tokens)]}
+      meta={persistent ? [] : [progress]}
       end={
         <>
           {/* A persistent goal's own facts, in the note's detail ink. Below `sm` they give way:
               at a phone's width the line keeps the state and the stop in view instead, and what
-              the rest waits for stays on the state's own hint. */}
+              the rest waits for stays on the state's own hint. Its progress is cut before those
+              two are. */}
+          {persistent && (
+            <span data-slot="detail" className="min-w-0 truncate text-fg-subtle">
+              {progress}
+            </span>
+          )}
           {waiting !== null && (
             // Shares the room with the objective: both truncate, the full text in the tooltip.
             <span
               data-slot="detail"
               data-tooltip={waiting}
               data-tooltip-content="text"
-              className="hidden min-w-0 max-w-[40%] truncate text-fg-subtle sm:block"
+              className="hidden min-w-0 max-w-[30%] truncate text-fg-subtle sm:block"
             >
               {waiting}
             </span>
@@ -132,7 +143,7 @@ export function GoalStatusBanner({
             </span>
           )}
           <Pill tone={STATUS_TONE[goal.status]} {...(waiting !== null ? { tooltip: waiting } : {})}>
-            {S.chat.goalStatus[goal.status]}
+            {status}
           </Pill>
           {persistent && live && sessionId !== null && (
             <InlineIconButton

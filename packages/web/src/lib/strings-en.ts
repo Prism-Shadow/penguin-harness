@@ -5552,6 +5552,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     } as Record<string, string>,
     /** A persistent goal's line: what a rest waits for, the time it has run against its limit, and its stop button. */
     goalWaitingFor: (what: string): string => `waiting for ${what}`,
+    /** The state of a persistent goal that has reached a limit and is finishing its last turn. */
+    goalWrappingUp: "wrapping up",
     goalElapsed: (elapsed: string, limit: string | null): string =>
       limit ? `${elapsed} of ${limit}` : `${elapsed} elapsed`,
     goalStop: "Stop goal",
@@ -7140,6 +7142,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "This plugin powers a system app in the App Center, so it can't be stopped or removed.",
       goal_plugin_not_installed:
         "Goal mode needs the goal plugin — install it on this agent from the plugin library, and switch its hook package on.",
+      goal_plugin_outdated:
+        "The goal plugin on this Agent is too old for persistent goals. Update it first.",
+      no_goal: "There is no goal to stop. It may have just ended.",
       prompt_hook_not_installed:
         "This agent no longer has the hook package a switch needs, or its hooks are off. Turn the switch off, or install its plugin again.",
       skill_too_large: "This skill directory exceeds the import limits.",

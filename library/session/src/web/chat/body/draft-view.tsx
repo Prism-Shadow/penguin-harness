@@ -125,7 +125,6 @@ import {
 import { newChatAgentId } from "../new-chat";
 import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
 import { useAgentSkills } from "../use-agent-skills";
-import type { GoalRequest } from "../goal-use";
 
 import { FilesPanelToggle } from "../dock-toggles";
 
@@ -853,7 +852,7 @@ export function DraftView({
   // mode are all locked in together), then the route jumps once sent; returns false on any
   // failure, so the input area keeps the draft and can resend.
   const onSend = useCallback(
-    async (input: TaskInputPart[], goal: GoalRequest | null = null): Promise<boolean> => {
+    async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
       if (!agentId || !modelInfo || sendingRef.current) return false;
       sendingRef.current = true;
       // The draft's own docks, named now: the send takes round trips, and the user may be on

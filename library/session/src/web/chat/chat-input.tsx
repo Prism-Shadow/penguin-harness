@@ -1131,7 +1131,8 @@ export function ChatInput({
       : S.chat.goalBudgetUnlimited;
   // A persistent goal (PRFC-0032) is a setting of the goal, flipped in the chip's editor and
   // committed at once; its time limit is a value edited beside the budget and committed with
-  // it, under the same rule: an invalid draft keeps the editor open and Send disabled.
+  // it, under the same rule: an invalid draft keeps the editor open and Send disabled. Only a
+  // persistent goal has one.
   const [goalPersistent, setGoalPersistent] = useState(false);
   const [goalTimeText, setGoalTimeText] = useState("");
   const [goalTimeDraft, setGoalTimeDraft] = useState("");
@@ -1218,10 +1219,17 @@ export function ChatInput({
       }
       if (goalDraftInvalid) return;
       setGoalBudgetText(goalBudgetDraft.trim());
-      setGoalTimeText(goalTimeDraft.trim());
+      setGoalTimeText(goalPersistent ? goalTimeDraft.trim() : "");
       setGoalBudgetOpen(false);
     },
-    [goalBudgetText, goalBudgetDraft, goalTimeText, goalTimeDraft, goalDraftInvalid],
+    [
+      goalBudgetText,
+      goalBudgetDraft,
+      goalTimeText,
+      goalTimeDraft,
+      goalPersistent,
+      goalDraftInvalid,
+    ],
   );
 
   /**
@@ -1239,10 +1247,10 @@ export function ChatInput({
   const saveGoalBudget = useCallback(() => {
     if (goalDraftInvalid) return;
     setGoalBudgetText(goalBudgetDraft.trim());
-    setGoalTimeText(goalTimeDraft.trim());
+    setGoalTimeText(goalPersistent ? goalTimeDraft.trim() : "");
     setGoalBudgetOpen(false);
     textareaRef.current?.focus();
-  }, [goalBudgetDraft, goalTimeDraft, goalDraftInvalid]);
+  }, [goalBudgetDraft, goalTimeDraft, goalPersistent, goalDraftInvalid]);
 
   /**
    * Engage/exit goal mode; engaging clears any staged switch chip and every file attachment

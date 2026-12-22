@@ -18,7 +18,6 @@ import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 import { discardUnstartedSession } from "../unstarted-session";
 import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
 import { promptHooksField } from "../prompt-modes";
-import type { GoalRequest } from "../goal-use";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
 
 /** Exact consecutive main ChatPage statements 129..135; called once, in original order. */
@@ -41,7 +40,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const switchesOn = switches.on;
 
   const onSend = useCallback(
-    async (input: TaskInputPart[], goal: GoalRequest | null): Promise<boolean> => {
+    async (input: TaskInputPart[], goal: { budget: number } | null): Promise<boolean> => {
       if (!selected) return false;
       try {
         // No thinking level rides a task: the level belongs to the model context (pinned on
