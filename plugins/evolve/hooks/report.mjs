@@ -211,6 +211,7 @@ export function evolutionOf(run) {
               values: points.map((p) => p.points[i]),
               max: c.points,
               ...(c.judged ? { judged: true } : {}),
+              ...(run.unverified?.includes(c.name) ? { unverified: true } : {}),
             })),
           ]
         : undefined,

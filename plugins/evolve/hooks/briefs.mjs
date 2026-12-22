@@ -204,7 +204,7 @@ Run \`${check}\`. When part 1 is complete it puts the answers into your folder.
 
 ## Part 2: the answers
 1. Read ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")} and the files beside each. Run what can be run, all answers on the same trials.
-2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence.
+2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence. Where the answers disagree about a result, neither the majority nor your part 1 settles it: read the words of the task and of the source again, and say in \`why\` which words decide.
 3. Length, tone and layout count only where a check says so. Equal work gets equal verdicts.
 
 ## How to hand it in

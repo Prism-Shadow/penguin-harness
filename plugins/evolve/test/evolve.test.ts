@@ -339,6 +339,8 @@ describe("a fact nobody could check", () => {
     expect(report).not.toContain('outcome="kept"');
     expect(report).toContain("Not verified, because nobody could open a source");
     expect(report).toContain("Amount, Dates, Tone");
+    // The chart's rows carry it too, the total does not.
+    expect(report.match(/"unverified":true/g)).toHaveLength(3);
   });
 
   it("is one whose page the reviewer names but never opened", () => {
