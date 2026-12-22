@@ -80,7 +80,9 @@ import {
   effectiveCommandPolicyRules,
   readChatApprovalMode,
   readCommandPolicy,
+  reportUnknownBlockKeys,
   reportUnreadApprovalMode,
+  unknownBlockKeys,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -1281,8 +1283,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * New-chat defaults (`[default_chat]`): read leniently — same tolerance as core's
    * loadProjectConfig (an invalid value drops that key; a missing block reads as empty). An
    * approval mode that cannot be read is served as `always-ask`, with the setting as written in
-   * `approvalModeUnread`, and said in the log. Members may read; only the fields present in the
-   * file appear in the DTO.
+   * `approvalModeUnread`, and said in the log; so are the keys this version does not know
+   * (`unknownKeys`). Members may read; only the fields present in the file appear in the DTO.
    */
   async getChatDefaults(projectId: string): Promise<ChatDefaultsDto> {
     const raw = await this.readRaw(projectId);
@@ -1291,6 +1293,8 @@ export class ProjectConfigService implements ProjectConfigStore {
     const workspace = optStr(t.workspace);
     const approval = readChatApprovalMode(raw.default_chat);
     reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
+    const unknownKeys = unknownBlockKeys("default_chat", raw.default_chat);
+    reportUnknownBlockKeys(this.filePath(projectId), "default_chat", unknownKeys);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
@@ -1301,6 +1305,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(thinking)
         ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] }
         : {}),
+      ...(unknownKeys.length > 0 ? { unknownKeys } : {}),
     };
   }
 
@@ -1339,11 +1344,13 @@ export class ProjectConfigService implements ProjectConfigStore {
     // Core's shared narrowing + the single "absent = factory set" fallback: this GET can
     // never disagree with what the Environment snapshot will enforce.
     const { policy, unread } = readCommandPolicy(raw.command_policy);
+    const unknownKeys = unknownBlockKeys("command_policy", raw.command_policy);
     return {
       enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
       ...(Object.keys(unread).length > 0 ? { unread } : {}),
+      ...(unknownKeys.length > 0 ? { unknownKeys } : {}),
     };
   }
 

@@ -8,6 +8,7 @@
  * - Given a member of the Project, the same line stands under the read-only defaults.
  * - Given a command policy whose switch, rule list or rule cannot be read, the Security page names
  *   each, and Save writes the policy shown in its place.
+ * - Given keys this version does not know, both pages name them, and Save still waits for an edit.
  * - Given a file that reads whole, neither page has such a line and Save waits for an edit.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -115,6 +116,20 @@ describe("a permission the Project's config file misspells", () => {
     await waitFor(() => server.policyPuts().length === 1);
     expect(server.policyPuts()[0]).toEqual({ enabled: true, rules: [FACTORY_RULE] });
     await waitFor(() => !notices.some(shows));
+    expect(button(en.common.save).disabled).toBe(true);
+  });
+
+  it("names the keys this version does not know, and leaves Save waiting", async () => {
+    projectSettingsServer(undefined, {
+      chatDefaults: { thinkingLevel: "medium", unknownKeys: ["aproval_mode"] },
+      unknownPolicyKeys: ["enabeld", "strictness"],
+    });
+    await openDefaults();
+    expect(shows(en.project.configUnknownKeys(["aproval_mode"]))).toBe(true);
+    expect(button(en.common.save).disabled).toBe(true);
+    await unmountAll();
+    await openSecurity();
+    expect(shows(en.project.configUnknownKeys(["enabeld", "strictness"]))).toBe(true);
     expect(button(en.common.save).disabled).toBe(true);
   });
 

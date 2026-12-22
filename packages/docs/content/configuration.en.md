@@ -301,6 +301,8 @@ A value that is misspelled or of the wrong type takes the stricter reading. The 
 | A rule's `action` other than `"deny"` or `"ask"` | `deny` |
 | A rule without a `pattern` | Nothing: there is no pattern to match, so the rule guards nothing |
 
+A misspelled key, such as `enabeld`, has no effect, because a newer version may know it. The tab and the server log name it, and the next save removes it. The same goes for a key of `[default_chat]`, which the **Defaults** tab names.
+
 ### Enforcement
 
 - **What it checks:** both tools that reach a shell: `exec_command`'s `cmd` (the launch) and `input_command`'s `chars` (what gets typed into a running command).

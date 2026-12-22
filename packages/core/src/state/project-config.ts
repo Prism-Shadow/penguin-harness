@@ -42,7 +42,7 @@ import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
 import { projectConfigPath } from "./paths.js";
-import { reportUnreadSetting, settingAsWritten } from "./unread-setting.js";
+import { reportUnreadSetting, settingAsWritten, unknownKeysOf } from "./unread-setting.js";
 
 /** Model reference: a `(provider, model_id)` pair (never string-concatenated anywhere). */
 export interface ModelRef {
@@ -661,6 +661,34 @@ export function readChatApprovalMode(block: unknown): {
   return { mode: "always-ask", unread: settingAsWritten("approval_mode", value) };
 }
 
+/** The keys of `[default_chat]` and of `[command_policy]` that this version reads. */
+const BLOCK_KEYS = {
+  default_chat: ["agent_id", "workspace", "approval_mode", "thinking_level"],
+  command_policy: ["enabled", "rules"],
+} as const;
+
+/**
+ * The keys a block's file holds that this version does not know, for the settings page and the
+ * log: a misspelled key has no effect, and nothing else would say so. It is no reason for a
+ * stricter reading, since a newer version may know the key.
+ */
+export function unknownBlockKeys(block: keyof typeof BLOCK_KEYS, value: unknown): string[] {
+  return isTable(value) ? unknownKeysOf(value, BLOCK_KEYS[block]) : [];
+}
+
+/** Says in the log which of a block's keys this version does not know. */
+export function reportUnknownBlockKeys(
+  file: string,
+  block: keyof typeof BLOCK_KEYS,
+  keys: readonly string[],
+): void {
+  if (keys.length === 0) return;
+  reportUnreadSetting(
+    file,
+    `[${block}] holds keys this version does not know, which have no effect: ${keys.join(", ")}`,
+  );
+}
+
 /** Says in the log that a Project's approval mode could not be read, and what stands in for it. */
 export function reportUnreadApprovalMode(file: string, unread: string | undefined): void {
   if (unread === undefined) return;
@@ -685,6 +713,7 @@ function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | u
   if (typeof t.workspace === "string" && t.workspace !== "") out.workspace = t.workspace;
   const approval = readChatApprovalMode(value);
   reportUnreadApprovalMode(file, approval.unread);
+  reportUnknownBlockKeys(file, "default_chat", unknownBlockKeys("default_chat", value));
   if (approval.mode !== undefined) out.approval_mode = approval.mode;
   if (
     typeof t.thinking_level === "string" &&
@@ -947,6 +976,7 @@ export function readCommandPolicy(value: unknown): {
 /** The block for enforcement, with what could not be read said in the log. */
 function parseCommandPolicy(file: string, value: unknown): CommandPolicyConfig | undefined {
   const { policy, unread } = readCommandPolicy(value);
+  reportUnknownBlockKeys(file, "command_policy", unknownBlockKeys("command_policy", value));
   if (unread.enabled !== undefined) {
     reportUnreadSetting(
       file,
