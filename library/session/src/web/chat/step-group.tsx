@@ -10,7 +10,8 @@
  * and the rows a compaction adds after its steps (its summary or its hand-over).
  *
  * The count is the run group's: the tool calls started in the group, omitted at zero. Thinking
- * and retry rows are steps on screen but add nothing to it.
+ * and retry rows are steps on screen but add nothing to it. Refused calls are named after it, so a
+ * folded group never passes one off as done.
  */
 import { useContext } from "react";
 import type { ReactNode } from "react";
@@ -35,7 +36,7 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { toolHeaderDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
-import { summarizeWork } from "./work-summary";
+import { deniedWork, summarizeWork } from "./work-summary";
 
 /** Whether a step is still in progress (drives spinner display): streaming, executing, or has a pending approval. */
 export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
@@ -146,6 +147,8 @@ export function SessionStepGroup({
   // this region, which can only see the rows while they are mounted.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
+  // Where every call was refused the title says it already (work-group.tsx).
+  const { denied, all } = deniedWork(steps);
   const rows: ActivityGroupRow[] = [
     ...steps.map((item) => ({
       key: item.id,
@@ -160,7 +163,7 @@ export function SessionStepGroup({
     <ActivityGroup
       {...head}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
-      count={count ? S.chat.workGroupSteps(count) : undefined}
+      count={count ? S.chat.workGroupSteps(count, all ? 0 : denied.length) : undefined}
       pending={
         revealedForFind ||
         steps.some((item) => stepNeedsAction(item, ctx) || hasChildApproval(item, ctx))
