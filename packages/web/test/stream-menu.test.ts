@@ -154,12 +154,10 @@ describe("streamMenu", () => {
     await vi.waitFor(() => expect(toasts).toEqual([S.common.copied]));
   });
 
-  it("raises no toast when the write was refused", async () => {
+  it("says that it couldn't copy when the write was refused", async () => {
     clipboard.text.mockResolvedValue(false);
     press(message, "c");
-    await clipboard.text.mock.results[0]!.value;
-    await Promise.resolve();
-    expect(toasts).toEqual([]);
+    await vi.waitFor(() => expect(toasts).toEqual([S.common.copyFailed]));
   });
 
   it("quotes into the message box as a chip that shows the excerpt", () => {
