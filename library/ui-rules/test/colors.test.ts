@@ -407,6 +407,11 @@ describe("answers that keep what a page means", () => {
         "background background: var(--ui-accent-hover, var(--wb-accent)); color: var(--wb-accent-fg)",
       ],
     ],
+    // a hover is a hover, however faint it was drawn
+    [
+      ".row{background:#fff}.row:hover{background:#f9fafb}",
+      ["background background: var(--wb-surface)", "background background: var(--wb-hover)"],
+    ],
     // unless it is turned inside out
     [
       ".next{background:#4f46e5;color:#fff}.next:hover{background:#fff;color:#4f46e5}",
@@ -438,6 +443,54 @@ describe("answers that keep what a page means", () => {
     expect([...new Set(said(text))]).toEqual(expected);
   });
 
+  const worn = (list: string, inside = "x") =>
+    scan(
+      [{ path: "ui/a.tsx", text: `const A = ({ on }) => <li className={${list}}>${inside}</li>;` }],
+      { surface: "app-tsx", rules: ["fixed-color"] },
+    ).findings.map((f) => `${f.found} => ${f.write ?? "look"}`);
+
+  it("never takes one branch's background for the other branch's text", () => {
+    const FG = "text-(--ui-accent-fg)";
+    expect(
+      worn('`p-2 ${on ? "bg-indigo-600 text-white" : "hover:bg-gray-50 text-gray-900"}`'),
+    ).toEqual([
+      `bg-indigo-600 text-white => bg-(--ui-accent) ${FG}`,
+      `bg-indigo-600 text-white => bg-(--ui-accent) ${FG}`,
+      "hover:bg-gray-50 => hover:bg-(--ui-fill-neutral)",
+      "text-gray-900 => text-(--ui-fg)",
+    ]);
+    // the same with a part that is only there sometimes
+    expect(worn('cn("text-gray-900", on && "bg-indigo-600 text-white")')).toEqual([
+      "text-gray-900 => text-(--ui-fg)",
+      `bg-indigo-600 text-white => bg-(--ui-accent) ${FG}`,
+      `bg-indigo-600 text-white => bg-(--ui-accent) ${FG}`,
+    ]);
+    // a background that is always there serves every branch
+    expect(worn('`bg-indigo-600 ${on ? "text-white" : "text-indigo-200"}`')).toEqual([
+      `bg-indigo-600 => bg-(--ui-accent) ${FG}`,
+      `text-white => ${FG}`,
+      `text-indigo-200 => ${FG}`,
+    ]);
+    // a text that is always there meets a background that is not
+    expect(worn('`text-gray-900 ${on ? "bg-indigo-600" : ""}`')).toContain("text-gray-900 => look");
+  });
+
+  it("does not trust a background that comes and goes under a child's text", () => {
+    const child = '<b className="text-gray-900">y</b>';
+    const last = (list: string) => worn(list, child).at(-1);
+    expect(last('on ? "bg-indigo-600 text-white" : "p-2"')).toBe("text-gray-900 => look");
+    expect(last('on ? "bg-gray-100" : "bg-white"')).toBe("text-gray-900 => text-(--ui-fg)");
+    expect(last('"bg-indigo-600"')).toBe("text-gray-900 => text-(--ui-accent-fg)");
+  });
+
+  it("names the whole gradient, and leaves a page's own background to its own rule", () => {
+    expect(worn('"bg-gradient-to-br from-indigo-500 to-purple-500 text-white"')[0]).toBe(
+      "bg-gradient-to-br from-indigo-500 to-purple-500 text-white => bg-(--ui-accent) text-(--ui-accent-fg)",
+    );
+    expect(worn('"min-h-screen bg-gray-50 p-2"')).toEqual([]);
+    expect(worn('{ x: 1 }} style={{ minHeight: "100vh", background: "#fafafa" }')).toEqual([]);
+  });
+
   it("knows the text a button has from `:is()`", () => {
     const text =
       "<style>:is(button,a.btn){background:#7c3aed;color:#fff}.danger{background:crimson}</style><button class=danger>x</button>";
@@ -458,6 +511,20 @@ describe("answers that keep what a page means", () => {
       "1 0.75rem",
       "1 0.75rem",
       "2 0.8125rem",
+    ]);
+    const classes = scan(
+      [
+        {
+          path: "ui/a.tsx",
+          text: 'const A = () => <p className="text-[11px]"><b className="text-[13px]" /></p>;',
+        },
+      ],
+      { surface: "app-tsx", rules: ["small-text", "px-text"] },
+    );
+    expect(classes.findings.map((f) => f.write).sort()).toEqual([
+      "text-[0.8125rem]",
+      "text-xs",
+      "text-xs",
     ]);
   });
 });

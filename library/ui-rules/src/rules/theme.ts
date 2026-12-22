@@ -200,7 +200,9 @@ export function fillOf(ink: Ink, { text, name, rest, turned }: FillHint): Fill {
   }
   // Paper, cream and a white with a hint of blue are surfaces, unless the text has that meaning.
   if (pale && (chroma < 0.02 || (chroma < 0.035 && tone === "attention")) && !colouredText) {
-    if (light >= 0.955) return rest === "hover" || rest === "surface" ? "hover" : "surface";
+    // A hover is a hover however faint it is drawn: as a surface it would not show on one.
+    if (light >= 0.955 && rest !== "hover")
+      return rest === null || turned === true ? "surface" : "hover";
     return rest === "hover" ? "pressed" : "hover";
   }
   if (pale) {

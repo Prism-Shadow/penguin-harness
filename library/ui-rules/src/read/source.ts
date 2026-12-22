@@ -482,7 +482,10 @@ export function readSource(
             claimed.add(string);
             if (a.name === "className" || a.name === "class")
               tokens.push(
-                ...classesIn(string.text, string.at, HOLE, !a.code || isOperand(part, string)),
+                ...classesIn(string.text, string.at, HOLE, !a.code || isOperand(part, string)).map(
+                  (c) =>
+                    a.code && isChosen(part, string) ? { ...c, sometimes: true as const } : c,
+                ),
               );
             // `menuClass`, `contentClassName`: worn by something the component draws inside.
             else
@@ -733,6 +736,14 @@ export function readSource(
     line,
     column: (at) => at - starts[line(at) - 1]! + 1,
   };
+}
+
+/** One side of a choice, or a key whose value decides: `on ? "a" : "b"`, `on && "a"`, `{ "a": on }`. */
+function isChosen(part: CodePart, string: StringLiteral): boolean {
+  const before = part.code.slice(0, string.at - part.base - 1).trimEnd();
+  return (
+    /[?:]$|&&$|\|\|$/.test(before) || /^["'`]\s*:/.test(part.code.slice(string.end - part.base))
+  );
 }
 
 /** A value reached twice (a constant used by two elements) is one declaration. */

@@ -28,6 +28,7 @@ import {
   type Fill,
   type Themed,
 } from "./theme.js";
+import { TEXT_COLOUR } from "./palette.js";
 import { wholePage } from "./page.js";
 import { colorsIn, type Ink } from "./values.js";
 
@@ -44,7 +45,8 @@ export interface Paint {
 
 /** A background: what it is for, and the colour it had, when the source says. */
 export interface Seen {
-  readonly fill: Fill;
+  /** Null where it comes and goes, and a text that suits one of its fills is lost on another. */
+  readonly fill: Fill | null;
   readonly ink: Ink | null;
 }
 
@@ -377,7 +379,7 @@ export class Painter {
   }
 
   /** The element's own background, or null when it has none. */
-  on(element: Element): Seen | null {
+  on(element: Element, wanted: "all" | "sure" | "plain" = "all"): Seen | null {
     const inline = this.#styles
       .get(element)
       ?.findLast((d) => FILL.test(d.property) && !CLEAR.test(d.value));
@@ -396,8 +398,32 @@ export class Painter {
         matches(element, p.selector),
     );
     if (paint !== null) return this.#seen(paint.d);
-    const fill = this.classFill?.(this.#classes.get(element) ?? []) ?? null;
+    const classes = this.#classes.get(element) ?? [];
+    const sure = this.classFill?.(classes.filter((c) => c.sometimes !== true)) ?? null;
+    const chosen = classes.filter((c) => c.sometimes === true);
+    const others = [...new Set(chosen.map((c) => c.list))]
+      .map((list) => chosen.filter((c) => c.list === list))
+      // One that brings its own text says nothing about a text beside it.
+      .filter(
+        (list) =>
+          wanted === "all" ||
+          (wanted === "plain" &&
+            !list.some((c) => c.variants.length === 0 && TEXT_COLOUR.test(c.utility))),
+      )
+      .map((list) => this.classFill?.(list) ?? null)
+      .filter((fill) => fill !== null);
+    if (others.some((fill) => isStrong(fill) || (sure !== null && isStrong(sure))))
+      return { fill: null, ink: null };
+    const fill = sure ?? others[0] ?? null;
     return fill === null ? null : { fill, ink: null };
+  }
+
+  /** What a text of `element` lies on when it wears `classes` and nothing that is chosen beside them. */
+  ground(element: Element, classes: readonly ClassToken[]): Fill | null {
+    const always = classes.every((c) => c.sometimes !== true);
+    const own = this.on(element, always ? "plain" : "sure");
+    if (own !== null) return own.fill;
+    return element.parent === null ? "page" : (this.under(element.parent)?.fill ?? null);
   }
 
   /** Every text colour a rule sets on something at rest. */
@@ -465,8 +491,11 @@ export class Painter {
   behind(d: Declaration, sorts = true): Fill[] | null {
     const ink = this.inkOf(d.value);
     const fills = new Set<Fill>();
+    let unsure = false;
     const add = (seen: Seen | null) => {
-      if (seen !== null && met(ink, seen.ink)) fills.add(seen.fill);
+      if (seen === null || !met(ink, seen.ink)) return;
+      if (seen.fill === null) unsure = true;
+      else fills.add(seen.fill);
     };
     const own = this.block(d).findLast((x) => FILL.test(x.property) && !CLEAR.test(x.value));
     if (own !== undefined) {
@@ -474,6 +503,7 @@ export class Painter {
       return kind === null ? null : [kind];
     }
     for (const element of this.styled(d)) add(this.under(element));
+    if (unsure) return null;
     if (d.rule === null) return fills.size > 0 ? [...fills] : null;
     for (const text of fullSelectors(d.rule)) {
       const { subject, around } = parseSelector(text);

@@ -137,7 +137,9 @@ export const pixelText: Rule = {
           write:
             surface === "product"
               ? scaleClass(size[1]!, size[2]!)
-              : `font-size: ${rem(Math.max(12, Number(size[1])))}`,
+              : Number(size[1]) < 12
+                ? "text-xs"
+                : `text-[${rem(Number(size[1]))}]`,
         };
       }
   },

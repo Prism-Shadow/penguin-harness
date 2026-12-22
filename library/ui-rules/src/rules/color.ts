@@ -5,7 +5,7 @@ import { ancestors, type Element } from "../read/markup.js";
 import { componentAt, type ClassGroup, type Declaration, type Source } from "../read/source.js";
 import type { Hit, Rule, ScanContext } from "../types.js";
 import { isDark, Painter } from "./paint.js";
-import { colorClass, type ColorClass } from "./palette.js";
+import { colorClass, TEXT_COLOUR, type ColorClass } from "./palette.js";
 import {
   background,
   belongs,
@@ -20,7 +20,7 @@ import {
   type Themed,
 } from "./theme.js";
 import { statePair, statePairs, type StateHit } from "./states.js";
-import { wholePage } from "./page.js";
+import { fullHeight, pagePaint, wholePage } from "./page.js";
 import { brief, colorsIn, type Color, type Ink } from "./values.js";
 
 /** Every `--wb-*` variable `/workbench-ui.css` sets; a test holds the list to that file. */
@@ -171,8 +171,9 @@ function* inStyles(source: Source, context: ScanContext, surface: Themed): Itera
     }
     if (isPicture(d.element)) continue;
     // `page-background` asks for a page's own background to go; there is no other one to name.
-    if (surface !== "product" && /^background/.test(d.property) && d.rule !== null)
-      if (wholePage(d.rule) !== null) continue;
+    if (surface !== "product" && /^background/.test(d.property))
+      if (d.rule === null ? fullHeight(painterOf(context, surface).block(d)) : wholePage(d.rule))
+        continue;
     // A phone reads a code by its black and white.
     if (d.element !== null && /QR|Barcode/i.test(componentAt(source, d.element.at))) continue;
     const answer = answerFor(d, value, literal, painterOf(context, surface), surface);
@@ -471,7 +472,12 @@ function* inClasses(source: Source, context: ScanContext, surface: Themed): Iter
             todo: "keep a table of whole classes, one for each meaning, in the theme’s colours: a class put together from parts is not even generated",
           };
   for (const group of source.classes) {
-    const literals = group.classes.map(colorClass).filter((c) => c !== null);
+    // `page-background` asks for the background of a full-height box to go.
+    const page = pagePaint(group, surface);
+    const literals = group.classes
+      .filter((c) => c !== page)
+      .map(colorClass)
+      .filter((c) => c !== null);
     if (literals.length > 0) yield* classAnswers(group, literals, context, surface);
     if (surface !== "product") continue;
     for (const c of group.classes)
@@ -498,8 +504,10 @@ function* classAnswers(
 ): Iterable<Hit> {
   // `on ? "bg-blue-600 text-white" : "bg-gray-100"`: each string is a look of its own.
   const looks = new Set(literals.filter((c) => c.family === "bg").map((c) => c.token.list));
-  if (looks.size > 1 || new Set(literals.map((c) => c.token.list)).size > looks.size + 1) {
-    for (const list of new Set(literals.map((c) => c.token.list))) {
+  const lists = new Set(literals.map((c) => c.token.list));
+  const chosen = lists.size > 1 && literals.some((c) => c.token.sometimes === true);
+  if (chosen || looks.size > 1 || lists.size > looks.size + 1) {
+    for (const list of lists) {
       const own = classes.filter((c) => c.list === list);
       const shared = classes.filter((c) => c.list !== list && !looks.has(c.list));
       const worn = own.some((c) => /^(bg|text)-/.test(c.utility)) ? own : [...shared, ...own];
@@ -528,12 +536,17 @@ function* classAnswers(
       all.find((c) => test(c) && light(c)) ?? all.find(test);
     const back = pick((c) => c.family === "bg");
     const text = pick((c) => c.prefix === "text");
-    const hits = (group: readonly ColorClass[], answer: Pick<Hit, "write" | "todo">) =>
-      group.map((c) => ({
+    const hits = (group: readonly ColorClass[], answer: Pick<Hit, "write" | "todo">) => {
+      // A gradient goes as a whole: its direction alone would paint nothing, or the wrong thing.
+      const way = group.some((g) => /^(from|via|to)$/.test(g.prefix))
+        ? classes.filter((c) => stateOf(c) === state && /^bg-(gradient|linear)-/.test(c.utility))
+        : [];
+      return group.map((c) => ({
         at: c.token.at,
-        found: group.map((g) => g.token.token).join(" "),
+        found: [...way, ...group.map((g) => g.token)].map((t) => t.token).join(" "),
         ...answer,
       }));
+    };
     for (const prefix of new Set(all.map((c) => c.prefix))) {
       const family = all.find((c) => c.prefix === prefix)!.family;
       if (family === "bg" || prefix === "text") continue;
@@ -555,7 +568,7 @@ function* classAnswers(
     if (back === undefined) {
       const behind =
         fillOfClasses(classes, surface) ??
-        (element === null ? null : (painterOf(context, surface).under(element)?.fill ?? null));
+        (element === null ? null : painterOf(context, surface).ground(element, classes));
       const answer = textAnswer("color", text!.ink, behind === null ? null : [behind], surface);
       const loose =
         isNeutral(text!.ink) && text!.ink.light > 0.85 && (behind === "page" || behind === null);
@@ -593,12 +606,7 @@ function* classAnswers(
     const written = [classFor("bg", background(fill, surface))];
     const strong = isStrong(fill);
     const known = classes.some(
-      (c) =>
-        stateOf(c) === state &&
-        /^text-(?!\[?\d|xs|sm|base|lg|\dxl|xl|left|center|right|wrap|nowrap|balance|pretty|ellipsis|clip)/.test(
-          c.utility,
-        ) &&
-        colorClass(c) === null,
+      (c) => stateOf(c) === state && TEXT_COLOUR.test(c.utility) && colorClass(c) === null,
     );
     const bare = element !== null && isBare([element]);
     if (text !== undefined || (strong && !known && !bare && !pressed))

@@ -6,7 +6,7 @@ import { componentAt, type Declaration, type Source } from "../read/source.js";
 import type { Rule, ScanContext } from "../types.js";
 import { named } from "./elements.js";
 import { resolved } from "./motion.js";
-import { wholePage } from "./page.js";
+import { fullHeight, pagePaint, wholePage } from "./page.js";
 import { brief, lengthsIn, widthLimits } from "./values.js";
 
 export const rawLayer: Rule = {
@@ -329,17 +329,6 @@ function scrolls(source: Source, element: Declaration["element"]): boolean {
   return false;
 }
 
-/** The first real element a component returns: only context providers and fragments around it. */
-function outermost(element: Element | null): boolean {
-  for (let up = element?.parent; up !== null; up = up.parent)
-    if (
-      up === undefined ||
-      !/^$|Provider$|Context$|^(React\.)?(Fragment|Suspense|StrictMode)$/.test(up.tag)
-    )
-      return false;
-  return true;
-}
-
 const CLEAR = /^(transparent|none|inherit|initial|unset|revert|0(\s|$))/;
 
 export const pageBackground: Rule = {
@@ -401,44 +390,16 @@ export const pageBackground: Rule = {
           !CLEAR.test(d.value) &&
           !canvas(d.value),
       );
-      const tall = own.some(
-        (d) => /^(min-)?(height|block-size)$/.test(d.property) && /^100[ds]?vh$/.test(d.value),
-      );
-      const over = own.some((d) => d.property === "position" && /fixed|absolute/.test(d.value));
       const root = surface !== "product" && /^(html|body)$/.test(paint?.element?.tag ?? "");
-      if (paint !== undefined && ((tall && !over) || root))
+      if (paint !== undefined && (fullHeight(own) || root))
         yield {
           at: paint.at,
           found: `${paint.property}: ${brief(paint.value)} on ${root ? "the page" : "a full-height box"}`,
         };
     }
-    for (const { classes, element } of source.classes) {
-      const paint = classes.find(
-        (c) =>
-          c.variants.length === 0 &&
-          (/^bg-(background|canvas|surface|white|black|card|muted)$/.test(c.utility) ||
-            /^bg-[a-z]+-\d{2,3}$/.test(c.utility)),
-      );
-      if (paint === undefined) continue;
-      const has = (pattern: RegExp) =>
-        classes.some((c) => c.variants.length === 0 && pattern.test(c.utility));
-      const window = has(/^(min-)?h-(screen|dvh|svh|\[100[ds]?vh\])$/);
-      const whole =
-        surface === "product" &&
-        has(/^(min-)?h-full$/) &&
-        (has(/^w-full$/) || outermost(element)) &&
-        !has(/^(absolute|fixed)$/);
-      if (!window && !whole) continue;
-      // A frame's fill is the paper of the document inside it, unless the frame is the whole page.
-      if (element?.tag === "iframe" && !window) continue;
-      if (
-        element !== null &&
-        (element.spread ||
-          element.tag === "WallpaperSurface" ||
-          attribute(element, "data-wallpaper-surface") !== undefined)
-      )
-        continue;
-      yield { at: paint.at, found: `${paint.token} on a full-height box` };
+    for (const group of source.classes) {
+      const paint = pagePaint(group, surface);
+      if (paint !== null) yield { at: paint.at, found: `${paint.token} on a full-height box` };
     }
   },
 };

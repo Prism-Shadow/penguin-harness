@@ -9,6 +9,8 @@ export interface ClassToken {
   readonly at: number;
   /** Where the string it is written in starts: classes of one string are worn together. */
   readonly list: number;
+  /** In a string that is worn only sometimes: `on ? "a" : "b"`, `on && "a"`, `{ a: on }`. */
+  readonly sometimes?: true;
 }
 
 /** Splits `md:[&>svg]:size-4!` on its top-level colons. */

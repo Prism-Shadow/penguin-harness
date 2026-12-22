@@ -36,6 +36,10 @@ export interface ColorClass {
   readonly ink: Ink;
 }
 
+/** `text-red-500`, `text-muted`, `text-(--x)`: a colour, not a size or a side. */
+export const TEXT_COLOUR =
+  /^text-(?!\[?\d|(xs|sm|base|lg|\d?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)/;
+
 const PALETTE =
   /^(bg|text|border|ring|fill|stroke|from|to|via|outline|divide|placeholder|decoration|shadow|accent|caret)(?:-[xytrbles]{1,2})?-(?:(gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(\d{2,3})|(white|black)(?![\w-]))(?:\/(.+))?$/;
 const WRITTEN =
