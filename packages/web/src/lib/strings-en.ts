@@ -4907,6 +4907,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       what: {
         key: (p) => `${p} doesn’t accept this API key`,
         credit: (p) => `The account at ${p} is out of credit`,
+        quota: (p) => `The account at ${p} has used up its quota`,
         model: (p, m) => `${p} has no model called ${m}`,
         permission: (_p, m) => `This API key isn’t allowed to use ${m}`,
         turnedAway: (p) => `${p} doesn’t accept requests from here`,
@@ -4916,7 +4917,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         offline: (p) => `Can’t connect to ${p}`,
         notRunning: (p) => `The connection to ${p} was refused`,
         certificate: (p) => `The connection to ${p} can’t be trusted`,
-        address: (p) => `The address for ${p} leads to a web page`,
+        webPage: (p) => `A web page answered instead of ${p}`,
         proxy: (p) => `The proxy on the way to ${p} asks for a password`,
         tooLong: (_p, m) => `This is more than ${m} can read at once`,
         fastMode: (_p, m) => `${m} has no fast mode`,
@@ -4928,13 +4929,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
         unknown: () => "The request failed",
       },
       noSuchModel: (p) => `${p} doesn’t have this model`,
+      withStatus: (what, status) => `${what} (HTTP ${status})`,
       todo: {
         key: "Enter a key that works, then retry.",
         credit: "Top up the account, or choose another model.",
+        quota: "Check its plan and payments there, or choose another model.",
         model: "Choose another model to go on.",
         permission: "Choose another model, or a key that is allowed to use it.",
         turnedAway:
-          "It may not serve this country or network. Use another connection, or choose a model from another provider.",
+          "It says that it doesn’t serve this country or region. Choose a model from another provider.",
         busy: "Wait a moment, then retry.",
         slow: "Retry, and if that doesn’t help, choose another model.",
         down: "This usually passes. Retry in a few minutes, or choose another model.",
@@ -4942,7 +4945,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         notRunning: "Make sure that the model’s server, or your proxy, is running, then retry.",
         certificate:
           "Its certificate wasn’t accepted. Check this computer’s date, and any proxy or security software, then retry.",
-        address: "Check the address in the model’s settings, then retry.",
+        webPage: "Check your network and your proxy, then retry.",
         proxy: "Put the user name and password into the proxy’s address, then retry.",
         tooLong: "Choose a model that can read more, or start a new chat with a shorter message.",
         fastMode: "Turn fast mode off in the model’s settings, then retry.",
@@ -4954,6 +4957,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         unknown: "Retry, and if that doesn’t help, choose another model.",
       },
       ownTodo: {
+        webPage: "Check the address in the model’s settings, then retry.",
+        refused: "Check the address in the model’s settings, or choose another model.",
         garbled: "Retry. If it happens again, check the address in the model’s settings.",
         offline: "Check your connection and the address in the model’s settings, then retry.",
         notRunning: "Make sure that the model’s server is running and its address is right.",

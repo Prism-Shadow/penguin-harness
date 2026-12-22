@@ -3,7 +3,7 @@
  * from what a provider answers to the sentence and the button.
  *
  * - Given each kind of failure as providers word it (a wrong key, an empty account, a model that
- *   is not there or not allowed, a country or network it does not serve, too many requests, no
+ *   is not there or not allowed, a country it does not serve, a web page on the way, too many requests, no
  *   answer, a provider in trouble, no network, a proxy that wants a password,
  *   an input too long, no fast mode, an image it cannot read, an answer cut off or broken), then
  *   the sentence names what happened, and the button leads to what solves it.
@@ -17,14 +17,14 @@
  *   the same model again, then nothing has changed.
  * - Given a provider whose address a person typed, then a failure that a wrong address may be to
  *   blame for leads to where the address is.
- * - Given a failure whose cause nobody can tell for certain, then the provider's own sentence is
- *   shown instead of a guess.
+ * - Given a failure whose cause nobody can tell for certain, then who refused, the code and the
+ *   provider's own sentence are shown instead of a guess.
  * - Given a fault of ours, then the button files it, and only then is it the button; a provider's
  *   failure with a known cause offers no issue at all.
  * - Given a provider with a page for its account, then an empty account leads there; given none, to
  *   another model.
  * - Given no provider or model on record, then the sentence still reads as one.
- * - No sentence of ours carries the provider's words or a status code.
+ * - Where the cause is known, no sentence of ours carries the provider's words or a status code.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -76,16 +76,25 @@ describe("a failed request", () => {
       "DeepSeek doesn’t accept requests from here",
     ],
     [
-      "a guard before the provider",
-      failed("denied", "403 <!DOCTYPE html><title>Attention Required! | Cloudflare</title>"),
-      "model",
-      "DeepSeek doesn’t accept requests from here",
+      "a guard's page on the way, whatever it speaks of",
+      failed("denied", "403 <html><h1>Access Denied</h1>You don't have permission to access this"),
+      "network",
+      "A web page answered instead of DeepSeek",
     ],
     [
-      "a guard's page that speaks of permission",
-      failed("denied", "403 <html><h1>Access Denied</h1>You don't have permission to access this"),
-      "model",
-      "DeepSeek doesn’t accept requests from here",
+      "a sign-in page on the way",
+      failed("malformed", `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`),
+      "network",
+      "A web page answered instead of DeepSeek",
+    ],
+    [
+      "a quota used up, which may be no credit or a limit of one's own",
+      failed(
+        "rate_limited",
+        '429 {"error":{"code":"insufficient_quota","message":"You exceeded your current quota, please check your plan and billing details."}}',
+      ),
+      "account",
+      "The account at DeepSeek has used up its quota",
     ],
     [
       "a limit that Google words like an empty account",
@@ -158,10 +167,9 @@ describe("a failed request", () => {
   });
 
   it.each<[string, FailedRequest, FailureFix]>([
-    ["credit, answered as a rate", failed("rate_limited", "429 insufficient_quota"), "account"],
     [
-      "credit, answered as a quota",
-      failed("rate_limited", "429 You exceeded your current quota, please check your plan"),
+      "credit, answered as a rate",
+      failed("rate_limited", "429 Insufficient account balance"),
       "account",
     ],
     [
@@ -173,6 +181,11 @@ describe("a failed request", () => {
     [
       "a model unknown, answered as a bad request",
       failed("rejected", "400 Model Not Exist"),
+      "model",
+    ],
+    [
+      "a model unknown, named and no more",
+      failed("denied", '404 {"error":{"type":"not_found_error","message":"model: deepseek-chat"}}'),
       "model",
     ],
     ["a body too large", failed("rejected", "413 Request Entity Too Large"), "model"],
@@ -263,10 +276,17 @@ describe("a failed request", () => {
       issue: true,
     });
     expect(failureHelp(failed("something_new"))).toMatchObject({ fix: "again", issue: true });
-    expect(failureHelp(failed("denied", "403 Forbidden"))).toMatchObject({
-      what: "DeepSeek refused this request",
-      issue: true,
-    });
+    // Neither an address that isn't there nor a refusal for no reason given is a model's or a key's.
+    for (const [message, status] of [
+      ["403 Forbidden", 403],
+      ["404 Not Found", 404],
+      ['403 {"error":{"status":"PERMISSION_DENIED","message":"The API is disabled."}}', 403],
+    ])
+      expect(failureHelp(failed("denied", `${message}`))).toMatchObject({
+        what: `DeepSeek refused this request (HTTP ${status})`,
+        words: expect.any(String),
+        issue: true,
+      });
     expect(failureHelp(failed("rejected", "400 roles must alternate"))).toMatchObject({
       fix: "model",
       issue: true,
@@ -299,7 +319,13 @@ describe("a failed request", () => {
       "leads to a web page",
       "denied",
       "404 <!DOCTYPE html><html><body>Not Found</body></html>",
-      "The address for my-relay leads to a web page",
+      "A web page answered instead of my-relay",
+    ],
+    [
+      "refuses without a reason",
+      "denied",
+      '404 {"detail":"Not Found"}',
+      "my-relay refused this request (HTTP 404)",
     ],
     [
       "sends no answer that can be read",

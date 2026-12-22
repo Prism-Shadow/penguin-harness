@@ -76,19 +76,25 @@ export function providerWordsOf(message: string): string {
  * too long, depending on who answers. Read from the error codes and the sentences the providers
  * send; null when none of them is there.
  */
-export type ProviderComplaint = "key" | "credit" | "model" | "tooLong" | "turnedAway" | "proxy";
+export type ProviderComplaint =
+  "key" | "credit" | "quota" | "model" | "tooLong" | "turnedAway" | "proxy";
 
 const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   // A proxy on the way that wants a name and a password.
   ["proxy", /\bproxy\b[^.\n]{0,40}\b407\b|\b407\b[^.\n]{0,40}\bproxy\b|proxy authentication/i],
-  // Where the request comes from: the country, or a network that the provider's own guard blocks.
+  // Where the request comes from: a country that the provider does not serve.
   [
     "turnedAway",
-    /unsupported_country|country, region,? or territory|location is not supported|not (?:available|supported) in (?:your|this) (?:country|region|location)|attention required!|you have been blocked|\b403\b[^<]{0,40}<(?:!doctype|html)/i,
+    /unsupported_country|country, region,? or territory|location is not supported|not (?:available|supported) in (?:your|this) (?:country|region|location)/i,
   ],
   [
     "credit",
-    /insufficient[ _-]?(?:quota|balance|credits?|funds)|exceeded your current quota|credit balance is too low|out of credits?|billing (?:details|hard limit)|payment required|余额不足|欠费/i,
+    /insufficient[ _-]?(?:account )?(?:balance|credits?|funds)|credit balance is too low|out of credits?|payment required|余额不足|欠费/i,
+  ],
+  // No credit left, or a limit that the account set for itself: the providers word both alike.
+  [
+    "quota",
+    /insufficient[ _-]?quota|exceeded your current quota|billing (?:details|hard limit)/i,
   ],
   [
     "tooLong",
@@ -96,7 +102,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
   [
     "model",
-    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b[^.\n]{1,120}(?:does not exist|not found|is not available)|模型不存在/i,
+    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b[^\n]{1,120}?(?:does not exist|not found|is not available)|模型不存在/i,
   ],
   [
     "key",
@@ -114,7 +120,7 @@ export function limitPasses(message: string | undefined): boolean {
 
 /** Whether what answered sent a web page: a guard on the way, or an address that serves no model. */
 export function isWebPage(message: string | undefined): boolean {
-  return /<(?:!doctype html|html)\b/i.test(message ?? "");
+  return /<(?:!doctype|html)\b/i.test(message ?? "");
 }
 
 /** The provider's sentence as a notice can show it: no status, page or body; null for none. */
@@ -126,11 +132,16 @@ export function providerSentenceOf(message: string | undefined): string | null {
   return words === "" || isWebPage(words) || /^[[{]/.test(words) ? null : words;
 }
 
-/** Whether a refusal says that the key lacks the right to what was asked for. */
+/** Whether a refusal says that the key lacks the right to what was asked for: in the sentence, for the body's own word for a 403 is "permission" whatever the cause. */
 export function lacksPermission(message: string | undefined): boolean {
-  return /permission|not (?:authori[sz]ed|entitled|allowed|permitted) to|have access|access denied|无权|没有权限/i.test(
-    message ?? "",
+  return /permission (?:to|for)\b|not (?:authori[sz]ed|entitled|allowed|permitted) to|not have access|n[’']t have access|无权|没有权限/i.test(
+    providerWordsOf(message ?? ""),
   );
+}
+
+/** Whether a sentence is about the model at all: "not found" may as well mean the address. */
+export function namesModel(message: string | undefined): boolean {
+  return /\bmodels?\b|模型/i.test(providerWordsOf(message ?? ""));
 }
 
 export function complaintOf(message: string | undefined): ProviderComplaint | null {
