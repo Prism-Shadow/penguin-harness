@@ -25,6 +25,7 @@ import { HistoryMachineRetry } from "./history-machine-retry";
 import { S, machineForSession, machineLink, useMachines } from "@prismshadow/penguin-web/internal";
 
 import { machineAway } from "./machine-away";
+import { endTyping } from "./type-ahead";
 import { LineAction, PaneState, ReportAction } from "./body/transcript-parts";
 
 export function HistoryLoadFailed({
@@ -48,6 +49,9 @@ export function HistoryLoadFailed({
   const machineId = machineForSession(sessionId);
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   const away = machineId === null ? null : machineAway(machines.state, machines.settled, machineId);
+
+  // The composer stays out of sight: what the person goes on typing would have nowhere to show.
+  useEffect(() => endTyping((id) => id === sessionId), [sessionId]);
 
   // Back from being away: read the history again, once per return. A failure while the machine
   // still reads as connected waits for a Retry — nothing about it is known to have changed.

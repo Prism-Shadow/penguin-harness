@@ -51,6 +51,10 @@ export function createMainChatView(
     folder,
     onMoveFolder,
     onDraftTextChange,
+    alreadySent,
+    sendWaiting,
+    sendChecking,
+    discardSessionDraft,
     onDraftHandoffChange,
     onDraftPendingModelChange,
     onDraftSkillsChange,
@@ -221,6 +225,10 @@ export function createMainChatView(
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
+      alreadySent={alreadySent}
+      sendWaiting={sendWaiting}
+      sendChecking={sendChecking}
+      onAlreadySent={discardSessionDraft}
       {...(folder.trouble !== null
         ? {
             banner: (

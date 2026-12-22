@@ -211,6 +211,11 @@ export class KeptFiles {
     await this.store.remove((await this.store.ofDraft(draft)).map((row) => row.id));
   }
 
+  /** Drops what went with a message, whichever composer still names it. */
+  async forgetSent(ids: readonly string[]): Promise<void> {
+    if (ids.length > 0) await this.store.remove(ids);
+  }
+
   /** Drops everything: the person signs out of this browser. */
   async forgetAll(): Promise<void> {
     await this.store.remove((await this.store.all()).map((row) => row.id));
@@ -250,6 +255,9 @@ export function moveKeptFiles(from: string, to: string): void {
 }
 export function forgetKeptFiles(draft: string): void {
   browserFiles.forget(draft).catch(ignored);
+}
+export function forgetSentFiles(ids: readonly string[]): void {
+  browserFiles.forgetSent(ids).catch(ignored);
 }
 export function forgetAllKeptFiles(): void {
   browserFiles.forgetAll().catch(ignored);
