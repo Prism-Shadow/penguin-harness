@@ -5286,9 +5286,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (what, seconds, n, m) => `${what}. Attempt ${n} of ${m} starts in ${seconds} s.`,
-      trying: (what, n, m) => `${what}. Attempt ${n} of ${m} is running.`,
-      retried: (what, n, m) => `${what}. It was sent again, as attempt ${n} of ${m}.`,
+      waiting: (what, seconds, n) => `${what}. Attempt ${n} starts in ${seconds} s.`,
+      trying: (what, n) => `${what}. Attempt ${n} is running.`,
+      retried: (what, n) => `${what}. It was sent again, as attempt ${n}.`,
       titleRetrying: "Retrying",
       titleRetried: "Retried",
       why: (cause: string, status: number | null) =>

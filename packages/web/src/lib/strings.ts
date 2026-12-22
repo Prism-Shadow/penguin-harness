@@ -5525,21 +5525,20 @@ export const zh = {
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
      * 「[已中断]：…」: a bracketed label, where it stands, and why in parentheses. `n` is the attempt
-     * the line is about — the next one while it waits, the one sent after — of the turn's `m` at
-     * most (the engine counts the first request as attempt 1).
+     * the line is about: the next one while it waits, the one sent after (the engine counts the
+     * first request as attempt 1). How many it makes at most is not said: the ladder ends earlier
+     * than the turn's ceiling when nothing is received at all.
      */
     requestRetry: {
       /**
        * The line while the ladder goes on: `what` happened (`failure.what`) and the attempt it is
-       * at, of `m`. The two differ only at their end, so nothing before it moves between them.
+       * at. The two differ only at their end, so nothing before it moves between them.
        */
-      waiting: (what: string, seconds: number, n: number, m: number) =>
-        `${what}。第 ${n} 次尝试（最多 ${m} 次）将在 ${seconds} 秒后开始。`,
-      trying: (what: string, n: number, m: number) =>
-        `${what}。第 ${n} 次尝试（最多 ${m} 次）正在进行。`,
+      waiting: (what: string, seconds: number, n: number) =>
+        `${what}。第 ${n} 次尝试将在 ${seconds} 秒后开始。`,
+      trying: (what: string, n: number) => `${what}。第 ${n} 次尝试正在进行。`,
       /** The line once something has followed it: the record of a ladder that recovered. */
-      retried: (what: string, n: number, m: number) =>
-        `${what}。已重新发送，这是第 ${n} 次尝试（最多 ${m} 次）。`,
+      retried: (what: string, n: number) => `${what}。已重新发送，这是第 ${n} 次尝试。`,
       /** The line's title, over its sentence: where the ladder stands, in a word or two. */
       titleRetrying: "正在重试",
       titleRetried: "已重试",

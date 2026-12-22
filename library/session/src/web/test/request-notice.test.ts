@@ -79,8 +79,8 @@ describe("a retry ladder's line", () => {
     expect(zhLine).toMatchObject({
       phase: "waiting",
       title: "正在重试",
-      line: "模型服务暂时出了问题。第 3 次尝试（最多 10 次）将在 23 秒后开始。",
-      due: "模型服务暂时出了问题。第 3 次尝试（最多 10 次）正在进行。",
+      line: "模型服务暂时出了问题。第 3 次尝试将在 23 秒后开始。",
+      due: "模型服务暂时出了问题。第 3 次尝试正在进行。",
       presses: ["立即重试", "放弃重试"],
     });
     expect(zhLine.notice.nextAt).toBe(NEXT_AT);
@@ -90,8 +90,8 @@ describe("a retry ladder's line", () => {
     expect(onStop).toHaveBeenCalledOnce();
     expect(lineIn("en", ladder(), NEXT_AT, { onRetryNow, onStop })).toMatchObject({
       title: "Retrying",
-      line: "The model provider is having a problem. Attempt 3 of 10 starts in 23 s.",
-      due: "The model provider is having a problem. Attempt 3 of 10 is running.",
+      line: "The model provider is having a problem. Attempt 3 starts in 23 s.",
+      due: "The model provider is having a problem. Attempt 3 is running.",
       presses: ["Retry now", "Stop retrying"],
     });
   });
@@ -110,10 +110,10 @@ describe("a retry ladder's line", () => {
     );
     expect(steps.map((step) => step.notice.retryNow!.disabled)).toEqual([false, true, true, false]);
     expect(steps.map((step) => step.line.replace(/^.*problem\. /, ""))).toEqual([
-      "Attempt 3 of 10 starts in 23 s.",
-      "Attempt 3 of 10 is running.",
-      "Attempt 3 of 10 is running.",
-      "Attempt 4 of 10 starts in 23 s.",
+      "Attempt 3 starts in 23 s.",
+      "Attempt 3 is running.",
+      "Attempt 3 is running.",
+      "Attempt 4 starts in 23 s.",
     ]);
   });
 
@@ -122,11 +122,11 @@ describe("a retry ladder's line", () => {
     expect(lineIn("zh", ladder({ retrying: true }), null, presses)).toMatchObject({
       phase: "retried",
       title: "已重试",
-      line: "模型服务暂时出了问题。已重新发送，这是第 3 次尝试（最多 10 次）。",
+      line: "模型服务暂时出了问题。已重新发送，这是第 3 次尝试。",
       presses: [],
     });
     expect(lineIn("en", ladder({ retrying: true })).line).toBe(
-      "The model provider is having a problem. It was sent again, as attempt 3 of 10.",
+      "The model provider is having a problem. It was sent again, as attempt 3.",
     );
   });
 
@@ -159,7 +159,7 @@ describe("a retry ladder's line", () => {
     expect(line).not.toMatch(/exploded|503/);
     const unknown = { errorCode: "something_new", errorMessage: undefined };
     expect(lineIn("en", ladder(unknown)).line).toBe(
-      "The request failed without a reason. Attempt 3 of 10 is running.",
+      "The request failed without a reason. Attempt 3 is running.",
     );
   });
 });

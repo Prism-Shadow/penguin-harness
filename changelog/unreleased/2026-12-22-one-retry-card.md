@@ -14,3 +14,4 @@ While a model request is being retried, its card says "Retrying" from the first 
 - The sentence says what happened in plain words, then the attempt it is at. The HTTP status and the provider's own message are in Details.
 - "Retried" stays only as the record of a request that went through again, without a spinner.
 - The countdown no longer replaces the attempt's number when both read the same.
+- The most attempts a request may get is no longer given as "of 10": when nothing at all comes back, the app gives up after six.
