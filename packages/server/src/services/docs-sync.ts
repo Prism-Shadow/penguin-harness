@@ -2,7 +2,7 @@
  * Re-exports the `$PENGUIN_HOME/docs` hot-update surface from `@prismshadow/penguin-library-docs`.
  *
  * `DocsModule` and its `DocsModule.entries` contribution slot are owned by the
- * `@prismshadow/penguin-library-docs` library plugin (`./plugin`).
+ * library plugin loaded from the default export of `@prismshadow/penguin-library-docs`.
  */
 export {
   collectActivePlugins,

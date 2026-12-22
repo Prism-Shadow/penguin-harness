@@ -123,5 +123,8 @@
   ],
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "sideEffects": [
+    "./dist/penguin-kit/cli.js"
+  ]
 }

@@ -256,7 +256,7 @@ export default defineConfig({
         // `inline` entries below scoped to bare specifiers and `node_modules` copies so they do
         // not pull staged `dist/index.js` bundles back into Vite's transformer.
         external: [
-          /(?<!node_modules[/\\])@prismshadow[/\\]penguin-library-[^/\\]+[/\\]dist[/\\]index\.js(?:\?|$)/,
+          /(?<!node_modules[/\\])@prismshadow[/\\]penguin-library-[^/\\]+[/\\]dist[/\\].*\.js(?:\?|$)/,
         ],
         // The setting domain library (an externalized node_modules package) imports the
         // theme-pack and the UI package's pack rules, whose package exports are TypeScript

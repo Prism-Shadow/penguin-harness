@@ -7,7 +7,7 @@ import type { ClassCtx, Resources } from "@prismshadow/penguin-core/kernel";
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
-import { createDocsSync } from "./index.js";
+import { createDocsSync } from "./docs-sync.js";
 import type { DocsSync } from "./types.js";
 
 /** Host locator port providing the data root and server package directory (`DocsBundleLocator` in `RuntimeModule` satisfies this structurally). */

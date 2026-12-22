@@ -7,7 +7,6 @@ import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 import {
   APP_PLUGINS_DIR,
-  buildLibraryPlugin,
   libraryPluginPackages,
   stageAppPlugins,
 } from "../../scripts/lib/app-plugins.mjs";
@@ -187,16 +186,11 @@ export default defineConfig({
     // Ship the generated interface table beside the published declarations (`./ifaces.json`)
     // so external plugins resolve `@prismshadow/penguin-server/plugin` contracts without checkout source.
     fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
-    // Build and stage library-owned app plugins under `dist/app-plugins/` (ordinary package.json
+    // Stage prebuilt library-owned app plugins under `dist/app-plugins/` (ordinary package.json
     // + `<pkg>/`, no nested node_modules) so published npm tarballs ship each package intact.
     // Manifest release host builds set PENGUIN_APP_PLUGINS_CONTAINER_ONLY=1 so the host carries
     // only the matching `app-plugins/package.json` container declaration without library bodies.
     const appPlugins = libraryPluginPackages(repo);
-    if (!appPluginsContainerOnly) {
-      for (const plugin of appPlugins) {
-        buildLibraryPlugin(plugin.dir, repo);
-      }
-    }
     await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), appPlugins, {
       bodies: !appPluginsContainerOnly,
     });

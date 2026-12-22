@@ -20,8 +20,9 @@
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
-    "./plugin": {
-      "import": "./dist/plugin.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./manager": {
       "types": "./dist/manager.d.ts",
@@ -105,7 +106,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.plugin.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -137,5 +138,10 @@
   "engines": {
     "node": ">=24"
   },
-  "private": true
+  "private": true,
+  "main": "./dist/index.js",
+  "sideEffects": [
+    "*.css",
+    "**/*.css"
+  ]
 }

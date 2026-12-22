@@ -8,7 +8,7 @@
  * installed through the single package-admission owner (`installPackageTarballToDirectory` in
  * `./tarball.js`), without mutable plugin-prefix side effects:
  * - `runtime` and `plugin` use ordinary whole-package admission (`admissionMode: "package"`).
- * - `library` (trusted first-party application libraries) uses `admissionMode: "plugin-entry"`.
+ * - `library` (trusted first-party application libraries) uses `admissionMode: "entry-closure"`.
  * Non-package release layouts (`host`, `web`, `asset`) extract through `extractTarballToDirectory`
  * confined to their role roots.
  */
@@ -400,7 +400,7 @@ async function writeVerifiedLibraryEntries(
 
 /**
  * Installs one verified stock npm tarball (`role: "library"` or `role: "plugin"`) via the single
- * package-admission owner. Only `role: "library"` uses `"plugin-entry"` admission; ordinary
+ * package-admission owner. Only `role: "library"` uses `"entry-closure"` admission; ordinary
  * `role: "plugin"` packages retain whole-package `"package"` admission.
  */
 async function installStagedPackageTarball(opts: {
@@ -428,7 +428,7 @@ async function installStagedPackageTarball(opts: {
     expectedTop: "package",
     symlinks: "preserve",
     requireGzip: true,
-    ...(entry.role === "library" ? { admissionMode: "plugin-entry" as const } : {}),
+    ...(entry.role === "library" ? { admissionMode: "entry-closure" as const } : {}),
   });
   for (const rel of installed.files) {
     if (tracker.addLeaf(`${relDest}/${rel}`, "file", owner) !== null) {
