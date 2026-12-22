@@ -3,10 +3,13 @@
   /* The scroll-fade and scroll-hint utilities (base.css), applied once for every recipe that uses
      them: an @apply in each recipe repeated the whole utility, its focus and @supports branches
      included, per recipe. First in the file, so a recipe's own rules still override it. */
+  .pk-code-block-content[data-wrap],
   :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-sidebar-content, .pk-floating-panel-body) {
     @apply scroll-fade-y;
   }
 
+  .pk-code-block-content,
+  .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
   :is(.pk-table-container, .pk-page-frame-bleed, .pk-dock-tab-list) {
     @apply scroll-fade-x;
   }
@@ -2558,7 +2561,7 @@
   /* A horizontal list never widens the page: past its container it scrolls sideways, without a bar.
      It never shrinks either: while the tabs' box glides to a new panel's height, the panel gives. */
   .pk-tabs-list {
-    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-horizontal/tabs:scroll-fade-x group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
+    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
   }
 
   /* In the pill list the tabs share its width; line tabs keep their label width from the leading
