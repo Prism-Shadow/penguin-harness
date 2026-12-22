@@ -25,9 +25,11 @@ import { shareOf } from "./evolution-model";
 import { TOTAL_PAINT, criterionPaint } from "./score-paint";
 import type { ScorePaint } from "./score-paint";
 
-const HEIGHT = 208;
+const HEIGHT = 224;
 const PAD_LEFT = 34;
 const TICKS = [0, 25, 50, 75, 100];
+/** The top of the plot: past full marks by the height of a value written above its point. */
+const TOP = 110;
 const AXIS_FONT = 12;
 /** A second line under the axis, for the attempts that were not adopted. */
 const NOTE_LINE = 15;
@@ -118,7 +120,7 @@ export function ScoreChart({
 
   const noted = versions.some(({ rejected }) => rejected) ? NOTE_LINE : 0;
   const height = HEIGHT + noted;
-  const geom = makeRangeGeom(versions.length, 0, 100, width, 12, {
+  const geom = makeRangeGeom(versions.length, 0, TOP, width, 12, {
     h: height,
     padL: PAD_LEFT,
     padB: PAD_B + noted,
@@ -161,26 +163,26 @@ export function ScoreChart({
                   ? []
                   : [{ i, x: geom.x(i), y: geom.y(share), rejected: version.rejected }];
               });
+              // Every attempt starts from the version the Agent was on, so an attempt after a
+              // rejected one is drawn from the version before both.
+              const steps = at.slice(1).flatMap((to, k) => {
+                const from = at.slice(0, k + 1).findLast((mark) => !mark.rejected);
+                return from === undefined ? [] : [{ from, to }];
+              });
               return (
                 <g key={name} data-score={name}>
-                  {at.slice(1).map((to, k) => {
-                    // Every attempt starts from the version the Agent was on, so an attempt after
-                    // a rejected one is drawn from the version before both.
-                    const from = at.slice(0, k + 1).findLast((mark) => !mark.rejected);
-                    if (from === undefined) return null;
-                    return (
-                      <ChartLine
-                        key={to.i}
-                        points={[
-                          [from.x, from.y],
-                          [to.x, to.y],
-                        ]}
-                        paint={look.paint}
-                        scale={score.total ? TOTAL_WEIGHT : 1}
-                        {...(to.rejected ? { dash: score.total ? "8 6" : "5 4" } : {})}
-                      />
-                    );
-                  })}
+                  {steps.map(({ from, to }) => (
+                    <ChartLine
+                      key={to.i}
+                      points={[
+                        [from.x, from.y],
+                        [to.x, to.y],
+                      ]}
+                      paint={look.paint}
+                      scale={score.total ? TOTAL_WEIGHT : 1}
+                      {...(to.rejected ? { dash: score.total ? "8 6" : "5 4" } : {})}
+                    />
+                  ))}
                   {at.map(({ i, x, y, rejected }) => (
                     <ChartPoint
                       key={i}
@@ -193,12 +195,19 @@ export function ScoreChart({
                     />
                   ))}
                   {score.total &&
-                    at.map(({ i, x, y, rejected }) => (
+                    at.map(({ i, x, y }) => (
                       <TotalLabel
                         key={i}
                         x={x}
                         y={y}
-                        aside={rejected}
+                        // The line that passes a middle point lies under it or over it; the
+                        // value goes to the other side.
+                        under={steps.some(
+                          ({ from, to }) =>
+                            from.x < x &&
+                            to.x > x &&
+                            from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x) < y,
+                        )}
                         first={i === 0}
                         last={i === versions.length - 1}
                       >
@@ -211,21 +220,21 @@ export function ScoreChart({
           </ChartFrame>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm">
+        <span className="inline-flex shrink-0 items-center gap-1.5">
           <ScoreMark look={lead.look} bold={lead.score.total} />
           {lead.name}
         </span>
         {criteria.length > 0 && (
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span id={compareId} className="text-fg-muted">
+          <div className="flex min-w-0 flex-1 basis-64 items-baseline gap-2">
+            <span id={compareId} className="shrink-0 text-fg-muted">
               {t.evolution.compare}
             </span>
             <ChoiceGroup
               shape="chip"
               size="sm"
               aria-labelledby={compareId}
-              className="min-w-0"
+              className="min-w-0 flex-1"
               options={criteria.map(({ name, look }) => ({
                 value: name,
                 label: (
@@ -245,19 +254,18 @@ export function ScoreChart({
   );
 }
 
-/** The total beside its point: outside the slope at either end, above it in between. */
+/** The total beside its point: outside the slope at either end, above or under it in between. */
 function TotalLabel({
   x,
   y,
   first,
   last,
-  aside,
+  under,
   children,
 }: {
   x: number;
   y: number;
-  /** An attempt that was not adopted: under its point, out of the way of the line that goes on. */
-  aside: boolean;
+  under: boolean;
   first: boolean;
   last: boolean;
   children: string;
@@ -266,7 +274,7 @@ function TotalLabel({
   return (
     <ChartLabel
       x={x + side * 11}
-      y={side === 0 ? (aside ? y + 19 : y - 10) : y + 5}
+      y={side === 0 ? (under ? y + 19 : y - 10) : y + 5}
       anchor={side < 0 ? "end" : side > 0 ? "start" : "middle"}
       strong
     >

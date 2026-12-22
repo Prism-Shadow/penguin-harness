@@ -92,13 +92,17 @@ test("a form fills the message box, sends nothing, and keeps unused answers", as
   await send(page, "floe reply trip-zh");
   const form = block(page, "Form");
   await expect(form).toBeVisible({ timeout: 30_000 });
-  // Answers are kept from the moment the reply is whole, which is when its footer appears.
   await expect(page.getByRole("button", { name: "复制回复" })).toBeAttached({ timeout: 30_000 });
   await expect(page.locator("pre")).toContainText('<Card title="this is code">');
   const submit = form.getByRole("button", { name: "就这样定" });
   await expect(submit).toBeDisabled();
   await form.getByText("高铁", { exact: true }).click();
   await expect(submit).toBeEnabled();
+  // Answers are kept once the whole reply is on screen, a moment after its footer on a busy
+  // machine; a reload before that loses them.
+  await expect
+    .poll(() => page.evaluate(() => Object.values({ ...localStorage }).join("\n")))
+    .toContain("高铁");
 
   await page.reload();
   const picked = block(page, "Form").getByRole("button", { name: "高铁" });
