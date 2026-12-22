@@ -319,6 +319,9 @@ export function createInputSubagentTool(
         };
       }
       // This round of work has ended: report the end state; the session is kept (can be resumed), not removed from the registry.
+      // When it ended just before this call, its report may still wait to be delivered, and
+      // would repeat what the call returns.
+      if (session.report) services?.withdrawReport?.(session.report);
       const result = resultForSubagentExit(session.exit);
       // Byte-stable prefix: the web chip and Trace readers parse `[subagent idle with subagent_id X;`.
       const idleHint = `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;
