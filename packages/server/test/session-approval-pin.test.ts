@@ -11,6 +11,8 @@
  * - Given a pin, a scheduled run and an organization's Session still start on `allow-all`: nobody
  *   is there to answer. (A workbench's, the Agent API's and a plugin's task are the same, over
  *   their own real paths: workbenches.test.ts, amsp-routes.test.ts, agent-tasks.test.ts.)
+ * - Given a pin the file misspells, a Session naming no mode starts on `always-ask`, never on the
+ *   looser `allow-all` of no pin, and the server's log says once which file and value it is.
  * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
  *   Session, rather than starting one without the pin.
  *
@@ -105,6 +107,18 @@ describe("a Project's pinned approval mode", () => {
     } finally {
       expect((await card({ enabled: false })).status).toBe(200);
     }
+  });
+
+  it("is always-ask when the file's mode is not one there is, and the log says so once", async () => {
+    await pin("always-ask");
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, text.replace('"always-ask"', '"alway-ask"'));
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const body of Object.values(NO_MODE)) expect(await storedMode(body)).toBe("always-ask");
+    expect(await storedMode({ approvalMode: "read-only" })).toBe("read-only");
+    const lines = said.mock.calls.map(([line]) => String(line)).filter((l) => l.includes(file));
+    expect(lines).toEqual([expect.stringMatching(/approval_mode = "alway-ask".*always-ask/)]);
   });
 
   it("does not reach a scheduled run or an organization's Session", async () => {
