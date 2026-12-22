@@ -28,8 +28,6 @@ export interface FarBlocks {
   /** Takes back the nearest ones, about two views of text; true while there are more. */
   revealSome(): boolean;
   revealAll(): void;
-  /** Takes back what the selection has come to hold since; true where that was something. */
-  revealSelected(): boolean;
 }
 
 /** The far blocks of the rendered text that `find` gives, as seen in the scroll box `box`. */
@@ -114,13 +112,6 @@ export function farBlocks(box: HTMLElement, find: () => Element | null): FarBloc
     },
     revealAll() {
       take([...above.splice(0), ...below.splice(0)]);
-    },
-    revealSelected() {
-      const held = selected();
-      const back = [...above, ...below].filter(held);
-      above = above.filter((block) => !back.includes(block));
-      below = below.filter((block) => !back.includes(block));
-      return take(back);
     },
   };
 }

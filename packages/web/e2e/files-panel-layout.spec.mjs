@@ -14,7 +14,8 @@
  * - The same holds when the window crosses that width eight times in a row, however fast.
  * - While the panel's edge is dragged, all of a long file can be copied, dragged out, found and
  *   printed, though most of it is not laid out then.
- * - A scroll by a pixel or two at a time that begins just after a drag goes all the way.
+ * - A scroll by a pixel or two at a time that begins just after a drag goes all the way, and a
+ *   jump to a word found in the file ends at that word.
  * - The panel is the same one there: the file is on screen in every frame, nothing is read again,
  *   and the keyboard stays in the field it was in.
  */
@@ -324,16 +325,23 @@ test("the whole of a long file can be taken along while the panel's edge is drag
     text.evaluate((box) => getSelection().selectAllChildren(box.querySelector("h2").parentElement));
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
 
-  let stop = await sway(page);
-  await expect.poll(out).toBeGreaterThan(10);
+  /** Holds the edge, most of the text being left out; returns how to let go. */
+  const hold = async () => {
+    const stop = await sway(page);
+    await expect.poll(out).toBeGreaterThan(10);
+    return stop;
+  };
+
   // Selected while the edge is held, and copied with the key.
+  let stop = await hold();
   await select();
   await page.keyboard.press("ControlOrMeta+c");
   expect(words(await clipboard())).toEqual(file);
   // Selected and copied in one go, as a menu of the app's or the system's does it.
+  await stop();
   await page.evaluate(() => navigator.clipboard.writeText(""));
   await page.evaluate(() => getSelection().removeAllRanges());
-  await expect.poll(out).toBeGreaterThan(10);
+  stop = await hold();
   await text.evaluate((box) => {
     getSelection().selectAllChildren(box.querySelector("h2").parentElement);
     document.execCommand("copy");
@@ -367,13 +375,15 @@ test("the whole of a long file can be taken along while the panel's edge is drag
   await page.keyboard.press("ControlOrMeta+f");
   const find = panel(page).locator('[data-slot="find-bar"]');
   await expect(find.locator("input")).toBeFocused();
-  stop = await sway(page);
-  await expect.poll(out).toBeGreaterThan(10);
-  await find.locator("input").fill("p58w7");
+  stop = await hold();
+  await page.keyboard.type("p58w7");
   await expect(find).toContainText(/1\s*\/\s*1/);
-  await expect.poll(() => text.evaluate((box) => box.scrollTop)).toBeGreaterThan(3000);
+  await expect.poll(() => fromTop(text, "p58w7")).toBeGreaterThan(0);
+  await expect.poll(() => fromTop(text, "p58w7")).toBeLessThan(900);
+  await stop();
   // And a page is printed whole.
-  await expect.poll(out).toBeGreaterThan(10);
+  await text.evaluate((box) => (box.scrollTop = 0));
+  stop = await hold();
   const printed = await text.evaluate((box) => {
     window.dispatchEvent(new Event("beforeprint"));
     return [...box.querySelectorAll("*")].every((el) => el.style.contentVisibility !== "hidden");
@@ -387,45 +397,111 @@ test("a slow scroll just after the panel's edge is let go goes as far as it was 
 }) => {
   await openGuide(page, LONG);
   const text = reader(page);
-  const box = await text.boundingBox();
+  // Narrower first: the panel may be as wide as it gets.
   for (const [dx, top] of [
-    [-160, 1500],
-    [160, 3000],
+    [160, 1500],
+    [-160, 3000],
   ]) {
     await text.evaluate((el, to) => (el.scrollTop = to), top);
     await page.waitForTimeout(400);
+    // As the text far from the view comes back, 2 px in each of 30 frames. Where a paragraph in
+    // view stands is noted in every frame from the moment the edge is let go.
+    await text.evaluate((el) => {
+      const blocks = [...el.querySelectorAll("p, h2")];
+      const inView = blocks.find(
+        (block) => block.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 200,
+      );
+      const out = () => blocks.filter((block) => block.style.contentVisibility === "hidden").length;
+      window.stood = new Promise((done) => {
+        const frames = [];
+        let first = 0;
+        let left = 30;
+        const frame = () => {
+          frames.push(inView.getBoundingClientRect().top);
+          const now = out();
+          if (now < first && left > 0) {
+            left -= 1;
+            el.scrollTop += 2;
+          } else if (left === 0 && now === 0) {
+            left -= 1;
+            setTimeout(() => done(frames), 300);
+          }
+          if (left >= -1) requestAnimationFrame(frame);
+        };
+        addEventListener("pointerup", () => ((first = out()), frame()), { once: true });
+      });
+    });
     const drag = await press(page, panelEdge(page));
     for (let i = 1; i <= 16; i += 1) await drag.by((dx * i) / 16, 1);
     await drag.release();
-    await page.mouse.move(box.x + box.width - 200, 500);
-    // Where a paragraph in view stands, in every frame, while the text far from it comes back.
-    await text.evaluate((el) => {
-      const inView = [...el.querySelectorAll("p")].find(
-        (p) => p.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 200,
-      );
-      window.stood = [];
-      const frame = () => {
-        window.stood.push(inView.getBoundingClientRect().top);
-        window.standing = requestAnimationFrame(frame);
-      };
-      frame();
-    });
-    for (let i = 0; i < 30; i += 1) {
-      await page.mouse.wheel(0, 2);
-      await page.waitForTimeout(12);
-    }
-    await page.waitForTimeout(1000);
-    const stood = await page.evaluate(() => {
-      cancelAnimationFrame(window.standing);
-      return window.stood;
-    });
+    const stood = await page.evaluate(() => window.stood);
     expect(Math.abs(stood[0] - stood.at(-1) - 60), `${dx} px`).toBeLessThan(1);
     const back = stood.slice(1).map((y, i) => y - stood[i]);
     expect(Math.max(...back), `${dx} px, a step back`).toBeLessThan(0.5);
   }
 });
 
-/** Drags the panel's edge to and fro, a few px each frame, until it is told to stop. */
+test("a jump just after the panel's edge is let go arrives where it goes", async ({ page }) => {
+  await openGuide(page, LONG);
+  const text = reader(page);
+  await text.click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.type("p52w7");
+  const find = panel(page).locator('[data-slot="find-bar"]');
+  await expect(find).toContainText(/1\s*\/\s*1/);
+  for (const dx of [160, -160]) {
+    // Enter goes to the word again, as the text far from the view comes back.
+    await text.evaluate((el) => (el.scrollTop = 1500));
+    await page.waitForTimeout(400);
+    await find.locator("input").evaluate((input) => {
+      const out = () =>
+        [...document.querySelectorAll('[data-testid="dock"] p')].filter(
+          (block) => block.style.contentVisibility === "hidden",
+        ).length;
+      window.jumped = new Promise((done) =>
+        addEventListener(
+          "pointerup",
+          () => {
+            const first = out();
+            const frame = () => {
+              if (first > 0 && out() === first) return requestAnimationFrame(frame);
+              input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+              done(first);
+            };
+            frame();
+          },
+          { once: true },
+        ),
+      );
+    });
+    const drag = await press(page, panelEdge(page));
+    for (let i = 1; i <= 16; i += 1) await drag.by((dx * i) / 16, 1);
+    await drag.release();
+    expect(await page.evaluate(() => window.jumped), "blocks left out").toBeGreaterThan(10);
+    await page.waitForTimeout(1200);
+    const landed = await fromTop(text, "p52w7");
+    await find.locator("input").press("Enter");
+    await page.waitForTimeout(300);
+    expect(Math.abs(landed - (await fromTop(text, "p52w7"))), `${dx} px`).toBeLessThan(2);
+    expect(landed).toBeGreaterThan(100);
+    expect(landed).toBeLessThan(800);
+  }
+});
+
+/** How far `word` stands from the top of `text`, in px. */
+function fromTop(text, word) {
+  return text.evaluate((box, word) => {
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (!walk.nextNode()?.data.includes(word));
+    const range = document.createRange();
+    const at = walk.currentNode.data.indexOf(word);
+    range.setStart(walk.currentNode, at);
+    range.setEnd(walk.currentNode, at + word.length);
+    return range.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, word);
+}
+
+/** Drags the panel's edge to and fro, a few px each frame, until it is told to stop: then back. */
 async function sway(page) {
   const drag = await press(page, panelEdge(page));
   let on = true;
@@ -435,6 +511,7 @@ async function sway(page) {
   return async () => {
     on = false;
     await moving;
+    await drag.by(0, 1);
     await drag.release();
   };
 }

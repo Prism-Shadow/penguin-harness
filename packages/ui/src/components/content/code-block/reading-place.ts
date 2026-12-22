@@ -85,8 +85,19 @@ export interface KeptPlace {
 const REST_MS = 120;
 /** How long a width rests before the text far from the view is laid out for it. */
 const WIDTH_REST_MS = 300;
-/** Before one of these a new selection may not have been heard of yet, and its text is read. */
-const READS_SELECTION = ["selectionchange", "copy", "cut", "contextmenu", "pointerdown"];
+/**
+ * What may need all of the text, wherever it is: a jump measures the way it goes (a key, a press on
+ * a button or the scrollbar), a selection is read whole, and so is a page that is printed.
+ */
+const NEEDS_ALL = [
+  "keydown",
+  "pointerdown",
+  "contextmenu",
+  "selectionchange",
+  "copy",
+  "cut",
+  "beforeprint",
+];
 /** How far from its place a box may stand and still be at it: less than a row. */
 const SAME_PX = 8;
 
@@ -132,15 +143,11 @@ export function keepReadingPlace(
     // A few blocks for each frame, so none of them is late for what the person does next.
     settling = holding(far.revealSome) ? setTimeout(settle, 16) : undefined;
   };
-  const onSelection = () => {
-    if (settling !== undefined) holding(far.revealSelected);
-  };
-  /** A page is printed whole. */
-  const onPrint = () => {
-    if (settling === undefined) return;
-    clearTimeout(settling);
-    holding(far.revealAll);
-    settle();
+  /** All of it at once, and until the width has rested. */
+  const layOutAll = (event: Event) => {
+    // A caret that moves selects nothing.
+    if (event.type === "selectionchange" && document.getSelection()?.isCollapsed) return;
+    if (settling !== undefined) holding(far.revealAll);
   };
   // Where the text above changed its height the browser scrolls too, to hold what is in view: still
   // the same place, and reading it again at another width would round it.
@@ -153,7 +160,11 @@ export function keepReadingPlace(
     if (place !== null) onRest?.(place);
   };
   const onScroll = () => {
-    if (settling !== undefined) holding(far.reveal);
+    // What comes back has another height, and more of it may be in view then.
+    if (settling !== undefined)
+      holding(() => {
+        while (far.reveal());
+      });
     // At another width than it was placed at, the box has just been laid out anew: the observer
     // places it before this frame is painted.
     if (Math.abs(box.scrollTop - put) < 1 || (width > 0 && box.clientWidth !== width)) return;
@@ -189,8 +200,7 @@ export function keepReadingPlace(
         });
   box.addEventListener("scroll", onScroll, { passive: true });
   observer?.observe(box);
-  for (const type of READS_SELECTION) document.addEventListener(type, onSelection, true);
-  window.addEventListener("beforeprint", onPrint);
+  for (const type of NEEDS_ALL) window.addEventListener(type, layOutAll, true);
   return {
     box,
     release: () => {
@@ -199,8 +209,7 @@ export function keepReadingPlace(
       far.revealAll();
       observer?.disconnect();
       box.removeEventListener("scroll", onScroll);
-      for (const type of READS_SELECTION) document.removeEventListener(type, onSelection, true);
-      window.removeEventListener("beforeprint", onPrint);
+      for (const type of NEEDS_ALL) window.removeEventListener(type, layOutAll, true);
     },
   };
 }

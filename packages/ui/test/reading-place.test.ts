@@ -11,7 +11,7 @@
  * - Given a long text whose width goes on changing, the blocks far from the view are left out of
  *   layout, one that comes near is back in the same step, and all of them are soon after it rests.
  *   A scroll that has just begun then is not taken back. The block with the focus always stays,
- *   and so does what is selected; a print has all of them.
+ *   and so does what is selected; a key and a print have all of them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -271,5 +271,20 @@ describe("a kept place", () => {
     expect(out()).toContain(0);
     window.dispatchEvent(new Event("beforeprint"));
     expect(out()).toEqual([]);
+
+    // A key may jump anywhere: all of it is back before the key is answered, until the next drag.
+    vi.advanceTimersByTime(1000);
+    selection.removeAllRanges();
+    to(410);
+    to(400);
+    expect(out()).toContain(0);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
+    expect(out()).toEqual([]);
+    to(410);
+    expect(out()).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    to(420);
+    to(410);
+    expect(out()).toContain(0);
   });
 });
