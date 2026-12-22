@@ -9,11 +9,14 @@
  *   another page of the app wrote it.
  * - Renaming asks in a dialog that says why it was refused and stays open; once it lands, the caller
  *   hears the new row, and that the dialog has closed.
+ * - Archiving stops nothing: its line says whether the work goes on or waits for an approval, and
+ *   its Undo brings the row back.
  * - Archiving or deleting keeps a held row in step and never puts one in that the list does not
  *   hold; deleting leaves nothing behind of the conversation, and leaves the page only when it was
  *   the one open.
  */
 import { createElement as h } from "react";
+import { Toaster } from "@prismshadow/penguin-kit";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   AuthProvider,
@@ -229,6 +232,42 @@ describe("the list it keeps in step", () => {
     const without = holding();
     await archiveConversation(place({ store: without }), session());
     expect(without.getState().sessions).toEqual([]);
+  });
+
+  it("says of an archived conversation what still goes on in it, and undoes it", async () => {
+    await mount(h(Toaster));
+    const line = () => document.querySelector('[data-slot="toast-title"]');
+    const undo = () =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent.startsWith(S.common.undo));
+    const said = async (going: Partial<SessionInfo>) => {
+      const fetch = server();
+      fetch.answer((request) =>
+        json({ session: { ...session(going), ...(request.body as object) } }),
+      );
+      const held = holding(session());
+      const heard: string[] = [];
+      const archived = () => held.getState().sessions[0]!.archived;
+      await run(() =>
+        archiveConversation(place({ store: held }), session(), {
+          onStart: () => heard.push(`starts, archived: ${archived()}`),
+          onChanged: () => heard.push(`changed, archived: ${archived()}`),
+        }),
+      );
+      expect(heard).toEqual(["starts, archived: false", "changed, archived: true"]);
+      await waitFor(() => undo() !== undefined);
+      const words = line()!.textContent;
+      await click(undo()!);
+      await waitForMotion(() => line() === null);
+      expect(archived()).toBe(false);
+      return words;
+    };
+    expect(await said({})).toBe(S.chat.sessionArchived);
+    expect(await said({ status: "running" })).toBe(S.chat.sessionArchivedRunning);
+    const background = { processes: 1, subagents: 0 };
+    expect(await said({ backgroundTasks: background })).toBe(S.chat.sessionArchivedRunning);
+    expect(await said({ status: "running", pendingApprovalCount: 1 })).toBe(
+      S.chat.sessionArchivedWaiting,
+    );
   });
 
   it("leaves nothing of a deleted conversation, and leaves the page only when it was open", async () => {

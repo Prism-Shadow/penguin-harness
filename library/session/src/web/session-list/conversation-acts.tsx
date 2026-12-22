@@ -23,9 +23,11 @@ import {
   getLatestPageWorkspace,
   latestConversation,
   loadSessionOrder,
+  offerUndo,
   removeFromSessionOrder,
   saveSessionOrder,
   sessionFilesDraft,
+  sessionWork,
   showDeletionLeftovers,
   toastApiError,
   toastFailure,
@@ -73,8 +75,8 @@ function keepInStep({ store }: ActPlace, row: SessionInfo): void {
  * Archive: persists immediately and moves the row out of the list in place (fails silently;
  * the next list refresh self-corrects). Archiving the conversation on screen leaves it for a
  * new chat, as the New chat button does — it is filed away, not something to read on; only
- * its URL, opened again later, shows the archived stub. It asks nothing first, so a toast says
- * where the row went and brings it back.
+ * its URL, opened again later, shows the archived stub. It asks nothing first and stops nothing:
+ * one line says where the row went and what still goes on in it, and offers to undo it.
  */
 export async function archiveConversation(
   place: ActPlace,
@@ -90,21 +92,18 @@ export async function archiveConversation(
     if (wasOpen) startNewChat({ ...place, pages: getLatestPageWorkspace() });
     keepInStep(place, res.session);
     onChanged?.(res.session);
-    toast(S.chat.sessionArchived, {
-      description: s.title ?? S.chat.defaultSessionTitle,
-      action: {
-        label: S.chat.undoArchive,
-        onClick: () => {
-          void api
-            .patchSession(s.sessionId, { archived: false })
-            .then((back) => {
-              keepInStep(place, back.session);
-              onChanged?.(back.session);
-              if (wasOpen) show(place, s.sessionId);
-            })
-            .catch(toastApiError);
-        },
-      },
+    const going = sessionWork(res.session)?.kind;
+    const said =
+      going === undefined
+        ? S.chat.sessionArchived
+        : going === "approvals"
+          ? S.chat.sessionArchivedWaiting
+          : S.chat.sessionArchivedRunning;
+    offerUndo(said, async () => {
+      const back = await api.patchSession(s.sessionId, { archived: false });
+      keepInStep(place, back.session);
+      onChanged?.(back.session);
+      if (wasOpen) show(place, s.sessionId);
     });
   } catch {
     /* Ignore: non-critical operation */

@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import { FolderIcon, FolderOpenIcon } from "kubai-icons-react/line";
 import { toast } from "@prismshadow/penguin-kit";
-import { LineIcon, S, nameOnMachine, writeClipboard } from "@prismshadow/penguin-web/internal";
+import {
+  LineIcon,
+  S,
+  nameOnMachine,
+  sessionWork,
+  writeClipboard,
+} from "@prismshadow/penguin-web/internal";
 
 import { GroupBlock } from "./main-group-block";
 import { folderMenu } from "./menus";
@@ -122,15 +128,20 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
                 ),
               // The count the delete confirmation names is the group's whole active share, never
               // the search-filtered rows.
-              onDelete: () =>
-                fullPath !== null &&
+              onDelete: () => {
+                if (fullPath === null) return;
+                const going = group.sessions.flatMap((s) => sessionWork(s)?.kind ?? []);
+                const waiting = going.filter((kind) => kind === "approvals").length;
                 setDeletingWorkspace({
                   path: fullPath,
                   machineId: group.machineId,
                   label: group.label,
                   key: group.key,
                   count: Math.max(counts?.totals.active ?? 0, group.sessions.length),
-                }),
+                  running: going.length - waiting,
+                  waiting,
+                });
+              },
             })
           }
         >

@@ -666,7 +666,6 @@ export const en: Strings = {
     moreGroups: (n: number): string => `More groups (${n})`,
     empty: "No archived chats.",
     noMatches: "No archived chats match.",
-    running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
@@ -5001,10 +5000,16 @@ export const en: Strings = {
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "Browse files",
     copyWorkspacePath: "Copy path",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
-        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} ${running === 1 ? "is" : "are"} still running`,
+        waiting > 0 && `${waiting} ${waiting === 1 ? "is" : "are"} waiting for your approval`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? ` ${now.join(" and ")}; archiving stops nothing.` : "";
+      return count > 0
+        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched.${going} Unarchive any of them under Archived chats and the workspace comes back.`
+        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`;
+    },
     deleteWorkspaceArchived: (count: number) =>
       `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
@@ -5881,7 +5886,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     forkSessionNothing: "This chat has no finished reply to fork from yet.",
     forkNoReply: "No reply yet",
     sessionArchived: "Archived",
-    undoArchive: "Undo",
+    sessionArchivedRunning: "Archived, still running",
+    sessionArchivedWaiting: "Archived, still waiting for your approval",
     copyMessage: "Copy message",
     deleteSession: "Delete chat",
     renameSession: "Rename chat",
@@ -5916,6 +5922,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     archivedStub: {
       note: "This chat is archived. Unarchive it to read it; it returns to the sidebar.",
+      running: "It is still running.",
+      waiting: "It is waiting for your approval. Unarchive it to answer.",
     },
     /** The skills note's fixed phrase (the count picks the plural); the skill names follow it as `nameList`. */
     skillsLabel: (count: number): string => `Using skill${count === 1 ? "" : "s"}`,

@@ -25,21 +25,12 @@ import {
   type DragEvent as ReactDragEvent,
   type Ref,
 } from "react";
-import {
-  ActivityIcon,
-  AlarmClockIcon,
-  ChevronsDownUpIcon,
-  CircleCheckIcon,
-  HourglassIcon,
-  PinIcon,
-  SendIcon,
-} from "kubai-icons-react/line";
+import { AlarmClockIcon, CircleCheckIcon, PinIcon, SendIcon } from "kubai-icons-react/line";
 import {
   ContextMenuTrigger,
   MotionItem,
   SidebarMenuButton,
   SidebarMenuItem,
-  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -49,13 +40,14 @@ import { MainRowExtensions } from "./index";
 import { conversationMenu } from "./menus";
 import {
   LineIcon,
-  RegistryIcon,
   RowActionsMenu,
   ROW_MENU_MARK,
   RowContextMenu,
   S,
+  WorkMark,
   backgroundSourceMark,
   sessionActivityLabel,
+  sessionWorkLabel,
 } from "@prismshadow/penguin-web/internal";
 import type { RowActionItem, SessionActivity } from "@prismshadow/penguin-web/internal";
 
@@ -69,14 +61,12 @@ import { rowGlyph, type RowGlyph } from "./row-glyph";
 export function glyphLabel(glyph: RowGlyph): string {
   switch (glyph.kind) {
     case "approvals":
-      return S.chat.pendingApprovals(glyph.count);
     case "running":
     case "compacting":
-      return sessionActivityLabel(glyph.kind);
+    case "background":
+      return sessionWorkLabel(glyph);
     case "unread":
       return sessionActivityLabel("completedUnread");
-    case "background":
-      return S.chat.backgroundTasks(glyph.count);
     case "pinned":
       return S.chat.pinnedSession;
     default:
@@ -84,30 +74,18 @@ export function glyphLabel(glyph: RowGlyph): string {
   }
 }
 
-/** The mark's drawing: a spinner for live work, else a line icon, each kind its own shape. */
+/** The mark's drawing: what goes on as every list draws it, else a line icon of its own shape. */
 function GlyphMark({ glyph }: { glyph: RowGlyph }) {
   switch (glyph.kind) {
     case "approvals":
-      // The warning tone mixed halfway to the ink (the kit's warning badge mixes its text so): a
-      // pack's warning is a fill-grade tone, under 3:1 on a light sidebar alone; half holds
-      // 3.1:1 on the selected fill in every pack.
-      return (
-        <LineIcon
-          icon={HourglassIcon}
-          box={14}
-          className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
-        />
-      );
     case "running":
-      return <Spinner aria-hidden className="size-3.5 text-muted-foreground" />;
     case "compacting":
-      return <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />;
+    case "background":
+      return <WorkMark kind={glyph.kind} />;
     case "unread":
       return <LineIcon icon={CircleCheckIcon} box={14} className="text-info" />;
     case "scheduled":
       return <LineIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />;
-    case "background":
-      return <LineIcon icon={ActivityIcon} box={14} className="text-muted-foreground" />;
     case "relay":
       return <LineIcon icon={SendIcon} box={14} className="text-muted-foreground" />;
     case "pinned":

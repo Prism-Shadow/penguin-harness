@@ -778,8 +778,6 @@ export const zh = {
     moreGroups: (n: number): string => `更多分组（${n}）`,
     empty: "没有已归档的对话。",
     noMatches: "没有匹配的已归档对话。",
-    /** The busy glyph's tooltip on a row whose Session is running. */
-    running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
@@ -5245,10 +5243,17 @@ export const zh = {
     browseWorkspaceFiles: "浏览文件",
     /** A Workspace group's menu: its directory's full path. */
     copyWorkspacePath: "复制路径",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
-        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`,
+    /** `running` and `waiting`: how many of the `count` are at work, or need an approval, now. */
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} 个还在运行`,
+        waiting > 0 && `${waiting} 个在等你确认`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? `现在有 ${now.join("，")}，归档后都会继续。` : "";
+      return count > 0
+        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。${going}在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
+        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`;
+    },
     /** The toast once a delete archived the group's conversations (the server's count). */
     deleteWorkspaceArchived: (count: number) =>
       `已归档 ${count} 个对话，可在「已归档对话」中取消归档。`,
@@ -6227,7 +6232,8 @@ export const zh = {
     forkNoReply: "还没有回复",
     /** The toast once a conversation left the list for the archive; its button brings it back. */
     sessionArchived: "已归档",
-    undoArchive: "撤销",
+    sessionArchivedRunning: "已归档，仍在运行",
+    sessionArchivedWaiting: "已归档，还在等你确认",
     copyMessage: "复制消息",
     deleteSession: "删除对话",
     renameSession: "重命名对话",
@@ -6268,6 +6274,8 @@ export const zh = {
     /** An archived conversation opened by its URL: what the stub in place of the transcript says. */
     archivedStub: {
       note: "这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。",
+      running: "它仍在运行。",
+      waiting: "它在等你确认，取消归档后就可以处理。",
     },
     /** The skills note's fixed phrase (the count picks the en plural); the skill names follow it as `nameList`. */
     skillsLabel: (_count: number): string => "使用技能",

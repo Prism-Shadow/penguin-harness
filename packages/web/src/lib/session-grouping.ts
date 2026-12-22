@@ -348,6 +348,16 @@ export function isSidebarRow(s: SessionInfo): boolean {
 }
 
 /**
+ * Whether a conversation waits for the person: an approval is pending in one the sidebar lists, or
+ * in one they opened themselves and archived while it worked. Archiving stops no work, so what it
+ * asks still has to reach them; what a program opened and nobody kept is not theirs to answer.
+ */
+export function waitsForPerson(s: SessionInfo): boolean {
+  if (s.pendingApprovalCount === 0) return false;
+  return isSidebarRow(s) || (s.archived && s.source === "user" && !isOrgSession(s));
+}
+
+/**
  * Whether a Session matches the sidebar's live title search: case-insensitive substring
  * over the stored title (untitled Sessions have none and never match a non-empty
  * query); a blank/whitespace query matches everything (search inactive).

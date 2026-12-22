@@ -67,6 +67,9 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
     label: string;
     key: string;
     count: number;
+    /** How many of them are at work, and how many wait for an approval. */
+    running: number;
+    waiting: number;
   } | null>(null);
   /** The confirmed delete is archiving the group's conversations on the server. */
   const [deletingWorkspaceBusy, setDeletingWorkspaceBusy] = useState(false);

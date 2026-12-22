@@ -119,15 +119,20 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         )}
       </Linger>
 
-      {/* Delete workspace: the copy names how many active conversations will be archived, that
-          the files on disk are untouched, and that unarchiving any of them brings the
-          Workspace back. A failure keeps it open. */}
+      {/* Delete workspace: the copy names how many active conversations will be archived and how
+          many of them are at work, that the files on disk are untouched, and that unarchiving any of
+          them brings the Workspace back. A failure keeps it open. */}
       <ConfirmDelete
         open={deletingWorkspace !== null}
         title={S.chat.deleteWorkspace}
         body={
           deletingWorkspace
-            ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
+            ? S.chat.deleteWorkspaceConfirm(
+                deletingWorkspace.label,
+                deletingWorkspace.count,
+                deletingWorkspace.running,
+                deletingWorkspace.waiting,
+              )
             : null
         }
         busy={deletingWorkspaceBusy}
