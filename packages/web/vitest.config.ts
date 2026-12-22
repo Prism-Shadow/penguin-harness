@@ -101,8 +101,9 @@ export default defineConfig({
     environment: "node",
     // Kubai's React binding stays a Node dependency; a module hook points its
     // `kubai-icons/runtime` import at the app's shim (src/lib/kubai-runtime.js), as the app's
-    // alias does. Inlining it through Vite instead cost every suite that reaches the app's face
-    // some 9,000 module transforms (test/kubai-runtime-hooks.mjs).
+    // alias does (test/kubai-runtime-hooks.mjs). The same hook reads the binding's some 9,000 icon
+    // and data modules from one bundle, which the global setup makes before the first suite.
+    globalSetup: [fileURLToPath(new URL("./test/kubai-bundle.mjs", import.meta.url))],
     // Node 25 and later define their own `localStorage` global, which is `undefined` without
     // `--localstorage-file`; vitest's jsdom environment leaves a global Node already has alone,
     // so every jsdom suite would read that one instead of jsdom's. Turned off, the name is

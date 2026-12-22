@@ -762,7 +762,7 @@ export function TaskManagerPage() {
 
   if (tree === null) {
     return (
-      <div className={frame}>
+      <div data-pane-scroller className={frame}>
         {header}
         {error !== null ? (
           <Empty>
@@ -821,7 +821,7 @@ export function TaskManagerPage() {
   return (
     <Selection.Provider value={{ selected, select: setSelected }}>
       <UsageShown.Provider value={usageShown}>
-        <div className={frame} data-task-rows="">
+        <div data-pane-scroller className={frame} data-task-rows="">
           {header}
           {/* The machine's readings, as the dashboard block's row of stats. */}
           <StatGroup columns={4} style={STAT_GROUP}>

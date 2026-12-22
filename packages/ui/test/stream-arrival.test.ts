@@ -253,7 +253,9 @@ describe("streaming text fading in", () => {
 
   it("pins newly added elements with animation.startTime = at via MutationObserver, skips untouched nodes, and re-pins restarted CSS animations", async () => {
     const makeNative = <T extends (...args: never[]) => unknown>(fn: T): T => {
-      Object.defineProperty(fn, "toString", { value: () => "function getAnimations() { [native code] }" });
+      Object.defineProperty(fn, "toString", {
+        value: () => "function getAnimations() { [native code] }",
+      });
       return fn;
     };
     const queries = new Map<Element, number>();
@@ -346,7 +348,9 @@ describe("streaming text fading in", () => {
 
   it("re-pins before paint when an ancestor panel hides/shows, when <html data-theme> or a <head> stylesheet swaps, and disconnects observers/listeners once no live arrivals remain (Item 13 & D4)", async () => {
     const makeNative = <T extends (...args: never[]) => unknown>(fn: T): T => {
-      Object.defineProperty(fn, "toString", { value: () => "function getAnimations() { [native code] }" });
+      Object.defineProperty(fn, "toString", {
+        value: () => "function getAnimations() { [native code] }",
+      });
       return fn;
     };
     const queries = new Map<Element, number>();
@@ -426,9 +430,7 @@ describe("streaming text fading in", () => {
       //    observer disconnect/reconnect; once data-state flips to "done" with no live arrivals,
       //    D4 disconnects both observers and removes animationstart immediately.
       const disconnectsBefore = disconnectSpy.mock.calls.length;
-      const animStartAdds = addSpy.mock.calls.filter(
-        (c) => c[0] === "animationstart",
-      ).length;
+      const animStartAdds = addSpy.mock.calls.filter((c) => c[0] === "animationstart").length;
       container.setAttribute("data-state", "streaming");
       span.removeAttribute("data-arrive");
       pinArrivals(container);
@@ -437,9 +439,7 @@ describe("streaming text fading in", () => {
       container.setAttribute("data-state", "done");
       pinArrivals(container);
       expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
-      const animStartRemoves = removeSpy.mock.calls.filter(
-        (c) => c[0] === "animationstart",
-      ).length;
+      const animStartRemoves = removeSpy.mock.calls.filter((c) => c[0] === "animationstart").length;
       expect(animStartRemoves).toBeGreaterThanOrEqual(animStartAdds);
 
       // Subsequent DOM mutations inside the settled container must not query getAnimations.

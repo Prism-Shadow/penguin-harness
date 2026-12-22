@@ -2,9 +2,8 @@
 /**
  * Round d7 W1 agent pins:
  *
- * - W1-01 The Agent pill on the home tray: below 24rem of the tray it shows the avatar alone (the
- *   name hides by the `tray` container, which only the home tray sets), and the pill keeps the
- *   Agent's name as its accessible name, so the workspace is no longer the only part that gives way.
+ * - W1-01 The Agent in the row under the message box: as the row narrows its name leaves and the
+ *   avatar stays, and the button keeps the Agent's name as its accessible name.
  * - W1-02 Framed lists that sit on the sheet take the card plane with their border, level with the
  *   Alert above them and the Settings cards beside them. The API keys list sits inside a Card and
  *   keeps no fill of its own.
@@ -44,12 +43,12 @@ const docs: AgentSummary = {
 
 afterEach(unmountAll);
 
-describe("the Agent pill on a narrow tray", () => {
-  it("hides its name by the tray container and keeps the name as the accessible name", async () => {
+describe("the Agent in the row under the message box", () => {
+  it("leaves its name out on a narrow row and keeps it as the accessible name", async () => {
     await mount(h(AgentSelect, { agents: [docs], selected: docs, onSelect: vi.fn(), empty: "" }));
     const pill = button(S.chat.agentPillName("Docs Expert"));
     const name = [...pill.querySelectorAll("span")].find((s) => s.textContent === "Docs Expert")!;
-    expect(name.className).toContain("@max-[24rem]/tray:hidden");
+    expect(name.dataset.leave).toBe("2");
     expect(pill.getAttribute("aria-label")).toBe(S.chat.agentPillName("Docs Expert"));
   });
 });

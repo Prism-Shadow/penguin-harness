@@ -180,10 +180,7 @@ describe("the messaging binding dialog", () => {
     );
     await waitFor(() => appIdBoxes().length === 2);
     // The panel renders first: its App ID box comes first in the document.
-    await type(
-      appIdBoxes()[0]!,
-      "cli_panel",
-    );
+    await type(appIdBoxes()[0]!, "cli_panel");
     await click(button(en.common.close));
     expect(promptOpen()).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);

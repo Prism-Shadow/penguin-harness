@@ -140,7 +140,7 @@
     :is(
       [data-slot="message-scroller-content"],
       [data-slot="page-frame-content"],
-      [data-slot="composer-footer"],
+      [data-slot="prompt-input-dock"],
       [data-slot="dock-inner"]
     ) {
     --sidebar-width: initial;
@@ -246,6 +246,7 @@
   flex-direction: column-reverse;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  pointer-events: auto;
 }
 
 /* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
