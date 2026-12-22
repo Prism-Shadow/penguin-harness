@@ -677,7 +677,7 @@ export function FindBar() {
       >
         {/* At the bottom the results grow upwards, so the field stays where it is. */}
         <Command {...command} className={cn("min-h-0 bg-transparent", low && "flex-col-reverse")}>
-          <div className="shrink-0 p-0.5">{row}</div>
+          <div className="shrink-0">{row}</div>
           {results}
         </Command>
       </Card>
