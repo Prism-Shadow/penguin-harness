@@ -1,14 +1,16 @@
 /**
  * Pulling the window's edge moves everything with it once, and nothing back and forth.
  *
- * The right dock gives way as the window gets narrower: the conversation keeps its reading width
- * beside it. That size changes with every step of the pull, while the same box also opens and
- * closes with a spring. When the size that follows the window goes through the spring, each step
- * starts it again: the conversation swings around its place and wraps its text to and fro.
+ * The docks give way as the window gets smaller: the conversation keeps its reading width beside
+ * the right one, the composer and a strip of messages keep their room above the bottom one. That
+ * size changes with every step of the pull, while the same box also opens and closes with a spring.
+ * When the size that follows the window goes through the spring, each step starts it again: the
+ * conversation swings around its place and wraps its text to and fro.
  *
  * Scenarios, each read after every painted frame:
  * - A window pulled narrower and wider with the right dock open: the dock's edge never turns
  *   against the pull, and in every frame the dock takes what the conversation leaves it.
+ * - The same for the window's height with the bottom dock open.
  * - A window pulled while the dock opens: one motion, which arrives.
  * - Opening the dock is still a motion.
  */
@@ -126,6 +128,23 @@ test("a window pulled narrower and wider moves the right dock's edge one way", a
       Math.abs(frame.dock - Math.min(widest, frame.row - CHAT_KEEPS)),
     );
     expect(Math.max(...off), `to ${width}: the dock's width in its frame`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("a window pulled lower and higher moves the bottom dock's edge one way", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openSession(page, "wlower");
+  await page.getByTestId("dock-toggle-bottom").click();
+  await expect(dockAt(page, "bottom")).toBeVisible();
+  await page.waitForTimeout(1200);
+  for (const height of [560, 900]) {
+    await watch(page, "bottom");
+    await pull(page, { width: 1280, height });
+    const { frames, starts } = await page.evaluate(() => window.__frames());
+    expect(new Set(frames.map((frame) => frame.row)).size).toBeGreaterThan(20);
+    expect(turns(frames.map((frame) => frame.beside)), `to ${height}: turns`).toBe(0);
+    expect(turns(frames.map((frame) => frame.dock)), `to ${height}: turns of the height`).toBe(0);
+    expect(starts, `to ${height}: motions started`).toBe(0);
   }
 });
 
