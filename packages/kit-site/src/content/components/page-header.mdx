@@ -86,7 +86,25 @@ A board of columns, a week grid or a row of chips that does not wrap goes in `Pa
 
 <ComponentPreview name="page-frame-bleed" />
 
+### In a Top Bar
+
+In an app shell that keeps one row across its top, wrap the page in `PageBar`. The page's `PageHeader`, wherever it renders, is then drawn in the bar: its title and actions on one line at the pane-header height.
+
+The description stays in the page as its first line. A page with no `PageHeader` leaves the bar empty, so every page's content starts at the same height.
+
+<ComponentPreview name="page-bar" />
+
 ## API Reference
+
+### PageBar
+
+| Prop       | Type      | Default |
+| ---------- | --------- | ------- |
+| `disabled` | `boolean` | `false` |
+
+`disabled` draws no bar and leaves the header in the page, as on a phone. The page stays mounted when it changes.
+
+Takes the props of a `div`.
 
 ### PageFrame
 

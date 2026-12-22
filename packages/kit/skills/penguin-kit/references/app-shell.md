@@ -123,7 +123,7 @@ TitleBar
 
 A page’s title, description and actions.
 
-- Exports: `PageFrame`, `PageFrameBleed`, `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`, `PageHeaderSecondary`, `PageHeaderMore`
+- Exports: `PageBar`, `PageFrame`, `PageFrameBleed`, `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`, `PageHeaderSecondary`, `PageHeaderMore`
 - Full page, every example's source inline: `/docs/components/page-header.md` on the kit site
 
 ### Usage

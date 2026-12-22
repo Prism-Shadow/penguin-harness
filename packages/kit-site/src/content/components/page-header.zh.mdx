@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f018caa8a317 */}
+{/* en: sha256:06f8e7ee1de9 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -88,7 +88,25 @@ PageFrame
 
 <ComponentPreview name="page-frame-bleed" />
 
+### 放进顶栏 \{#in-a-top-bar\}
+
+如果应用外壳的顶部始终只有一行，就把页面包在 `PageBar` 里。页面的 `PageHeader` 不论写在哪里，都会画在这条顶栏上：标题和操作排在一行，高度是面板头部的高度。
+
+描述留在页面里，作为第一行。没有 `PageHeader` 的页面，顶栏是空的，所以每个页面的内容都从同一高度开始。
+
+<ComponentPreview name="page-bar" />
+
 ## API 参考 \{#api-reference\}
+
+### PageBar
+
+| 属性 | 类型 | 默认值 |
+| ---------- | --------- | ------- |
+| `disabled` | `boolean` | `false` |
+
+`disabled` 不画顶栏，页头留在页面里，用于手机。切换时页面不会重新挂载。
+
+接受 `div` 的属性。
 
 ### PageFrame
 
