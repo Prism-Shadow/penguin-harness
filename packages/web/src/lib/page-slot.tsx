@@ -57,7 +57,7 @@ export function useNarrow() {
 /**
  * What changes with the page around it does so at once: page-switch.ts plays that change and marks
  * the page area for it (`data-page-switch`). While it waits (`data-page-wait`) only what was on
- * screen before is seen (`data-stands`), not the page being laid out.
+ * screen before is seen (`data-stands`), not the page being laid out, which already takes presses.
  *
  * What comes or goes beside a page that stays (an app in the dock, a stand-in replaced) is a
  * fade-through (DESIGN.md §Motion). Both fades start on the same frame: what arrives comes in on
@@ -68,7 +68,7 @@ export function useNarrow() {
  * this off meanwhile), so the two never fade the same page twice.
  */
 const SLOT_ENTER =
-  "transition-opacity starting:opacity-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! in-data-page-wait:not-data-stands:pointer-events-none in-data-page-wait:not-data-stands:opacity-0";
+  "transition-opacity starting:opacity-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! in-data-page-wait:not-data-stands:opacity-0";
 const SLOT_LEAVE =
   "pointer-events-none transition-opacity opacity-0 duration-(--duration-spring-effects-through)! ease-(--ease-spring-effects-through) data-stands:opacity-100";
 const SLOT_AT_ONCE = "in-data-page-switch:transition-none!";

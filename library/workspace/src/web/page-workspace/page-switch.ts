@@ -2,10 +2,11 @@
  * How one page gives way to another (DESIGN.md §Motion). What leaves is gone in the frame that the
  * arriving page is there, so no frame is empty and none shows two texts:
  *
- * - "conversation": one conversation for another. The one on screen stands for the moment the
- *   arriving one takes to load and be laid out, unseen; then that one is there in one frame, at
- *   full strength and in its final place. One that takes longer is shown as it loads: its title,
- *   its panels and its composer, where the messages then come in. Nothing fades.
+ * - "conversation": one conversation for another, in one frame and at full strength. One that is
+ *   in memory is drawn and laid out unseen first, a frame or two for which the one on screen
+ *   stands, so that it is there in its final place. One whose messages have to be fetched is there
+ *   at once: its title, its panels and its composer, where the messages then come in. Nothing
+ *   fades, and a press on the page meanwhile is the arriving one's.
  * - "page": any other change. The arriving page is visible from its first frame and comes up to
  *   full strength on effects.default.
  * - "sent": New chat becomes the conversation its first message created. As "page", and the
@@ -24,15 +25,12 @@ import {
   parkedDraftIdOf,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { inViewTransition, reducedMotion, timing } from "../motion";
-import { holdComposer, isLoading } from "./composer-hold";
+import { holdComposer, isFetching, isLoading } from "./composer-hold";
 
 /** The pages of the page area: a slot (an app docked beside a conversation has its own), a route. */
 const PAGES = ":is([data-pane], [data-page-route])";
 
-/**
- * The longest a conversation stands in for another (ms). Going back to one that is in memory takes
- * less, a first visit more; past this, the old one reads as a press that did not count.
- */
+/** The longest a conversation stands in for one in memory (ms), should that never be drawn. */
 const STAND_MS = 100;
 
 /** The strength an arriving page is first seen at. */
@@ -100,9 +98,10 @@ export function subscribePageWaits(onChange: () => void): () => void {
 }
 
 /**
- * Keeps `standing` on screen until the conversation arriving in `area` has loaded and has been laid
- * out once more, which is when its transcript is scrolled to its place; then calls `done`. Returns
- * what ends it now.
+ * Keeps `standing` on screen until the conversation arriving in `area` has been drawn and has been
+ * laid out once more, which is when its transcript is scrolled to its place; then calls `done`. One
+ * that has to fetch its messages is not waited for: the first check runs before the first paint. A
+ * press on the page ends the wait: it is for the page arriving. Returns what ends it now.
  */
 function standIn(area: HTMLElement, standing: readonly Element[], done: () => void): () => void {
   for (const page of standing) page.setAttribute("data-stands", "");
@@ -113,21 +112,25 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
   let frame = 0;
   const release = () => {
     cancelAnimationFrame(frame);
+    area.removeEventListener("pointerdown", show, true);
     delete area.dataset.pageWait;
     for (const page of standing) page.removeAttribute("data-stands");
     if (waiting) setWaiting(false);
   };
+  function show() {
+    for (const page of area.querySelectorAll("[data-pane]")) settle(page);
+    release();
+    done();
+  }
   const check = () => {
     const loading = isLoading(area);
-    if ((laidOut && !loading) || performance.now() - since >= STAND_MS) {
-      for (const page of area.querySelectorAll("[data-pane]")) settle(page);
-      release();
-      return done();
-    }
+    if ((laidOut && !loading) || isFetching(area) || performance.now() - since >= STAND_MS)
+      return show();
     laidOut = !loading;
     frame = requestAnimationFrame(check);
   };
   frame = requestAnimationFrame(check);
+  area.addEventListener("pointerdown", show, true);
   return release;
 }
 

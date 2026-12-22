@@ -15,17 +15,31 @@ const FOOT = ":is([data-slot=composer-footer], [data-slot=prompt-input-dock])";
 export const HOLDING =
   "[&[data-composer-held]_[data-pane]_:is([data-slot=composer-footer],[data-slot=prompt-input-dock])]:opacity-0";
 
-/** Skeletons, where a conversation's messages come from, the room left for what comes next. */
-const LOADING =
-  "[data-pane]:not([data-pane=right]) :is([data-slot=skeleton], [data-slot=history-loading], [data-slot=page-loading]):not([data-dock-content] *)";
+/**
+ * What stands where a conversation's messages will be: skeletons, or where they come from, while
+ * they have to be fetched; an empty room while they are in memory and only have to be drawn.
+ */
+const FETCHING = ["skeleton", "history-loading"];
+const DRAWING = ["page-loading"];
 
 /** A page that is neither loading nor drawing a composer for this long has none (it failed). */
 const NONE_MS = 2000;
 
-/** Whether the conversation in `area` is still loading. What its dock loads is not waited for. */
-export function isLoading(area: HTMLElement): boolean {
-  return [...area.querySelectorAll(LOADING)].some((part) => part.checkVisibility());
+/** Whether the conversation in `area` shows one of `parts`. What its dock loads is not counted. */
+function shows(area: HTMLElement, parts: readonly string[]): boolean {
+  const slots = parts.map((part) => `[data-slot=${part}]`).join();
+  return [
+    ...area.querySelectorAll(
+      `[data-pane]:not([data-pane=right]) :is(${slots}):not([data-dock-content] *)`,
+    ),
+  ].some((part) => part.checkVisibility());
 }
+
+/** Whether the conversation in `area` has to fetch its messages before it can show them. */
+export const isFetching = (area: HTMLElement): boolean => shows(area, FETCHING);
+
+/** Whether the conversation in `area` is still loading. */
+export const isLoading = (area: HTMLElement): boolean => shows(area, [...FETCHING, ...DRAWING]);
 
 /** The composer on screen in `area`, once it can take over: drawn, its page done fading in. */
 function arrived(area: HTMLElement): boolean {
@@ -60,6 +74,8 @@ export function holdComposer(area: HTMLElement, draftId: string): () => void {
     top: `${box.top - origin.top}px`,
     width: `${box.width}px`,
     height: `${box.height}px`,
+    // The foot's own (it reaches up under the messages) would move the picture off that place.
+    margin: "0",
     zIndex: String(layer("raised")),
     pointerEvents: "none",
   });

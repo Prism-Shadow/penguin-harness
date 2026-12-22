@@ -151,8 +151,8 @@ export function leaveInPlace(
   const from = parseFloat(style.opacity);
   if (style.visibility === "hidden" || !(from > 0)) return;
   const box = el.getBoundingClientRect();
-  const clipPath = leavingClip(el);
   const photographed = inViewTransition();
+  const clipPath = leavingClip(el);
   // It leaves at its fade's end state: nothing paints between here and its return below.
   const opacity = el.style.opacity;
   el.style.opacity = "0";

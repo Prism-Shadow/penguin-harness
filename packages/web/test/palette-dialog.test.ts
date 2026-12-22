@@ -173,6 +173,25 @@ describe("the palette panel", () => {
     expect(pressedTab()).toEqual([S.commandPalette.tabs.all]);
   });
 
+  it("has the keyboard before the next key: none reaches what was focused as it opened", async () => {
+    const composer = document.body.appendChild(document.createElement("textarea"));
+    composer.focus();
+    await act(async () => {
+      openPalette();
+      expect(document.activeElement).toBe(field());
+      // Started over on a tab it is a new field, which has it as soon.
+      openPalette({ scope: "agents" });
+      expect(document.activeElement).toBe(field());
+    });
+    await settle();
+    expect(document.activeElement).toBe(field());
+    expect(pressedTab()).toEqual([S.commandPalette.tabs.agents]);
+    // And closing gives it back to where it was.
+    await key("Escape");
+    expect(document.activeElement).toBe(composer);
+    composer.remove();
+  });
+
   it("walks the filter tabs with Tab, Shift+Tab and the arrows, and Backspace returns to All", async () => {
     await open();
     await key("Tab");
