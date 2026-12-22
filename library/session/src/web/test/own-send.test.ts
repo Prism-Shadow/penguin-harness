@@ -141,10 +141,11 @@ describe("a message sent while scrolled up", () => {
   });
 
   it("passes a long transcript without rows joining above the screen on the way", async () => {
-    const long = Array.from(
-      { length: 30 },
-      (_, i): ChatItem => ({ kind: "user_text", id: 100 + i, text: `${i} `.padEnd(680, "word ") }),
-    );
+    const long = Array.from({ length: 30 }, (_, i): ChatItem => ({
+      kind: "user_text",
+      id: 100 + i,
+      text: `${i} `.padEnd(680, "word "),
+    }));
     const firstRow = () =>
       Number(
         scroller.current!.querySelector<HTMLElement>("[data-outline-anchor]")!.dataset

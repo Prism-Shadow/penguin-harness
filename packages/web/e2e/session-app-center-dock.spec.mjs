@@ -61,9 +61,7 @@ test("the catalog in a conversation opens a native app beside its original draft
   const openCatalog = chat.getByRole("button", { name: "Open App Center", exact: true });
   await expect(openCatalog).toBeVisible();
   config.resolve();
-  await expect(
-    chat.getByRole("button", { name: "Change to 175k", exact: true }),
-  ).toBeVisible();
+  await expect(chat.getByRole("button", { name: "Change to 175k", exact: true })).toBeVisible();
   await openCatalog.click();
   const catalog = page.locator('[data-workspace-page="catalog"]');
   const modelsTile = catalog.locator('li[data-app="system_agent/models"] > button').first();
