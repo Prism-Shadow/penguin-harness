@@ -10,7 +10,7 @@ import {
 import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
-import { usePageWorkspace } from "./page-workspace-context";
+import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, springMs } from "./swap-fade";
 
 const narrowQuery = "(max-width: 767px)";
@@ -142,6 +142,10 @@ export function PageSlot({
   }, [standIn]);
   const veiled = standIn && !standInDue;
   const hidden = !shown && !lingering;
+  // A page leaving stays in the workspace it was last shown in: a conversation keeps the dock beside
+  // it, and is not laid out again under its own fade.
+  const lastShownIn = useRef(workspace);
+  if (shown) lastShownIn.current = workspace;
   // An app docked beside a conversation is drawn in its dock's box, and leaves from that box.
   const dockBox = useRef<typeof bounds>(null);
   if (shown) dockBox.current = docked ? bounds : null;
@@ -176,17 +180,19 @@ export function PageSlot({
       onPointerDownCapture={activate}
       onFocusCapture={activate}
     >
-      <PageIdentity.Provider value={page}>
-        <PaneFocus.Provider value={focused}>
-          <PageArrival.Provider value={arrival}>
-            {keepRunning ? (
-              children
-            ) : (
-              <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
-            )}
-          </PageArrival.Provider>
-        </PaneFocus.Provider>
-      </PageIdentity.Provider>
+      <PageWorkspaceContext.Provider value={hidden ? workspace : lastShownIn.current}>
+        <PageIdentity.Provider value={page}>
+          <PaneFocus.Provider value={focused}>
+            <PageArrival.Provider value={arrival}>
+              {keepRunning ? (
+                children
+              ) : (
+                <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
+              )}
+            </PageArrival.Provider>
+          </PaneFocus.Provider>
+        </PageIdentity.Provider>
+      </PageWorkspaceContext.Provider>
     </div>
   );
 }

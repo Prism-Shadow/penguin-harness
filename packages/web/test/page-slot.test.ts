@@ -5,6 +5,8 @@
  *   effects.through, inert, under the one arriving.
  * - The page leaving stays drawn until the arriving one has faded in, then hides.
  * - An app docked beside a conversation leaves from its dock's box, never from the whole page.
+ * - The page leaving still reads the workspace it was last shown in, so a conversation keeps its dock
+ *   under its fade; once hidden it reads the one on screen.
  * - When one conversation gives way to another, what leaves is cut (page-switch.ts marks the
  *   area), and a slot dropped in that change leaves no copy. Any other page dropped while on screen
  *   is put back to fade out where it stood.
@@ -14,7 +16,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenPage } from "../src/lib/page-layout";
 import { PageSlot } from "../src/lib/page-slot";
-import { PageWorkspaceContext, type Workspace } from "../src/lib/page-workspace-context";
+import {
+  PageWorkspaceContext,
+  usePageWorkspace,
+  type Workspace,
+} from "../src/lib/page-workspace-context";
 
 // The dock the docked app is drawn in: jsdom lays nothing out.
 vi.mock("../src/lib/session-app-dock", async (original) => ({
@@ -58,11 +64,19 @@ function show(
         h(
           "main",
           { "data-page-switch": pageSwitch },
-          mounted.map((page) => h(PageSlot, { key: page.id, id: page.id, children: page.title })),
+          mounted.map((page) =>
+            h(PageSlot, { key: page.id, id: page.id, children: h(Reads, { id: page.id }) }),
+          ),
         ),
       ),
     ),
   );
+}
+/** The pages on screen in the workspace, as each page last read it. */
+const reads: Record<string, string> = {};
+function Reads({ id }: { id: string }) {
+  reads[id] = usePageWorkspace()!.layout.visible.join(" ");
+  return null;
 }
 const slot = (page: OpenPage) =>
   host.querySelector<HTMLElement>(`[data-workspace-page="${page.id}"]`);
@@ -135,6 +149,15 @@ describe("PageSlot", () => {
     // Once hidden it is an ordinary page again.
     act(() => void vi.advanceTimersByTime(232));
     expect(slot(app)!.style.width).toBe("");
+  });
+
+  it("keeps a page in the workspace it was last shown in while it leaves", () => {
+    show(a, [a, agents, app], { dock: app });
+    show(agents, [a, agents, app]);
+    expect(reads[agents.id]).toBe("agents");
+    expect(reads[a.id]).toBe("chat:a app:x");
+    act(() => void vi.advanceTimersByTime(232));
+    expect(reads[a.id]).toBe("agents");
   });
 
   it("leaves no copy of a conversation, or the app beside it, dropped for another one", async () => {
