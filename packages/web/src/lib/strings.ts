@@ -5659,6 +5659,7 @@ export const zh = {
       what: {
         key: (p: string, _m: string) => `${p} 不接受这个 API key`,
         credit: (p: string, _m: string) => `${p} 的账户余额不足`,
+        quota: (p: string, _m: string) => `${p} 的账户额度已用完`,
         model: (p: string, m: string) => `${p} 没有 ${m} 这个模型`,
         permission: (_p: string, m: string) => `这个 API key 无权使用 ${m}`,
         turnedAway: (p: string, _m: string) => `${p} 不接受从这里发出的请求`,
@@ -5668,7 +5669,7 @@ export const zh = {
         offline: (p: string, _m: string) => `连不上 ${p}`,
         notRunning: (p: string, _m: string) => `到 ${p} 的连接被拒绝了`,
         certificate: (p: string, _m: string) => `到 ${p} 的连接不可信`,
-        address: (p: string, _m: string) => `${p} 的地址打开的是一个网页`,
+        webPage: (p: string, _m: string) => `回应的是一个网页，不是 ${p}`,
         proxy: (p: string, _m: string) => `通往 ${p} 的代理需要密码`,
         tooLong: (_p: string, m: string) => `内容太长，${m} 一次读不完`,
         fastMode: (_p: string, m: string) => `${m} 不支持快速模式`,
@@ -5681,19 +5682,22 @@ export const zh = {
       },
       /** `what.model` where the records don't name the model. */
       noSuchModel: (p: string) => `${p} 没有这个模型`,
+      /** `what.refused` with the code it was refused with. */
+      withStatus: (what: string, status: number) => `${what}（HTTP ${status}）`,
       todo: {
         key: "换一个可用的 key，再重试。",
         credit: "请为账户充值，或换一个模型。",
+        quota: "请查看账户的套餐和付款，或换一个模型。",
         model: "换一个模型就能继续。",
         permission: "换一个模型，或换一个有权限的 key。",
-        turnedAway: "它可能不向这个国家或地区、或这个网络提供服务。换个网络，或换一家的模型。",
+        turnedAway: "它表示不向这个国家或地区提供服务。请换一家的模型。",
         busy: "稍等片刻再重试。",
         slow: "重试一次，还不行就换一个模型。",
         down: "通常很快会恢复。过几分钟再重试，或换一个模型。",
         offline: "请检查网络连接，再重试。",
         notRunning: "确认模型的服务或你的代理正在运行，再重试。",
         certificate: "对方的证书没有通过验证。检查这台电脑的日期，以及代理或安全软件，再重试。",
-        address: "在模型设置里检查地址，再重试。",
+        webPage: "请检查网络和代理，再重试。",
         proxy: "在代理地址里填上用户名和密码，再重试。",
         tooLong: "换一个能读更长内容的模型，或新开对话并把消息改短。",
         fastMode: "在模型设置里关闭快速模式，再重试。",
@@ -5706,6 +5710,8 @@ export const zh = {
       },
       /** Instead of `todo` where a person typed the address themselves. */
       ownTodo: {
+        webPage: "请检查模型设置里的地址，再重试。",
+        refused: "请检查模型设置里的地址，或换一个模型。",
         garbled: "重试一次。如果还是这样，请检查模型设置里的地址。",
         offline: "请检查网络连接和模型设置里的地址，再重试。",
         notRunning: "确认模型的服务正在运行，地址也没有填错。",

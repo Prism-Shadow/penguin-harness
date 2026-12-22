@@ -18,12 +18,14 @@ import {
   isWebPage,
   lacksPermission,
   limitPasses,
+  namesModel,
   providerSentenceOf,
 } from "./provider-error";
 
 export type FailureKind =
   | "key"
   | "credit"
+  | "quota"
   | "model"
   | "permission"
   | "turnedAway"
@@ -33,7 +35,7 @@ export type FailureKind =
   | "offline"
   | "notRunning"
   | "certificate"
-  | "address"
+  | "webPage"
   | "proxy"
   | "tooLong"
   | "fastMode"
@@ -61,16 +63,22 @@ export interface FailedRequest {
 export function failureKind(failed: FailedRequest): FailureKind {
   const status = httpStatusOf(failed.message);
   const complaint = complaintOf(failed.message);
+  // Whatever the code: no model answered, but a guard or a sign-in page on the way, or an address
+  // that serves none. One that failed itself (5xx) or found the message too big said that much.
+  const page = isWebPage(failed.message) && status !== 413 && (status === null || status < 500);
+  if (page && complaint !== "proxy") return "webPage";
   switch (failed.errorCode ?? failed.status) {
     case "auth":
       return "key";
     case "rate_limited":
-      return complaint === "credit" && !limitPasses(failed.message) ? "credit" : "busy";
+      return (complaint === "credit" || complaint === "quota") && !limitPasses(failed.message)
+        ? complaint
+        : "busy";
     case "denied":
-      if (status === 402 || complaint === "credit") return "credit";
-      if (status === 404 && isWebPage(failed.message)) return "address";
-      if (status === 404 || complaint === "model") return "model";
-      return complaint ?? (lacksPermission(failed.message) ? "permission" : "refused");
+      if (status === 402) return "credit";
+      if (complaint !== null) return complaint;
+      if (status === 404 && namesModel(failed.message)) return "model";
+      return lacksPermission(failed.message) ? "permission" : "refused";
     case "rejected":
       return complaint ?? (status === 413 ? "tooLong" : "refused");
     case "timeout":
@@ -118,10 +126,13 @@ export function failureWhat(
   kind: FailureKind = failureKind(failed),
 ): string {
   const { provider, model } = named(failed.model);
-  const said =
+  const status = kind === "refused" ? httpStatusOf(failed.message) : null;
+  const what =
     kind === "model" && failed.model === undefined
       ? S.chat.failure.noSuchModel(provider)
       : S.chat.failure.what[kind](provider, model);
+  // Nobody can say more about a refusal than who refused and with which code.
+  const said = status === null ? what : S.chat.failure.withStatus(what, status);
   // The stand-in for a provider nobody named may open the sentence, and in Chinese stands among
   // Chinese words, without the spaces a Latin name has.
   return (
@@ -150,6 +161,7 @@ export interface FailureHelp {
 
 const FIXED_BY_ANOTHER_MODEL: ReadonlySet<FailureKind> = new Set([
   "credit",
+  "quota",
   "model",
   "permission",
   "turnedAway",
@@ -159,7 +171,14 @@ const FIXED_BY_ANOTHER_MODEL: ReadonlySet<FailureKind> = new Set([
 ]);
 
 /** What an address of one's own may be to blame for: `ownTodo` says so. */
-const MAYBE_THE_ADDRESS = ["garbled", "offline", "notRunning", "certificate"] as const;
+const MAYBE_THE_ADDRESS = [
+  "webPage",
+  "garbled",
+  "offline",
+  "notRunning",
+  "certificate",
+  "refused",
+] as const;
 
 /** What happened and what helps. */
 export function failureHelp(failed: FailedRequest): FailureHelp {
@@ -177,11 +196,11 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
     ? "again"
     : kind === "key"
       ? "key"
-      : kind === "credit" && account !== null
+      : (kind === "credit" || kind === "quota") && account !== null
         ? "account"
-        : kind === "fastMode" || kind === "address" || address !== undefined
+        : kind === "fastMode" || address !== undefined
           ? "settings"
-          : kind === "proxy"
+          : kind === "proxy" || kind === "webPage"
             ? "network"
             : kind === "ours"
               ? "report"
