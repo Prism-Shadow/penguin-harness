@@ -30,11 +30,15 @@ const TOUCH = 2;
 const onScreen = (el: HTMLElement) =>
   el.checkVisibility?.({ visibilityProperty: true }) ?? el.isConnected;
 
-/** Where what a page's head holds ends: under it may be padding of its own, where nothing is drawn. */
+/**
+ * Where what a page's head draws ends: under it may be padding of its own, where nothing is drawn.
+ * An icon may stand in a box without height, so its shapes are asked too.
+ */
 function footOf(head: HTMLElement): number {
   const held = document.createRange();
   held.selectNodeContents(head);
-  return held.getBoundingClientRect().bottom;
+  const drawn = [held, ...head.querySelectorAll("svg > *, img")];
+  return Math.max(...drawn.map((it) => it.getBoundingClientRect().bottom));
 }
 
 /** The air under a page's head: down to what the next box after it holds. */
