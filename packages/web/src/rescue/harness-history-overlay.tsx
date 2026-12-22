@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Alert,
+  AlertAction,
   AlertDescription,
   Badge,
   Button,
@@ -163,8 +164,11 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
   const t = S.harnessHistory;
   const [history, setHistory] = useState<VersionHistoryResponse | null>(null);
   const [error, setError] = useState<ReactNode>(null);
+  // Raised by "Retry", which reads the list (below: the version's changes) once more.
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(0);
   const [diff, setDiff] = useState<DiffLoad>({ state: "idle" });
+  const [diffAttempt, setDiffAttempt] = useState(0);
   // What the detail pane shows for the selected version: its changes, or its whole tree.
   const [view, setView] = useState<"changes" | "tree">("changes");
   // Rollback: armed by the first click, sent by the second. A push that lands replaces the
@@ -195,7 +199,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   const reload = () =>
     api
@@ -289,13 +293,20 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     return () => {
       cancelled = true;
     };
-  }, [entry, previous]);
+  }, [entry, previous, diffAttempt]);
 
   const muted = "text-sm text-muted-foreground";
-  const failed = (failure: ReactNode, className = "") => (
+  const failed = (failure: ReactNode, className = "", retry?: () => void) => (
     <Alert variant="destructive" className={className}>
       <CircleAlertIcon />
       <AlertDescription>{failure}</AlertDescription>
+      {retry && (
+        <AlertAction>
+          <Button size="sm" variant="outline" onClick={retry}>
+            {S.common.retry}
+          </Button>
+        </AlertAction>
+      )}
     </Alert>
   );
 
@@ -315,7 +326,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="mx-auto max-w-6xl">
-            {error !== null && failed(error, "mt-4")}
+            {error !== null && failed(error, "mt-4", () => setAttempt((n) => n + 1))}
 
             {history === null ? (
               error === null && (
@@ -463,7 +474,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                         ) : diff.state === "loading" || diff.state === "idle" ? (
                           <Skeleton className="mt-2 h-9 w-full" />
                         ) : diff.state === "error" ? (
-                          failed(diff.failure, "mt-2")
+                          failed(diff.failure, "mt-2", () => setDiffAttempt((n) => n + 1))
                         ) : diff.diff.modules.length + diff.diff.ifaces.length === 0 &&
                           diff.diff.types.added +
                             diff.diff.types.removed +
