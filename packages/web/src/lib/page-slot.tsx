@@ -9,7 +9,13 @@ import {
   type ReactNode,
 } from "react";
 import { layer } from "@prismshadow/penguin-ui";
-import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
+import {
+  DockAppEdge,
+  useDockBounds,
+  sessionAppPair,
+  slotDomId,
+  contextualDockPage,
+} from "./session-app-dock";
 import { PaneFocus, PageArrival, PageIdentity, SidebarBeside } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, springMs } from "./swap-fade";
@@ -183,7 +189,9 @@ export function PageSlot({
         if (event.target === event.currentTarget && event.propertyName === "opacity")
           setLingering(false);
       }}
-      onPointerDownCapture={activate}
+      onPointerDownCapture={({ target }) => {
+        if (!(target instanceof Element && target.hasAttribute("data-dock-edge"))) activate();
+      }}
       onFocusCapture={activate}
     >
       <PageIdentity.Provider value={page}>
@@ -197,6 +205,7 @@ export function PageSlot({
           </PageArrival.Provider>
         </PaneFocus.Provider>
       </PageIdentity.Provider>
+      {docked && bounds?.onEdge && <DockAppEdge id={id} />}
     </div>
   );
 }
