@@ -19,7 +19,9 @@
  * entry, so the card can say why it asks.
  *
  * The request also names the paths that lead outside the Session's workspace
- * (outside-workspace.ts): a path alone does not show where its links end.
+ * (outside-workspace.ts): a path alone does not show where its links end. An allowed call starts
+ * at once, so they are looked at again right before: when one of them leads somewhere outside that
+ * the person was not told of (a link made while the question stood), the call is asked again.
  *
  * Every approval decision re-reads the current approval_mode (`getMode` reads the DB),
  * so mode changes take effect immediately.
@@ -179,14 +181,11 @@ export function makeApprove(args: {
   workspace?: () => string | undefined;
 }): ApproveFn {
   const { getMode, toolPermission, registry, publishRequest, unattended, workspace } = args;
-  const manual = (
+  const ask = (
     toolCall: AmspRecord<ToolCallPayload>,
-    reason?: ApprovalReason,
+    reason: ApprovalReason | undefined,
+    paths: OutsidePath[],
   ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const root = workspace?.();
-    const { name, arguments: argsJson } = toolCall.payload;
-    const paths = root === undefined ? [] : outsideWorkspace(name, argsJson, root);
     const outside = paths.length > 0 ? paths : undefined;
     const promise = registry.wait(toolCall, reason, outside);
     publishRequest({
@@ -196,6 +195,28 @@ export function makeApprove(args: {
       ...(outside !== undefined ? { outside } : {}),
     });
     return promise;
+  };
+  const manual = async (
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+  ): Promise<ApprovalDecision> => {
+    if (unattended?.() === true) return "deny";
+    const look = (): OutsidePath[] => {
+      const root = workspace?.();
+      const { name, arguments: argsJson } = toolCall.payload;
+      return root === undefined ? [] : outsideWorkspace(name, argsJson, root);
+    };
+    let told = look();
+    for (;;) {
+      const decision = await ask(toolCall, reason, told);
+      if (decision !== "allow") return decision;
+      const known = told;
+      const isKnown = (now: OutsidePath): boolean =>
+        known.some((then) => then.argument === now.argument && then.path === now.path);
+      const now = look();
+      if (now.every(isKnown)) return decision;
+      told = now.map((place) => (isKnown(place) ? place : { ...place, moved: true }));
+    }
   };
   return async (toolCall, context) => {
     const mode = getMode(toolCall);
