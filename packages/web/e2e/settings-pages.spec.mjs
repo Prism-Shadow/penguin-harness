@@ -59,26 +59,34 @@ async function go(page, path) {
 
 const middle = (box) => box.y + box.height / 2;
 
-test("every page has the same top", async ({ page }) => {
-  test.setTimeout(180_000);
-  await page.goto(`${BASE}/settings/account`);
-  const tops = new Map();
-  for (const path of PAGES) {
-    await go(page, `/settings/${path}`);
-    await expect(page).toHaveURL(
-      (url) => decodeURIComponent(url.pathname) === `/settings/${decodeURIComponent(path)}`,
-    );
-    const title = page.locator("h1");
-    await expect(title).toHaveCount(1);
-    const icon = page.locator('[data-slot="settings-hero-media"] svg').first();
-    await expect(icon).toBeVisible();
-    const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
-    expect(Math.abs(middle(t) - middle(i)), `${path}: icon beside its title`).toBeLessThan(2);
-    const size = await title.evaluate((e) => getComputedStyle(e).fontSize);
-    tops.set(path, [t.x, t.y, i.x, i.width].map(Math.round).join(" ") + ` ${size}`);
-  }
-  expect([...new Set(tops.values())], JSON.stringify([...tops])).toHaveLength(1);
-});
+for (const width of [320, 1280])
+  test(`every page has the same top at ${width}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(`${BASE}/settings/account`);
+    const tops = new Map();
+    for (const path of PAGES) {
+      await go(page, `/settings/${path}`);
+      await expect(page).toHaveURL(
+        (url) => decodeURIComponent(url.pathname) === `/settings/${decodeURIComponent(path)}`,
+      );
+      const title = page.locator("h1");
+      await expect(title).toHaveCount(1);
+      const icon = page.locator('[data-slot="settings-hero-media"] svg').first();
+      await expect(icon).toBeVisible();
+      const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
+      const [size, line] = await title.evaluate((e) => {
+        const style = getComputedStyle(e);
+        return [style.fontSize, parseFloat(style.lineHeight)];
+      });
+      // Its first line: a long title takes two on a phone.
+      expect(Math.abs(t.y + line / 2 - middle(i)), `${path}: icon beside its title`).toBeLessThan(
+        2,
+      );
+      tops.set(path, [t.x, t.y, i.x, i.width].map(Math.round).join(" ") + ` ${size}`);
+    }
+    expect([...new Set(tops.values())], JSON.stringify([...tops])).toHaveLength(1);
+  });
 
 for (const width of [320, 1280]) {
   test(`a long page's rows fade at its edges at ${width}`, async ({ page }) => {

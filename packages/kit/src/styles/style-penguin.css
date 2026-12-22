@@ -5065,16 +5065,18 @@
   .pk-settings-hero {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
+    align-items: start;
     column-gap: calc(var(--spacing) * 3);
   }
 
-  /* The icon is centred on the title, whatever is under it: laid out at no height, it never
-     stretches the title's row, so every page's title stands at the same height, with or without a
-     line under it. */
+  /* The icon is centred on the title's first line, whatever is under it: laid out at no height, it
+     never stretches the title's row, so every page's icon and title stand at the same height. */
   .pk-settings-hero-media {
+    /* The title's own type, so `lh` is its line. */
+    @apply text-xl leading-tight;
     grid-row: 1;
     height: 0;
+    margin-top: 0.5lh;
     display: flex;
     align-items: center;
   }
