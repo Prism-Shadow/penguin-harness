@@ -710,6 +710,7 @@ function stripApprovalOrigin(
       toolCall,
       ...(restOrigin.length > 0 ? { origin: restOrigin } : {}),
       ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+      ...(pending.outside !== undefined ? { outside: pending.outside } : {}),
     },
   };
 }
@@ -1498,12 +1499,14 @@ export class SessionManager {
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
+      workspace: () => this.deps.sessions.findById(entry.sessionId)?.workspace,
       publishRequest: (pending) => {
         this.publishEvent(entry, {
           type: "approval_request",
           toolCall: pending.toolCall,
           ...(pending.origin !== undefined ? { origin: pending.origin } : {}),
           ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+          ...(pending.outside !== undefined ? { outside: pending.outside } : {}),
         });
         const childApproval = stripApprovalOrigin(pending);
         if (childApproval) {
@@ -1516,6 +1519,9 @@ export class SessionManager {
                 : {}),
               ...(childApproval.pending.reason !== undefined
                 ? { reason: childApproval.pending.reason }
+                : {}),
+              ...(childApproval.pending.outside !== undefined
+                ? { outside: childApproval.pending.outside }
                 : {}),
             },
             "server_event",

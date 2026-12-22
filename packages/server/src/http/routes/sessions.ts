@@ -1294,6 +1294,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         toolCall: p.toolCall,
         ...(p.origin !== undefined ? { origin: p.origin } : {}),
         ...(p.reason !== undefined ? { reason: p.reason } : {}),
+        ...(p.outside !== undefined ? { outside: p.outside } : {}),
       })),
     ];
     return sseEndpoint(c, channel, {

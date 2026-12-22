@@ -4,7 +4,7 @@
  * - A new subscription's first frame is always the task_state snapshot: idle when idle (a
  *   Session owing no background report is quiescent); when
  *   running, `running` followed by the replay of pending approvals, each with the reason it
- *   was asked for when a command-policy rule asked.
+ *   was asked for when a command-policy rule asked and the paths that lead outside the workspace.
  * - The opening frames end with the heartbeat: a `ping` event with `data: {}` and no id.
  * - A Last-Event-ID from another epoch gets resync_required first, then the snapshot; one that
  *   hits the replay buffer gets the later events, then the snapshot, and so does the same id
@@ -159,6 +159,31 @@ describe("sse-stream", () => {
     expect(JSON.parse(frames[1]!.data)).toMatchObject({
       type: "approval_request",
       reason: { kind: "policy", rule: "package-publish" },
+    });
+
+    t.deps.manager.abortTask(SID);
+    await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
+  });
+
+  it("FD-1: a pending approval that names a path outside the workspace is replayed saying so", async () => {
+    t.deps.manager.adopt(
+      row,
+      fakeSession(SID, {
+        async *run(_input: AmspRecord[], opts: RunOpts) {
+          const args = JSON.stringify({ file_path: "../notes.md", content: "x" });
+          const tc = toolCall({ name: "write_file", arguments: args, toolCallId: "tc-out" });
+          yield tc;
+          yield approvalDecision(await opts.approve(tc), "tc-out");
+        },
+      }),
+    );
+    await t.deps.manager.startTask(SID, [userText("go")]);
+    await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
+
+    const frames = await readSseFrames(await getStream(), 2);
+    expect(JSON.parse(frames[1]!.data)).toMatchObject({
+      type: "approval_request",
+      outside: [{ argument: "file_path", path: expect.stringMatching(/notes\.md$/) }],
     });
 
     t.deps.manager.abortTask(SID);
