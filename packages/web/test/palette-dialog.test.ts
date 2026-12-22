@@ -17,11 +17,11 @@
  * - a key that acts on the list acts on the list of what is typed, however fast it follows;
  * - an input method's word is searched once it is confirmed; until then the list stands as it was;
  * - Enter opens the row that is lit on the page; an answer that lands later joins below that row;
- * - an Enter ahead of the finds opens the first row once it is certain and drawn, and typing on, a
+ * - an Enter ahead of the finds opens the first row as soon as it is lit on the page, and typing on, a
  *   key that moves the highlight, another tab and closing call it off.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement, useReducer } from "react";
+import { act, createElement, useReducer, useState } from "react";
 import { flushSync } from "react-dom";
 import { mount, pressEscape, settle as settleOnce, type, unmountAll } from "./helpers/dom";
 import { PaletteDialog } from "../src/components/palette/palette-dialog";
@@ -36,6 +36,7 @@ import { onCommand } from "../src/lib/shortcuts/dispatcher";
 import { matchItems } from "../src/lib/palette/palette-match";
 import type {
   PaletteItem,
+  PalettePlace,
   PaletteSource,
   PaletteSourceResult,
 } from "../src/lib/palette/palette-types";
@@ -97,6 +98,14 @@ const SOURCES = [
   source("commands", 60, COMMANDS),
 ];
 
+/** The app around the panel, which may go to another place. */
+let goTo: (place: PalettePlace) => void;
+function Host() {
+  const [place, setPlace] = useState<PalettePlace>({ projectId: null, machine: "all" });
+  goTo = setPlace;
+  return createElement(PaletteDialog, { sources: SOURCES, place, userId: "u" });
+}
+
 /**
  * Lets the panel come to rest: the list follows the field by a frame, a few rows a frame. How many
  * rounds of timers that takes is up to the machine, so it waits until nothing changes any more.
@@ -150,13 +159,7 @@ beforeEach(async () => {
   told.clear();
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => setTimeout(() => fn(0), 0));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
-  await mount(
-    createElement(PaletteDialog, {
-      sources: SOURCES,
-      place: { projectId: null, machine: "all" },
-      userId: "u",
-    }),
-  );
+  await mount(createElement(Host));
 });
 
 afterEach(async () => {
@@ -1071,6 +1074,39 @@ describe("the palette panel", () => {
     expect(shown(S.commandPalette.keySelect)).toBe(false);
     expect(shown(S.commandPalette.keyOpen)).toBe(false);
     expect(shown(S.commandPalette.keyTabs)).toBe(true);
+  });
+
+  it("stays as it was while it fades: what the choice changes is not for this panel", async () => {
+    let faded = () => undefined as void;
+    const fade = new Promise<void>((done) => (faded = done));
+    const none = Element.prototype.getAnimations;
+    Element.prototype.getAnimations = () => [{ finished: fade } as unknown as Animation];
+    try {
+      await open();
+      const [listed, lit] = [rows(), highlighted()];
+      const words = document.querySelector("[role=dialog]")!.textContent;
+      await act(async () => {
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        // The conversation is another Project's: the sources answer for that one from here on.
+        told.set("conversations", { items: items("conversations", ["Elsewhere"]) });
+        told.set("agents", { items: [] });
+        redraws.get("conversations")?.();
+        goTo({ projectId: "elsewhere", machine: "all" });
+      });
+      await settle();
+      expect(ran).toEqual(["conversations:Redesign the palette"]);
+      expect(paletteState().open).toBe(false);
+      expect(document.querySelector("[role=dialog]")?.textContent).toBe(words);
+      expect([rows(), highlighted()]).toEqual([listed, lit]);
+    } finally {
+      Element.prototype.getAnimations = none;
+      faded();
+    }
+    await settle();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    // Opened again it looks at what there is now.
+    await open();
+    expect(rows()[0]).toBe("conversations:Elsewhere");
   });
 
   describe("closing", () => {

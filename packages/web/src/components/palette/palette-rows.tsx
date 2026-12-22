@@ -108,7 +108,7 @@ export function PaletteRows({
   waits: boolean;
   /** Which row comes first is not known yet: none is lit until it is, or the reader picks one. */
   unlit: boolean;
-  /** Another view is due in this very frame: writing more of this one would be for nothing. */
+  /** Another view is due in this very frame, or the panel closes: no more of this one is written. */
   superseded: () => boolean;
   /** Whether a row has room for a long detail. */
   wide: boolean;

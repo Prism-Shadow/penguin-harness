@@ -206,6 +206,9 @@ export function PaletteDialog({
     ),
     [opening, tab, query, sources, place, placePicker, userId, onResultsCommit],
   );
+  // While it fades it is the panel it was, wherever the app goes meanwhile.
+  const [shown, setShown] = useState(panel);
+  if (open && shown !== panel) setShown(panel);
   return (
     <CommandDialog
       open={open}
@@ -224,7 +227,7 @@ export function PaletteDialog({
       // with no scale or travel, and only a fade under reduced motion.
       className="top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-[53rem]"
     >
-      {panel}
+      {open ? panel : shown}
     </CommandDialog>
   );
 }
@@ -351,8 +354,8 @@ function PalettePanel({
     waiting.current?.();
     waiting.current = afterPaint(() => ask(false));
   }, [ask]);
-  /** Whether results are due in this frame. */
-  const due = useCallback(() => waiting.current !== null, []);
+  /** Whether what the list still has to write is for nothing: results are due, or it closes. */
+  const due = useCallback(() => waiting.current !== null || !paletteState().open, []);
   /**
    * A key acts on the list: it must be the list of what is typed, whatever the frame costs.
    * Returns whether the key was ahead of the list on screen.
@@ -916,7 +919,11 @@ const PaletteResults = memo(function PaletteResults({
     return () => clearTimeout(timer);
   }, [live, tab, says, pending, listed]);
 
-  return (
+  // As the panel starts to close its results stay as they are: what was chosen may lead to another
+  // Project, and the sources, which still run while it fades, then answer for that one.
+  const shown = useRef<ReactNode>(null);
+  if (!paletteState().open && shown.current !== null) return shown.current;
+  return (shown.current = (
     <>
       <div data-palette-meta="" className={META_BOX}>
         <span className="shrink-0 font-medium text-foreground">
@@ -969,7 +976,7 @@ const PaletteResults = memo(function PaletteResults({
       </div>
       <PaletteFoot tabs={tabs} wide={wide} waits={!query.ready} idle={view.rows.length === 0} />
     </>
-  );
+  ));
 });
 
 /** From here on the panel stands at its full width; under it, a phone's or a narrow window's. */
