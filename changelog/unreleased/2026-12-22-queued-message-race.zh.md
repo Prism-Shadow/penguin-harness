@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `library/platform`
-- **PR:** PRURL
+- **PR:** [#2381](https://github.com/Prism-Shadow/penguin-harness/pull/2381)
 
 [English](2026-12-22-queued-message-race.md)
 
