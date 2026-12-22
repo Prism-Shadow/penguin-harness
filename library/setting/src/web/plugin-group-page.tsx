@@ -227,7 +227,7 @@ function CheckRow({
   const hasDetails = details !== undefined && details !== "";
   return (
     <Collapsible data-check={id} data-state={state}>
-      <Item size="sm" className="flex-wrap sm:flex-nowrap">
+      <Item size="sm">
         <ItemMedia variant="icon">
           <Tooltip>
             <TooltipTrigger
@@ -249,7 +249,7 @@ function CheckRow({
           {text !== undefined && text !== "" && <ItemDescription>{text}</ItemDescription>}
         </ItemContent>
         {(hasDetails || action !== undefined) && (
-          <ItemActions className="max-sm:basis-full max-sm:ps-11">
+          <ItemActions>
             {hasDetails && <DetailsTrigger label={detailsLabel} name={detailsName} />}
             {action}
           </ItemActions>

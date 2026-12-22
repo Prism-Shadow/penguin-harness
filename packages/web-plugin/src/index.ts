@@ -64,7 +64,9 @@ export type {
   ServerModuleData,
   SessionHandover,
   SettingsPageProps,
+  SettingsSearchEntry,
   SettingsSectionCode,
+  SettingsSubPageCode,
   SettingsSectionData,
   UserEventHandler,
 } from "./slots";

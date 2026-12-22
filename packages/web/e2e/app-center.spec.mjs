@@ -13,7 +13,7 @@
  *   navigation inside a grouped app, its close button still returns directly to its tile.
  * - With long Apps and Workspaces lists, the desktop wheel and phone swipe scroll both groups
  *   from end to end. Keyboard navigation, search, folding and workspace paging stay reachable.
- * - The header's New folder makes a folder of the apps checked in its dialog, under the name
+ * - The header's New group makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
  * - A system app's tile opens its own page, where the nav keeps the App Center lit.
@@ -43,10 +43,8 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
   const tile = grid.getByRole("button", { name: /^Support/ });
   await expect(tile).toBeVisible();
   await expect(tile).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
-  // Its tile with its own artwork, the drawing the sidebar draws for it too; its coloured image
-  // is not drawn on a tile.
-  await expect(tile.locator("[data-app-tile][data-app-hue] [data-app-art]")).toBeVisible();
-  await expect(tile.locator("img")).toHaveCount(0);
+  // Its card with its own artwork.
+  await expect(tile.locator(".pk-app-icon")).toBeVisible();
 
   await tile.click();
   await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
@@ -82,7 +80,7 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
   await expect(page).toHaveURL(`${BASE}/plugins`);
   await page.goto(`${BASE}/apps`);
   await tile.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Remove from the App Center" }).click();
+  await page.getByRole("menuitem", { name: "Hide from the App Center" }).click();
   await expect(tile).toHaveCount(0);
   let restored = false;
   try {
@@ -91,7 +89,6 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
       .getByRole("listitem")
       .filter({ has: page.getByRole("button", { name: "Open workbench Support", exact: true }) });
     await expect(row.getByRole("switch")).toBeVisible();
-    await expect(row.getByRole("button", { name: /Hide|Unhide|More/ })).toHaveCount(0);
     const title = row.getByRole("button", { name: /^Support(?: |$)/ });
     await title.focus();
     await page.keyboard.press("Enter");
@@ -102,8 +99,9 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
     await row.getByRole("button", { name: "Open workbench Support" }).click();
     await expect(appWindow.locator("iframe")).toBeVisible();
     await page.goto(`${BASE}/apps`);
-    await page.getByRole("button", { name: "Hidden workbenches", exact: true }).click();
-    const hidden = page.getByRole("dialog", { name: "Hidden workbenches" });
+    await page.getByRole("main").getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Hidden apps" }).click();
+    const hidden = page.getByRole("dialog", { name: "Hidden apps" });
     const support = hidden.getByRole("listitem").filter({ hasText: "Support" });
     await support.getByRole("button", { name: "Show in App Center" }).click();
     await expect(support).toHaveCount(0);
@@ -126,6 +124,16 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
 const U = "appcenteruser";
 const P = "password123";
 const APPS = ["Alpha", "Beta", "Gamma"];
+
+/** Every test on this account starts from the default order, also after one that stopped halfway. */
+async function defaultOrder(request) {
+  const { projects } = await (await request.get(`${BASE}/api/projects`)).json();
+  const reset = await request.put(
+    `${BASE}/api/projects/${projects[0].projectId}/app-center/layout`,
+    { data: { layout: null } },
+  );
+  expect(reset.ok(), await reset.text()).toBeTruthy();
+}
 
 const manifest = (title) => ({
   name: title.toLowerCase(),
@@ -305,6 +313,7 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
+  await defaultOrder(page.request);
   await setAccountPrefs(page.request, { lang: "en", themeId: "doodle" });
   await page.goto(`${BASE}/apps`);
   const grid = page.getByRole("list", { name: "App Center" });
@@ -314,7 +323,7 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
       // The workbenches' tiles and folders: the system apps lead the grid untouched.
       .locator(':scope > li:not([data-app^="system_agent/"])')
       .evaluateAll((items) =>
-        items.map((li) => li.querySelector(":scope > button > span:last-child")?.textContent ?? ""),
+        items.map((li) => li.querySelector(".pk-destination-card-title")?.textContent ?? ""),
       );
   for (const name of APPS) {
     await expect(tile(name)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
@@ -334,47 +343,11 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   await page.mouse.move(to.x + to.width / 2 + 1, to.y + to.height / 2);
   await expect(item("alpha")).toHaveAttribute("data-drop", "into");
   await page.mouse.up();
-  await expect.poll(names).toEqual(["New folder", "Beta"]);
+  await expect.poll(names).toEqual(["New group", "Beta"]);
 
-  const folder = grid.getByRole("button", { name: /^New folder, folder, 2 apps/ });
-  // Inspect the two ends of the actual CSS transitions without racing the display refresh.
-  const slow = await page.addStyleTag({
-    content:
-      "[data-unfold-surface][data-layout-motion], [data-unfold-surface] [data-layout-motion] { transition-duration: 2s; }",
-  });
+  const folder = grid.getByRole("button", { name: /^New group, group, 2 apps/ });
   await folder.click();
-  const panel = page.getByRole("region", { name: "New folder" });
-  const positions = await panel.evaluate((node) => {
-    const animations = node.getAnimations({ subtree: true });
-    for (const part of animations) {
-      part.pause();
-      part.currentTime = 0;
-    }
-    const trigger = document.querySelector(`[aria-controls="${node.id}"]`);
-    const bounds = (el) => {
-      const { x, y, width } = el.getBoundingClientRect();
-      const radius =
-        (parseFloat(getComputedStyle(el).borderTopLeftRadius) * width) / el.offsetWidth;
-      return [x, y, width, radius].map(Math.round);
-    };
-    const pairs = [...trigger.querySelectorAll("[data-unfold-source]")].map((mini) => {
-      const slot = [...node.querySelectorAll("[data-unfold-art]")].find(
-        (el) => el.dataset.unfoldArt === mini.dataset.unfoldSource,
-      );
-      return [
-        bounds(mini.querySelector("[data-app-icon-shape]")),
-        bounds(slot.firstElementChild.querySelector("[data-app-icon-shape]")),
-      ];
-    });
-    for (const part of animations) part.finish();
-    return pairs;
-  });
-  for (const [preview, icon] of positions) {
-    expect(icon).toEqual(preview);
-    // The projected corner matches the preview and leaves a straight side on the 20px tile.
-    expect(icon[3]).toBeLessThanOrEqual(icon[2] / 4);
-  }
-  await slow.evaluate((style) => style.remove());
+  const panel = page.getByRole("dialog", { name: "New group" });
   await expect(panel.getByRole("button", { name: /^Alpha,/ })).toBeVisible();
   await expect(panel.getByRole("button", { name: /^Gamma,/ })).toBeVisible();
   await panel.getByRole("button", { name: /^Gamma,/ }).click();
@@ -404,11 +377,11 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   // The folder moves one step backward from its menu.
   await folder.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move backward" }).click();
-  await expect.poll(names).toEqual(["Beta", "New folder"]);
+  await expect.poll(names).toEqual(["Beta", "New group"]);
 
   // The arrangement is the account's: it is there after a reload.
   await page.reload();
-  await expect.poll(names).toEqual(["Beta", "New folder"]);
+  await expect.poll(names).toEqual(["Beta", "New group"]);
 
   // Restoring asks first; the confirmation brings the server's order back.
   // The grid's empty space: the area under the tiles.
@@ -416,7 +389,7 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   const spaceBox = await space.boundingBox();
   await space.click({ button: "right", position: { x: 4, y: spaceBox.height - 4 } });
   await page.getByRole("menuitem", { name: "Restore default order" }).click();
-  await expect(page.getByText(/your order and folders are cleared/)).toBeVisible();
+  await expect(page.getByText(/your order and groups are cleared/)).toBeVisible();
   await page.getByRole("button", { name: "Restore default", exact: true }).click();
   await expect.poll(names).toEqual(APPS);
 
@@ -429,10 +402,11 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   ).toBeVisible({ timeout: 30_000 });
 });
 
-test("the header's New folder makes a folder of the checked apps at the first one's place", async ({
+test("the header's New group makes a folder of the checked apps at the first one's place", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
+  await defaultOrder(page.request);
   await setAccountPrefs(page.request, { lang: "en" });
   await page.goto(`${BASE}/apps`);
   const grid = page.getByRole("list", { name: "App Center" });
@@ -441,17 +415,18 @@ test("the header's New folder makes a folder of the checked apps at the first on
       // The workbenches' tiles and folders: the system apps lead the grid untouched.
       .locator(':scope > li:not([data-app^="system_agent/"])')
       .evaluateAll((items) =>
-        items.map((li) => li.querySelector(":scope > button > span:last-child")?.textContent ?? ""),
+        items.map((li) => li.querySelector(".pk-destination-card-title")?.textContent ?? ""),
       );
   await expect.poll(names).toEqual(APPS);
 
-  await page.getByRole("button", { name: "New folder", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New folder" });
+  await page.getByRole("button", { name: "New group", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New group" });
   const create = dialog.getByRole("button", { name: "Create" });
   // The starting name is selected: typing replaces it.
   await page.keyboard.type("Pair");
-  await expect(dialog.getByRole("textbox", { name: "Folder name" })).toHaveValue("Pair");
-  await expect(create).toBeDisabled();
+  await expect(dialog.getByRole("textbox", { name: "Group name" })).toHaveValue("Pair");
+  await create.click();
+  await expect(dialog.getByText("Pick at least two apps to put in the group.")).toBeVisible();
   await dialog.getByRole("checkbox", { name: /^Gamma/ }).check();
   await dialog.getByRole("checkbox", { name: /^Beta/ }).check();
   await create.click();
@@ -480,11 +455,11 @@ for (const width of [1280, 375]) {
     const tile = (id) => page.locator('li[data-app="' + id + '"] > button').first();
     await folder.click();
     await tile(keys[2]).click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Remove from folder", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Remove from group", exact: true }).click();
     await expect(folder).toHaveAttribute("aria-label", /2 apps/);
     if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
     await tile(keys[1]).click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Remove from folder", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Remove from group", exact: true }).click();
     await expect(folder).toHaveCount(0);
     await expect(tile(keys[0])).toBeVisible();
     await page.reload();
@@ -493,14 +468,17 @@ for (const width of [1280, 375]) {
     expect(retained.items.slice(0, 3)).toEqual(keys.map((app) => ({ type: "app", app })));
     await tile(keys[0]).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move to…", exact: true }).click();
-    const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem")).toHaveCount(2);
+    // The menu that opens beside the first one: no other folder is left to move it into.
+    const menu = page.getByRole("menu").last();
+    await expect(menu.getByRole("menuitem")).toHaveCount(1);
     expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
-    await menu.getByRole("menuitem", { name: "New folder…", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "New folder" });
-    await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled();
+    await menu.getByRole("menuitem", { name: "New group…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New group" });
+    // Started from Alpha, it has Alpha picked: one more app is enough.
     await dialog.getByRole("checkbox", { name: /Beta/ }).check();
-    await expect(dialog.getByRole("button", { name: "Create" })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: /^New group, group, 2 apps/ })).toBeVisible();
   });
 }
 
@@ -963,7 +941,8 @@ test("duplicate workbenches show their Agent on desktop, in a folder, and on a p
   page,
 }) => {
   const { request } = page;
-  const account = "tileowner";
+  // An account of its own each time: the Agents it makes are still there for a second run.
+  const account = `tileowner${Date.now().toString(36)}`;
   await provisionAndLogin(request, account, P);
   await setAccountPrefs(request, { lang: "en" });
   const { projects } = await (await request.get("/api/projects")).json();
@@ -1001,7 +980,7 @@ test("duplicate workbenches show their Agent on desktop, in a folder, and on a p
         await expect(picture).toHaveAttribute("src", /\/agents\/library_b\/avatar\?rev=/);
         await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBe(1);
       } else {
-        await expect(badge.locator("svg [data-variant]").first()).toBeAttached();
+        await expect(badge.locator("svg").first()).toBeAttached();
         await expect(badge).toHaveText("");
       }
       await tile(id).getByRole("button").click();

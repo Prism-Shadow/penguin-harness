@@ -1,5 +1,6 @@
 import {
   Scoped,
+  scoped,
   scopedValue,
   useAuth,
   useProject,
@@ -19,6 +20,8 @@ import type {
 
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
+import { DRAFT_SESSION_ID } from "../draft-sessions";
+import { lastModels } from "./last-read";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
 export function useMainChatInputs() {
@@ -59,7 +62,13 @@ export function useMainChatInputs() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [modeSaving, setModeSaving] = useState(false);
   /** This server's model configuration for the Project (the page's own while it acts here). */
-  const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(null);
+  // A conversation starts from what the last page read. A draft waits for its own read: it takes
+  // its first model from the Project's default, which may have changed since.
+  const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(() => {
+    const opensSession = params.sessionId !== undefined && params.sessionId !== DRAFT_SESSION_ID;
+    const held = opensSession ? lastModels.get(user?.userId, projectId) : null;
+    return held !== null && projectId !== null ? scoped(projectId, held) : null;
+  });
   const localModels = scopedValue(localModelsRead, projectId);
   // Background processes the conversation started (the details popover list), refreshed by
   // the polling effect below; procBusy marks the rows whose Stop / Remove requests are in

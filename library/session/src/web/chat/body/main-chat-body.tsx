@@ -36,6 +36,7 @@ import { ArchivedSessionStub } from "../archived-session-stub";
 import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
+import { Arrival } from "../arrival";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -287,14 +288,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             tab in the transcript's own side padding, clear of every row.
                             `isolate` keeps its layers under the composer, which an expanded
                             message box lays over it. */}
-                        <div className="relative isolate min-h-0 flex-1">
+                        <Arrival className="relative isolate min-h-0 flex-1">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <PaneState
-                              icon={<MessageSquareIcon />}
-                              title={S.chat.emptyGreeting}
-                            />
+                            <PaneState icon={<MessageSquareIcon />} title={S.chat.emptyGreeting} />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a
@@ -335,33 +333,35 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             workspace={selected?.workspace ?? null}
                             onClose={() => setFailureShown(null)}
                           />
-                        </div>
+                        </Arrival>
                       </Activity>
                       {/* Its own Activity: the input box stands while the machine is out of
                           reach, its cover saying where things stand, over the copy or a note. */}
                       <Activity mode={liveReady || offline !== null ? "visible" : "hidden"}>
                         {/* The page's foot, the home's too (ComposerFooter): the goal bar,
                             notices and composer on the transcript's centred column. */}
-                        <ComposerFooter
-                          ref={
-                            bottomMount.open && bottomMount.view?.merged
-                              ? measureMergedComposer
-                              : measureComposer
-                          }
-                        >
-                          {/* Goal banner docked above the composer: an in-flight goal's progress
-                              (restored on load while still active), or the terminal state reached
-                              during this page's lifetime. The stop button is the composer's
-                              regular stop (one abort ends the whole goal loop). */}
-                          {/* A conversation on a machine whose server needs a restart: its live
-                              updates stay away until then, and this says so instead of the
-                              stream retrying in silence. */}
-                          {!draft && pageMachineId !== null && (
-                            <MachineRestartNotice machineId={pageMachineId} />
-                          )}
-                          {stream.goal && <GoalStatusBanner goal={stream.goal} />}
-                          {input}
-                        </ComposerFooter>
+                        <Arrival className="shrink-0">
+                          <ComposerFooter
+                            ref={
+                              bottomMount.open && bottomMount.view?.merged
+                                ? measureMergedComposer
+                                : measureComposer
+                            }
+                          >
+                            {/* Goal banner docked above the composer: an in-flight goal's progress
+                                (restored on load while still active), or the terminal state reached
+                                during this page's lifetime. The stop button is the composer's
+                                regular stop (one abort ends the whole goal loop). */}
+                            {/* A conversation on a machine whose server needs a restart: its live
+                                updates stay away until then, and this says so instead of the
+                                stream retrying in silence. */}
+                            {!draft && pageMachineId !== null && (
+                              <MachineRestartNotice machineId={pageMachineId} />
+                            )}
+                            {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                            {input}
+                          </ComposerFooter>
+                        </Arrival>
                       </Activity>
                     </>
                   ) : offline !== null ? (
