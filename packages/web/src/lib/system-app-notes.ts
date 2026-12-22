@@ -24,6 +24,11 @@ export function systemAppNotesOf(
 }
 
 /** What waits on the system apps' pages, for the signed-in viewer (passive: the badges' owner fetches). */
-export function useSystemAppNotes(): ReadonlyMap<string, NavNote> {
+export function useSystemAppNavNotes(): ReadonlyMap<string, NavNote> {
   return systemAppNotesOf(useUpdateBadges(), useSystemApps());
+}
+
+/** The same as sentences alone, which the App Center's cards say. */
+export function useSystemAppNotes(): ReadonlyMap<string, string> {
+  return new Map([...useSystemAppNavNotes()].map(([key, note]) => [key, note.text]));
 }

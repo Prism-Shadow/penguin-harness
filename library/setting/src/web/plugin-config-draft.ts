@@ -187,3 +187,6 @@ export function drawnFields(
   const choices = new Set(all.flatMap(([, f]) => (f.rowChoice ? [f.rowChoice.field] : [])));
   return all.filter(([n]) => !choices.has(n));
 }
+
+/** Where a field's row is on its page, for a search result to land on (settings-anchor.ts). */
+export const fieldAnchor = (entry: string, field: string) => `field:${entry}.${field}`;

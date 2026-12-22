@@ -21,18 +21,23 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     deletingDraft,
     setDeletingDraft,
     onNavigate,
+    mineRef,
   } = scope;
 
   const { run: conversationRun, dialogs: conversationDialogs } = useConversationActs(onNavigate);
-  /** The acts of a row here, which also drop a deleted conversation from the order in hand. */
+  /**
+   * The acts of a row here. A row that leaves by one of them leaves at once, also while the list
+   * holds still under the hand, and a deleted one is dropped from the order in hand.
+   */
   const rowActs = useCallback(
     (s: SessionInfo) =>
       conversationRun(s, {
+        onStart: () => mineRef.current.add(s.sessionId),
         onChanged: (row) => {
           if (row === null) setSessionOrder((order) => removeFromSessionOrder(order, s.sessionId));
         },
       }),
-    [conversationRun, setSessionOrder],
+    [conversationRun, setSessionOrder, mineRef],
   );
 
   const go = (to: string) => {

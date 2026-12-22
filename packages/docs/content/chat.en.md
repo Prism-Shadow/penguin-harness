@@ -423,6 +423,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+N | Start a new chat |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
 | Ctrl+Shift+F | Find in every area on screen |
+| Ctrl+Z | While a notice with **Undo** is showing, undo what it names |
 | Ctrl+Alt+1 | Show or hide the sidebar |
 | Ctrl+Alt+2 | Show or hide the right sidebar |
 | Ctrl+Alt+3 | Show or hide the bottom panel |
@@ -431,7 +432,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+` | Close the focused terminal, after confirmation |
 | Ctrl+S | Save in the Files panel's editor or the handbook |
 
-On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts).
+On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+Z, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts).
 
 ## Limits
 

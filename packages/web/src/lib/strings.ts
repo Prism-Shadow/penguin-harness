@@ -571,6 +571,7 @@ export const zh = {
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
+      undo: "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -674,10 +675,23 @@ export const zh = {
     searchSessions: "搜索全部会话",
     searchActiveSessions: "搜索有运行中终端的会话",
     searchBrowserSessions: "搜索打开了浏览器页面的会话",
-    noOpenBrowserPages: "没有打开的浏览器页面",
-    startSessionBrowser: "要打开页面，请从会话的快捷方式中选择「浏览器」。",
-    noOpenTerminals: "没有运行中的终端",
-    startSessionTerminal: "要新建终端，请打开一个会话，从快捷方式中选择「终端」。",
+    nothingOpen: {
+      terminal: {
+        title: "没有运行中的终端",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "新终端会在上次的对话旁打开。"
+            : `新终端会在上次的对话旁打开，位于 ${folder}。`,
+        noConversation: "终端在对话旁打开，请先开始一个对话。",
+        open: "新建终端",
+      },
+      "builtin-browser": {
+        title: "没有打开的浏览器页面",
+        beside: () => "浏览器会在上次的对话旁打开。",
+        noConversation: "浏览器在对话旁打开，请先开始一个对话。",
+        open: "打开浏览器",
+      },
+    },
     emptySessions: "未找到匹配的会话。",
     openTerminals: (count: number) => `${count} 个已打开的终端`,
     openBrowserPages: (count: number) => `${count} 个已打开的页面`,
@@ -730,7 +744,7 @@ export const zh = {
     openAppCenter: "打开应用中心",
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
-    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 外观 中重新开启",
+    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 通用 中重新开启",
     /** The dock header's fullscreen toggle while the dock is at its usual size. */
     fullscreen: "全屏",
     /** The same toggle while the dock is fullscreen: it leaves in place. */
@@ -816,7 +830,6 @@ export const zh = {
     /** A mixed card's caption: who its settings apply to. */
     scopeYou: "只对你",
     scopeServer: "对本服务端的所有用户",
-    scopeDevice: "只对这台设备",
     /** This device: the `penguin` command. */
     cli: "命令行工具",
     /** About: the update flow's card. */
@@ -835,6 +848,7 @@ export const zh = {
     /** Section headings the pages share. */
     sections: {
       interface: "界面",
+      taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
       text: "文字",
@@ -854,6 +868,7 @@ export const zh = {
       language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
       colorMode: "跟随系统时随系统的浅色或深色外观切换。",
       textSize: "整个界面的文字一起放大或缩小。",
+      resetShortcuts: "你改过的快捷键都回到默认的按键。",
       fontLatin: "英文字母和数字使用的字体。",
       fontCjk: "中文使用的字体。",
       terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
@@ -873,6 +888,7 @@ export const zh = {
       "sessions.search": "在你所有的对话里查找。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
+      undo: "出现带“撤销”的提示时可用。",
     } as Partial<Record<string, string>>,
     /** A row's button to a screen outside Settings. */
     open: "打开",
@@ -1250,7 +1266,6 @@ export const zh = {
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id：${id}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
       baseHint: {
@@ -2118,6 +2133,7 @@ export const zh = {
     save: "保存",
     open: "打开",
     cancel: "取消",
+    undo: "撤销",
     close: "关闭",
     create: "创建",
     delete: "删除",
@@ -2911,7 +2927,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在设置的「已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 对话与存储 › 已归档对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",

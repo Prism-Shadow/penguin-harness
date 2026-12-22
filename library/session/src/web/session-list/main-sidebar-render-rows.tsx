@@ -219,6 +219,8 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
               s={s}
               background={sessionBackgroundTasks(s)}
               pinned={pinnedSessions.has(s.sessionId)}
+              moving={scope.moving.has(s.sessionId)}
+              gone={scope.gone.has(s.sessionId)}
               {...(withAgentHint ? { agentHint: agentNameById.get(s.agentId) ?? s.agentId } : {})}
               {...(dragCtx !== undefined
                 ? {

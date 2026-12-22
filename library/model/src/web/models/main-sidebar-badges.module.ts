@@ -4,7 +4,7 @@ import {
   navNoteFor,
   useUpdateBadges,
   joinedNote,
-  useSystemAppNotes,
+  useSystemAppNavNotes,
   useAuth,
   type NavBadge,
 } from "@prismshadow/penguin-web/internal";
@@ -39,7 +39,7 @@ export class MainSidebarBadgesModule {
     useNote: () => navNoteFor(useUpdateBadges(), "/agents"),
   };
   @Bind("main.apps-badge") apps: NavBadge = {
-    useNote: () => joinedNote(useSystemAppNotes().values()),
+    useNote: () => joinedNote(useSystemAppNavNotes().values()),
   };
   // The drawer button's hint names any waiting trail (software, the kernel, plugins, model
   // presets, unexpected errors) — `note` is the combined case; `softwareNote` says software only.

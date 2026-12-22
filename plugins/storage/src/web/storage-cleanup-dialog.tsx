@@ -1,11 +1,12 @@
 /**
- * Clean up temporary files (Settings › Storage): the review of what the server says can be
- * removed safely now, then the removal. It takes the Storage page's place in the pane
- * (storage-review-body.tsx draws the frame) and goes back to the page when it is done.
+ * Clean up temporary files (Settings › Conversations & storage): the review of what the server says
+ * can be removed safely now, then the removal. A page of its own (settings-page.ts) in the reviews'
+ * frame (storage-review-body.tsx), which goes back to the Storage page when it is done.
  *
- * - On top, the idle age in a sentence ("Idle scratchpads: last active more than [7] days ago");
- *   changing it reviews again once typing rests. A review measures first, so it can take a while:
- *   the first one shows placeholders and a line saying so, a later one keeps the list on screen.
+ * - On top, the idle age; changing it reviews again once typing rests. A review measures first, so
+ *   it can take a while: the first one shows placeholders and a line saying so, a later one keeps
+ *   the list on screen. The review, the age and the choice are kept while the reader is on another
+ *   page; coming back reviews again and keeps the choice on what is still there.
  * - The review list (storage-review-list.tsx), grouped in this order, empty groups hidden:
  *   scratchpads of deleted chats, scratchpads of idle chats (with what removing them costs),
  *   orphaned temporary workspaces, Agent caches (with what removing them costs), and the server's
@@ -13,16 +14,28 @@
  *   whose name is an id), the rest by their folder's name; each row says where it lives and
  *   when it was last used. What the server picks is chosen to begin with.
  * - The foot counts the choice and its size; Delete asks first (the count and the size), then
- *   removes, says what went, what it freed and what was left, goes back, and the page measures again.
+ *   removes, says what went, what it freed and what was left, and goes back to the page, which
+ *   reads its usage again (the server measures what the cleanup touched).
  */
-import { useEffect, useState } from "react";
-import { Input, Spinner } from "@prismshadow/penguin-kit";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  FieldError,
+  Input,
+  InsetGroup,
+  InsetGroupContent,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import { toastAttention, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import { useStore } from "zustand/react";
 import {
   formatDateTime,
   formatRelativeShort,
-  toastApiError,
+  type SettingsPageProps,
 } from "@prismshadow/penguin-web-plugin";
 import type { StorageCleanupItem } from "../types";
 import {
@@ -32,11 +45,11 @@ import {
   chosenBytes,
   chosenItems,
   createCleanupStore,
-  type CleanupStore,
 } from "./storage-cleanup-state";
 import { formatSize } from "./storage-format";
+import { reportFailure, useKept, useKeptState } from "./storage-kept";
 import { DeleteConfirm, ReviewFoot } from "./storage-review-foot";
-import { ReviewEmpty, ReviewFlow, ReviewWaiting } from "./storage-review-body";
+import { ReviewEmpty, ReviewPage, ReviewWaiting } from "./storage-review-body";
 import { ReviewList, type ReviewGroup, type ReviewItem } from "./storage-review-list";
 import { S } from "./strings";
 
@@ -131,34 +144,36 @@ export function cleanupGroups(items: readonly StorageCleanupItem[]): ReviewGroup
   }).filter((group) => group.items.length > 0);
 }
 
-export function StorageCleanupFlow({
-  onClose,
-  onDone,
-}: {
-  /** Back to the Storage page. */
-  onClose: () => void;
-  /** Something was removed: the page reads its usage again. */
-  onDone: () => void;
-}) {
-  const [store] = useState<CleanupStore>(() =>
-    createCleanupStore((reason, err) =>
-      toastApiError(err, { text: S.storage.actionFailed(reason) }),
-    ),
-  );
+/** What the review keeps while another page is on screen (`SettingsPageProps.kept`). */
+const STORE = "review:temporary-files";
+const DAYS = "review:temporary-files:days";
+
+export function StorageCleanupReview({ openSubPage, kept, foot }: SettingsPageProps) {
+  const store = useKept(kept, STORE, () => createCleanupStore(reportFailure));
   const state = useStore(store);
-  const [days, setDays] = useState(String(CLEANUP_DEFAULT_DAYS));
+  const [days, setDays] = useKeptState(kept, DAYS, String(CLEANUP_DEFAULT_DAYS));
   const [confirming, setConfirming] = useState(false);
+  const field = useId();
+  /** Whether the page is still on screen when the removal ends. */
+  const onScreen = useRef(false);
 
-  useEffect(() => () => store.getState().dispose(), [store]);
-
-  // The first review at once; a new age once typing rests.
   useEffect(() => {
-    const n = parseCleanupDays(days);
-    if (n === null) return;
-    const first = store.getState().review === null && !store.getState().loading;
-    const timer = setTimeout(() => void store.getState().load(n), first ? 0 : DAYS_DEBOUNCE_MS);
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+      store.getState().dispose();
+    };
+  }, [store]);
+
+  // A review at once on entering; for a new age, once typing rests.
+  const typed = useRef(false);
+  const age = parseCleanupDays(days);
+  useEffect(() => {
+    if (age === null) return;
+    const rest = typed.current ? DAYS_DEBOUNCE_MS : 0;
+    const timer = setTimeout(() => void store.getState().load(age), rest);
     return () => clearTimeout(timer);
-  }, [store, days]);
+  }, [store, age]);
 
   const count = chosenItems(state).length;
   const bytes = chosenBytes(state);
@@ -173,53 +188,72 @@ export function StorageCleanupFlow({
     if (failed > 0) toastAttention(text);
     else if (result.removed > 0) toastSuccess(text);
     else toastInfo(text);
-    onDone();
-    onClose();
+    // This review is done: the next one starts from what the server picks then.
+    kept.delete(STORE);
+    kept.delete(DAYS);
+    if (onScreen.current) openSubPage(null);
   };
 
   const review = state.review;
+  const listed = review !== null && review.items.length > 0;
   return (
     <>
-      <ReviewFlow
-        title={S.storage.cleanTemp}
-        busy={state.busy}
-        onBack={onClose}
+      <ReviewPage
+        label={S.storage.cleanTemp}
         view={
           review === null
             ? state.error !== null
               ? "failed"
               : "waiting"
-            : review.items.length === 0
-              ? "empty"
-              : "list"
+            : listed
+              ? "list"
+              : "empty"
         }
         controls={
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span>{S.storage.temp.idleBefore}</span>
-            <Input
-              type="number"
-              inputMode="numeric"
-              data-size="sm"
-              className="w-20"
-              min={CLEANUP_MIN_DAYS}
-              max={CLEANUP_MAX_DAYS}
-              aria-label={S.storage.temp.idleDays}
-              value={days}
-              onChange={(e) => setDays(e.target.value)}
-            />
-            <span>{S.storage.temp.idleAfter}</span>
-            {state.loading && review !== null && (
-              <Spinner aria-label={S.storage.temp.reviewing} className="text-muted-foreground" />
-            )}
-          </div>
-        }
-        foot={
-          <ReviewFoot
-            count={count}
-            bytes={bytes}
-            busy={state.busy}
-            onDelete={() => setConfirming(true)}
-          />
+          <InsetGroup>
+            <InsetGroupContent>
+              <Item size="sm">
+                <ItemContent>
+                  <ItemTitle className="font-normal">
+                    <label htmlFor={field}>{S.storage.temp.idleDays}</label>
+                    {state.loading && review !== null && (
+                      <Spinner
+                        aria-label={S.storage.temp.reviewing}
+                        className="text-muted-foreground"
+                      />
+                    )}
+                  </ItemTitle>
+                  <ItemDescription id={`${field}-hint`}>
+                    {S.storage.temp.idleDaysHint}
+                  </ItemDescription>
+                  {age === null && (
+                    <FieldError id={`${field}-error`}>
+                      {S.storage.temp.idleDaysInvalid(CLEANUP_MIN_DAYS, CLEANUP_MAX_DAYS)}
+                    </FieldError>
+                  )}
+                </ItemContent>
+                <ItemActions>
+                  <Input
+                    id={field}
+                    type="number"
+                    inputMode="numeric"
+                    data-size="sm"
+                    className="w-20"
+                    min={CLEANUP_MIN_DAYS}
+                    max={CLEANUP_MAX_DAYS}
+                    value={days}
+                    aria-invalid={age === null || undefined}
+                    aria-describedby={`${field}-hint${age === null ? ` ${field}-error` : ""}`}
+                    onChange={(e) => {
+                      typed.current = true;
+                      setDays(e.target.value);
+                    }}
+                  />
+                  <span className="text-sm text-muted-foreground">{S.storage.temp.idleUnit}</span>
+                </ItemActions>
+              </Item>
+            </InsetGroupContent>
+          </InsetGroup>
         }
       >
         {review === null ? (
@@ -231,22 +265,32 @@ export function StorageCleanupFlow({
         ) : (
           <>
             {state.error !== null && (
-              <p className="text-sm text-muted-foreground">
+              <p className="px-4 text-sm text-muted-foreground">
                 {S.storage.temp.reviewFailed(state.error)}
               </p>
             )}
-            {review.items.length === 0 ? (
-              <ReviewEmpty>{S.storage.temp.empty}</ReviewEmpty>
-            ) : (
+            {listed ? (
               <ReviewList
                 groups={cleanupGroups(review.items)}
                 selected={state.selected}
                 onChange={(next) => store.getState().setSelected(next)}
               />
+            ) : (
+              <ReviewEmpty>{S.storage.temp.empty}</ReviewEmpty>
             )}
           </>
         )}
-      </ReviewFlow>
+      </ReviewPage>
+      {foot(
+        listed ? (
+          <ReviewFoot
+            count={count}
+            bytes={bytes}
+            busy={state.busy}
+            onDelete={() => setConfirming(true)}
+          />
+        ) : null,
+      )}
       <DeleteConfirm
         open={confirming}
         title={S.storage.temp.confirmTitle(count)}

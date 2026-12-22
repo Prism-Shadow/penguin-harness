@@ -10,11 +10,11 @@
  * dismissed, and a folder holding the Plugins tile:
  * - the App Center's entry says "2 waiting" at its end while the sidebar is open and 2 on its
  *   icon's corner while it is folded, never a bare dot, and its hint names both trails; the Cost
- *   Center tile and the folder each carry their own trail's sentence and count, the Plugins tile
+ *   Center tile and the folder each carry their own trail's sentence and mark, the Plugins tile
  *   inside the folder its own, and the Models tile, with nothing waiting, neither — a tile's hint
  *   is that sentence alone, never its title again;
  * - when the errors are marked read on the Cost Center, the entry says "1 update" and names only
- *   the plugin's trail, and back in the App Center the Cost Center tile has no count while the
+ *   the plugin's trail, and back in the App Center the Cost Center tile has no mark while the
  *   folder keeps its own.
  */
 import { createElement as h, type ReactElement } from "react";
@@ -111,7 +111,9 @@ const appCenterEntry = (where: "Sidebar" | "Rail") =>
 const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
-/** The count on a tile's or a folded entry's corner; null for none. */
+/** Whether a card says that something waits behind it. */
+const marked = (el: Element) => el.querySelector('[data-tile-badge="update"]') !== null;
+/** The count on a folded entry's corner; null for none. */
 const count = (el: Element) => el.querySelector("[data-corner-count]")?.textContent ?? null;
 /** The count and its word at the open entry's end. */
 const words = () =>
@@ -162,14 +164,14 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   // carries both.
   expect(await hint(tile(USAGE))).toBe(error);
   expect(tile(USAGE).getAttribute("aria-label")).toBe(en.todo.joined([costCenter, error]));
-  expect(count(tile(USAGE))).toBe("1");
+  expect(marked(tile(USAGE))).toBe(true);
   expect(await hint(folder())).toBe(plugin);
-  expect(count(folder())).toBe("1");
+  expect(marked(folder())).toBe(true);
   expect(await hint(tile(MODELS))).toBeNull();
-  expect(count(tile(MODELS))).toBeNull();
+  expect(marked(tile(MODELS))).toBe(false);
   await click(folder());
   expect(await hint(tile(PLUGINS))).toBe(plugin);
-  expect(count(tile(PLUGINS))).toBe("1");
+  expect(marked(tile(PLUGINS))).toBe(true);
   // Esc where focus is closes the folder (the kit's layers hear it on the document).
   await run(() =>
     (document.activeElement ?? document.body).dispatchEvent(
@@ -191,6 +193,6 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   await waitFor(() => tile(USAGE) !== null, 40);
   expect(await hint(tile(USAGE))).toBeNull();
   expect(tile(USAGE).getAttribute("aria-label")).toBe(costCenter);
-  expect(count(tile(USAGE))).toBeNull();
-  expect(count(folder())).toBe("1");
+  expect(marked(tile(USAGE))).toBe(false);
+  expect(marked(folder())).toBe(true);
 });

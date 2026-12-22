@@ -16,6 +16,10 @@
  * - A conversation that finishes while the reader is elsewhere goes from the turning ring to a
  *   check with a name and a heavier title, both gone once it is opened; its row never moves.
  * - The phone's drawer opens without a hint over the rows.
+ * - A conversation keeps its place while it runs, and no row changes place under the pointer: what
+ *   has risen or come meanwhile shows once the pointer has left the sidebar, and what was archived
+ *   elsewhere goes then. The search finds a conversation that still waits.
+ * - A row that rises from the top of a scrolled list leaves the others where they are.
  */
 import { test, expect, request } from "@playwright/test";
 import { mkdir, mkdtemp } from "node:fs/promises";
@@ -34,10 +38,11 @@ const MANY = 70;
 const FIRST_PAGE = 10;
 const OLDEST = "Harbour lights";
 const FINISHES = "The one that finishes";
-/** Set as the data is made: the conversation the run belongs to, the oldest one and its folder. */
+/** Set as the data is made: the conversation the run belongs to, the oldest one, two of the folders. */
 let run = null;
 let oldest = null;
 let many = null;
+let few = null;
 /** Makes one conversation in a folder. */
 let create = null;
 let ctx = null;
@@ -93,7 +98,7 @@ test.beforeAll(async () => {
     const change = name === LONG ? { archived: false } : { title: FINISHES };
     const changed = await ctx.patch(`${BASE}/api/sessions/${third}`, { data: change });
     expect(changed.ok(), "keep or rename").toBeTruthy();
-    if (name === "few") run = third;
+    if (name === "few") [run, few] = [third, dir];
   }
 });
 test.afterAll(() => ctx?.dispose());
@@ -279,7 +284,6 @@ test("a conversation that finishes elsewhere stands out until it is opened", asy
   });
   expect(task.ok(), await task.text()).toBeTruthy();
   await expect(row.locator('[data-glyph="running"]')).toBeVisible();
-  // The run brought it to the top of its folder; from there it stays put.
   await page.waitForTimeout(800);
   const place = await row.boundingBox();
 
@@ -402,4 +406,109 @@ test("a folder keeps its place while something starts in it", async ({ page }) =
   // The next start puts them in order of last use again.
   await page.reload();
   await expect.poll(async () => (await names())[0]?.trim()).toBe("many");
+});
+
+test("a row that rises out of a scrolled list leaves the others in their places", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await openList(page);
+  await page.mouse.move(900, 400);
+  const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+  // The first row under the pinned headings is the one that is about to run.
+  const { rises, stays } = await list.evaluate((box) => {
+    const head = [...box.querySelectorAll("[data-session-group-head]")].find((el) =>
+      el.textContent.includes("many"),
+    );
+    const rows = [...head.closest("[data-group-key]").querySelectorAll("[data-session-id]")];
+    const pinned = parseFloat(getComputedStyle(head).top) + head.offsetHeight;
+    box.scrollTop +=
+      rows[5].getBoundingClientRect().top - box.getBoundingClientRect().top - pinned - 2;
+    return { rises: rows[5].dataset.sessionId, stays: rows[7].dataset.sessionId };
+  });
+  const place = async () => ({
+    row: (await list.locator(`[data-session-id="${stays}"]`).boundingBox()).y,
+    scrolled: await list.evaluate((box) => box.scrollTop),
+  });
+  const before = await place();
+  expect(before.scrolled).toBeGreaterThan(100);
+  const task = await page.request.post(`${BASE}/api/sessions/${rises}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  const first = list.locator("[data-group-key]", { hasText: "many" }).locator("[data-session-id]");
+  await expect(first.first()).toHaveAttribute("data-session-id", rises, { timeout: 60_000 });
+  await page.waitForTimeout(600);
+  expect(await place()).toEqual(before);
+});
+
+// Last: it adds a conversation to the seeded list.
+test("no row leaves its place for a start, nor under the pointer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await openList(page);
+  const folder = sidebarOf(page)
+    .locator("[data-group-key]")
+    .filter({ has: page.locator("[data-session-group-head]", { hasText: "few" }) });
+  const order = () =>
+    folder
+      .locator("[data-session-id]")
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
+  const before = await order();
+  expect(before).toHaveLength(3);
+  const last = before[2];
+  await page.mouse.move(900, 600);
+  const task = await page.request.post(`${BASE}/api/sessions/${last}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  const row = folder.locator(`[data-session-id="${last}"]`);
+  await expect(row.locator('[data-glyph="running"]')).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await order()).toEqual(before);
+
+  // The run ends and another conversation comes while the pointer is on the first row.
+  await folder.locator("[data-session-id]").first().hover();
+  const came = await create(few);
+  const second = await page.request.post(`${BASE}/api/sessions/${came}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(second.ok(), await second.text()).toBeTruthy();
+  await expect(row.locator('[data-glyph="unread"]')).toBeVisible({ timeout: 40_000 });
+  await page.waitForTimeout(800);
+  expect(await order()).toEqual(before);
+
+  await page.mouse.move(900, 600);
+  await expect.poll(async () => (await order()).slice().sort()).toEqual([came, ...before].sort());
+  expect((await order()).indexOf(last)).toBeLessThan(2);
+  expect((await order()).slice(2)).toEqual(before.slice(0, 2));
+
+  // One above the pointer is archived elsewhere: it stays, dimmed, and cannot be pressed.
+  const now = await order();
+  await page.waitForTimeout(400);
+  await folder.locator("[data-session-id]").nth(3).hover();
+  const put = await page.request.patch(`${BASE}/api/sessions/${now[1]}`, {
+    data: { archived: true },
+  });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  await expect(folder.locator("[data-gone]")).toHaveCount(1);
+  expect(await order()).toEqual(now);
+  await page.mouse.move(900, 600);
+  await expect.poll(order).toEqual(now.filter((id) => id !== now[1]));
+
+  // One that waits for the pointer to leave is found by the search.
+  await folder.locator("[data-session-id]").first().hover();
+  const waits = await create(few);
+  const named = await page.request.patch(`${BASE}/api/sessions/${waits}`, {
+    data: { title: "Waiting for the hand" },
+  });
+  expect(named.ok(), await named.text()).toBeTruthy();
+  const started = await page.request.post(`${BASE}/api/sessions/${waits}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(started.ok(), await started.text()).toBeTruthy();
+  await page.waitForTimeout(1500);
+  expect(await order()).toHaveLength(3);
+  await page.keyboard.press("ControlOrMeta+Alt+KeyS");
+  await page.keyboard.type("Waiting for");
+  await expect(rowsOf(page).filter({ hasText: "Waiting for the hand" })).toHaveCount(1);
 });

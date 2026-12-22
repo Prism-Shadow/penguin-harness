@@ -1,0 +1,124 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The line that offers to undo (lib/offer-undo.tsx): one at a time, by its button or by the `undo`
+ * shortcut, which a text field with text in it keeps for itself.
+ */
+import { act, createElement as h } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@prismshadow/penguin-kit";
+
+import { kitLayerOpen } from "../src/lib/kit-layers";
+import { offerUndo } from "../src/lib/offer-undo";
+import { setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
+import { currentPlatform } from "../src/lib/shortcuts/platform";
+import { S } from "../src/lib/strings";
+import { mount, settle, unmountAll } from "./helpers/dom";
+
+const toastApiError = vi.hoisted(() => vi.fn());
+vi.mock("../src/lib/toast-api-error", () => ({ toastApiError }));
+
+const button = () =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) =>
+    b.textContent?.startsWith(S.common.undo),
+  );
+const mod = currentPlatform() === "mac" ? "metaKey" : "ctrlKey";
+const press = async (init: KeyboardEventInit = {}) => {
+  const e = new KeyboardEvent("keydown", {
+    key: "z",
+    code: "KeyZ",
+    [mod]: true,
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  await act(async () => void (document.activeElement ?? document.body).dispatchEvent(e));
+  return e;
+};
+const say = async (text: string, undo: () => void | Promise<unknown>) => {
+  await act(async () => offerUndo(text, undo));
+  await settle();
+};
+
+beforeEach(async () => {
+  await mount(h(Toaster));
+});
+afterEach(async () => {
+  // Whatever is still offered goes with its test.
+  await press();
+  await unmountAll();
+  toastApiError.mockClear();
+});
+
+describe("offerUndo", () => {
+  it("says what happened and undoes it once", async () => {
+    const undo = vi.fn();
+    await say("Archived one chat.", undo);
+    expect(document.body.textContent).toContain("Archived one chat.");
+    await act(async () => button()[0]!.click());
+    await press();
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a newer line take the place of the one before it", async () => {
+    const [first, second] = [vi.fn(), vi.fn()];
+    await say("First.", first);
+    await say("Second.", second);
+    expect(button()).toHaveLength(1);
+    expect(document.body.textContent).not.toContain("First.");
+    await press();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it("leaves the shortcut to a field with text in it, and to the page once nothing is offered", async () => {
+    const undo = vi.fn();
+    await say("Archived.", undo);
+    const field = document.body.appendChild(document.createElement("textarea"));
+    field.value = "half a sentence";
+    field.focus();
+    expect((await press()).defaultPrevented).toBe(false);
+    expect((await press({ shiftKey: true })).defaultPrevented).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+    field.value = "";
+    expect((await press()).defaultPrevented).toBe(true);
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect((await press()).defaultPrevented).toBe(false);
+    field.remove();
+  });
+
+  it("takes the shortcut in an open popover, not behind a dialog or a menu", async () => {
+    // As the app sets it (main.tsx).
+    setShortcutBlocker(() => kitLayerOpen());
+    const undo = vi.fn();
+    await say("Hidden.", undo);
+    const layer = document.body.appendChild(document.createElement("div"));
+    layer.setAttribute("data-open", "");
+    for (const [slot, role] of [
+      ["dialog-content", "dialog"],
+      ["sheet-content", "dialog"],
+      ["alert-dialog-content", "alertdialog"],
+      ["dropdown-menu-content", "menu"],
+      ["select-content", "listbox"],
+    ] as const) {
+      layer.dataset.slot = slot;
+      layer.setAttribute("role", role);
+      expect((await press()).defaultPrevented, slot).toBe(false);
+    }
+    expect(undo).not.toHaveBeenCalled();
+    layer.dataset.slot = "popover-content";
+    layer.setAttribute("role", "dialog");
+    await press();
+    expect(undo).toHaveBeenCalledTimes(1);
+    layer.remove();
+    setShortcutBlocker(null);
+  });
+
+  it("reports an undo that failed", async () => {
+    const failure = new Error("offline");
+    await say("Archived.", () => Promise.reject(failure));
+    await press();
+    await settle();
+    expect(toastApiError).toHaveBeenCalledWith(failure);
+  });
+});

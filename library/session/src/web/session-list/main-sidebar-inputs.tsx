@@ -36,6 +36,8 @@ export function useMainSidebarInputs(
   const {
     sessions: allSessions,
     byAgent: allByAgent,
+    isDeleted,
+    askingMachineIds,
     countsByAgent,
     workspaceCountsByAgent,
     workspaceLatestActiveByAgent,
@@ -95,6 +97,8 @@ export function useMainSidebarInputs(
     setCurrentAgentId,
     allSessions,
     allByAgent,
+    isDeleted,
+    askingMachineIds,
     countsByAgent,
     workspaceCountsByAgent,
     workspaceLatestActiveByAgent,

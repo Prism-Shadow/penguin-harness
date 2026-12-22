@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
+import type { useMainSidebarSettledRows } from "./main-sidebar-settled-rows";
 
 /** How long the search waits for the next key before it asks the servers. */
 const ASK_DELAY_MS = 160;
@@ -36,7 +36,7 @@ export function searchAnswer(
  * filtered list as they land. A query that changed, or a machine that came or went, asks again
  * and supersedes the ask before it.
  */
-export function useMainSidebarSearch(scope: ReturnType<typeof useMainSidebarSearchOpen>) {
+export function useMainSidebarSearch(scope: ReturnType<typeof useMainSidebarSettledRows>) {
   const { searchQuery, currentProjectId, loading, machineIds, searchFor, endSearch } = scope;
   const query = searchQuery.trim().toLowerCase();
   const [attempt, setAttempt] = useState(0);

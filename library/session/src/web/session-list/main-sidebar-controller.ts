@@ -8,6 +8,7 @@ import { useMainSidebarInputs } from "./main-sidebar-inputs";
 import { useMainSidebarSessions } from "./main-sidebar-sessions";
 import { useMainSidebarGroupMode } from "./main-sidebar-group-mode";
 import { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
+import { useMainSidebarSettledRows } from "./main-sidebar-settled-rows";
 import { useMainSidebarSearch } from "./main-sidebar-search";
 import { useMainSidebarCanDrag } from "./main-sidebar-can-drag";
 import { useMainSidebarSetGroupMode } from "./main-sidebar-set-group-mode";
@@ -35,7 +36,7 @@ export function useMainSidebarController(
   const scope0 = useMainSidebarInputs(props, selectNavPages, readPages, useBindings);
   const scope1 = useMainSidebarSessions(scope0);
   const scope2 = useMainSidebarGroupMode(scope1);
-  const scope3 = useMainSidebarSearchOpen(scope2);
+  const scope3 = useMainSidebarSettledRows(useMainSidebarSearchOpen(scope2));
   const scope4 = useMainSidebarCanDrag(useMainSidebarSearch(scope3));
   const scope5 = useMainSidebarSetGroupMode(scope4);
   const scope6 = useMainSidebarWorkspaceGroupCounts(scope5);

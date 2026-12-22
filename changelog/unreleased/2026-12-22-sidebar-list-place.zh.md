@@ -1,8 +1,8 @@
 # 侧边栏会显示当前对话的位置，文件夹不再乱跳
 
-- **日期：** 2026-12-22
-- **类型：** fix
-- **范围：** `web`、`session`
+- **Date:** 2026-12-22
+- **Type:** fix
+- **Scope:** `web`, `session`
 
 [English](2026-12-22-sidebar-list-place.md)
 

@@ -52,6 +52,8 @@ export interface ActPlace extends Omit<NewChatPlace, "pages"> {
 export interface ConversationActOptions {
   /** The dialog the act opened has closed, its motion over. */
   onClosed?: () => void;
+  /** The conversation is about to leave the lists by this act: archived, or deleted. */
+  onStart?: () => void;
   /** The server took the change: the conversation's new row, or null once it is deleted. */
   onChanged?: (row: SessionInfo | null) => void;
 }
@@ -75,8 +77,9 @@ function keepInStep({ store }: ActPlace, row: SessionInfo): void {
 export async function archiveConversation(
   place: ActPlace,
   s: SessionInfo,
-  { onChanged }: ConversationActOptions = {},
+  { onStart, onChanged }: ConversationActOptions = {},
 ): Promise<void> {
+  onStart?.();
   try {
     const res = await api.patchSession(s.sessionId, { archived: true });
     releaseSessionCache(s.sessionId);
@@ -131,9 +134,10 @@ async function forkConversation(place: ActPlace, s: SessionInfo): Promise<void> 
 export async function deleteConversation(
   place: ActPlace,
   target: SessionInfo,
-  { onChanged }: ConversationActOptions = {},
+  { onStart, onChanged }: ConversationActOptions = {},
 ): Promise<void> {
   const answer = await api.deleteSession(target.sessionId);
+  onStart?.();
   releaseSessionCache(target.sessionId);
   // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
   // chat page from re-fetching the Session it is still routed at during the frames before

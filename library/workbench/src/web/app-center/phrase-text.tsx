@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 
 /*
@@ -133,11 +134,14 @@ function getSharedPhraseRO(): ResizeObserver | null {
     sharedPhraseRO?.disconnect();
     sharedPhraseROImpl = ResizeObserver;
     sharedPhraseRO = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const listeners = phraseCallbacks.get(entry.target);
-        if (!listeners) continue;
-        for (const fn of listeners) fn(entry.contentRect.width);
-      }
+      // Committed before the frame is painted, so no name is seen breaking twice.
+      flushSync(() => {
+        for (const entry of entries) {
+          const listeners = phraseCallbacks.get(entry.target);
+          if (!listeners) continue;
+          for (const fn of listeners) fn(entry.contentRect.width);
+        }
+      });
     });
   }
   return sharedPhraseRO;
@@ -183,7 +187,9 @@ function subscribePhraseFont(fn: () => void): () => void {
 
 /**
  * A tile's name. A phrase wider than the name's line takes a break opportunity (`<wbr>`) between
- * its pieces. Each phrase is measured on its own, on one line, in the name's own font, and never
+ * its pieces. A name that is one phrase has them always, since a phrase that starts its line breaks
+ * only when it does not fit, so most names are never measured. In a name of several, each phrase is
+ * measured on its own, on one line, in the name's own font, and never
  * with its `<wbr>`s, which Chromium honours even under `white-space: nowrap`. The measure is taken
  * again when the line's size changes and when a font finishes loading; before the first one (a
  * server render) no phrase has any. Widths are layout widths, so a surface that scales as it
@@ -193,9 +199,8 @@ export function PhraseText({ text }: { text: string }) {
   const parts = useMemo(() => text.split(/(\s+)/).filter((part) => part !== ""), [text]);
   const breakable = useMemo(
     () =>
-      parts.some(
-        (part) => !SPACE.test(part) && HAN.test(part) && phrasePieces(part).length > 1,
-      ),
+      parts.length > 1 &&
+      parts.some((part) => !SPACE.test(part) && HAN.test(part) && phrasePieces(part).length > 1),
     [parts],
   );
   const ref = useRef<HTMLSpanElement>(null);
@@ -278,7 +283,7 @@ export function PhraseText({ text }: { text: string }) {
     <span ref={ref}>
       {parts.map((part, i) => (
         <Fragment key={i}>
-          {wide.includes(i)
+          {parts.length === 1 || wide.includes(i)
             ? phrasePieces(part).map((piece, k) => (
                 <Fragment key={k}>
                   {k > 0 && <wbr />}
