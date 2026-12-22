@@ -1,7 +1,7 @@
 /** Controls: the ones that exist are used, and every one can be reached, seen and named. */
 import type { ClassToken } from "../read/classes.js";
 import type { CssRule } from "../read/css.js";
-import { attribute, type Element } from "../read/markup.js";
+import { ancestors, attribute, type Element } from "../read/markup.js";
 import { parseSelector, specificity } from "../read/selector.js";
 import { closing, expressionEnd, opening, scope, stringsIn, type Source } from "../read/source.js";
 import type { Hit, Rule, ScanContext, Surface } from "../types.js";
@@ -136,6 +136,8 @@ export const rawControl: Rule = {
       if (element.tag === "input" && type === "hidden") continue;
       if (surface === "product" && type === "file" && unseen(element)) continue;
       if (rendered(source, element)) continue;
+      // The kit's InputGroup takes any field that wears its slot.
+      if (attribute(element, "data-slot")?.value === "input-group-control") continue;
       const component =
         COMPONENTS[surface][`${element.tag}:${type}`] ?? COMPONENTS[surface][element.tag];
       if (component !== undefined) {
@@ -483,6 +485,13 @@ const APPS: Partial<Record<Surface, string>> = {
   standalone: "`:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }`",
 };
 
+/** In a kit box that shows the focus of what is in it: `<Card interactive>`, `<InputGroup>`. */
+const framed = (element: Element): boolean =>
+  attribute(element, "data-slot")?.value === "input-group-control" ||
+  [...ancestors(element)].some(
+    (up) => /^[A-Z]/.test(up.tag) && attribute(up, "interactive") !== undefined,
+  );
+
 export const focusHidden: Rule = {
   id: "focus-hidden",
   level: "problem",
@@ -545,7 +554,8 @@ export const focusHidden: Rule = {
         element === null ||
         !/^[a-z]/.test(element.tag) ||
         element.spread ||
-        !tabbable(source, element)
+        !tabbable(source, element) ||
+        framed(element)
       )
         continue;
       if (

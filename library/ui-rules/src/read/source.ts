@@ -747,7 +747,7 @@ function distinct(all: readonly Declaration[]): Declaration[] {
 }
 
 /** A page of its own, to print, mail or show in a frame: the app's theme does not reach it. */
-const DOCUMENT = /^\s*(<!doctype\s+html\b|<html[\s>])/i;
+const DOCUMENT = /^\s*(<!doctype\s+html\b|<(html|body)[\s>])/i;
 
 /** Where the expression that builds the document ends: `"<html>" + rows + "</html>"`, or a list of lines. */
 function documentEnd(part: CodePart, string: StringLiteral): number {

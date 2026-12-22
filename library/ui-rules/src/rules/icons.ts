@@ -66,11 +66,18 @@ const SHAPE = /^\s*(?!\p{Extended_Pictographic})./u;
 const marked = (text: string, surface: Surface) =>
   PICTOGRAPH.test(text) && !TEXT.test(text) && !(surface === "app-plain" && SHAPE.test(text));
 
+/** Where people react with an emoji, the emoji is what they said. */
+const reaction = (element: Element): boolean =>
+  /reaction/i.test(`${element.tag} ${String(attribute(element, "class")?.value ?? "")}`) ||
+  (element.parent !== null && reaction(element.parent));
+
 /** Text handed to a person by an element or an assignment, with where it starts. */
 function* shown(source: Source): Iterable<{ text: string; at: number }> {
-  for (const element of source.elements)
+  for (const element of source.elements) {
+    if (reaction(element)) continue;
     for (const child of element.children)
       if (child.kind === "text") yield { text: child.text, at: child.at };
+  }
   for (const part of source.code)
     for (const string of part.strings) {
       const before = part.code.slice(
@@ -122,7 +129,7 @@ const NAME =
 const OR_ELSE = `\\(\\s*${NAME}\\s*(?:\\?\\?|\\|\\|)\\s*(?:(["'\`])[^"'\`]*\\2|[\\w$.]+)\\s*\\)`;
 /** `user.name.charAt(0).toUpperCase()`, alone or as one outcome of a choice, and what is called initials. */
 const INITIAL = new RegExp(
-  `(?:^|[?:(]|\\?\\?|\\|\\|)\\s*((?:${NAME}|${OR_ELSE})(?:\\.trim\\(\\))?\\??(?:\\.charAt\\(0\\)|\\.?\\[0\\]|\\.(?:slice|substring)\\(0,\\s*[12]\\))!?(?:\\??\\.to(?:Locale)?UpperCase\\(\\))?|[\\w$.?!]*\\b(?:monogram|initials?|firstLetter)(?:\\([\\w$.?!]*\\))?)\\s*(?=$|[:)]|\\?\\?|\\|\\|)`,
+  `(?:^|[?:]|(?<![\\w$])\\(|\\?\\?|\\|\\|)\\s*((?:${NAME}|${OR_ELSE})(?:\\.trim\\(\\))?\\??(?:\\.charAt\\(0\\)|\\.?\\[0\\]|\\.(?:slice|substring)\\(0,\\s*[12]\\))!?(?:\\??\\.to(?:Locale)?UpperCase\\(\\))?|[\\w$.?!]*\\b(?:monogram|initials?|firstLetter)(?:\\([\\w$.?!]*\\))?)\\s*(?=$|[:)]|\\?\\?|\\|\\|)`,
   "i",
 );
 

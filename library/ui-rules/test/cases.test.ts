@@ -1261,6 +1261,57 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
     `const A = () => <div className="p-2"><div className="grid grid-cols-[14rem_14rem]" /></div>;`,
   ],
   ["", "standalone", "a.css", `:root[data-motion="reduced"] .a{animation:fade 100ms both}`],
+  // a reaction somebody gave is an emoji
+  ["", "app-tsx", P, `const A = () => <BubbleReactions><span>👍</span></BubbleReactions>;`],
+  ["", "app-tsx", P, `const A = () => <div className="reactions"><b>👍</b></div>;`],
+  ["emoji-icon", "app-tsx", P, `const A = () => <Button><span>👍</span></Button>;`],
+  // an argument of a call is not shown
+  [
+    "",
+    "app-tsx",
+    P,
+    `const A = () => <p>{rows.length === 0 ? <Button onClick={() => setRows(initial)}>Reset</Button> : null}</p>;`,
+  ],
+  ["letter-icon", "app-tsx", P, `const A = () => <p>{icon ?? (initials)}</p>;`],
+  // a page of its own that starts at its body
+  [
+    "",
+    "app-tsx",
+    P,
+    'const html = `<body style="font: 15px system-ui; color: #333"><p>${n}</p></body>`;',
+  ],
+  // what a scroller's own position draws, unless it moves things
+  [
+    "",
+    "standalone",
+    "a.css",
+    `@keyframes fade{from{opacity:0}} .a{animation:fade 1ms;animation-timeline:scroll(self)}`,
+  ],
+  [
+    "reduced-motion",
+    "standalone",
+    "a.css",
+    `@keyframes up{from{transform:translateY(4rem)}} .a{animation:up 1ms;animation-timeline:view()}`,
+  ],
+  // the kit's boxes show the focus of the link or the field in them
+  [
+    "",
+    "app-tsx",
+    P,
+    `const A = () => <Card interactive><a href="#" className="outline-none after:absolute after:inset-0">a</a></Card>;`,
+  ],
+  [
+    "focus-hidden",
+    "app-tsx",
+    P,
+    `const A = () => <Card><a href="#" className="outline-none after:absolute after:inset-0">a</a></Card>;`,
+  ],
+  [
+    "",
+    "app-tsx",
+    P,
+    `const A = () => <InputGroup><textarea data-slot="input-group-control" className="outline-none" /></InputGroup>;`,
+  ],
   // the focus shown by a row inside, or by the box around
   [
     "",

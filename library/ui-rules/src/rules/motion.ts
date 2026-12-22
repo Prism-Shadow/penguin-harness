@@ -255,7 +255,8 @@ export const reducedMotion: Rule = {
       const animates =
         /^animation(-name)?$/.test(d.property) &&
         !/^(none|inherit|initial|unset)\b/.test(d.value) &&
-        !/\b0m?s\b/.test(d.value);
+        !/\b0m?s\b/.test(d.value) &&
+        !scrolled(d, context);
       const smooth = d.property === "scroll-behavior" && d.value === "smooth";
       if (
         (((sheet || past(d)) && animates) || (smooth && context.surface !== "product")) &&
@@ -276,6 +277,21 @@ export const reducedMotion: Rule = {
     }
   },
 };
+
+/** Drawn by how far the reader has scrolled, and nothing in it moves: a fade at an edge. */
+function scrolled({ rule, value }: Declaration, context: ScanContext): boolean {
+  if (!rule!.declarations.some((d) => d.property === "animation-timeline" && d.value !== "auto"))
+    return false;
+  return !context.sources.some((source) =>
+    source.rules.some(
+      (r) =>
+        r.atRules.some((a) => {
+          const name = /^@(?:-webkit-)?keyframes\s+([\w-]+)/.exec(a)?.[1];
+          return name !== undefined && value.includes(name);
+        }) && r.declarations.some((d) => /^(transform|translate|scale|rotate)$/.test(d.property)),
+    ),
+  );
+}
 
 /** A time that comes from the page's tokens is zero when motion is off. */
 function tokenTimed(code: string, at: number): boolean {
