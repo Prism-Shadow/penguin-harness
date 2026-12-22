@@ -1339,7 +1339,11 @@ export class SessionManager {
     return { ...result, hosted };
   }
 
-  /** Operate through the current owner. A cold child runs under its own indexed Agent and Trace. */
+  /**
+   * Operate through the current owner. A cold child runs under its own indexed Agent and Trace, so
+   * its calls ask on its own Session (or its owner's), never on the caller's: the wait ends there,
+   * and the caller is told, since the answer is not the caller's to wait for.
+   */
   private async accessHostedSubagent(
     target: SessionRow,
     options: Parameters<HostedSubagentAccess["access"]>[0],
@@ -1365,10 +1369,11 @@ export class SessionManager {
     const channel = this.deps.channels.get(
       this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id),
     );
-    const wait = (timeout: number) =>
+    const asking = () => running() && this.pendingApprovalCount(id) > 0;
+    const wait = (timeout: number, until: () => boolean = () => !running()) =>
       new Promise<void>((resolve) => {
         const done = () => {
-          if (!running() || options.signal?.aborted) finish();
+          if (until() || options.signal?.aborted) finish();
         };
         const unsubscribe = channel.subscribe(done);
         const timer = setTimeout(finish, timeout);
@@ -1401,7 +1406,12 @@ export class SessionManager {
           throw new Error("The subagent cannot accept input right now.");
       } else await this.startTask(id, input, { steerIfBusy: true, driver });
     }
-    if (running() && !options.signal?.aborted) await wait(options.yieldMs);
+    if (running() && !options.signal?.aborted)
+      await wait(options.yieldMs, () => !running() || asking());
+    if (asking()) {
+      const held = `[subagent held: a tool call of Session ${id} waits for a person to approve it in the Web App; it goes no further until then]`;
+      action = action === undefined ? held : `${action}\n${held}`;
+    }
     let cursor: MessageCursor | null = null;
     let text: string | undefined;
     do {
