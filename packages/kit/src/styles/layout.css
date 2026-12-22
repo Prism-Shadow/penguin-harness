@@ -23,6 +23,7 @@
 @source inline("-bottom-12");
 @source inline("-left-12");
 @source inline("-ml-4");
+@source inline("-mt-1");
 @source inline("-mt-4");
 @source inline("-mx-1");
 @source inline("-right-12");
@@ -34,6 +35,7 @@
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
 @source inline("-translate-y-1/2");
+@source inline("@container-[size]");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
 @source inline("@container/field-group");
@@ -51,6 +53,7 @@
 @source inline("[&:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)");
 @source inline("[&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)");
 @source inline("[&:nth-child(2)[data-selected=true]_button]:rounded-l-(--cell-radius)");
+@source inline("[&>.pk-tooltip-arrow]:hidden");
 @source inline("[&>.sr-only]:w-auto");
 @source inline("[&>[data-has-code-block-title]]:min-w-0");
 @source inline("[&>[data-has-trace-line]]:flex");
@@ -295,6 +298,7 @@
 @source inline("data-[side=right]:right-0");
 @source inline("data-[side=right]:top-1/2!");
 @source inline("data-[side=top]:-bottom-2.5");
+@source inline("data-[size=sm]:after:-inset-x-1");
 @source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:*:data-[slot=trace-icon]:text-destructive");
 @source inline("data-[status=pending]:*:data-[slot=trace-icon]:opacity-60");
@@ -391,6 +395,7 @@
 @source inline("delay-[calc(var(--duration-spring-effects-fast)/2)]");
 @source inline("disabled:cursor-default");
 @source inline("disabled:cursor-not-allowed");
+@source inline("disabled:opacity-100");
 @source inline("disabled:opacity-50");
 @source inline("disabled:pointer-events-none");
 @source inline("duration-(--duration-enter)");
@@ -536,6 +541,7 @@
 @source inline("h-(--popup-height)");
 @source inline("h-(--positioner-height)");
 @source inline("h-(--title-bar-height)");
+@source inline("h-0");
 @source inline("h-1.5");
 @source inline("h-2");
 @source inline("h-2.5");
@@ -727,6 +733,7 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1");
 @source inline("px-2");
+@source inline("py-0.5");
 @source inline("py-1");
 @source inline("py-3");
 @source inline("relative");
@@ -764,6 +771,7 @@
 @source inline("scroll-fade-x");
 @source inline("scroll-m-20");
 @source inline("scroll-my-1");
+@source inline("scroll-px-8");
 @source inline("scrollbar-gutter-stable");
 @source inline("scrollbar-none");
 @source inline("scrollbar-thin");

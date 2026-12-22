@@ -458,6 +458,7 @@ Projects, their members, and the Project-wide settings stored in `.project_confi
 | GET / PUT | `/api/projects/:projectId/command-policy` | Reads / replaces the sandbox command policy |
 | POST | `/api/projects/:projectId/suggest-id` | Proposes a semantic id for the display name of an object being created |
 
+- A Project whose `.project_config.toml` is not valid TOML is listed without a `name`, with `configFault: {file, line, column, reason}`: where the file stops being TOML and why. Until it is mended, every request that needs one of its settings returns `500` `project_config_unreadable` with the same fields in `details`. Neither quotes the file, which holds the API keys.
 - `PATCH /api/projects/:projectId` is owner only and changes only the display name (1–100 characters). The Project id names its directory and never changes.
 - `DELETE /api/projects/:projectId` is owner only. `default_project` is shared with the CLI and cannot be deleted: `409` `cannot_delete_default_project`.
 - Member writes are owner only.
@@ -939,7 +940,7 @@ The paths below omit the `/api/projects/:projectId` prefix.
 | GET | `/agents/:agentId/traces/:sessionId/:index` | Reads Trace events (`offset` / `limit` pagination, served from a per-file line index) |
 | GET | `/agents/:agentId/traces/:sessionId/:index/analysis` | Trace performance analysis |
 | GET | `/agents/:agentId/traces/:sessionId/:index/download` | Downloads the raw Trace file (JSONL attachment) |
-| POST | `/agents/:agentId/traces/import` | Imports a Trace file: `{dataBase64}` → `{sessionId, index, date}` |
+| POST | `/agents/:agentId/traces/import` | Imports a Trace file as a Session on the Project's approval mode: `{dataBase64}` → `{sessionId, index, date}` |
 
 `GET /usage` takes these query parameters:
 
@@ -983,7 +984,7 @@ Two conventions apply to every route here. A Session the caller cannot access re
 | GET | `/goal` | The Session's most recent goal run |
 
 - `GET /` returns the Session's info. Unlike the list rows, the single-Session response also carries `tracePath`, the absolute path of the latest Trace file. `orgId` marks a Session that company mode's caches own (a desk session, or a session contributing to one of that organization's tickets); it is absent on every ordinary Session, and the list route sets it too.
-- `PATCH /` checks every field before it writes any, the `sandbox` pick (`{mode?, network?}`) included: a non-admin's pick wider than the server's sandbox settings is `403` `sandbox_forbidden`, a level no backend here can enforce `400` `sandbox_unsupported`, and a refused request stores nothing — not its `approvalMode` or `title` either. The Session's `sandbox` view marks each row of its `presets` that is wider than the server's settings with `aboveCeiling: true` (response-only), by the same comparison: a non-admin's pick of such a row is refused.
+- `PATCH /` checks every field before it writes any, the `sandbox` pick (`{mode?, network?}`) included: a non-admin's pick wider than the server's sandbox settings is `403` `sandbox_forbidden`, a level no backend here can enforce `400` `sandbox_unsupported`, and a refused request stores nothing — not its `approvalMode` or `title` either. The Session's `sandbox` view marks each row of its `presets` that is wider than the server's settings with `aboveCeiling: true` (response-only), by the same comparison: a non-admin's pick of such a row is refused. A subagent's Session answers with the mode it runs under, which is never looser than its parent's: an `approvalMode` looser than that is `409` `approval_follows_parent`, and the mode is changed on the parent instead.
 - `PATCH /` with `title` sets a manual title, which the auto-generated title never replaces. Runs of whitespace, newlines and tabs included, are stored as one space, and the result must be 1–120 characters. A control character or a bidirectional embedding, override or isolate (U+202A–U+202E, U+2066–U+2069) in it is `400` `invalid_title`.
 - `PATCH /` with `thinkingLevel` pins the level on this Session durably, from its very next LLM request. The thinking level is soft-limited: it can change mid-context, at the cost of the provider's cached context, which is why the level picker advises compacting first. The pinned level comes back as `SessionInfo.thinkingLevel`; when that is absent, no level was ever pinned and the agent config applies.
 - `PATCH /` with `archived: true` archives the Session, and `archived: false` unarchives it and keeps it in the sidebar: a Session a program opened then lists as `active` through its later runs, until it is archived again. Either is announced as `session_archived`. A `subagent` or `company` Session is in no list, so `archived` on one is `409` `session_not_listed`. Running, resuming, scheduling into or messaging an archived Session works as usual and leaves it archived.
@@ -1452,6 +1453,7 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/desktop/link` | The desktop link: the WebSocket the desktop app opens to the server on its data root |
+| GET | `/api/desktop/work` | What shutting the server down would cut off right now: `chats` still working, `messages` waiting to be sent and `commands` running in the background |
 | POST | `/api/desktop/shutdown` | Shuts the server down gracefully, at the desktop app's request; 202 |
 | GET | `/api/desktop/update` | The desktop app updater's status: `{status}` |
 | POST | `/api/desktop/update/check`, `/api/desktop/update/download`, `/api/desktop/update/install` | Relays the command to the desktop shell; 202 |
@@ -1465,7 +1467,7 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 
 - Every server serves these routes, whoever started it. What they check is the caller: a session the desktop app minted into the data root (`sessionVia: "desktop"`), which no sign-in form issues.
 - `GET /api/desktop/link` is a WebSocket upgrade for that session only (`401` without a session, `403` for any other). The app pushes its updater and tray state over it and receives the commands the routes below relay, one JSON message per frame. One app is linked at a time: a new link replaces the previous one, which is closed with code `4001`.
-- `POST /api/desktop/shutdown` needs an admin `desktop` session (`403` `desktop_shell_only` otherwise). It answers first and starts the graceful shutdown right after. The app uses it to stop the server it started when it quits, and to stop a server of its own installation before an update.
+- `POST /api/desktop/shutdown` needs an admin `desktop` session (`403` `desktop_shell_only` otherwise). It answers first and starts the graceful shutdown right after. The app uses it to stop the server it started when it quits, and to stop a server of its own installation before an update. `GET /api/desktop/work` needs the same session; the app reads it first and asks the user when any count is not zero.
 - The update, tray, privacy-settings and window routes answer only the desktop app's own window: any other session gets `403` `desktop_shell_only`. While no app is linked, they return `503` `shell_unreachable`. `PUT /api/desktop/tray` returns `400` `invalid_show_tray_icon` for a non-boolean `showTrayIcon`, `400` `invalid_locale` for a `locale` other than `zh` or `en`, and `400` `empty_tray_patch` when neither field is given. The PUT only acknowledges the change; read the result back with GET.
 - `POST /api/desktop/privacy-settings` returns `400` `invalid_privacy_pane` for a `pane` other than `files` (Files and Folders) or `fullDisk` (Full Disk Access). The shell opens the pane on macOS only.
 - The `/api/hmr` routes are admin only (`403` `forbidden`). On a non-loopback bind they also require HTTPS and otherwise return `403` `hmr_disabled`. `X-Forwarded-Proto` counts only when `PENGUIN_TRUST_PROXY=1`, and only as the single value `https`. A completed upgrade sends `web_updated` to every connected client, so they reload.

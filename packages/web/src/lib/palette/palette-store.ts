@@ -8,6 +8,7 @@
  * is mounted: before sign-in, on a bare page, or over the rescue panel when the shell crashed.
  */
 import { useEffect, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { PaletteOpenOptions, PaletteSource, PaletteTab } from "./palette-types";
 
 export interface PaletteState {
@@ -16,14 +17,17 @@ export interface PaletteState {
   query: string;
   /** Bumped by each opening that names a tab or text, so the panel starts over on it. */
   opening: number;
-  /** Bumped when the panel is asked to open while it already is: its field takes the caret. */
-  focus: number;
 }
 
-let state: PaletteState = { open: false, tab: "all", query: "", opening: 0, focus: 0 };
+let state: PaletteState = { open: false, tab: "all", query: "", opening: 0 };
 /** What had focus when the panel opened: where closing it returns. */
 let trigger: HTMLElement | null = null;
 const listeners = new Set<() => void>();
+/** Closed, and still fading from the screen with the keyboard in its field. */
+let leaving = false;
+const afterwards = new Set<() => void>();
+/** Puts the caret in the drawn panel's field; null while no panel is drawn. */
+let takeCaret: (() => void) | null = null;
 
 function set(next: PaletteState): void {
   state = next;
@@ -42,7 +46,7 @@ function subscribe(fn: () => void): () => void {
  */
 export function openPalette(options: PaletteOpenOptions = {}): void {
   if (state.open && options.scope === undefined && options.query === undefined) {
-    set({ ...state, focus: state.focus + 1 });
+    takeCaret?.();
     return;
   }
   if (!state.open && typeof document !== "undefined") {
@@ -53,17 +57,58 @@ export function openPalette(options: PaletteOpenOptions = {}): void {
     if (!ownField)
       trigger = active instanceof HTMLElement && active !== document.body ? active : null;
   }
-  set({
-    ...state,
-    open: true,
-    tab: options.scope ?? "all",
-    query: options.query ?? "",
-    opening: state.opening + 1,
-  });
+  leaving = false;
+  afterwards.clear();
+  // Drawn, and its field focused, before the press that asked for it is over. Left to itself the
+  // dialog moves the focus some frames later, and the keys until then are the composer's: the
+  // first letters land in the draft, and an Enter sends it.
+  flushSync(() =>
+    set({
+      open: true,
+      tab: options.scope ?? "all",
+      query: options.query ?? "",
+      opening: state.opening + 1,
+    }),
+  );
+  // Not as the field mounts: the dialog notes what had the focus then, to give it back.
+  takeCaret?.();
+}
+
+/** The drawn panel's field, by how it takes the caret. Returns the way to withdraw it. */
+export function hostPaletteField(focus: () => void): () => void {
+  takeCaret = focus;
+  return () => {
+    if (takeCaret === focus) takeCaret = null;
+  };
 }
 
 export function closePalette(): void {
-  if (state.open) set({ ...state, open: false });
+  if (!state.open) return;
+  leaving = true;
+  set({ ...state, open: false });
+}
+
+/** The closed panel has left the screen: whoever waited for the keyboard has it now. */
+export function paletteGone(): void {
+  if (!leaving) return;
+  leaving = false;
+  const waiting = [...afterwards];
+  afterwards.clear();
+  for (const fn of waiting) fn();
+}
+
+/**
+ * Runs `fn` at once, or, while a closed panel is still on its way out, when it has gone: a page
+ * the palette opened comes on screen under the fading panel, whose field still has the caret.
+ * Opening the panel again drops the wait. Returns the way to call it off.
+ */
+export function afterPalette(fn: () => void): () => void {
+  if (!leaving) {
+    fn();
+    return () => undefined;
+  }
+  afterwards.add(fn);
+  return () => void afterwards.delete(fn);
 }
 
 /** A chord's toggle: opens on `options`, or closes the panel when it is already open. */

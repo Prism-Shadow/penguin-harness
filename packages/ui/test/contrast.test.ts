@@ -40,6 +40,9 @@
  *   and the icon hues on what that comes to, over a white, a black, a red and a blue desktop and
  *   in a window without the focus, and that the desktop shows through it more than through a
  *   native sidebar.
+ * - what lies on the user's own picture (the sidebar, a message, a notice, an approval): the ink
+ *   and the secondary text at 4.5:1 and a mark at 3:1 over a black and over a white picture, and
+ *   that the picture shows through.
  *
  * `fg-subtle` has no floor in light — placeholder and disabled ink, which WCAG exempts, and
  * Primer's is the app's — and holds 4.5:1 in dark, where timestamps and meta text read from it.
@@ -522,6 +525,65 @@ describe("the navigation column over the macOS material", () => {
           expect(step, backdrop).toBeGreaterThanOrEqual(1.5);
         }
       });
+    }
+  }
+});
+
+/** What the kit's bridge gives the surfaces that lie on the user's own picture. */
+const OVER_PICTURE = (() => {
+  const css = readFileSync(new URL("../../kit/src/styles/theme-pack.css", import.meta.url), "utf8");
+  const block = css.slice(css.indexOf("[data-wallpaper]"));
+  const mix = (name: string, from = block) => {
+    const [, token, percent] =
+      from.match(new RegExp(`\\s${name}: color-mix\\(in srgb, var\\((--[\\w-]+)\\) (\\d+)%`)) ?? [];
+    return { token: token as TokenName, part: Number(percent) / 100 };
+  };
+  return {
+    fills: ["--sidebar", "--card", "--muted"].map((name) => mix(name)),
+    muted: mix("--muted-foreground"),
+    mutedOnCurrent: mix("--muted-foreground", block.slice(block.indexOf("[data-active]"))),
+  };
+})();
+
+describe("the surfaces over the user's own picture", () => {
+  // A picture can be any colour; black and white are as far as it can pull a fill.
+  for (const id of THEME_IDS) {
+    const theme = themeAnalysis(id);
+    if (theme === null) continue;
+    for (const mode of THEME_MODES) {
+      const read = (name: TokenName) =>
+        parseColor(resolveThemeValue(name, mode, theme, baseTheme) ?? "")!;
+      const ink = read("--ui-fg");
+      const secondary = ({ token, part }: { token: TokenName; part: number }) =>
+        composite({ ...read(token), a: part }, ink);
+      const muted = secondary(OVER_PICTURE.muted);
+      const mutedOnCurrent = secondary(OVER_PICTURE.mutedOnCurrent);
+      for (const { token, part } of OVER_PICTURE.fills) {
+        const planes = [BLACK, WHITE].map((picture) =>
+          composite({ ...read(token), a: part }, picture),
+        );
+
+        it(`${id} ${mode}: ink and secondary text read on ${token} over any picture`, () => {
+          for (const plane of planes) {
+            const seen = formatColor(plane);
+            expect(contrastRatio(ink, plane), `ink on ${seen}`).toBeGreaterThanOrEqual(4.5);
+            expect(contrastRatio(muted, plane), `muted on ${seen}`).toBeGreaterThanOrEqual(4.5);
+            const mark = read("--ui-tone-attention-fg");
+            expect(contrastRatio(mark, plane), `warning on ${seen}`).toBeGreaterThanOrEqual(3);
+            if (token !== "--ui-shell-field") continue;
+            // The sidebar's current row lays its own fill on the column's.
+            const current = composite({ ...ink, a: 0.14 }, plane);
+            expect(contrastRatio(ink, current), `current row, ${seen}`).toBeGreaterThanOrEqual(4.5);
+            expect(contrastRatio(mutedOnCurrent, current), `small, ${seen}`).toBeGreaterThanOrEqual(
+              4.5,
+            );
+          }
+        });
+
+        it(`${id} ${mode}: ${token} lets the picture through`, () => {
+          expect(backdropSpread(planes)).toBeGreaterThanOrEqual(40);
+        });
+      }
     }
   }
 });

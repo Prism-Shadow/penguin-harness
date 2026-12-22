@@ -193,13 +193,9 @@ const figuresByFrame =
  *  context meter before the send button. */
 function ComposerStrip({
   used,
-  share = false,
   children,
 }: {
   used: number
-  /** Print the share beside the ring at every tone. The kit's composer shows a calm (default-tone)
-   *  ring alone below 45rem; the picture is a desktop composer drawn small, where it shows "12%". */
-  share?: boolean
   children?: React.ReactNode
 }) {
   return (
@@ -210,13 +206,7 @@ function ComposerStrip({
         <span className="flex items-center gap-2">
           {children}
           <Context usedTokens={used} maxTokens={200_000}>
-            {share ? (
-              <ContextTrigger tabIndex={-1} className="w-auto! px-3!">
-                <span className="tabular-nums">{`${Math.round((used / 200_000) * 100)}%`}</span>
-              </ContextTrigger>
-            ) : (
-              <ContextTrigger tabIndex={-1} />
-            )}
+            <ContextTrigger tabIndex={-1} />
           </Context>
         </span>
       }
@@ -298,7 +288,7 @@ function ContextHero() {
               </Compaction>
             </Trace>
           )}
-          <ComposerStrip used={id === "filling" ? 171_000 : id === "compacting" ? 190_400 : 23_900} share={id === "compacted"}>
+          <ComposerStrip used={id === "filling" ? 171_000 : id === "compacting" ? 190_400 : 23_900}>
             {id === "filling" ? (
               <CompactsAt />
             ) : null}

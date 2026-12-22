@@ -492,6 +492,7 @@ export const en: Strings = {
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
+      "dock.closeTab": "Close the current panel tab",
       "terminal.toggle": "Show or hide the terminal",
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
@@ -1272,6 +1273,15 @@ export const en: Strings = {
       commands: "Type a command to run…",
       settings: "Search settings…",
     },
+    placeholderShort: {
+      all: "Search everything…",
+      conversations: "Search titles…",
+      agents: "Search Agents…",
+      workspaces: "Folder or file name…",
+      apps: "Search apps…",
+      commands: "Type a command…",
+      settings: "Search settings…",
+    },
     tabs: {
       all: "All",
       conversations: "Conversations",
@@ -1292,17 +1302,36 @@ export const en: Strings = {
       commands: "Commands",
       navigation: "Go to",
       settings: "Settings",
+      others: "Other matches",
     },
-    recent: "Recent",
+    listed: {
+      all: "Suggested",
+      conversations: "Recent conversations",
+      agents: "Agents",
+      workspaces: "Recent workspaces",
+      apps: "Apps",
+      commands: "Commands",
+      settings: "Settings",
+    },
     results: "Results",
     searching: "Searching…",
-    count: (n: number): string => (n === 1 ? "1 result" : `${n} results`),
+    count: (n: number, more = false): string =>
+      n === 1 && !more ? "1 result" : `${n}${more ? "+" : ""} results`,
+    showAll: (n: string): string => `Show all ${n}`,
+    latestListed: (n: number): string => `The latest ${n} are listed. Type to find the others.`,
+    firstListed: (n: number): string => `The first ${n} are listed. Type more to narrow them down.`,
     keySelect: "select",
     keyOpen: "open",
     keyTabs: "switch",
     noResults: "No results found",
     noResultsHint:
       "Try another word: a conversation title, an Agent’s name, a file name or a command.",
+    noResultsInTab: (tab: string): string => `No matches in ${tab}`,
+    noResultsInTabHint: "There may be some in the other categories.",
+    searchAll: "Search in All",
+    unfinished: "The search did not finish",
+    unfinishedHint: "The server did not answer, so results may be missing.",
+    searchAgain: "Search again",
     noRecents: "Nothing recent yet",
     noRecentsHint: "Type to start searching.",
     placeLabel: "Search in",
@@ -1313,9 +1342,10 @@ export const en: Strings = {
     allMachines: "All machines",
     thisComputer: "This computer",
     placeShortcut: (chord: string): string => `${chord} to open`,
-    clearRecentQueries: "Clear recent searches",
-    newChatHere: "New chat in this folder",
-    showConversations: "Show its conversations",
+    clear: "Clear",
+    forgetQuery: "Remove",
+    newChatHere: "New chat here",
+    showConversations: "Show conversations",
     openAgentPage: "Open Agent page",
     newChat: "New chat",
     goTo: (page: string): string => `Go to ${page}`,
@@ -1977,6 +2007,7 @@ export const en: Strings = {
     close: "Close",
     create: "Create",
     delete: "Delete",
+    undo: "Undo",
     edit: "Edit",
     settings: "Settings",
     confirm: "Confirm",
@@ -2026,6 +2057,7 @@ export const en: Strings = {
     actions: "Actions",
     created: "Created",
     cost: "Cost",
+    costIn: (currency: string) => `Cost (${currency})`,
     time: "Time",
   },
 
@@ -5205,7 +5237,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
-    inputPlaceholderShort: "Type a message, / for commands",
+    openFolderFiles: "Open this folder's files",
+    inputPlaceholder: "Type a message, / for commands",
+    inputPlaceholderShort: "Type a message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -5387,7 +5421,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     clearTypedTitle: "Clear composer text",
     clearTyped: "Clear",
     clearTypedBody: "Clear what you typed to write your own answer?",
-    statTokens: "Total Tokens",
+    statTokens: "Total Tokens (Token)",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "Total Tokens",
     statCacheHit: (pct: string) => `cache hit rate ${pct}`,
@@ -5612,8 +5646,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdInvalid: "Enter a whole number above 0, such as 120000.",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
-    contextThresholdSaved: (n: string): string =>
-      `Compaction threshold changed to ${n}; it applies immediately`,
+    contextThresholdChanged: (from: string, to: string): string =>
+      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
+    contextThresholdRestored: (n: string): string =>
+      `This Agent's compaction threshold is back to ${n}.`,
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `Compaction shortens older messages when a conversation gets long. You set this Agent to start it at ${set} tokens, but this model can hold only ${window}, so it starts at ${startsAt}.`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
@@ -7577,6 +7613,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
   },
   errors: {
     networkError: "Network error, please check your connection",
+    projectConfigUnreadable: (file: string, line: string) =>
+      `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {
       page: (status: number) =>
         `A web page came back (HTTP ${status}) instead of the server's answer — the dev server or reverse proxy in front of it did not forward this request.`,
@@ -7728,6 +7766,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       wechat_send_failed: "Sending the WeChat message failed.",
       wechat_needs_recent_message:
         "WeChat is not accepting messages from the bot right now — message the bot in WeChat first, then send the test message.",
+      approval_follows_parent:
+        "A subagent's conversation cannot be looser than the one that started it: change the approval mode there.",
       another_channel_enabled:
         "Another channel's connection is enabled on this conversation: disable it first.",
       // Deliberately names nothing about the other conversation: it may live in a Project

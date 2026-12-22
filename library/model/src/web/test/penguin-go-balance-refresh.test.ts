@@ -22,12 +22,7 @@ import {
   noteLocalShown,
 } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import {
-  click,
-  mount,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 describe("Penguin Go balance refresh", () => {
   beforeEach(() => {

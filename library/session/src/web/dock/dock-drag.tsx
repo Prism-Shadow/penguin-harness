@@ -20,6 +20,7 @@
 import { createPortal } from "react-dom";
 import type { CSSProperties } from "react";
 import { cn } from "@prismshadow/penguin-kit";
+import { COARSE_POINTER_QUERY } from "@prismshadow/penguin-web/internal";
 import { dockWidthFor, panelWidth } from "./use-panel-width";
 import { bottomDockHeight } from "./bottom-dock-size";
 import { composerHeight } from "./composer-height";
@@ -73,6 +74,7 @@ function previewStyle(element: HTMLElement, position: DockPosition): CSSProperti
         host: host.height,
         area: area.height,
         composer: composerHeight(),
+        touch: window.matchMedia(COARSE_POINTER_QUERY).matches,
       });
     return { left: area.left, top: area.bottom - height, width: area.width, height };
   }

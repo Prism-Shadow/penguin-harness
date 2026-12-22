@@ -163,7 +163,11 @@ export function ReaderFindBar({
       onClose={reader.closeFind}
       onKeyDown={onKeyDown}
     >
-      <FindBarInput ref={reader.wiring.input} placeholder={t.findPlaceholder} aria-label={t.findPlaceholder} />
+      <FindBarInput
+        ref={reader.wiring.input}
+        placeholder={t.findPlaceholder}
+        aria-label={t.findPlaceholder}
+      />
       <FindBarControls>
         {reader.counter !== "" && (
           <InputGroupText className="tabular-nums" role="status">
@@ -180,8 +184,19 @@ export function ReaderFindBar({
 
 /** Keep workspace links and images supplied by the caller. The kit owns table scrolling. */
 const readerElements = {
-  div: ({ node: _node, className, children, ...props }: React.ComponentProps<"div"> & { node?: unknown }) =>
-    className === "md-table" ? <>{children}</> : <div {...props} className={className}>{children}</div>,
+  div: ({
+    node: _node,
+    className,
+    children,
+    ...props
+  }: React.ComponentProps<"div"> & { node?: unknown }) =>
+    className === "md-table" ? (
+      <>{children}</>
+    ) : (
+      <div {...props} className={className}>
+        {children}
+      </div>
+    ),
 };
 
 export function FileDocument({ components, ...props }: Omit<DocumentReaderProps, "outlineLabel">) {

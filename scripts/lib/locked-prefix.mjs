@@ -19,12 +19,12 @@ import { fileURLToPath } from "node:url";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /**
- * The parsed pnpm-lock.yaml under `root` (`yaml` comes from this repository's core, the root
- * declares none, so a root holding only a lockfile reads too).
+ * The parsed pnpm-lock.yaml under `root`, or the lockfile `file` there (`yaml` comes from this
+ * repository's core, the root declares none, so a root holding only a lockfile reads too).
  */
-export function readPnpmLock(root) {
+export function readPnpmLock(root, file = "pnpm-lock.yaml") {
   const yaml = createRequire(path.join(REPO, "packages", "core", "package.json"))("yaml");
-  return yaml.parse(fs.readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8"));
+  return yaml.parse(fs.readFileSync(path.join(root, file), "utf8"));
 }
 
 /** Whether an `os`/`cpu` list (`["linux"]`, `["!win32"]`) admits `value`; no list admits all. */

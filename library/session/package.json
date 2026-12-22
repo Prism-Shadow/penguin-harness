@@ -52,6 +52,10 @@
       "types": "./dist/runtime-port.d.ts",
       "import": "./dist/runtime-port.js"
     },
+    "./approval-order": {
+      "types": "./dist/approval-order.d.ts",
+      "import": "./dist/approval-order.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"
