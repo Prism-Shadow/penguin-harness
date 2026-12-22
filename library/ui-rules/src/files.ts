@@ -1,4 +1,4 @@
-/** Finds the page sources under a path, for the command line. The scan itself touches no file. */
+/** Finds the page sources under a path, for a caller that has a folder. The scan itself touches no file. */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { readable } from "./read/source.js";
