@@ -15,6 +15,8 @@
  *   count and every page (`approval_closed`), an answer to it finds nothing (404), and the
  *   subagent's record says it was stopped, not that a person refused.
  * - The same when only the subagent's own run is stopped.
+ * - Given a run stopped with its subagent, the parent's page is sent the subagent's last records:
+ *   without its `abort`, the page goes on showing it at work.
  * - Given a subagent in the background, stopping its parent's run leaves its question open.
  * - Given a question asked under always-ask and the Session set to allow-all since, the subagent's
  *   move to the background answers it by the new mode, and no question is left behind.
@@ -227,6 +229,23 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     expect((await api.post(`/api/sessions/${parent}/abort`)).status).toBe(202);
     await idle(parent);
     await isGone(child, onChildPage);
+  });
+
+  it("goes with the run, and the parent's page hears how the subagent ended", async () => {
+    const child = await untilItAsks("spawn");
+    const last: string[] = [];
+    t.deps.channels.get(parent).subscribe((evt) => {
+      if (evt.event !== undefined) return;
+      const rec = JSON.parse(evt.data) as { origin?: string[]; payload: { type: string } };
+      if (rec.origin?.[0] === child) last.push(rec.payload.type);
+    });
+    await api.post(`/api/sessions/${parent}/abort`);
+    await idle(parent);
+    await waitFor(() => last.includes("task_end"), 5_000);
+    expect(last.filter((type) => type === "abort" || type === "task_end")).toEqual([
+      "abort",
+      "task_end",
+    ]);
   });
 
   it("goes with the subagent's own run when only that is stopped", async () => {
