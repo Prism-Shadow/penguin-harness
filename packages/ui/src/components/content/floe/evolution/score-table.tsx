@@ -50,22 +50,28 @@ export function ScoreTable({
             compared && typeof from === "number" && typeof to === "number"
               ? formatChange(from, to, {}, lang)
               : undefined;
+          const remarks = [
+            ...(score.judged ? [t.evolution.judged] : []),
+            ...(score.unverified ? [t.evolution.unverified] : []),
+          ];
           return (
             <TableRow key={name} className={score.total ? "font-semibold" : ""}>
               <TableCell>
                 <span className="flex items-center gap-2">
                   <ScoreMark look={look} bold={score.total} />
-                  <span className="min-w-0">
-                    {name}{" "}
-                    <span className="font-normal whitespace-nowrap text-fg-muted">
-                      {t.evolution.outOf(figure(score.max))}
+                  {/* Each remark wraps whole, so a narrow card never breaks one in the middle. */}
+                  <span className="flex min-w-0 flex-wrap gap-x-2">
+                    <span>
+                      {name}{" "}
+                      <span className="font-normal whitespace-nowrap text-fg-muted">
+                        {t.evolution.outOf(figure(score.max))}
+                      </span>
                     </span>
-                    {score.judged === true && (
-                      <span className="font-normal text-fg-muted">, {t.evolution.judged}</span>
-                    )}
-                    {score.unverified === true && (
-                      <span className="font-normal text-fg-muted">, {t.evolution.unverified}</span>
-                    )}
+                    {remarks.map((remark) => (
+                      <span key={remark} className="font-normal text-fg-muted">
+                        {remark}
+                      </span>
+                    ))}
                   </span>
                 </span>
               </TableCell>

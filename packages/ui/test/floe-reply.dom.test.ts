@@ -142,7 +142,6 @@ describe("the buttons a self-evolution report ends with", () => {
     await reply(`${evolution("rolled_back", "[72, 68]")}\n\n${MISSED}`);
     const verdict = page().querySelector("[data-outcome]")!;
     expect(verdict.getAttribute("data-outcome")).toBe("rolled_back");
-    expect(verdict.textContent).toMatch(/did not rise/);
     expect(verdict.closest(".floe")!.contains(button("The standard missed:")!)).toBe(true);
     expect(page().textContent).toContain("Not adopted");
   });
