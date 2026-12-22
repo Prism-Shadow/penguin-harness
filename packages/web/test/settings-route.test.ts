@@ -445,6 +445,8 @@ describe("Settings as a route", () => {
       (o) => o.getAttribute("aria-selected") !== "true",
     )!;
     const before = select();
+    // The list takes a mouse's choice only from a press that began on it, for 0.4 s after opening.
+    await run(() => next.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
     await click(next);
     await waitFor(() => select() !== null && select() !== before);
     await waitFor(() => document.activeElement === select());
