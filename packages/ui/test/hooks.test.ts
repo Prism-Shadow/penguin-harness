@@ -158,7 +158,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The page tab bar, and a dock's tab strip (W7).
   "ui-underline-nav": ["Tabs", "TabsList", "DockTabs"],
   // The app window (W7: the package's shell; the web's layout route renders it).
-  "ui-shell": ["AppShell", "ShellLayout"],
+  "ui-shell": ["AppShell", "FoldingShell"],
   "ui-icon-decor": [
     "GlyphIcon",
     "NavRow",

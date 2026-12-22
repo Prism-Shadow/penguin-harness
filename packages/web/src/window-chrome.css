@@ -270,7 +270,11 @@
     .pk-dock[data-side="right"]
     [data-fullscreen]:not([data-fullscreen="full"])
     > [data-dock-content] {
-    background: linear-gradient(var(--background) 0 0) 0 var(--pane-header-height) no-repeat;
+    background: none;
+
+    > [data-dock-body] {
+      background: var(--background);
+    }
   }
   .ui-shell[data-sidebar="collapsed"]
     [data-dock-row]:has(> .pk-dock[data-fullscreen])
@@ -658,22 +662,27 @@
 :root[data-window-controls] .ui-shell {
   --controls-room: max(0px, var(--window-controls-width) - var(--card-gap, 0px));
 }
-:root[data-window-controls] .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
+:root[data-window-controls] .ui-shell [data-slot="page-bar-row"] {
   padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
+}
+/* A chat's row gives the room up as a right dock opens beside it, and takes it back. */
+:root[data-window-controls] .ui-shell [data-top-row]::after {
+  content: "";
+  flex: none;
+  width: var(--controls-room);
+  margin-inline-start: calc(var(--spacing) * -2);
+  transition: width var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
 }
 :root[data-window-controls] .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
   padding-inline-end: calc(
     var(--controls-room) + min(var(--controls-room), var(--spacing) * 2.5) + var(--spacing) * 1.5
   );
 }
-:root[data-window-controls] .ui-shell [data-dock-row] [data-top-row] {
-  transition: padding-inline-end var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
-}
 :root[data-window-controls]
   .ui-shell
   [data-dock-row]:has(> .pk-dock[data-side="right"][data-state="open"])
-  [data-top-row] {
-  padding-inline-end: calc(var(--spacing) * 4);
+  [data-top-row]::after {
+  width: 0;
   transition-duration: var(--duration-spring-spatial-default);
   transition-timing-function: var(--ease-spring-spatial-default);
 }
