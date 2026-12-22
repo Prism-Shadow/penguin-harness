@@ -267,7 +267,13 @@ const PROPS: { [Name in FloeName]: Build<Name> } = {
       if (send === undefined) return null;
       return { label: send, send, ...present("set", set) };
     }
-    return { label, ...present("set", set), ...present("send", send) };
+    const anytime = read.flag("anytime") || undefined;
+    return {
+      label,
+      ...present("set", set),
+      ...present("send", send),
+      ...present("anytime", anytime),
+    };
   },
   Evolution: (read) => evolutionProps(read),
 };

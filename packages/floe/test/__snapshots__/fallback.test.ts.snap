@@ -3,7 +3,7 @@
 exports[`a reply where blocks cannot be drawn > gives a self-evolution run as a sentence and a table 1`] = `
 "**It scored higher this time: the total went 60 → 100 / 100 (+40). The Agent moved up from v4 to v5.**
 
-| Criterion | V1 | V2 | Change |
+| Criterion | v4 | v5 | Change |
 | --- | --- | --- | --- |
 | **Total** | 60 / 100 | 100 / 100 | +40 |
 | Amount owed | 0 / 40 | 40 / 40 | +40 |

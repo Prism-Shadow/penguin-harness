@@ -4,7 +4,7 @@
  * control its current value) and nothing reads like markup.
  */
 import { FLOE_NAMES } from "./catalog.js";
-import { evolutionSentence } from "./evolution.js";
+import { evolutionSentence, evolutionVersions } from "./evolution.js";
 import { answerText, fieldsIn, type FloeField } from "./form.js";
 import { formatChange, formatFigure, UNKNOWN } from "./format.js";
 import { detectLang } from "./lang.js";
@@ -375,7 +375,8 @@ class Writer {
 
   private evolution(props: FloeEvolutionProps): string {
     const { words } = this;
-    const { versions, scores, rejected, check, causes, lesson, untested } = props;
+    const { scores, check, causes, lesson, untested } = props;
+    const versions = evolutionVersions(props, this.lang);
     const last = versions.length - 1;
     const table =
       scores.length === 0 || versions.length === 0
@@ -383,8 +384,8 @@ class Writer {
         : tableOf(
             [
               words.criterion,
-              ...versions.map((name, i) =>
-                rejected.includes(i) ? `${name}${words.note(words.notAdopted)}` : name,
+              ...versions.map(({ name, rejected }) =>
+                rejected ? name + words.note(words.notAdopted) : name,
               ),
               ...(last > 0 ? [words.change] : []),
             ],

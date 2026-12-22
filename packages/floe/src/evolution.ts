@@ -11,6 +11,7 @@ import type {
   FloeEvolutionPhase,
   FloeEvolutionProps,
   FloeEvolutionScore,
+  FloeEvolutionVersion,
   FloeLang,
   FloeValue,
 } from "./types.js";
@@ -130,6 +131,39 @@ function inferRejected(
   if (phase !== "done") return [];
   const last = outcome === "rolled_back" ? versions : outcome === "improved" ? versions - 1 : 0;
   return Array.from({ length: Math.max(0, last - 1) }, (_, i) => i + 1);
+}
+
+const ATTEMPT: Record<FloeLang, (n: number) => string> = {
+  en: (n) => `Attempt ${n}`,
+  zh: (n) => `第 ${n} 次尝试`,
+};
+
+/**
+ * What to call each entry of `versions`. The first was scored on the version the Agent was at, and
+ * an adopted one is the version the Agent moved to; both carry the Agent's own number, the only
+ * number there is. Anything else never became a version, so it is an attempt. A report that does
+ * not give the Agent's version keeps the names it wrote.
+ */
+export function evolutionVersions(
+  props: Pick<FloeEvolutionProps, "agent" | "outcome" | "phase" | "rejected" | "versions">,
+  lang: FloeLang,
+): FloeEvolutionVersion[] {
+  const { agent, outcome, phase, versions } = props;
+  // A run that was rolled back adopted nothing, whatever it lists.
+  const rejected = versions.map(
+    (_, i) => i > 0 && (outcome === "rolled_back" || props.rejected.includes(i)),
+  );
+  const adopted = phase === "done" && outcome === "improved" ? rejected.lastIndexOf(false) : 0;
+  return versions.map((written, i) => ({
+    name:
+      i > 0 && i !== adopted
+        ? ATTEMPT[lang](i)
+        : agent === undefined
+          ? written
+          : `v${i === 0 ? agent.from : agent.to}`,
+    adopted: i === adopted && i > 0,
+    rejected: rejected[i]!,
+  }));
 }
 
 /** The first and the deciding total: the adopted version's, or the last attempt's. */
