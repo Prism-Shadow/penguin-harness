@@ -14,6 +14,9 @@
  * - With earlier turns not loaded, "load and keep searching" backfills them and lands on the
  *   nearest hit above the one the reader was on, not on the first hit of the conversation.
  *
+ * - The bar stands in the conversation's header, off its title and buttons: beside them, or on a
+ *   line under them in a narrow window. Neither the buttons nor the text being read move for it.
+ *
  * The replies come from mock-llm.mjs: the "find marker test" branch writes `findmarker` four
  * times across two paragraphs (a token nothing else in the app writes, so counts are exact), and
  * any other first message takes the default path, a work group with one exec_command step.
@@ -286,14 +289,15 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   await page.keyboard.press("ControlOrMeta+f");
   await input.fill("zebracorn");
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
-  await expect(page.getByText("更早的内容尚未加载")).toBeVisible();
+  const more = bar.getByRole("button", { name: "加载并继续搜索" });
+  await expect(more).toBeVisible();
 
   // The backfill brings turns 1 and 2. The reader was on turn 3's hit, so the search goes on to
   // the nearest one above it (turn 2), not to the top of the conversation.
-  await page.getByRole("button", { name: "加载并继续搜索" }).click();
+  await more.click();
   await expect(bar.getByText("2/3", { exact: true })).toBeVisible();
   await expect(page.getByText("zebracorn two")).toBeInViewport();
-  await expect(page.getByText("更早的内容尚未加载")).toHaveCount(0);
+  await expect(more).toHaveCount(0);
 });
 
 test("the sidebar shortcut works while composing and leaves rich-text formatting to its editor", async ({
@@ -322,4 +326,64 @@ test("the sidebar shortcut works while composing and leaves rich-text formatting
   await expect(sidebar).toBeVisible();
   await page.keyboard.type("Bold");
   await expect(editor.locator("b,strong")).toHaveText("Bold");
+});
+
+test("the bar stands in the header at every width, and nothing moves for it", async ({ page }) => {
+  const newSession = await setup(page, "findplace");
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  const ta = page.getByPlaceholder(/输入消息/);
+  await ta.waitFor();
+  const send = sender(page, ta);
+  for (let n = 1; n <= 6; n++) await send(`place question ${n}`);
+  const bar = page.getByRole("search");
+  /** Where the header's controls and the rows on screen are, and what the bar lies over. */
+  const read = () =>
+    page.evaluate(() => {
+      const header = document.querySelector("[data-session-toolbar]");
+      const region = document.querySelector('[data-find-region="conversation"]');
+      const edge = region.getBoundingClientRect();
+      const box = (el) => el.getBoundingClientRect();
+      const buttons = [...header.querySelectorAll('[data-slot="chat-header-actions"] button')];
+      const rows = [...region.querySelectorAll("[data-stream-block]")];
+      const find = document.querySelector('[role="search"]');
+      const over = (el) => {
+        const [a, b] = [box(find), box(el)];
+        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      };
+      return {
+        buttons: buttons.map((el) => Math.round(box(el).top)),
+        rows: rows.map((el) => box(el).bottom).filter((y) => y > edge.top + 100 && y < edge.bottom),
+        covered: find ? [header.querySelector("h1"), ...buttons].filter(over).length : 0,
+        line: Math.round(box(header).height),
+      };
+    });
+  /** The widest a row has moved, among those on screen in both readings (matched from the last). */
+  const moved = (a, b) => {
+    const [x, y] = [[...a.rows].reverse(), [...b.rows].reverse()];
+    return Math.max(0, ...x.slice(0, y.length).map((row, i) => Math.abs(row - y[i])));
+  };
+  for (const width of [1280, 1000, 820, 560, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const place of ["end", "middle"]) {
+      await page.locator('[data-find-region="conversation"]').evaluate((el, at) => {
+        el.scrollTop = at === "end" ? el.scrollHeight : el.scrollHeight / 2;
+      }, place);
+      await page.waitForTimeout(500);
+      const before = await read();
+      await ta.focus();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(bar).toBeVisible();
+      const open = await read();
+      expect.soft(open.covered, `${width} ${place}: covered`).toBe(0);
+      expect.soft(open.buttons, `${width} ${place}: buttons`).toEqual(before.buttons);
+      expect.soft(moved(before, open), `${width} ${place}: opened`).toBeLessThanOrEqual(2);
+      if (width <= 820)
+        expect.soft(open.line, `${width}: a second line`).toBeGreaterThan(before.line);
+      await page.keyboard.press("Escape");
+      await expect(bar).toHaveCount(0);
+      const closed = await read();
+      expect.soft(moved(before, closed), `${width} ${place}: closed`).toBeLessThanOrEqual(2);
+      expect.soft(closed.line, `${width} ${place}: the header's height`).toBe(before.line);
+    }
+  }
 });

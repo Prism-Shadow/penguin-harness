@@ -8,8 +8,8 @@
  * chips appear by the bar's own width, which the docks squeeze, not by the viewport's.
  */
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
-import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
-import { S, Truncated } from "@prismshadow/penguin-web/internal";
+import { ChatHeader, ChatHeaderActions, ChatHeaderContent, cn } from "@prismshadow/penguin-kit";
+import { FindSlot, S, Truncated } from "@prismshadow/penguin-web/internal";
 
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
@@ -75,7 +75,16 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
 // the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
 // and the start padding is the trigger's room, under the same condition.
 const BAR =
-  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:ps-11";
+  "group/session-toolbar @container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:ps-11 data-find-open:relative data-find-open:z-handle data-find-open:h-auto data-find-open:flex-wrap data-find-open:gap-y-0";
+
+// An open find bar (`data-find-open`, find-slot.tsx) stands in this bar, and nothing in the bar
+// moves for it. The first line keeps the bar's height; the find takes a second one under it, the
+// title's place from 40rem, and from 56rem the room beside the title.
+const FIND_TITLE =
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[40rem]/session-toolbar:@max-[56rem]/session-toolbar:sr-only";
+// On a phone that line starts at the bar's own edge: the sidebar's trigger is on the first alone.
+const FIND_SLOT =
+  "max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[40rem]/session-toolbar:-ms-7 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[40rem]/session-toolbar:w-[calc(100%+--spacing(7))] hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 w-full pb-2 @min-[40rem]/session-toolbar:order-none @min-[40rem]/session-toolbar:w-auto @min-[40rem]/session-toolbar:flex-1 @min-[40rem]/session-toolbar:pb-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
@@ -99,11 +108,12 @@ export function renderMainChatToolbar(scope: MainChatView) {
       )}
       {selected && (
         <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
-          <ChatHeaderContent className="flex-row items-center gap-3">
+          <ChatHeaderContent className={cn("flex-row items-center gap-3", FIND_TITLE)}>
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
             <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
           </ChatHeaderContent>
+          <FindSlot className={FIND_SLOT} />
           <ChatHeaderActions>
             {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
                 feeds the pending-approval dot. */}
