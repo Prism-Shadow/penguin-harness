@@ -63,10 +63,19 @@ async function childProcesses() {
 }
 
 export const scenes = {
-  /** A new Agent, a new Session, its first message: until the model has the request. */
+  /**
+   * A new Agent, a new Session, its first message: until the model has the request, and from the end
+   * of the reply to the end of the Task.
+   */
   async "first-request"(lab) {
     const cold = now();
-    const metrics = { agent_ms: [], session_ms: [], run_to_request_ms: [], cpu_ms: [] };
+    const metrics = {
+      agent_ms: [],
+      session_ms: [],
+      run_to_request_ms: [],
+      reply_to_task_end_ms: [],
+      cpu_ms: [],
+    };
     for (let i = 0; i < 25; i++) {
       const start = now();
       const { cpu, result: at } = await timed(async () => {
@@ -75,8 +84,9 @@ export const scenes = {
         const session = await lab.openSession(agent);
         const created = now();
         await lab.run(session, [DONE]);
+        const ended = now();
         await session.dispose();
-        return { opened, created };
+        return { opened, created, ended };
       });
       const { entries } = await lab.model.take();
       if (i === 0) metrics.cold_ms = entries[0].arrive - cold;
@@ -84,6 +94,7 @@ export const scenes = {
       metrics.agent_ms.push(at.opened - start);
       metrics.session_ms.push(at.created - at.opened);
       metrics.run_to_request_ms.push(entries[0].arrive - at.created);
+      metrics.reply_to_task_end_ms.push(at.ended - entries[0].end);
       metrics.cpu_ms.push(cpu);
     }
     return metrics;
