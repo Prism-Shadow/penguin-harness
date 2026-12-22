@@ -42,10 +42,16 @@ it("does not let a new fault take the place of one that is gone", () => {
   expect(compare(now(ALLOWED), now(other)).unlisted).toHaveLength(1);
 });
 
-it("knows a place again when only the lines around it move", () => {
-  const moved = `.z { margin: 0 }\n\n${ALLOWED.replace(".b {", "  .b  {")}`;
-  const { over, unlisted, stale } = compare(now(ALLOWED), now(moved));
-  expect([over, unlisted, stale]).toEqual([[], [], []]);
+it("knows a place by its text: lines added above it, or a new indent, change nothing", () => {
+  const above = ".z {\n  margin: 0;\n}\n".repeat(40);
+  for (const text of [
+    above + RED + ALLOWED,
+    RED + above + ALLOWED,
+    RED + above + ALLOWED.replace(".b {", "  .b  {"),
+  ]) {
+    const { over, unlisted, stale } = compare(now(RED + ALLOWED), now(text));
+    expect([over, unlisted, stale]).toEqual([[], [], []]);
+  }
 });
 
 it("names an exception nobody has agreed to", () => {
