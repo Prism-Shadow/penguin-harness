@@ -11,9 +11,16 @@
  *
  * An opaque head hides those rows by its fill. Over the macOS material (`data-vibrancy` on the
  * root) a head has none: any fill there would show as a patch on a column that lets the desktop
- * through. So `StickyHeads` cuts what follows a pinned head off at the head's lower edge instead.
+ * through. A group's rows, and its own row once the next group pushes it under the heading, are
+ * wrapped in `HeadCut` instead, which cuts them off at the head's lower edge. The cut is CSS on the
+ * scroller's own timeline (web: window-chrome.css) and needs no script: the list scrolls off the
+ * main thread, so a cut set from a scroll handler comes a frame late, or many when the page is
+ * busy, and the rows print over the head meanwhile.
  */
 import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
+
+import { holdPlace } from "./hold-place";
 
 /** The rule under the lowest pinned head: the sidebar's width, shown only while it is the edge. */
 const EDGE =
@@ -33,6 +40,22 @@ export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-
  * (2) for the same full-width rule.
  */
 export const GROUP_HEAD_STICKY = `sticky top-8 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
+
+/**
+ * What passes under a pinned head, in a `data-session-group`: the group's conversations (`rows`)
+ * under its row, and that row (`head`) under the section's heading. Over the window material the
+ * middle box moves down with the head, cut at its top, and the inner one moves up by as much, so
+ * the contents stay where they scroll to and end at the head's edge. Elsewhere the boxes do nothing.
+ */
+export function HeadCut({ of, children }: { of: "rows" | "head"; children: ReactNode }) {
+  return (
+    <div data-head-cut={of}>
+      <div>
+        <div>{children}</div>
+      </div>
+    </div>
+  );
+}
 
 const HEADS = "[data-session-list-head], [data-session-group-head]";
 
@@ -57,59 +80,44 @@ function stickyTop(head: HTMLElement): number {
   return Number.parseFloat(getComputedStyle(head).top) || 0;
 }
 
-/** Marks the pinned heads of the list it is rendered in, and cuts off what they cover. Draws nothing. */
+/**
+ * Marks the lowest pinned head of the list it is rendered in, and keeps the list's place as it
+ * changes (hold-place.ts). Draws nothing.
+ */
 export function StickyHeads() {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>('[data-slot="sidebar-content"]');
     const list = ref.current?.parentElement;
     if (!scroller || !list) return;
-    const root = document.documentElement;
     let frame = 0;
     let edge: HTMLElement | null = null;
-    /** What is cut off now, and by how many pixels from its top. */
-    let cuts = new Map<HTMLElement, number>();
-    const apply = (nextEdge: HTMLElement | null, nextCuts: Map<HTMLElement, number>) => {
-      if (nextEdge !== edge) {
-        edge?.removeAttribute("data-stuck-edge");
-        nextEdge?.setAttribute("data-stuck-edge", "");
-        edge = nextEdge;
-      }
-      for (const box of cuts.keys()) if (!nextCuts.has(box)) box.style.clipPath = "";
-      for (const [box, cut] of nextCuts) {
-        // Only the top is cut: a focus ring or a drop mark may still reach past the other sides.
-        if (cuts.get(box) !== cut) box.style.clipPath = `inset(${cut}px -100vw -100vh)`;
-      }
-      cuts = nextCuts;
+    const mark = (next: HTMLElement | null) => {
+      if (next === edge) return;
+      edge?.removeAttribute("data-stuck-edge");
+      next?.setAttribute("data-stuck-edge", "");
+      edge = next;
     };
     const update = () => {
       frame = 0;
-      const nextCuts = new Map<HTMLElement, number>();
       if (scroller.scrollTop <= 0) {
-        apply(null, nextCuts);
+        mark(null);
         return;
       }
       // Every read comes before the first write.
-      const seeThrough = root.hasAttribute("data-vibrancy");
       const scrollerTop = scroller.getBoundingClientRect().top;
-      let nextEdge: HTMLElement | null = null;
+      let next: HTMLElement | null = null;
       let edgeBottom = -Infinity;
       for (const head of scroller.querySelectorAll<HTMLElement>(HEADS)) {
         const box = head.getBoundingClientRect();
         // Moved down from where it would sit: pinned, or being pushed out by the end of its box.
         if (box.height === 0 || box.top - naturalTop(head) <= 0.5) continue;
         if (box.top >= scrollerTop + stickyTop(head) - 0.5 && box.bottom > edgeBottom) {
-          nextEdge = head;
+          next = head;
           edgeBottom = box.bottom;
         }
-        if (!seeThrough) continue;
-        for (let next = head.nextElementSibling; next !== null; next = next.nextElementSibling) {
-          const under = box.bottom - next.getBoundingClientRect().top;
-          if (under <= 0) break;
-          if (next instanceof HTMLElement) nextCuts.set(next, under);
-        }
       }
-      apply(nextEdge, nextCuts);
+      mark(next);
     };
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(update);
@@ -120,15 +128,17 @@ export function StickyHeads() {
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     resize?.observe(scroller);
     resize?.observe(list);
-    // The material comes and goes with the theme, the wallpaper and "Reduce transparency".
-    const material = new MutationObserver(schedule);
-    material.observe(root, { attributes: true, attributeFilter: ["data-vibrancy"] });
+    // Under the lowest place a head sticks at, whichever is pinned now: a group's row, at its line.
+    const release = holdPlace(scroller, list, () => {
+      const row = list.querySelector<HTMLElement>("[data-session-group-head]");
+      return row === null ? 0 : stickyTop(row) + row.offsetHeight;
+    });
     return () => {
       scroller.removeEventListener("scroll", schedule);
       resize?.disconnect();
-      material.disconnect();
+      release();
       if (frame !== 0) cancelAnimationFrame(frame);
-      apply(null, new Map());
+      mark(null);
     };
   }, []);
   return <span ref={ref} hidden />;

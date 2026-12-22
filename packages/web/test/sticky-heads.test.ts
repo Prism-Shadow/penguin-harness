@@ -1,20 +1,17 @@
 // @vitest-environment jsdom
 /**
- * The session list's pinned heads over the window material (session-list/sticky-heads.tsx). The
- * page is laid out by hand: every box's rectangle is given, as jsdom lays nothing out.
+ * The session list's pinned heads (session-list/sticky-heads.tsx). The page is laid out by hand:
+ * every box's rectangle is given, as jsdom lays nothing out. What a head over the window material
+ * hides is CSS, seen in e2e/sticky-heads.spec.mjs.
  *
- * - Given the material is on, what a pinned head covers is cut off at the head's lower edge, since
- *   the head has no fill to hide it: the rows of its own group, and under the list's heading the
- *   folder row the group pushes out.
- * - Given the list is back at its top, or the material goes, nothing is cut.
- * - Given an opaque theme, nothing is ever cut: the head's own fill hides the rows.
+ * - Given a scrolled list, only the lowest pinned head draws the rule over the rows.
+ * - Given the list is back at its top, no head does.
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StickyHeads } from "../../../library/session/src/web/session-list/sticky-heads";
 import { mount, run, unmountAll } from "./helpers/dom";
 
-const root = () => document.documentElement;
 /** The scroller, its heading (32px, pinned at 0), and one folder (row 28px, pinned at 32). */
 const LAYOUT = { heading: 32, row: 28, rows: 280 };
 
@@ -84,7 +81,7 @@ async function scrollTo(y: number) {
     await new Promise((done) => setTimeout(done, 40));
   });
 }
-const cut = (name: string) => /^inset\(([\d.]+)px/.exec(part(name).style.clipPath)?.[1] ?? null;
+const isEdge = (name: string) => part(name).hasAttribute("data-stuck-edge");
 
 beforeEach(() => {
   scrollTop = 0;
@@ -96,45 +93,18 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountAll();
-  root().removeAttribute("data-vibrancy");
   vi.restoreAllMocks();
 });
 
-describe("a pinned head over the window material", () => {
-  it("cuts the rows under it off at its lower edge", async () => {
-    root().setAttribute("data-vibrancy", "");
+describe("the rule under the pinned heads", () => {
+  it("is drawn by the lowest one, while the list is scrolled", async () => {
     await list();
     await scrollTo(50);
-    // The rows start at 10, the folder's row is pinned at 32 to 60.
-    expect(cut("rows")).toBe("50");
-    // The folders start at -18, the heading ends at 32.
-    expect(cut("groups")).toBe("50");
+    expect([isEdge("heading"), isEdge("folder")]).toEqual([false, true]);
     await scrollTo(290);
-    // The folder's row is pushed out by its group's end, and takes the last rows with it.
-    expect(cut("rows")).toBe("280");
-    expect(cut("groups")).toBe("290");
-  });
-
-  it("cuts nothing at the top of the list, or once the material goes", async () => {
-    root().setAttribute("data-vibrancy", "");
-    await list();
-    await scrollTo(50);
+    // The folder's row is pushed out by its group's end: the heading is the lowest pinned head.
+    expect([isEdge("heading"), isEdge("folder")]).toEqual([true, false]);
     await scrollTo(0);
-    expect([cut("rows"), cut("groups")]).toEqual([null, null]);
-    await scrollTo(50);
-    expect(cut("rows")).toBe("50");
-    await run(async () => {
-      root().removeAttribute("data-vibrancy");
-      await new Promise((done) => setTimeout(done, 40));
-    });
-    expect([cut("rows"), cut("groups")]).toEqual([null, null]);
-  });
-
-  it("cuts nothing in an opaque theme, and still draws the rule under the lowest head", async () => {
-    await list();
-    await scrollTo(50);
-    expect([cut("rows"), cut("groups")]).toEqual([null, null]);
-    expect(part("folder").hasAttribute("data-stuck-edge")).toBe(true);
-    expect(part("heading").hasAttribute("data-stuck-edge")).toBe(false);
+    expect([isEdge("heading"), isEdge("folder")]).toEqual([false, false]);
   });
 });

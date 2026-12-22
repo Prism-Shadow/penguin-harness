@@ -172,4 +172,55 @@
   :root[data-vibrancy] [data-slot="sidebar-container"] .sticky {
     background-color: transparent;
   }
+  /* That cut: while a box passes under its head, the box inside it moves down as far as the list
+     scrolls, cut at its top, and the one inside that moves up by as much. Both run on the
+     scroller's timeline, so they are drawn with the scroll itself and hold when the page is late.
+     The rows' outer box keeps the moved ones out of the list's length. A browser does not hold a moving
+     box in place when the list changes, so the list does that itself (session-list/hold-place.ts). */
+  :root[data-vibrancy] [data-slot="sidebar-container"] {
+    & [data-session-group] {
+      view-timeline: --session-group block;
+      view-timeline-inset: calc(var(--spacing) * 8) 0px;
+    }
+    & [data-head-cut="rows"] {
+      overflow: clip;
+      overflow-clip-margin: 4px;
+    }
+    & [data-head-cut] > div {
+      clip-path: inset(0 -100vw -100vh);
+      animation: head-cut linear both;
+    }
+    & [data-head-cut] > div > div {
+      animation: head-cut-back linear both;
+    }
+    /* From the moment the group's row is pinned: the group's top pad and all its rows after it. */
+    & [data-head-cut="rows"] > div,
+    & [data-head-cut="rows"] > div > div {
+      --cut: 100000px;
+      animation-timeline: --session-group;
+      animation-range: exit-crossing calc(var(--spacing) * 0.5) exit-crossing
+        calc(var(--spacing) * 0.5 + 100000px);
+    }
+    /* From the moment the group's end reaches its row, which is 6.5 units tall. At rest the row's
+       focus ring stands 2px over it: the cut starts that much higher, and that much earlier. */
+    & [data-head-cut="head"] > div {
+      clip-path: inset(-2px -100vw -100vh);
+    }
+    & [data-head-cut="head"] > div,
+    & [data-head-cut="head"] > div > div {
+      --cut: calc(var(--spacing) * 6.5 + 2px);
+      animation-timeline: --session-group;
+      animation-range: exit-crossing calc(100% - var(--spacing) * 6.5 - 2px) exit-crossing 100%;
+    }
+  }
+}
+@keyframes head-cut {
+  to {
+    transform: translateY(var(--cut));
+  }
+}
+@keyframes head-cut-back {
+  to {
+    transform: translateY(calc(-1 * var(--cut)));
+  }
 }
