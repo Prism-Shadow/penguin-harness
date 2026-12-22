@@ -199,6 +199,17 @@ export class PluginModulesService implements PluginModules {
     return actions;
   }
 
+  async enableBuiltinPackage(pkg: string): Promise<boolean> {
+    if (this.running().loaded.has(pkg)) return true;
+    if (!(await isBuiltin(pkg, this.bases()))) return false;
+    const projectIds = await listProjectIds(this.config.root);
+    const projectId = projectIds[0];
+    if (projectId === undefined) return false;
+    await this.tables.edit(projectId, (tables) => withOwnListing(tables, this.machineId, [pkg]));
+    this.announce(projectId);
+    return (await this.effective(projectId))[pkg] !== undefined;
+  }
+
   async preinstall(projectId: string): Promise<void> {
     try {
       const modules = await preinstalledModules(this.bases());

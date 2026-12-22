@@ -255,7 +255,7 @@ async function serveHistory(
 export interface HistoryRouteDeps {
   sessions: Pick<SessionIndex, "findById">;
   access: Pick<TraceAccess, "requireProjectAccess">;
-  traces: Pick<Traces, "readHistoryWindow">;
+  traces: Pick<Traces, "readHistoryWindow"> & Partial<Pick<Traces, "sealInterruptedTasks">>;
   manager: SessionHistoryDeps["manager"];
   channels: SessionHistoryDeps["channels"];
   /** The windows sent lately, for a re-issued stream to continue (one per route group otherwise). */
@@ -287,6 +287,9 @@ export function historyRoutes(deps: HistoryRouteDeps): Hono<AppEnv> {
           c.var.user,
           deps.access,
         );
+        // A Task a process exit left open — the Session's or a child's — is closed before the
+        // first read after a restart, so the transcript shows how it ended.
+        await deps.traces.sealInterruptedTasks?.(row);
         const query = parseHistoryQuery((name) => c.req.query(name));
         await serveHistory(out, deps, windows, row, query, lastEventId, c.var.user.userId);
       } catch (err) {

@@ -158,6 +158,7 @@ export {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  sessionRunning,
 } from "./lib/amsp/stream-model";
 export type {
   ChatItem,

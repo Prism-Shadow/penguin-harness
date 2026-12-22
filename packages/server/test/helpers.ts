@@ -90,6 +90,9 @@ import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wec
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
+import type { GitEngine } from "@prismshadow/penguin-core/plugin";
+import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
+import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
 import { OrganizationModule } from "../src/runtime/organization/module.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
@@ -100,6 +103,21 @@ import type { HistorySync } from "@prismshadow/penguin-library-machine/history-s
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { docsSyncSettled } from "../src/services/docs-sync.js";
+
+let testGitEngine: Promise<GitEngine | null> | undefined;
+
+/**
+ * A real `GitEngine` for server tests: the pure-plumbing Git CLI engine over this host's `git`
+ * program. Null when the host has no `git`, and suites that need an engine skip.
+ */
+export function gitEngineForTests(): Promise<GitEngine | null> {
+  testGitEngine ??= (async () => {
+    const found = await probeGit();
+    if (found === null) return null;
+    return gitclGitEngine(found.git, found.version);
+  })();
+  return testGitEngine;
+}
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -570,23 +588,45 @@ async function bootTestApp(
   // Library-wide, so it also covers the Projects this app creates later.
   usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
   let boot: ServerBoot | undefined;
-  try {
-    boot = await bootAppDeps(
-      config,
-      replacementsFor(
+  const replacements: Array<readonly [ModuleClass, object]> = [
+    ...replacementsFor(
+      {
+        log: () => {},
+        passwordHashCost: TEST_PASSWORD_HASH_COST,
+        // The bridge's per-line pace is a real wait in production; every test but the one
+        // about the pacing itself collapses it to nothing.
+        messagingLineDelayMs: 0,
+        ...overrides,
+      },
+      config.root,
+    ),
+  ];
+  // Without a plugin host a test supplies, the app has no Agent State engine of its own —
+  // stand the real one in (this host's `git` program, the plugin's engine over it), as a
+  // production host's plugin would. A host a test brings provides its own engines.
+  if (plugins === undefined) {
+    const engine = await gitEngineForTests();
+    if (engine !== null) {
+      replacements.push([
+        AgentStateHistoryModule,
         {
-          log: () => {},
-          passwordHashCost: TEST_PASSWORD_HASH_COST,
-          // The bridge's per-line pace is a real wait in production; every test but the one
-          // about the pacing itself collapses it to nothing.
-          messagingLineDelayMs: 0,
-          ...overrides,
+          engines: {
+            current: () => engine,
+            setPreferred: () => {},
+            status: () => ({
+              preferred: null,
+              active: { name: engine.name, label: engine.name },
+              ready: [{ name: engine.name, label: engine.name }],
+              failed: [],
+              pending: [],
+            }),
+          },
         },
-        config.root,
-      ),
-      undefined,
-      plugins,
-    );
+      ]);
+    }
+  }
+  try {
+    boot = await bootAppDeps(config, replacements, undefined, plugins);
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
     }
