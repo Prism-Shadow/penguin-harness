@@ -42,6 +42,7 @@ import type {
   TraceIndexStore,
   Traces,
   OwnedSubagent,
+  SpawnerCandidate,
 } from "./trace.js";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -113,6 +114,7 @@ import {
 } from "@prismshadow/penguin-library-session/listing";
 import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
+import { traceMentions } from "./trace-mentions.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
 import { fileIdentityOf } from "./history-wire.js";
 import {
@@ -133,6 +135,8 @@ import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-
  * checked right next to the path construction — never trust the caller to have validated it.
  */
 const IMPORT_SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A windowed history page stops adding units once its serialized size (UTF-8, images by
@@ -553,6 +557,35 @@ export class TraceService implements Traces {
       }
     }
     return out;
+  }
+
+  /**
+   * The first of `candidates`, in their order, whose Trace records that it spawned `child`; null
+   * for none. One file is read at a time. A Trace that has the child's id may only quote it, or be
+   * a fork that copied the record, so `ownedSubagents` decides. A file last written before the
+   * child was created cannot name it (a day's slack, for a restored file's clock).
+   */
+  async spawnerOf(
+    child: { sessionId: string; createdAt: string },
+    candidates: readonly SpawnerCandidate[],
+  ): Promise<string | null> {
+    const since = Date.parse(child.createdAt) - DAY_MS;
+    const reconciled = new Set<string>();
+    for (const candidate of candidates) {
+      const { projectId, agentId, sessionId } = candidate;
+      if (!reconciled.has(agentId)) {
+        reconciled.add(agentId);
+        await this.index.reconcileAgent(projectId, agentId);
+      }
+      for (const file of this.store.listFilesBySession(projectId, agentId, sessionId)) {
+        const trace = traceFilePath(this.root, file);
+        if (!(await traceMentions(trace, child.sessionId, since, this.observeShardRead))) continue;
+        const owned = await this.ownedSubagents(candidate);
+        if (owned.some((one) => one.sessionId === child.sessionId)) return sessionId;
+        break;
+      }
+    }
+    return null;
   }
 
   /** Direct children across all parent Tasks. The sparse index includes no child conversation bodies. */

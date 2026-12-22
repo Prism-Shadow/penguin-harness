@@ -993,10 +993,22 @@ export interface OwnedSubagent {
   title: string | null;
 }
 
+/** A Session that may have spawned a given subagent (Traces.spawnerOf). */
+export interface SpawnerCandidate {
+  projectId: string;
+  agentId: string;
+  sessionId: string;
+  createdAt: string;
+}
+
 /** Traces: the mechanism TraceService implements. */
 @Interface()
 export abstract class Traces {
   abstract observeShardRead?: ((path: string) => void) | undefined;
+  abstract spawnerOf(
+    child: { sessionId: string; createdAt: string },
+    candidates: readonly SpawnerCandidate[],
+  ): Promise<string | null>;
   abstract ownedSubagents(parent: {
     projectId: string;
     agentId: string;
