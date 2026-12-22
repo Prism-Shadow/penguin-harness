@@ -6776,8 +6776,6 @@ export const zh = {
     nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
     openAsSession: "打开为完整对话",
-    /** The child's session record no longer exists and could not be revived. */
-    subagentGone: "该子 Agent 的对话已不存在，无法恢复",
   },
 
   files: {
@@ -8018,6 +8016,8 @@ export const zh = {
       file_not_found: "该文件已不存在。",
       not_pending: "该插话已随本轮送达模型，无法撤回。",
       follow_up_started: "该跟进消息已开始发送，无法撤回。",
+      subagent_gone: "该子 Agent 的对话已不存在，无法恢复。",
+      subagent_busy: "该子 Agent 现在不能接收消息，请稍后再发。",
       file_too_large: "文件过大。",
       too_many_files: "一条消息附加的文件过多。",
       payload_too_large: "请求体过大。",

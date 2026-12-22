@@ -44,7 +44,6 @@ import {
   SquareArrowOutUpRightIcon,
 } from "lucide-react";
 import {
-  ApiError,
   S,
   abortSubagent,
   machineForSession,
@@ -660,16 +659,8 @@ function SubagentComposer({
     : undefined;
 
   const send = (text: string) => messageSubagent(sessionId, childSessionId, text);
-  const sendFailure = (err: unknown): void => {
-    toastApiError(err, {
-      text:
-        err instanceof ApiError && err.code === "subagent_gone"
-          ? S.subagentPanel.subagentGone
-          : err instanceof Error
-            ? err.message
-            : String(err),
-    });
-  };
+  const sendFailure = (err: unknown): void =>
+    toastApiError(err, meta ? { modelId: meta.modelId } : undefined);
 
   return (
     <div className="shrink-0 border-t px-2 pt-2 pb-2">

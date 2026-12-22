@@ -6439,7 +6439,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     nodeRunning: "running",
     nodeDone: "done",
     openAsSession: "Open as a full chat",
-    subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
   files: {
@@ -7696,6 +7695,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       file_not_found: "This file no longer exists.",
       not_pending: "This steering message already reached the model and can no longer be recalled.",
       follow_up_started: "This follow-up already started and can no longer be recalled.",
+      subagent_gone: "This subagent’s chat no longer exists and could not be revived.",
+      subagent_busy: "This subagent can’t take a message right now. Send it again in a moment.",
       file_too_large: "The file is too large.",
       too_many_files: "Too many files attached to one message.",
       payload_too_large: "The request is too large.",

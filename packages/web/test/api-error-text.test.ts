@@ -104,6 +104,9 @@ describe("apiErrorText", () => {
       // The Workspace picker's "Allow access" in the desktop app: no shell, or no answer.
       "shell_unreachable",
       "timeout",
+      // A message to a subagent from its own box.
+      "subagent_gone",
+      "subagent_busy",
       "internal",
     ];
     for (const code of reachable) {
