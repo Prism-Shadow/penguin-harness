@@ -991,12 +991,15 @@ describe("the palette panel", () => {
     expect(lead()).toBeUndefined();
   });
 
-  it("drops the row keys with no rows, and the tab key while a second action is offered", async () => {
+  it("names the keys at the foot: a row's with rows, the tabs' unless the row has a second", async () => {
     await open();
+    const hints = () => document.querySelector("[data-palette-foot] [data-palette-hints]")!;
     const shown = (words: string) =>
-      [...document.querySelectorAll<HTMLElement>("[role=dialog] span")].some(
-        (e) => e.textContent === words && e.closest("[hidden]") === null,
+      [...hints().querySelectorAll("span")].some(
+        (e) => e.textContent === words && e.closest("[hidden], .invisible") === null,
       );
+    // Nowhere else: what stands at the top never makes room for them.
+    expect(document.querySelectorAll("[data-palette-meta] kbd")).toHaveLength(0);
     expect(shown(S.commandPalette.keySelect)).toBe(true);
     expect(shown(S.commandPalette.keyOpen)).toBe(true);
     expect(shown(S.commandPalette.keyTabs)).toBe(true);

@@ -913,8 +913,8 @@ const PaletteResults = memo(function PaletteResults({
         </span>
         <div className="ml-auto flex min-w-0 items-center gap-3">
           <PlaceSlot />
-          <MoveHints idle={view.rows.length === 0} />
-          <span data-palette-count="" className="min-w-10 shrink-0 text-end tabular-nums">
+          {/* Room for the longest it mostly says: the place beside it keeps still. */}
+          <span data-palette-count="" className="min-w-18 shrink-0 text-end tabular-nums">
             {pending && total === 0 ? S.commandPalette.searching : untold ? "" : says}
           </span>
         </div>
@@ -955,7 +955,7 @@ const PaletteResults = memo(function PaletteResults({
           </span>
         ))}
       </div>
-      <PaletteFoot tabs={tabs} wide={wide} waits={!query.ready} />
+      <PaletteFoot tabs={tabs} wide={wide} waits={!query.ready} idle={view.rows.length === 0} />
     </>
   );
 });
@@ -979,31 +979,17 @@ function PlaceSlot() {
   return useContext(PanelNowContext).picker;
 }
 
-/** What the arrows and Enter do; `idle` with no rows for them. */
-const MoveHints = memo(function MoveHints({ idle }: { idle: boolean }) {
-  return (
-    <span className="hidden items-center gap-3 sm:flex" aria-hidden hidden={idle}>
-      <span className="flex items-center gap-1">
-        <Kbd>↑</Kbd>
-        <Kbd>↓</Kbd>
-        <span>{S.commandPalette.keySelect}</span>
-      </span>
-      <span className="flex items-center gap-1">
-        <Kbd>Enter</Kbd>
-        <span>{S.commandPalette.keyOpen}</span>
-      </span>
-    </span>
-  );
-});
-
 /** The filter tabs, and the keys that act on them and on the lit row. */
 function PaletteFoot({
   tabs,
   wide,
   waits,
+  idle,
 }: {
   tabs: readonly PaletteTab[];
   wide: boolean;
+  /** No rows for the arrows and Enter. */
+  idle: boolean;
   /** The panel is still opening: the tabs come in a frame of their own, after the sources. */
   waits: boolean;
 }) {
@@ -1012,10 +998,18 @@ function PaletteFoot({
     if (waits) return;
     return afterPaint(() => flushSync(() => setHere(true)));
   }, [waits]);
-  return here ? <PaletteTabs tabs={tabs} wide={wide} /> : <div className={FOOT_BOX} />;
+  return here ? <PaletteTabs tabs={tabs} wide={wide} idle={idle} /> : <div className={FOOT_BOX} />;
 }
 
-function PaletteTabs({ tabs, wide }: { tabs: readonly PaletteTab[]; wide: boolean }) {
+function PaletteTabs({
+  tabs,
+  wide,
+  idle,
+}: {
+  tabs: readonly PaletteTab[];
+  wide: boolean;
+  idle: boolean;
+}) {
   const { tab, onTab } = useContext(PanelNowContext);
   const strip = useScrollFade<HTMLDivElement>("x");
   // On a phone the strip is wider than the panel: the tab switched to comes into sight, with a
@@ -1042,7 +1036,7 @@ function PaletteTabs({ tabs, wide }: { tabs: readonly PaletteTab[]; wide: boolea
           ))}
         </div>
       </div>
-      <FootHints tabs={tabs.length > 1} />
+      <FootHints tabs={tabs.length > 1} idle={idle} />
     </div>
   );
 }
@@ -1072,30 +1066,46 @@ const TabButton = memo(function TabButton({
 });
 
 /**
- * The keys beside the tabs: "⌘Enter <second action>" while the lit row has one, and the tabs' own
- * otherwise. The panel shows, hides and names them as the highlight moves; nothing renders here.
+ * Every key that works now, beside the tabs: Enter and the arrows at the right edge, which stay
+ * where they are, and left of them "⌘Enter <second action>" while the lit row has one, the tabs'
+ * own otherwise. The panel shows, hides and names those two as the highlight moves; nothing
+ * renders here for it.
  */
-const FootHints = memo(function FootHints({ tabs }: { tabs: boolean }) {
+const FootHints = memo(function FootHints({ tabs, idle }: { tabs: boolean; idle: boolean }) {
+  // Without rows the keys for them go but their room stays: the hint beside them keeps still.
+  const forRows = idle ? "invisible" : "";
   return (
     <div
       data-palette-hints=""
-      // It takes the room the tabs leave, one line high. Words too long for that room go to a
-      // second line, out of sight: a hint is whole or not there, and a tab is never cut for one.
-      className="hidden h-6 flex-1 basis-0 flex-wrap content-start justify-end overflow-hidden text-xs whitespace-nowrap text-muted-foreground sm:flex"
+      className="@container hidden h-6 min-w-0 flex-1 basis-0 text-xs whitespace-nowrap text-muted-foreground sm:block"
       aria-hidden
     >
-      <span className="h-6 w-px" />
-      <span className="flex h-6 items-center gap-1" data-palette-secondary="" hidden>
-        <Kbd>{currentPlatform() === "mac" ? "⌘" : "Ctrl"}</Kbd>
-        <Kbd>Enter</Kbd>
-        <span data-palette-secondary-label="" />
-      </span>
-      {tabs && (
-        <span className="flex h-6 items-center gap-1" data-palette-tab-hint="">
-          <Kbd>Tab</Kbd>
-          <span>{S.commandPalette.keyTabs}</span>
+      {/* It takes the room the tabs leave, one line high and filled from the right. Words too long
+          for that room go to a second line, out of sight: a hint is whole or not there, and a tab
+          is never cut for one. */}
+      <div className="flex h-6 flex-row-reverse flex-wrap content-start gap-x-3 overflow-hidden">
+        <span className={`flex h-6 items-center gap-1 ${forRows}`}>
+          <Kbd>Enter</Kbd>
+          <span>{S.commandPalette.keyOpen}</span>
         </span>
-      )}
+        {/* The keys everyone knows make room first for the one they may not. */}
+        <span className={`hidden h-6 items-center gap-1 @sm:flex ${forRows}`}>
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+          <span>{S.commandPalette.keySelect}</span>
+        </span>
+        <span className="flex h-6 items-center gap-1" data-palette-secondary="" hidden>
+          <Kbd>{currentPlatform() === "mac" ? "⌘" : "Ctrl"}</Kbd>
+          <Kbd>Enter</Kbd>
+          <span data-palette-secondary-label="" />
+        </span>
+        {tabs && (
+          <span className="flex h-6 items-center gap-1" data-palette-tab-hint="">
+            <Kbd>Tab</Kbd>
+            <span>{S.commandPalette.keyTabs}</span>
+          </span>
+        )}
+      </div>
     </div>
   );
 });
