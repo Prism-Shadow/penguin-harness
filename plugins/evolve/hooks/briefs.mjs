@@ -102,6 +102,9 @@ ${RULES}
 ${closing(check, "the file")}`;
 }
 
+const JUDGED =
+  " For a check that only taste can settle, first quote the weakest place in the answer; the check holds only when even that place meets it.";
+
 /** How a reviewer and a judge find out what is correct before they see an answer. */
 const factsPart = (
   dir,
@@ -130,7 +133,7 @@ Run \`${check}\`. When part 1 is complete it puts the answer into your folder.
 
 ## Part 2: the answer
 1. Read ${dir}/work/answer.md and the files beside it. Run what can be run, on all your trials.${faults ? " Your job is to find what is wrong with it: go after every statement and every limit, and try to prove it false. A check still fails only for a reason you can show." : ""}
-2. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it. Where the answer differs from part 1, find out who is right.
+2. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it.${JUDGED} Where the answer differs from part 1, find out who is right.
 3. For what failed, name the cause: which step of the work was skipped or done wrong. Not the correct figure, not advice.
 
 ## How to hand it in
@@ -204,7 +207,7 @@ Run \`${check}\`. When part 1 is complete it puts the answers into your folder.
 
 ## Part 2: the answers
 1. Read ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")} and the files beside each. Run what can be run, all answers on the same trials.
-2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence. Where the answers disagree about a result, neither the majority nor your part 1 settles it: read the words of the task and of the source again, and say in \`why\` which words decide.
+2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence. Where the answers disagree about a result, neither the majority nor your part 1 settles it: read the words of the task and of the source again, and say in \`why\` which words decide.${JUDGED}
 3. Length, tone and layout count only where a check says so. Equal work gets equal verdicts.
 
 ## How to hand it in

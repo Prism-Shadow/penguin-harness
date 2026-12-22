@@ -24,7 +24,7 @@ const TEXT = {
         "The lesson is ready. New subagents are doing the task again with it, from the start.",
       judge: "Two judges are scoring the results without knowing which version wrote them.",
     },
-    progress: (done, all) => `${done} of ${all} subagents of this step are done.`,
+    progress: (n) => `${n} subagent${n === 1 ? " is" : "s are"} still at work.`,
     title: "Total",
     improved: (r) =>
       `**The Agent went from version ${r.agent.from} to version ${r.agent.to}.** Two judges who did not know which version was which scored the new one ${r.last} out of 100, and the old one ${r.first}.`,
@@ -39,7 +39,9 @@ const TEXT = {
         `The two judges did not agree that the new result is better (on average ${r.last} against ${r.first}).`,
       mandatory_lost: () => "Something you called mandatory got worse.",
       worse_on_check: (r) =>
-        `On another task of this kind it did worse: ${r.check.to} against ${r.check.from}.`,
+        r.check.to < r.check.from
+          ? `On another task of this kind it did worse: ${r.check.to} against ${r.check.from}.`
+          : "One of the two judges found it worse on another task of this kind.",
       conflict: (r) =>
         `The new version scored higher, but it could not be saved: ${r.conflict}. Nothing was overwritten.`,
     },
@@ -83,7 +85,7 @@ const TEXT = {
       verify: "经验已写好，新的子智能体正带着它从头重做。",
       judge: "两名评委正在打分，他们不知道哪份出自哪个版本。",
     },
-    progress: (done, all) => `这一步的 ${all} 个子智能体已完成 ${done} 个。`,
+    progress: (n) => `还有 ${n} 个子智能体在工作。`,
     title: "总分",
     improved: (r) =>
       `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。** 两名评委在不知道版本的情况下打分，新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。`,
@@ -97,7 +99,9 @@ const TEXT = {
         `两名评委没有一致认为新结果更好（平均 ${r.last} 分对 ${r.first} 分）。`,
       mandatory_lost: () => "你要求必须满足的一项变差了。",
       worse_on_check: (r) =>
-        `它在另一道同类任务上变差了：${r.check.from} 分降到 ${r.check.to} 分。`,
+        r.check.to < r.check.from
+          ? `它在另一道同类任务上变差了：${r.check.from} 分降到 ${r.check.to} 分。`
+          : "两名评委中有一名认为它在另一道同类任务上变差了。",
       conflict: () =>
         "新版得分更高，但相关文件在运行期间被改动过，因此没有保存，也没有覆盖任何内容。",
     },
@@ -176,9 +180,7 @@ export function phaseLine(run) {
 /** How far the step under way is, for a turn in which nothing else happened. */
 export function progressLine(run) {
   const open = run.jobs.filter((j) => j.state === "started" || j.state === "issued");
-  const since = open.reduce((at, j) => (j.issued_at < at ? j.issued_at : at), open[0]?.issued_at);
-  const step = run.jobs.filter((j) => j.state !== "void" && j.issued_at >= since);
-  return TEXT[run.language].progress(step.length - open.length, step.length);
+  return TEXT[run.language].progress(open.length);
 }
 
 const attr = (name, value) =>

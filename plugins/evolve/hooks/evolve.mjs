@@ -90,7 +90,10 @@ function nextText(run, phaseBefore) {
   if (run.phase === phaseBefore && !start) {
     return `Nothing to do now, ${atWork(run)} subagent(s) are at work. ${again} End your turn. ${say(progressLine(run))}`;
   }
-  const line = phaseLine(run);
+  // The same news is not told twice: more subagents of a step the user has heard of.
+  const news = phaseLine(run);
+  const line = news === run.told ? progressLine(run) : news;
+  saveRun(Object.assign(run, { told: news }));
   const card = run.phase !== phaseBefore && (run.phase === "optimize" || run.phase === "verify");
   const end = `${again} End your turn. ${say(card ? `${line}\n\n${evolutionBlock(run)}` : line)}`;
   return start ? `${start}\n\n${end}` : end;
