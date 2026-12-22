@@ -29,6 +29,7 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { fileLockKey, withFileLock } from "../../internal/file-lock.js";
+import { onFileThread } from "./file-threads.js";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { buildReplacementHunks, renderHunk } from "./diff.js";
@@ -137,6 +138,7 @@ async function applyEdit(params: {
     await fs.writeFileAtomic(resolved, Buffer.from(newContent, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
     if (signal?.aborted) return { kind: "aborted" };
@@ -217,7 +219,7 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       // One file, one writer at a time: the read and the write that follows it are a single
       // critical section, so a concurrent edit lands entirely before or entirely after this
       // one instead of being overwritten by it.
-      const key = await fileLockKey(resolved);
+      const key = await onFileThread(() => fileLockKey(resolved));
       const outcome = await withFileLock(
         key,
         () =>

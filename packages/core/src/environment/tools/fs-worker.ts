@@ -11,7 +11,8 @@
  * sandbox distro understands. One helper serves a Session, started at its first confined
  * file operation and kept for the next ones; it is started over when the confiner's answer
  * changes (the policy was edited), after a crash, and after an abort, which kills it so an
- * operation the sandbox is stalling cannot outlive the call.
+ * operation the sandbox is stalling cannot outlive the call. An aborted write is called off
+ * instead: the helper drops it unless its rename has begun, and says which it was.
  *
  * Paths cross as the host spells them. Inside a Linux distro serving a Windows host (the
  * WSL backend), a drive path is mapped to its `/mnt/<drive>` spelling on the way in and
@@ -70,7 +71,7 @@ function fromLocal(p, like) {
   }
   return p;
 }
-async function writeAtomic(target, content, mode, followSymlinks) {
+async function writeAtomic(target, content, mode, followSymlinks, call) {
   let dest = target;
   if (followSymlinks) {
     for (let hop = 0; hop < 40; hop += 1) {
@@ -90,6 +91,7 @@ async function writeAtomic(target, content, mode, followSymlinks) {
   try {
     await fs.writeFile(tmp, content, mode === undefined ? { flush: true } : { mode, flush: true });
     if (mode !== undefined) await fs.chmod(tmp, mode);
+    if (call.cancelled) throw new Error("aborted");
     await fs.rename(tmp, dest);
   } catch (err) {
     await fs.rm(tmp, { force: true }).catch(() => undefined);
@@ -127,8 +129,8 @@ const ops = {
   async mkdir({ p }) {
     await fs.mkdir(toLocal(p), { recursive: true });
   },
-  async writeFileAtomic({ p, content, mode, followSymlinks }) {
-    await writeAtomic(toLocal(p), Buffer.from(content, "base64"), mode, followSymlinks === true);
+  async writeFileAtomic({ p, content, mode, followSymlinks }, call) {
+    await writeAtomic(toLocal(p), Buffer.from(content, "base64"), mode, followSymlinks === true, call);
   },
   async fetch({ url, maxBytes }) {
     const res = await fetch(url);
@@ -144,6 +146,7 @@ const ops = {
   },
 };
 const out = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
+const running = new Map();
 readline.createInterface({ input: process.stdin, terminal: false }).on("line", (line) => {
   let req;
   try {
@@ -151,15 +154,22 @@ readline.createInterface({ input: process.stdin, terminal: false }).on("line", (
   } catch {
     return;
   }
+  if (req.cancel !== undefined) {
+    const call = running.get(req.cancel);
+    if (call) call.cancelled = true;
+    return;
+  }
   const op = ops[req.op];
   if (!op) {
     out({ id: req.id, ok: false, error: { code: "ENOSYS", message: "unknown op " + req.op } });
     return;
   }
-  op(req.args || {}).then(
+  const call = { cancelled: false };
+  running.set(req.id, call);
+  op(req.args || {}, call).then(
     (result) => out({ id: req.id, ok: true, result: result === undefined ? null : result }),
     (err) => out({ id: req.id, ok: false, error: { code: err && err.code, message: err && err.message ? err.message : String(err), size: err && err.size } }),
-  );
+  ).then(() => running.delete(req.id));
 });
 process.stdin.on("end", () => process.exit(0));
 `;
@@ -209,16 +219,18 @@ export class SandboxedFsHost {
       readdir: (p) => request("readdir", { p }) as Promise<FsDirent[]>,
       realpath: (p) => request("realpath", { p }) as Promise<string>,
       readlink: (p) => request("readlink", { p }) as Promise<string>,
-      mkdir: async (p) => {
+      mkdir: async (p, signal) => {
+        if (signal?.aborted) throw abortError();
         await request("mkdir", { p });
       },
       writeFileAtomic: async (p, content, opts) => {
-        await request("writeFileAtomic", {
+        const args = {
           p,
           content: content.toString("base64"),
           ...(opts.mode !== undefined ? { mode: opts.mode } : {}),
           ...(opts.followSymlinks !== undefined ? { followSymlinks: opts.followSymlinks } : {}),
-        });
+        };
+        await request("writeFileAtomic", args, opts.signal);
       },
       fetch: async (url, opts) => {
         const answer = (await request("fetch", { url, maxBytes: opts.maxBytes }, opts.signal)) as {
@@ -256,6 +268,12 @@ export class SandboxedFsHost {
     const id = this.nextId++;
     return new Promise<unknown>((resolve, reject) => {
       const onAbort = (): void => {
+        if (op === "writeFileAtomic") {
+          // The helper drops the write if it has not come to its rename yet. Its answer is
+          // waited for: until then the file is not free for the next writer.
+          worker.child.stdin!.write(`${JSON.stringify({ cancel: id })}\n`);
+          return;
+        }
         // The sandbox may be stalling the operation; the helper goes with the call.
         this.stop(abortError());
       };

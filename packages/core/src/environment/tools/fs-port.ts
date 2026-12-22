@@ -15,6 +15,7 @@
 import path from "node:path";
 import { mkdir, open, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { atomicWriteFile } from "../../internal/atomic-write.js";
+import { onFileThread } from "./file-threads.js";
 
 export interface FsStat {
   isFile: boolean;
@@ -47,13 +48,17 @@ export interface FsPort {
   readdir(target: string): Promise<FsDirent[]>;
   realpath(target: string): Promise<string>;
   readlink(target: string): Promise<string>;
-  /** Creates the directory and its missing parents. */
-  mkdir(target: string): Promise<void>;
-  /** Writes atomically (temp file + rename); `followSymlinks` lands the content where a link points (see atomic-write.ts). */
+  /** Creates the directory and its missing parents; nothing once `signal` has fired. */
+  mkdir(target: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * Writes atomically (temp file + rename); `followSymlinks` lands the content where a link
+   * points (see atomic-write.ts). When `signal` fires before the rename has begun, the write
+   * rejects and `target` stays as it is, however much later the disk gets there.
+   */
   writeFileAtomic(
     target: string,
     content: Buffer,
-    opts: { mode?: number; followSymlinks?: boolean },
+    opts: { mode?: number; followSymlinks?: boolean; signal?: AbortSignal },
   ): Promise<void>;
   /** Downloads `url` whole; `maxBytes` caps the body, a declared or actual size beyond it rejects with code `ETOOBIG`. */
   fetch(url: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<FsFetchResult>;
@@ -64,34 +69,47 @@ export interface ToolFs extends FsPort {
   readonly sandboxed: boolean;
 }
 
-/** The port over this process's own file system: what an unconfined Session works through. */
+/**
+ * The port over this process's own file system: what an unconfined Session works through. Its
+ * operations keep to the tools' share of the process's file threads (see file-threads.ts).
+ */
 export const localFsPort: ToolFs = {
   sandboxed: false,
-  async stat(target) {
-    const st = await stat(target);
-    return { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mode: st.mode };
-  },
-  readFile: (target) => readFile(target),
-  async readRange(target, position, length) {
-    const fd = await open(target, "r");
-    try {
-      const buf = Buffer.alloc(length);
-      const { bytesRead } = await fd.read(buf, 0, length, position);
-      return buf.subarray(0, bytesRead);
-    } finally {
-      await fd.close();
-    }
-  },
-  async readdir(target) {
-    const entries = await readdir(target, { withFileTypes: true });
-    return entries.map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory() }));
-  },
-  realpath: (target) => realpath(target),
-  readlink: (target) => readlink(target),
-  async mkdir(target) {
-    await mkdir(target, { recursive: true });
-  },
-  writeFileAtomic: (target, content, opts) => atomicWriteFile(target, content, opts),
+  stat: (target) =>
+    onFileThread(async () => {
+      const st = await stat(target);
+      return { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mode: st.mode };
+    }),
+  readFile: (target) => onFileThread(() => readFile(target)),
+  readRange: (target, position, length) =>
+    onFileThread(async () => {
+      const fd = await open(target, "r");
+      try {
+        const buf = Buffer.alloc(length);
+        const { bytesRead } = await fd.read(buf, 0, length, position);
+        return buf.subarray(0, bytesRead);
+      } finally {
+        await fd.close();
+      }
+    }),
+  readdir: (target) =>
+    onFileThread(async () => {
+      const entries = await readdir(target, { withFileTypes: true });
+      return entries.map((e) => ({
+        name: e.name,
+        isFile: e.isFile(),
+        isDirectory: e.isDirectory(),
+      }));
+    }),
+  realpath: (target) => onFileThread(() => realpath(target)),
+  readlink: (target) => onFileThread(() => readlink(target)),
+  mkdir: (target, signal) =>
+    onFileThread(async () => {
+      signal?.throwIfAborted();
+      await mkdir(target, { recursive: true });
+    }),
+  writeFileAtomic: (target, content, opts) =>
+    onFileThread(() => atomicWriteFile(target, content, opts)),
   async fetch(url, opts) {
     const res = await fetch(url, opts.signal ? { signal: opts.signal } : {});
     const declared = Number(res.headers.get("content-length") ?? "");
@@ -122,7 +140,7 @@ export function lazyToolFs(resolve: () => ToolFs): ToolFs {
     readdir: (target) => get().readdir(target),
     realpath: (target) => get().realpath(target),
     readlink: (target) => get().readlink(target),
-    mkdir: (target) => get().mkdir(target),
+    mkdir: (target, signal) => get().mkdir(target, signal),
     writeFileAtomic: (target, content, opts) => get().writeFileAtomic(target, content, opts),
     fetch: (url, opts) => get().fetch(url, opts),
   };
