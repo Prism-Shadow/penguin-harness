@@ -121,7 +121,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await page.getByPlaceholder(/Type a message/).waitFor();
   let d = await docWidths(page);
   expect(d.scrollWidth, "draft @1280 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  await expect(page.locator('[data-tooltip*="Context usage"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Context usage/ })).toHaveCount(0);
 
   // Goal mode keeps its chip compact: the committed budget is a value button, while editing
   // happens in a fixed upward popover (never inline and never covering the objective textarea).
@@ -222,7 +222,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat/${sess.session.sessionId}`);
   await page.getByPlaceholder(/Type a message/).waitFor();
-  await expect(page.locator('[data-tooltip*="Context usage"]')).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Context usage/ })).toHaveCount(1);
 
   // --- Models page @390: must not overflow, text must not overlap ---
   await page.setViewportSize({ width: 390, height: 844 });

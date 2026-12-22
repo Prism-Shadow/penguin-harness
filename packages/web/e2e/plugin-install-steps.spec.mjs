@@ -229,9 +229,9 @@ for (const lang of ["en", "zh"]) {
       })
       .click();
     const flow = page.getByRole("dialog").last();
-    // Install names the server-wide effect, on hover, before anything runs.
+    // Install names the server-wide effect before anything runs.
     await expect(flow.locator("[data-guide-install]")).toHaveAttribute(
-      "data-tooltip",
+      "aria-description",
       english ? /running agents are not affected/i : /正在运行的 Agent 不受影响/,
     );
   });

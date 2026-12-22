@@ -65,7 +65,7 @@ for (const [theme, dimensions] of ["modern", "github", "geek"].flatMap((theme) =
     await cdp.send("Animation.enable");
     await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
     await image.click();
-    const enlarged = page.locator(".ui-scrim").getByRole("img", { name: "viewbox.svg" });
+    const enlarged = page.getByRole("dialog").getByRole("img", { name: "viewbox.svg" });
     await expect(enlarged).toBeVisible();
     await expect.poll(() => enlarged.evaluate((img) => img.clientWidth)).toBeGreaterThan(100);
     const large = await enlarged.evaluate((img) => ({

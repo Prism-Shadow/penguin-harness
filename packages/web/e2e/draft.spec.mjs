@@ -98,7 +98,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.getByRole("button", { name: /^权限/ }).click();
   await page.getByRole("menuitemradio", { name: /放行只读/ }).click();
   await expect(page.getByRole("button", { name: /^权限/ })).toHaveAttribute(
-    "data-tooltip",
+    "aria-description",
     /审批: 放行只读/,
   );
 
@@ -149,7 +149,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
     .toBe(true);
   await expect(page.getByRole("button", { name: "选择模型" })).toContainText("claude-4-8-mini");
   await expect(page.getByRole("button", { name: /^权限/ })).toHaveAttribute(
-    "data-tooltip",
+    "aria-description",
     /审批: 放行只读/,
   );
   // The thinking level is NOT draft state: it restores from the Agent config (written through above), not the cache.
