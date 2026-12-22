@@ -1,5 +1,4 @@
-import { ensureColumn } from "../../database.js";
-import type { Migration } from "../migration.js";
+import { ensureColumn, type Migration } from "../migration.js";
 
 export const agentApiConcurrency: Migration = {
   name: "2026-10-14-agent-api-concurrency",

@@ -12,7 +12,7 @@
  * - Only trusts `Content-Length` when HTTP `Content-Encoding` is absent or `identity`, and
  *   only caps byte sizes when `maxBytes` is explicitly provided.
  */
-import { userAgent } from "@prismshadow/penguin-core";
+import { userAgent } from "@prismshadow/penguin-core/version";
 import { fetchWithFallback } from "./mirror-fetch.js";
 import { fetchFailureText } from "./fetch-error.js";
 import { InstallCancelled, installSignal, isInstallCancelled } from "./install-cancel.js";

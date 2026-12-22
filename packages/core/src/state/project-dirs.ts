@@ -10,7 +10,7 @@
  */
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
-import { isValidId } from "./agent-state.js";
+import { isValidId } from "./ids.js";
 import { projectConfigPath, projectDir, projectsDir } from "./paths.js";
 
 /** One Project's folder: its id and where it is. */

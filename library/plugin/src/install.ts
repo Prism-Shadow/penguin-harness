@@ -44,7 +44,7 @@ import path, { relative } from "node:path";
 // which.sync): the default import IS the function, and the sync form is what the
 // candidates check uses — a path answer or null, never a thrown ENOENT.
 import which from "which";
-import { atomicWriteStream } from "@prismshadow/penguin-core";
+import { atomicWriteStream } from "@prismshadow/penguin-core/atomic-write";
 import type { IndexChannel } from "./registry.js";
 import { AddressError, fetchStream, TARBALL_PROGRESS_BYTES } from "./registry-fetch.js";
 import { readTarballPackageJson } from "./tarball.js";

@@ -134,7 +134,6 @@ export function machineIdentity(alias: string, user: string): string {
 }
 
 /** A host block as the Machines page composes it: the alias, and what ssh needs to reach it.
- * @pinnedKey "@prismshadow/penguin-server#SshHostEntry"
  */
 export interface SshHostEntry {
   alias: string;
@@ -160,7 +159,6 @@ export function sameHostEntry(a: SshHostEntry, b: SshHostEntry): boolean {
 }
 
 /** Which field of an entry cannot be written, and why.
- * @pinnedKey "@prismshadow/penguin-server#SshHostProblem"
  */
 export interface SshHostProblem {
   field: keyof SshHostEntry;

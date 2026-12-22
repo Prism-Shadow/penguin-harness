@@ -889,7 +889,6 @@ export async function collectUtilityCompletion(
 
 @Component({
   name: "ProjectConfigServiceImpl",
-  key: "@prismshadow/penguin-server#ProjectConfigService",
 })
 export class ProjectConfigService implements ProjectConfigStore {
   /**

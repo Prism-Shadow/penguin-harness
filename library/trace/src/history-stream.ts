@@ -51,7 +51,7 @@ import { messagesPageQuery } from "./session-history.js";
  * `LiveStreamRegistry`). The pinned key keeps the table entry the server already published —
  * a hot update from an earlier build compares revocations under the same name.
  */
-@Interface("@prismshadow/penguin-server#LiveStreams")
+@Interface()
 export abstract class LiveStreams {
   /**
    * Track a live stream for `userId`. The returned call removes it again and must run on
@@ -65,7 +65,7 @@ export abstract class LiveStreams {
   abstract countFor(userId: string): number;
 }
 
-@Interface("@prismshadow/penguin-server#SseRevocation")
+@Interface()
 export abstract class SseRevocation {
   abstract userId: string;
   abstract streams: LiveStreams;

@@ -20,7 +20,7 @@ import type { LoadedPlugin } from "../src/host.js";
 
 /**
  * The loader reads the platform's facts (a push's assets, the platform's interface table)
- * through the ports; the server's plugin import paths bind them at boot, and a test binds
+ * through the ports; the server's startup and platform entry points bind them, and a test binds
  * its own: the assets dir stands in as is, and the interface table stays empty — a fixture
  * package's ifaces are its own, so the loader asks the platform nothing.
  */
