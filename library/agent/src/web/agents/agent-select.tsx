@@ -62,6 +62,7 @@ export function AgentSelect({
   selected,
   onSelect,
   empty,
+  loading,
   machineId = null,
 }: {
   agents: AgentSummary[];
@@ -69,6 +70,8 @@ export function AgentSelect({
   onSelect: (agent: AgentSummary) => void;
   /** Said when there are no Agents: why, with 「[报告问题]」 when they could not be read. */
   empty: ReactNode;
+  /** The Agents are still being asked for, so having none picked is no choice of the reader's yet. */
+  loading: boolean;
   /** The machine `agents` lives on, for their pictures; null for this server. */
   machineId?: string | null;
 }) {
@@ -127,6 +130,11 @@ export function AgentSelect({
     </CommandItem>
     );
   };
+  const words = selected
+    ? agentDisplayName(selected)
+    : loading
+      ? S.common.loading
+      : S.chat.chooseAgent;
   return (
     <>
       <Tip label={S.chat.chooseAgent}>
@@ -135,7 +143,7 @@ export function AgentSelect({
           size="sm"
           // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
           aria-label={
-            selected ? S.chat.agentPillName(agentDisplayName(selected)) : S.chat.chooseAgent
+            selected || loading ? S.chat.agentPillName(words) : S.chat.chooseAgent
           }
           aria-haspopup="dialog"
           className="max-w-48 min-w-0"
@@ -144,8 +152,8 @@ export function AgentSelect({
             setOpen(true);
           }}
         >
-          {/* While none is known yet a plain mark holds the place: on a narrow row, which drops the
-              words, the pill would otherwise be a bare chevron. */}
+          {/* While none is picked a plain mark holds the place: a narrow row drops the words and the
+              chevron, so it is all the capsule shows there. */}
           {selected ? (
             <AgentAvatar
               id={selected.agentId}
@@ -156,7 +164,7 @@ export function AgentSelect({
             <BotIcon />
           )}
           <span className="min-w-0 truncate @max-[24rem]/tray:hidden">
-            {selected ? agentDisplayName(selected) : S.common.loading}
+            {words}
           </span>
           <ChevronDownIcon className="@max-[24rem]/tray:hidden" />
         </Button>

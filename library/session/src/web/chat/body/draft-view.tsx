@@ -1096,6 +1096,12 @@ export function DraftView({
             ? remoteAgentsFailure
             : remoteAgentsEmpty(remoteLink, null)
         }
+        // A machine out of reach has none to load: its capsule beside this one says so.
+        loading={
+          remoteLink === null ||
+          remoteLink === "unknown" ||
+          (remoteLink === "connected" && remoteAgentsFailure === null)
+        }
         machineId={workspaceMachine}
       />
       <WorkspaceSelect
