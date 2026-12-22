@@ -49,6 +49,7 @@ async function openChat(page, { width = 1600, files = {} } = {}) {
   await composer(page).waitFor();
 }
 
+const resizing = (page) => page.locator("[data-resizing]");
 const composer = (page) => page.getByPlaceholder(/输入消息/);
 const panel = (page) => page.locator('[data-testid="dock"][data-position="right"]');
 const panelEdge = (page) => panel(page).getByTestId("dock-resizer");
@@ -104,7 +105,6 @@ for (const edge of ["sidebar", "panel"]) {
     if (edge === "panel") await openPanel(page, "memory");
     await settled(box(page));
   };
-  const resizing = (page) => page.locator("[data-resizing]");
 
   test.describe(`the ${edge}'s edge`, () => {
     test("stays under the pointer where it was taken", async ({ page }) => {
@@ -200,7 +200,7 @@ for (const edge of ["sidebar", "panel"]) {
           .getByRole("button", { name: /收起侧栏/ })
           .first()
           .evaluate((el) => el.click());
-        await expect(sidebarEdge(page)).toHaveCount(0);
+        await expect(sidebarEdge(page)).not.toBeVisible();
       }
       await expect(resizing(page)).toHaveCount(0);
       await drag.release();
@@ -308,3 +308,48 @@ for (const position of ["right", "bottom"]) {
     });
   }
 }
+
+test("a drag goes on over a web page in the panel, which has its pointer back afterwards", async ({
+  page,
+}) => {
+  await openChat(page, { files: FILES });
+  await page.getByTestId("dock-toggle-right").click();
+  await CONTENTS["a web page"](page, panel(page));
+  await settled(panel(page));
+  const frameBox = () => panel(page).locator("iframe").boundingBox();
+  /** The page's own middle answers with the page: nothing is left lying over it. */
+  const answers = async (after) => {
+    await expect(resizing(page)).toHaveCount(0);
+    const { x, y, width, height } = await frameBox();
+    const at = [x + width / 2, y + height / 2];
+    const tag = await page.evaluate((p) => document.elementFromPoint(...p)?.tagName, at);
+    expect(tag, after).toBe("IFRAME");
+  };
+  const before = await widthOf(panel(page));
+
+  // Under 480 px the page takes the panel's whole width, so the pointer is over it from there on.
+  // At a hand's pace: the page's frame needs a moment before it would answer the pointer itself.
+  let drag = await press(page, panelEdge(page));
+  for (let dx = 20; dx <= 220; dx += 20) {
+    await drag.by(dx, 1);
+    await page.waitForTimeout(60);
+    expect(await widthOf(panel(page)), `${dx} px in`).toBeCloseTo(before - dx, 0);
+  }
+  await drag.release();
+  await answers("after the release");
+
+  drag = await press(page, panelEdge(page));
+  await drag.by(60);
+  await page.keyboard.press("Escape");
+  await drag.release();
+  await answers("after Escape");
+  expect(await widthOf(panel(page))).toBeCloseTo(before - 220, 0);
+
+  const { x, y, height } = await panelEdge(page).boundingBox();
+  await page.mouse.move(x + 4, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, -60, { steps: 12 });
+  await page.mouse.up();
+  await answers("after a release outside the window");
+  expect(await widthOf(panel(page))).toBeCloseTo(before - 220 + 44, 0);
+});

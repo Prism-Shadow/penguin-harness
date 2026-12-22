@@ -72,6 +72,11 @@ export function useResizeHandle(options: Options) {
     const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
     const grab = start - at(event.nativeEvent)
     const before = { size: box.style.getPropertyValue(property), value: handle.getAttribute("aria-valuenow") }
+    // A web page in a frame may run in a process of its own. Once the pointer is over it the page
+    // hears it, whoever holds the capture, and the drag neither moves nor ends. So this sheet lies
+    // over everything until the drag is over.
+    const sheet = document.createElement("div")
+    sheet.style.cssText = `position:fixed;inset:0;z-index:2147483647;cursor:${getComputedStyle(handle).cursor}`
     let last = start
     let next = start
     let frame = 0
@@ -90,6 +95,7 @@ export function useResizeHandle(options: Options) {
       cancelAnimationFrame(frame)
       write()
       end.current = null
+      sheet.remove()
       box.removeAttribute("data-resizing")
       handle.removeEventListener("pointermove", move)
       handle.removeEventListener("pointerup", stop)
@@ -116,6 +122,7 @@ export function useResizeHandle(options: Options) {
     }
     end.current = stop
     handle.setPointerCapture(event.pointerId)
+    document.body.append(sheet)
     box.setAttribute("data-resizing", "")
     handle.addEventListener("pointermove", move)
     handle.addEventListener("pointerup", stop)

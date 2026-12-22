@@ -228,6 +228,40 @@ describe("dragging an edge", () => {
       expect(size()).toBe("450px")
     })
 
+    it("changes nothing for a press that does not move", () => {
+      const moved = vi.fn()
+      const committed = vi.fn()
+      const { handle, size, at } = edge(which, { onValueChange: moved, onValueCommitted: committed })
+      const before = size()
+      pointer(handle, "pointerdown", at(397))
+      pointer(handle, "pointermove", at(397))
+      pointer(handle, "pointerup", at(397))
+      expect(size()).toBe(before)
+      expect(moved).not.toHaveBeenCalled()
+      expect(committed).not.toHaveBeenCalled()
+    })
+
+    it("lies over every web page in the app until it is over, however it ends", () => {
+      const { handle, at, set } = edge(which)
+      const rest = document.body.childElementCount
+      const endings: Array<() => void> = [
+        () => pointer(handle, "pointerup", at(440)),
+        () => pointer(handle, "lostpointercapture", at(440)),
+        () => void press(document.body, "Escape"),
+        () => set({ shown: false }),
+      ]
+      for (const end of endings) {
+        pointer(handle, "pointerdown", at(400))
+        pointer(handle, "pointermove", at(440))
+        const sheet = document.body.lastElementChild as HTMLElement
+        expect(document.body.childElementCount).toBe(rest + 1)
+        expect(sheet.style.position).toBe("fixed")
+        end()
+        expect(sheet.isConnected).toBe(false)
+        expect(document.body.childElementCount).toBe(rest)
+      }
+    })
+
     it("writes one size a frame, the newest", () => {
       const moved = vi.fn()
       const { handle, size, at } = edge(which, { onValueChange: moved })
