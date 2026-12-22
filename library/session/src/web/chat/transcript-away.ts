@@ -1,7 +1,7 @@
 /**
  * Whether the reader has scrolled the page above the composer away from its end: the main composer
  * rests as a low bar while they read history, and opens again when they come back to the end
- * (chat-input.tsx, the kit's `PromptInputStack collapsed`).
+ * (resting-stack.tsx, the kit's `PromptInputStack collapsed`).
  *
  * Two thresholds, so a reader who stops near one does not see the bar open and close in turn: the
  * composer opens within `AT_END_PX` of the end (where the stream also follows the newest line),
@@ -97,7 +97,10 @@ export function useTranscriptAway(
   foldRoomRef.current = foldRoom;
   const judgeRef = useRef<(cause: JudgeCause) => void>(() => {});
   // The element judged last, and the observer that watches it.
-  const watched = useRef<{ el: HTMLElement | null; ro: ResizeObserver | null }>({ el: null, ro: null });
+  const watched = useRef<{ el: HTMLElement | null; ro: ResizeObserver | null }>({
+    el: null,
+    ro: null,
+  });
   const lastDist = useRef(0);
 
   useEffect(() => {
@@ -109,7 +112,10 @@ export function useTranscriptAway(
       const cause = same ? given : "element";
       if (!same) {
         watched.current.ro?.disconnect();
-        const ro = el && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => judge("resize")) : null;
+        const ro =
+          el && typeof ResizeObserver !== "undefined"
+            ? new ResizeObserver(() => judge("resize"))
+            : null;
         if (el && ro) {
           ro.observe(el);
           if (el.firstElementChild) ro.observe(el.firstElementChild);

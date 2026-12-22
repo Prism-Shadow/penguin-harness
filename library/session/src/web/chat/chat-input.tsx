@@ -184,9 +184,7 @@ import {
   PromptInputFooter,
   PromptInputHeader,
   PromptInputPills,
-  PromptInputStack,
   PromptInputSubmit,
-  PromptInputTextarea,
   PromptInputTools,
   Spinner,
   Tooltip,
@@ -246,7 +244,9 @@ import type {
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
 import { useNarrowComposer } from "./use-narrow-composer";
-import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
+import { RestingStack, RestingTextarea } from "./resting-stack";
+import { createFlag } from "./flag-store";
+import { hearReaderInput, readerJustTabbed } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -1328,7 +1328,10 @@ export function ChatInput({
   const { uploadLimits } = useAuth();
   const uiCtx = useSessionUiContext();
   const persistUi =
-    variant === "session" && uiCtx !== null && sessionId !== undefined && uiCtx.sessionId === sessionId
+    variant === "session" &&
+    uiCtx !== null &&
+    sessionId !== undefined &&
+    uiCtx.sessionId === sessionId
       ? uiCtx
       : null;
   const persistUiRef = useRef(persistUi);
@@ -1416,16 +1419,15 @@ export function ChatInput({
   // and download window: the corner column stands above it where they would meet.
   const rootRef = useRef<HTMLDivElement>(null);
   useKeepCornerClear(rootRef);
-  // Where the reader is in the transcript above (restAgainst), and whether the reader has turned
-  // to this composer since it last folded: a press in it or a focus they moved there (Tab),
+  // Whether the reader has turned to this composer since it last folded (RestingStack folds it
+  // against the transcript, restAgainst): a press in it or a focus they moved there (Tab),
   // its popups included, which React's events reach through the portal. Focus alone does not
   // hold it open: the composer takes focus on arrival and keeps it after a send, so scrolling
   // away folds it with the caret still in the text, and the first key typed opens it again. A
   // blur is judged a task later, after the focus it hands over to has landed; a window that lost
   // focus keeps the composer as it was.
   const stackRef = useRef<HTMLDivElement>(null);
-  const transcript = useTranscriptAway(restAgainst, () => stackRef.current?.offsetHeight ?? 0);
-  const [engaged, setEngaged] = useState(false);
+  const [engagement] = useState(() => createFlag());
   useEffect(hearReaderInput, []);
   const blurTimerRef = useRef<number | null>(null);
   useEffect(
@@ -1434,16 +1436,13 @@ export function ChatInput({
     },
     [],
   );
-  useEffect(() => {
-    if (transcript.away) setEngaged(false);
-  }, [transcript.away]);
   const onRootFocus = () => {
     if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
     blurTimerRef.current = null;
     // A focus the reader moved there with Tab turns to the composer; a press and typed input are
     // heard on their own below. The app's own focus (on arrival, after a send, handed back when
     // the find bar closes) is none of them.
-    if (readerJustTabbed()) setEngaged(true);
+    if (readerJustTabbed()) engagement.set(true);
   };
   // A press on its text, or input typed into it (the first character typed into the folded bar,
   // a composition starting, then deleting it again must not fold the bar under the reader's
@@ -1455,12 +1454,12 @@ export function ChatInput({
   const onRootPointerDown = (e: { target: EventTarget }) => {
     const t = e.target;
     if (!(t instanceof Element) || !rootRef.current?.contains(t)) return;
-    if (!t.closest('button, a, [role="button"]')) setEngaged(true);
+    if (!t.closest('button, a, [role="button"]')) engagement.set(true);
   };
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
-    const engage = () => setEngaged(true);
+    const engage = () => engagement.set(true);
     root.addEventListener("beforeinput", engage, true);
     root.addEventListener("compositionstart", engage, true);
     return () => {
@@ -1474,7 +1473,7 @@ export function ChatInput({
       blurTimerRef.current = null;
       if (!document.hasFocus()) return;
       const active = document.activeElement;
-      if (active === null || rootRef.current?.contains(active) !== true) setEngaged(false);
+      if (active === null || rootRef.current?.contains(active) !== true) engagement.set(false);
     });
   };
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
@@ -2244,7 +2243,8 @@ export function ChatInput({
       const savedSel = initialSelectionRef.current;
       const start =
         savedSel !== undefined ? Math.min(savedSel.start, el.value.length) : el.value.length;
-      const end = savedSel !== undefined ? Math.min(savedSel.end, el.value.length) : el.value.length;
+      const end =
+        savedSel !== undefined ? Math.min(savedSel.end, el.value.length) : el.value.length;
       el.setSelectionRange(start, end);
       el.scrollTop = el.scrollHeight;
       setCaret(end);
@@ -2275,10 +2275,7 @@ export function ChatInput({
       const cur = composerUiMirrorRef.current;
       const el = textareaRef.current ?? mountedEl;
       const hasAny =
-        cur.text !== "" ||
-        cur.references.length > 0 ||
-        cur.goalOn ||
-        cur.goalBudgetText !== "";
+        cur.text !== "" || cur.references.length > 0 || cur.goalOn || cur.goalBudgetText !== "";
       if (!hasAny) {
         const existing = readSessionUiSnapshot(scopeKey, targetId);
         if (existing) {
@@ -3000,54 +2997,38 @@ export function ChatInput({
 
   /**
    * The composer rests as a low bar while the reader reads history: scrolled away from the end,
-   * not turned to since (`engaged`; its focus may stay in the text), and nothing in it or waiting
-   * on it — no text, file, chip or staged switch, no dictation, list or cover, no queued message
-   * and no approval. Anything of those keeps it open; coming back to the end, a press or a focus
-   * the reader gives it, or anything arriving in it (the first key typed) opens it.
+   * not turned to since (`engagement`; its focus may stay in the text), and nothing in it or
+   * waiting on it — no text, file, chip or staged switch, no dictation, list or cover, no queued
+   * message and no approval. Anything of those keeps it open (`held`); coming back to the end, a
+   * press or a focus the reader gives it, or anything arriving in it (the first key typed) opens it.
    */
-  const collapsed =
-    transcript.away &&
-    !engaged &&
-    !draftHasContent &&
-    !goalOn &&
-    switchesOn.length === 0 &&
-    !covered &&
-    !dictation.active &&
-    !slashOpen &&
-    !agentSwitchOpen &&
-    pendingSteering.length === 0 &&
-    pendingFollowUps.length === 0 &&
-    queuedFollowUps === 0 &&
-    !steerPending &&
-    !awaitingReader;
-  // Only a change the reader makes moves (scrolling, focus, typing): a position restored when the
-  // conversation opens draws the composer as it stands. `committedAway` is the position the last
-  // commit drew, so a render that brings a new position knows it is the one changing.
-  const committedAway = useRef(transcript.away);
-  const collapseAnimates = transcript.away === committedAway.current || transcript.byUser;
+  const held =
+    draftHasContent ||
+    goalOn ||
+    switchesOn.length > 0 ||
+    covered ||
+    dictation.active ||
+    slashOpen ||
+    agentSwitchOpen ||
+    pendingSteering.length > 0 ||
+    pendingFollowUps.length > 0 ||
+    queuedFollowUps > 0 ||
+    steerPending ||
+    awaitingReader;
 
-  // The bar keeps the model's name beside the text, so it takes the short hint at any width.
-  const brief = narrow || collapsed;
-  const placeholder =
+  // The hint, and the one the bar takes at any width: short while a reply runs.
+  const [longHint, shortHint] =
     running && interruptMode
-      ? brief
-        ? S.chat.interruptPlaceholderShort
-        : S.chat.interruptPlaceholder
+      ? [S.chat.interruptPlaceholder, S.chat.interruptPlaceholderShort]
       : running && followUpMode
-        ? brief
-          ? S.chat.followUpPlaceholderShort
-          : S.chat.followUpPlaceholder
+        ? [S.chat.followUpPlaceholder, S.chat.followUpPlaceholderShort]
         : running && onSteer
-          ? brief
-            ? S.chat.steerPlaceholderShort
-            : S.chat.steerPlaceholder
+          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort]
           : // Without the keys (Enter, Shift+Enter): they are the Send button's tooltip.
-            narrow
-            ? S.chat.inputPlaceholderShort
-            : S.chat.inputPlaceholder;
-  useLayoutEffect(() => {
-    committedAway.current = transcript.away;
-  }, [transcript.away]);
+            [
+              S.chat.inputPlaceholder,
+              narrow ? S.chat.inputPlaceholderShort : S.chat.inputPlaceholder,
+            ];
 
   const liveRef = useRef({
     addDroppedFiles,
@@ -3482,37 +3463,44 @@ export function ChatInput({
   // draft's (written to the Agent) or the conversation's (pinned on the Session).
   const effort = useMemo(
     () =>
-    models && hasChangeModel && hasChangeThinkingLevel
-      ? {
-          value: thinkingLevel ?? null,
-          onChange: (level: string) => liveRef.current.onChangeThinkingLevel?.(level),
-        }
-      : !hasChangeModel && hasChangeTurnThinkingLevel
+      models && hasChangeModel && hasChangeThinkingLevel
         ? {
-            value: turnThinkingLevel ?? "",
-            onChange: (level: string, sameUpstream?: boolean) =>
-              liveRef.current.onChangeTurnThinkingLevel?.(level, sameUpstream),
+            value: thinkingLevel ?? null,
+            onChange: (level: string) => liveRef.current.onChangeThinkingLevel?.(level),
           }
-        : null,
-    [models, hasChangeModel, hasChangeThinkingLevel, thinkingLevel, hasChangeTurnThinkingLevel, turnThinkingLevel],
+        : !hasChangeModel && hasChangeTurnThinkingLevel
+          ? {
+              value: turnThinkingLevel ?? "",
+              onChange: (level: string, sameUpstream?: boolean) =>
+                liveRef.current.onChangeTurnThinkingLevel?.(level, sameUpstream),
+            }
+          : null,
+    [
+      models,
+      hasChangeModel,
+      hasChangeThinkingLevel,
+      thinkingLevel,
+      hasChangeTurnThinkingLevel,
+      turnThinkingLevel,
+    ],
   );
   const effortSuffix = effort ? thinkingLevelSuffix(modelRow, effort.value) : undefined;
   const effortChoices = useMemo(
     () =>
-    effort && effortSuffix !== undefined
-      ? (close: () => void) => (
-          <ThinkingLevelChoices
-            value={effort.value}
-            row={modelRow}
-            disabled={busy}
-            onChange={(level, sameUpstream) => {
-              // A mid-chat change may ask to confirm first: the menu closes before that dialog.
-              close();
-              effort.onChange(level, sameUpstream);
-            }}
-          />
-        )
-      : null,
+      effort && effortSuffix !== undefined
+        ? (close: () => void) => (
+            <ThinkingLevelChoices
+              value={effort.value}
+              row={modelRow}
+              disabled={busy}
+              onChange={(level, sameUpstream) => {
+                // A mid-chat change may ask to confirm first: the menu closes before that dialog.
+                close();
+                effort.onChange(level, sameUpstream);
+              }}
+            />
+          )
+        : null,
     [effort, effortSuffix, modelRow, busy],
   );
 
@@ -3809,11 +3797,10 @@ export function ChatInput({
           not drawn, inert), keeping what was typed, staged or picked. The form is a size
           container, so the toolbar collapses by the composer's own width (the Files panel
           squeezes it as much as the viewport does). */}
-      {/* The floating composer: the raised card (shadow-4) under a row of capsules saying where the
-          message goes, with what can be pressed there (Files, the context gauge) floating as
-          capsules (shadow-2), and no plane beneath them. Under a transcript read away from its
-          end it rests as one low bar (`collapsed`, above). */}
-      <PromptInputStack ref={stackRef} collapsed={collapsed} animate={collapseAnimates}>
+      {/* The floating composer: the raised card (shadow-4) under a row of capsules (shadow-2) saying
+          where the message goes, and no plane beneath them. Under a transcript read away from its
+          end it rests as one low bar, unless `held` (above). */}
+      <RestingStack ref={stackRef} restAgainst={restAgainst} engagement={engagement} held={held}>
         {(hasPills || gaugeNode) && (
           <PromptInputPills className="@container/tray">
             {pills}
@@ -3843,10 +3830,11 @@ export function ChatInput({
               {commandLists}
               {headerChipsNode}
               <PromptInputBody>
-                <PromptInputTextarea
+                <RestingTextarea
                   ref={textareaRef}
                   value={text}
-                  placeholder={placeholder}
+                  placeholder={narrow ? shortHint : longHint}
+                  restingPlaceholder={shortHint}
                   {...(resizableDraft
                     ? {
                         style: { maxHeight: "none" },
@@ -3918,7 +3906,7 @@ export function ChatInput({
             {covered && coverNode}
           </div>
         </div>
-      </PromptInputStack>
+      </RestingStack>
       {pendingFillDialog}
     </div>
   );
