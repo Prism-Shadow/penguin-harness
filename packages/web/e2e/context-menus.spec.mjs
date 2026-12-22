@@ -490,8 +490,9 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   await expect(openMenu(page)).toHaveCount(0);
   await expect.poll(clipboard).toContain("The tables are in order.");
   await expect.poll(clipboard).toContain("Written to `plan.md`.");
-  // The letter came from the keyboard, but no focus ring lands around the conversation.
-  expect(await page.evaluate(() => document.querySelector(":focus-visible"))).toBeNull();
+  // The letter came from the keyboard, but no focus ring lands around the conversation: the focus
+  // is back in the message box, which had it.
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
   // As plain text it is the words on the page, with no Markdown and no button of the code block.
   await entries(words);
   await page.keyboard.press("t");
