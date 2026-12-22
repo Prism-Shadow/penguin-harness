@@ -796,3 +796,5 @@ DestinationGrid
 ```
 
 Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](data-display.md#item) list or an [Entity Card](data-display.md#entity-card) grid instead.
+
+A name takes two lines and is then cut with an ellipsis; the grid shows a cut name whole in a tooltip, so do not wrap cards in a Tooltip of your own. `hint` on `DestinationCard` adds what the card does not show. Render `DestinationCardBadge` only when there is something to mark.

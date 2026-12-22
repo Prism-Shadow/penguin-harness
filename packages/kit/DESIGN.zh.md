@@ -156,7 +156,7 @@ Tailwind 的名字保留为指向这条阶梯的别名（`shadow-xs` → 2、`sh
 | 画布、行内内容、输入框、描边按钮 | — | 无（任何控件都没有阴影） | 字段自己的边缘 |
 | 平面卡片（统计、Changes、设置分组） | `card` | 无 | `ring-1 ring-foreground/10` |
 | InsetGroup 卡片（设置页） | `card` | 无 | `ring-1 ring-foreground/10` |
-| 去处卡片（一组可打开的地方：应用中心） | `muted`；悬停和按下时叠加 `accent` 罩色 | 无 | 无 |
+| 去处卡片（一组可打开的地方：应用中心） | `muted` 向墨色偏 3%；悬停 7%，按下 12% | 无 | 无 |
 | 可操作或突出的卡片（Agent 卡片、快速开始、继续上次的那一行；标题铺满整张卡的 EntityCard、`interactive` 的 Item） | `card` | `shadow-4`，悬停时 `shadow-8`，按下时回到 4 | 外环 |
 | 浮动输入框的卡片（`PromptInputStack`），展开或收成横条时都一样 | `card` | `shadow-4` | 外环 |
 | 它的胶囊：文件浏览、上下文用量、首页的选择器 | `card` | `shadow-2`（胶囊的层级，比卡片低一级） | `ring-edge-soft` + 透明边框；悬停和展开时用不透明的 `muted` 填充 |

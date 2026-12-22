@@ -55,13 +55,19 @@ DestinationGrid
 
 每一项都是一个可以打开的地方、名字只有几个字时用它。每行带说明、数字或操作的列表，改用[列表项](/docs/components/item) Item 或[实体卡片](/docs/components/entity-card) Entity Card 网格。
 
+## 长名称 \{#long-names\}
+
+名称最多占两行，再长就用省略号截断。中文、英文、一个很长的单词都是这样，名称不会超出卡片，也不会压到角标。名称被截断时，悬停或用键盘聚焦卡片会用提示显示全名。
+
+`hint` 用来补充卡片上看不到的内容，比如为什么打不开。它显示在被截断的全名下方，名称没被截断时单独显示。
+
 ## 角标 \{#badge\}
 
-`DestinationCardBadge` 位于卡片右上角，放更新圆点或状态标记。它的含义也要写进卡片的无障碍名称。
+`DestinationCardBadge` 位于卡片右上角，放更新圆点、数量或状态标记。没有内容时不要渲染它，因为它会占用名称的宽度。它的含义也要写进卡片的无障碍名称。
 
 ## 拖动排序 \{#drag-to-reorder\}
 
-网格只负责画出拖动，拖动本身由你的代码处理。在某一项上设置 `data-drop="before"` 或 `"after"`，会在它旁边的间隙里画一条线；设为 `"into"` 会在卡片外画一圈；正在拖动的那一项加 `data-lifted`。
+网格只负责画出拖动，拖动本身由你的代码处理。在某一项上设置 `data-drop="before"` 或 `"after"`，会在它旁边的间隙里画一条线；设为 `"into"` 会在卡片外画一圈；正在拖动的那一项加 `data-lifted=""`。拖动结束后改成 `data-lifted="off"`，等指针再次移动时去掉，因为浏览器在那之前会让卡片一直保持按下的样子。
 
 <ComponentPreview name="destination-grid-drag" />
 
@@ -73,6 +79,7 @@ DestinationGrid
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------------- | ------- |
+| `hint` | `string` | - |
 | `render` | `ReactElement` | - |
 | `className` | `string` | - |
 
@@ -81,6 +88,6 @@ DestinationGrid
 | 属性 | 类型 | 默认值 |
 | -------------- | --------------------------------- | ------- |
 | `data-drop` | `"before" \| "after" \| "into"` | - |
-| `data-lifted` | `boolean` | - |
+| `data-lifted` | `"" \| "off"` | - |
 
 `DestinationGrid`、`DestinationCardTitle`、`DestinationCardIcon` 和 `DestinationCardBadge` 接受各自元素的属性。

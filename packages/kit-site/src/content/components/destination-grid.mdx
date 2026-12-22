@@ -53,13 +53,19 @@ DestinationGrid
 
 Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](/docs/components/item) list or an [Entity Card](/docs/components/entity-card) grid instead.
 
+## Long names
+
+A name takes two lines and is then cut with an ellipsis, in any language and also when it is one long word. It never leaves its card or runs under the badge. A card whose name is cut shows the whole name in a tooltip, on hover and on keyboard focus.
+
+`hint` adds what the card does not show, such as why it does not open. The tooltip shows it under a cut name, or alone.
+
 ## Badge
 
-`DestinationCardBadge` sits in the card’s top-end corner: an update dot or a state mark. Say what it means in the card’s accessible name too.
+`DestinationCardBadge` sits in the card’s top-end corner: an update dot, a count or a state mark. Render it only when there is something to mark, because it takes room from the name. Say what it means in the card’s accessible name too.
 
 ## Drag to reorder
 
-The grid draws a drag; your code runs it. Set `data-drop="before"` or `"after"` on an item for a line in the gap beside it, `"into"` for a ring round its card, and `data-lifted` on the item being dragged.
+The grid draws a drag; your code runs it. Set `data-drop="before"` or `"after"` on an item for a line in the gap beside it, `"into"` for a ring round its card, and `data-lifted=""` on the item being dragged. When the drag ends, set `data-lifted="off"` until the pointer next moves, because the browser holds a dragged card pressed until then.
 
 <ComponentPreview name="destination-grid-drag" />
 
@@ -71,6 +77,7 @@ A `button`; pass `render={<a href="…" />}` for a link. Takes every button prop
 
 | Prop        | Type           | Default |
 | ----------- | -------------- | ------- |
+| `hint`      | `string`       | -       |
 | `render`    | `ReactElement` | -       |
 | `className` | `string`       | -       |
 
@@ -79,6 +86,6 @@ A `button`; pass `render={<a href="…" />}` for a link. Takes every button prop
 | Prop           | Type                              | Default |
 | -------------- | --------------------------------- | ------- |
 | `data-drop`    | `"before" \| "after" \| "into"`   | -       |
-| `data-lifted`  | `boolean`                         | -       |
+| `data-lifted`  | `"" \| "off"`                     | -       |
 
 `DestinationGrid`, `DestinationCardTitle`, `DestinationCardIcon` and `DestinationCardBadge` take their element’s props.
