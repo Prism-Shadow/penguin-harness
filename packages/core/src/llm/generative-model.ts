@@ -885,6 +885,17 @@ export class GenerativeModel implements LLMInterface {
   }
 
   /**
+   * Takes the turn MMSP recorded last out of its history: what was sent, a user message, and the
+   * reply. MMSP hands its history out as a deep copy, so only a turn that must go asks for one:
+   * read on every request, the copy grew with the conversation.
+   */
+  private dropLastTurn(): void {
+    const history = this.client.getHistory();
+    const sent = history.findLastIndex((message) => message.role === "user");
+    if (sent !== -1) this.client.setHistory(history.slice(0, sent));
+  }
+
+  /**
    * The UniConfig for one request: the shared frozen config plus this request's effective
    * thinking level (per-request override, else the construction-time default; neither → the
    * key stays off the wire, preserving the provider default) and this request's effective
@@ -1072,12 +1083,9 @@ export class GenerativeModel implements LLMInterface {
     // Terminal-state classification: retryable (transport/parse failures) / fatal (definitive
     // rejections) / aborted (user). null means it ended normally.
     let outcome: LLMOutcome | null = null;
-    // The stateful history's length before this request: a response cut off is cut back to it.
-    let historyLength = 0;
     let it: AsyncIterator<UniEvent> | undefined;
     try {
       await this.refreshApiKey();
-      historyLength = this.client.getHistory().length;
       it = this.openStream(
         uniMessage,
         ac.signal,
@@ -1240,8 +1248,7 @@ export class GenerativeModel implements LLMInterface {
     // request's.
     const cutBy = translator.truncatedBy;
     if (cutBy !== null) {
-      const history = this.client.getHistory();
-      if (history.length > historyLength) this.client.setHistory(history.slice(0, historyLength));
+      this.dropLastTurn();
       const cutTokens = translator.getRequestTokens();
       yield tokenUsage(cutTokens, cutTokens);
       return cutBy === "length"

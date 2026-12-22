@@ -9,7 +9,7 @@
  * As well as helper functions for token conversion, UniConfig construction, and retry
  * determination, and how streamGenerate releases the upstream when it is left before the stop.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EmptyResponseError,
   StreamProtocolError,
@@ -1791,6 +1791,7 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
       (m as unknown as { client: AutoLLMClient }).client.getHistory();
 
     const cut = new RecordingSeam("length");
+    cut.setHistory([userText("earlier"), assistantText("an answer")]);
     const { messages, outcome } = await drain(
       cut.streamGenerate({ newMessages: [userText("go")] }),
     );
@@ -1804,7 +1805,10 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
     expect((messages.find((m) => typeOf(m) === "text")!.payload as TextPayload).text).toBe(
       "Half an ans",
     );
-    expect(historyOf(cut)).toHaveLength(0);
+    expect(historyOf(cut).map((message) => message.content_items)).toMatchObject([
+      [{ text: "earlier" }],
+      [{ text: "an answer" }],
+    ]);
 
     const odd = new RecordingSeam("unknown");
     const unknown = await drain(odd.streamGenerate({ newMessages: [userText("go")] }));
@@ -1817,6 +1821,20 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
     expect(done.outcome).toEqual({ status: "completed" });
     expect(done.messages.map(typeOf)).toContain("token_usage");
     expect(historyOf(whole)).toHaveLength(2);
+  });
+
+  it("a request that completes asks MMSP for no copy of the conversation", async () => {
+    const model = new SeamModel(async function* () {
+      yield* text(["done"]);
+      yield stop("stop");
+    });
+    const { client } = model as unknown as { client: AutoLLMClient };
+    const copies = vi.spyOn(client, "getHistory");
+
+    const { outcome } = await drain(model.streamGenerate({ newMessages: [userText("go")] }));
+
+    expect(outcome.status).toBe("completed");
+    expect(copies).not.toHaveBeenCalled();
   });
 
   it("a stop event in hand completes the request even when the abort landed as it arrived", async () => {
