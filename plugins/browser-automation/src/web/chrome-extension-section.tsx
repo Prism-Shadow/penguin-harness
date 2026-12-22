@@ -18,7 +18,7 @@ import {
   InsetGroupContent,
   InsetGroupLabel,
 } from "@prismshadow/penguin-kit";
-import { PlugZapIcon } from "kubai-icons-react/line";
+import { PuzzleIcon } from "kubai-icons-react/line";
 import * as api from "./api";
 import { S } from "./strings";
 import { failureNode, toastApiError } from "@prismshadow/penguin-web-plugin";
@@ -122,7 +122,7 @@ export function ChromeExtensionSection() {
         <InsetGroupContent>
           <SwitchRow
             anchor="chrome-extension"
-            icon={PlugZapIcon}
+            icon={PuzzleIcon}
             label={S.browserSettings.allow}
             description={S.settings.chromeExtensionInfo}
             checked={enabled}

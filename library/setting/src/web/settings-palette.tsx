@@ -1,6 +1,6 @@
 /**
  * Settings in the search palette: the same rows the Settings sidebar's search finds
- * (settings-search.ts), in both languages and by pinyin initials, each opening its page at the row.
+ * (settings-search-index.ts), in both languages and by pinyin initials, each opening its page at the row.
  * On the palette's Settings tab an empty field lists the categories this viewer has.
  */
 import { useMemo } from "react";
@@ -12,9 +12,8 @@ import {
   type PaletteItem,
   type PaletteSource,
 } from "@prismshadow/penguin-web/internal";
-import { searchSettings } from "./settings-search";
 import { useSettingsModel } from "./settings-model";
-import { settingsReturnPath } from "./settings-runtime";
+import { useSettingsSearch } from "./settings-search-index";
 import { PageIconMark } from "./settings-kit";
 
 function useSettingsRows(
@@ -24,6 +23,7 @@ function useSettingsRows(
 ): { items: readonly PaletteItem[]; available: true } {
   const model = useSettingsModel();
   const navigate = useNavigate();
+  const search = useSettingsSearch(ready && text !== "");
   return useMemo(() => {
     // Before the panel's first frame is up: nothing searched, only that there are settings.
     if (!ready) return { items: [], available: true };
@@ -39,20 +39,17 @@ function useSettingsRows(
         })),
       };
     }
-    const context = { viewer: model.viewer, categories: model.categories };
     return {
       available: true,
-      items: searchSettings(text, context, undefined, settingsReturnPath()).map(
-        (result): PaletteItem => ({
-          id: `setting:${result.row.id}`,
-          title: result.label,
-          detail: result.where,
-          icon: <PageIconMark name={result.row.category} />,
-          run: () => void navigate(result.to),
-        }),
-      ),
+      items: search(text).map((result): PaletteItem => ({
+        id: `setting:${result.row.id}`,
+        title: result.label,
+        ...(result.where !== undefined ? { detail: result.where } : {}),
+        icon: <PageIconMark name={result.row.icon ?? result.row.category} />,
+        run: () => void navigate(result.to),
+      })),
     };
-  }, [model, navigate, text, onItsTab, ready]);
+  }, [model, search, navigate, text, onItsTab, ready]);
 }
 
 export const SETTINGS_PALETTE_SOURCE: PaletteSource = {

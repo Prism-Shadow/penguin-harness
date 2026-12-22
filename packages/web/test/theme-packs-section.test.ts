@@ -310,14 +310,16 @@ describe("the theme-pack group on the Appearance page", () => {
         reason: "remote url()",
       });
     await pickFile(fileInput()!, zip());
-    await waitFor(() => toasts().length === 1);
-    expect(toasts()).toEqual([["error", T.invalid("recipes.css:12:4", "remote url()")]]);
+    const told = () => document.querySelector('[role="alert"]')?.textContent;
+    await waitFor(() => told() !== undefined);
+    expect(told()).toBe(T.invalid("recipes.css:12:4", "remote url()"));
     expect(rowNames()).toEqual([...BUILTIN_NAMES, "Paper"]);
 
     const posts = s.requests.filter((r) => r.method === "POST").length;
     await pickFile(fileInput()!, zip(16 * 1024 * 1024 + 1));
     expect(s.requests.filter((r) => r.method === "POST").length).toBe(posts);
-    expect(toasts().at(-1)).toEqual(["error", T.tooLarge]);
+    expect(told()).toBe(T.tooLarge);
+    expect(toasts()).toEqual([]);
   });
 
   it("keeps the rows as they are while the list is read again, and a page opened meanwhile joins the read", async () => {

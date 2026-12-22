@@ -13,24 +13,20 @@
  * A plugin with nothing this viewer may see has no page. A plugin that only a machine of the
  * Project has (its groups are in that machine's answer, and nothing of it is here) gets a page as
  * well once that machine has answered, whose machine picker opens on the first machine, in the
- * Project's order, that names it. The page's name, icon, version and explanation are the plugin
+ * Project's order, that names it. The page's name, version and explanation are the plugin
  * library's (`GET /api/plugins`), by package; a plugin the library does not list (a server module
  * with no Skill: a sandbox backend) is named by its own card's title as the server sends it with
  * its settings group, else that group's title, else its first contributed page's name, else its
- * package, and drawn with the icon and version the server sends with that group (its icon
- * re-rooted onto the machine that sent it), else that page's glyph or the puzzle piece. Pages sort
- * by name in the interface's language, after the host's own pages.
+ * package, with the version the server sends with that group. Which drawing it wears is
+ * lib/plugin-drawings.ts. Pages sort by name in the interface's language, after the host's own
+ * pages.
  *
  * Pure, so the rail and its tests read the same rule: the dialog hands in what it has read and
  * the contributions it was booted with.
  */
-import type {
-  IconRef,
-  PluginConfigEntry,
-  PluginItem,
-} from "@prismshadow/penguin-library-plugin/types";
+import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
-import { apiUrl, localizedText } from "@prismshadow/penguin-web/internal";
+import { localizedText } from "@prismshadow/penguin-web/internal";
 
 /** What a plugin page needs of a contributed Settings page: its data, and its name. */
 export interface PluginSectionRef<C extends { label: () => string }> {
@@ -49,8 +45,7 @@ export interface PluginPage<C extends { label: () => string }> {
   library?: PluginItem;
   /** The glyph (an `ICONS` key) of the first contributed page: the icon when the library has none. */
   glyph?: string;
-  /** The plugin's icon and version as its settings group carries them: what the library does not list. */
-  icon?: IconRef;
+  /** The plugin's version as its settings group carries it: what the library does not list. */
   version?: string;
   /** A plugin only a machine has: the machine its picker opens on. */
   machine?: string;
@@ -66,6 +61,11 @@ export interface PluginPage<C extends { label: () => string }> {
 type ContributedSettingsKey = string;
 
 export const PLUGIN_PAGE_PREFIX = "plugin:";
+
+/** A sandbox backend's package: one of the sandbox-* plugins, whose page is under the sandbox. */
+export function isSandboxBackend(pkg: string): boolean {
+  return /(^|\/)sandbox-[a-z0-9-]+$/.test(pkg);
+}
 
 export const pluginPageKey = (pkg: string): ContributedSettingsKey =>
   `${PLUGIN_PAGE_PREFIX}${pkg}` as ContributedSettingsKey;
@@ -131,14 +131,14 @@ export function pluginPages<C extends { label: () => string }>(
     (visibility === "admin" ? page.server : page.personal).push(section);
     page.glyph ??= section.data.icon;
   }
-  /** The first group naming each package — this server's, else a machine's — and who sent it. */
-  const named = new Map<string, { entry: PluginConfigEntry; machine: string | null }>();
+  /** The first group naming each package: this server's, else a machine's. */
+  const named = new Map<string, PluginConfigEntry>();
   if (isAdmin) {
     for (const entry of input.entries) {
       const pkg = entryPlugin(entry, input.entries);
       if (pkg === undefined) continue;
       pageOf(pkg).groups.push(entry.name);
-      if (!named.has(pkg)) named.set(pkg, { entry, machine: null });
+      if (!named.has(pkg)) named.set(pkg, entry);
     }
     for (const { machine, entries } of input.machines ?? []) {
       for (const entry of entries) {
@@ -146,7 +146,7 @@ export function pluginPages<C extends { label: () => string }>(
         // A page this server gives the plugin opens here; the first machine naming it has the rest.
         if (pkg === undefined || pages.has(pkg)) continue;
         pageOf(pkg).machine = machine;
-        named.set(pkg, { entry, machine });
+        named.set(pkg, entry);
       }
     }
   }
@@ -156,11 +156,7 @@ export function pluginPages<C extends { label: () => string }>(
     page.server.sort(byOrder);
     const item = library.get(page.package);
     if (item !== undefined) page.library = item;
-    const source = named.get(page.package);
-    const first = source?.entry;
-    if (first?.pluginIcon !== undefined) {
-      page.icon = { ...first.pluginIcon, url: apiUrl(first.pluginIcon.url, source!.machine) };
-    }
+    const first = named.get(page.package);
     if (first?.pluginVersion !== undefined) page.version = first.pluginVersion;
     const group = first?.configuration;
     page.title =

@@ -23,6 +23,7 @@ import {
 } from "./start-window-page.js";
 import type { StartWindowView } from "./start-window-page.js";
 import type { TrayLocale } from "./tray-menu.js";
+import { WINDOW_FILL } from "./window-material.js";
 
 export interface StartWindow {
   /** The server reported another step. */
@@ -74,7 +75,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
     maximizable: false,
     fullscreenable: false,
     // The page's own background, so the window does not flash white in a dark theme.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#151b23" : "#ffffff",
+    backgroundColor: WINDOW_FILL[nativeTheme.shouldUseDarkColors ? "dark" : "light"],
     ...(opts.iconPath !== null ? { icon: opts.iconPath } : {}),
     webPreferences: {
       contextIsolation: true,

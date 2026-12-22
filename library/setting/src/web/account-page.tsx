@@ -122,6 +122,7 @@ export function AccountPage() {
           anchor="avatar"
           label={S.profile.avatar}
           description={S.profile.avatarHint}
+          tile={false}
           media={
             <Avatar aria-hidden className="size-8">
               {user.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
@@ -130,6 +131,7 @@ export function AccountPage() {
           }
         >
           <AvatarPicker
+            size="sm"
             hasPicture={controls.canRestoreAvatar}
             busy={busy}
             run={(work) => run("avatar", work)}
@@ -149,11 +151,10 @@ export function AccountPage() {
           labelFor="account-nickname"
         >
           {(describedBy) => (
-            <div className="w-56 max-w-full">
+            <div data-field className="w-56 max-w-full @max-lg:w-full">
               <Input
                 id="account-nickname"
                 {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
-                className="text-end"
                 maxLength={32}
                 value={nickname.draft}
                 placeholder={S.profile.displayNamePlaceholder}

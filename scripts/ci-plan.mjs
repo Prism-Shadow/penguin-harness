@@ -114,6 +114,7 @@ const CI_ONLY = new Map([
   ["scripts/test/ci-plan.test.mjs", null],
   ["scripts/test/ci-build.test.mjs", null],
   ["scripts/test/ci-gate.test.mjs", null],
+  ["scripts/test/declarations.test.mjs", null],
   // style runs it in every run, over every screen and page (ci.yml, "UI rules").
   ["scripts/check-ui-rules.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.

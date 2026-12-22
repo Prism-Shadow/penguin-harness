@@ -15,6 +15,7 @@ import {
   FieldSet,
   InfoPopover,
   Input,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { localizedText, S } from "@prismshadow/penguin-web/internal";
@@ -86,8 +87,10 @@ export function ConfigListEditor({
       )}
       <div className="flex flex-col gap-2">
         {lines.map((line, index) => (
-          <div key={index} className="flex items-center gap-1">
-            <div className="min-w-0 flex-1">
+          // A choice is read by its whole name: where the row is too narrow for it, its buttons go
+          // under it. A typed line scrolls in its box and keeps them beside it.
+          <div key={index} className="flex flex-wrap items-center justify-end gap-1">
+            <div className={cn("min-w-0 grow", options === undefined ? "basis-32" : "basis-72")}>
               {options === undefined ? (
                 <Input
                   value={line}
@@ -121,34 +124,37 @@ export function ConfigListEditor({
                 />
               )}
             </div>
-            {lines.length > 1 && (
-              <>
-                <IconAction
-                  label={S.settings.pluginListMoveUp}
-                  disabled={disabled || index === 0}
-                  onClick={() => move(index, -1)}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  <ChevronUpIcon />
-                </IconAction>
-                <IconAction
-                  label={S.settings.pluginListMoveDown}
-                  disabled={disabled || index === lines.length - 1}
-                  onClick={() => move(index, 1)}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  <ChevronDownIcon />
-                </IconAction>
-              </>
-            )}
-            <IconAction
-              label={S.settings.pluginListRemove}
-              disabled={disabled}
-              onClick={() => set(lines.filter((_, i) => i !== index))}
-              className="shrink-0 text-muted-foreground"
-            >
-              <Trash2Icon />
-            </IconAction>
+            {/* Together, on the line or under it: never one arrow left beside the name. */}
+            <div className="flex gap-1">
+              {lines.length > 1 && (
+                <>
+                  <IconAction
+                    label={S.settings.pluginListMoveUp}
+                    disabled={disabled || index === 0}
+                    onClick={() => move(index, -1)}
+                    className="shrink-0 text-muted-foreground"
+                  >
+                    <ChevronUpIcon />
+                  </IconAction>
+                  <IconAction
+                    label={S.settings.pluginListMoveDown}
+                    disabled={disabled || index === lines.length - 1}
+                    onClick={() => move(index, 1)}
+                    className="shrink-0 text-muted-foreground"
+                  >
+                    <ChevronDownIcon />
+                  </IconAction>
+                </>
+              )}
+              <IconAction
+                label={S.settings.pluginListRemove}
+                disabled={disabled}
+                onClick={() => set(lines.filter((_, i) => i !== index))}
+                className="shrink-0 text-muted-foreground"
+              >
+                <Trash2Icon />
+              </IconAction>
+            </div>
           </div>
         ))}
         <div>

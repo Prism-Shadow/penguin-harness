@@ -199,6 +199,7 @@
 @source inline("bg-muted");
 @source inline("bg-popover");
 @source inline("bg-sidebar");
+@source inline("bg-sidebar-border");
 @source inline("bg-transparent");
 @source inline("block");
 @source inline("blur");
@@ -715,6 +716,7 @@
 @source inline("pl-4");
 @source inline("place-content-center");
 @source inline("place-items-center");
+@source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
 @source inline("pointer-events-auto");
 @source inline("pointer-events-none");
@@ -886,6 +888,7 @@
 @source inline("whitespace-normal");
 @source inline("whitespace-nowrap");
 @source inline("whitespace-pre");
+@source inline("whitespace-pre-line");
 @source inline("whitespace-pre-wrap");
 @source inline("will-change-transform");
 @source inline("wrap-anywhere");

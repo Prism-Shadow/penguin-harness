@@ -64,14 +64,18 @@ async function setup(page, userId = U) {
   };
 }
 
-/** Sends a message and waits until the page carries `replies` finished default-path replies. */
-const sender = (page, ta) => async (text, replies) => {
+/** Sends a message and waits for its finished default-path reply (a long page unmounts old turns). */
+const sender = (page, ta) => async (text) => {
   await ta.click();
   await ta.fill(text);
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    ([marker, want]) => document.body.innerText.split(marker).length - 1 >= want,
-    [REPLY, replies],
+    ([sent, reply]) => {
+      const page = document.querySelector("main").innerText;
+      const at = page.lastIndexOf(sent);
+      return at >= 0 && page.indexOf(reply, at) >= 0;
+    },
+    [text, REPLY],
     { timeout: 60_000 },
   );
 };
@@ -126,7 +130,7 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   // Match case: the reply is lowercase, so a capitalised query finds nothing until it is off.
   await bar.getByRole("button", { name: "区分大小写" }).click();
   await input.fill("Findmarker");
-  await expect(bar.getByText("无结果", { exact: true })).toBeVisible();
+  await expect(bar.getByRole("status")).toHaveText("没有结果");
   await bar.getByRole("button", { name: "区分大小写" }).click();
   await expect(bar.getByText(`1/${HITS}`, { exact: true })).toBeVisible();
 
@@ -150,11 +154,14 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   await page.keyboard.press("ControlOrMeta+Shift+f");
   await expect(bar).toBeVisible();
   await input.fill("findmarker");
-  const rows = bar.getByRole("option");
+  const rows = page.getByRole("option");
   await expect(rows).toHaveCount(HITS);
-  await expect(rows.first()).toContainText("对话");
+  // The hits stand under the region they are in, the conversation's first.
+  await expect(page.getByRole("listbox").locator("[cmdk-group-heading]").first()).toHaveText(
+    "对话",
+  );
   // The scope button names the region Ctrl+F would have used, and narrowing goes back to it.
-  await bar.getByRole("button", { name: "仅在对话中" }).click();
+  await page.getByRole("button", { name: "仅在对话中" }).click();
   await expect(rows).toHaveCount(0);
   await expect(bar.getByText(`1/${HITS}`, { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -169,12 +176,12 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   await page.keyboard.press("ControlOrMeta+f");
   await expect(bar).toBeVisible();
   await input.fill("findmarker");
-  await expect(bar.getByText("无结果", { exact: true })).toBeVisible();
+  await expect(bar.getByRole("status")).toHaveText("没有结果");
   // Widening covers everything on screen again — and reports the scope it came from, which is the
   // Session list rather than the conversation.
-  await bar.getByRole("button", { name: "所有区域" }).click();
-  await expect(bar.getByRole("option")).toHaveCount(HITS);
-  await expect(bar.getByRole("button", { name: "仅在会话列表中" })).toBeVisible();
+  await page.getByRole("button", { name: "所有区域" }).click();
+  await expect(page.getByRole("option")).toHaveCount(HITS);
+  await expect(page.getByRole("button", { name: "仅在会话列表中" })).toBeVisible();
 });
 
 test("a match inside a collapsed work group is found, and the group folds back when the bar closes", async ({
@@ -184,7 +191,7 @@ test("a match inside a collapsed work group is found, and the group folds back w
   await page.goto(`${BASE}/chat/${await newSession()}`);
   const ta = page.getByPlaceholder(/输入消息/);
   await ta.waitFor();
-  await sender(page, ta)("list the workspace", 1);
+  await sender(page, ta)("list the workspace");
 
   // The settled tool group has folded itself away: its step's row is not on the page.
   const group = page.locator('[data-group-header][data-kind="tool"]');
@@ -208,7 +215,7 @@ test("a match inside a collapsed work group is found, and the group folds back w
   const sessions = page.locator('[data-find-region="sessions"]');
   await sessions.getByRole("button").filter({ hasText: TITLE }).first().click();
   await page.keyboard.press("ControlOrMeta+f");
-  await expect(bar.getByText("无结果", { exact: true })).toBeVisible();
+  await expect(bar.getByRole("status")).toHaveText("没有结果");
   await expect(group).toHaveAttribute("aria-expanded", "false");
 
   // Back in the conversation it opens again, and closing the bar folds it: the reader never
@@ -235,8 +242,8 @@ test("transcript find searches folded compact details and restores the closed gr
   await input.fill("activity pages test");
   await input.press("Enter");
   await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
-  const group = page.locator(".ui-frame[data-step-view]"),
-    count = group.locator("[data-step-count]");
+  const group = page.locator('[data-slot="activity-card"][data-step-view]');
+  const count = group.locator("[data-step-count]").first();
   await expect(count).toHaveText("2 步");
   await input.focus();
   await page.keyboard.press("ControlOrMeta+f");
@@ -247,7 +254,8 @@ test("transcript find searches folded compact details and restores the closed gr
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(count).toHaveText("2 步");
-  await expect(group.locator(".ui-tree > [data-depth]")).toHaveCount(0);
+  await expect(group).toHaveAttribute("data-step-view", "compact");
+  await expect(group.locator("[data-depth]")).toHaveCount(0);
 });
 
 test("load and keep searching backfills earlier turns and lands on the nearest hit above", async ({
@@ -263,10 +271,10 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   const ta = page.getByPlaceholder(/输入消息/);
   await ta.waitFor();
   const send = sender(page, ta);
-  await send("zebracorn one", 1);
-  await send("zebracorn two", 2);
-  await send("zebracorn three", 3);
-  for (let n = 4; n <= 22; n++) await send(`filler question ${n}`, n);
+  await send("zebracorn one");
+  await send("zebracorn two");
+  await send("zebracorn three");
+  for (let n = 4; n <= 22; n++) await send(`filler question ${n}`);
 
   // Reloaded, the conversation holds turns 3 to 22 and opens at the bottom.
   await page.reload();
@@ -278,14 +286,14 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   await page.keyboard.press("ControlOrMeta+f");
   await input.fill("zebracorn");
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
-  await expect(bar.getByText("更早的内容尚未加载")).toBeVisible();
+  await expect(page.getByText("更早的内容尚未加载")).toBeVisible();
 
   // The backfill brings turns 1 and 2. The reader was on turn 3's hit, so the search goes on to
   // the nearest one above it (turn 2), not to the top of the conversation.
-  await bar.getByRole("button", { name: "加载并继续搜索" }).click();
+  await page.getByRole("button", { name: "加载并继续搜索" }).click();
   await expect(bar.getByText("2/3", { exact: true })).toBeVisible();
   await expect(page.getByText("zebracorn two")).toBeInViewport();
-  await expect(bar.getByText("更早的内容尚未加载")).toHaveCount(0);
+  await expect(page.getByText("更早的内容尚未加载")).toHaveCount(0);
 });
 
 test("the sidebar shortcut works while composing and leaves rich-text formatting to its editor", async ({

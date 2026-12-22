@@ -39,8 +39,9 @@
  *   — and the accent's wash laid on the canvas landing on the tint, so a bubble on an image the
  *   page's colour looks as it does on the page.
  * - a pack that lays its navigation column translucent over the macOS sidebar material: the inks
- *   and the icon hues on what that comes to, over the darkest and the lightest the material gets,
- *   and that it lands on a native sidebar's own grey.
+ *   and the icon hues on what that comes to, over a white, a black, a red and a blue desktop and
+ *   in a window without the focus, and that the desktop shows through it more than through a
+ *   native sidebar.
  *
  * `fg-subtle` has no floor in light — placeholder and disabled ink, which WCAG exempts, and
  * Primer's is the app's — and holds 4.5:1 in dark, where timestamps and meta text read from it.
@@ -48,6 +49,7 @@
  * A pair a theme cannot meet yet goes in EXCEPTIONS with the reason and the wave that fixes it; an
  * exception that has started passing fails the suite until it is removed.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   INITIAL_THEME_ID,
@@ -428,19 +430,46 @@ describe("theme contrast", () => {
 });
 
 /**
- * What macOS paints behind a window with Electron's `sidebar` vibrancy, darkest and lightest, per
- * appearance: measured on macOS 27 over a white, a black and a desktop backdrop, in the active and
- * the inactive window (light 203 to 235, dark 41 to 86).
+ * What macOS paints behind a window with Electron's `sidebar` vibrancy, per appearance, over a
+ * plain backdrop of each colour: measured on macOS 27 in the active window, the only one whose
+ * material lets the desktop through, and `inactive`, the flat grey every other window gets.
  */
-const SIDEBAR_MATERIAL: Readonly<Record<ThemeModeName, readonly string[]>> = {
-  light: ["#cbcaca", "#ebeae9"],
-  dark: ["#292828", "#565554"],
+const SIDEBAR_MATERIAL: Readonly<Record<ThemeModeName, Readonly<Record<string, string>>>> = {
+  light: {
+    white: "#e5e4e3",
+    black: "#cbcaca",
+    red: "#e7ccc9",
+    blue: "#cbd0e0",
+    inactive: "#ebeae9",
+  },
+  dark: {
+    white: "#555453",
+    black: "#282727",
+    red: "#582124",
+    blue: "#222b53",
+    inactive: "#2f2e2d",
+  },
 };
-/** A native macOS sidebar over the same backdrops: 243 in light, 38 in dark. */
-const NATIVE_SIDEBAR: Readonly<Record<ThemeModeName, string>> = {
-  light: "#f3f2f1",
-  dark: "#262525",
+/** The middle of a native macOS sidebar with the focus, over the same four backdrops. */
+const NATIVE_SIDEBAR: Readonly<Record<ThemeModeName, readonly string[]>> = {
+  light: ["#eeedec", "#ecebe9", "#f6e8e6", "#eaebf4"],
+  dark: ["#2f2b27", "#2b2723", "#342520", "#2b272d"],
 };
+/** How much of the muted ink the kit leaves in secondary text on the sidebar's current row. */
+const CURRENT_ROW_MUTED =
+  Number(
+    readFileSync(new URL("../../kit/src/styles/theme-pack.css", import.meta.url), "utf8").match(
+      /\[data-vibrancy\] \[data-sidebar="menu-button"\]\[data-active\] \{\s*--muted-foreground:\s*color-mix\(\s*in srgb,[^%]*?(\d+)%/,
+    )?.[1] ?? 100,
+  ) / 100;
+/** How far a colour moves between the backdrops: the widest channel's range, out of 255. */
+const backdropSpread = (colors: readonly Rgba[]) =>
+  Math.max(
+    ...(["r", "g", "b"] as const).map((channel) => {
+      const values = colors.map((color) => color[channel]);
+      return Math.max(...values) - Math.min(...values);
+    }),
+  );
 
 describe("the navigation column over the macOS material", () => {
   for (const id of THEME_IDS) {
@@ -452,31 +481,76 @@ describe("the navigation column over the macOS material", () => {
       const fill = read("--ui-shell-nav-vibrant");
       // `none`: the pack keeps the column opaque.
       if (fill === null) continue;
-      for (const material of SIDEBAR_MATERIAL[mode]) {
-        const column = composite(fill, parseColor(material)!);
-        const seen = `${formatColor(column)} over ${material}`;
+      const material = Object.entries(SIDEBAR_MATERIAL[mode]);
+      const columnOver = (color: string) => composite(fill, parseColor(color)!);
+      const ink = read("--ui-fg")!;
+      const muted = read("--ui-shell-fg-muted-vibrant")!;
 
-        it(`${id} ${mode} over ${material}: inks and icon hues read, at rest and on the current row`, () => {
-          const ink = read("--ui-fg")!;
-          // The kit's rows: the ink at 4% under the pointer, at 14% when current.
+      for (const [backdrop, color] of material) {
+        const column = columnOver(color);
+        const seen = `${formatColor(column)} over ${backdrop}`;
+
+        it(`${id} ${mode} over ${backdrop}: inks and icon hues read, at rest and on the current row`, () => {
+          // The kit's rows: the ink at 4% under the pointer, at 14% when current. Its group
+          // labels are the ink at 70%.
           const hover = composite({ ...ink, a: 0.04 }, column);
           const current = composite({ ...ink, a: 0.14 }, column);
+          const label = composite({ ...ink, a: 0.7 }, column);
           expect(contrastRatio(ink, current), seen).toBeGreaterThanOrEqual(4.5);
-          expect(contrastRatio(read("--ui-fg-muted")!, column), seen).toBeGreaterThanOrEqual(4.5);
-          expect(contrastRatio(read("--ui-fg-muted")!, current), seen).toBeGreaterThanOrEqual(3);
+          expect(contrastRatio(label, column), seen).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(muted, column), seen).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(muted, hover), seen).toBeGreaterThanOrEqual(4.5);
+          // A mark on the current row keeps the muted ink; small text there is a step stronger.
+          expect(contrastRatio(muted, current), seen).toBeGreaterThanOrEqual(3);
+          const small = composite({ ...muted, a: CURRENT_ROW_MUTED }, ink);
+          expect(contrastRatio(small, current), seen).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(ink, small), seen).toBeGreaterThanOrEqual(1.4);
           expect(contrastRatio(current, hover), seen).toBeGreaterThanOrEqual(1.15);
           for (const tint of ICON_TINT_NAMES) {
             const hue = read(`--ui-icon-tint-${tint}` as TokenName)!;
             expect(contrastRatio(hue, column), `${tint} on ${seen}`).toBeGreaterThanOrEqual(3);
           }
         });
-
-        it(`${id} ${mode} over ${material}: reads as a native sidebar`, () => {
-          expect(contrastRatio(column, parseColor(NATIVE_SIDEBAR[mode])!), seen).toBeLessThan(1.1);
-        });
       }
+
+      it(`${id} ${mode}: lets more of the desktop through than a native sidebar`, () => {
+        const columns = material
+          .filter(([backdrop]) => backdrop !== "inactive")
+          .map(([, color]) => columnOver(color));
+        const native = NATIVE_SIDEBAR[mode].map((color) => parseColor(color)!);
+        expect(backdropSpread(columns)).toBeGreaterThan(backdropSpread(native));
+      });
+
+      it(`${id} ${mode}: the muted ink over the material still sits under the main one`, () => {
+        // Primary text reads at least half as strong again as secondary text.
+        for (const [backdrop, color] of material) {
+          const column = columnOver(color);
+          const step = contrastRatio(ink, column) / contrastRatio(muted, column);
+          expect(step, backdrop).toBeGreaterThanOrEqual(1.5);
+        }
+      });
     }
   }
+});
+
+describe("the material tokens under a pack built on Frost", () => {
+  // Such a pack takes every value it leaves out from Frost. Its own page, chrome and ink still
+  // decide what lies over the material.
+  const pack = analyzeThemeFile(
+    `@layer ui-theme { :root[data-theme="sepia"] {
+      --ui-shell-field: #e8d9b8; --ui-shell-main-bg: #fbf0d9; --ui-canvas: #fbf0d9;
+      --ui-fg: #3b2a14; --ui-fg-muted: #705c40;
+    } }`,
+    "sepia",
+  );
+  it("the column and the muted ink follow the pack's own colours", () => {
+    const read = (name: TokenName) =>
+      parseColor(resolveThemeValue(name, "light", pack, baseTheme) ?? "")!;
+    for (const name of ["--ui-shell-nav-vibrant", "--ui-shell-fg-muted-vibrant"] as const) {
+      const { r, b } = read(name);
+      expect(r - b, `${name} keeps the pack's warmth`).toBeGreaterThan(5);
+    }
+  });
 });
 
 /**

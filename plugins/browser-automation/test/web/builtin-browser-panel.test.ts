@@ -197,11 +197,12 @@ describe("the Chrome surface", () => {
     },
   );
 
-  it("offers no switch with no Chrome paired, and says where to pair one", () => {
+  it("offers no switch with no Chrome paired, and has the button that pairs one", () => {
     cannotRun(UNPAIRED);
     const html = panel();
     expect(html).toContain(B.builtinBrowser.unavailableTitle);
     expect(html).toContain(B.builtinBrowser.unavailablePairChrome);
+    expect(html).toContain(`>${B.builtinBrowser.connectChrome}<`);
     expect(html).not.toContain(B.builtinBrowser.useChrome);
   });
 
@@ -211,6 +212,7 @@ describe("the Chrome surface", () => {
     expect(html).toContain(B.builtinBrowser.unavailableTitle);
     expect(html).not.toContain(B.builtinBrowser.useChrome);
     expect(html).not.toContain(B.builtinBrowser.unavailablePairChrome);
+    expect(html).not.toContain(B.builtinBrowser.connectChrome);
   });
 });
 
