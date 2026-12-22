@@ -55,6 +55,7 @@ import {
   abortEvent,
   attachedFileLine,
   attachedImageLine,
+  forgetTraces,
   formatTraceFileName,
   imageFileReference,
   isSessionMeta,
@@ -74,6 +75,7 @@ import {
   scratchpadDir,
   taskEnd,
   taskRunState,
+  traceCopyFileName,
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
@@ -794,9 +796,14 @@ export class TraceService implements Traces {
     agentId: string,
     sessionId: string,
   ): Promise<SkippedPath[]> {
+    await forgetTraces(tracesDir(this.root, projectId, agentId), sessionId);
     const files = await this.locateAll(projectId, agentId, sessionId);
     const skipped: SkippedPath[] = [];
     for (const file of files) skipped.push(...(await removeTree(file.path)));
+    // A copy that never took its file's place is this Session's text too.
+    for (const dir of new Set(files.map((file) => path.dirname(file.path)))) {
+      skipped.push(...(await removeTree(path.join(dir, traceCopyFileName(sessionId)))));
+    }
     this.index.removeSession(projectId, agentId, sessionId);
     return skipped;
   }

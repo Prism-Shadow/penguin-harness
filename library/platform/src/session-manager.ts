@@ -179,7 +179,13 @@ import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
-import type { Channels, Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
+import type {
+  Channels,
+  Clock,
+  Config,
+  Log,
+  StreamControlEvent,
+} from "@prismshadow/penguin-library-http/host-ports";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -915,7 +921,7 @@ export class SessionManager {
   }
 
   /**
-   * Why the newest part of a LOADED session is not on disk, and since when (see
+   * Why part of a LOADED session is not on disk, and since when (see
    * SessionInfo.unsaved); undefined when all of it is, or the session is not loaded.
    */
   unsavedOf(sessionId: string): SessionUnsaved | undefined {
@@ -1283,7 +1289,7 @@ export class SessionManager {
       this.quiescence.ping(sessionId);
       this.recheckQuiescence(sessionId);
     });
-    session.onUnsavedTrace?.(() => this.publishUnsaved(sessionId));
+    session.onUnsavedTrace?.((filled) => this.publishUnsaved(sessionId, filled));
     // The entry-lifetime approve doubles as the children's fallback approval sink: a child
     // approval with no window and no background-launch standing sink escalates to the user
     // (SSE approval_request) instead of parking until the model's next poll — the parent
@@ -3990,7 +3996,7 @@ export class SessionManager {
     );
   }
 
-  private publishEvent(entry: RuntimeEntry, event: SessionServerEvent): void {
+  private publishEvent(entry: RuntimeEntry, event: SessionServerEvent | StreamControlEvent): void {
     this.deps.channels.get(entry.sessionId).publish(event, "server_event");
   }
 
@@ -4020,12 +4026,12 @@ export class SessionManager {
   }
 
   /**
-   * Publishes `session_unsaved` on the user channel: the disk began to refuse this Session's
-   * Trace, refuses it for another reason, or has all of it again. Once it has, a client whose
-   * transcript was read in the meantime lacks those turns, so the Session's own channel is told
-   * to read the history again.
+   * Publishes `session_unsaved` on the user channel: the disk began to refuse part of this
+   * Session's Trace, refuses it for another reason, or took some or all of it (`filled`). A
+   * client whose transcript was read before that lacks those records, so the Session's own
+   * channel is told to read the history again.
    */
-  private publishUnsaved(sessionId: string): void {
+  private publishUnsaved(sessionId: string, filled: boolean): void {
     const entry = this.entries.get(sessionId);
     if (!entry) return;
     const unsaved = this.unsavedOf(sessionId) ?? null;
@@ -4041,7 +4047,7 @@ export class SessionManager {
         `[session] unsaved notice failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-    if (unsaved === null) this.publishEvent(entry, { type: "resync_required" });
+    if (filled) this.publishEvent(entry, { type: "resync_required" });
   }
 
   /**

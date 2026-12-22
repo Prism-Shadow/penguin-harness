@@ -322,7 +322,7 @@ export interface PendingSteeringEntry {
   recall: RecallStore;
 }
 
-/** Why the newest part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
+/** Why part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
 export interface SessionUnsaved {
   reason: UnsavedReason;
   /** ISO time of the first write the disk refused. */
@@ -471,9 +471,9 @@ export interface SessionInfo {
    */
   backgroundTasks?: SessionBackgroundTasks;
   /**
-   * Present while the disk refuses this Session's Trace (full, or not writable): what it says
-   * since then is in the server's memory alone, is tried again every few seconds, and is gone if
-   * the server ends before it lands. Changes are pushed as `session_unsaved` on the user channel.
+   * Present while the disk refuses some of this Session's Trace (full, or not writable): those
+   * records are in the server's memory alone, are tried again every few seconds, and are gone if
+   * the server ends before they land. Changes are pushed as `session_unsaved` on the user channel.
    */
   unsaved?: SessionUnsaved;
 }
@@ -624,8 +624,8 @@ export interface RuntimeSession {
   onBackgroundState?(listener: () => void): void;
   /** Trace records the disk refused, held in memory (core `Session.unsavedTrace`); null when all of it is saved. Pins the entry: they go with the runtime. Optional: test fakes may omit it. */
   unsavedTrace?(): UnsavedTrace | null;
-  /** Subscribes the moments `unsavedTrace` begins, changes its reason and ends (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
-  onUnsavedTrace?(listener: () => void): void;
+  /** Subscribes the moments `unsavedTrace` begins, changes its reason and ends; `filled`: missing records are in the Trace now (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
+  onUnsavedTrace?(listener: (filled: boolean) => void): void;
   /** Releases environment resources — kills the remaining background processes — and tries unsaved Trace records one last time (core `Session.dispose`). Optional, idempotent. */
   dispose?(): void | Promise<void>;
 }
