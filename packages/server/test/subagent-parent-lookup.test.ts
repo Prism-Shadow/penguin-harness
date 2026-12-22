@@ -124,16 +124,16 @@ describe("the parents of subagents' Sessions stored without them", () => {
     const spy = vi.spyOn(db, "prepare").mockImplementation((sql) => {
       const statement = prepare(sql);
       const { get, all } = statement;
-      statement.get = (...args: never[]) => {
+      statement.get = ((...args: Parameters<typeof get>) => {
         const row = get.apply(statement, args);
         if (row !== undefined) rows++;
         return row;
-      };
-      statement.all = (...args: never[]) => {
+      }) as typeof get;
+      statement.all = ((...args: Parameters<typeof all>) => {
         const found = all.apply(statement, args);
         rows += found.length;
         return found;
-      };
+      }) as typeof all;
       return statement;
     });
     try {

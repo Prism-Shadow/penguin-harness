@@ -4992,6 +4992,47 @@
     @apply md:ms-0;
   }
 
+  /* Where scrollbars are drawn beside the page (`data-drawn-scrollbars`, set by AppShell), a page's
+     own ends where the sheet's round corners begin, so its thumb is whole at both ends. A page that
+     fills the column with a scroller other than PageFrame marks it `data-pane-scroller`; a dock's
+     panels (`data-dock-panel`) reach the lower corner alone. Only a bar that is styled can be told
+     where to end, so this one gets the look of the thin one it replaces. */
+  @supports selector(::-webkit-scrollbar) {
+    .pk-app-shell[data-variant="sheet"][data-drawn-scrollbars] [data-slot="sidebar-inset"] :is(.pk-page-frame, [data-pane-scroller], [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)) {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+
+      &::-webkit-scrollbar {
+        width: 11px;
+        height: 11px;
+      }
+
+      &::-webkit-scrollbar-track {
+        @apply md:m-(--radius-xl);
+      }
+
+      &::-webkit-scrollbar-thumb {
+        border: solid transparent;
+        border-width: 0 2px 0 3px;
+        border-radius: 6px;
+        background: var(--scrollbar-thumb, color-mix(in srgb, var(--foreground) 20%, transparent)) padding-box;
+      }
+
+      &::-webkit-scrollbar-thumb:horizontal {
+        border-width: 3px 0 2px;
+      }
+
+      /* Where an upright and a sideways bar meet: white, if nothing says otherwise. */
+      &::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+    }
+
+    .pk-app-shell[data-variant="sheet"][data-drawn-scrollbars] [data-slot="sidebar-inset"] [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)::-webkit-scrollbar-track {
+      @apply md:mt-0;
+    }
+  }
+
   /* Hidden until it takes focus; then a button-like chip at the top start corner, above the
      title bar, the sidebar and any scrim. */
   .pk-app-shell-skip-link {

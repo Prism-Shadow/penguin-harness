@@ -101,8 +101,7 @@ const label = (row: Row) =>
     ([] as ReactNode[])
       .concat(row.props.children)
       .find((child) => isValidElement(child) && child.type === "span") as
-      | ReactElement<{ children: ReactNode }>
-      | undefined
+      ReactElement<{ children: ReactNode }> | undefined
   )?.props.children;
 /** Renders rows inside a menu root, as the panel does: kit menu items need one. */
 const inMenu = (rows: ReactElement) =>

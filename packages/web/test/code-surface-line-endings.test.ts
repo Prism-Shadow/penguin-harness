@@ -23,7 +23,9 @@ const LINES = [
   "export const LIMIT = 42;",
 ];
 
-const lineElements = () => [...document.querySelectorAll<HTMLElement>("[data-slot=source-code] .line")];
+const lineElements = () => [
+  ...document.querySelectorAll<HTMLElement>("[data-slot=source-code] .line"),
+];
 const coloured = (line: HTMLElement) => line.querySelector("span[style]") !== null;
 
 afterEach(async () => {

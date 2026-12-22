@@ -183,6 +183,12 @@ describe("readCheckout", () => {
     expect(readCheckout(tmp).branch).toBeNull();
   });
 
+  it("waits for git as long as the caller says: a build on a busy machine keeps its facts", async () => {
+    await makeCheckout(tmp);
+    expect(readCheckout(tmp, 1).described).toBeNull();
+    expect(readCheckout(tmp, 60_000).described).toMatch(/^[0-9a-f]+$/);
+  });
+
   it("returns nulls instead of throwing outside a repository", () => {
     expect(readCheckout(tmp)).toEqual({
       described: null,
