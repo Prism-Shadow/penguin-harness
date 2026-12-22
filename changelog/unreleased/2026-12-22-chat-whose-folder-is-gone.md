@@ -10,7 +10,7 @@ When the folder a chat works in no longer exists, a line over the message box na
 
 ## Details
 
-- The line is there when the chat opens, before anything is sent, and goes by itself when the folder is back.
+- The line is there when the chat opens, before anything is sent, and comes too when the folder goes while the chat is open. It goes by itself when the folder is back.
 - A chat keeps its folder for good, so the way on is a new chat. The old one stays readable.
 - `POST /api/sessions/:id/files/stat` answers `workspaceMissing: true` when the folder itself is gone. Resuming a chat whose folder is gone is refused as `workspace_missing`, no longer as `session_unrecoverable`.
 - The Files panel says in the interface's language that the folder is gone.

@@ -4,8 +4,9 @@
  * the line over its message box says so (body/folder-gone-line.tsx) before anything is sent, and
  * for as long as it is true.
  *
- * It is asked for when the conversation opens and when the window comes back to the front, which
- * is where somebody who put the folder back comes from, and every few seconds while it is gone.
+ * It is asked for when the conversation opens, when a run starts or ends (a run may be what
+ * deleted it) and when the window comes back to the front, which is where somebody who moved the
+ * folder or put it back comes from; and every few seconds while it is gone.
  * An answer that never came (the server or its machine out of reach) says nothing about the folder.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,6 +26,8 @@ const THERE: FolderGone = { gone: false, refusals: 0 };
 export function useFolderGone(
   /** The Session to ask about; null for none, or while its machine is known to be away. */
   sessionId: string | null,
+  /** Whether a run of the conversation is going on. */
+  running: boolean,
 ): {
   folder: FolderGone;
   /** Takes in a refusal: true when it was for the folder, which the line then says. */
@@ -61,8 +64,11 @@ export function useFolderGone(
   }, [settle]);
 
   useEffect(() => {
+    if (sessionId !== null) void look();
+  }, [sessionId, running, look]);
+
+  useEffect(() => {
     if (sessionId === null) return;
-    void look();
     const onFront = () => {
       if (document.visibilityState === "visible") void look();
     };

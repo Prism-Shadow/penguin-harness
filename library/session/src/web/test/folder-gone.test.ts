@@ -5,6 +5,7 @@
  * - Given the folder is there, or nobody can say whether it is, no line.
  * - Given it is gone, a line names it as soon as the conversation is open, before anything is
  *   sent, and its one button leads to another folder.
+ * - Given a run deleted it, the line is there when the run ends.
  * - Given it comes back, the line goes by itself.
  * - Given a message was refused for the folder, no toast says it a second time: the focus moves
  *   to the button. Any other refusal is not the line's to say.
@@ -40,8 +41,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function Chat({ id }: { id: string }) {
-  const { folder, refusedForFolder } = useFolderGone(id);
+function Chat({ id, running }: { id: string; running: boolean }) {
+  const { folder, refusedForFolder } = useFolderGone(id, running);
   refuse = refusedForFolder;
   return folder.gone
     ? h(FolderGoneLine, {
@@ -54,7 +55,7 @@ function Chat({ id }: { id: string }) {
       })
     : null;
 }
-const chat = (id = "s-1") => h(LocaleProvider, null, h(Chat, { id }));
+const chat = (id = "s-1", running = false) => h(LocaleProvider, null, h(Chat, { id, running }));
 const line = () => document.querySelector<HTMLElement>("[data-folder-gone]");
 const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 
@@ -81,6 +82,17 @@ describe("the line over the message box", () => {
     gone = new Set();
     await wait(6_000);
     expect(line()).toBeNull();
+  });
+
+  it("is there when the run that deleted the folder ends", async () => {
+    const view = await mount(chat("s-1", true));
+    await wait(100);
+    gone = new Set(["s-1"]);
+    await wait(60_000);
+    expect(line()).toBeNull();
+    await view.rerender(chat("s-1", false));
+    await wait(100);
+    expect(line()).not.toBeNull();
   });
 
   it("points at the way on when a message is refused for the folder, and for nothing else", async () => {

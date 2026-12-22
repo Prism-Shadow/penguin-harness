@@ -32,6 +32,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     removeSession,
     models,
     selected,
+    stream,
     discardSessionDraft,
     turnThinkingLevel,
     syncHealedSessionId,
@@ -40,6 +41,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   // A folder that is gone is said by the line over the message box, not by a toast.
   const { folder, refusedForFolder } = useFolderGone(
     scope.offlineOwner === null ? (selected?.sessionId ?? null) : null,
+    stream.taskState !== "idle",
   );
   /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
   const switchesOn = switches.on;
