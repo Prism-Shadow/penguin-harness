@@ -1213,8 +1213,7 @@ export const MessageStream = memo(function MessageStream({
       const el = scrollRef.current;
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
       // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
-      savedScrollTopRef.current =
-        el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
+      savedScrollTopRef.current = el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
       hiddenRef.current = true;
     };
     // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.
@@ -1329,7 +1328,11 @@ export const MessageStream = memo(function MessageStream({
           contentHeight <= viewportHeight + 0.5 &&
           el.scrollTop === 0
         ) {
-          follow.scrolled({ scrollTop: 0, scrollHeight: contentHeight, clientHeight: viewportHeight });
+          follow.scrolled({
+            scrollTop: 0,
+            scrollHeight: contentHeight,
+            clientHeight: viewportHeight,
+          });
         } else {
           followToBottom(el, follow);
         }
@@ -1553,7 +1556,7 @@ export const MessageStream = memo(function MessageStream({
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
       {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
-        <div className="flex min-h-7 items-center justify-center">
+        <div data-history-line="" className="flex min-h-7 items-center justify-center">
           {reading ? (
             <HistoryTransferLine
               loading={older.loading}

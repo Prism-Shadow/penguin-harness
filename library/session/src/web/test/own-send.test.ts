@@ -9,8 +9,11 @@
  * - Given steering or a queued message, which appears later, the view goes to the end once the
  *   server has taken it.
  * - Given a send that is refused, or a message sent from somewhere else, the view stays.
- * - Given the reader scrolls up while the message is on its way, the view stays; given they do so
+ * - Given the reader goes up while the message is on its way, by the wheel, or by a key, the
+ *   scrollbar or a jump (of which the page hears only the scroll), the view stays; given they do so
  *   on the way down or while the reply streams, it stops there and stays.
+ * - Given the transcript scrolls itself meanwhile, to keep what is in view where it is, that is not
+ *   the reader, and the view goes to the message.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +45,8 @@ let height = 0;
 let top = 0;
 let tops: number[] = [];
 let version = 1;
+/** How far down the rows begin: less than 0 once what stood above them shrank. */
+let above = 0;
 
 const stream = (items: ChatItem[]) =>
   h(
@@ -96,7 +101,16 @@ beforeEach(async () => {
   }));
   height = 3000;
   top = 0;
+  above = 0;
   version = 1;
+  // Rows a thousand px tall, one under the other, in a view at the top of the page.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const content = scroller.current?.firstElementChild;
+    if (content == null || this.parentElement !== content)
+      return { top: 0, bottom: VIEW } as DOMRect;
+    const at = above + [...content.children].indexOf(this) * 1000 - top;
+    return { top: at, bottom: at + 1000 } as DOMRect;
+  });
   view = await mount(stream(HISTORY));
   Object.defineProperties(scroller.current!, {
     scrollHeight: { configurable: true, get: () => height },
@@ -119,6 +133,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await unmountAll();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -188,7 +203,39 @@ describe("a message sent while scrolled up", () => {
   });
 });
 
+describe("a view that moves by itself", () => {
+  it("still goes to the message when what stood above shrank while it was on its way", async () => {
+    await act(async () => {
+      await ownSend(scroller, async () => true)();
+    });
+    await act(async () => {
+      above = -300;
+      top = 900;
+      scroller.current!.dispatchEvent(new Event("scroll"));
+    });
+    await grow([...HISTORY, MINE], 2800);
+    await pass(1000);
+    expect(top).toBe(end());
+  });
+});
+
 describe("a reader who scrolls up again", () => {
+  it.each([
+    ["a little, by a key or the scrollbar", 800],
+    ["far, by the outline or find", 100],
+  ])("keeps their place when they went up %s before the message appears", async (_, to) => {
+    await act(async () => {
+      await ownSend(scroller, async () => true)();
+    });
+    await act(async () => {
+      top = to;
+      scroller.current!.dispatchEvent(new Event("scroll"));
+    });
+    await grow([...HISTORY, MINE], 3100);
+    await pass(LANDING_WAIT_MS + 500);
+    expect(top).toBe(to);
+  });
+
   it("keeps their place when they do it before the message appears", async () => {
     await act(async () => {
       await ownSend(scroller, async () => true)();
