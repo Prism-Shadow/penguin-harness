@@ -251,7 +251,9 @@ export function PageArea({
       tabIndex={-1}
       data-page-viewport
       {...appDrop.events}
-      className={`relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
+      // Clipped rather than hidden: hidden can still be scrolled, and focus going into a page that
+      // stands a pixel over its panel's edge would move every page.
+      className={`relative min-h-0 min-w-0 flex-1 overflow-clip outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
         <div
