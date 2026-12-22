@@ -241,7 +241,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         // later request of this Session; a subagent it spawns inherits the level its
         // parent's context opened with, not the pin — run_subagent's own argument sets a
         // child's level).
-        const caller = await callerSessionContext(client, t);
+        const { session: caller, approvalMode } = await callerSessionContext(client, t);
         const thinking = flagThinking ?? caller?.thinkingLevel;
         pending = {
           workspace: resolveWorkspace(opts.workspace, caller?.workspace),
@@ -252,8 +252,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               : {}),
           ...(opts.approve !== undefined
             ? { approvalMode: mode }
-            : caller
-              ? { approvalMode: caller.approvalMode }
+            : approvalMode !== undefined
+              ? { approvalMode }
               : {}),
           ...(thinking ? { thinkingLevel: thinking } : {}),
         };

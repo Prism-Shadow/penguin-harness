@@ -36,8 +36,18 @@
 @import "../../kit/src/styles/index.css";
 @import "../../kit/src/styles/fonts.css";
 @import "../../kit/src/styles/theme-pack.css" layer(components);
+
 /* The desktop window's top row: inert in a browser. */
 @import "./window-chrome.css";
+
+/* The main column's white sheet is Frost's own. A pack built on Frost that names no main column
+   has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a
+   pack that names one wins by layer. */
+@layer ui-base {
+  :root[data-theme-base="modern"]:not([data-theme="modern"]) {
+    --ui-shell-main-bg: var(--ui-canvas);
+  }
+}
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
@@ -121,6 +131,19 @@
   .overflow-x-scroll,
   .overflow-y-scroll {
     position: relative;
+  }
+  /* Dragging the sidebar's edge writes `--sidebar-width` on the shell on every move, and an
+     inherited property restyles everything that inherits it. What a page, a composer or a dock
+     holds is where the elements are, by the thousand, and none of it reads the width: it stops at
+     the container, which is styled once, and nothing under it is. */
+  .ui-shell
+    :is(
+      [data-slot="message-scroller-content"],
+      [data-slot="page-frame-content"],
+      [data-slot="composer-footer"],
+      [data-slot="dock-inner"]
+    ) {
+    --sidebar-width: initial;
   }
 }
 
