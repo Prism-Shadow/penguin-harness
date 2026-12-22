@@ -241,7 +241,10 @@ const CONTENTS = {
   },
 };
 const FILES = {
-  "page.html": "<!doctype html><title>Page</title><h1>A page</h1>".padEnd(4000, "<p>text</p>"),
+  "page.html": "<!doctype html><title>Page</title><h1>A page</h1><input>".padEnd(
+    4000,
+    "<p>text</p>",
+  ),
   "notes.txt": "A line of the notes.\n".repeat(200),
 };
 
@@ -344,6 +347,17 @@ test("a drag goes on over a web page in the panel, which has its pointer back af
   await drag.release();
   await answers("after Escape");
   expect(await widthOf(panel(page))).toBeCloseTo(before - 220, 0);
+
+  // Who was writing in the page goes on writing there.
+  const field = panel(page).frameLocator("iframe").locator("input");
+  await field.click();
+  await page.keyboard.type("one");
+  drag = await press(page, panelEdge(page));
+  await drag.by(-60);
+  await drag.by(0);
+  await drag.release();
+  await page.keyboard.type(" two");
+  await expect(field).toHaveValue("one two");
 
   const { x, y, height } = await panelEdge(page).boundingBox();
   await page.mouse.move(x + 4, y + height / 2);
@@ -469,10 +483,10 @@ for (const position of ["right", "bottom"]) {
     expect(names.length).toBeGreaterThan(5);
     for (const name of names.filter((one) => one !== APPS)) {
       await dock.getByTestId(name).click();
-      await expect(dock.locator('[role="tab"]')).toHaveCount(1);
       await expect(picks).toHaveCount(0);
       await settled(dock);
       expect.soft(await over(edge), name).toEqual([]);
+      // A page may have tabs of its own, as the terminal does; the panel's come first.
       await dock
         .locator('[data-slot="dock-tab-close"]')
         .first()
