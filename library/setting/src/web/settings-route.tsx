@@ -141,8 +141,9 @@ export function SettingsRoutePage() {
 
 /** The category list as a page of its own: a phone's `/settings`. */
 function SettingsIndex() {
+  useEscapeLeaves();
   return (
-    <PageFrame contentClassName="max-w-2xl">
+    <PageFrame contentClassName="max-w-2xl" data-settings-page="index">
       <h1 className="sr-only">{S.settingsPage.title}</h1>
       <SettingsNavList current={null} />
     </PageFrame>
@@ -161,6 +162,20 @@ function takenAbove(event: KeyboardEvent): boolean {
   );
 }
 
+/** Esc leaves Settings, on the category list and on every page, unless something above takes it. */
+function useEscapeLeaves(): void {
+  const leave = useLeaveSettings();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || takenAbove(event)) return;
+      event.preventDefault();
+      leave();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [leave]);
+}
+
 function SettingsFrame({
   model,
   category,
@@ -174,19 +189,9 @@ function SettingsFrame({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const leave = useLeaveSettings();
   const { canBack, canForward } = useSettingsHistory();
   const root = useSettingsAnchor(location.hash.slice(1), location.key);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || takenAbove(event)) return;
-      event.preventDefault();
-      leave();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [leave]);
+  useEscapeLeaves();
 
   // A page's link to another Settings page (a sandbox backend's line to its plugin's page) goes
   // through the router like any other, so it is guarded and has a history entry.

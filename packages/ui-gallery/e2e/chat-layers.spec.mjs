@@ -1,7 +1,7 @@
 /**
  * A direct Settings link opens before the chat finishes mounting. The composer must not take
- * its focus. A chat opened by itself starts in the composer, and narrowing the same window
- * puts the launcher out of the way until the user pulls it back out.
+ * the keyboard from the page. A chat opened by itself starts in the composer, and narrowing the
+ * same window puts the launcher out of the way until the user pulls it back out.
  */
 import { test, expect } from "@playwright/test";
 
@@ -13,39 +13,55 @@ for (const width of [390, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${chat}&open=settings`);
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(page.locator("textarea[data-slot=prompt-input-textarea]")).toBeAttached();
-    await expect(dialog.getByRole("button", { name: "Change avatar" })).toBeFocused();
+    // A phone opens the list of categories, a desktop window the first category's page.
+    const settings = page.locator("[data-settings-page]");
+    await expect(settings).toBeVisible();
+    await expect(settings).toHaveAttribute("data-settings-page", width < 768 ? "index" : "account");
+    // The conversation stays mounted behind the page, its composer hidden and without the caret.
+    const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
+    await expect(composer).toBeAttached();
+    await expect(composer).toBeHidden();
+    await expect(composer).not.toBeFocused();
+    // Nothing holds the keyboard, so Tab starts at the top of the page.
     await page.keyboard.press("Tab");
-    await expect(dialog.locator(":focus")).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
+    await expect(settings).toBeHidden();
+    await expect(composer).toBeVisible();
   });
 }
 
-test("a narrow Settings deep link reveals the selected page in the strip", async ({ page }) => {
+test("a narrow Settings deep link names its page, on the page and in the list", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${chat}&open=settings.users`);
-  const selected = page.getByRole("dialog").locator('nav [aria-current="page"]');
-  await expect(selected).toHaveText(/Users/);
-  // Intersection alone passes even when the strip fades the whole label out.
-  const expectRevealed = () =>
+  const title = page.getByRole("heading", { level: 1, name: "Users & organization" });
+  // The whole name, not only a part of it: nothing past its box or the window's edges.
+  const expectWhole = (item) =>
     expect
       .poll(() =>
-        selected.evaluate((item) => {
-          const rail = item.closest("nav").getBoundingClientRect();
-          const rect = item.getBoundingClientRect();
-          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-          return rect.left >= rail.left && rect.right <= rail.right - 4.5 * rem + 1;
+        item.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
         }),
       )
       .toBe(true);
-  await expectRevealed();
+  await expect(title).toBeInViewport();
+  await expectWhole(title);
+  // The list of categories is the sidebar's sheet on a phone, its column on a desktop window.
+  const list = page.getByRole("navigation", { name: "Settings categories" });
+  const selected = list.locator('[aria-current="page"]');
+  await page.getByRole("button", { name: /Toggle sidebar|^Chats/ }).click();
+  await expect(selected).toHaveText("Users & organization");
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(selected).toBeInViewport();
+  await expect(selected).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 320, height: 844 });
-  await expectRevealed();
+  await expect(title).toBeInViewport();
+  await expectWhole(title);
 });
 
 test("narrowing a conversation tucks the launcher and still lets the user reopen it", async ({
@@ -67,12 +83,28 @@ test("narrowing a conversation tucks the launcher and still lets the user reopen
 
 test("opening Storage directly puts focus on Refresh when the page arrives", async ({ page }) => {
   await page.goto(`${chat}&open=settings.storage`);
-  await expect(
-    page
-      .getByRole("dialog")
-      .getByRole("button", { name: /Refresh/ })
-      .first(),
-  ).toBeFocused();
+  const refresh = page
+    .locator('[data-settings-page="conversations"]')
+    .getByRole("button", { name: "Refresh" });
+  await expect(refresh).toBeFocused();
+  await expect(refresh).toBeInViewport({ ratio: 1 });
+});
+
+test("a phone opened on Storage shows it from its title, once it has measured and grown", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${chat}&open=settings.storage`);
+  const card = page.locator('[data-settings-anchor="storage"]');
+  const height = () => card.evaluate((element) => element.offsetHeight);
+  // It lands as a short placeholder and ends taller than the page.
+  await expect.poll(height).toBeGreaterThan(844);
+  const title = page.getByText("This server", { exact: true });
+  await expect.poll(async () => (await title.boundingBox())?.y).toBeLessThan(200);
+  await expect(title).toBeInViewport({ ratio: 1 });
+  const refresh = card.getByRole("button", { name: "Refresh" });
+  await expect(refresh).toBeFocused();
+  await expect(refresh).toBeInViewport({ ratio: 1 });
 });
 
 test("Save explains an invalid goal budget and Escape preserves the previous budget", async ({
@@ -101,15 +133,15 @@ test("Save explains an invalid goal budget and Escape preserves the previous bud
   await expect(committed).toBeVisible();
 });
 
-test("both plugin filters show the full selection on narrow phones", async ({ page }) => {
+test("the plugin page's machine filter shows the full selection on narrow phones", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app.html?route=/plugins&mode=light&lang=en");
-  const group = page.getByRole("combobox", { name: "Group by", exact: true });
-  const sort = page.getByRole("combobox", { name: "Sort", exact: true });
-  const values = group.or(sort).locator('[data-slot="select-value"]');
-  await expect(group).toBeVisible();
-  await expect(sort).toBeVisible();
-  await expect(values).toHaveCount(2);
+  const machine = page.getByRole("combobox", { name: "Machine", exact: true });
+  const values = machine.locator('[data-slot="select-value"]');
+  await expect(machine).toBeVisible();
+  await expect(values).toHaveText("All machines");
   const checkLabels = async () => {
     for (const width of [390, 360, 320]) {
       await page.setViewportSize({ width, height: 844 });
@@ -119,16 +151,40 @@ test("both plugin filters show the full selection on narrow phones", async ({ pa
             values.evaluateAll((items) =>
               items.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
             ),
-          { message: `filters at ${width}px` },
+          { message: `filter at ${width}px` },
         )
         .toEqual([]);
     }
   };
   await checkLabels();
-  await sort.click();
-  await page.getByRole("option", { name: "Most used in this Project" }).click();
-  await expect(sort).toContainText("Most used in this Project");
+  await machine.click();
+  await page.getByRole("option", { name: "build-runner" }).click();
+  await expect(values).toHaveText("build-runner");
   await checkLabels();
+});
+
+/**
+ * A notice over the composer measures its buttons on one row, to decide whether they go under its
+ * text. The transcript above must not move for that reading: at its end, the browser would clamp
+ * it to the taller viewport and leave it short, as if the reader had scrolled up.
+ */
+test("a phone conversation with a notice over its composer stays at its end", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app.html?route=/chat/s-harness-rows&mode=light&lang=en");
+  await expect(page.getByText("The conversation outgrew the model's context window")).toBeVisible();
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  // A font that arrives late has every notice measured again.
+  await page.evaluate(async () => {
+    document.fonts.dispatchEvent(new Event("loadingdone"));
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  });
+  expect(await gap()).toBeLessThanOrEqual(1);
+  await expect(page.locator('[data-slot="prompt-input"]').first()).not.toHaveAttribute(
+    "data-collapsed",
+  );
 });
 
 test("phone chat follows a reflow until the reader scrolls up", async ({ page }) => {
@@ -163,6 +219,17 @@ test("phone chat follows a reflow until the reader scrolls up", async ({ page })
   await page.mouse.wheel(0, -300);
   await expect.poll(gap).toBeGreaterThan(200);
   await expect(stream).toHaveCSS("overflow-anchor", "auto");
+  // Read away from the end, the empty composer folds to a low bar and gives the transcript its
+  // room: the reflow below is measured once the viewport has stopped growing.
+  await stream.evaluate(async (el) => {
+    let height = -1;
+    let still = 0;
+    while (still < 12) {
+      await new Promise(requestAnimationFrame);
+      still = el.clientHeight === height ? still + 1 : 0;
+      height = el.clientHeight;
+    }
+  });
   const before = await gap();
   await content.evaluate(async (el) => {
     el.querySelector('[data-fixture="header"]').style.height = "52px";
@@ -239,3 +306,56 @@ test("phone chat tolerates a transient layout clamp only before the reader inter
   });
   await expect.poll(gap).toBeCloseTo(91, 0);
 });
+
+/**
+ * In the desktop window the page's top row carries the window's own controls: back and forward at
+ * its start, minimize, maximize and close at its end on Windows and Linux. A page's title and its
+ * actions keep clear of both, at every width and with the sidebar folded.
+ */
+for (const platform of ["win32", "linux", "darwin"]) {
+  test(`the window's controls cover nothing of a page's header on ${platform}`, async ({
+    page,
+  }) => {
+    const covered = () =>
+      page.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect();
+        const controls = [
+          ...document.querySelectorAll(
+            '[data-slot="title-bar-controls"] button, [data-window-drag] button',
+          ),
+        ].map(box);
+        const header = document.querySelector('main [data-slot="page-header"]');
+        const parts = [...header.querySelectorAll("button, a, input")].map((el) => [el, box(el)]);
+        const text = document.createRange();
+        text.selectNodeContents(header.querySelector('[data-slot="page-header-title"]'));
+        parts.push([header.querySelector('[data-slot="page-header-title"]'), box(text)]);
+        return parts
+          .filter(([, a]) => a.width > 0 && a.height > 0)
+          .filter(([, a]) =>
+            controls.some(
+              (b) =>
+                b.width > 0 &&
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5,
+            ),
+          )
+          .map(([el]) => el.getAttribute("aria-label") ?? el.textContent.trim());
+      });
+    for (const route of ["/plugins", "/agents", "/models", "/usage"]) {
+      await page.setViewportSize({ width: 1440, height: 844 });
+      await page.goto(`/app.html?route=${route}&window=${platform}&mode=light&lang=en`);
+      await expect(page.locator('main [data-slot="page-header-title"]').first()).toBeVisible();
+      await expect.poll(covered, { message: `${route} at 1440px` }).toEqual([]);
+      await page.setViewportSize({ width: 1000, height: 844 });
+      await expect.poll(covered, { message: `${route} at 1000px` }).toEqual([]);
+      await page.getByRole("button", { name: "Collapse sidebar" }).first().click();
+      await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toBeAttached();
+      await expect.poll(covered, { message: `${route}, sidebar folded` }).toEqual([]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(covered, { message: `${route} at 390px` }).toEqual([]);
+      // Under the phone's own bar a page starts at its column's edge.
+      const header = page.locator('main [data-slot="page-header"]').first();
+      await expect(header).toHaveCSS("padding-inline-start", "0px");
+    }
+  });
+}

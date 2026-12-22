@@ -2187,6 +2187,9 @@ export const en: Strings = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "Not set",
     chatDefaultsApprovalNotSet: "Not set (defaults to allow all)",
+    /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
+    chatDefaultsApprovalUnread: (setting: string): string =>
+      `The approval mode in the Project's config file could not be read (${setting}), so new conversations always ask.`,
     chatDefaultsThinkingNotSet: "Not set (follow the agent's config)",
     /** The model default is single-sourced with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "Same default model as the Models page",
@@ -2204,6 +2207,13 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+    /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
+    commandPolicySwitchUnread: (setting: string): string =>
+      `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
+    commandPolicyRulesUnread: (setting: string): string =>
+      `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
+    commandPolicyRulesNoPattern: (names: readonly string[]): string =>
+      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -4990,6 +5000,9 @@ export const en: Strings = {
       waiting: "Waiting for you",
       waitingCount: (count: number) => `${count} waiting for you`,
       review: "Review",
+      /** The composer's notice once the Project's new-chat defaults could not be read. */
+      defaultsNotRead:
+        "This Project's new-chat defaults couldn't be read, so messages can't be sent yet.",
     },
     shortcuts: {
       retry: "Reload my shortcuts",
@@ -5047,6 +5060,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
       label: "Permissions",
+      /** The button's name while the level is not known yet, and once it could not be read. */
+      reading: "not known yet",
+      unread: "couldn't be read, click to try again",
       levels: {
         all: "Full access",
         partial: "Partial",
@@ -5897,6 +5913,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady:
       "This conversation's Agent hasn't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
+    sendDefaultsNotRead:
+      "Not sent: this Project's new-chat defaults couldn't be read. Your message is still in the box.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
     /** Toast on send while an attachment stopped on an error. */

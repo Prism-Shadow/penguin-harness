@@ -96,7 +96,6 @@ import { ChevronDownIcon, FolderIcon, MonitorIcon, TriangleAlertIcon } from "luc
 import type {
   AgentSummary,
   ApprovalMode,
-  ChatDefaultsDto,
   ModelRefDto,
   ModelsResponse,
   SessionCreateRequest,
@@ -136,18 +135,13 @@ import {
 import { newChatAgentId } from "../new-chat";
 import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
 import { useAgentSkills } from "../use-agent-skills";
+import { useSendWait } from "../use-send-wait";
 
 import { FilesPanelToggle } from "../dock-toggles";
 import { toastError } from "@prismshadow/penguin-ui";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
 const DRAFT_SAVE_DEBOUNCE_MS = 300;
-
-/**
- * How long a message sent before the draft knows its Agent waits for it. The Agent list and the
- * Project's defaults are two requests; past this the draft is kept and the person told.
- */
-const SEND_READY_WAIT_MS = 15_000;
 
 /**
  * "Applied" markers for the route-state overrides (one slot per field, holding the last
@@ -249,6 +243,12 @@ export function DraftView({
   const [agentId, setAgentId] = useState<string | null>(cached.agentId ?? null);
   const [workspace, setWorkspace] = useState(cached.workspace ?? "");
   /**
+   * Whether `workspace` is one that something chose: an earlier visit, the route, the person, or
+   * the Project's defaults once they are in, which may well say a temporary one (""). Until then
+   * its "" only stands for "not known": it is neither saved nor sent.
+   */
+  const [workspaceKnown, setWorkspaceKnown] = useState(cached.workspace !== undefined);
+  /**
    * The machine that workspace is on (null = this one). Carried beside the path because a
    * path alone does not identify a directory: `/srv/app` exists on many machines and means
    * a different one on each. So a cached machine is only taken with a cached path: one left
@@ -321,41 +321,28 @@ export function DraftView({
   const skillsRef = useRef<string[]>(cached.skills ?? []);
 
   // —— Project new-chat defaults ([default_chat]) ——
-  // Fetched once per Project mount (fail-soft: an error reads as "no defaults", so the
-  // draft keeps working). They prefill the seams below with the precedence
+  // Read on every mount. They prefill the seams below with the precedence
   // route location.state > mount-time draft cache > project default > built-in fallback;
-  // null = still loading (the thinking picker below stays disabled until resolved).
-  const [chatDefaults, setChatDefaults] = useState<ChatDefaultsDto | null>(null);
-  /**
-   * Set once the chat-defaults-changed event delivered a fresh block (see the reseed
-   * handler below): from then on the mount-time fetch must not apply — it was started
-   * earlier and would overwrite the fresher event payload when it resolves.
-   */
-  const defaultsFromEventRef = useRef(false);
-  useEffect(() => {
-    let cancelled = false;
-    // This server's defaults, the block every machine is synced from; a draft on a machine
-    // takes its models, its Agent's thinking level and its permission defaults from that machine
-    // (`models`, getAgentConfig, useTargetDefaults below).
-    api
-      .getChatDefaults(projectId, null)
-      .then((res) => {
-        if (!cancelled && !defaultsFromEventRef.current) setChatDefaults(res);
-      })
-      .catch(() => {
-        if (!cancelled && !defaultsFromEventRef.current) setChatDefaults({});
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
+  // null = not known, whether still on its way or unreadable, which is never "no defaults":
+  // the thinking picker below stays disabled and a message waits (`ready`).
+  // This server's block, the one every machine is synced from; a draft on a machine takes its
+  // models, its Agent's thinking level and its permission defaults from that machine
+  // (`models`, getAgentConfig, `there`).
+  const {
+    defaults: here,
+    reload: reloadHere,
+    adopt: adoptHere,
+  } = useTargetDefaults(projectId, null, true);
+  const chatDefaults = here.last;
   // The permission defaults come from the server the Session will run on, this one included:
   // its Sandbox switch, presets and default preset are its own (draft-permission.ts).
-  const { defaults: target, reload: reloadTarget } = useTargetDefaults(
+  const { defaults: there, reload: reloadThere } = useTargetDefaults(
     projectId,
     workspaceMachine,
-    workspaceMachine === null || remoteLink === "connected",
+    workspaceMachine !== null && remoteLink === "connected",
   );
+  const target = workspaceMachine === null ? here : there;
+  const reloadTarget = workspaceMachine === null ? reloadHere : reloadThere;
 
   /**
    * Fields the user already touched this mount: the project defaults arrive async (after
@@ -457,6 +444,7 @@ export function DraftView({
     // Set together with the path, and to null when the route names none: a machine left over
     // from a cached draft would send this Session to a machine the chosen path is not on.
     setWorkspaceMachine(stateMachineId ?? null);
+    setWorkspaceKnown(true);
   }, [location.key, stateWorkspace, stateMachineId]);
 
   // The Project's default Workspace: the same apply-once discipline as the route-state effects
@@ -478,11 +466,11 @@ export function DraftView({
     ) {
       setWorkspace(chatDefaults.workspace);
     }
+    setWorkspaceKnown(true);
   }, [chatDefaults, stateWorkspace, cached.workspace]);
   // What the permission button shows, and the approval mode the create request names.
-  const localPin = chatDefaults?.approvalMode;
-  const shownMode = shownApproval(approvalPick, target, localPin);
-  const sentMode = requestedApproval(approvalPick, target, localPin);
+  const shownMode = shownApproval(approvalPick, target, chatDefaults);
+  const sentMode = requestedApproval(approvalPick, target, chatDefaults);
 
   const chatModels = useMemo(
     () => models?.models.filter((m) => m.chatEligible !== false) ?? [],
@@ -515,16 +503,15 @@ export function DraftView({
     (detail: ChatDefaultsChangedDetail) => {
       if (detail.defaults) {
         const d = detail.defaults;
-        defaultsFromEventRef.current = true;
-        setChatDefaults(d);
+        // The new pin, or this server's default preset, decides from here, as on a fresh mount.
+        adoptHere(d);
+        setApprovalPick(null);
         touchedRef.current = { workspace: false };
         setWorkspace(d.workspace ?? "");
+        setWorkspaceKnown(true);
         // The default Workspace is on this server, as on a fresh mount, whose cache no longer
         // holds a machine either.
         setWorkspaceMachine(null);
-        // The new pin, or this server's default preset, decides from here, as on a fresh mount.
-        setApprovalPick(null);
-        reloadTarget();
         // The Agent a fresh mount would now start on (the new block's default while it names
         // an Agent, then default_agent, then the first).
         setAgentId(newChatAgentId(agents, d));
@@ -534,7 +521,7 @@ export function DraftView({
       // refetch and re-pin the STALE default from the old models prop.
       if (detail.defaultModel !== undefined) setModelRef(detail.defaultModel);
     },
-    [agents, reloadTarget],
+    [agents, adoptHere],
   );
   /** Latest-closure mirror for the window listener (same convention as persistRef). */
   const onDefaultsChangedRef = useRef(onDefaultsChanged);
@@ -654,13 +641,15 @@ export function DraftView({
   const persistNow = useCallback(() => {
     cancelPendingSave();
     if (!userId) return;
-    const data: DraftCache = { text: textRef.current, workspace };
+    const data: DraftCache = { text: textRef.current };
+    // Not known yet, it is not written either: the next visit would take the "" for a choice.
+    if (workspaceKnown) data.workspace = workspace;
     // Only a pick is kept: a default written here would come back as a choice next visit.
     if (approvalPick !== null) data.approvalMode = approvalPick;
     if (Object.keys(sandboxPick).length > 0) data.sandbox = sandboxPick;
     // Saved with the path: a draft restored without its machine would create the Session
     // here, against a path that only exists somewhere else.
-    if (workspaceMachine !== null) data.machineId = workspaceMachine;
+    if (workspaceKnown && workspaceMachine !== null) data.machineId = workspaceMachine;
     if (agentId) data.agentId = agentId;
     if (modelRef) data.modelRef = modelRef;
     if (promptHooks.length > 0) data.promptHooks = promptHooks;
@@ -678,6 +667,7 @@ export function DraftView({
     draftId,
     agentId,
     workspace,
+    workspaceKnown,
     workspaceMachine,
     approvalPick,
     sandboxPick,
@@ -840,6 +830,7 @@ export function DraftView({
   const changeWorkspace = useCallback((path: string, machineId?: string | null) => {
     touchedRef.current.workspace = true;
     setWorkspace(path);
+    setWorkspaceKnown(true);
     // The machine travels with the path, always — including back to null when the pick moves
     // home, or the next Session would be created on the machine the previous pick named.
     setWorkspaceMachine(machineId ?? null);
@@ -961,53 +952,36 @@ export function DraftView({
     ],
   );
 
-  // The Agent is only named once the Agent list and the Project's defaults are in (the
-  // resolution effect above), and the composer can offer Send before then: the text and a model
-  // are all it checks. A message sent in that moment waits for the Agent, the composer busy
-  // meanwhile, then goes out as it would have; it is never dropped without a word. Should the
-  // Agent not come (no Agent to offer, a list that never loads), the draft stays as typed and a
-  // toast says why.
-  const ready = !!agentId && !!modelInfo;
-  const sendNowRef = useRef(sendNow);
-  sendNowRef.current = sendNow;
-  const readyWaiters = useRef(new Set<(ready: boolean) => void>());
-  useEffect(() => {
-    if (!ready) return;
-    for (const resolve of readyWaiters.current) resolve(true);
-    readyWaiters.current.clear();
-  }, [ready]);
-  useEffect(() => {
-    const waiters = readyWaiters.current;
-    return () => {
-      // Left before the Agent came: the composer the message waited in is gone with the page.
-      for (const resolve of waiters) resolve(false);
-      waiters.clear();
-    };
-  }, []);
-  const readyRef = useRef(ready);
-  readyRef.current = ready;
+  // The composer can offer Send before the draft knows its Agent and the Project's defaults: the
+  // text and a model are all it checks. A message sent in that moment waits for them, the composer
+  // busy meanwhile, then goes out as it would have; it is never dropped without a word, nor sent
+  // as if the Project had no defaults. Should they not come, the draft stays as typed and a toast
+  // says why.
+  const ready = !!agentId && !!modelInfo && chatDefaults !== null && workspaceKnown;
+  const defaultsFailed = chatDefaults === null && here.failed;
+  const waitToSend = useSendWait({ ready, failed: defaultsFailed });
+  // As of the latest render, for a message that waited through several.
+  const now = { ready, sendNow, defaultsFailed, defaultsKnown: chatDefaults !== null, reloadHere };
+  const latestSend = useRef(now);
+  latestSend.current = now;
   const onSend = useCallback(
     async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
-      if (!readyRef.current) {
-        const came = await new Promise<boolean>((resolve) => {
-          const done = (ok: boolean) => {
-            window.clearTimeout(timer);
-            readyWaiters.current.delete(done);
-            resolve(ok);
-          };
-          const timer = window.setTimeout(() => {
-            if (openRef.current) toastError(S.chat.sendAgentNotReady);
-            done(false);
-          }, SEND_READY_WAIT_MS);
-          readyWaiters.current.add(done);
-        });
-        if (!came) return false;
+      if (!latestSend.current.ready) {
+        // Given up on before: asked for once more, since someone is waiting for it now.
+        if (latestSend.current.defaultsFailed) latestSend.current.reloadHere();
+        const end = await waitToSend();
+        if (end === "failed" || end === "late") {
+          toastError(
+            latestSend.current.defaultsKnown
+              ? S.chat.sendAgentNotReady
+              : S.chat.sendDefaultsNotRead,
+          );
+        }
+        if (end !== "ready") return false;
       }
-      // The render that named the Agent has run (the effect above resolves after it), so this
-      // is the send that knows it.
-      return sendNowRef.current(input, goal);
+      return latestSend.current.sendNow(input, goal);
     },
-    [],
+    [waitToSend],
   );
 
   /**
@@ -1067,6 +1041,21 @@ export function DraftView({
         )}
       </AlertBanner>
     );
+
+  // The Project's defaults could not be read: a message would wait for them in vain, and this says
+  // so before one is written.
+  const defaultsBanner = defaultsFailed && (
+    <AlertBanner variant="warning" data-slot="banner">
+      <TriangleAlertIcon />
+      <AlertDescription>{S.chat.start.defaultsNotRead}</AlertDescription>
+      <AlertAction>
+        <Button type="button" size="xs" onClick={reloadHere}>
+          {S.common.retry}
+        </Button>
+      </AlertAction>
+    </AlertBanner>
+  );
+  const banner = defaultsBanner || noDefaultBanner;
 
   // The composer's capsules: where the conversation runs. The Agent, the Workspace and its files,
   // then the machine (with its connection); pickers drawn as floating capsules, the composer's
@@ -1177,6 +1166,9 @@ export function DraftView({
         contextNow={0}
         vision={vision}
         approvalMode={shownMode}
+        {...(shownMode === null && (target.failed || here.failed)
+          ? { onReadPermission: defaultsFailed ? reloadHere : reloadTarget }
+          : {})}
         // A draft becomes an ordinary conversation, never an organization's: every mode.
         approvalModes={APPROVAL_MODES}
         sandbox={{ ...(target.answer?.sandbox ?? UNCONFINED), ...sandboxPick }}
@@ -1192,7 +1184,7 @@ export function DraftView({
         {...(cached.goal === true ? { initialGoal: true } : {})}
         goalPlugin={goalPlugin}
         switches={switches}
-        {...(noDefaultBanner ? { banner: noDefaultBanner } : {})}
+        {...(banner ? { banner } : {})}
         onSkillsChange={onSkillsChange}
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
