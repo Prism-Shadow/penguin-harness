@@ -562,7 +562,7 @@
   /* deslop-ignore-next-line 06 */
   mask-image: linear-gradient(to bottom, #000000, transparent);
 }
-:root[data-theme-base="modern"] .ui-chart [data-part="point"] {
+:root[data-theme-base="modern"] .ui-chart [data-part="point"]:not([data-hollow]) {
   stroke: var(--ui-surface);
   stroke-width: 1.5;
 }

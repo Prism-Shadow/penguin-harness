@@ -190,6 +190,7 @@ export function ScoreChart({
                           key={i}
                           x={x}
                           y={y}
+                          aside={rejected.has(i)}
                           first={i === 0}
                           last={i === versions.length - 1}
                         >
@@ -221,10 +222,13 @@ function TotalLabel({
   y,
   first,
   last,
+  aside,
   children,
 }: {
   x: number;
   y: number;
+  /** An attempt that was not adopted: under its point, out of the way of the line that goes on. */
+  aside: boolean;
   first: boolean;
   last: boolean;
   children: string;
@@ -233,7 +237,7 @@ function TotalLabel({
   return (
     <ChartLabel
       x={x + side * 11}
-      y={side === 0 ? y - 10 : y + 5}
+      y={side === 0 ? (aside ? y + 19 : y - 10) : y + 5}
       anchor={side < 0 ? "end" : side > 0 ? "start" : "middle"}
       strong
     >

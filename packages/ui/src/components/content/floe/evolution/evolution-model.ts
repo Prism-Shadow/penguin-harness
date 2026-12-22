@@ -118,9 +118,22 @@ export function shareOf(value: number | null | undefined, max: number): number |
   return known(value) && max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : null;
 }
 
+/** Places marks along one side of a fixed one, `gap` apart, closer when the side has no room. */
+function stack(from: number, ys: readonly number[], gap: number, limit: number): number[] {
+  const way = Math.sign(limit - from) || 1;
+  const step = Math.min(gap, Math.abs(limit - from) / Math.max(1, ys.length));
+  const nearer = way > 0 ? Math.min : Math.max;
+  const farther = way > 0 ? Math.max : Math.min;
+  let last = from;
+  const placed = ys.map((y) => (last = farther(y, last + way * step)));
+  // The last one may not pass the limit, and pushes the ones before it back.
+  return placed.map((y, k) => nearer(y, limit - way * step * (placed.length - 1 - k)));
+}
+
 /**
- * Pushes marks that would land on each other apart by `gap`, in the order given, and keeps them
- * between `lo` and `hi`: scores that tie are drawn side by side instead of hiding one another.
+ * Moves the marks that would land on another one apart, so scores that tie are drawn side by side
+ * instead of hiding one another. The first mark is the total and stays exactly where its score
+ * puts it; the rest make room on their own side of it, inside `lo` to `hi`.
  */
 export function spread(
   ys: readonly (number | null)[],
@@ -128,20 +141,30 @@ export function spread(
   lo: number,
   hi: number,
 ): (number | null)[] {
-  const order = ys
-    .map((y, i) => ({ y, i }))
-    .filter((mark): mark is { y: number; i: number } => mark.y !== null)
-    .sort((a, b) => a.y - b.y || a.i - b.i);
-  const placed = order.map((mark) => Math.max(lo, mark.y));
-  for (let k = 1; k < placed.length; k += 1) {
-    placed[k] = Math.max(placed[k]!, placed[k - 1]! + gap);
-  }
-  for (let k = placed.length - 1, limit = hi; k >= 0; k -= 1, limit -= gap) {
-    placed[k] = Math.min(placed[k]!, limit);
-  }
-  const out: (number | null)[] = ys.map(() => null);
-  order.forEach((mark, k) => {
-    out[mark.i] = placed[k]!;
-  });
+  const out = [...ys];
+  const anchor = ys[0] ?? null;
+  const rest = ys.flatMap((y, i) => (i === 0 || y === null ? [] : [{ y, i }]));
+  const base = anchor ?? lo - gap;
+  // Marks level with the total go under it, or over it at the foot of the plot.
+  const over = (y: number) => y < base || (y === base && hi - base < gap);
+  const place = (marks: { y: number; i: number }[], limit: number) => {
+    const placed = stack(
+      base,
+      marks.map((mark) => mark.y),
+      gap,
+      limit,
+    );
+    marks.forEach((mark, k) => {
+      out[mark.i] = placed[k]!;
+    });
+  };
+  place(
+    rest.filter((mark) => over(mark.y)).sort((a, b) => b.y - a.y || a.i - b.i),
+    lo,
+  );
+  place(
+    rest.filter((mark) => !over(mark.y)).sort((a, b) => a.y - b.y || a.i - b.i),
+    hi,
+  );
   return out;
 }

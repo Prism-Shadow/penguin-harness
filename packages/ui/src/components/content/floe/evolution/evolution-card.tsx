@@ -118,6 +118,7 @@ export function EvolutionCard({
                 <FromTo
                   {...(total.from !== undefined ? { from: figure(total.from) } : {})}
                   {...(total.to !== undefined ? { to: figure(total.to) } : {})}
+                  stays={state === "rolled_back"}
                 />
               </div>
               <div className="floe-stat-change">
@@ -125,7 +126,9 @@ export function EvolutionCard({
                   <Change
                     text={change.text}
                     direction={change.direction}
-                    good={change.direction === "up"}
+                    {...(state !== "rolled_back" || change.direction === "down"
+                      ? { good: change.direction === "up" }
+                      : {})}
                   />
                 )}
                 <span className="text-fg-muted">{e.outOf(figure(total.max))}</span>
@@ -220,14 +223,19 @@ export function EvolutionPending() {
   );
 }
 
-/** Two values and the arrow between them; read out as "from … to …" by the words around it. */
-function FromTo({ from, to }: { from?: string; to?: string }) {
+const WAS = "font-normal text-fg-muted";
+
+/**
+ * Two values and the arrow between them. The value that holds now is the strong one: the later,
+ * or the first when the later was not adopted (`stays`).
+ */
+function FromTo({ from, to, stays = false }: { from?: string; to?: string; stays?: boolean }) {
   if (from === undefined || to === undefined) return <>{to ?? from}</>;
   return (
     <span className="whitespace-nowrap">
-      <span className="font-normal text-fg-muted">{from}</span>
+      <span className={stays ? "" : WAS}>{from}</span>
       <span className="px-1.5 font-normal text-fg-subtle">→</span>
-      {to}
+      <span className={stays ? WAS : ""}>{to}</span>
     </span>
   );
 }

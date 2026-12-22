@@ -78,7 +78,13 @@ describe("an evolution report", () => {
 describe("scores that tie", () => {
   it("are drawn side by side, inside the plot at both edges", () => {
     expect(spread([10, 10, 10], 6, 10, 100)).toEqual([10, 16, 22]);
-    expect(spread([100, 100], 6, 10, 100)).toEqual([94, 100]);
+    expect(spread([100, 100], 6, 10, 100)).toEqual([100, 94]);
     expect(spread([50, null, 80], 6, 10, 100)).toEqual([50, null, 80]);
+  });
+
+  it("make room for the total, which stays exactly where its score puts it", () => {
+    expect(spread([32, 28, 28, 34], 6, 10, 100)).toEqual([32, 26, 20, 38]);
+    // Three criteria above a total near the top: closer together, never outside the plot.
+    expect(spread([16, 10, 10, 10], 6, 10, 100)).toEqual([16, 14, 12, 10]);
   });
 });
