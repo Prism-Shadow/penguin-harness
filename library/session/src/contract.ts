@@ -191,6 +191,10 @@ export interface SessionForkResponse {
 export type SessionDeleteResponse = SkippedPaths;
 
 export interface SessionPatchRequest {
+  /**
+   * 409 `approval_follows_parent` on a subagent's Session when it is looser than the mode of the
+   * Session that spawned it: a subagent's never is.
+   */
   approvalMode?: ApprovalMode;
   /**
    * Change this Session's sandbox policy; applies from its next command. A non-admin may not

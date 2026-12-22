@@ -23,11 +23,17 @@
  *   last one is that layout's doing, and following goes on. A move up at the new width exits.
  * - While held (the selection menu is open) the view does not snap, the user's own scrolling
  *   still decides the intent, and the release catches a following view up.
+ * - A notice above the transcript comes or goes: what is being read stays where it is on the
+ *   screen, over all the frames of the closing too, and the reader is not taken to follow by it.
+ *   A transcript that moves as a whole, or changes at its bottom edge, keeps its position; near
+ *   its top it goes as far as it can.
  */
 import { describe, expect, it } from "vitest";
 import {
   createStreamFollow,
   followToBottom,
+  holdPlace,
+  placeOf,
   stickToBottom,
 } from "@prismshadow/penguin-library-session/web/chat/stream-follow";
 
@@ -434,5 +440,83 @@ describe("hold", () => {
     f.hold(false);
     expect(f.stick).toBe(false);
     expect(f.snaps).toBe(false);
+  });
+});
+
+describe("holdPlace", () => {
+  /** A transcript 2000px long in a box from `top` to `bottom`, which rounds positions as a browser does. */
+  function transcript(edges: { top: number; bottom: number }, at: number) {
+    let position = at;
+    const box = { ...edges };
+    const el = {
+      get scrollTop() {
+        return position;
+      },
+      set scrollTop(value: number) {
+        const end = 2000 - (box.bottom - box.top);
+        position = Math.round(Math.min(Math.max(0, value), end));
+      },
+      scrollHeight: 2000,
+      get clientHeight() {
+        return box.bottom - box.top;
+      },
+    };
+    const follow = createStreamFollow();
+    follow.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    follow.wheel(-1);
+    let place = placeOf(el, box);
+    return {
+      follow,
+      el,
+      /** Where on the screen the transcript's first line stands. */
+      line: () => box.top - position,
+      to: (next: { top?: number; bottom?: number }) => {
+        Object.assign(box, next);
+        place = holdPlace(el, follow, box, place);
+      },
+      scrolled: () =>
+        follow.scrolled({ scrollTop: position, scrollHeight: 2000, clientHeight: el.clientHeight }),
+    };
+  }
+
+  it("keeps the line where it is when a notice above comes, and through every frame in which it goes", () => {
+    const t = transcript({ top: 60, bottom: 700 }, 800);
+    const before = t.line();
+    t.to({ top: 150 });
+    expect(t.line()).toBe(before);
+    for (const top of [146.4, 137.3, 126.6, 115.4, 104.2, 95.3, 88.1, 80.7, 60]) {
+      t.to({ top });
+      expect(Math.abs(t.line() - before)).toBeLessThanOrEqual(0.5);
+    }
+    expect(t.el.scrollTop).toBe(800);
+  });
+
+  it("goes on from where the reader scrolled in the meantime", () => {
+    const t = transcript({ top: 60, bottom: 700 }, 800);
+    t.to({ top: 150 });
+    t.el.scrollTop = 300;
+    const reading = t.line();
+    t.to({ top: 60 });
+    expect(t.line()).toBe(reading);
+  });
+
+  it("does not start to follow a reader parked just above the end", () => {
+    const t = transcript({ top: 60, bottom: 700 }, 1320);
+    t.to({ top: 150 });
+    t.scrolled();
+    expect(t.follow.stick).toBe(false);
+  });
+
+  it("leaves the position alone when the whole transcript moves, or its bottom edge does", () => {
+    const t = transcript({ top: 60, bottom: 700 }, 800);
+    t.to({ top: 100, bottom: 740 });
+    t.to({ bottom: 500 });
+    expect(t.el.scrollTop).toBe(800);
+  });
+
+  it("goes as far as it can near the top", () => {
+    const t = transcript({ top: 150, bottom: 700 }, 30);
+    t.to({ top: 60 });
+    expect(t.el.scrollTop).toBe(0);
   });
 });
