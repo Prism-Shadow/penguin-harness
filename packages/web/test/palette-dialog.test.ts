@@ -661,21 +661,35 @@ describe("the palette panel", () => {
       expect(paletteState().open).toBe(false);
     });
 
-    it("waits while another source may still bring a better one", async () => {
+    /** The items, each of which writes down what was lit on the page as it was opened. */
+    const watched = (list: PaletteItem[], lit: Array<string | null | undefined>) =>
+      list.map((item) => ({
+        ...item,
+        run: () => {
+          lit.push(highlighted());
+          item.run();
+        },
+      }));
+
+    it("does not wait for other sources once a row is lit", async () => {
       await early();
       await answer("conversations", { items: FOUND, pending: true });
-      expect(rows()).toHaveLength(2);
-      expect(ran).toEqual([]);
-      const best = items("conversations", ["Quay"]);
-      await answer("conversations", { items: [...best, ...FOUND] });
-      expect(ran).toEqual(["conversations:Quay"]);
+      expect(ran).toEqual(["conversations:Quay plan"]);
+      expect(paletteState().open).toBe(false);
     });
 
-    it("opens the lit row at once when Enter is pressed again with rows to see", async () => {
+    it("opens the row it lit, though a better one lands before it has opened", async () => {
       await early();
-      await answer("conversations", { items: FOUND, pending: true });
-      await key("Enter");
+      const lit: Array<string | null | undefined> = [];
+      told.set("conversations", { items: watched(FOUND, lit), pending: true });
+      await act(async () => redraws.get("conversations")?.());
+      // Until the row is lit, a frame or two; then the other answer comes at once.
+      for (let i = 0; i < 40 && highlighted() === undefined && ran.length === 0; i++)
+        await settleOnce();
+      const best = items("conversations", ["Quay"]);
+      await answer("conversations", { items: watched([...best, ...FOUND], lit) });
       expect(ran).toEqual(["conversations:Quay plan"]);
+      expect(lit).toEqual(["conversations:Quay plan"]);
     });
 
     it("keeps ⌘Enter's meaning", async () => {
@@ -733,8 +747,10 @@ describe("the palette panel", () => {
       expect(ran).toEqual([]);
     });
 
-    it("does not take a row nobody saw for the best one while more is coming", async () => {
+    it("opens what it shows first when it comes with the last letter, and nothing after", async () => {
       told.set("conversations", { items: [], pending: true });
+      const lit: Array<string | null | undefined> = [];
+      told.set("commands", { items: watched(items("commands", ["Open settings"]), lit) });
       await open();
       await act(async () => {
         const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -743,8 +759,11 @@ describe("the palette panel", () => {
         field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       });
       expect(ran).toEqual([]);
+      await settle();
+      expect(ran).toEqual(["commands:Open settings"]);
+      expect(lit).toEqual(["commands:Open settings"]);
       await answer("conversations", { items: items("conversations", ["Sett"]) });
-      expect(ran).toEqual(["conversations:Sett"]);
+      expect(ran).toHaveLength(1);
     });
 
     it("right after ⌘K opens the last conversation, not the group that was ready first", async () => {

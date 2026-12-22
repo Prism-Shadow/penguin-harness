@@ -238,7 +238,7 @@ interface PanelLink {
   run: (item: PaletteItem, second: boolean) => void;
   /** What Enter does with no row to open: a tab without finds leads to All. */
   instead: (() => void) | undefined;
-  /** No answer still on its way can put another row first. */
+  /** Whether there is a first row is known: no answer still on its way can bring one. */
   certain: boolean;
 }
 
@@ -369,34 +369,36 @@ function PalettePanel({
   };
 
   /**
-   * An Enter pressed before the row it means could be seen. It opens the first row once no answer
-   * can put another before it and it has been drawn: never a row the reader did not have before
-   * them. Until then the best find still takes the first place. Whatever the reader does next
-   * calls it off: typing on, another key, a press of the pointer, closing.
+   * An Enter pressed before there was a row it could mean. It opens the first row of what is typed
+   * once that is lit and has been drawn, whatever other sources still owe: a row on the screen
+   * keeps its place, and it is what opens. While there is none, each answer is looked at again.
+   * Whatever the reader does next calls it off: typing on, another key, a press of the pointer,
+   * closing.
    */
   const early = useRef<{ second: boolean } | null>(null);
   const openEarly = useCallback(() => {
     const press = early.current;
-    if (press === null || link.current?.certain !== true) return;
+    if (press === null) return;
+    let lit: string | undefined;
     let stop: () => void;
     const open = () => {
-      if (early.current !== press || link.current?.certain !== true) return;
+      if (early.current !== press) return;
       const item = paletteState().open ? list.current?.first() : null;
-      if (item === undefined) {
+      if (item === null && link.current?.certain !== true) return;
+      // Lit in a frame to come, or since the last one was drawn.
+      if (item === undefined || (item !== null && item.id !== lit)) {
+        lit = item?.id;
         stop = afterPaint(open);
         return;
       }
       early.current = null;
-      if (item !== null) link.current.run(item, press.second && item.secondary !== undefined);
+      if (item !== null) link.current?.run(item, press.second && item.secondary !== undefined);
     };
     stop = afterPaint(open);
     return () => stop();
   }, []);
-  /** The rows that keep their place. None while an Enter waits: it asked for the best find. */
-  const standing = useCallback(
-    (key: string) => (early.current === null ? list.current?.standing(key) : undefined),
-    [],
-  );
+  /** The rows that keep their place. */
+  const standing = useCallback((key: string) => list.current?.standing(key), []);
   useEffect(() => {
     const callOff = () => {
       early.current = null;
@@ -875,9 +877,9 @@ const PaletteResults = memo(function PaletteResults({
       : untold
         ? S.commandPalette.noResults
         : S.commandPalette.count(total, more);
-  // Finds are ordered by how well they match, so any answer still on its way may bring a better
-  // one. With nothing typed the source it starts with says where the highlight begins; without
-  // one of those on this tab, the first row is known once no group before it can still bring any.
+  // Whether something is found is known once all have answered. With nothing typed the source it
+  // starts with says where the highlight begins; without one of those on this tab, the first row is
+  // known once no group before it can still bring any.
   const leads = () => {
     for (const s of starting === undefined ? active : [starting]) {
       const { items, pending: due } = answers.get(s.id)!;
