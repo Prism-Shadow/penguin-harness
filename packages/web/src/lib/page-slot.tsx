@@ -131,6 +131,13 @@ export function PageSlot({
     if (shown) setArrival((n) => n + 1);
   }
   const leaving = !shown && (wasShown || lingering);
+  // An app docked in the side panel fades out over the panel too: the panel is no longer there to
+  // measure, so it keeps the place it had.
+  const stood = useRef<typeof bounds>(null);
+  const box = (docked ? bounds : null) ?? (leaving ? stood.current : null);
+  useLayoutEffect(() => {
+    if (shown) stood.current = box;
+  });
   useLayoutEffect(() => {
     if (!lingering) return;
     const slot = slotRef.current;
@@ -167,18 +174,17 @@ export function PageSlot({
     return () => clearTimeout(timer);
   }, [standIn]);
   const veiled = standIn && !standInDue;
-  const style: CSSProperties =
-    docked && bounds
-      ? {
-          left: bounds.left,
-          top: bounds.top,
-          right: "auto",
-          bottom: "auto",
-          width: bounds.width,
-          height: bounds.height,
-          zIndex: layer("raised"),
-        }
-      : {};
+  const style: CSSProperties = box
+    ? {
+        left: box.left,
+        top: box.top,
+        right: "auto",
+        bottom: "auto",
+        width: box.width,
+        height: box.height,
+        zIndex: layer("raised"),
+      }
+    : {};
   const hidden = !shown && !lingering;
   if (veiled) style.opacity = 0;
   const activate = () => {
