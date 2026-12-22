@@ -75,7 +75,25 @@
  * Property (seeded, 100 runs): after any sequence of loads, live flips and reloads, every list
  * the sidebar draws — time mode's, each Agent group's, each Workspace group's — is a prefix of
  * its true activity order; a load only appends below what was shown, and a "More" over every
- * stream with more shows at least a page more (or the rest).
+ * stream with more shows at least a page more (or the rest). A list opened whole shows its every
+ * row, before and after a reload, and a search holds every row its words match while moving no
+ * list.
+ *
+ * A list opened to its end:
+ * - One call reads the whole rest of a folder, past the server's largest page; a reload keeps it
+ *   whole until it is folded back, and one landing in between only makes the read go on.
+ * - A server that does not answer is said, and the rows already read stay.
+ *
+ * Many folders:
+ * - Every folder's first page is asked for in one request a server, split where a batch is full,
+ *   and so is a reload of them all.
+ *
+ * A search:
+ * - Finds the matching titles no page has loaded, on this server and on machines, and shows in no
+ *   list but the search's; a path or an Agent that holds the words adds nothing.
+ * - Keeps what it found through a reload until the search ends; a superseded one adds nothing,
+ *   and neither does a Session deleted or archived while it was asking.
+ * - Names the servers it could not ask.
  *
  * Live statuses:
  * - A session_state for a Session no loaded page holds is remembered without inventing a
@@ -111,6 +129,7 @@ import {
   completeWorkspaceGroups,
   cutAtWatermark,
   isSidebarRow,
+  matchesSessionQuery,
   sessionCategory,
   workspaceGroupKey,
 } from "../src/lib/session-grouping";
@@ -155,6 +174,8 @@ const serve: FetchHandler = (request) => {
   // The whole sidebar reload in one POST: the same per-(Agent, source) answers, one entry each.
   if (request.method === "POST" && /^\/api\/projects\/[^/]+\/sessions\/batch$/.test(request.path)) {
     const entries = (request.body as { requests?: BatchEntry[] }).requests ?? [];
+    // The real route refuses more than 256 page requests in one batch.
+    if (entries.length > 256) return apiError(400, "bad_request");
     const results = entries.map((entry) => {
       const k = key(request.machine, entry.agentId);
       const rows = served.get(k);
@@ -234,6 +255,7 @@ function entryQuery(entry: BatchEntry): URLSearchParams {
   if (entry.workspaceGroup !== undefined) query.set("workspaceGroup", entry.workspaceGroup);
   if (entry.withCounts === true) query.set("counts", "1");
   if (entry.excludeOrg === true) query.set("excludeOrg", "1");
+  if (entry.search !== undefined) query.set("search", entry.search);
   return query;
 }
 
@@ -262,6 +284,14 @@ function servedBody(
   if (category !== null) list = list.filter((s) => sessionCategory(s) === category);
   const group = query.get("workspaceGroup");
   if (group !== null) list = list.filter((s) => s.workspace === group);
+  // The real route matches the title, the id, the path and the Agent, case ignored.
+  const needle = query.get("search")?.trim().toLowerCase();
+  if (needle)
+    list = list.filter((s) =>
+      [s.title ?? "", s.sessionId, s.workspace, s.agentId].some((t) =>
+        t.toLowerCase().includes(needle),
+      ),
+    );
   if (before !== null) {
     const comma = before.indexOf(",");
     const cursor = { lastActiveAt: before.slice(0, comma), sessionId: before.slice(comma + 1) };
@@ -269,6 +299,8 @@ function servedBody(
   }
   const offset = Number(query.get("offset") ?? 0);
   const limit = Number(query.get("limit") ?? list.length);
+  // The real route refuses a limit past 1000.
+  if (limit > 1000) return { error: true };
   const body: SessionsResponse = { sessions: list.slice(offset, offset + limit) };
   if (query.get("counts") === "1") {
     const counts = zeroCounts();
@@ -938,6 +970,191 @@ describe("the list pages in activity order, under a cursor", () => {
   });
 });
 
+describe("a list opened to its end", () => {
+  const inW = (s: SessionInfo) => s.workspace === "/w";
+
+  it("reads the whole rest of a folder at one call, not a page of it", async () => {
+    const rows = activeRun("r", 137, { over: (i) => ({ workspace: i % 9 === 8 ? "/x" : "/w" }) });
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    fetch.requests.length = 0;
+    expect(await store.getState().loadRestFor(["a1"], "/w")).toBe(true);
+    expect(fetch.requests).toHaveLength(1);
+    expect(shown(store, ["a1"], "/w", inW)).toEqual(rows.filter(inW).map((s) => s.sessionId));
+    expect(watermarkFor(store.getState(), ["a1"], "/w")).toBeNull();
+    // The other folder's rows are its own to ask for.
+    expect(
+      ids(store).filter((id) => rows.find((r) => r.sessionId === id)?.workspace === "/x"),
+    ).toHaveLength(1);
+  });
+
+  it("reads on past the server's largest page", async () => {
+    const rows = activeRun("r", 2300);
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    expect(await store.getState().loadRestFor(["a1"])).toBe(true);
+    expect(shown(store, ["a1"])).toEqual(rows.map((s) => s.sessionId));
+  });
+
+  it("stays whole through a reload, until it is folded back", async () => {
+    const rows = activeRun("r", 60, { over: () => ({ workspace: "/w" }) });
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    await store.getState().loadRestFor(["a1"], "/w");
+    await store.getState().reload();
+    expect(shown(store, ["a1"], "/w", inW)).toHaveLength(60);
+    store.getState().releaseRest(["a1"], "/w");
+    await store.getState().reload();
+    expect(shown(store, ["a1"], "/w", inW)).toHaveLength(10);
+  });
+
+  it("says so when a server did not answer, and keeps what it has", async () => {
+    served.set(key(null, "a1"), activeRun("here", 30, { day: 20 }));
+    served.set(key("M1", "a1"), activeRun("there", 30, { day: 10 }));
+    const store = boot(["M1"]);
+    await store.getState().reload();
+    served.delete(key("M1", "a1"));
+    expect(await store.getState().loadRestFor(["a1"])).toBe(false);
+    expect(ids(store).filter((id) => id.startsWith("here"))).toHaveLength(30);
+    expect(ids(store).filter((id) => id.startsWith("there"))).toHaveLength(10);
+  });
+
+  it("goes on when a reload lands between its pages", async () => {
+    const rows = activeRun("r", 40);
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    const rest = store.getState().loadRestFor(["a1"]);
+    await store.getState().reload();
+    expect(await rest).toBe(true);
+    expect(shown(store, ["a1"])).toHaveLength(40);
+  });
+});
+
+describe("many folders at once", () => {
+  it("asks for every folder's first page in one request a server, and never more than a batch holds", async () => {
+    const rows = activeRun("r", 900, { over: (i) => ({ workspace: `/w${i % 300}` }) });
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    fetch.requests.length = 0;
+    const folders = Array.from({ length: 300 }, (_, i) => `/w${i}`);
+    await store
+      .getState()
+      .loadGroups(folders.map((workspaceGroup) => ({ agentIds: ["a1"], workspaceGroup })));
+    expect(fetch.requests).toHaveLength(2);
+    for (const folder of folders) {
+      expect(
+        shown(store, ["a1"], folder, (s) => s.workspace === folder),
+        folder,
+      ).toHaveLength(3);
+    }
+    // And a reload refreshes them all, in batches the server takes.
+    await store.getState().reload();
+    expect(ids(store)).toHaveLength(900);
+  });
+});
+
+describe("a search over every conversation", () => {
+  const titled = (n: number) =>
+    activeRun("r", n, {
+      over: (i) => ({ title: i % 10 === 7 ? `Plot the harbour route ${i}` : `Row ${i}` }),
+    });
+  const matches = (store: ReturnType<typeof boot>, q: string) =>
+    store
+      .getState()
+      .sessions.filter((s) => matchesSessionQuery(s, q))
+      .map((s) => s.sessionId);
+
+  it("finds what no page has loaded, on this server and on a machine", async () => {
+    served.set(key(null, "a1"), titled(110));
+    served.set(key("M1", "a1"), [
+      session("far", { title: "HARBOUR at night", lastActiveAt: "2020-01-01T00:00:00.000Z" }),
+      ...activeRun("m", 40, { day: 25 }),
+    ]);
+    const store = boot(["M1"]);
+    await store.getState().reload();
+    expect(matches(store, "harbour")).toHaveLength(1);
+    expect(await store.getState().searchFor("harbour")).toEqual({ missing: [] });
+    expect(matches(store, "harbour")).toHaveLength(12);
+    expect(machineForSession("far")).toBe("M1");
+  });
+
+  it("leaves every list's prefix as it was: a found row shows in no list but the search's", async () => {
+    served.set(key(null, "a1"), titled(110));
+    const store = boot();
+    await store.getState().reload();
+    const before = shown(store, ["a1"]);
+    await store.getState().searchFor("harbour");
+    expect(shown(store, ["a1"])).toEqual(before);
+  });
+
+  it("holds only titles that match: a folder's path that holds the words adds none of its rows", async () => {
+    served.set(
+      key(null, "a1"),
+      activeRun("r", 60, { over: () => ({ workspace: "/harbour", title: "Something else" }) }),
+    );
+    const store = boot();
+    await store.getState().reload();
+    await store.getState().searchFor("harbour");
+    expect(ids(store)).toHaveLength(10);
+  });
+
+  it("keeps what it found through a reload while it is open, and lets it go after", async () => {
+    served.set(key(null, "a1"), titled(110));
+    const store = boot();
+    await store.getState().reload();
+    await store.getState().searchFor("harbour");
+    await store.getState().reload();
+    expect(matches(store, "harbour")).toHaveLength(11);
+    store.getState().endSearch();
+    await store.getState().reload();
+    expect(matches(store, "harbour")).toHaveLength(1);
+  });
+
+  it("names the servers it could not ask", async () => {
+    served.set(key(null, "a1"), titled(110));
+    const store = boot(["M1"], ["M2"]);
+    await store.getState().reload();
+    const { missing } = await store.getState().searchFor("harbour");
+    expect([...missing].sort()).toEqual(["M1", "M2"]);
+    expect(matches(store, "harbour")).toHaveLength(11);
+    served.delete(key(null, "a1"));
+    expect((await store.getState().searchFor("route")).missing).toContain(null);
+  });
+
+  it("adds nothing once it was superseded", async () => {
+    served.set(key(null, "a1"), titled(110));
+    const store = boot();
+    await store.getState().reload();
+    const stop = new AbortController();
+    const asked = store.getState().searchFor("harbour", stop.signal);
+    stop.abort();
+    await asked;
+    expect(matches(store, "harbour")).toHaveLength(1);
+  });
+
+  it("does not bring back a conversation deleted or archived while it was asking", async () => {
+    const rows = titled(110);
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    const asked = store.getState().searchFor("harbour");
+    const found = rows.filter((s) => s.title?.includes("harbour")).map((s) => s.sessionId);
+    store.getState().remove(found[5]!);
+    store.getState().noteListingChange({ kind: "archived", sessionId: found[6]!, projectId: "p" });
+    await asked;
+    expect(matches(store, "harbour")).not.toContain(found[5]);
+    expect(matches(store, "harbour")).not.toContain(found[6]);
+    // The announced change lands on its own timer: let it, and the reload it asks for.
+    fetch.requests.length = 0;
+    await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
+  });
+});
+
 describe("a Session that becomes active", () => {
   const NOW = "2026-09-30T08:00:00.000Z";
   const LATER = "2026-09-30T08:05:00.000Z";
@@ -1399,6 +1616,7 @@ describe("property: every list is a prefix of its activity order, and loads only
                 session(`s${String(n++).padStart(3, "0")}${pick(["a", "B", "c", "D"])}`, {
                   agentId,
                   workspace: pick(WORKSPACES),
+                  title: pick(["Harbour", "kitchen", "zoo"]),
                   lastActiveAt: pick(STAMPS),
                   createdAt: pick(STAMPS),
                 }),
@@ -1484,7 +1702,31 @@ describe("property: every list is a prefix of its activity order, and loads only
         expectPrefixes(0, "first load");
         for (let step = 1; step <= 25; step += 1) {
           const roll = rand();
-          if (roll < 0.55) {
+          if (roll < 0.08) {
+            // Opened whole, a list shows its every row, and a reload keeps it so.
+            const target = pick(lists());
+            await store.getState().loadRestFor(target.agents, target.group);
+            const say_ = say(step, `open ${target.name}`, target);
+            expect(
+              view(target).map((s) => s.sessionId),
+              say_,
+            ).toEqual(truth(target));
+            await store.getState().reload();
+            expect(
+              view(target).map((s) => s.sessionId),
+              say_,
+            ).toEqual(truth(target));
+            expectPrefixes(step, `open ${target.name}`);
+          } else if (roll < 0.16) {
+            // A search holds every matching row there is, and moves no list.
+            const word = pick(["harb", "KITCHEN", "zo"]);
+            await store.getState().searchFor(word);
+            const held = new Set(store.getState().sessions.map((s) => s.sessionId));
+            for (const { row } of serverRows())
+              if (matchesSessionQuery(row, word)) expect(held.has(row.sessionId)).toBe(true);
+            expectPrefixes(step, `search ${word}`);
+            if (rand() < 0.5) store.getState().endSearch();
+          } else if (roll < 0.55) {
             const target = pick(lists());
             const before = new Map(lists().map((list) => [list.name, view(list)]));
             await store.getState().loadMoreFor(target.agents, target.group);
