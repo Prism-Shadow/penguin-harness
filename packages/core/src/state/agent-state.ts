@@ -94,16 +94,21 @@ import { ensureUserMemoryDir, type SessionMemory } from "./memory.js";
 import {
   agentDir,
   agentsMdPath,
+  agentsMdPathFrom,
   agentStateDir,
+  agentStateDirFrom,
   DEFAULT_AGENT_ID,
   DEFAULT_PROJECT_ID,
   hooksDir,
+  hooksDirFrom,
   memoryDir,
   resolveRoot,
-  scheduleDir,
+  scheduleDirFrom,
   scratchpadDir,
   skillsDir,
+  skillsDirFrom,
   systemConfigPath,
+  systemConfigPathFrom,
   toolsDir,
 } from "./paths.js";
 
@@ -140,14 +145,123 @@ export interface SessionEnvironmentValues {
   date: string;
 }
 
+/** Existing Agent State files read directly from a resolved Agent directory (no initialization). */
+export interface ExistingAgentDirState {
+  stateDir: string;
+  systemConfig: SystemConfig;
+  agentsMd: string;
+}
+
+/** Reads an Agent directory's `AGENTS.md` as it is on disk right now; a missing file reads as the default content. */
+export async function readAgentsMdFrom(agentDirPath: string): Promise<string> {
+  const mdPath = agentsMdPathFrom(agentDirPath);
+  try {
+    return await fs.readFile(mdPath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return defaultAgentsMd();
+    throw err;
+  }
+}
+
 /** Reads the Agent's `AGENTS.md` as it is on disk right now; a missing file reads as the default content (see `loadAgentState`). */
 export async function readAgentsMd(
   root: string,
   projectId: string,
   agentId: string,
 ): Promise<string> {
-  const mdPath = agentsMdPath(root, projectId, agentId);
-  return (await fileExists(mdPath)) ? await fs.readFile(mdPath, "utf8") : defaultAgentsMd();
+  return readAgentsMdFrom(agentDir(root, projectId, agentId));
+}
+
+export const INVALID_AGENT_CONFIG_ERROR_CODE = "invalid_agent_config" as const;
+
+/**
+ * Raised when an existing Agent's `agent_state/system_config.yaml` is damaged (not a regular
+ * file, invalid YAML, empty, or missing `system_prompt`). Distinct from missing Agents (`ENOENT`)
+ * and operational filesystem errors (`EACCES`, `EIO`, …).
+ */
+export class InvalidAgentConfigError extends Error {
+  readonly code = INVALID_AGENT_CONFIG_ERROR_CODE;
+
+  constructor(
+    readonly configPath: string,
+    message: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = "InvalidAgentConfigError";
+  }
+}
+
+/** Match `InvalidAgentConfigError` across bundle boundaries. */
+export function isInvalidAgentConfigError(err: unknown): err is InvalidAgentConfigError {
+  return (
+    err instanceof InvalidAgentConfigError ||
+    (err instanceof Error &&
+      err.name === "InvalidAgentConfigError" &&
+      (err as { code?: unknown }).code === INVALID_AGENT_CONFIG_ERROR_CODE)
+  );
+}
+
+/**
+ * Reads an existing Agent's `system_config.yaml` and `AGENTS.md` directly from a resolved Agent
+ * directory (`<agentDir>/agent_state/...`). Returns `null` when `system_config.yaml` is absent
+ * (`ENOENT`); throws `InvalidAgentConfigError` on non-file config paths, invalid/corrupted YAML,
+ * or missing `system_prompt`, and propagates operational filesystem errors unchanged. Never
+ * creates or initializes state.
+ */
+export async function readExistingAgentDirState(
+  agentDirPath: string,
+): Promise<ExistingAgentDirState | null> {
+  const stateDir = agentStateDirFrom(agentDirPath);
+  const configPath = systemConfigPathFrom(agentDirPath);
+  let cfgStat;
+  try {
+    cfgStat = await fs.stat(configPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return null;
+    throw err;
+  }
+  if (!cfgStat.isFile()) {
+    throw new InvalidAgentConfigError(
+      configPath,
+      `Agent State config path is not a regular file: ${configPath}`,
+    );
+  }
+  let raw: string;
+  try {
+    raw = await fs.readFile(configPath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return null;
+    throw err;
+  }
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(raw) as unknown;
+  } catch (err) {
+    throw new InvalidAgentConfigError(
+      configPath,
+      `Invalid Agent State config: ${configPath} is not valid YAML.`,
+      { cause: err },
+    );
+  }
+  // Defensive check: if the file is empty/corrupted, parseYaml may return null/a non-object,
+  // or system_prompt may be missing — otherwise "undefined" would get spliced into the system
+  // Prompt. Throw a clear error when validation fails.
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    typeof (parsed as SystemConfig).system_prompt !== "string"
+  ) {
+    throw new InvalidAgentConfigError(
+      configPath,
+      `Invalid Agent State config: ${configPath} is empty, corrupted, or missing the system_prompt field.`,
+    );
+  }
+  return {
+    stateDir,
+    systemConfig: parsed as SystemConfig,
+    agentsMd: await readAgentsMdFrom(agentDirPath),
+  };
 }
 
 /**
@@ -182,28 +296,13 @@ export async function loadAgentState(opts?: {
   const stateDir = agentStateDir(root, projectId, agentId);
   const configPath = systemConfigPath(root, projectId, agentId);
 
-  if (await fileExists(configPath)) {
-    // Load path: the State as it is on disk.
-    const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
-    // Defensive check: if the file is empty/corrupted, parseYaml may return null/a non-object,
-    // or system_prompt may be missing — otherwise "undefined" would get spliced into the system
-    // Prompt. Throw a clear error when validation fails.
-    if (
-      parsed === null ||
-      typeof parsed !== "object" ||
-      typeof (parsed as SystemConfig).system_prompt !== "string"
-    ) {
-      throw new Error(
-        `Invalid Agent State config: ${configPath} is empty, corrupted, or missing the system_prompt field.`,
-      );
-    }
+  const existing = await readExistingAgentDirState(agentDir(root, projectId, agentId));
+  if (existing !== null) {
     return {
       root,
       projectId,
       agentId,
-      stateDir,
-      systemConfig: parsed as SystemConfig,
-      agentsMd: await readAgentsMd(root, projectId, agentId),
+      ...existing,
     };
   }
 
@@ -659,14 +758,9 @@ export interface InstalledSkill extends SkillMetadata {
  * name (a stable order for both Prompt injection and API responses).
  * Docs: /docs/skills § "Installation and storage".
  */
-export async function listInstalledSkills(
-  root: string,
-  projectId: string,
-  agentId: string,
-): Promise<InstalledSkill[]> {
-  assertValidId("project_id", projectId);
-  assertValidId("agent_id", agentId);
-  const dir = skillsDir(root, projectId, agentId);
+/** Lists installed Skills directly from an already-resolved Agent directory. */
+export async function listInstalledSkillsFrom(agentDirPath: string): Promise<InstalledSkill[]> {
+  const dir = skillsDirFrom(agentDirPath);
   let entries;
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
@@ -699,6 +793,16 @@ export async function listInstalledSkills(
     });
   }
   return skills.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listInstalledSkills(
+  root: string,
+  projectId: string,
+  agentId: string,
+): Promise<InstalledSkill[]> {
+  assertValidId("project_id", projectId);
+  assertValidId("agent_id", agentId);
+  return listInstalledSkillsFrom(agentDir(root, projectId, agentId));
 }
 
 /**
@@ -1107,14 +1211,9 @@ export interface InstalledHook extends HookManifest {
  * the directory name is the identity (a manifest naming something else is corrected).
  * Sorted by name; [] when hooks/ doesn't exist.
  */
-export async function listInstalledHooks(
-  root: string,
-  projectId: string,
-  agentId: string,
-): Promise<InstalledHook[]> {
-  assertValidId("project_id", projectId);
-  assertValidId("agent_id", agentId);
-  const base = hooksDir(root, projectId, agentId);
+/** Lists installed hook packages directly from an already-resolved Agent directory. */
+export async function listInstalledHooksFrom(agentDirPath: string): Promise<InstalledHook[]> {
+  const base = hooksDirFrom(agentDirPath);
   let entries;
   try {
     entries = await fs.readdir(base, { withFileTypes: true });
@@ -1131,6 +1230,16 @@ export async function listInstalledHooks(
     hooks.push({ ...manifest, name: entry.name, dir, ...(icon !== undefined ? { icon } : {}) });
   }
   return hooks.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listInstalledHooks(
+  root: string,
+  projectId: string,
+  agentId: string,
+): Promise<InstalledHook[]> {
+  assertValidId("project_id", projectId);
+  assertValidId("agent_id", agentId);
+  return listInstalledHooksFrom(agentDir(root, projectId, agentId));
 }
 
 /**
@@ -1151,6 +1260,18 @@ export function skillMetadataSection(skills: SkillMetadata[]): string {
  * `{{SCHEDULE_LIST}}` roster needs just the identities, and file validity is the scheduler's
  * concern (server-side).
  */
+/** Lists schedule task names directly from an already-resolved Agent directory. */
+export async function listScheduleNamesFrom(agentDirPath: string): Promise<string[]> {
+  try {
+    return (await fs.readdir(scheduleDirFrom(agentDirPath), { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".toml"))
+      .map((entry) => entry.name.slice(0, -".toml".length))
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+
 export async function listScheduleNames(
   root: string,
   projectId: string,
@@ -1158,14 +1279,7 @@ export async function listScheduleNames(
 ): Promise<string[]> {
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
-  try {
-    return (await fs.readdir(scheduleDir(root, projectId, agentId), { withFileTypes: true }))
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".toml"))
-      .map((entry) => entry.name.slice(0, -".toml".length))
-      .sort((a, b) => a.localeCompare(b));
-  } catch {
-    return [];
-  }
+  return listScheduleNamesFrom(agentDir(root, projectId, agentId));
 }
 
 /**
@@ -1249,7 +1363,7 @@ const SECTION_PLACEHOLDER_PATTERN = /\{\{(?:MEMORY|VAULT|SKILLS|SCHEDULES)\}\}/g
  * Docs: /docs/configuration § "System prompt placeholders".
  */
 export function assembleSystemPrompt(
-  state: AgentState,
+  state: Pick<AgentState, "systemConfig" | "agentsMd"> & { agentId?: string },
   sessionEnvironment?: SessionEnvironmentValues,
   vaultKeys?: string[],
   skillMetadata?: SkillMetadata[],
@@ -1287,7 +1401,7 @@ export function assembleSystemPrompt(
     .split(SKILL_METADATA_PLACEHOLDER)
     .join(inlineSkillMetadata)
     .split(AGENT_ID_PLACEHOLDER)
-    .join(sessionEnvironment?.agentId ?? state.agentId)
+    .join(sessionEnvironment?.agentId ?? state.agentId ?? "")
     .split(PROJECT_DIR_PLACEHOLDER)
     .join(sessionEnvironment?.projectDir ?? "")
     .split(SESSION_ID_PLACEHOLDER)
@@ -1377,7 +1491,7 @@ function applyCallDescriptionToggle(def: ToolDefinitionConfig): ToolDefinitionCo
   return def.call_description === false ? withoutArgument(def, "description") : def;
 }
 
-export function buildToolConfig(state: AgentState): ToolConfig {
+export function buildToolConfig(state: Pick<AgentState, "systemConfig">): ToolConfig {
   const systemTools = state.systemConfig.tools;
   const builtin = systemTools?.builtin ?? defaultSystemConfig().tools?.builtin ?? [];
   return {

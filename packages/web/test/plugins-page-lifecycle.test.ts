@@ -3,6 +3,9 @@
  * contexts, API calls and presentation shells are replaced. No pure identity helper is
  * substituted for the page's request lifecycle.
  *
+ * A local install finishing during another install's library read supersedes that read.
+ * If the new read fails, the guide's next poll asks again and joins any pending poll.
+ *
  * A server module installed for the machine in view:
  * - Given the machine has not answered since the install, the row keeps the state it had; once
  *   it answers, the row shows what the machine reports — installed when it runs it, "not on
@@ -32,7 +35,7 @@ vi.mock("../src/state/project", () => ({
     agents: [],
     currentAgent: null,
     setCurrentAgentId: vi.fn(),
-    reloadAgents: vi.fn(),
+    reloadAgents: vi.fn(async () => undefined),
   }),
   useProjectIfAny: () => null,
   agentDisplayName: () => "Agent",
@@ -88,6 +91,7 @@ vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
       "div",
       {
         "data-row": props.row.name,
+        "data-package": props.row.library?.package,
         "data-state": props.row.module?.state,
         "data-server-uninstall": props.onServerUninstall === undefined ? "none" : "offered",
       },
@@ -100,6 +104,8 @@ vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
         },
         "apply",
       ),
+      h("button", { "data-install": true, onClick: props.onInstallServer }, "install"),
+      h("button", { "data-poll": true, onClick: props.onRefreshLibrary }, "poll"),
     ),
 }));
 vi.mock("@prismshadow/penguin-ui", async (original) => ({
@@ -171,6 +177,66 @@ beforeEach(() => {
 afterEach(unmountAll);
 
 describe("the Plugins page's response lifecycle", () => {
+  it("reads past an earlier install's pending library request and recovers from a failed read", async () => {
+    type Library = Awaited<ReturnType<typeof api.getPluginLibrary>>;
+    const first = deferred<Library>();
+    const recovered = deferred<Library>();
+    const names = ["first", "openskill-rsi-toolkit"];
+    const packages = names.map((name) => `@penguinharness/${name}`);
+    const tables = { ...snapshot("unused"), plugins: [] };
+    vi.mocked(api.getInstalledPlugins).mockResolvedValue(tables);
+    vi.mocked(api.getPluginIndex).mockResolvedValue({
+      plugins: packages.map((name) => ({
+        name,
+        version: "1.0.0",
+        description: name,
+        authors: [],
+        license: "MIT",
+      })),
+      failures: [],
+      pending: [],
+    });
+    vi.mocked(api.installPluginStream).mockResolvedValue(tables);
+    vi.mocked(api.getPluginLibrary)
+      .mockResolvedValueOnce({ groups: [] })
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockReturnValueOnce(recovered.promise);
+    await mount(h(PluginsPage));
+    for (const name of names) await click(row(name)!.querySelector("[data-install]")!);
+    expect(api.installPluginStream).toHaveBeenCalledTimes(2);
+    expect(api.getPluginLibrary).toHaveBeenCalledTimes(3);
+
+    const second = () => row("openskill-rsi-toolkit")!;
+    await click(second().querySelector("[data-poll]")!);
+    await click(second().querySelector("[data-poll]")!);
+    expect(api.getPluginLibrary).toHaveBeenCalledTimes(4);
+    expect(api.getPluginLibrary).toHaveBeenLastCalledWith(null);
+    await run(() =>
+      recovered.resolve({
+        groups: [
+          {
+            id: "other",
+            title: "Other",
+            plugins: names.map((name, i) => ({
+              name,
+              package: packages[i]!,
+              source: "installed" as const,
+              version: "1.0.0",
+              description: name,
+              skills: [],
+              hooks: [],
+              mcpServers: [],
+            })),
+          },
+        ],
+      }),
+    );
+    expect(second().getAttribute("data-package")).toBe(packages[1]);
+    await run(() => first.resolve({ groups: [] }));
+    expect(second().getAttribute("data-package")).toBe(packages[1]);
+  });
+
   for (const readFirst of [true, false]) {
     it(`rejects an old A write after A → B → A, with the new A read ${readFirst ? "already complete" : "still pending"}`, async () => {
       const write = deferred<InstalledPluginsResponse>();

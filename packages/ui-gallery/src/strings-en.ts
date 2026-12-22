@@ -1029,6 +1029,8 @@ export const en: GalleryStrings = {
     tabs: {
       basic: "Tab switcher",
       badged: "With an update badge",
+      scrolling: "More tabs than fit",
+      scrollLabels: { previous: "Show earlier tabs", next: "Show more tabs" },
       items: ["Overview", "Trace", "Files", "Settings"],
       badgeText: "3 skills can be updated",
       body: (tab) => `The “${tab}” tab's content.`,
@@ -1140,6 +1142,7 @@ export const en: GalleryStrings = {
       progressLabel: "Download progress",
       progressOver: "Over the limit",
       progressIndeterminate: "Indeterminate",
+      iconProgress: "Icon progress",
       staged: "Staged progress bar",
       stagedHint: "One segment per stage; only the current stage moves",
       stagedLabel: "Install progress",
@@ -1213,6 +1216,13 @@ export const en: GalleryStrings = {
       unset: "treated as instant",
       rate: (perSecond) => `about ${Math.round(perSecond)} characters a second`,
       reduced: "reduced motion is on, so the reply shows as it arrives",
+      narrow: "Tool rows in a narrow column",
+      narrowAside:
+        "The action or marker at the right end stays whole; the subtitle gives way first, then the name truncates",
+      sendToBackground: "Send to background",
+      backgroundMarker: "[Background]",
+      waitSubagent: "Wait for the subagent's reply",
+      buildCommand: "pnpm -r build && pnpm test",
     },
     charts: {
       usageBar: {
@@ -2720,6 +2730,8 @@ export const en: GalleryStrings = {
       imageAlt: "Image uploaded by user",
       removeImage: "Remove image",
       removeFile: "Remove file",
+      play: "Play",
+      pause: "Pause",
       unavailable: "This image could not be loaded",
       prompt: "Here are the screenshots and the logs from yesterday's build. Why did it fail?",
       steerText: "Also look at these two",
@@ -2752,9 +2764,8 @@ export const en: GalleryStrings = {
       listView: "List view",
       cards: "Cover cards",
       cardsHint:
-        "Short words, overlong words with the machine it came from, a card with tags, facts and two controls, one with none of them, the Web App market's card with its version chip and a bar of two one-line text actions (the second one disabled, its reason on hover), and the placeholder while a list is read. The icons at the top end switch every grid on this board between cards and the list.",
-      marketCaption:
-        "The Web App market's card view: one action per card — Install while no Agent has the plugin, Open once one does.",
+        "Compare short and long titles, tags, text actions and the loading placeholder. The plugin market places the version and action together below the description. Use the icons above to switch views.",
+      marketCaption: "Cover cards with a version badge and a full-width action.",
       storeList: "Store list",
       storeListHint:
         "The Web App plugin market's default view: each row is the app icon, the name, one line of description, an optional quiet meta line and exactly one action at its end (Install / Open / Installed); the rest of the row opens the detail. Two columns wherever two fit. Below, the install guide's step trail: done, current and ahead.",

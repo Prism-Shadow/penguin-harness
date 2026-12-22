@@ -5,20 +5,11 @@
  * server imports these; nothing here imports the server.
  */
 export { WorkspaceFiles } from "./contract.js";
-export {
-  MAX_UPLOAD_BYTES,
-  SEARCH_MAX_HITS,
-  SEARCH_MAX_ENTRIES,
-  SEARCH_MAX_QUERY_LEN,
-  WorkspaceFilesService,
-} from "./workspace-files-service.js";
 export type {
   WorkspaceFileContent,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
   WorkspaceFileStream,
-} from "./workspace-files-service.js";
-export type {
   WorkspaceFileEntry,
   WorkspaceFilesResponse,
   FilesWriteRequest,

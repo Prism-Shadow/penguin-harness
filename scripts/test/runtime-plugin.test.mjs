@@ -194,10 +194,15 @@ it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKI
       "penguin/lib/dist/hmr/broken.txt": "bad\n",
     });
     const webTgz = await packFiles(p("src-w"), { "penguin/web/index.html": "<!doctype html>\n" });
-    await fsp.mkdir(p("src-a", ...APP_DIR.split("/")), { recursive: true });
-    await fsp.writeFile(p("src-a", ...APP_DIR.split("/"), "app-entry.txt"), "plugin\n", "utf8");
-    await fsp.symlink("app-entry.txt", p("src-a", ...APP_DIR.split("/"), "app-link.txt"));
-    await tar.c({ gzip: true, cwd: p("src-a"), file: p("app.tgz") }, ["penguin"]);
+    await fsp.mkdir(p("src-a", "package"), { recursive: true });
+    await fsp.writeFile(
+      p("src-a", "package", "package.json"),
+      JSON.stringify({ name: APP_PKG, version: "1.2.3" }),
+      "utf8",
+    );
+    await fsp.writeFile(p("src-a", "package", "app-entry.txt"), "plugin\n", "utf8");
+    await fsp.symlink("app-entry.txt", p("src-a", "package", "app-link.txt"));
+    await tar.c({ gzip: true, cwd: p("src-a"), file: p("app.tgz") }, ["package"]);
     const appTgz = await fsp.readFile(p("app.tgz"));
 
     const blobs = new Map();
@@ -322,7 +327,14 @@ it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKI
     assert.ok((await fsp.lstat(stagedLink)).isSymbolicLink());
     assert.deepEqual(
       JSON.parse(await fsp.readFile(p("ok-install", "lib", ".install-identity.json"), "utf8")),
-      { runtime: rtBlob.integrity, host: hostBlob.integrity, main: APP_PKG },
+      {
+        runtime: rtBlob.integrity,
+        host: hostBlob.integrity,
+        main: APP_PKG,
+        web: webBlob.integrity,
+        assets: {},
+        plugins: { [APP_PKG]: appBlob.integrity },
+      },
     );
 
     // Helper without lib/dist/hmr installs on pristine empty Home, refuses live/symlinked Homes, carried downgrade, or broken store.
@@ -380,11 +392,13 @@ it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKI
     );
     const libBlob = putBlob(
       await packFiles(p("src-lib"), {
-        [`${appPluginsDir}/${libPkg}/package.json`]: JSON.stringify({
+        "package/package.json": JSON.stringify({
           name: libPkg,
           version: "1.2.3",
+          type: "module",
+          exports: { "./plugin": { import: "./dist/index.js" } },
         }),
-        [`${appPluginsDir}/${libPkg}/dist/index.js`]: "export {};\n",
+        "package/dist/index.js": "export {};\n",
       }),
     );
     const libManifest = await writeManifest("split-lib", [
@@ -408,14 +422,14 @@ it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKI
           : [...packages, pkg(role, name, blob)];
       return bootstrap(await writeManifest(id, pkgs), url, p(`s-${id}`), p("cache"));
     };
-    for (const [id, role, name, rel] of [
-      ["srv-idx", "plugin", APP_PKG, `${SERVER_DIST}/index.js`],
-      ["srv-chunk", "library", libPkg, `${SERVER_DIST}/boot-chunk.js`],
-      ["srv-carried", "asset", "@prismshadow/penguin-hmr-assets", CARRIED_MOD],
-      ["web-entry", "web", "@prismshadow/penguin-web", "penguin/lib/dist/penguin.js"],
-      ["plug-bin", "plugin", APP_PKG, "penguin/bin/evil"],
+    for (const [id, role, name, rel, re] of [
+      ["srv-idx", "plugin", APP_PKG, `${SERVER_DIST}/index.js`, /outside package\//],
+      ["srv-chunk", "library", libPkg, `${SERVER_DIST}/boot-chunk.js`, /outside package\//],
+      ["srv-carried", "asset", "@prismshadow/penguin-hmr-assets", CARRIED_MOD, /outside allowed roots/],
+      ["web-entry", "web", "@prismshadow/penguin-web", "penguin/lib/dist/penguin.js", /outside allowed roots/],
+      ["plug-bin", "plugin", APP_PKG, "penguin/bin/evil", /outside package\//],
     ]) {
-      await assert.rejects(stageRole(id, role, name, { [rel]: "evil\n" }), /outside allowed roots/);
+      await assert.rejects(stageRole(id, role, name, { [rel]: "evil\n" }), re);
     }
     const bareHostFiles = { ...hostBase };
     delete bareHostFiles["penguin/lib/dist/penguin.js"];
@@ -435,10 +449,14 @@ it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKI
       /did not provide required regular file penguin\/lib\/dist\/penguin\.js/,
     );
 
-    await fsp.mkdir(p("bad-chain", ...APP_DIR.split("/"), "a", "b"), { recursive: true });
-    await fsp.symlink("../..", p("bad-chain", ...APP_DIR.split("/"), "a", "b", "up"));
-    await fsp.symlink("a/b/up/..", p("bad-chain", ...APP_DIR.split("/"), "esc"));
-    await tar.c({ gzip: true, cwd: p("bad-chain"), file: p("bad-chain.tgz") }, ["penguin"]);
+    await fsp.mkdir(p("bad-chain", "package", "a", "b"), { recursive: true });
+    await fsp.writeFile(
+      p("bad-chain", "package", "package.json"),
+      JSON.stringify({ name: APP_PKG, version: "1.2.3" }),
+    );
+    await fsp.symlink("../..", p("bad-chain", "package", "a", "b", "up"));
+    await fsp.symlink("a/b/up/..", p("bad-chain", "package", "esc"));
+    await tar.c({ gzip: true, cwd: p("bad-chain"), file: p("bad-chain.tgz") }, ["package"]);
     const chainBlob = putBlob(await fsp.readFile(p("bad-chain.tgz")));
     await assert.rejects(
       bootstrap(
@@ -452,7 +470,7 @@ it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKI
         p("s-chain"),
         p("cache"),
       ),
-      /disallowed subtree/,
+      { name: "PackageAdmissionError", message: /symlink enters disallowed target "\.\.\/\.\."$/ },
     );
     await assert.rejects(fsp.lstat(p("s-chain")), /ENOENT/);
 

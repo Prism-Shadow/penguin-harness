@@ -287,27 +287,109 @@ export function readPluginTable(dir: string): PluginTable | null {
   return parsePluginTable(text, file);
 }
 
+const PLUGIN_CODE_EXTS = new Set([".js", ".mjs", ".cjs"]);
+
+function hasNestedPackageJson(startDir: string, stopDir: string): boolean {
+  const stop = path.resolve(stopDir);
+  let cursor = path.resolve(startDir);
+  while (cursor !== stop) {
+    if (fs.existsSync(path.join(cursor, "package.json"))) return true;
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return true;
+    cursor = parent;
+  }
+  return false;
+}
+
+function resolveDeclaredPluginEntry(dir: string, target: string): string | null {
+  if (
+    !target.startsWith("./") ||
+    target.includes("\\") ||
+    target.includes("\0") ||
+    target.includes("*")
+  ) {
+    return null;
+  }
+  const segments = target.slice(2).split("/");
+  const leaf = segments[segments.length - 1];
+  if (
+    leaf === undefined ||
+    segments.some((s) => s === "" || s === "." || s === ".." || s === "node_modules")
+  ) {
+    return null;
+  }
+  if (!PLUGIN_CODE_EXTS.has(path.extname(leaf).toLowerCase())) {
+    return null;
+  }
+  const candidate = path.resolve(dir, ...segments);
+  let realRoot: string;
+  let realEntry: string;
+  try {
+    realRoot = fs.realpathSync(dir);
+    realEntry = fs.realpathSync(candidate);
+  } catch {
+    return null;
+  }
+  const relFromRoot = path.relative(realRoot, realEntry);
+  if (
+    relFromRoot === "" ||
+    relFromRoot === ".." ||
+    relFromRoot.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relFromRoot) ||
+    relFromRoot.split(path.sep).includes("node_modules")
+  ) {
+    return null;
+  }
+  if (!PLUGIN_CODE_EXTS.has(path.extname(realEntry).toLowerCase())) {
+    return null;
+  }
+  try {
+    if (!fs.statSync(realEntry).isFile()) return null;
+  } catch {
+    return null;
+  }
+  if (
+    hasNestedPackageJson(path.dirname(candidate), dir) ||
+    hasNestedPackageJson(path.dirname(realEntry), realRoot)
+  ) {
+    return null;
+  }
+  return candidate;
+}
+
 /**
  * The file an `import "<name>"` of the package at `dir` would load: `exports["."]` — a string, or
  * its `import` / `node` / `default` condition — else `main` (with `.js` supplied when it is written
- * without one), else `index.js`. Null when the package.json will not read. The file may not
- * exist: a package that carries only content has no entry at all.
+ * without one), else `index.js`. When `options.preferPluginExport` is true and `exports["./plugin"]`
+ * is declared, resolves that target with the same condition selection, validating that it is a real
+ * contained relative code file inside `dir` without falling back to the root entry if broken. Null
+ * when the package.json will not read (or when an explicit `./plugin` declaration is invalid). The
+ * default root file may not exist: a package that carries only content has no entry at all.
  */
-export function packageEntry(dir: string): string | null {
+export function packageEntry(
+  dir: string,
+  options?: { preferPluginExport?: boolean },
+): string | null {
   let pkg: { exports?: unknown; main?: unknown };
   try {
-    pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as typeof pkg;
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as unknown;
+    if (!isRecord(raw)) return null;
+    pkg = raw as typeof pkg;
   } catch {
     return null;
   }
   const condition = (value: unknown): string | null => {
     if (typeof value === "string") return value;
-    if (value === null || typeof value !== "object") return null;
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
     const v = value as Record<string, unknown>;
     return condition(v.import) ?? condition(v.node) ?? condition(v.default) ?? null;
   };
   let rel: string | null = null;
   const exp = pkg.exports;
+  if (options?.preferPluginExport === true && isRecord(exp) && Object.hasOwn(exp, "./plugin")) {
+    const target = condition(exp["./plugin"]);
+    return target === null ? null : resolveDeclaredPluginEntry(dir, target);
+  }
   if (typeof exp === "string") rel = exp;
   else if (exp !== null && typeof exp === "object") {
     const table = exp as Record<string, unknown>;

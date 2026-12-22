@@ -53,6 +53,7 @@ import type {
   MeResponse,
   LanguageIndexResponse,
   MessagesResponse,
+  ModelAudioDetectResponse,
   ModelBalanceResponse,
   ModelProtocolDetectResponse,
   ModelsResponse,
@@ -171,6 +172,7 @@ import type {
   WorkspaceSearchResponse,
 } from "@prismshadow/penguin-library-workspace/types";
 import { isThemeId } from "@prismshadow/penguin-ui";
+import { taskRunState } from "@prismshadow/amsp/records";
 // The catalog decides which groups publish a balance, as it does on the server.
 import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-catalog.js";
 import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
@@ -683,6 +685,9 @@ router
     models: ["qwen3.8-27b-local", "qwen3.6-35b-a3b"],
   }))
   .post("/api/projects/:projectId/models/detect-vision", (): ModelVisionDetectResponse => ({
+    outcome: "unsupported",
+  }))
+  .post("/api/projects/:projectId/models/detect-audio", (): ModelAudioDetectResponse => ({
     outcome: "unsupported",
   }))
   .post("/api/projects/:projectId/model-oauth/start", () =>
@@ -1780,7 +1785,15 @@ router
     const limit = Math.max(1, Number(ctx.query.get("limit")) || 32);
     const page = ordered.slice(start, start + limit);
     return {
-      items: page.map(({ position: _, ...item }) => item),
+      // Each child's running state from its own records, as the server derives it.
+      items: page.map(({ position: _, ...item }) => ({
+        ...item,
+        ...taskRunState(
+          history
+            .filter((entry) => entry.origin?.length === 1 && entry.origin[0] === item.sessionId)
+            .map(({ origin: _origin, ...entry }) => entry),
+        ),
+      })),
       nextCursor: start + page.length < ordered.length ? page.at(-1)!.position : null,
     };
   })

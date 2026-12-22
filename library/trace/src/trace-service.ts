@@ -42,13 +42,17 @@ import type {
   TraceIndexStore,
   Traces,
   OwnedSubagent,
+  UnsettledSubagent,
 } from "./trace.js";
+import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
+import { lastRoundOutcome } from "./subagent-outcome.js";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import {
+  abortEvent,
   attachedFileLine,
   attachedImageLine,
   formatTraceFileName,
@@ -68,6 +72,8 @@ import {
   readTraceTolerant,
   resumeTrace,
   scratchpadDir,
+  taskEnd,
+  taskRunState,
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
@@ -75,6 +81,7 @@ import type {
   AmspRecord,
   CompactionEndPayload,
   CompactionMode,
+  TaskRunState,
   TokenModalities,
 } from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
@@ -450,6 +457,12 @@ export class TraceService implements Traces {
   historyMaxBytes = HISTORY_RESPONSE_MAX_BYTES;
   /** What subagent subtrees add up to, across reads (subtree-facts.ts). */
   private readonly subtreeFacts = new SubtreeFacts();
+  /** When this service started: a Task a Trace opened before it belongs to no runtime of this process (see sealInterruptedTask). */
+  private readonly startedAtMs = Date.now();
+  /** Sessions sealInterruptedTask has checked in this process. */
+  private readonly sealChecked = new Set<string>();
+  /** Sessions whose children sealInterruptedTasks has checked in this process. */
+  private readonly sealedTrees = new Set<string>();
   /**
    * Test observability: every byte range the line index reads from a Trace file (a scan, or a
    * page of records). Production wiring leaves it unset.
@@ -637,6 +650,138 @@ export class TraceService implements Traces {
     }
     for (const [alias, child] of resolved) if (child) child.alias = alias;
     return ordered;
+  }
+
+  /**
+   * The direct children this Session still believes running: the parent's latest harness word
+   * on the child's handle (a run_subagent / input_subagent note, or a `[background_task_done]`
+   * notice — see subagent-notes.ts) says "running". Each comes with the handle the model holds
+   * and how the child's latest round ended by its own Trace (see subagent-outcome.ts). The host
+   * filters out children that really are running and reports the rest: their completion report
+   * lived only in the memory of a runtime that is gone.
+   */
+  async unsettledSubagents(parent: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<UnsettledSubagent[]> {
+    const owned = await this.ownedSubagents(parent);
+    if (owned.length === 0) return [];
+    const notes: SubagentNote[] = [];
+    for (const file of await this.locateAll(parent.projectId, parent.agentId, parent.sessionId)) {
+      notes.push(...(await this.lineIndex.ensure(file.path)).subagentNotes);
+    }
+    const out: UnsettledSubagent[] = [];
+    for (const child of owned) {
+      let last: SubagentNote | undefined;
+      for (const note of notes) if (noteNamesChild(note.handle, child)) last = note;
+      if (last?.state !== "running") continue;
+      const records = child.agentId
+        ? await this.lastRoundRecords(parent.projectId, child.agentId, child.sessionId)
+        : [];
+      out.push({
+        sessionId: child.sessionId,
+        agentId: child.agentId,
+        handle: last.handle,
+        ...lastRoundOutcome(records),
+      });
+    }
+    return out;
+  }
+
+  /** A Session's records from the file holding its latest main-layer `task_begin` to the end (all files when none has one). */
+  private async lastRoundRecords(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<AmspRecord[]> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    let records: AmspRecord[] = [];
+    for (let i = files.length - 1; i >= 0; i--) {
+      const shard = await this.readShard(files[i]!.path);
+      records = [...shard, ...records];
+      if (shard.some((r) => !r.origin?.length && isTaskBegin(r))) break;
+    }
+    return records;
+  }
+
+  /**
+   * Whether a Session runs, by its own Trace alone (amsp `taskRunState`: its last `task_begin`
+   * has no `task_end` or `abort` behind it). Reads only the line index's Task-boundary records,
+   * newest file first, back to the file holding the last `task_begin`.
+   */
+  async taskRunState(projectId: string, agentId: string, sessionId: string): Promise<TaskRunState> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    let records: AmspRecord[] = [];
+    for (let i = files.length - 1; i >= 0; i--) {
+      const shard = (await this.lineIndex.ensure(files[i]!.path)).taskRecords.map((t) => t.record);
+      records = [...shard, ...records];
+      if (shard.some(isTaskBegin)) break;
+    }
+    return taskRunState(records);
+  }
+
+  /**
+   * Closes the Task a process exit left open in this Session's Trace: when its last Task began
+   * before this service started, no runtime of this process runs it, and nothing else ever
+   * will. The close is what a shutdown writes (`abort` with `server_shutdown`, then `task_end`),
+   * appended to the Session's newest file, so every reader of the Trace — the running state,
+   * the transcript, a recovered report — sees the Task end where it stopped. Checked once per
+   * Session per process; true when this call wrote the close.
+   */
+  async sealInterruptedTask(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    if (this.sealChecked.has(sessionId)) return false;
+    this.sealChecked.add(sessionId);
+    const state = await this.taskRunState(projectId, agentId, sessionId);
+    if (!state.running || !(Date.parse(state.taskBeganAt ?? "") < this.startedAtMs)) return false;
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    const last = files.at(-1);
+    if (!last) return false;
+    // A crash can leave the last line torn (no newline): the close starts on a line of its own.
+    const handle = await fs.open(last.path, "r");
+    let torn = false;
+    try {
+      const { size } = await handle.stat();
+      if (size > 0) {
+        const byte = Buffer.alloc(1);
+        await handle.read(byte, 0, 1, size - 1);
+        torn = byte[0] !== 0x0a;
+      }
+    } finally {
+      await handle.close();
+    }
+    const close = [abortEvent("server_shutdown"), taskEnd()]
+      .map((record) => JSON.stringify(record))
+      .join("\n");
+    await fs.appendFile(last.path, `${torn ? "\n" : ""}${close}\n`);
+    return true;
+  }
+
+  /**
+   * `sealInterruptedTask` for a Session and each of its direct subagent children: what a host
+   * runs before it serves or loads the Session after a restart, so the children's running
+   * state and transcripts read from Traces that say how they ended.
+   */
+  async sealInterruptedTasks(session: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<void> {
+    // Once per Session per process: a child spawned after this service started has no Task a
+    // process exit could have left open.
+    if (this.sealedTrees.has(session.sessionId)) return;
+    await this.sealInterruptedTask(session.projectId, session.agentId, session.sessionId);
+    for (const child of await this.ownedSubagents(session)) {
+      if (child.agentId)
+        await this.sealInterruptedTask(session.projectId, child.agentId, child.sessionId);
+    }
+    this.sealedTrees.add(session.sessionId);
   }
 
   /**

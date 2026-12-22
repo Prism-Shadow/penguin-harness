@@ -133,7 +133,9 @@ interface ImageUrlPayload {
 interface InlineDataPayload {
   type: "inline_data";
   role: "user" | "assistant";
-  data: string;               // other binary content, base64-encoded
+  data: string;               // other binary content, base64-encoded; or, for a user audio clip the Session
+                              // saved, penguin-file:<name> (a file in the Session scratchpad, named by
+                              // the preceding user text's `[attached file: <path>]` line)
   mime_type: string;
   fidelity?: Fidelity;
 }
@@ -221,7 +223,7 @@ partial_text(start) → partial_text(delta) → … → partial_text(stop) → t
 
 这套词汇是封闭的：只有当既有记录都不承载某个事实、读端也推导不出来时，才新增记录或字段。`task_begin` / `task_end` 是四处明示例外之一（另三处是 `request_begin.thinking_level`、`session_update` 与 `compaction_end.handoff`）：此前没有任何记录说明一个 Task 从哪里开始、是否走到终点，各读端只能从用户的 Prompt 推导。
 
-Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随后 stop 钩子留下的 `hook` 记录。stop 钩子以 `continue` 续出的 Task（例如 goal 的一轮）各成一对。手动压缩与模型切换不是 Task，不写这对记录。载荷只有类型：Task 如何结束，由这对记录之间的记录读出（`abort`、终局的 `request_end` 或 `compaction_end`）；由谁发起，由输入本身读出。抛出异常的 Task 不写 `task_end`，因此未闭合的 `task_begin` 表示该 Task 没有走到终点。这对记录在 Trace 中的位置见 [Trace 设计](/sessions-and-traces#trace-设计)。
+Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随后 stop 钩子留下的 `hook` 记录。stop 钩子以 `continue` 续出的 Task（例如 goal 的一轮）各成一对。手动压缩与模型切换不是 Task，不写这对记录。载荷只有类型：Task 如何结束，由这对记录之间的记录读出（`abort`、终局的 `request_end` 或 `compaction_end`）；由谁发起，由输入本身读出。开始的 Task 一律闭合：抛出异常的 Task 在异常传出之前写一条携带异常信息的 `abort` 与一条 `task_end`，因此只有进程退出才会留下未闭合的 `task_begin`。Session 是否在运行也这样读：最后一条 `task_begin` 之后没有 `task_end` 或 `abort` 即在运行（`@prismshadow/amsp` 的 `taskRunState(records)`，另返回 `taskBeganAt` 与 `lastTaskEnd`）。进程退出留下的未闭合 Task，由下一次装载该 Session 的服务端追加一条 `error_code` 为 `server_shutdown` 的 `abort` 与一条 `task_end` 闭合。这对记录在 Trace 中的位置见 [Trace 设计](/sessions-and-traces#trace-设计)。
 
 `session_update` 记录 Session 级运行设置的一次变更，载荷只列出变更后的取值，字段沿用该设置在别处的名字。目前只有一项设置，即模型：`provider` 与 `model_id` 同 `session_meta` 中的这对字段，指 Session **下一个**上下文所用的模型。会话内切换模型完成时，Session 经自己的 Trace 出口写下它，与写 Task 记录相同，从不触发开档：它写在被离开的上下文的文件末尾，有压缩时位于 `compaction_end` 之后，并在写入时推入输出流，恰好一次。在其后出现 `request_begin` 之前，该文件的上下文视为已关闭，下一个上下文开在它所记的模型上；多条时取最后一条。它不是消息，不开启 Task，也不参与 Task 用时的计算。它之所以是明示例外，是因为从切换完成到下一个文件的 `session_meta` 之间，没有别的记录记下目标模型。此前写下的 Trace 不带这条记录，读端由前后两条 `session_meta` 推导切换。
 
@@ -229,10 +231,11 @@ Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随�
 
 ```ts
 type ErrorCode =
-  // abort causes (a user interruption, or the turn cap)
+  // abort causes (a user interruption, a server shutdown, or the turn cap)
   | "user_abort"
   | "backoff_interrupted"
   | "compaction_interrupted"
+  | "server_shutdown"         // the server shut down (a restart, an update, a stop) mid-run
   | "max_turns"               // the Task reached max_turns; error_message names the cap
   // LLM request failures (request_end / compaction_end)
   | "timeout"                 // idle timeout / connection went silent
@@ -416,7 +419,7 @@ interface CompactionEndPayload {
 interface AbortPayload {
   type: "abort";
   error_code?: ErrorCode;     // user_abort / backoff_interrupted / compaction_interrupted /
-                              // max_turns (the turn cap)
+                              // server_shutdown / max_turns (the turn cap)
   error_message?: string;     // the turn cap's names the cap: "reached max turns (40)"
   reason?: string | null;     // legacy: older Traces carry the cause as English prose here;
                               // the engine no longer writes it
