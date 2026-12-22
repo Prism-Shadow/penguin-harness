@@ -91,7 +91,7 @@ export function RoundFacts({
         <TargetIcon />
         {formatPercent(facts.hitRate)}
       </StatChip>
-      <StatChip label={`${S.common.cost}（${currency}）`}>
+      <StatChip label={S.common.costIn(currency)}>
         <CircleDollarSignIcon />
         {formatMoney(facts.cost ?? null, currency)}
       </StatChip>

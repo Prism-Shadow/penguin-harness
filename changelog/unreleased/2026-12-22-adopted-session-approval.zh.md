@@ -10,6 +10,7 @@
 
 ## 细节
 
-- 组织的 Session 仍以 `allow-all` 收录，与组织运行时创建它时一致；子 Agent 的 Session 跟随派生它的 Session。
+- 组织的 Session 收录时先询问，公司模式认出它是工位或工单的 Session 后，立即采用组织自己的审批模式。Trace 不记录这个模式：以前设为 `deny-all` 的组织，找回的工位会以 `allow-all` 运行。挂在工单上的个人对话保持自己的模式。
+- 子 Agent 的 Session 跟随派生它的 Session。
 - Project 配置无法读取时，收录的 Session 在每次工具调用前询问。
 - 旧版本已收录的 Session 保持现有模式。

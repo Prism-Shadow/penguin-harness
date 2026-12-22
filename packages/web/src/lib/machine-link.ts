@@ -41,6 +41,30 @@ export function machineLink(
 }
 
 /**
+ * The machine's state in the Machines page's words, to stand beside its name; null while there is
+ * nothing to say (it answers, or the list has not).
+ */
+export function machineLinkWord(link: MachineLink | null): string | null {
+  const words = S.machines.state;
+  switch (link) {
+    case "reconnecting":
+      return words.reconnecting;
+    case "reconnectStopped":
+      return words.reconnectStopped;
+    case "signInRefused":
+      return words.signInRefused;
+    case "stopped":
+      return words.stopped;
+    case "notConnected":
+      return words.notConnected;
+    case "missing":
+      return words.unreachable;
+    default:
+      return null;
+  }
+}
+
+/**
  * The new-chat composer's Agent picker while nothing is on offer: why, for a workspace on a
  * machine — the machine's state as the Machines page shows it, or that machine's own failure once
  * it is connected — and plain loading otherwise (`link` null: the workspace is on this server).

@@ -224,7 +224,9 @@ test("subagent renders as a chip; the panel shows the call graph and child conve
   // Close the tab (its × — the last tab, so the dock stays on its start page and the pinned
   // scope goes with the tab), then reopen from the start page -> back to the DEFAULT
   // latest-Task scope.
-  await rightDock.locator('[data-slot="dock-tab-close"][aria-label="关闭面板: Agent 面板"]').click();
+  await rightDock
+    .locator('[data-slot="dock-tab-close"][aria-label="关闭面板: Agent 面板"]')
+    .click();
   await expect(rightDock.getByTestId("dock-picker")).toBeVisible();
   await rightDock.getByTestId("dock-pick-agents").click();
   await expect(agentsTabActive(page)).toBeVisible();
@@ -320,7 +322,8 @@ test("auto-open lifecycle: spawn opens the tab, a plain task keeps it, manual cl
   const ta = page.locator('[data-slot="composer"]:not([data-testid="dock"] *) textarea').first();
   await ta.waitFor();
   // The tab's × is the pointer's; the keyboard closes the tab with Delete.
-  const closeAgentsTab = () => page.locator('[data-slot="dock-tab-close"][aria-label="关闭面板: Agent 面板"]').click();
+  const closeAgentsTab = () =>
+    page.locator('[data-slot="dock-tab-close"][aria-label="关闭面板: Agent 面板"]').click();
 
   // Task 1 spawns: the tab comes up ITSELF once the spawn goes live (no clicks).
   await ta.fill("run a subagent");

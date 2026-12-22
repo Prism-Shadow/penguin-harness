@@ -1,5 +1,5 @@
 import * as React from "react"
-import { BotIcon, FileCodeIcon, FolderIcon, MonitorIcon, TerminalIcon } from "lucide-react"
+import { BotIcon, FileCodeIcon, FolderIcon, TerminalIcon } from "lucide-react"
 // PenguinHarness's own sidebar draws Kubai icons through NavIcon, destinations in colour and controls in line, toggle included.
 import { HourglassIcon, LoaderCircleIcon, PlusIcon, SearchIcon, SidebarIcon } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
@@ -49,8 +49,8 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
-  PromptInputPills,
-  PromptInputStack,
+  PromptInputDetails,
+  PromptInputExpand,
   Separator,
   Sidebar,
   SidebarContent,
@@ -65,7 +65,6 @@ import {
   SidebarProvider,
   SidebarTrigger,
   Spinner,
-  StatusDot,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -139,7 +138,6 @@ const copy = {
     placeholder: "Ask for a follow-up change...",
     model: "Model",
     agent: agents[sessionAgent].name,
-    machine: machineName(machines[chatSession.machine], "en"),
     streamed:
       "I searched e2e/ and found two more fixed waits, in login.spec.ts and settings.spec.ts. Both now wait for the element they need instead of a set time, and the suite passes ten runs in a row.",
   },
@@ -169,7 +167,6 @@ const copy = {
     placeholder: "让它接着改点什么…",
     model: "模型",
     agent: agents[sessionAgent].name,
-    machine: machineName(machines[chatSession.machine], "zh"),
     streamed:
       "我在 e2e/ 里又找到两处固定等待，分别在 login.spec.ts 和 settings.spec.ts。现在它们都改为等待所需的元素出现，而不是等一段固定时间，整套测试连续十次都通过了。",
   },
@@ -270,29 +267,14 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
 
 function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string) => void }) {
   return (
-    // The floating composer, as in a conversation: where the chat runs (the Agent, the project,
-    // the machine) is a quiet line of facts over the card, which holds what is said and how.
-    <PromptInputStack>
-      <PromptInputPills className="@container/pills">
-        <span>
-          <BotIcon aria-hidden />
-          <span className="min-w-0 truncate @max-[24rem]/pills:sr-only">{t.agent}</span>
-        </span>
-        <span className="min-w-0 shrink">
-          <FolderIcon aria-hidden />
-          <span className="min-w-0 truncate">{chatSession.project}</span>
-        </span>
-        <span>
-          <MonitorIcon aria-hidden />
-          <span className="min-w-0 truncate @max-[26rem]/pills:sr-only">{t.machine}</span>
-          <StatusDot status="success" className="size-1.5" />
-        </span>
-      </PromptInputPills>
-      <PromptInput variant="raised" className="w-full" onSubmit={({ text }) => {
+    // The composer of a conversation: one line until there is more to say, and under it where the
+    // chat runs (the Agent, the project) and which model answers.
+    <div>
+      <PromptInput variant="raised" inline className="w-full" onSubmit={({ text }) => {
           if (text.trim()) onSend(text.trim())
         }}>
         <PromptInputBody>
-          <PromptInputTextarea placeholder={t.placeholder} />
+          <PromptInputTextarea hints={[t.placeholder]} />
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>
@@ -302,23 +284,34 @@ function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string
                 <PromptInputActionAddAttachments />
               </PromptInputActionMenuContent>
             </PromptInputActionMenu>
-            <PromptInputSelect items={models} defaultValue="opus">
-              <PromptInputSelectTrigger aria-label={t.model}>
-                <PromptInputSelectValue />
-              </PromptInputSelectTrigger>
-              <PromptInputSelectContent>
-                {models.map((m) => (
-                  <PromptInputSelectItem key={m.value} value={m.value}>
-                    {m.label}
-                  </PromptInputSelectItem>
-                ))}
-              </PromptInputSelectContent>
-            </PromptInputSelect>
           </PromptInputTools>
           <PromptInputSubmit />
         </PromptInputFooter>
+        <PromptInputExpand />
       </PromptInput>
-    </PromptInputStack>
+      <PromptInputDetails>
+        <span>
+          <BotIcon aria-hidden />
+          <span>{t.agent}</span>
+        </span>
+        <span data-shorten="0">
+          <FolderIcon aria-hidden />
+          <span className="min-w-0 truncate">{chatSession.project}</span>
+        </span>
+        <PromptInputSelect items={models} defaultValue="opus">
+          <PromptInputSelectTrigger aria-label={t.model} className="ms-auto">
+            <PromptInputSelectValue />
+          </PromptInputSelectTrigger>
+          <PromptInputSelectContent>
+            {models.map((m) => (
+              <PromptInputSelectItem key={m.value} value={m.value}>
+                {m.label}
+              </PromptInputSelectItem>
+            ))}
+          </PromptInputSelectContent>
+        </PromptInputSelect>
+      </PromptInputDetails>
+    </div>
   )
 }
 

@@ -94,7 +94,9 @@ describe("a Markdown table in a reply", () => {
     const html = reply(["| Text |", "| --- |", `| ${latin(80)} |`, `| ${latin(120)} |`].join("\n"));
     const line = (text: string) =>
       /data-cell-line/.test(
-        [...html.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)].find(([, , inner]) => inner === text)?.[1] ?? "",
+        [...html.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)].find(
+          ([, , inner]) => inner === text,
+        )?.[1] ?? "",
       );
     expect(kindOf(html, latin(80))).toBe("prose");
     expect(line(latin(80))).toBe(true);

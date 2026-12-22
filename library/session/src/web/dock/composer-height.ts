@@ -41,7 +41,8 @@ export function measureComposer(element: HTMLElement | null): (() => void) | und
   if (element === null) return undefined;
   const update = (raw: number) => {
     const next = Math.ceil(raw);
-    if (next === 0 || next === height) return;
+    // An expanded message box fills the conversation's room: that is no height a dock leaves clear.
+    if (next === 0 || next === height || element.hasAttribute("data-expanded")) return;
     height = next;
     for (const listener of listeners) listener();
   };
@@ -104,7 +105,8 @@ function keepEditingLine(editor: HTMLTextAreaElement, oldTop: number, oldHeight:
 }
 
 /** Keep the input and its notices reachable when a phone cannot fit them above an open dock.
- * The viewport starts at the input end of the composer. Its content keeps its natural height.
+ * `element` is the page's foot (ComposerFooter); past its room it scrolls, starting at the input
+ * end, and its content keeps its natural height.
  */
 export function measureMergedComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
@@ -131,12 +133,12 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
       ? `${Math.max(0, viewport.offsetTop + viewport.height - host.getBoundingClientRect().top)}px`
       : "";
     const available = area.getBoundingClientRect().bottom - chat.getBoundingClientRect().top;
-    if (available <= 0) return;
+    if (available <= 0 || element.hasAttribute("data-expanded")) return;
     // Give the field room to edit even when that means a shorter dock. In a very short window
     // both regions can still scroll; the user's stored dock ratio does not change.
     const editingRoom = Math.min(Math.max(editor.offsetHeight, editor.scrollHeight), available / 2);
     const limit = Math.max(available - DOCK_MIN_HEIGHT_PX, editingRoom);
-    const scroll = content.getBoundingClientRect().height > limit;
+    const scroll = element.scrollHeight > limit;
     const maxHeight = scroll ? `${Math.floor(limit)}px` : "";
     const resized = element.style.getPropertyValue("--dock-composer-max-height") !== maxHeight;
     const oldHeight = editor.clientHeight;
