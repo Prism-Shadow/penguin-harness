@@ -60,10 +60,6 @@
  *   a closed contribution slot and a malformed tab are each refused, naming the contribution
  *   where it is the tab's.
  * - Pages with no tab get a hint in the API and status file; adding a tab clears it.
- * - Faults of its pages the UI rules know stand in the status file a moment after the load, with the
- *   file, the line and what to write; they go as they are fixed or said to be meant, an edit of the
- *   handler alone brings them back at once, and a load that fails says only why.
- * - Hints that come after the workbench was removed do not bring its folder back.
  * - Its folders are at the agent level unless it names another. Installed from a plugin, it also
  *   has a server and a machine level, the same for every copy of the app, and removing one copy
  *   leaves them; made in place, a shared level is refused naming the agent level.
@@ -1388,59 +1384,6 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     await writeContributions({ "WebModule.sessionTabs": [TAB] });
     expect(((await reload()) as { hints: string[] }).hints).toEqual([]);
   });
-
-  /** The status file once its hints are complete. */
-  async function settled(revision: string): Promise<Record<string, unknown> & { hints: string[] }> {
-    const file = path.join(dir, ".build", "status.json");
-    let status: { revision?: string; pending?: string } = {};
-    await waitFor(() => {
-      status = JSON.parse(nodeFs.readFileSync(file, "utf8"));
-      return status.revision === revision && status.pending === undefined;
-    }, 20_000);
-    return status as Awaited<ReturnType<typeof settled>>;
-  }
-
-  /** Two theme colours that do not belong together: what an Agent is told of. */
-  const send = ".send { background: var(--wb-accent); color: var(--wb-fg); }\n";
-
-  it("says what is wrong in the pages after a load, and goes quiet as it is fixed or meant", async () => {
-    const style = path.join(dir, "ui", "style.css");
-    await fs.writeFile(style, `.a { margin: 0; }\n${send}`);
-    const first = await reload();
-    // The load is answered first: its pages are still to be read, and the file says so.
-    expect(first.hints).toEqual([]);
-    const { hints } = await settled(first.revision);
-    expect(hints).toHaveLength(2);
-    expect(hints[0]).toMatch(/^ui\/style\.css:2 — .*\[color-pair\].*var\(--wb-accent-fg\)/);
-    expect(hints[1]).toContain("ui-allow <rule>: <reason>");
-    expect((await list())[0]).toMatchObject({ hints: [], pageHints: hints });
-
-    // An edit of the handler alone: the pages are as they were, and so is what is said of them.
-    await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
-    expect((await reload()).pageHints).toEqual(hints);
-
-    await fs.writeFile(style, `/* ui-allow color-pair: the bar holds no text */\n${send}`);
-    expect((await settled((await reload()).revision)).hints).toEqual([]);
-    expect((await list())[0]!.pageHints).toEqual([]);
-  }, 60_000);
-
-  it("a load that fails says only why, nothing about the pages", async () => {
-    await fs.writeFile(path.join(dir, "ui", "style.css"), send);
-    await fs.writeFile(path.join(dir, "index.ts"), "export default 1 + ;\n");
-    const failed = await reload();
-    expect(failed).toMatchObject({ error: expect.stringContaining("index.ts:1"), pageHints: [] });
-    expect(await settled(failed.revision)).toMatchObject({ ok: false, hints: [] });
-  }, 60_000);
-
-  it("hints still being found when the workbench is removed do not bring its folder back", async () => {
-    // Long enough that its hints are still being found when the folder goes.
-    const rules = Array.from({ length: 4_000 }, (_, i) => send.replace(".send", `.a${i}`));
-    await fs.writeFile(path.join(dir, "ui", "style.css"), rules.join(""));
-    await reload();
-    expect((await owner.delete(`${base}/demo`)).status).toBe(204);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await expect(fs.stat(dir)).rejects.toMatchObject({ code: "ENOENT" });
-  }, 60_000);
 
   it("keeps its files at the agent level by default; installed from a plugin it also has a server and a machine level, which every copy shares and no removal takes", async () => {
     const machineHome = path.join(t.root, "machine-home");

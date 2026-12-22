@@ -187,25 +187,15 @@ async function requireAgent() {
 /** A workbench passes when it loaded, contributes a tab and its manifest needs no fix. */
 const loaded = (workbench) =>
   !workbench.error && workbench.tabs?.length && !workbench.hints?.length;
-/** Lists the target's workbenches, which loads them, and returns this one's load result. */
-async function listed() {
+/** Lists the target's workbenches, which loads them, and prints this one's load result. */
+async function check() {
+  await requireAgent();
   const body = await readJson(`${agentsRoute()}/${encodeURIComponent(agentId)}/workbenches`);
   const workbench = body.workbenches?.find((item) => item.id === workbenchId);
   if (!workbench)
     throw new Error(
       `No workbench ${workbenchId} under Agent ${agentId}. Check the target folder and package.json.`,
     );
-  return workbench;
-}
-/** Prints the load result, with the hints about its pages, which follow a load by a moment. */
-async function check() {
-  await requireAgent();
-  let workbench = await listed();
-  // Not for long: a server that predates these hints never has them.
-  for (let i = 0; i < 12 && !workbench.error && workbench.pageHints === undefined; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    workbench = await listed();
-  }
   console.log(JSON.stringify(workbench, null, 2));
   return loaded(workbench) ? 0 : 1;
 }

@@ -1,6 +1,6 @@
 /** Reads the files, asks every rule of the surface, and sets aside what a comment excuses. */
 import { leftOut, readable, readSource, type Source } from "./read/source.js";
-import { ruleOf, rulesFor, SWITCHES, type Switches } from "./rules/index.js";
+import { ruleOf, rulesFor } from "./rules/index.js";
 import type {
   Excused,
   Finding,
@@ -15,8 +15,6 @@ export interface ScanOptions {
   readonly surface: Surface;
   /** Only these rules; all of the surface's when left out. */
   readonly rules?: readonly string[];
-  /** Which rules are taken back; the table in ./rules/switches.ts when left out. */
-  readonly switches?: Switches;
 }
 
 /** A scan that was given nothing it can read: a wrong path would otherwise look like a clean page. */
@@ -158,12 +156,8 @@ const isReason = (text: string) =>
  * Reads the files, and once more the ones another file takes a style from: `styles.ts` is a table
  * of data until somebody writes `style={styles.card}`.
  */
-function* readAll(files: readonly ScanFile[]): Generator<void, Source[]> {
-  const sources: Source[] = [];
-  for (const file of files) {
-    sources.push(readSource(file));
-    yield;
-  }
+function readAll(files: readonly ScanFile[]): Source[] {
+  const sources = files.map((file) => readSource(file));
   const byPath = new Map(files.map((file, i) => [file.path.replace(/(\/index)?\.\w+$/, ""), i]));
   const taken = new Map<number, Map<string, string>>();
   for (const source of sources)
@@ -178,47 +172,12 @@ function* readAll(files: readonly ScanFile[]): Generator<void, Source[]> {
       const names = taken.get(file) ?? new Map<string, string>();
       taken.set(file, names.set(name, property));
     }
-  for (const [file, names] of taken) {
-    sources[file] = readSource(files[file]!, names);
-    yield;
-  }
+  for (const [file, names] of taken) sources[file] = readSource(files[file]!, names);
   return sources;
 }
 
 export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResult {
-  const steps = scanning(files, options);
-  for (;;) {
-    const step = steps.next();
-    if (step.done === true) return step.value;
-  }
-}
-
-/** How long a scan in the background holds on to the thread before it lets others have it. */
-const SLICE_MS = 8;
-
-/**
- * The same scan for a process with other work on its hands: it hands the thread back after every
- * few milliseconds, at the next file or rule. Null when `signal` stopped it.
- */
-export async function scanAside(
-  files: readonly ScanFile[],
-  options: ScanOptions & { readonly signal?: AbortSignal },
-): Promise<ScanResult | null> {
-  const steps = scanning(files, options);
-  for (;;) {
-    await new Promise((resolve) => setImmediate(resolve));
-    if (options.signal?.aborted === true) return null;
-    const until = performance.now() + SLICE_MS;
-    do {
-      const step = steps.next();
-      if (step.done === true) return step.value;
-    } while (performance.now() < until);
-  }
-}
-
-/** A scan in steps, each one file read or one rule asked about one file. */
-function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<void, ScanResult> {
-  const { surface, switches = SWITCHES } = options;
+  const { surface } = options;
   const known = files.filter((file) => readable(file.path));
   if (known.length === 0) throw new NothingScanned(files.length);
   const skipped: Skipped[] = [];
@@ -229,11 +188,11 @@ function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<
   });
   for (const id of options.rules ?? [])
     if (ruleOf(id) === undefined) throw new Error(`No rule is named ${id}.`);
-  const rules = rulesFor(surface, switches).filter(
+  const rules = rulesFor(surface).filter(
     (rule) => options.rules === undefined || options.rules.includes(rule.id),
   );
 
-  const sources = yield* readAll(wanted);
+  const sources = readAll(wanted);
   const declared = new Set<string>();
   for (const source of sources)
     for (const d of source.declarations) if (d.property.startsWith("--")) declared.add(d.property);
@@ -287,15 +246,10 @@ function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<
           column: source.column(hit.at),
         });
       }
-      yield;
     }
     for (const { rules: named, reason, line } of allowed)
       for (const id of named)
-        if (
-          (options.rules?.includes(id) ?? true) &&
-          switches[id] !== "off" &&
-          !met.has(`${line} ${id}`)
-        )
+        if ((options.rules?.includes(id) ?? true) && !met.has(`${line} ${id}`))
           unused.push({ rule: id, path: source.path, line, reason });
   }
   findings.sort(worstFirst);
@@ -304,7 +258,7 @@ function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<
 }
 
 /** The order of a message: the rule that hurts most people first, then by place. */
-export function worstFirst(a: Finding, b: Finding): number {
+function worstFirst(a: Finding, b: Finding): number {
   const weight = (id: string) => ruleOf(id)!.weight;
   return weight(b.rule) - weight(a.rule) || compare(a.path, b.path) || a.at - b.at;
 }

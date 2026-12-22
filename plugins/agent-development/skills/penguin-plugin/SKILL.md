@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.22.1
+version: 2026.12.17.1
 ---
 
 # Penguin Plugins
@@ -25,7 +25,6 @@ The package is the source and the Agent's copy is its installation: you edit the
   - [Types come from the harness that runs you](#types-come-from-the-harness-that-runs-you)
   - [Pages in TSX](#pages-in-tsx)
   - [Theme](#theme)
-  - [Hints about the pages](#hints-about-the-pages)
   - [Tabs are contributions](#tabs-are-contributions)
 - [Operate with plugin host](#operate-with-plugin-host)
   - [The host](#the-host)
@@ -51,14 +50,14 @@ If the user's message only invokes this skill (e.g. "use penguin-plugin skill") 
 For an app inside PenguinHarness, the Plugin host already runs the Agent; do not ask the user to choose SDK/API architecture or enable Agent API keys. The target is the Agent the request names, else the current one (the Environment's Agent ID). If the request says **new Agent**, create it first with `agent-initialization`: list existing agent ids, choose an unused id (letters, digits and underscores), and write its role. Give a contract reviewer domain instructions, not app-building skills. Inherit the current runtime unless the user specified another. Keep the resolved target id for the whole task.
 
 1. **Write the package** in the Workspace, at `<Workspace>/<name>/`, where `<name>` is the plugin's name and its npm `name`, unscoped (letters, digits, `-` and `_`, and not the name of a plugin that ships with PenguinHarness): `package.json`, `tsconfig.json`, `src/index.ts`, `icon.svg` and `workbenches/<workbench_id>/` with the three-file scaffold (*Layout*, *The manifest and the handler*). Every visible app needs a `WebModule.sessionTabs` contribution. Keep only source under `workbenches/<id>/`: no `state.json`, dot files or `node_modules`, which the library refuses.
-2. **Build it**: `penguin plugin build <Workspace>/<name>`. It writes `ifaces.json` with this PenguinHarness's own generator, needing neither npm nor the network, and prints what the package carries; a warning names a part the library will not install, and why. Under it come the faults it knows in the workbenches' pages, if any (*Hints about the pages*).
+2. **Build it**: `penguin plugin build <Workspace>/<name>`. It writes `ifaces.json` with this PenguinHarness's own generator, needing neither npm nor the network, and prints what the package carries; a warning names a part the library will not install, and why.
 3. **Put it on the server**: `penguin plugin link <Workspace>/<name>`. The directory stays where it is and the server's library reads it in place, so moving or deleting it takes the plugin out of the library (installed copies keep running). A server without npm (the desktop app, unless Node.js is installed) cannot link: `penguin plugin install <Workspace>/<name>` uploads a copy instead.
 4. **Install it on the target**: `penguin agent plugin add <name> --agent-id <target_agent_id>` copies each workbench into `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, which the server loads, versions and puts on the App Center. The copy's `.plugin.json` records the package's npm `version` it came from.
 5. **Check it**, and after **every** edit of the package sync and check it again with one command, which repeats steps 2 to 4 as needed:
    ```bash
    node "<this skill directory>/scripts/check.mjs" --sync <Workspace>/<name> <target_agent_id>
    ```
-   It builds the package; leaves a link as it is, re-uploads an uploaded copy at the same version, or, the first time, links or uploads it; installs it on the Agent again, which rewrites the Agent's copy; and prints each workbench's load result and App Center tile. Success means exit 0 — `error: null`, your tab present, no hints, and the tile there unless the manifest turns it off — not merely files on disk. Its build step also prints what is wrong in the pages, which fails nothing: settle each point before you hand the app over (*Hints about the pages*). The helper uses only this Session's injected server URL/token/Project and `penguin`, registers Agents created through file tools, and bypasses shell HTTP proxies. Never print tokens, scan ports, read project credentials, or use another running Penguin instance. If the injected variables are unavailable, ask the user to open the target Agent's new conversation once. An edit needs no new version; raise the workbench's `penguin.version` when you hand a change over, which is how other Agents' copies learn they are behind, and the npm `version` when you share the package.
+   It builds the package; leaves a link as it is, re-uploads an uploaded copy at the same version, or, the first time, links or uploads it; installs it on the Agent again, which rewrites the Agent's copy; and prints each workbench's load result and App Center tile. Success means exit 0 — `error: null`, your tab present, no hints, and the tile there unless the manifest turns it off — not merely files on disk. The helper uses only this Session's injected server URL/token/Project and `penguin`, registers Agents created through file tools, and bypasses shell HTTP proxies. Never print tokens, scan ports, read project credentials, or use another running Penguin instance. If the injected variables are unavailable, ask the user to open the target Agent's new conversation once. An edit needs no new version; raise the workbench's `penguin.version` when you hand a change over, which is how other Agents' copies learn they are behind, and the npm `version` when you share the package.
 6. Read the installed copy's `.harness/plugin.d.ts` for exact host types and `.build/status.json` for compiler feedback. `.harness/README.md` is the running server's contract. Fix named diagnostics in the package, never in the installed copy, which the next sync overwrites, then sync again.
 7. Exercise a real request through your handler, wait for a terminal result, and inspect the returned answer or downloaded report. For HTTP tests use the injected URL with `curl --noproxy '*'`, bearer token only in the header. Check malformed input and empty/loading/failed states too. A compiler pass is not an end-to-end test. If browser automation is unavailable, report that limitation; finish the HTTP and script-syntax checks and state that the visual check remains unverified. Do not launch a separate system browser or install a DOM/browser test environment for a one-off workbench.
 8. Hand off with the App Center tile: name it by its title, say it is on the App Center (**Apps** in the sidebar, `/apps`), and give the full page it opens (`/app/<project>/<target_agent_id>/<workbench_id>`). Mention the tab beside the target Agent's chat (`/agents/<target_agent_id>`, New chat), which works before the user sends a message, and that the package is in `<Workspace>/<name>/` and on the Plugins page.
@@ -74,7 +73,7 @@ When the user asks for a workbench on one Agent only — no plugin, nothing on t
    ```bash
    node "<this skill directory>/scripts/check.mjs" <target_agent_id> <workbench_id>
    ```
-   The helper's rules are those of step 5 above, and so is success, without the tile check. `pageHints` in what it prints are the *Hints about the pages*.
+   The helper's rules are those of step 5 above, and so is success, without the tile check.
 3. Hand off through its App Center tile, or **Agents → target Agent → New chat → the named workbench tab** (`/agents/<target_agent_id>`).
 
 Such a workbench has no `server` or `machine` data level (*A workbench's folders*) and nothing to share until it is wrapped in a package.
@@ -425,19 +424,6 @@ A workbench page is a separate document, so it inherits nothing from the app's s
 **The page is see-through.** In the app a page's body paints nothing, so whatever the app shows under the chat — the theme's page colour, the Frost sheet, the user's wallpaper — shows through the page as it does under the conversation. Leave the body without a background to keep that. For a solid sheet (a drawing surface, a page that must not show an image behind it), paint the app's opaque page colour yourself: `body { background: var(--wb-canvas); }` on a plain page, `var(--ui-canvas)` in a TSX page's stylesheet. A background your own rules set always wins. Cards, inputs and buttons keep their own fills.
 
 Keep empty alerts hidden. A component rule such as `.notice { display: flex }` overrides the browser's default `[hidden]` styling; the shared stylesheet preserves `[hidden]`, and standalone custom CSS should do the same. Check both empty and populated states.
-
-### Hints about the pages
-
-`penguin plugin build` and the server read every page under `ui/` for theme colours that do not belong together, a text and the background it stands on, at rest, under the pointer or disabled, so that some theme makes the text unreadable: a class of yours that colours a button's label, for example, while the shared stylesheet still paints its hover. Both say `<file>:<line>`, the fault and what to write there, worst first and one line per kind (`×40` counts the places). No line means that this fault was not found, not that the page is right: whether it follows the theme and the text size (*Theme*), works with the keyboard and says an error in plain words is still yours to check. The build prints them; the server puts them into the copy's `.build/status.json`, among `hints`, a moment after each load (`pending` stands there until they are in).
-
-They fail nothing, and exit 0 does not wait for them, so settle them yourself: write what the line says, everywhere it applies. Where the page is right as it is, say why on the line above, and the hint does not come back:
-
-```css
-/* ui-allow color-pair: the bar holds no text, its label stands beside it */
-.bar { background: var(--wb-accent); color: var(--wb-fg); }
-```
-
-`<!-- ui-allow <rule>: <reason> -->` in HTML, `{/* … */}` between JSX tags. The comment covers the element, stylesheet rule or table of values under it, and needs a reason in words. It is for what is meant, not for a hint that is work to settle.
 
 ### Tabs are contributions
 

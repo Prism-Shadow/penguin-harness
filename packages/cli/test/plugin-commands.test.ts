@@ -583,15 +583,15 @@ describe("penguin plugin build", () => {
     return dir;
   };
 
-  /** A package the generator can build: its sources, without the table it writes. */
-  const { "ifaces.json": _table, ...sources } = DESK;
-  const BUILDABLE = {
-    ...sources,
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: { target: "ES2022", module: "NodeNext", strict: true, noEmit: true },
-      include: ["src"],
-    }),
-    "src/index.ts": `import { Component } from "@prismshadow/penguin-core/plugin";
+  it("writes ifaces.json with the harness's own generator, with no node_modules in the package, and says what it carries", async () => {
+    const { "ifaces.json": _table, ...sources } = DESK;
+    const dir = await packageDir({
+      ...sources,
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { target: "ES2022", module: "NodeNext", strict: true, noEmit: true },
+        include: ["src"],
+      }),
+      "src/index.ts": `import { Component } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
 @Component({
@@ -605,10 +605,7 @@ export class DeskPlugin {}
 
 export default { modules: [DeskPlugin] } satisfies Plugin;
 `,
-  };
-
-  it("writes ifaces.json with the harness's own generator, with no node_modules in the package, and says what it carries", async () => {
-    const dir = await packageDir(BUILDABLE);
+    });
     expect(await cli(["plugin", "build", dir])).toBe(0);
     const written = JSON.parse(await fs.readFile(path.join(dir, "ifaces.json"), "utf8"));
     expect(written.plugin).toEqual({ modules: ["DeskPlugin"], replaces: [] });
@@ -616,22 +613,7 @@ export default { modules: [DeskPlugin] } satisfies Plugin;
     expect(out()).toContain(
       t.plugin.builtCarries([t.plugin.builtWorkbench("desk", "2026.11.28.1")]),
     );
-    // No page, nothing to say about one.
-    expect(out()).not.toContain(t.plugin.buildPageHints());
     expect(server.requests).toEqual([]);
-  }, 60_000);
-
-  it("says under a build that worked what is wrong in the pages, and what is meant stays unsaid", async () => {
-    const dir = await packageDir({
-      ...BUILDABLE,
-      "workbenches/desk/ui/style.css":
-        "/* ui-allow color-pair: the bar holds no text */\n.bar { background: var(--wb-accent); color: var(--wb-fg); }\n.send { background: var(--wb-accent); color: var(--wb-fg); }\n",
-    });
-    expect(await cli(["plugin", "build", dir])).toBe(0);
-    expect(out()).toContain(t.plugin.buildPageHints());
-    expect(out()).toMatch(/^workbenches\/desk\/ui\/style\.css:3 — .*var\(--wb-accent-fg\)/m);
-    expect(out()).not.toContain("style.css:2");
-    expect(stderr.join("")).toBe("");
   }, 60_000);
 
   it("refuses a directory without a tsconfig.json, and writes nothing", async () => {
