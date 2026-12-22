@@ -119,10 +119,13 @@ export type StepGroupHead = Pick<
   | "durationMs"
   | "terminal"
   | "actions"
->;
+> & {
+  /** The title says that every call was refused: the count then doesn't say it again. */
+  refused?: boolean;
+};
 
 export function SessionStepGroup({
-  head,
+  head: { refused = false, ...head },
   steps,
   ctx,
   renderStep,
@@ -147,8 +150,7 @@ export function SessionStepGroup({
   // this region, which can only see the rows while they are mounted.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
-  // Where every call was refused the title says it already (work-group.tsx).
-  const { denied, all } = deniedWork(steps);
+  const { denied } = deniedWork(steps);
   const rows: ActivityGroupRow[] = [
     ...steps.map((item) => ({
       key: item.id,
@@ -163,7 +165,7 @@ export function SessionStepGroup({
     <ActivityGroup
       {...head}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
-      count={count ? S.chat.workGroupSteps(count, all ? 0 : denied.length) : undefined}
+      count={count ? S.chat.workGroupSteps(count, refused ? 0 : denied.length) : undefined}
       pending={
         revealedForFind ||
         steps.some((item) => stepNeedsAction(item, ctx) || hasChildApproval(item, ctx))

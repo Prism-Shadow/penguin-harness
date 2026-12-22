@@ -9,10 +9,19 @@
  * - It says so both while the Task goes on and once it is over.
  * - Given calls refused in different ways, the line names none of them.
  * - Given only some calls were refused, the run is done and the refused are counted after its steps.
+ * - Given every call was refused and the run was then stopped, or still goes on, the line says that,
+ *   and counts the refused after its steps.
  * - A call cut short while it ran is no refusal.
  */
 import { createElement as h } from "react";
-import { approvalDecision, requestEnd, toolCall, toolCallOutput } from "@prismshadow/amsp";
+import {
+  abortEvent,
+  approvalDecision,
+  requestEnd,
+  textMessage,
+  toolCall,
+  toolCallOutput,
+} from "@prismshadow/amsp";
 import type { ApprovalDecision } from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -43,9 +52,10 @@ interface Call {
   status?: "completed" | "aborted";
 }
 
-/** The items the stream makes of these calls, as a live run or a reload would, its Task `over`. */
-function transcript(calls: Call[], over: boolean): ChatItem[] {
+/** The steps the stream makes of these calls, as a live run or a reload would, its Task `over`. */
+function transcript(calls: Call[], over: boolean | "stopped"): ChatItem[] {
   const model = createStreamModel();
+  pushMessage(model, textMessage("user", "go"));
   calls.forEach(({ decision, here, status }, i) => {
     const toolCallId = `c${i}`;
     pushMessage(model, toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId }));
@@ -61,13 +71,16 @@ function transcript(calls: Call[], over: boolean): ChatItem[] {
     );
   });
   if (over) {
-    pushMessage(model, requestEnd("completed"));
+    pushMessage(model, over === "stopped" ? abortEvent() : requestEnd("completed"));
     finalizeHistory(model);
   }
-  return model.items;
+  return model.items.filter((item) => item.kind === "tool_call");
 }
 
-async function line(calls: Call[], over = true): Promise<(string | null | undefined)[]> {
+async function line(
+  calls: Call[],
+  over: boolean | "stopped" = true,
+): Promise<(string | null | undefined)[]> {
   const items = transcript(calls, over);
   await mount(h(ThemeProvider, null, h(SessionWorkGroup, { items, ctx: CTX, isLast: false })));
   const head = document.querySelector("button[data-group-header]")!;
@@ -112,6 +125,11 @@ describe("a folded run with refused calls", () => {
   it("is done when some calls ran, and counts the refused after its steps", async () => {
     const calls: Call[] = [{ decision: "allow" }, { decision: "deny" }, { decision: "forbidden" }];
     expect(await line(calls)).toEqual([S.chat.workDone, S.chat.workGroupSteps(3, 2)]);
+  });
+
+  it("still counts them where the title says that the run was stopped", async () => {
+    const calls: Call[] = [{ decision: "deny" }];
+    expect(await line(calls, "stopped")).toEqual([S.chat.workStopped, S.chat.workGroupSteps(1, 1)]);
   });
 
   it("does not take a call cut short while it ran for a refusal", async () => {

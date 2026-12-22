@@ -78,6 +78,7 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
     kind: items.some((it) => it.kind === "tool_call") ? "tool" : "thinking",
     // The title doubles as status: "Running" while in progress, "Done" when finished.
     title,
+    refused,
     ...(startMs !== undefined ? { startMs } : {}),
     durationMs,
   };
