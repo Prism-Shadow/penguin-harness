@@ -385,8 +385,7 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
     const more = matchItems(joined, text);
     // Right after the app starts its own list is still on its way: an empty one says nothing yet.
     // Another Project is asked once its Agents are known, and not for one letter.
-    const waiting =
-      fetched.pending || (here && loading) || (othersPending && text.length !== 1);
+    const waiting = fetched.pending || (here && loading) || (othersPending && text.length !== 1);
     // Only the rows the panel can list become items: a Project of hundreds builds a few dozen.
     const items = [...local.slice(0, LOCAL_ROWS), ...more].map((n) => sessionItem(n, actions));
     const again = failed ? { retry } : {};

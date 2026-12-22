@@ -8,6 +8,8 @@
  *   command, a settings row.
  * - The prefixes `>`, `@` and `#` narrow to Commands, Agents and Conversations.
  * - Enter on an Agent opens a new chat with it; ⌘Enter opens its page instead.
+ * - An answer that lands late joins below the lit row, and Enter opens that row.
+ * - While an input method composes a word the list stands; the word is searched once confirmed.
  * - Escape closes the panel and gives focus back to where it was.
  * - One left edge runs down the panel, no tab is cut for a hint in either language, and on a phone
  *   the tab strip shows that it goes on, with a placeholder that fits.
@@ -183,6 +185,48 @@ test.describe("search palette", () => {
     await page.keyboard.press("Enter");
     await expect(panel(page)).toHaveCount(0);
     await expect(page.getByRole("textbox").last()).toBeFocused();
+  });
+
+  test("a late answer joins below the lit row, which Enter opens", async ({ page }) => {
+    // The file's name starts with the word, so it would come first; its answer is held back.
+    let land;
+    const held = new Promise((done) => (land = done));
+    await page.route(/\/search\?workspace=/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openPalette(page);
+    await field(page).pressSequentially("harbour");
+    const lit = row(page, "Chart the northern harbour");
+    await expect(lit).toHaveAttribute("aria-selected", "true");
+    const { y } = await lit.boundingBox();
+    land();
+    await expect(row(page, "harbour-map.ts")).toBeVisible();
+    await expect(lit).toHaveAttribute("aria-selected", "true");
+    expect((await lit.boundingBox()).y).toBe(y);
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/chat\//);
+  });
+
+  test("keeps the list while a word is composed, and searches it once confirmed", async ({
+    page,
+  }) => {
+    const input = await page.context().newCDPSession(page);
+    await openPalette(page);
+    const recent = row(page, "Plan the spring regatta");
+    await expect(recent).toBeVisible();
+    for (const text of ["g", "gang", "gang\u2006kou", "港kou"]) {
+      const end = text.length;
+      await input.send("Input.imeSetComposition", { text, selectionStart: end, selectionEnd: end });
+      await expect(field(page)).toHaveValue(text);
+      // Longer than a server answer waits for typing to pause.
+      await page.waitForTimeout(300);
+      await expect(recent).toBeVisible();
+    }
+    await input.send("Input.insertText", { text: "northern" });
+    await expect(row(page, "Chart the northern harbour")).toHaveAttribute("aria-selected", "true");
+    await expect(recent).toHaveCount(0);
   });
 
   test("closes on Escape and gives focus back", async ({ page }) => {

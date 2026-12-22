@@ -34,11 +34,7 @@ import { useAppCenter } from "./use-app-center";
 const opensInWindow = (shortcut: LocatedShortcut) =>
   shortcut.system === undefined || shortcut.system.frame !== undefined;
 
-function useApps(
-  text: string,
-  place: PalettePlace,
-  ready: boolean,
-): PaletteSourceResult {
+function useApps(text: string, place: PalettePlace, ready: boolean): PaletteSourceResult {
   const { user } = useAuth();
   const { currentProject, agents } = useProject();
   const { locale } = useLocale();
@@ -89,7 +85,10 @@ function useApps(
       };
     });
     // The system apps are known at once; the Project's own are read when the panel opens.
-    return { items: matchItems(items, text), pending: projectId !== null && local === null && !failed };
+    return {
+      items: matchItems(items, text),
+      pending: projectId !== null && local === null && !failed,
+    };
   }, [
     ready,
     inside,

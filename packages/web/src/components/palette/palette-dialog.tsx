@@ -479,7 +479,8 @@ function PalettePanel({
       const ahead = catchUp();
       const next = list.current?.next() ?? null;
       // What is lit on the page: of this list, or of the last one and lit in this one as well.
-      const item = lit?.answers === true && !ahead ? lit.item : lit?.item.id === next?.id ? next : null;
+      const item =
+        lit?.answers === true && !ahead ? lit.item : lit?.item.id === next?.id ? next : null;
       if (item !== null) link.current?.run(item, second && item.secondary !== undefined);
       else if (next === null && link.current?.certain === true) link.current.instead?.();
       else if (!event.repeat) {
