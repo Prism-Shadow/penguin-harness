@@ -6,7 +6,7 @@
  * explains why the prompt hangs off this switch), so the switch settles on what that request
  * answered rather than on the click. The permission belongs to this browser or desktop app alone,
  * so the switch shows what THIS device will do: on only where the account wants notifications
- * and the platform granted them here; the second card says what the platform answered.
+ * and the platform granted them here; the row under it says what the platform answered.
  */
 import { useState, useSyncExternalStore } from "react";
 import {
@@ -52,7 +52,7 @@ export function NotificationsPage() {
 
   return (
     <>
-      <SettingsCard>
+      <SettingsCard title={S.settingsPage.sections.taskAlerts}>
         <SettingsSwitchRow
           anchor="notifications"
           icon={BellRingIcon}
@@ -74,8 +74,6 @@ export function NotificationsPage() {
             });
           }}
         />
-      </SettingsCard>
-      <SettingsCard title={S.settingsPage.scopeDevice}>
         <SettingsRow
           anchor="notification-permission"
           icon={ShieldCheckIcon}

@@ -56,6 +56,15 @@ export function dockWidthFor(preferred: number, hostWidth: number): number {
 }
 
 /**
+ * The same rule as {@link dockWidthFor}, as the CSS of the dock's box in the row it stands in. The
+ * percentage makes it follow the row in the row's own layout, so a window or a sidebar that changes
+ * its width neither starts the dock's motion nor waits for a measurement.
+ */
+export function dockWidthCss(preferred: number): string {
+  return `min(${preferred}px, max(0px, 100% - ${MIN_CONVERSATION_WIDTH + RESIZE_HANDLE_PX}px))`;
+}
+
+/**
  * Whether the right dock, open on a wide layout, would leave the chat under its reading width
  * in a host this wide (the window less the expanded navigation column): the dock's own minimum
  * and the chat's do not both fit. The app shell answers by stepping its sidebar to the rail

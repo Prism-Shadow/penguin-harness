@@ -3,11 +3,22 @@
  *
  * - Only the open-window frame is one; every other frame is left to the handlers after it.
  * - The window has no Node and no <webview>, and none of the options a page could hide it with.
+ * - It looks like the main one: no system title bar, the macOS material behind it, and the window
+ *   bridge, told that this is not the main window. It shows once its page has painted.
+ * - A window whose page fails, or never answers, is shown all the same, and shown once: what comes
+ *   later must not bring back a window put away meanwhile.
  * - It is guarded before it loads, and loads the App's front page; before the server has an
  *   origin nothing is created.
  */
 import { describe, expect, it, vi } from "vitest";
-import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "../src/app-window.js";
+import {
+  SHOW_ANYWAY_MS,
+  appWindowOptions,
+  openAppWindow,
+  parseOpenWindowRequest,
+} from "../src/app-window.js";
+import { SECOND_WINDOW_ARGUMENT, titleBarWindowOptions } from "../src/title-bar.js";
+import { materialWindowOptions } from "../src/window-material.js";
 import { APP_WINDOW_OPTIONS } from "../src/util.js";
 
 describe("parseOpenWindowRequest", () => {
@@ -26,36 +37,62 @@ describe("parseOpenWindowRequest", () => {
   });
 });
 
+const LOOK = {
+  iconPath: null,
+  preload: "/app/dist/preload.cjs",
+  platform: "darwin",
+  reducedTransparency: false,
+} as const;
+
 describe("appWindowOptions", () => {
   it("is as hardened as a window a page opens, and cannot be hidden", () => {
-    const options = appWindowOptions("/icons/app.png");
+    const options = appWindowOptions({ ...LOOK, iconPath: "/icons/app.png" });
     expect(options.webPreferences).toEqual({
+      preload: "/app/dist/preload.cjs",
+      additionalArguments: [SECOND_WINDOW_ARGUMENT],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webviewTag: false,
     });
-    expect(options).toMatchObject(APP_WINDOW_OPTIONS);
+    expect(options).toMatchObject({ ...APP_WINDOW_OPTIONS, show: false });
     expect(options.icon).toBe("/icons/app.png");
-    expect(appWindowOptions(null)).not.toHaveProperty("icon");
+    expect(appWindowOptions(LOOK)).not.toHaveProperty("icon");
+  });
+
+  it.each(["darwin", "win32", "linux"] as const)("looks like the main window on %s", (platform) => {
+    for (const reducedTransparency of [false, true]) {
+      expect(appWindowOptions({ ...LOOK, platform, reducedTransparency })).toMatchObject({
+        ...titleBarWindowOptions(platform),
+        ...materialWindowOptions(platform, reducedTransparency),
+      });
+    }
   });
 });
 
 describe("openAppWindow", () => {
   function deps(origin: string | null) {
     const calls: string[] = [];
+    const painted: (() => void)[] = [];
     return {
       calls,
+      painted,
       log: vi.fn(),
       deps: {
         origin,
-        iconPath: null,
+        options: appWindowOptions(LOOK),
         create: () => {
           calls.push("create");
           return { id: 1 };
         },
         guard: () => {
           calls.push("guard");
+        },
+        whenPainted: (_window: { id: number }, then: () => void) => {
+          painted.push(then);
+        },
+        show: () => {
+          calls.push("show");
         },
         load: (_window: { id: number }, url: string) => {
           calls.push(`load ${url}`);
@@ -70,6 +107,37 @@ describe("openAppWindow", () => {
     expect(openAppWindow({ ...d, log })).toEqual({ id: 1 });
     expect(calls).toEqual(["create", "guard", "load http://127.0.0.1:4100/"]);
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("shows a window whose page did not load, which would never paint", async () => {
+    const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
+    const load = () => Promise.reject(new Error("ERR_CONNECTION_REFUSED"));
+    openAppWindow({ ...d, load, log });
+    await vi.waitFor(() => expect(calls).toContain("show"));
+    expect(log).toHaveBeenCalledOnce();
+  });
+
+  it("shows a window whose page never answers, and shows it once", () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, painted, log, deps: d } = deps("http://127.0.0.1:4100");
+      const shown = () => calls.filter((call) => call === "show").length;
+      openAppWindow({ ...d, load: () => new Promise<void>(() => {}), log });
+      vi.advanceTimersByTime(SHOW_ANYWAY_MS - 1);
+      expect(shown()).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(shown()).toBe(1);
+      painted.forEach((then) => then());
+      expect(shown()).toBe(1);
+
+      openAppWindow({ ...d, log });
+      painted.at(-1)?.();
+      expect(shown()).toBe(2);
+      vi.advanceTimersByTime(SHOW_ANYWAY_MS * 2);
+      expect(shown()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens nothing before the server has an origin", () => {

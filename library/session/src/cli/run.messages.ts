@@ -56,7 +56,7 @@ export const runEn: RunText = {
     sourceInvalid: (value) =>
       `Invalid --source value "${value}". penguin run takes no --source: every Session it creates is a CLI Session.`,
     sourceIgnored: () =>
-      "--source benchmark is no longer needed and is ignored: every Session penguin run creates is a CLI Session, archived until you unarchive it (Web App: Settings › Archived chats).",
+      "--source benchmark is no longer needed and is ignored: every Session penguin run creates is a CLI Session, archived until you unarchive it (Web App: Settings › Conversations & storage › Archived chats).",
     timeoutWithBackground: () =>
       "--timeout bounds the wait, and --background does not wait: drop one of them.",
     approvalNoTerminal: (tool, mode) =>

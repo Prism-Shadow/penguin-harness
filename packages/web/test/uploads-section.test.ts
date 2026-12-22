@@ -6,6 +6,8 @@
  * - Save is held while the limits are as stored. Pressed with a box that is empty, not a whole
  *   number or out of range, it sends nothing and marks that box with what to type; the other
  *   is not marked.
+ * - A box left out of range says so at once, before Save, which stays pressable; its own buttons
+ *   stop at the ends of the range.
  * - Typing the stored numbers back is no change.
  * - Save sends both numbers and the page is clean afterwards.
  * - A limit the server refuses stays on screen, unsaved, with the reason under the boxes.
@@ -18,7 +20,7 @@ import { en } from "../src/lib/strings-en";
 import { UploadsSection } from "@prismshadow/penguin-library-setting/web/uploads-section";
 import { AuthProvider } from "../src/state/auth";
 import { adminSettingsServer } from "./helpers/admin-settings";
-import { button, click, field, mount, type, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
 
 const MAX = "Max attachment size (MB)";
 const TOTAL = "Max total per message (MB)";
@@ -59,6 +61,24 @@ describe("the Upload limits page", () => {
     await type(field(MAX), "110");
     expect(button("Save").disabled).toBe(false);
     expect(field(MAX).getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("says what is wrong with a box once it is left, and leaves Save pressable", async () => {
+    const server = await openPage();
+    await run(() => field(TOTAL).focus());
+    await type(field(TOTAL), "99999");
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
+    await run(() => field(TOTAL).blur());
+    // The number stays as typed: it is said, not changed.
+    expect(field(TOTAL).value.replace(/\D/g, "")).toBe("99999");
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBe("true");
+    expect(document.body.textContent).toContain(en.settings.attachmentLimitError(1, 1024));
+    expect(button("Save").disabled).toBe(false);
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
+    await click(button("Reset"));
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
+    expect(field(TOTAL).value).toBe("120");
   });
 
   it("counts the stored numbers typed back as no change", async () => {

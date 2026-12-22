@@ -52,7 +52,9 @@ import {
   subscribeDock,
   terminalMachineOf,
   useDockCovered,
+  useDockOwner,
   useDockSessionId,
+  useHeld,
   type DockPanelBodyProps,
 } from "@prismshadow/penguin-library-session/web";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
@@ -126,13 +128,6 @@ function heardFrom(machine: string | null): boolean {
   return machine === null || terminalSourceAnswered(machine);
 }
 
-/** `value` as it was when `hold` began, for as long as it lasts; `value` itself otherwise. */
-function useHeld<T>(value: T, hold: boolean): T {
-  const held = useRef(value);
-  if (!hold) held.current = value;
-  return hold ? held.current : value;
-}
-
 export function TerminalPanel({
   active,
   scope,
@@ -140,36 +135,44 @@ export function TerminalPanel({
   const chrome = useTerminalChrome();
   const current = useDockSessionId();
   const sessionId = scope?.sessionId ?? current;
+  // Without a scope of its own the panel is the docks' (`docked`): their page names the Session.
+  const docks = useDockOwner();
+  const docked = scope === undefined;
+  const group = scope ?? docks?.session ?? undefined;
+  // The conversation is being left: the panel asks for and starts nothing more (it is not
+  // `active`), and what it draws stays as it was until the page is gone.
+  const leaving = docks?.live === false;
   useSyncExternalStore(subscribeTerminals, liveTerminals);
   useSyncExternalStore(subscribeDock, dockVersion);
   const covered = useDockCovered();
-  const machine = terminalMachineOf(scope);
+  const machine = terminalMachineOf(group);
   const heard = useSyncExternalStore(subscribeTerminals, () => terminalSourceAnswered(machine));
-  const owner = JSON.stringify([scope?.projectId, scope?.machineId, sessionId]);
+  const owner = JSON.stringify([group?.projectId, group?.machineId, sessionId]);
   const [checkedOwner, setCheckedOwner] = useState<string | null>(null);
-  const latestScope = useRef(scope);
-  latestScope.current = scope;
+  const latestGroup = useRef(group);
+  latestGroup.current = group;
   // A scoped page is opened explicitly beside its Session. Polls, a hidden panel and the
   // resource directory never allocate. Closing the last tab does not re-run this effect; the
   // cover going does, for a panel first shown while its machine was out of reach.
   useEffect(() => {
     if (!active || !sessionId || covered) return;
     let left = false;
-    const group = latestScope.current;
+    const asked = latestGroup.current;
     setCheckedOwner(null);
     void refreshTerminals().then(async () => {
       if (left) return;
-      if (ownTerminals(group).length === 0 && heardFrom(terminalMachineOf(group)))
-        await createShell(group, true);
+      if (ownTerminals(asked).length === 0 && heardFrom(terminalMachineOf(asked)))
+        await createShell(asked, true, docked);
       if (!left) setCheckedOwner(owner);
     });
     return () => {
       left = true;
     };
-  }, [active, sessionId, owner, covered]);
-  const hold = covered || (machine !== null && !heard);
-  const shells = useHeld(ownTerminals(scope), hold);
-  const shown = useHeld(shownTerminalId(scope), hold);
+  }, [active, sessionId, owner, covered, docked]);
+  const hold = leaving || covered || (machine !== null && !heard);
+  const shells = useHeld(ownTerminals(group), hold);
+  const shown = useHeld(shownTerminalId(group, docked), hold);
+  const drawn = useHeld(active, leaving);
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
   // confirms first.
@@ -208,7 +211,7 @@ export function TerminalPanel({
             size="icon-sm"
             aria-label={S.terminal.newShell}
             data-testid="terminal-new-tab"
-            onClick={() => void createShell(scope)}
+            onClick={() => void createShell(group, false, docked)}
           />
         }
       >
@@ -257,7 +260,7 @@ export function TerminalPanel({
         </DockSubBar>
       )}
       {shown !== null ? (
-        <TerminalScreen key={shown} id={shown} active={active} />
+        <TerminalScreen key={shown} id={shown} active={drawn} />
       ) : sessionId && checkedOwner !== owner ? (
         <Empty className="flex-1">
           <EmptyHeader>
@@ -280,7 +283,7 @@ export function TerminalPanel({
               size="sm"
               data-testid="terminal-new-tab"
               disabled={sessionId === null}
-              onClick={() => void createShell(scope)}
+              onClick={() => void createShell(group, false, docked)}
             >
               <PlusIcon />
               {S.terminal.newShell}
