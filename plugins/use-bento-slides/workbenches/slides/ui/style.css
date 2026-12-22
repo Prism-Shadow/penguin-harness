@@ -477,14 +477,16 @@ dialog::backdrop {
   }
 }
 @media (max-width: 600px) {
+  /* The deck's name on the first line, the commands on the next, or on two where they need them. */
   .bar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    flex-wrap: wrap;
     gap: 2px 5px;
     padding: 4px 8px;
   }
   .document-info {
     display: flex;
+    /* The rest of the line beside the 34px back button and the gap. */
+    flex: 1 0 calc(100% - 39px);
     max-width: none;
     align-items: baseline;
     gap: 8px;
@@ -494,15 +496,8 @@ dialog::backdrop {
     max-width: 35%;
   }
   .file-picker {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    width: max-content;
     margin: 0;
     padding: 0;
     border: 0;
-  }
-  .editor-actions {
-    grid-row: 2;
-    grid-column: 2;
   }
 }
