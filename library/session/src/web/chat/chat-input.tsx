@@ -926,6 +926,18 @@ export interface ComposerControl {
    * nothing changed, while a send is in flight: that send is about to clear the draft.
    */
   restoreMessage: (message: RestoredMessage) => boolean;
+  /**
+   * Hand what is in the box to another conversation: its words, its Skills and its staged images
+   * and files, whose tray now belongs to the caller. The box is left empty.
+   */
+  handOver: () => HandedOver;
+}
+
+/** What a composer gives away (ComposerControl.handOver); the tray is null with nothing staged. */
+export interface HandedOver {
+  text: string;
+  skills: string[];
+  tray: AttachmentTray | null;
 }
 
 /**
@@ -1355,6 +1367,8 @@ export function ChatInput({
   // its uploads carry on; a session composer stashes a non-empty tray in the in-memory UI state
   // store across unmount/eviction; any other composer owns one for its life and drops it on unmount.
   const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
+  /** The tray went to another conversation (handOver), which disposes of it. */
+  const trayGivenAway = useRef(false);
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
@@ -1366,7 +1380,8 @@ export function ChatInput({
         const released =
           targetId !== null && getSessionReleaseGen(targetId) !== mountReleaseGenRef.current.gen;
         const snap = tray.getSnapshot();
-        if (!released && targetId && (snap.images.length > 0 || snap.files.length > 0)) {
+        const kept = !released && !trayGivenAway.current;
+        if (kept && targetId && (snap.images.length > 0 || snap.files.length > 0)) {
           const uiSnap = ensureSessionUiSnapshot(latestUi.scopeKey, targetId);
           if (uiSnap && (uiSnap.composer.tray === undefined || uiSnap.composer.tray === tray)) {
             uiSnap.composer.tray = tray;
@@ -1378,7 +1393,7 @@ export function ChatInput({
           if (uiSnap && uiSnap.composer.tray === tray) uiSnap.composer.tray = undefined;
         }
       }
-      tray.dispose();
+      if (!trayGivenAway.current) tray.dispose();
     };
   }, [tray, draftUploads]);
   const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
@@ -1955,10 +1970,19 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  const handOver = useCallback((): HandedOver => {
+    const given = { text: textRef.current, skills: selectedSkills, tray: tray.isEmpty ? null : tray };
+    trayGivenAway.current = given.tray !== null;
+    // The mirror too: the box may go in the very commit that empties it.
+    composerUiMirrorRef.current.text = "";
+    setText("");
+    onTextChange?.("");
+    return given;
+  }, [selectedSkills, tray, onTextChange]);
   useImperativeHandle(
     controlRef,
-    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
-    [fillPrompt, addReference, focusBody, restoreMessage],
+    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage, handOver }),
+    [fillPrompt, addReference, focusBody, restoreMessage, handOver],
   );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */

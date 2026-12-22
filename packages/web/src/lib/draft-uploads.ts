@@ -33,6 +33,12 @@ export function forgetDraftUploads(user: string, project: string, id?: string): 
   uploads.delete(key);
 }
 
+/** Makes `tray` the new-chat draft's own: a conversation that cannot go on hands its files over. */
+export function adoptDraftUploads(user: string, project: string, tray: AttachmentTray): void {
+  forgetDraftUploads(user, project);
+  uploads.set(uploadKey(user, project), { tray });
+}
+
 export function parkDraftUploads(user: string, project: string, id: string): void {
   const key = uploadKey(user, project);
   const value = uploads.get(key);

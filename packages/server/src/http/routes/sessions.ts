@@ -1834,7 +1834,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       );
     }
     const existing = await deps.workspaceFiles.statExisting(row.workspace, paths as string[]);
-    return c.json({ existing } satisfies FilesStatResponse);
+    const there = existing.length > 0 || (await deps.workspaceFiles.exists(row.workspace));
+    return c.json({
+      existing,
+      ...(there ? {} : { workspaceMissing: true as const }),
+    } satisfies FilesStatResponse);
   });
 
   /**

@@ -5686,6 +5686,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     modelSwitchTargetTitle: (model: string) =>
       `Sending opens a new conversation on ${model} that continues this one; this conversation stays as it is`,
     modelSwitchRemove: "Remove the model for the new conversation",
+    folderGone: {
+      before: "The folder this chat works in, “",
+      after: "”, no longer exists.",
+      move: "New chat in another folder",
+    },
     modelSwitchBusyHint:
       "The new conversation waits for this turn to finish: it continues from this session's record",
     modelSwitchFrom: (prevModel?: string) =>

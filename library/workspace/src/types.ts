@@ -105,6 +105,8 @@ export interface FilesStatRequest {
 export interface FilesStatResponse {
   /** Confirmed existing paths (regular files within bounds), preserving request order and deduplicated; out-of-bounds and resolution failures count as non-existent. */
   existing: string[];
+  /** The Workspace itself is gone: no file of it exists, and the Session can't be resumed in it. */
+  workspaceMissing?: true;
 }
 
 export interface WorkspaceFileContent {

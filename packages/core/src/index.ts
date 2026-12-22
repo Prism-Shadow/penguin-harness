@@ -148,7 +148,7 @@ export type {
   RunOptions,
   TraceSink,
 } from "./engine/context-engine.js";
-export { ModelSwitchRefusedError, Session } from "./session.js";
+export { ModelSwitchRefusedError, Session, WorkspaceMissingError } from "./session.js";
 export type {
   ModelSwitchOptions,
   ModelSwitchRefusal,

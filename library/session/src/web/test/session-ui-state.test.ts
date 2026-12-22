@@ -1130,4 +1130,32 @@ describe("ChatInput draft state persists across unmount + remount", () => {
       "Unsent draft during id heal",
     );
   });
+
+  it("hands its words and files over to another conversation, and keeps none of them", async () => {
+    stubAuth();
+    const control = createRef<ComposerControl>();
+    const view = await mount(renderComposer("s-folder-gone", { controlRef: control }));
+    await waitFor(() => document.querySelector("textarea") !== null);
+    await act(async () => {
+      control.current!.restoreMessage({
+        text: "Carry on elsewhere",
+        images: [],
+        files: [{ fileName: "plan.txt", dataUrl: "data:text/plain;base64,Ym9keQ==" }],
+        skills: [],
+      });
+    });
+    let given: ReturnType<ComposerControl["handOver"]> | null = null;
+    await act(async () => {
+      given = control.current!.handOver();
+    });
+    await view.unmount();
+    const { text, tray } = given!;
+    expect(text).toBe("Carry on elsewhere");
+    // Its files outlive the composer that staged them.
+    expect(tray!.getSnapshot().files.map((file) => file.name)).toEqual(["plan.txt"]);
+    const left = readSessionUiSnapshot(SCOPE, "s-folder-gone")?.composer;
+    expect(left?.text).toBeUndefined();
+    expect(left?.tray).toBeUndefined();
+    tray!.dispose();
+  });
 });

@@ -75,7 +75,7 @@ import {
   readTraceTolerant,
   resumeTrace,
 } from "./trace/index.js";
-import { ModelSwitchRefusedError, Session } from "./session.js";
+import { ModelSwitchRefusedError, Session, WorkspaceMissingError } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
@@ -926,12 +926,12 @@ export class Agent {
     try {
       stat = await fs.stat(workspaceDir);
     } catch {
-      throw new Error(
+      throw new WorkspaceMissingError(
         `The original Session's Workspace no longer exists: ${workspaceDir}; cannot resume.`,
       );
     }
     if (!stat.isDirectory()) {
-      throw new Error(
+      throw new WorkspaceMissingError(
         `The original Session's Workspace is not a directory: ${workspaceDir}; cannot resume.`,
       );
     }
