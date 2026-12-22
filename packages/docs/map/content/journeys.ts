@@ -116,8 +116,8 @@ export const journeys: Journey[] = [
       step(
         "extensions/plugins/rsi-workbench",
         t(
-          "点「使用」，切到「优化」，保留预设，点「开始」。",
-          "Select Use, then Optimize. Keep the presets and start.",
+          "点「使用」，切到「优化」，核对要改的 Agent，再点「开始」。",
+          "Select Use, then Optimize. Check which Agent it will edit, and start.",
         ),
         t(
           "一段新对话改写这个 Agent 的要求，再把每道题重做一遍。",
