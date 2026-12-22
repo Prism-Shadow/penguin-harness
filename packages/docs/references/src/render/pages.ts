@@ -13,7 +13,6 @@ import type {
 import {
   apiLabel,
   esc,
-  GLOBE_SVG,
   ICONS,
   kernelBadgeMeta,
   trimModule,
@@ -77,7 +76,6 @@ export function createPagesRenderer(ctx: RenderContext) {
   };
 
   function landing(): string {
-    const pm = ctx.moduleByName.get("PlatformModule");
     const totalEndpoints = httpContribs.reduce((n, g) => n + g.endpoints.length, 0);
     const totalHttpEntries = httpContribs.reduce((n, g) => n + g.entries.length, 0);
     const totalMembers = ifaces.reduce((n, i) => n + i.members.length, 0);
@@ -91,35 +89,15 @@ export function createPagesRenderer(ctx: RenderContext) {
     const kDocs = kernelExports.filter((e) => Boolean(e.doc.markdown)).length;
 
     const body = `
-<div class="docs-decorative-header">
-  <div class="docs-header-content">
-    <div class="penguin-hero-kicker"><span class="penguin-hero-kicker-dot"></span>Harness Map · Code (${esc(ctx.gitSha)})</div>
-    <h1>API &amp; Architecture</h1>
-    <p>Generated directly from TypeScript AST on <code>origin/main</code> (<code>${esc(ctx.gitSha)}</code>, ${esc(ctx.data.git.shortDate)}).</p>
-    <div class="penguin-hero-stats">
-      <a class="penguin-stat-chip" href="kernel/index.html"><strong>${kernelExports.length}</strong> Kernel APIs</a>
-      <a class="penguin-stat-chip" href="modules/index.html"><strong>${modules.length}</strong> Modules</a>
-      <a class="penguin-stat-chip" href="interfaces/index.html"><strong>${ifaces.length}</strong> Interfaces</a>
-      <a class="penguin-stat-chip" href="contributions/index.html"><strong>${slots.length}</strong> Slots</a>
-    </div>
-  </div>
-  <div class="penguin-blueprint-card" aria-hidden="true">
-    <div class="penguin-blueprint-head"><span class="penguin-hero-kicker-dot"></span>Extracted Graph</div>
-    <div class="penguin-blueprint-layer"><span class="penguin-blueprint-label">Kernel</span><code>penguin-core/kernel</code><span>${kernelExports.length} exports</span></div>
-    <div class="penguin-blueprint-arrow">↓ @Module &amp; @Component</div>
-    <div class="penguin-blueprint-layer"><span class="penguin-blueprint-label">@Module</span><code>PlatformModule</code><span>${pm ? pm.resolvedChildren.length : 0} children</span></div>
-    <div class="penguin-blueprint-arrow">↓ @Interface &amp; Slot&lt;D,C&gt;</div>
-    <div class="penguin-blueprint-layer"><span class="penguin-blueprint-label">Surfaces</span><code>${ifaces.length} ifaces</code><span>${httpContribs.length} HTTP · ${cliCommands.length} CLI</span></div>
-  </div>
-  ${GLOBE_SVG}
-</div>
+<header class="docs-code-index-header">
+  <h1>Code</h1>
+  <p>The deepest level of the Harness Map: every kernel export, module, component, interface, route and command, read from the source at <code>${esc(ctx.gitSha)}</code>.</p>
+</header>
 
-<div class="adev-callout-box" id="surfaces">
-  <p class="adev-callout-title"><span>✦</span> Code Pages</p>
-  <div class="adev-callout-cards">
+<div class="adev-callout-cards" id="surfaces">
     <a class="adev-callout-card" href="kernel/index.html">
       <h3>${ICONS.kernel} @prismshadow/penguin-core/kernel (${kernelExports.length} Exports)</h3>
-      <p>Full TypeScript API surface across 13 source files: declarations, parameters, members, union variants, static type cross-references, and tested option samples.</p>
+      <p>Full TypeScript API surface: declarations, parameters, members, union variants, static type cross-references, and tested option samples.</p>
     </a>
     <a class="adev-callout-card" href="modules/index.html">
       <h3>${ICONS.modules} Modules (${modules.length} @Module · ${components.length} @Component)</h3>
@@ -137,7 +115,6 @@ export function createPagesRenderer(ctx: RenderContext) {
       <h3>${ICONS.contributions} Contribution Slots (${slots.length})</h3>
       <p>All <code>*Slots</code> interfaces across Server, CLI, Messaging, and Web with exact <code>Slot&lt;Data, Code&gt;</code> types and live contributor lists.</p>
     </a>
-  </div>
 </div>
 
 <div class="docs-alert docs-alert-note" id="coverage">

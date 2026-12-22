@@ -44,6 +44,8 @@ export const DEFAULT_GROUPS: Record<string, Pick<MapNode, "parent" | "title" | "
   },
 };
 
+const grouped = (count: number) => count.toLocaleString("en-US");
+
 const LABELS = {
   dependsOn: { zh: "依赖", en: "Depends on" },
   shares: { zh: "只引用类型或界面", en: "Shares types or interface with" },
@@ -191,8 +193,8 @@ function foundWorkspaces(
     const size: Fact = {
       label: LABELS.size,
       value: {
-        zh: `${item.files} 个文件，${item.lines} 行`,
-        en: `${item.files} files, ${item.lines} lines`,
+        zh: `${grouped(item.files)} 个文件，${grouped(item.lines)} 行`,
+        en: `${grouped(item.files)} files, ${grouped(item.lines)} lines`,
       },
     };
 

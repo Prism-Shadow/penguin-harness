@@ -1,7 +1,7 @@
 # The Harness Map replaces the API reference on the site
 
 - **Date:** 2026-12-22
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `docs`, `landing`, `ui`, `ci`
 - **PR:** [#2347](https://github.com/Prism-Shadow/penguin-harness/pull/2347)
 
