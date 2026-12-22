@@ -66,11 +66,7 @@ const AMSP_META = {
  * gets its own title, description and share card in its shell (route-shell.mjs).
  */
 export function pageRoutes() {
-  return [
-    { route: "/download/" },
-    { route: "/map/", meta: MAP_META },
-    { route: "/amsp/", meta: AMSP_META },
-  ];
+  return [{ route: "/download/" }, { route: "/amsp/", meta: AMSP_META }];
 }
 
 /**

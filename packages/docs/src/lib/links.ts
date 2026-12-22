@@ -12,11 +12,8 @@ export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
  */
 export const SITE_URL = import.meta.env.BASE_URL.replace(/docs\/$/, "");
 
-/**
- * Static TypeScript API reference site assembled under `<base>docs/reference/`
- * by `scripts/build-site.mjs`.
- */
-export const REFERENCE_URL = `${import.meta.env.BASE_URL}reference/`;
+/** The Harness Map: a page of the main site. In local dev it resolves under the docs root. */
+export const MAP_URL = `${SITE_URL}map/`;
 
 /**
  * The component gallery: a sibling SPA beside the docs under the main site, at

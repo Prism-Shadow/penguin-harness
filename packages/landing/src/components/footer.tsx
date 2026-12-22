@@ -39,6 +39,7 @@ export function Footer() {
           links: [
             { id: "repo", href: REPO_URL, label: S.footer.repo, external: true },
             { id: "docs", href: DOCS_URL, label: S.footer.docs },
+            { id: "map", href: "/map", label: S.nav.map, render: routeLink },
             { id: "gallery", href: galleryUrl(locale), label: S.nav.gallery },
             { id: "releases", href: RELEASES_URL, label: S.footer.releases, external: true },
             { id: "license", href: LICENSE_URL, label: S.footer.license, external: true },
