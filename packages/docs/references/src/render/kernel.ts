@@ -494,6 +494,7 @@ ${xrefsHtml}`;
 
     return ctx.shell({
       r,
+      file: k.file,
       title: `${k.kind === "decorator" ? "@" : ""}${k.name} · kernel`,
       section: "kernel",
       side: kernelSidebar("../", k.slug),

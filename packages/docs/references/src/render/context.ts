@@ -148,8 +148,17 @@ function stripShikiNotationComments(code: string): string {
   return parts.join("");
 }
 
+/** A place on the Harness Map: its address below `/map/`, and its name. */
+export interface MapPlace {
+  id: string;
+  title: string;
+}
+
 export interface ShellOptions {
+  /** From this page to `/map/code/`. */
   r: string;
+  /** The source file the page is about; the page then links to its place on the map. */
+  file?: string;
   title: string;
   section: string;
   side?: string;
@@ -184,6 +193,7 @@ export class RenderContext {
     readonly verifiedSamples: Readonly<Record<string, VerifiedSample>>,
     readonly assetVer: string,
     readonly highlighter: CodeHighlighter,
+    readonly placeOf: (file: string) => MapPlace | undefined,
   ) {
     this.gitSha = data.git.sha || "main";
     this.standaloneComponents = data.components.filter((c) => !c.primaryParent);
@@ -587,12 +597,12 @@ export class RenderContext {
     return `<div class="docs-secondary-nav-header">Introduction</div>
 <ul class="docs-navigation-list docs-faceted-list">
   <li class="docs-faceted-list-item"><a class="docs-faceted-list-item-active" href="${r}index.html"><span class="docs-faceted-list-item-text">Architecture Overview</span></a></li>
-  <li class="docs-faceted-list-item"><a href="${r}kernel/index.html"><span class="docs-faceted-list-item-text">Kernel API Reference</span><span class="tag docs-new-item">Showcase</span></a></li>
+  <li class="docs-faceted-list-item"><a href="${r}kernel/index.html"><span class="docs-faceted-list-item-text">Kernel API</span><span class="tag docs-new-item">Showcase</span></a></li>
   <li class="docs-faceted-list-item"><a href="${r}modules/${pmSlug}/"><span class="docs-faceted-list-item-text">PlatformModule</span><span class="tag docs-updated-item">Root</span></a></li>
   <li class="docs-faceted-list-item"><a href="${r}modules/${webSlug}/"><span class="docs-faceted-list-item-text">WebAppModule</span><span class="tag">Web</span></a></li>
   <li class="docs-faceted-list-item"><a href="${r}modules/${cliSlug}/"><span class="docs-faceted-list-item-text">CliCommandsModule</span><span class="tag">CLI</span></a></li>
 </ul>
-<div class="docs-secondary-nav-header">Reference Surfaces</div>
+<div class="docs-secondary-nav-header">Code Pages</div>
 <ul class="docs-navigation-list docs-faceted-list">
   <li class="docs-faceted-list-item"><a href="${r}kernel/index.html"><span class="docs-faceted-list-item-text">Kernel API</span><span class="tag docs-new-item">${this.data.kernel.exports.length}</span></a></li>
   <li class="docs-faceted-list-item"><a href="${r}modules/index.html"><span class="docs-faceted-list-item-text">Modules</span><span class="tag">${this.data.modules.length}</span></a></li>
@@ -602,7 +612,11 @@ export class RenderContext {
 </ul>`;
   }
 
-  shell({ r, title, section, side, toc, body, wide = false }: ShellOptions): string {
+  shell({ r, file, title, section, side, toc, body, wide = false }: ShellOptions): string {
+    const place = file === undefined ? undefined : this.placeOf(file);
+    const mapBar = `<nav class="docs-map-bar" aria-label="Harness Map">
+  <a href="${r}../">Harness Map</a>${place ? `<span aria-hidden="true">/</span><a href="${r}../${esc(place.id)}/">${esc(place.title)}</a>` : ""}<span aria-hidden="true">/</span><span>Code</span>
+</nav>`;
     const defaultCtx = { key: "", title: "Overview", href: `${r}index.html`, icon: ICONS.overview };
     const contexts = [
       defaultCtx,
@@ -629,8 +643,8 @@ export class RenderContext {
 <html lang="en" class="docs-light-mode" data-brand="frost" data-refs-root="${esc(r)}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<script>(function(){try{var d=document.documentElement,u=new URLSearchParams(location.search),t=u.get("theme")||localStorage.getItem("refs-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"),b=u.get("brand")||localStorage.getItem("refs-brand-v2")||"frost";d.classList.remove("docs-light-mode","docs-dark-mode");d.classList.add(t==="dark"?"docs-dark-mode":"docs-light-mode");d.dataset.theme=t;d.dataset.brand=b==="console"?"console":"frost";if(localStorage.getItem("refs-sidebar-collapsed")==="1")d.classList.add("sidebar-collapsed");var w=localStorage.getItem("refs-sidebar-width");if(w){var s=w.endsWith("px")?w.slice(0,-2):w,n=Number(s);if(s&&Number.isInteger(n)&&n>=180&&n<=520)d.style.setProperty("--secondary-nav-width",n+"px");}}catch(e){}})();</script>
-<title>${esc(title)} • PenguinHarness Docs</title>
+<script>(function(){try{var d=document.documentElement,u=new URLSearchParams(location.search),p=u.get("theme")||localStorage.getItem("penguin-site.theme"),t=p==="dark"||p==="light"?p:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"),b=u.get("brand")||localStorage.getItem("refs-brand-v2")||"frost";d.classList.remove("docs-light-mode","docs-dark-mode");d.classList.add(t==="dark"?"docs-dark-mode":"docs-light-mode");d.dataset.theme=t;d.dataset.brand=b==="console"?"console":"frost";if(localStorage.getItem("refs-sidebar-collapsed")==="1")d.classList.add("sidebar-collapsed");var w=localStorage.getItem("refs-sidebar-width");if(w){var s=w.endsWith("px")?w.slice(0,-2):w,n=Number(s);if(s&&Number.isInteger(n)&&n>=180&&n<=520)d.style.setProperty("--secondary-nav-width",n+"px");}}catch(e){}})();</script>
+<title>${esc(title)} · Harness Map</title>
 <link rel="icon" type="image/svg+xml" href="${r}assets/penguin-logo.svg">
 <link rel="stylesheet" href="${r}assets/style.css?v=${this.assetVer}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -643,9 +657,9 @@ export class RenderContext {
     <div class="adev-secondary-resizer" id="sidebar-resizer" title="Drag to resize sidebar (double-click to reset)"></div>
     <div class="sb-sidebar-header">
       <div class="sb-top-bar">
-        <a class="sb-brand-link" href="${r}index.html" title="PenguinHarness References (${esc(this.gitSha)})">
+        <a class="sb-brand-link" href="${r}../" title="Harness Map (${esc(this.gitSha)})">
           <img src="${r}assets/penguin-logo.svg" alt="" width="22" height="22" class="penguin-logo-img">
-          <span class="sb-brand-name">PenguinHarness</span>
+          <span class="sb-brand-name">Harness Map</span>
         </a>
         <div class="docs-sidebar-toolbar-btns">
           <button type="button" class="docs-sidebar-icon-btn" id="sidebar-fold-all" title="Fold / expand all groups">
@@ -685,10 +699,9 @@ export class RenderContext {
       <div class="docs-nav-secondary">${secondaryContent}</div>
     </div>
     <div class="sb-sidebar-footer">
-      <a class="sb-home-link" href="https://penguin.ooo/" target="_blank" rel="noopener" title="PenguinHarness Home (penguin.ooo)">
+      <a class="sb-home-link" href="${r}../../" title="PenguinHarness home">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         <span>Home</span>
-        <span class="sb-ext-arr">↗</span>
       </a>
       <div class="sb-footer-right">
         <div class="sb-brand-seg" role="group" aria-label="UI Style">
@@ -708,7 +721,7 @@ export class RenderContext {
       <span>Sidebar · ${esc(curCtx.title)}</span>
     </button>
     <div class="docs-content-layout${wide || !toc ? " docs-content-wide" : ""}">
-      <main class="docs-viewer">${body}</main>
+      <main class="docs-viewer">${mapBar}${body}</main>
       ${
         toc
           ? `<aside class="docs-toc" aria-label="Table of contents">
@@ -723,7 +736,7 @@ export class RenderContext {
     </div>
     <footer class="adev-footer-container">
       <div class="adev-footer-columns">
-        <div><h2>Overview</h2><ul><li><a href="${r}index.html">Architecture Overview</a></li><li><a href="${r}kernel/index.html">@prismshadow/penguin-core/kernel</a></li><li><a href="https://penguin.ooo/" target="_blank" rel="noopener">Home Page ↗</a></li><li><a href="https://github.com/Prism-Shadow/penguin-harness/tree/${encodeURIComponent(this.gitSha)}" target="_blank" rel="noopener">Source (${esc(this.gitSha)}) ↗</a></li></ul></div>
+        <div><h2>Overview</h2><ul><li><a href="${r}index.html">Architecture Overview</a></li><li><a href="${r}kernel/index.html">@prismshadow/penguin-core/kernel</a></li><li><a href="${r}../">Harness Map</a></li><li><a href="https://github.com/Prism-Shadow/penguin-harness/tree/${encodeURIComponent(this.gitSha)}" target="_blank" rel="noopener">Source (${esc(this.gitSha)}) ↗</a></li></ul></div>
         <div><h2>Modules</h2><ul><li><a href="${r}modules/${this.moduleByName.get("PlatformModule")?.slug ?? "platform"}/">PlatformModule</a></li><li><a href="${r}modules/${this.moduleByName.get("WebAppModule")?.slug ?? "web-app"}/">WebAppModule</a></li><li><a href="${r}modules/${this.moduleByName.get("CliCommandsModule")?.slug ?? "cli-commands"}/">CliCommandsModule</a></li><li><a href="${r}modules/index.html">All Modules (${this.data.modules.length})</a></li></ul></div>
         <div><h2>Kernel &amp; Interfaces</h2><ul><li><a href="${r}kernel/${this.kernelByName.get("Module")?.slug ?? "Module"}/">@Module</a></li><li><a href="${r}kernel/${this.kernelByName.get("Component")?.slug ?? "Component"}/">@Component</a></li><li><a href="${r}kernel/${this.kernelByName.get("Use")?.slug ?? "Use"}/">@Use &amp; @Provide</a></li><li><a href="${r}interfaces/index.html">All Interfaces (${this.data.ifaces.length})</a></li></ul></div>
         <div><h2>APIs &amp; Contribution Slots</h2><ul><li><a href="${r}apis/index.html#http">HTTP Route Groups (${this.data.httpContribs.length})</a></li><li><a href="${r}apis/index.html#cli">CLI Commands (${this.data.cliCommands.length})</a></li><li><a href="${r}contributions/index.html">Contribution Slots (${this.data.slots.length})</a></li></ul></div>

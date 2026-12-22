@@ -93,8 +93,8 @@ export function createPagesRenderer(ctx: RenderContext) {
     const body = `
 <div class="docs-decorative-header">
   <div class="docs-header-content">
-    <div class="penguin-hero-kicker"><span class="penguin-hero-kicker-dot"></span>PenguinHarness · API Reference (${esc(ctx.gitSha)})</div>
-    <h1>API &amp; Architecture Reference</h1>
+    <div class="penguin-hero-kicker"><span class="penguin-hero-kicker-dot"></span>Harness Map · Code (${esc(ctx.gitSha)})</div>
+    <h1>API &amp; Architecture</h1>
     <p>Generated directly from TypeScript AST on <code>origin/main</code> (<code>${esc(ctx.gitSha)}</code>, ${esc(ctx.data.git.shortDate)}).</p>
     <div class="penguin-hero-stats">
       <a class="penguin-stat-chip" href="kernel/index.html"><strong>${kernelExports.length}</strong> Kernel APIs</a>
@@ -115,7 +115,7 @@ export function createPagesRenderer(ctx: RenderContext) {
 </div>
 
 <div class="adev-callout-box" id="surfaces">
-  <p class="adev-callout-title"><span>✦</span> Reference Surfaces</p>
+  <p class="adev-callout-title"><span>✦</span> Code Pages</p>
   <div class="adev-callout-cards">
     <a class="adev-callout-card" href="kernel/index.html">
       <h3>${ICONS.kernel} @prismshadow/penguin-core/kernel (${kernelExports.length} Exports)</h3>
@@ -145,7 +145,7 @@ export function createPagesRenderer(ctx: RenderContext) {
   <p><strong>Source JSDoc coverage:</strong> Kernel <code>${kDocs}/${kernelExports.length}</code> · @Module <code>${modDocs}/${modules.length}</code> · @Component <code>${compDocs}/${components.length}</code> · @Interface <code>${ifaceDocs}/${ifaces.length}</code> · Interface members <code>${memDocs}/${totalMembers}</code>.</p>
 </div>`;
 
-    return ctx.shell({ r: "", title: "References", section: "", body, wide: true });
+    return ctx.shell({ r: "", title: "Code", section: "", body, wide: true });
   }
 
   /* ---------- Modules & Components ---------- */
@@ -215,7 +215,7 @@ export function createPagesRenderer(ctx: RenderContext) {
 
     const body = `
 <header class="docs-reference-header">
-  <div class="docs-reference-title"><div><h1>Modules Reference</h1></div></div>
+  <div class="docs-reference-title"><div><h1>Modules</h1></div></div>
 </header>
 ${ctx.filterToolbar(
   "Filter modules & components...",
@@ -233,7 +233,7 @@ ${standaloneSec}`;
 
     return ctx.shell({
       r: "../",
-      title: "Modules Reference",
+      title: "Modules",
       section: "modules",
       side: modulesSidebar("", ""),
       body,
@@ -336,6 +336,7 @@ ${contribHtml}
 
     return ctx.shell({
       r,
+      file: m.file,
       title: m.name,
       section: "modules",
       side: modulesSidebar("../", m.slug),
@@ -411,6 +412,7 @@ ${methodsHtml}`;
 
     return ctx.shell({
       r,
+      file: comp.file,
       title: comp.name,
       section: "modules",
       side: modulesSidebar("../../../", sideActive),
@@ -488,7 +490,7 @@ ${methodsHtml}`;
 
     const body = `
 <header class="docs-reference-header">
-  <div class="docs-reference-title"><div><h1>Interfaces Reference</h1></div></div>
+  <div class="docs-reference-title"><div><h1>Interfaces</h1></div></div>
 </header>
 ${ctx.filterToolbar(
   "Filter interfaces & kernel primitives...",
@@ -507,7 +509,7 @@ ${ifaceSecs}`;
 
     return ctx.shell({
       r: "../",
-      title: "Interfaces Reference",
+      title: "Interfaces",
       section: "interfaces",
       side: ifacesSidebar("", ""),
       body,
@@ -561,6 +563,7 @@ ${memberEntries.length ? memberEntries.map(({ member, id }) => ctx.memberSection
 
     return ctx.shell({
       r,
+      file: it.file,
       title: it.name,
       section: "interfaces",
       side: ifacesSidebar("../", it.slug),
@@ -601,7 +604,7 @@ ${memberEntries.length ? memberEntries.map(({ member, id }) => ctx.memberSection
       `<li data-item-type="cli" data-item-name="${esc(`penguin ${c.name} ${c.brief}`.toLowerCase())}"><a class="adev-api-items-section-item" href="cli/${c.slug}/">${apiLabel("function", "F")}<span class="adev-item-title" title="penguin ${esc(c.name)}">penguin ${esc(c.name)}</span></a></li>`;
     const body = `
 <header class="docs-reference-header">
-  <div class="docs-reference-title"><div><h1>HTTP &amp; CLI Reference</h1></div></div>
+  <div class="docs-reference-title"><div><h1>HTTP &amp; CLI</h1></div></div>
 </header>
 ${ctx.filterToolbar(
   "Filter HTTP routes & CLI commands...",
@@ -695,6 +698,7 @@ ${eps}`;
 
     return ctx.shell({
       r,
+      file: g.file,
       title: g.cls,
       section: "apis",
       side: apisSidebar("http", g.slug),
@@ -757,6 +761,7 @@ ${c.doc.markdown || c.doc.tags.length ? `<h2 id="doc" class="docs-reference-sect
 
     return ctx.shell({
       r,
+      file: c.file,
       title: `penguin ${c.name}`,
       section: "apis",
       side: apisSidebar("cli", c.slug),

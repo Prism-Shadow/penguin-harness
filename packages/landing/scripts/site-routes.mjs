@@ -61,16 +61,8 @@ const AMSP_META = {
   imageAlt: "AMSP: Agent Message Stream Protocol",
 };
 
-/** The Harness Map's own name in its shell, as above. */
-const MAP_META = {
-  title: en.map.title,
-  description: en.map.description,
-  image: "/og-cover.png",
-  imageAlt: en.siteName,
-};
-
 /**
- * Non-blog landing SPA pages: the desktop download page, the Harness Map and the AMSP page. A page with `meta`
+ * Non-blog landing SPA pages: the desktop download page and the AMSP page. A page with `meta`
  * gets its own title, description and share card in its shell (route-shell.mjs).
  */
 export function pageRoutes() {
@@ -92,6 +84,25 @@ export function hubRoutes() {
     route,
     meta: { title, description, image: "/og-cover.png", imageAlt: "PenguinHarness" },
   }));
+}
+
+/** The map the landing build read just before (scripts/map-plugin.ts). */
+const ATLAS_FILE = join(HERE, "..", "..", "docs", "map", "dist", "atlas.json");
+
+/**
+ * The Harness Map: its first screen and one address per place on it, each under its own name. The
+ * generated code pages below `/map/code/` are files of their own (build-site.mjs).
+ */
+export function mapRoutes() {
+  const card = { image: "/og-cover.png", imageAlt: en.siteName };
+  const { atlas } = JSON.parse(readFileSync(ATLAS_FILE, "utf8"));
+  return [
+    { route: "/map/", meta: { ...card, title: en.map.title, description: en.map.description } },
+    ...atlas.nodes.map(({ id, title, line }) => ({
+      route: `/map/${id}/`,
+      meta: { ...card, title: `${title.en} · ${en.map.title}`, description: line.en },
+    })),
+  ];
 }
 
 /** Blog routes, one per post plus the list page. */
