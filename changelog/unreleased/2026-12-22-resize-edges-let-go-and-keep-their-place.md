@@ -1,0 +1,18 @@
+# The edges you drag let go when they should, and the conversation stays at its end
+
+- **Date:** 2026-12-22
+- **Type:** fix
+- **Scope:** `web`, `kit`, `session`
+
+[中文版](2026-12-22-resize-edges-let-go-and-keep-their-place.zh.md)
+
+Dragging the sidebar's edge or the side panel's edge no longer leaves the conversation short of its last lines, and a drag now ends whenever the pointer is gone. Escape takes a drag back.
+
+## Details
+
+- A conversation read at its end stays at its end while an edge moves. Two widths in one frame could look like scrolling up, and the last lines went out of view by up to 600 px. Channels in company mode are corrected in the same frame too.
+- The panel's edge can be dragged over its whole height, on the line itself too. An app docked in the panel used to cover it below the tabs.
+- Escape during a drag returns the sidebar or the panel to the width it had.
+- A drag ends when the browser takes the pointer away, when the panel closes and when the sidebar folds. The width it reached is kept, and the panel opens with its animation again.
+- The panel's edge stays where the pointer took it. It had jumped 3 to 4 px at the first move.
+- After a double click the arrow keys start from the width it went back to, and a screen reader hears the real width before the edge has the focus.
