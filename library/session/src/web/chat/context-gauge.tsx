@@ -803,8 +803,7 @@ function ThresholdCutter({
                 onPointerCancel={onPointerCancel}
                 onKeyDown={onKeyDown}
                 style={box}
-                // ui-allow focus-hidden: the line inside turns to full ink while this holds focus
-                className="absolute flex cursor-ew-resize touch-none justify-center outline-none"
+                className="absolute flex cursor-ew-resize touch-none justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             }
           >
