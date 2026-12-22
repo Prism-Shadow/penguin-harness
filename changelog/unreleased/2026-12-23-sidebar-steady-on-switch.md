@@ -11,6 +11,6 @@ In a narrower window the sidebar folds to its icons to make room for a conversat
 ## Details
 
 - This also holds for Agents, Settings and the other pages without a side panel, and when you switch several times in a row.
-- The page you are leaving stays where it was while it fades out.
+- The page you are leaving, and an app docked in its side panel, stay where they were while they fade out.
 - The fold button, and opening or closing the panel yourself, still move the sidebar smoothly.
 - If you had folded the sidebar yourself, one press on the fold button brings it back beside an open panel. It took two.
