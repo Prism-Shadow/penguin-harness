@@ -17,31 +17,30 @@ const PROVIDER = "bench";
 const MODEL = "bench-model";
 
 /** Runs `scripted-model.mjs` as a process of its own, so that its work is not measured as ours. */
-export async function spawnScriptedModel() {
-  const child = fork(fileURLToPath(new URL("./scripted-model.mjs", import.meta.url)), ["--serve"]);
-  const ask = async (message) => {
-    const answered = once(child, "message");
-    child.send(message);
-    return (await answered)[0];
-  };
+export async function spawnScriptedModel({ keepBodies = false } = {}) {
+  const script = fileURLToPath(new URL("./scripted-model.mjs", import.meta.url));
+  const child = fork(script, ["--serve", ...(keepBodies ? ["--bodies"] : [])]);
   const [{ baseUrl }] = await once(child, "message");
   return {
     baseUrl,
-    take: async () => (await ask("take")).taken,
-    body: async () => (await ask("body")).body,
+    async take() {
+      const answered = once(child, "message");
+      child.send("take");
+      return (await answered)[0];
+    },
     close: () => child.kill(),
   };
 }
 
 /** Opens the lab on `tree` (a checkout whose packages are built), with its files under `scratch`. */
-export async function openLab(tree, scratch) {
+export async function openLab(tree, scratch, { keepBodies = false } = {}) {
   const imported = now();
   const core = await import(pathToFileURL(path.join(tree, "packages/core/dist/index.js")).href);
   const importMs = now() - imported;
   // The server's plugin library, so that a new Agent carries what it carries in the product: the
   // preinstalled Skills and hooks are part of what a first request waits for.
   core.useLibraryHost(path.join(tree, "packages/server"));
-  const model = await spawnScriptedModel();
+  const model = await spawnScriptedModel({ keepBodies });
   const root = path.join(scratch, "data");
   const workspaceDir = path.join(scratch, "workspace");
   await fs.mkdir(workspaceDir, { recursive: true });

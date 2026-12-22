@@ -18,7 +18,8 @@
  *   { text: n, size }                    n text deltas of `size` characters
  *   { think: n, size }                   n reasoning deltas
  *   { call, args, deltas, count }        `count` tool calls, each one's arguments in `deltas` pieces;
- *                                        "{i}" and "{turn}" in a string argument are filled in
+ *                                        "{i}", "{turn}" and "{process}" (the id of the
+ *                                        background command named last) are filled in
  *   { wait: ms }                         silence
  *   { hang: true }                       silence until the client goes away
  *   { fail: status }                     an HTTP error, when it is the first part
@@ -74,8 +75,15 @@ function stepOf(messages) {
 
 const fill = (value, vars) =>
   typeof value === "string"
-    ? value.replace(/\{(i|turn)\}/g, (_, name) => String(vars[name]))
+    ? value.replace(/\{(i|turn|process)\}/g, (_, name) => String(vars[name]))
     : value;
+
+/** The background command the conversation named last: what a model answers with when it polls. */
+const lastProcess = (messages) =>
+  messages
+    .filter((message) => message.role === "tool")
+    .map((message) => textOf(message.content).match(/proc-[0-9a-f]{8}/)?.[0])
+    .findLast(Boolean) ?? "none";
 
 const chunk = (delta, more = {}) =>
   `data: ${JSON.stringify({
@@ -109,6 +117,7 @@ async function reply(req, res, body, log) {
     return;
   }
   res.writeHead(200, { "content-type": "text/event-stream" });
+  const running = lastProcess(body.messages);
   let calls = 0;
   let output = 0;
   for (const part of steps) {
@@ -133,11 +142,11 @@ async function reply(req, res, body, log) {
     } else if (part.call !== undefined) {
       for (let i = 0; i < (part.count ?? 1); i++) {
         const index = calls++;
-        const args = JSON.stringify(
-          Object.fromEntries(
-            Object.entries(part.args ?? {}).map(([key, value]) => [key, fill(value, { i, turn })]),
-          ),
-        );
+        const filled = Object.entries(part.args ?? {}).map(([key, value]) => [
+          key,
+          fill(value, { i, turn, process: running }),
+        ]);
+        const args = JSON.stringify(Object.fromEntries(filled));
         const pieces = Math.min(part.deltas ?? 1, args.length);
         const size = Math.ceil(args.length / pieces);
         const id = `call_${turn}_${index}`;
@@ -188,12 +197,13 @@ async function reply(req, res, body, log) {
 /**
  * Starts the server on a free loopback port. `take()` hands over what was recorded since the last
  * call: one entry per request — `script` and `turn` (what it was answered by), `arrive` (its headers), `body` (its last byte), `marks` (each part's
- * start), `last` (the last part written), `end` (the reply closed) — and the connections opened.
+ * start), `last` (the last part written), `end` (the reply closed) — the connections opened and,
+ * with `keepBodies`, each request's body as it came.
  */
-export async function startScriptedModel() {
+export async function startScriptedModel({ keepBodies = false } = {}) {
   let entries = [];
   let connections = 0;
-  let lastBody = null;
+  let bodies = [];
   const server = createServer((req, res) => {
     const open = { arrive: now() };
     const chunks = [];
@@ -202,7 +212,7 @@ export async function startScriptedModel() {
       open.body = now();
       const raw = Buffer.concat(chunks);
       open.bytes = raw.length;
-      lastBody = raw;
+      if (keepBodies) bodies.push(raw.toString("utf8"));
       reply(req, res, JSON.parse(raw.toString("utf8")), { open, entries }).catch((err) => {
         res.destroy(err);
       });
@@ -217,12 +227,12 @@ export async function startScriptedModel() {
   return {
     baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     take() {
-      const taken = { entries, connections };
+      const taken = { entries, connections, bodies };
       entries = [];
       connections = 0;
+      bodies = [];
       return taken;
     },
-    lastBody: () => lastBody?.toString("utf8") ?? null,
     close() {
       server.closeAllConnections();
       server.close();
@@ -230,13 +240,12 @@ export async function startScriptedModel() {
   };
 }
 
-// As a child process (see `spawnScriptedModel`): the base URL is the first message, `take` a
-// request answered with the log.
+// As a child process (see `spawnScriptedModel`): the base URL is the first message; "take" asks for
+// the log.
 if (process.argv[2] === "--serve") {
-  const model = await startScriptedModel();
+  const model = await startScriptedModel({ keepBodies: process.argv[3] === "--bodies" });
   process.on("message", (message) => {
-    if (message === "take") process.send({ taken: model.take() });
-    if (message === "body") process.send({ body: model.lastBody() });
+    if (message === "take") process.send(model.take());
   });
   process.on("disconnect", () => process.exit(0));
   process.send({ baseUrl: model.baseUrl });

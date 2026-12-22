@@ -3,7 +3,7 @@
  * a scripted model in place of the provider. No network, no key.
  *
  *   node packages/core/bench/run.mjs --tree main=<checkout> [--tree branch=<checkout> ...]
- *        [--scene <regex>] [--rounds 7] [--floor 0.05] [--scratch <dir>] [--json <file>]
+ *        [--scene <regex>] [--rounds 8] [--floor 0.05] [--scratch <dir>] [--json <file>]
  *
  * Each checkout is measured through its built `packages/core/dist`; the benchmark itself is read
  * from here, so a tree needs no copy of it. The first tree is the baseline. With one tree the
@@ -13,8 +13,8 @@
  * with the round: on a shared box two trees are only comparable when they ran side by side. What
  * counts for a round is the median of the samples its process took. The table shows the median of
  * the rounds and their quartiles, and against the baseline the median of the round-by-round
- * differences. A difference whose 95 % interval holds zero, or that is below `--floor`, is printed
- * as `=`: no difference shown.
+ * differences. A difference whose 99 % interval holds zero, or that is below `--floor`, is printed
+ * as `=`: no difference shown. It takes eight rounds to show one.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -29,7 +29,7 @@ const { values: options } = parseArgs({
   options: {
     tree: { type: "string", multiple: true },
     scene: { type: "string", default: "." },
-    rounds: { type: "string", default: "7" },
+    rounds: { type: "string", default: "8" },
     floor: { type: "string", default: "0.05" },
     scratch: { type: "string", default: os.tmpdir() },
     json: { type: "string" },
@@ -65,6 +65,8 @@ async function sample(tree, scene) {
     );
     let out = "";
     let err = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
     child.stdout.on("data", (data) => (out += data));
     child.stderr.on("data", (data) => (err += data));
     const code = await new Promise((resolve) => child.on("close", resolve));
