@@ -90,6 +90,7 @@ export { LucideByName } from "./lib/lucide-mark";
 export { markHueOf } from "./lib/app-mark-hue";
 export { useImagesSettled } from "./lib/use-images-settled";
 export * from "./lib/todo-dismissals";
+export * from "./lib/offer-undo";
 export * from "./lib/toast-api-error";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
