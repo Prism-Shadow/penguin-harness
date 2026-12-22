@@ -9,7 +9,7 @@
  * its first screen and then mounts only the rows around it.
  *
  * - The message box has its height and its place from the first frame, at the conversation's end
- *   and where the reader left it in the middle (there it rests as the low bar).
+ *   and where the reader left it in the middle, empty and with a message half written.
  * - The rows on screen keep their place; none is mounted a second time, none fades or slides in,
  *   nor does the text in them or anything in the message box.
  * - Conversations clicked one after another, faster than each settles, keep the reader's place.
@@ -288,23 +288,11 @@ for (const [width, height, panels] of [
       }
     }
 
-    // Left in the middle: the place and the low bar are there from the first frame.
-    await open(page, sessions.short);
-    const before = await page.evaluate(() => {
-      const pane = document.querySelector("[data-pane]");
-      return pane.querySelector('[data-slot="composer"]').getBoundingClientRect().height;
-    });
+    // Left in the middle: the place is there from the first frame, and the box is as high as at the end.
+    const atEnd = (await open(page, sessions.short)).last.box;
     await page.locator("[data-pane] [data-find-region=conversation]").hover();
     await page.mouse.wheel(0, -700);
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            document.querySelector('[data-pane] [data-slot="composer"]').getBoundingClientRect()
-              .height,
-        ),
-      )
-      .toBeLessThan(before);
+    await page.waitForTimeout(600);
     await watch(page, sessions.short);
     const left = (await frames(page)).at(-1).rows;
     await open(page, sessions.other);
@@ -315,7 +303,15 @@ for (const [width, height, panels] of [
       expect(Math.abs(back - bottom), `${key} was at ${bottom}, now ${now}`).toBeLessThanOrEqual(1);
     }
     expect(middle.moved, "back where the reader left it").toEqual([]);
-    expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
+    expect(middle.last.box, "the box does not depend on where the reader is").toBe(atEnd);
+
+    // Left with a message half written: the box is as high as its lines from the first frame.
+    await page.locator('[data-pane] [data-slot="composer"] textarea').fill("One\ntwo\nthree");
+    await page.waitForTimeout(600);
+    await open(page, sessions.other);
+    const drafted = await open(page, sessions.short);
+    expect(drafted.moved, "back to the message half written").toEqual([]);
+    expect(drafted.last.box).toBeGreaterThan(atEnd);
   });
 }
 

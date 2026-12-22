@@ -1,8 +1,8 @@
 /**
- * On a phone the composer's toolbar is drawn whole: Send (or Stop, while a task runs) and the "+"
- * menu are inside the viewport and are what a tap at their centre reaches, and no control in the
- * footer is cut by the edge of the row or of a scrolling group. The right group used to be wider
- * than the card, which drew Send/Stop past the screen's edge and crushed "+" to 2px; then the
+ * On a phone the composer is drawn whole: Send (or Stop, while a task runs) and the "+" menu are
+ * inside the viewport and are what a tap at their centre reaches, and no control of the box, or of
+ * the row under it, is cut by an edge or stands over its neighbour. The right group used to be
+ * wider than the card, which drew Send/Stop past the screen's edge and crushed "+" to 2px; then the
  * tools row clipped Skills to a sliver (p4-parity-a-001).
  */
 import { expect, test } from "@playwright/test";
@@ -38,23 +38,40 @@ for (const width of [320, 360, 390, 600]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`/app.html?route=${encodeURIComponent(route)}&mode=light&lang=en`);
       await page.locator("html[data-gallery-ready]").waitFor();
-      const cut = await page.locator('[data-slot="prompt-input-footer"]').evaluate((footer) => {
-        const edge = footer.getBoundingClientRect();
+      await page.locator('[data-slot="prompt-input-details"]').waitFor();
+      const cut = await page.evaluate(() => {
         const bad = [];
-        for (const button of footer.querySelectorAll("button")) {
-          const box = button.getBoundingClientRect();
-          if (box.width === 0) continue;
-          let clipped = box.left < edge.left - 0.5 || box.right > edge.right + 0.5;
-          for (let el = button.parentElement; el && el !== footer.parentElement; el = el.parentElement) {
-            if (getComputedStyle(el).overflowX === "visible") continue;
-            const room = el.getBoundingClientRect();
-            if (box.left < room.left - 0.5 || box.right > room.right + 0.5) clipped = true;
+        const within = (box, room) => box.left >= room.left - 0.5 && box.right <= room.right + 0.5;
+        // The controls lie in the box itself (their row has no box of its own while the text is
+        // one line), or in the row under it.
+        for (const part of [".pk-prompt-input-group", '[data-slot="prompt-input-details"]']) {
+          const owner = document.querySelector(part);
+          const seen = [];
+          for (const button of owner.querySelectorAll("button")) {
+            const box = button.getBoundingClientRect();
+            if (box.width === 0) continue;
+            const name = button.getAttribute("aria-label") ?? button.textContent.trim();
+            let whole = box.left >= 0 && box.right <= window.innerWidth;
+            for (let el = button.parentElement; el; el = el === owner ? null : el.parentElement) {
+              const style = getComputedStyle(el);
+              if (style.display === "contents") continue;
+              if (el !== owner && style.overflowX === "visible") continue;
+              if (!within(box, el.getBoundingClientRect())) whole = false;
+            }
+            if (!whole) bad.push(`${name} is cut`);
+            for (const [other, at] of seen)
+              if (
+                Math.min(box.right, at.right) - Math.max(box.left, at.left) > 0.5 &&
+                Math.min(box.bottom, at.bottom) - Math.max(box.top, at.top) > 0.5
+              )
+                bad.push(`${name} stands over ${other}`);
+            seen.push([name, box]);
           }
-          if (clipped) bad.push(button.getAttribute("aria-label"));
+          if (seen.length < 2) bad.push(`${part} shows ${seen.length} controls`);
         }
         return bad;
       });
-      expect(cut, "footer controls cut by an edge").toEqual([]);
+      expect(cut, "controls cut by an edge or by each other").toEqual([]);
     });
   }
 }

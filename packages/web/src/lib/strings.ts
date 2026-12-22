@@ -5292,7 +5292,7 @@ export const zh = {
       appsNoMatch: "没有匹配的应用",
       /** The start page's heading under the mark. */
       greeting: "今天要做什么？",
-      /** The composer tray's machine picker: this server, and the picker's name. */
+      /** The machine picker under the message box: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
       machinePill: (machine: string) => `${machine}，选择机器`,
@@ -5483,7 +5483,10 @@ export const zh = {
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
-    inputPlaceholderShort: "输入消息，/ 使用命令",
+    /** The folder in the row under the message box: a press opens its files. */
+    openFolderFiles: "打开这个文件夹的文件",
+    inputPlaceholder: "输入消息，/ 使用命令",
+    inputPlaceholderShort: "输入消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
