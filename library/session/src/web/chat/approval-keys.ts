@@ -222,7 +222,13 @@ function add(card: HTMLElement, inFront: boolean): () => void {
     for (const type of ["focusin", "focusout", "visibilitychange", scrolled])
       document.addEventListener(type, refreshApprovalKeys, options);
     window.addEventListener("resize", refreshApprovalKeys, options);
-    release = () => listening.abort();
+    // A dialog over the page takes it out of reach, and hands it back after the focus.
+    const reach = new MutationObserver(refreshApprovalKeys);
+    reach.observe(document, { subtree: true, attributeFilter: ["inert"] });
+    release = () => {
+      listening.abort();
+      reach.disconnect();
+    };
   }
   cards.set(card, inFront);
   // Without a layout (a test's document) no card is in view and none takes the keys.

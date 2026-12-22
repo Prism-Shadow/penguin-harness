@@ -18,6 +18,7 @@
  * - Given a card on a page beside the one in front, the keys answer it too, but not before one of
  *   the page in front that shows and has not been seen.
  * - Given the keys of a card do not answer yet, neither do its letters.
+ * - Given a dialog lay over the page, the keys come back half a second after it is gone.
  * - Given no card, the press is left to the browser.
  */
 import { act, createElement as h, type ReactElement } from "react";
@@ -270,6 +271,21 @@ describe("the approval keys", () => {
     expect(on.length).toBeGreaterThan(0);
     expect(rectOf(cards()[0]!).bottom).toBeLessThanOrEqual(pane.height);
     expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("rest while a dialog lies over the page, and come back after it", async () => {
+    await mount(h(Page, { waits: ["a"] }));
+    await pass(500);
+    expect(keysOf(0).length).toBe(2);
+    const page = document.querySelector("[data-pane]")!;
+    await act(async () => void page.setAttribute("inert", ""));
+    expect(keysOf(0)).toEqual([]);
+    await press("KeyY");
+    await act(async () => void page.removeAttribute("inert"));
+    expect(keysOf(0)).toEqual([]);
+    await pass(500);
+    expect(keysOf(0).length).toBe(2);
+    expect(onApprove).not.toHaveBeenCalled();
   });
 
   it("answer a command longer than its box once it has been seen to its end", async () => {
