@@ -11,7 +11,7 @@
 import { act, createElement as h, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useGridGlide } from "@prismshadow/penguin-library-workbench/web/app-center/grid-glide";
+import { useGridGlide } from "../app-center/grid-glide";
 
 const motion = vi.hoisted(() => ({ reduced: false }));
 vi.mock("@prismshadow/penguin-kit", () => ({
