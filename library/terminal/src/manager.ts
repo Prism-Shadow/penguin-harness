@@ -17,7 +17,7 @@ import fsp from "node:fs/promises";
 import type { Resources, Opaque } from "@prismshadow/penguin-core/kernel";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { busyShells } from "./foreground.js";
+import { runningJobs } from "./busy.js";
 import { spawnHelperHint } from "./spawn-helper.js";
 import { loadedNodePtyDir } from "./pty-module.js";
 import {
@@ -35,6 +35,11 @@ import type { UnpackAssets } from "./pty-module.js";
 /** How long an exited session stays listable/attachable before it is disposed. */
 export const EXITED_SESSION_GRACE_MS = 5 * 60 * 1000;
 const KILL_GRACE_MS = 2000;
+/**
+ * How long a server that stops waits for its shells to end by themselves. The desktop app gives the
+ * whole stop six seconds before it kills the server.
+ */
+const HANGUP_GRACE_MS = 2000;
 /** Cap per user; a runaway UI loop would otherwise fork shells until the box gives up. */
 export const MAX_TERMINALS_PER_USER = DEFAULT_TERMINAL_LIMIT;
 
@@ -270,10 +275,10 @@ export class TerminalManager {
     return this.list(userId).map((session) => session.info());
   }
 
-  /** How many live terminals, of every user, have a program in front (foreground.ts). */
-  async countBusy(): Promise<number> {
+  /** The names of the programs in each live terminal, of every user, that has some (busy.ts). */
+  runningJobs(): Promise<string[][]> {
     const live = [...this.sessions.values()].filter((session) => session.alive);
-    return (await busyShells(live.map((session) => session.info().pid))).length;
+    return runningJobs(live.map((session) => session.info().pid));
   }
 
   /** Files one of the user's shells under another conversation (a self-healed Session id). */
@@ -327,6 +332,27 @@ export class TerminalManager {
     }, delayMs);
     timer.unref?.();
     this.reapTimers.set(id, timer);
+  }
+
+  /**
+   * Before a shutdown: asks every shell to end, and waits until they have or `graceMs` is over. A
+   * shell passes the hangup on to its jobs, those in the background and the stopped ones too; one
+   * that is killed leaves them running, with the ports they hold. {@link disposeAll} kills what is
+   * left: a server started under `nohup` hands its deafness to the hangup on to its shells.
+   */
+  async hangUpAll(graceMs = HANGUP_GRACE_MS): Promise<void> {
+    const ended = [...this.sessions.values()]
+      .filter((session) => session.alive)
+      .map((session) => {
+        const end = new Promise<void>((resolve) => session.onExit(() => resolve()));
+        session.kill();
+        return end;
+      });
+    if (ended.length === 0) return;
+    let timer: NodeJS.Timeout | undefined;
+    const over = new Promise<void>((resolve) => (timer = setTimeout(resolve, graceMs)));
+    await Promise.race([Promise.all(ended), over]);
+    clearTimeout(timer);
   }
 
   /** Server shutdown: every pty is a child process and must not outlive us. */
@@ -384,8 +410,8 @@ export abstract class Terminals {
   abstract get(id: string): Terminal | undefined;
   abstract list(userId: string): Terminal[];
   abstract listInfo(userId: string): TerminalSessionInfo[];
-  /** How many live terminals, of every user, have a program in front. */
-  abstract countBusy(): Promise<number>;
+  /** The names of the programs in each live terminal, of every user, that has some. */
+  abstract runningJobs(): Promise<string[][]>;
   abstract kill(id: string, userId: string): void;
   abstract disposeAll(): void;
 }

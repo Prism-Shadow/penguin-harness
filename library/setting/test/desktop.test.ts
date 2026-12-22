@@ -32,7 +32,7 @@ import { asUser, userRow } from "./helpers.js";
 const errorCode = async (res: Response): Promise<string> =>
   ((await res.json()) as { error: { code: string } }).error.code;
 
-const WORK = { chats: 2, messages: 1, commands: 0, terminals: 1 };
+const WORK = { chats: 2, messages: 1, commands: 0, terminals: 1, programs: ["node"] };
 
 /** The routes over one real service, as the given caller. */
 function mountAs(

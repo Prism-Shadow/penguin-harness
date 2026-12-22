@@ -154,24 +154,26 @@ describe("password change from the desktop app's window", () => {
 
 describe("GET /api/desktop/work", () => {
   it.skipIf(process.platform === "win32")(
-    "counts a terminal while a program runs in it",
+    "counts a terminal and names its program while that runs",
     { timeout: 60_000 },
     async () => {
       const t = await createTestApp();
       try {
         const shell = apiClient(t.app, desktopLoginCookie(t));
-        const terminals = async () =>
-          ((await (await shell.get("/api/desktop/work")).json()) as DesktopWorkResponse).terminals;
+        const terminals = async () => {
+          const work = (await (await shell.get("/api/desktop/work")).json()) as DesktopWorkResponse;
+          return [work.terminals, work.programs];
+        };
         const opened = await shell.post("/api/terminals", { shell: "/bin/sh", cwd: "/tmp" });
         expect(opened.status).toBe(201);
         const { id } = (await opened.json()) as { id: string };
-        await expect.poll(terminals, { timeout: 20_000 }).toBe(0);
+        await expect.poll(terminals, { timeout: 20_000 }).toEqual([0, []]);
 
         const type = (keys: string, literal: boolean) =>
           shell.post(`/api/terminals/${id}/keys`, { keys, literal });
         await type("sleep 300", true);
         await type("Enter", false);
-        await expect.poll(terminals, { timeout: 20_000 }).toBe(1);
+        await expect.poll(terminals, { timeout: 20_000 }).toEqual([1, ["sleep"]]);
       } finally {
         await t.cleanup();
       }
