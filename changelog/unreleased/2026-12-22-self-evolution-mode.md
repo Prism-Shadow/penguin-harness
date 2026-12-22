@@ -10,6 +10,7 @@
 Added **Self-Evolution Mode**, a button under the composer's text box. A task sent with it on is done by background subagents, scored against a standard fixed beforehand, turned into one lesson and done again with that lesson. The Agent goes up one version only when two judges who do not know which version is which both score the new one higher; otherwise nothing about it changes. The conversation stays free while a run works.
 
 - The report shows the points per criterion and version, says what was tested, and offers to undo the upgrade or to add what the standard missed.
+- A reviewer and a judge write down the correct result and its source before they get an answer. A figure the user did not give is refused in the standard, full marks need a second reviewer, and what nobody could check earns no points and is named.
 - An accepted version keeps its task, standard, check task and report beside its snapshot. A later run that changes the same Skill has to pass that check task again.
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.
 - A plugin card with `composerMode` can set `composerButton` to show its switch as a button under the text box.

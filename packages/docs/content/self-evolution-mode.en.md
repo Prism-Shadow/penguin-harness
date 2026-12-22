@@ -5,7 +5,7 @@ description: Give an agent a real task and let it learn from the result. Subagen
 
 With Self-Evolution Mode on, a task is also a test. Background subagents do the task, score the result, turn the causes of lost points into one lesson and do the task again with that lesson. The agent keeps the lesson, and goes up one version, only when two judges who do not know which version is which both score the new one higher. Otherwise nothing about the agent changes.
 
-A run takes several times as long and costs several times as much as a normal answer. You can keep talking in the same conversation while it works.
+A run takes several times as long as a normal answer and can cost ten to twenty times as much: up to 21 subagents work on it, and a task that needs much research can take half an hour or more. You can keep talking in the same conversation while it works.
 
 - To start a run, see [Run a task](#run-a-task).
 - To see what happens and in which order, see [What a run does](#what-a-run-does).
@@ -30,7 +30,7 @@ The agent decides whether the message is a task. A greeting or a question about 
 2. **First version.** A subagent does the task. Another one works out the correct result from sources it opens, and only then gets the answer to score it and name the causes of lost points. After full marks, a second reviewer looks for faults; when neither takes a point off, the run ends here.
 3. **Lesson.** Another subagent writes one general method from those causes, as a Skill or a paragraph for `AGENTS.md`. A lesson that repeats the figures of your case is refused.
 4. **Second version.** New subagents do your task from the start with the lesson, twice. The current version does it twice as well. Both versions also do another task of the same kind.
-5. **Verdict.** Two judges score all answers without knowing where they come from. The new version is accepted when both judges put its weaker try above the old version's better one, and neither puts it lower on the other task. If it is not, a second lesson is tried, and then the run ends.
+5. **Verdict.** Two judges score all answers without knowing where they come from. The new version is accepted when both judges put its weaker try above the old version's better one, and neither puts it lower on the other task. If it is not, a second lesson is tried, unless the current version already has full marks, and then the run ends.
 
 A script, not a model, decides which step is next, does the arithmetic and writes to the agent.
 
