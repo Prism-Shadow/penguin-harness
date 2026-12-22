@@ -105,7 +105,6 @@ a.download {
   cursor: pointer;
   text-decoration: none;
 }
-button:hover,
 a.download:hover {
   background: var(--wb-hover);
 }
@@ -186,11 +185,7 @@ legend {
   color: var(--wb-fg);
   overflow-wrap: anywhere;
 }
-.primary,
-.primary:hover {
-  background: var(--wb-accent);
-  border-color: var(--wb-accent);
-  color: var(--wb-accent-fg);
+#generate {
   font-weight: 650;
   min-height: 40px;
 }
@@ -227,19 +222,10 @@ legend {
   color: var(--wb-muted);
   max-width: 440px;
 }
-.frame {
-  display: inline-grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--wb-border);
-  border-radius: 10px;
-  color: var(--wb-muted);
-  margin-bottom: 12px;
-}
-.frame svg {
-  width: 24px;
-  height: 24px;
+.placeholder svg {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 8px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
