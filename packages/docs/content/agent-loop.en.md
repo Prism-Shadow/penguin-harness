@@ -117,7 +117,7 @@ A person may take minutes over a call. Meanwhile:
 | --- | --- |
 | The reply ends normally | They stay. The next Request waits until each one is decided and each approved one has run |
 | The Request fails and is retried, or fails for good | They leave with it: the question is withdrawn (the `signal` in the callback's [context](/interfaces#approvefn) fires), nothing more is recorded for them, and nothing of them runs. A retry makes its own calls and asks about those |
-| The user stops the run | The question is withdrawn and nothing of them runs. Each gets an `aborted` output, `[not run: stopped before this call was approved]`, recorded behind the `request_end` and ahead of the `abort`, so the model learns in the next run that the call never ran |
+| The user stops the run | The question is withdrawn and nothing of them runs. Each gets an `aborted` output, `[not run: stopped before this call started]`, recorded behind the `request_end` and ahead of the `abort`, so the model learns in the next run that the call never ran |
 | The user steers | They stay. The steering text reaches the model with the next Request, behind the tool results |
 
 A call that was approved before the Request failed runs on to its end; its result reaches the retried Request in the `[turn_retried]` block.

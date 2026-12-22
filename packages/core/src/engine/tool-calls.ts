@@ -25,10 +25,10 @@ export function deniedOutput(
   return toolCallOutput({ output, toolCallId, status: "aborted" });
 }
 
-/** The output of a call the run was stopped in front of: nobody had decided it, so it never ran. */
+/** The output of a call the run was stopped in front of, whether it waited for a hook, for a person or for its turn: nobody had decided it, so it never ran. */
 export function notRunOutput(toolCallId: string): AmspRecord {
   return toolCallOutput({
-    output: "[not run: stopped before this call was approved]",
+    output: "[not run: stopped before this call started]",
     toolCallId,
     status: "aborted",
   });

@@ -23,7 +23,7 @@
  * - Given a backlog of thousands of records, the merge queue hands them out in the order they
  *   went in, whether they are taken one by one or after the producers finished.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assistantText,
   emptyTokenCounts,
@@ -213,9 +213,11 @@ describe("a stop while the host does not answer", () => {
     expect(unhandled).toEqual([]);
   });
 
-  it("a pre-tool-use hook that is never answered does not keep a stopped Task from ending", async () => {
+  it("a pre-tool-use hook that never answers does not keep a stopped Task from ending; its call does not run, and its output says so", async () => {
     const llm = scriptedLLM([callThenWaitForStop("c1")]);
-    const engine = new ContextEngine({ llm, environment: environmentAnswering() });
+    const environment = environmentAnswering();
+    const executeTool = vi.spyOn(environment, "executeTool");
+    const engine = new ContextEngine({ llm, environment });
     const stop = new AbortController();
 
     const { records, result } = await drain(
@@ -231,7 +233,11 @@ describe("a stop while the host does not answer", () => {
 
     expect(result).toEqual({ kind: "abort", errorCode: "user_abort" });
     expect(typesOf(records)).not.toContain("approval_decision");
-    expect(typesOf(records)).not.toContain("tool_call_output");
+    expect(executeTool).not.toHaveBeenCalled();
+    const outputs = records.filter((record) => typeOf(record) === "tool_call_output");
+    expect(outputs.map((record) => record.payload)).toEqual([
+      expect.objectContaining({ tool_call_id: "c1", output: expect.stringContaining("not run") }),
+    ]);
   });
 
   it("a user-prompt hook that is never answered does not keep a stopped Task from ending, and the Prompt is held for the next run", async () => {

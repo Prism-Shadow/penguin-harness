@@ -117,7 +117,7 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 | --- | --- |
 | 回复正常结束 | 保留。全部调用都有了决策、获批的都已执行完，才发起下一次 Request |
 | 请求失败后重试，或彻底失败 | 随请求一起离开队列：询问被撤回（回调[上下文](/interfaces#approvefn)中的 `signal` 触发），不再为它们记录任何内容，也不会执行。重试会产生自己的调用，并就那些调用重新询问 |
-| 用户停止运行 | 询问被撤回，这些调用不会执行。每个调用都有一条 `aborted` 结果 `[not run: stopped before this call was approved]`，记录在 `request_end` 之后、`abort` 之前，模型在下一次运行中由此得知该调用从未执行 |
+| 用户停止运行 | 询问被撤回，这些调用不会执行。每个调用都有一条 `aborted` 结果 `[not run: stopped before this call started]`，记录在 `request_end` 之后、`abort` 之前，模型在下一次运行中由此得知该调用从未执行 |
 | 用户中途插话 | 保留。插话文本随下一次 Request 到达模型，排在工具结果之后 |
 
 请求失败前已经获批的调用会执行到结束，结果经由 `[turn_retried]` 块交给重试的请求。

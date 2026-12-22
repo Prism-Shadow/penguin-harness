@@ -43,6 +43,7 @@ import type {
   EnvironmentInterface,
   LLMInterface,
   LLMOutcome,
+  PreToolUseFn,
 } from "../src/interfaces/index.js";
 import { ContextEngine } from "../src/engine/context-engine.js";
 import type { TraceSink } from "../src/engine/context-engine.js";
@@ -418,41 +419,58 @@ describe("a stop while calls wait", () => {
       .filter((r) => typeOf(r) === "tool_call_output")
       .map((r) => r.payload as ToolCallOutputPayload);
 
-  it("decides and runs none of them, and puts on record that each never ran: the next run reads that, live and resumed alike", async () => {
-    const host = askingHost();
-    const env = environment();
-    const trace = recordingTrace();
-    const stop = new AbortController();
-    const llm = scriptedLLM([calling("a", "b"), answer]);
-    const engine = new ContextEngine({ llm, environment: env, trace });
-    const run = drain(
-      engine.run([userText("go")], { approve: host.approve, signal: stop.signal }),
-      (name) => {
-        if (name === "request_end") void settle().then(() => stop.abort());
-      },
-    );
+  it.each<
+    [string, (host: { approve: ApproveFn }) => { approve: ApproveFn; preToolUse?: PreToolUseFn }]
+  >([
+    ["a person", ({ approve }) => ({ approve })],
+    [
+      "a hook, in a Session that asks nobody",
+      ({ approve }) => ({
+        approve: async () => "allow",
+        preToolUse: async (tc) => {
+          await approve(tc);
+          return null;
+        },
+      }),
+    ],
+  ])(
+    "for %s: decides and runs none of them, and puts on record that each never ran, which the next run reads, live and resumed alike",
+    async (_whom, waitingFor) => {
+      const host = askingHost();
+      const env = environment();
+      const trace = recordingTrace();
+      const stop = new AbortController();
+      const llm = scriptedLLM([calling("a", "b"), answer]);
+      const engine = new ContextEngine({ llm, environment: env, trace });
+      const run = drain(
+        engine.run([userText("go")], { ...waitingFor(host), signal: stop.signal }),
+        (name) => {
+          if (name === "request_end") void settle().then(() => stop.abort());
+        },
+      );
 
-    const names = await run;
-    host.answer("a", "allow");
-    await settle();
+      const names = await run;
+      host.answer("a", "allow");
+      await settle();
 
-    expect(host.asked).toEqual(["a"]);
-    expect(env.ran).toEqual([]);
-    expect(names.slice(names.indexOf("request_end") + 1)).toEqual([
-      "tool_call_output a",
-      "tool_call_output b",
-      "abort",
-    ]);
-    const written = outputs(trace.written);
-    expect(written.map((p) => p.tool_call_id)).toEqual(["a", "b"]);
-    for (const { status, output } of written)
-      expect([status, output]).toEqual(["aborted", expect.stringContaining("not run")]);
+      expect(host.asked).toEqual(["a"]);
+      expect(env.ran).toEqual([]);
+      expect(names.slice(names.indexOf("request_end") + 1)).toEqual([
+        "tool_call_output a",
+        "tool_call_output b",
+        "abort",
+      ]);
+      const written = outputs(trace.written);
+      expect(written.map((p) => p.tool_call_id)).toEqual(["a", "b"]);
+      for (const { status, output } of written)
+        expect([status, output]).toEqual(["aborted", expect.stringContaining("not run")]);
 
-    const resumed = resumeTrace([meta, ...trace.written]);
-    await drain(engine.run([], { approve: host.approve }));
-    expect(llm.inputs[1]!.map((r) => r.payload)).toEqual(written);
-    expect(resumed.carryOver.map((r) => r.payload)).toEqual(written);
-  });
+      const resumed = resumeTrace([meta, ...trace.written]);
+      await drain(engine.run([], { approve: host.approve }));
+      expect(llm.inputs[1]!.map((r) => r.payload)).toEqual(written);
+      expect(resumed.carryOver.map((r) => r.payload)).toEqual(written);
+    },
+  );
 
   it("answers the ones of a reply it cut off as well: the next run is told, and a resume pairs nothing with a call the model never made", async () => {
     const host = askingHost();
