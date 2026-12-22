@@ -18,14 +18,23 @@
  */
 import { useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
+import { ContextMenuTrigger } from "@prismshadow/penguin-kit";
 // Types only (erased at compile time): the xterm runtime stays behind loadXterm() below.
 import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
 import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
 import { openTerminalStream } from "./terminal-stream";
-import { LinkClickTracker, openTerminalLink, positionFromPointer } from "./terminal-links";
+import {
+  LinkClickTracker,
+  isOpenableLink,
+  openTerminalLink,
+  positionFromPointer,
+} from "./terminal-links";
 import { terminalUrlProvider } from "./terminal-url-provider";
 import {
+  RowContextMenu,
+  isDesktopShellWindow,
+  kitLayerOpen,
   writeClipboard,
   useCoarsePointer,
   useTheme,
@@ -44,6 +53,7 @@ import {
   terminalFontFamily,
 } from "./terminal-appearance";
 import { TerminalKeyBar, type TerminalControl } from "./terminal-keybar";
+import { terminalMenu, type TerminalMenuActs } from "./terminal-menu";
 import {
   NO_MODIFIERS,
   applyModifiers,
@@ -227,7 +237,8 @@ export function TerminalView({
   // once-per-mount effect below read the current appearance without depending on it.
   const appearance = useTheme();
   const { terminalDark } = appearance;
-  const userId = useAuth().user?.userId ?? "";
+  const { user, sessionVia } = useAuth();
+  const userId = user?.userId ?? "";
   const darkRef = useRef(terminalDark);
   darkRef.current = terminalDark;
   const termRef = useRef<XTerminal | null>(null);
@@ -240,6 +251,10 @@ export function TerminalView({
   const modifiersRef = useRef(modifiers);
   modifiersRef.current = modifiers;
   const [focused, setFocused] = useState(false);
+  /** What the right-click just made offers, or null where the click is not a menu's. */
+  const menu = useRef<TerminalMenuActs | null>(null);
+  const external = useRef(false);
+  external.current = isDesktopShellWindow({ sessionVia });
   // The app's own mode and pack are in the deps too: they move the surface the screen reads.
   // Read a frame later: the provider writes the mode and the pack onto the root in its own
   // effect, which runs after this one.
@@ -497,11 +512,32 @@ export function TerminalView({
       container.addEventListener(
         "contextmenu",
         (event) => {
-          event.preventDefault(); // a terminal never shows the page's context menu
-          if (appOwnsMouse() || touchPointer) return;
-          // PuTTY-style right click: copy the selection if there is one, else paste.
-          if (term.hasSelection()) copySelection();
-          else pasteFromClipboard();
+          menu.current = null;
+          if (!appOwnsMouse() && !touchPointer) {
+            // Windows' own terminals copy the selection on a right-click, or else paste.
+            if (platform === "windows") {
+              if (term.hasSelection()) copySelection();
+              else pasteFromClipboard();
+            } else {
+              const link = links.at(linkPosition(event));
+              menu.current = {
+                ...(link !== null && isOpenableLink(link)
+                  ? {
+                      link: {
+                        external: external.current,
+                        open: () => openTerminalLink(link),
+                        copy: () => void writeClipboard(link),
+                      },
+                    }
+                  : {}),
+                ...(term.hasSelection() ? { onCopy: copySelection } : {}),
+                ...(navigator.clipboard ? { onPaste: pasteFromClipboard } : {}),
+                onSelectAll: () => term.selectAll(),
+              };
+            }
+          }
+          // A terminal never shows the page's own menu.
+          if (menu.current === null) event.preventDefault();
         },
         { signal },
       );
@@ -711,7 +747,8 @@ export function TerminalView({
         }, RESIZE_SETTLE_MS);
       });
       observer.observe(container);
-      term.focus();
+      // A shell can take a second to come: a menu or a dialog opened by then keeps the keyboard.
+      if (!kitLayerOpen()) term.focus();
 
       // What the touch key bar drives. Published after the terminal is open and dropped on
       // dispose, so a bar tap between two attaches is a no-op rather than a throw.
@@ -752,10 +789,17 @@ export function TerminalView({
           must not take it for its own (a page scroll, a pull-to-refresh) — which also
           stops mid-gesture cancellation, since a taken-over touch stops being cancelable.
           xterm's own touch scrolling sets scrollTop itself and is unaffected. */}
-      <div
-        ref={hostRef}
-        className={`min-h-0 flex-1 overflow-hidden bg-background text-foreground ${coarsePointer ? "touch-none" : ""}`}
-      />
+      <RowContextMenu getItems={() => (menu.current ? terminalMenu(menu.current) : [])}>
+        <ContextMenuTrigger
+          ref={hostRef}
+          // A finger held here selects or scrolls; the key bar has its paste.
+          onTouchStart={(event) => event.preventBaseUIHandler()}
+          onContextMenu={(event) => {
+            if (menu.current === null) event.preventBaseUIHandler();
+          }}
+          className={`min-h-0 flex-1 overflow-hidden bg-background text-foreground ${coarsePointer ? "touch-none" : ""}`}
+        />
+      </RowContextMenu>
       {coarsePointer && (
         <TerminalKeyBar
           control={control}
