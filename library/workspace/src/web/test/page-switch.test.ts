@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 /**
- * The page area's change of page that the slots time differently (page-workspace/page-switch.ts),
- * through a real router:
+ * The page area's changes of page that the slots time differently (page-workspace/page-switch.ts)
+ * and the composer that stays through the first send (composer-hold.ts), through a real router:
  * - One conversation giving way to another marks the area "conversation", from the very commit of
  *   the change until the new page has faded in, and no longer: a later close is not part of it.
- * - Any other change has no mark.
+ * - New chat becoming the conversation it created (the route is replaced) is marked "sent". Opening
+ *   another conversation from New chat is an ordinary switch. Any other change has no mark.
+ * - After a first send there is a composer at full strength in every frame: a still picture of New
+ *   chat's, inert, with its typed text, until the conversation draws its own; then only that one.
+ * - A conversation that never draws one, or another change of page, lets the picture go.
  */
 import { act, createElement as h, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -18,6 +22,15 @@ import { usePageSwitch } from "../page-workspace/page-switch";
 let host: HTMLDivElement;
 let root: Root;
 let go: NavigateFunction;
+/** Whether the conversation on screen has loaded and drawn its composer. */
+let loaded = true;
+
+const foot = (id: string) =>
+  h(
+    "div",
+    { "data-slot": "composer-footer", id: `foot-${id}` },
+    h("textarea", { defaultValue: "" }),
+  );
 
 /** A page area as PageArea draws it: a slot per page, the one on screen with `data-pane`. */
 function Area() {
@@ -36,12 +49,24 @@ function Area() {
   return h(
     "main",
     { ref: area },
-    ids.map((id) => h("div", { key: id, "data-workspace-page": id })),
+    ids.map((id) =>
+      h(
+        "div",
+        {
+          key: id,
+          "data-workspace-page": id,
+          "data-pane": id === current?.id ? "full" : undefined,
+        },
+        (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
+      ),
+    ),
   );
 }
 
 const area = () => host.querySelector("main")!;
 const mark = () => area().dataset.pageSwitch;
+/** The composers drawn: the picture held in place, or the one of the page on screen. */
+const picture = () => area().querySelector<HTMLElement>(":scope > [data-slot=composer-footer]");
 const visit = (to: string, replace = false) => act(async () => go(to, { replace }));
 const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
@@ -51,10 +76,25 @@ async function mount(at: string) {
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "performance",
+    ],
   });
   document.documentElement.style.cssText =
     "--duration-spring-effects-default: 232ms; --duration-spring-effects-through: 51ms";
+  // jsdom draws nothing: an element is on screen while it is in the document.
+  Object.assign(HTMLElement.prototype, {
+    checkVisibility(this: HTMLElement) {
+      return this.isConnected;
+    },
+    getAnimations: () => [],
+    animate: () => ({ finished: Promise.resolve() }),
+  });
+  loaded = true;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -63,6 +103,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  for (const name of ["checkVisibility", "getAnimations", "animate"])
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
   document.documentElement.style.cssText = "";
 });
 
@@ -93,5 +135,69 @@ describe("the page area's mark", () => {
     await visit("/chat/b");
     await visit("/apps");
     expect(mark()).toBeUndefined();
+  });
+
+  it("tells the first send from opening another conversation", async () => {
+    await mount("/chat/new");
+    await visit("/chat/made", true);
+    expect(mark()).toBe("sent");
+    await visit("/chat/new");
+    await visit("/chat/other");
+    expect(mark()).toBe("conversation");
+    expect(picture()).toBeNull();
+  });
+});
+
+describe("the composer through the first send", () => {
+  async function send() {
+    loaded = false;
+    await mount("/chat/new");
+    area().querySelector("textarea")!.value = "typed";
+    await visit("/chat/made", true);
+  }
+
+  it("stands still until the conversation has drawn its own", async () => {
+    await send();
+    await pass(400);
+    expect(picture()!.inert).toBe(true);
+    expect(picture()!.querySelector("textarea")!.value).toBe("typed");
+    expect(document.querySelectorAll("#foot-chat\\:new")).toHaveLength(1);
+    expect(area().dataset.composerHeld).toBe("");
+    // It loads: in the next frame the picture has gone, and the real one is no longer held back.
+    loaded = true;
+    area()
+      .querySelector("[data-pane]")!
+      .append(
+        Object.assign(document.createElement("div"), {
+          innerHTML: '<div data-slot="composer-footer">',
+        }).firstChild!,
+      );
+    expect(picture()).not.toBeNull();
+    await pass(17);
+    expect(picture()).toBeNull();
+    expect(area().dataset.composerHeld).toBeUndefined();
+  });
+
+  it("waits for the arriving page to have faded in", async () => {
+    await send();
+    const slot = area().querySelector<HTMLElement>("[data-pane]")!;
+    slot.innerHTML = '<div data-slot="composer-footer">';
+    slot.getAnimations = () => [{}] as Animation[];
+    await pass(100);
+    expect(picture()).not.toBeNull();
+    slot.getAnimations = () => [];
+    await pass(17);
+    expect(picture()).toBeNull();
+  });
+
+  it("goes when the conversation never draws one, or another page takes over", async () => {
+    await send();
+    await pass(2100);
+    expect(picture()).toBeNull();
+    await visit("/chat/new");
+    await visit("/chat/again", true);
+    expect(picture()).not.toBeNull();
+    await visit("/apps");
+    expect(picture()).toBeNull();
   });
 });

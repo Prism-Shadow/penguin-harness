@@ -20,6 +20,7 @@ import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
 import { fadeIn, timing, usePresence } from "../motion";
+import { HOLDING } from "./composer-hold";
 import { usePageSwitch } from "./page-switch";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages } from "./session-mount-cap";
 
@@ -219,7 +220,7 @@ export function PageArea({
       tabIndex={-1}
       data-page-viewport
       {...appDrop.events}
-      className={`relative isolate min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
+      className={`relative isolate min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${HOLDING} ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
         <div key={location.pathname} ref={routeBoxRef} data-page-route="" className="relative h-full">
