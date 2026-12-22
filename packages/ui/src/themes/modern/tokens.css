@@ -211,9 +211,14 @@
   /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the desktop shows through more
      than through a native sidebar (owner, 2026-12-22): the column is 225 over a black desktop and
      239 over a white one, 242 in a window without the focus. The muted ink is a step darker while
-     the material is on, for 4.5:1 over a black desktop. */
-  --ui-shell-nav-vibrant: rgb(251 252 253 / 0.45);
-  --ui-shell-fg-muted-vibrant: #5b5f64;
+     the material is on, for 4.5:1 over a black desktop. All of them are made from the pack's own
+     chrome and inks, so a pack built on Frost keeps its colours over the material. */
+  --ui-shell-nav-vibrant: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--ui-shell-field) 20%, #ffffff) 45%,
+    transparent
+  );
+  --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 81%, var(--ui-fg));
   --ui-shell-main-bg: #ffffff;
   --ui-shell-line: rgb(28 40 72 / 0.08);
   --ui-shell-gap: 0px;
@@ -533,8 +538,12 @@
   --ui-shell-field: #0d0e10;
   /* Over the dark material the column is 35 over a black desktop and 59 over a white one, 38 in a
      window without the focus: lighter than the canvas, as in a native window. */
-  --ui-shell-nav-vibrant: rgb(28 28 29 / 0.45);
-  --ui-shell-fg-muted-vibrant: #c0c1c3;
+  --ui-shell-nav-vibrant: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--ui-shell-field) 94%, #ffffff) 45%,
+    transparent
+  );
+  --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 87%, var(--ui-fg));
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: rgb(0 0 0 / 0.4);
 

@@ -513,6 +513,26 @@ describe("the navigation column over the macOS material", () => {
   }
 });
 
+describe("the material tokens under a pack built on Frost", () => {
+  // Such a pack takes every value it leaves out from Frost. Its own page, chrome and ink still
+  // decide what lies over the material.
+  const pack = analyzeThemeFile(
+    `@layer ui-theme { :root[data-theme="sepia"] {
+      --ui-shell-field: #e8d9b8; --ui-shell-main-bg: #fbf0d9; --ui-canvas: #fbf0d9;
+      --ui-fg: #3b2a14; --ui-fg-muted: #705c40;
+    } }`,
+    "sepia",
+  );
+  it("the column and the muted ink follow the pack's own colours", () => {
+    const read = (name: TokenName) =>
+      parseColor(resolveThemeValue(name, "light", pack, baseTheme) ?? "")!;
+    for (const name of ["--ui-shell-nav-vibrant", "--ui-shell-fg-muted-vibrant"] as const) {
+      const { r, b } = read(name);
+      expect(r - b, `${name} keeps the pack's warmth`).toBeGreaterThan(5);
+    }
+  });
+});
+
 /**
  * Whether the switch's knob reads on its off track: the knob itself at 3:1, or — where a theme
  * keeps a knob that does not (Primer's white knob on gray-200, today's look) — its hairline edge,
