@@ -40,6 +40,201 @@ const CASES: readonly Case[] = [
     "ui/app.tsx",
     "export const Tag = ({ n }) => <p className={`col-${n}-100`}>a</p>;",
   ],
+  // an error's own words, by every way they reach the page
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `try { a() } catch (e) { setError(e instanceof Error ? e.message : S.failed) }`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `try { a() } catch (e) { setError(e.message || "The order could not be saved.") }`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `class SaveError extends Error {}
+const save = async (r) => { throw new SaveError(await r.text()); };
+try { a() } catch (e) { setError(e instanceof SaveError ? e.message : "The order could not be saved.") }`,
+  ],
+  [
+    "raw-error",
+    "app-plain",
+    "ui/app.js",
+    `load().catch(function (e) { out.textContent = e.message; });`,
+  ],
+  [
+    "raw-error",
+    "app-plain",
+    "ui/app.js",
+    `load().then(draw, (e) => { out.textContent = e.message; });`,
+  ],
+  [
+    "raw-error",
+    "app-plain",
+    "ui/app.js",
+    `load().then(draw, function (reason) { out.textContent = reason.message; });`,
+  ],
+  [
+    "raw-error",
+    "app-plain",
+    "ui/app.js",
+    `try { a() } catch ({ message }) { out.textContent = message; }`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `const q = useQuery({ onError: (e) => setNote(e.message) });`,
+  ],
+  ["raw-error", "app-tsx", "ui/a.tsx", `export const A = () => <p>{query.error.message}</p>;`],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <p>{query.error?.message ?? "Something went wrong"}</p>;`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `try { a() } catch (err) { setState({ busy: false, error: err.message }); }`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `try { a() } catch (err) { setRows((prev) => ({ ...prev, [id]: { status: "failed", error: err.message } })); }`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `try { a() } catch (err) { dispatch({ type: "failed", message: String(err) }); }`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `let why = null;
+try { a() } catch (e) { why = e instanceof Error ? e.message : String(e); }
+if (why !== null) setFailure({ text: why, report: null });`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `const r = await fetch("/x");
+if (!r.ok) { setError(await r.text()); return; }`,
+  ],
+  [
+    "raw-error",
+    "app-plain",
+    "ui/app.js",
+    `const r = await fetch("/x");
+if (!r.ok) { out.textContent = await r.text(); return; }`,
+  ],
+  [
+    "raw-error",
+    "app-plain",
+    "ui/app.js",
+    `const r = await fetch("/x");
+if (!r.ok) { out.textContent = r.statusText; return; }`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    "ui/a.tsx",
+    `const words = (e) => (e instanceof Error ? e.message : String(e));
+try { a() } catch (e) { setError(words(e)); }`,
+  ],
+  [
+    "raw-error",
+    "app-plain",
+    "ui/app.js",
+    `try { a() } catch (e) { out.textContent = JSON.stringify(e); }`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `try { a() } catch (e) { setError(e.message.includes("409") ? "Someone else changed it. Load it again." : "The order could not be saved."); }`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `class SaveError extends Error {}
+const save = async () => { throw new SaveError("The file is larger than 5 MB."); };
+try { a() } catch (e) { setError(e instanceof SaveError ? e.message : "The order could not be saved.") }`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `const words = (e) => (e.status === 409 ? "Someone else changed it." : "The order could not be saved.");
+try { a() } catch (e) { setError(words(e)); }`,
+  ],
+  ["", "app-tsx", "ui/a.tsx", `try { a() } catch (e) { setRows([]); log({ error: e.message }); }`],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <div><strong>The orders could not be loaded</strong><p>{error.message}</p></div>;`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <Notice title="The orders could not be loaded" description={error.message} />;`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    `const r = await fetch("/notes.md");
+if (!r.ok) throw new Error("no notes");
+out.textContent = await r.text();`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `const t = await file.text();
+setText(t);`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    `class Told extends Error {}
+function words(error, what) {
+  if (error instanceof Told) return error.message;
+  console.error(error);
+  return what;
+}
+try { a() } catch (e) { out.textContent = words(e, ""); }`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `try { a() } catch (err) {
+  if (err instanceof ReplyError) {
+    dispatch({ type: "refused", message: err.message });
+  } else dispatch({ type: "ended" });
+}`,
+  ],
+  [
+    "",
+    "product",
+    "library/x/src/web/a.tsx",
+    `const A = () => <main><p>{t.desc}</p><Alert><Icon /><AlertDescription><span>{String(error)}</span></AlertDescription></Alert></main>;`,
+  ],
   // the page's own background, whichever box paints it
   ["page-background", "app-plain", "ui/style.css", `.shell{height:100%;background:#fff}`],
   [

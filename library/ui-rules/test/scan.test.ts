@@ -34,6 +34,26 @@ describe("what is read", () => {
     expect(findings.every((f) => f.edits === undefined)).toBe(true);
   });
 
+  it("knows a helper in another file that hands an error's words on", () => {
+    const page = {
+      path: "ui/app.tsx",
+      text: 'import { wordsOf } from "./errors";\ntry { a() } catch (e) { setError(wordsOf(e)); }',
+    };
+    const helper = (body: string) => ({
+      path: "ui/errors.ts",
+      text: `export function wordsOf(err: unknown): string {\n  ${body}\n}`,
+    });
+    const rules = (body: string) =>
+      scan([page, helper(body)], { surface: "app-tsx" }).findings.map((f) => f.rule);
+    expect(rules("return err instanceof Error ? err.message : String(err);")).toEqual([
+      "raw-error",
+    ]);
+    expect(rules("if (err instanceof Error) return err.message;\n  return String(err);")).toEqual([
+      "raw-error",
+    ]);
+    expect(rules('console.error(err);\n  return "The order could not be saved.";')).toEqual([]);
+  });
+
   it("leaves a data file with colours in it alone when no style reads it", () => {
     const { findings } = scan(
       [
