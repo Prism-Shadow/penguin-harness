@@ -153,14 +153,10 @@ export function renderMainSessionDetails(scope: MainChatView) {
   const tokensNumber = (
     <LiveNumber value={hs.tokens} format={countTokens} counting={hs.counting} scope={hs.scope} />
   );
+  const money = (usd: number) => formatMoney(usd, currency);
   const costNumber =
     hs.costUsd != null ? (
-      <LiveNumber
-        value={hs.costUsd}
-        format={(usd) => formatMoney(usd, currency)}
-        counting={hs.counting}
-        scope={hs.scope}
-      />
+      <LiveNumber value={hs.costUsd} format={money} counting={hs.counting} scope={hs.scope} />
     ) : null;
   return (
     <Popover open={infoOpen} onOpenChange={setInfoOpen}>
@@ -185,7 +181,11 @@ export function renderMainSessionDetails(scope: MainChatView) {
               not push the chips beside it; at rest the row is tight (CountRoom). */}
           <StatChip
             icon={DatabaseIcon}
-            value={<CountRoom counting={hs.taskOpen}>{tokensNumber}</CountRoom>}
+            value={
+              <CountRoom counting={hs.taskOpen} figure={countTokens(hs.tokens)}>
+                {tokensNumber}
+              </CountRoom>
+            }
             label={`${S.chat.statTokens}（Token）`}
           />
           {/* A chip that arrives with the run (the first cost, background work starting) fades
@@ -195,7 +195,9 @@ export function renderMainSessionDetails(scope: MainChatView) {
               icon={CircleDollarSignIcon}
               value={
                 <>
-                  <CountRoom counting={hs.taskOpen}>{costNumber}</CountRoom>
+                  <CountRoom counting={hs.taskOpen} figure={money(hs.costUsd ?? 0)}>
+                    {costNumber}
+                  </CountRoom>
                   {hs.costUncosted ? " *" : ""}
                 </>
               }

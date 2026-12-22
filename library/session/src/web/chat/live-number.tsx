@@ -43,11 +43,23 @@ export function LiveNumber({
 }
 
 /**
- * Room for a figure's longest form (5ch: `999.9k`, `$0.123`) while it may count, so the figures on
- * the way do not push what stands beside it. The room goes a moment after `counting` ends,
- * when the last count has settled: at once, that count would make the figure jump.
+ * Room for a figure's longest form (five characters: `999.9k`, `$0.123`; or as many as `figure`,
+ * the value it is counting to, has) while it may count, so the figures on the way do not push what
+ * stands beside it. The room goes a moment after `counting` ends, when the last count has
+ * settled: at once, that count would make the figure jump.
+ *
+ * While it is kept, its size is fixed and contained, so each figure on the way is laid out inside
+ * this box alone, not with the whole page (a turn of 60 tools counts about a thousand).
  */
-export function CountRoom({ counting, children }: { counting: boolean; children: ReactNode }) {
+export function CountRoom({
+  counting,
+  figure,
+  children,
+}: {
+  counting: boolean;
+  figure: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   const [kept, setKept] = useState(counting);
   if (counting && !kept) setKept(true);
@@ -60,7 +72,12 @@ export function CountRoom({ counting, children }: { counting: boolean; children:
     return () => clearTimeout(timer);
   }, [counting, kept]);
   return (
-    <span ref={ref} className={`inline-block text-start ${kept ? "min-w-[5ch]" : ""}`}>
+    <span
+      ref={ref}
+      className={`inline-block text-start ${kept ? "h-lh align-bottom [contain:size_layout]" : ""}`}
+      // A digit is 1ch, a currency sign a little more.
+      style={kept ? { width: `${Math.max(5, figure.length)}.2ch` } : undefined}
+    >
       {children}
     </span>
   );

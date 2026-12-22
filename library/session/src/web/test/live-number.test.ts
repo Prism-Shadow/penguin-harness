@@ -10,7 +10,8 @@
  * - Given another conversation (`scope`), the new value shows at once.
  *
  * CountRoom keeps room for the longest figure while it may count: none at rest, and after a run
- * only until the last count has settled.
+ * only until the last count has settled. The room is a contained box of a fixed size, so a count
+ * lays out nothing outside it, and it is as wide as the value being counted to.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -96,15 +97,19 @@ describe("CountRoom", () => {
     vi.useFakeTimers();
     document.documentElement.style.setProperty("--duration-spring-effects-default", "230ms");
     try {
-      const reserved = (counting: boolean) => {
-        act(() => root.render(h(CountRoom, { counting, children: "0" })));
-        return host.querySelector("span")!.className.includes("min-w-");
+      const box = (counting: boolean, figure = "0") => {
+        act(() => root.render(h(CountRoom, { counting, figure, children: figure })));
+        return host.querySelector("span")!;
       };
+      const reserved = (counting: boolean) => box(counting).style.width !== "";
       expect(reserved(false)).toBe(false);
       expect(reserved(true)).toBe(true);
+      expect(box(true).className).toContain("[contain:size_layout]");
+      expect(box(true, "<$0.001").style.width).toBe("7.2ch");
       expect(reserved(false)).toBe(true);
       act(() => vi.advanceTimersByTime(1000));
       expect(reserved(false)).toBe(false);
+      expect(box(false).className).not.toContain("contain");
     } finally {
       vi.useRealTimers();
       document.documentElement.style.cssText = "";
