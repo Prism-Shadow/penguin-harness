@@ -1,6 +1,8 @@
-import { agentSettingsPath as agentPagePath } from "@prismshadow/penguin-web/internal";
+import {
+  PageIdentity,
+  agentSettingsPath as agentPagePath,
+} from "@prismshadow/penguin-web/internal";
 import { sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
-import { PageIdentity } from "@prismshadow/penguin-web/internal";
 import { useCallback, useContext } from "react";
 
 import { useDockMount, closedDockView, dockScopeOf, dockViews, matchesDockOwner } from "../../dock";
