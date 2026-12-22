@@ -13,9 +13,3 @@ export const PageArrival = createContext(0);
 export const usePageArrival = () => useContext(PageArrival);
 
 export const PageIdentity = createContext<import("./page-layout").OpenPage | undefined>(undefined);
-
-/**
- * The sidebar beside the pages. `atOnce`: it folded or came back with the change of page, not by a
- * press, so there is no motion to follow and the page being left keeps its place (page-slot.tsx).
- */
-export const SidebarBeside = createContext({ collapsed: false, atOnce: false });

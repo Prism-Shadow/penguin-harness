@@ -43,6 +43,11 @@
     --window-nav-width: calc(var(--window-nav-start) + var(--spacing) * 17);
   }
 }
+/* The keyboard's way past the sidebar (the kit's skip link) starts where the row does: the system
+   draws the traffic lights over the page, and over its words. */
+:root[data-window-controls] .pk-app-shell-skip-link:focus {
+  inset-inline-start: var(--window-nav-start);
+}
 /* The rail's entries stay on its centre line when it is wider than their buttons (macOS). */
 :root[data-window-controls] [data-sidebar-layout="icon"] [data-sidebar="menu-item"] {
   display: flex;
@@ -138,13 +143,6 @@
   .pk-app-shell-body
   > [data-slot="sidebar"][data-state="collapsed"]
   ~ [data-slot="sidebar-inset"] {
-  --window-row-inset-start: max(0px, calc(var(--window-nav-width) - var(--sidebar-width-icon)));
-}
-/* A page being left keeps the start it had beside the sidebar it had (styles.css). */
-:root[data-window-controls] [data-left-beside="sidebar"] {
-  --window-row-inset-start: 0px;
-}
-:root[data-window-controls] [data-left-beside="rail"] {
   --window-row-inset-start: max(0px, calc(var(--window-nav-width) - var(--sidebar-width-icon)));
 }
 @media (width < 48rem) {

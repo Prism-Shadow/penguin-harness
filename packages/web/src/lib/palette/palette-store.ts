@@ -24,6 +24,9 @@ let state: PaletteState = { open: false, tab: "all", query: "", opening: 0, focu
 /** What had focus when the panel opened: where closing it returns. */
 let trigger: HTMLElement | null = null;
 const listeners = new Set<() => void>();
+/** Closed, and still fading from the screen with the keyboard in its field. */
+let leaving = false;
+const afterwards = new Set<() => void>();
 
 function set(next: PaletteState): void {
   state = next;
@@ -53,6 +56,8 @@ export function openPalette(options: PaletteOpenOptions = {}): void {
     if (!ownField)
       trigger = active instanceof HTMLElement && active !== document.body ? active : null;
   }
+  leaving = false;
+  afterwards.clear();
   set({
     ...state,
     open: true,
@@ -63,7 +68,32 @@ export function openPalette(options: PaletteOpenOptions = {}): void {
 }
 
 export function closePalette(): void {
-  if (state.open) set({ ...state, open: false });
+  if (!state.open) return;
+  leaving = true;
+  set({ ...state, open: false });
+}
+
+/** The closed panel has left the screen: whoever waited for the keyboard has it now. */
+export function paletteGone(): void {
+  if (!leaving) return;
+  leaving = false;
+  const waiting = [...afterwards];
+  afterwards.clear();
+  for (const fn of waiting) fn();
+}
+
+/**
+ * Runs `fn` at once, or, while a closed panel is still on its way out, when it has gone: a page
+ * the palette opened comes on screen under the fading panel, whose field still has the caret.
+ * Opening the panel again drops the wait. Returns the way to call it off.
+ */
+export function afterPalette(fn: () => void): () => void {
+  if (!leaving) {
+    fn();
+    return () => undefined;
+  }
+  afterwards.add(fn);
+  return () => void afterwards.delete(fn);
 }
 
 /** A chord's toggle: opens on `options`, or closes the panel when it is already open. */

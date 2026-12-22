@@ -16,6 +16,7 @@ import {
   prefersReducedMotion,
   timingOf,
 } from "@prismshadow/penguin-kit";
+import { leavingClip } from "./leaving-clip";
 
 /** The kit spring's duration in ms, read from its token (0 when it has none). */
 export function springMs(el: Element, spring: string): number {
@@ -49,6 +50,22 @@ export function useSwapFade(
 }
 
 /**
+ * The box closing to nothing. Its padding and border close with its height, which stops at their
+ * sum otherwise: the box would stand there until it is taken out, and then jump.
+ */
+function closing(el: HTMLElement): PropertyIndexedKeyframes {
+  const style = getComputedStyle(el);
+  return {
+    height: [`${el.getBoundingClientRect().height}px`, "0px"],
+    paddingTop: [style.paddingTop, "0px"],
+    paddingBottom: [style.paddingBottom, "0px"],
+    borderTopWidth: [style.borderTopWidth, "0px"],
+    borderBottomWidth: [style.borderBottomWidth, "0px"],
+    overflow: ["clip", "clip"],
+  };
+}
+
+/**
  * Whether the element at `ref` is still mounted for `show`: true while shown and while its exit
  * runs. Render the element while this is true, with `inert` while `show` is false.
  */
@@ -76,13 +93,7 @@ export function usePresence(ref: RefObject<HTMLElement | null>, show: boolean): 
     }
     const running = [out];
     if (!prefersReducedMotion(el)) {
-      const height = el.getBoundingClientRect().height;
-      running.push(
-        el.animate(
-          { height: [`${height}px`, "0px"], overflow: ["clip", "clip"] },
-          { ...timingOf(el, "spatial-fast"), fill: "forwards" },
-        ),
-      );
+      running.push(el.animate(closing(el), { ...timingOf(el, "spatial-fast"), fill: "forwards" }));
     }
     let live = true;
     void Promise.all(running.map((a) => a.finished)).then(
@@ -140,6 +151,7 @@ export function leaveInPlace(
   const from = parseFloat(style.opacity);
   if (style.visibility === "hidden" || !(from > 0)) return;
   const box = el.getBoundingClientRect();
+  const clipPath = leavingClip(el);
   const photographed = inViewTransition();
   // It leaves at its fade's end state: nothing paints between here and its return below.
   const opacity = el.style.opacity;
@@ -163,6 +175,7 @@ export function leaveInPlace(
       width: `${box.width}px`,
       height: `${box.height}px`,
       margin: "0",
+      clipPath,
       pointerEvents: "none",
       // The slot's own opacity transition stands down: the fade below runs from where it was.
       transition: "none",
