@@ -700,7 +700,7 @@ function PromptInputSubmit({
         onClick?.(event)
         if (stops && !event.defaultPrevented) onStop?.()
       }}
-      className={cn("pk-prompt-input-submit shrink-0", className)}
+      className={cn("pk-prompt-input-submit shrink-0 disabled:opacity-100", className)}
     >
       {children ?? icon}
     </InputGroupButton>

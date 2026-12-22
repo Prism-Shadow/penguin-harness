@@ -393,6 +393,7 @@
 @source inline("delay-[calc(var(--duration-spring-effects-fast)/2)]");
 @source inline("disabled:cursor-default");
 @source inline("disabled:cursor-not-allowed");
+@source inline("disabled:opacity-100");
 @source inline("disabled:opacity-50");
 @source inline("disabled:pointer-events-none");
 @source inline("duration-(--duration-enter)");

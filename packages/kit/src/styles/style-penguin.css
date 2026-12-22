@@ -3798,6 +3798,12 @@
 
   .pk-prompt-input-submit {
     @apply size-8 rounded-full data-initial:transition-none;
+
+    /* With nothing to send yet it is a quiet place, not a faded black button. */
+    &:disabled {
+      background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+      color: var(--muted-foreground);
+    }
   }
 
   .pk-prompt-input-speech-button {
