@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Type:** feature
-- **Scope:** `library/workbench`, `kit`, `library/session`
+- **Scope:** `library/workbench`, `web`
 
 [English](2026-12-22-app-center-undo.md)
 
@@ -10,8 +10,5 @@
 
 ## 细节
 
-- 方向键、Home 和 End 可以在卡片间移动，F2 重命名分组，Delete 隐藏应用或解散分组。在搜索框里按向下键会进入卡片。
+- F2 重命名分组，Delete 隐藏应用或解散分组。方向键可以从一个区域走到下一个，在搜索框里按向下键会进入卡片。
 - 卡片离开页面后，焦点会移到旁边的卡片；解散分组后，焦点会移到组里的第一个应用。
-- 打开应用时，页面淡出的过程中卡片不再移动。
-- 悬停卡片，或指针停在卡片上滚动时，每一帧的计算量更少。
-- 在 kit 中，`DestinationGrid` 会处理这些按键，其他网格可以用 `moveFocusInGrid`。

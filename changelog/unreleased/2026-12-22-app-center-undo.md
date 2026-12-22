@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Type:** feature
-- **Scope:** `library/workbench`, `kit`, `library/session`
+- **Scope:** `library/workbench`, `web`
 
 [中文版](2026-12-22-app-center-undo.zh.md)
 
@@ -10,8 +10,5 @@ Hiding an app from App Center said nothing, and the way back was in a menu. The 
 
 ## Details
 
-- The arrow keys, Home and End walk the cards, F2 renames a group, and Delete hides an app or ungroups a group. The down arrow in the search box goes to the cards.
+- F2 renames a group, and Delete hides an app or ungroups a group. The arrow keys go on from one section to the next, and the down arrow in the search box goes to the cards.
 - When a card leaves the page, the focus goes to the one beside it, and after ungrouping to the group's first app.
-- Opening an app no longer moves the cards while the page fades out.
-- Hovering the cards and scrolling under the pointer take less work per frame.
-- In the kit, `DestinationGrid` handles these keys, and `moveFocusInGrid` does it for other grids.
