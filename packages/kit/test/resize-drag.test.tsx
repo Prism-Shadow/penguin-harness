@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, Profiler } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { Dock, DockResizeHandle } from "../src/components/dock"
 import { Sidebar, SidebarContent, SidebarProvider, SidebarResizeHandle } from "../src/components/sidebar"
 
-// A drag moves the edge on every pointer event, so nothing may render per move: the handle writes
-// the size and its own reported value to the DOM, and React hears of it once, at the release.
+// A drag moves the edge on every frame, so nothing may render per move: the handle writes the size
+// and its own reported value to the DOM, and React hears of it once, at the release.
 declare global {
   // eslint-disable-next-line no-var
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -27,7 +27,26 @@ beforeAll(() => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1600 })
 })
 
+// The browser's frames, run by hand.
+const frames = new Map<number, FrameRequestCallback>()
+let asked = 0
+const frame = () => {
+  const due = [...frames.values()]
+  frames.clear()
+  act(() => due.forEach((run) => run(0)))
+}
+
+beforeEach(() => {
+  frames.clear()
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
+    frames.set((asked += 1), run)
+    return asked
+  })
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => void frames.delete(id))
+})
+
 afterEach(() => {
+  vi.unstubAllGlobals()
   act(() => root?.unmount())
   host?.remove()
   root = null
@@ -87,10 +106,12 @@ function edge(which: keyof typeof edges, props: EdgeProps = {}) {
   }
 }
 
+/** What the pointer does on `el`, and the frame that follows a move. */
 const pointer = (el: Element, type: string, clientX: number) => {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX })
   Object.defineProperty(event, "pointerId", { value: 1 })
   act(() => void el.dispatchEvent(event))
+  if (type === "pointermove") frame()
 }
 
 describe("dragging an edge", () => {
@@ -145,6 +166,26 @@ describe("dragging an edge", () => {
   })
 
   describe.each(["sidebar", "dock"] as const)("of the %s", (which) => {
+    it("writes one size a frame, the newest", () => {
+      const moved = vi.fn()
+      const { handle, size, at } = edge(which, { onValueChange: moved })
+      const before = size()
+      const move = (px: number) =>
+        act(() => void handle.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: at(px) })))
+      pointer(handle, "pointerdown", at(400))
+      move(480)
+      move(420)
+      expect(size()).toBe(before)
+      frame()
+      expect(size()).toBe("420px")
+      // The release waits for no frame.
+      move(430)
+      pointer(handle, "pointerup", at(430))
+      expect(size()).toBe("430px")
+      frame()
+      expect(moved.mock.calls).toEqual([[420], [430]])
+    })
+
     it("ends when the pointer is lost without a release, at the size it reached", () => {
       const committed = vi.fn()
       const { handle, root, size, at } = edge(which, { onValueCommitted: committed })

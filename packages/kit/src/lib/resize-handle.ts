@@ -57,11 +57,22 @@ export function useResizeHandle({
     event.preventDefault()
     const handle = event.currentTarget
     let last = start
-    const move = (e: PointerEvent) => {
-      const next = bound(at(e))
+    let next = start
+    let frame = 0
+    // One size a frame, the newest. The browser lays the page out to find what a pointer event is
+    // over, so a second size in the frame would cost a layout, and a scroller at its end would be
+    // pulled along to a size nobody sees.
+    const write = () => {
+      frame = 0
       if (next !== last) show((last = next))
     }
+    const move = (e: PointerEvent) => {
+      next = bound(at(e))
+      if (!frame) frame = requestAnimationFrame(write)
+    }
     const stop = () => {
+      cancelAnimationFrame(frame)
+      write()
       box.removeAttribute("data-resizing")
       handle.removeEventListener("pointermove", move)
       handle.removeEventListener("pointerup", stop)
