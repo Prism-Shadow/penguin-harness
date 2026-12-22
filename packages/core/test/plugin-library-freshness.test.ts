@@ -5,6 +5,8 @@
  *
  * - Given a listed plugin, when a SKILL.md is rewritten in place to the same length, the next
  *   read lists the new description.
+ * - The same on a disk that takes `Skills/` for `skills/`, when the declaration spells it
+ *   differently.
  * - When a file is added beside a skill's SKILL.md, the next read carries it; when it is removed,
  *   the next read no longer does.
  * - When the plugin's icon is replaced, the next read carries the new image.
@@ -85,6 +87,16 @@ describe("the library after its files change", () => {
     await fs.writeFile(at("skills/one/SKILL.md"), after);
     expect(skill().description).toBe("Go one.");
     expect(loadLibraryPlugins()[0]!.skills[0]!.description).toBe("Go one.");
+  });
+
+  it("lists an edit in a directory the declaration spells in another case", async ({ skip }) => {
+    if (!nodeFs.existsSync(at("SKILLS"))) skip("this disk tells letter case apart");
+    await fs.rename(at("skills"), at("Skills"));
+    await settle(root);
+    expect(skill().description).toBe("Do one.");
+    const text = await fs.readFile(at("skills/one/SKILL.md"), "utf8");
+    await fs.writeFile(at("skills/one/SKILL.md"), text.replace("Do one.", "Go one."));
+    expect(skill().description).toBe("Go one.");
   });
 
   it("carries a file added beside a skill, and drops it once removed", async () => {

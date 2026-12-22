@@ -16,9 +16,9 @@
  * modified in the last {@link SETTLE_MS}. Only a read of a settled directory may be kept; any
  * write after it lands in a later tick, and so changes the stamp.
  *
- * A caller that takes only some of the package's top-level directories names them (`entered`):
- * the others are stamped by their own entry and not entered. A package's sources, tests and
- * bundled data are most of its files, and the reader takes nothing from them.
+ * A caller that takes only some of the package's top-level directories names them (`entered`, by
+ * their {@link dirKey}): the others are stamped by their own entry and not entered. A package's
+ * sources, tests and bundled data are most of its files, and the reader takes nothing from them.
  *
  * Symbolic links are followed, as the reader follows them, and each directory is entered once.
  * `node_modules` and `.git` are not entered: the reader takes nothing from either. An entry that
@@ -40,6 +40,13 @@ export interface DirStamp {
   /** Nothing under the directory was modified in the last {@link SETTLE_MS}. */
   settled: boolean;
 }
+
+/**
+ * One spelling for all names a disk may take for the same directory: macOS and Windows tell
+ * neither letter case nor the ways to encode an accent apart. On a disk that does, two such
+ * directories are both entered.
+ */
+export const dirKey = (name: string): string => name.normalize("NFC").toLowerCase();
 
 /**
  * The stamp of everything under `dir`, or of its top level and the `entered` directories there;
@@ -72,7 +79,7 @@ export function* stampSteps(
       `${rel}\0${stat.mode}\0${stat.size}\0${stat.ino}\0${stat.mtimeNs}\0${stat.ctimeNs}\n`,
     );
     if (!stat.isDirectory()) continue;
-    if (depth === 1 && entered !== undefined && !entered.has(rel)) continue;
+    if (depth === 1 && entered !== undefined && !entered.has(dirKey(rel))) continue;
     const id = `${stat.dev}:${stat.ino}`;
     if (seen.has(id)) continue;
     seen.add(id);

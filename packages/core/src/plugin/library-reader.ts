@@ -39,7 +39,7 @@ import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";
-import { fileStamp, stampSteps } from "./dir-stamp.js";
+import { dirKey, fileStamp, stampSteps } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
 import { readPluginColorIcon, readPluginIcon } from "./icon.js";
@@ -218,8 +218,8 @@ function enteredDirs(dir: string): ReadonlySet<string> | undefined {
   ];
   const dirs = new Set<string>();
   for (const at of paths) {
-    const parts = path.posix.normalize(at).split("/");
-    if (parts.length > 1) dirs.add(parts[0]!);
+    const parts = path.posix.normalize(at.replace(/\\/g, "/")).split("/");
+    if (parts.length > 1) dirs.add(dirKey(parts[0]!));
   }
   return dirs;
 }
