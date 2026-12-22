@@ -15,6 +15,8 @@
  * - Conversations clicked one after another, faster than each settles, keep the reader's place.
  * - The buttons and figures of the bar above stand where they stay: on a return all of them from the
  *   first frame, on a first visit the cost joins at the start of the row and moves nothing.
+ * - With a panel open beside it (the files, the start page) the same holds, and the transcript is
+ *   as wide as it stays.
  * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
  *   first frame.
  * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
@@ -239,11 +241,13 @@ async function open(page, id, again = true) {
 }
 
 // The narrower window has the round button tucked into the edge, the wider one has it at rest.
-for (const [width, height] of [
-  [1080, 720],
-  [1440, 900],
+for (const [width, height, panels] of [
+  [1080, 720, false],
+  [1440, 900, false],
+  [1440, 900, true],
 ]) {
-  test(`a conversation opened from the sidebar stands still, ${width} px wide`, async ({
+  const beside = panels ? ", beside its panel" : "";
+  test(`a conversation opened from the sidebar stands still, ${width} px wide${beside}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -255,6 +259,20 @@ for (const [width, height] of [
       // 12 KB a turn: the first read (64 KiB) holds five of them, the rest come behind it.
       long: await conversation(page, projectId, "Long", 14, 2400),
     };
+    if (panels) {
+      // The files beside the short one, the start page beside the long one, nothing beside the
+      // other. The page is loaded again after it, so the first visits are first ones.
+      await page.goto(`${BASE}/chat/${sessions.short}`);
+      const pane = page.locator("[data-pane]");
+      await pane.getByTestId("dock-toggle-bottom").click();
+      await pane.getByTestId("dock-pick-workspace").click();
+      await pane.getByTestId("dock-move").click();
+      await expect(pane.locator('[data-dock-panel="workspace"]')).toBeVisible();
+      await page.goto(`${BASE}/chat/${sessions.long}`);
+      await pane.getByTestId("dock-toggle-right").click();
+      await expect(pane.getByTestId("dock-picker")).toBeVisible();
+      await page.waitForTimeout(1000);
+    }
 
     await page.goto(`${BASE}/chat/${sessions.other}`);
     await expect(row(page, sessions.long)).toBeVisible();
@@ -416,7 +434,7 @@ test("a notice about the model's window stands there when a conversation is open
     // The first conversation of a visit reads the threshold; the ones after it know it.
     await page.waitForTimeout(1500);
     for (const visit of ["first", "second"]) {
-      const { moved } = await open(page, next);
+      const { moved } = await open(page, next, visit === "second");
       expect.soft(moved, `${visit} visit`).toEqual([]);
       await expect(page.locator('[data-pane] [data-slot="alert"]')).toBeVisible();
       await open(page, first);
