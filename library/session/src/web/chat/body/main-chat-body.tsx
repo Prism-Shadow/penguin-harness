@@ -185,7 +185,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
       <ChatDockProvider value={chatDock}>
         <ChatDockArea
           mounts={showDocks ? [rightMount, bottomMount] : null}
-          live={scope.docksLive}
+          owner={scope.dockOwner}
           toolbar={toolbar}
           right={
             showDocks &&

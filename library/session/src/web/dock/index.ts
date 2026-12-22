@@ -1,6 +1,6 @@
 export { dockScopeOf, docksOnScreen, matchesDockOwner } from "./dock-state";
 
-export { useOwnDocks } from "./dock-panel-bodies";
+export { DockOwnerProvider, useDockOwner, useHeld, useOwnDocks } from "./dock-owner";
 
 export {
   clearDockPages,

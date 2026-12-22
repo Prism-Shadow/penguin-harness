@@ -99,6 +99,7 @@ import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
 import { CoveredPane, useDockCover } from "./dock-cover";
+import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { usePointerDrag } from "./gesture";
@@ -106,7 +107,6 @@ import { fade, useSwapFade } from "./dock-motion";
 
 import {
   DockPanelArea,
-  useOwnDocks,
   NativePanelSlot,
   rightDockWidth,
   useNativePanelSlots,
@@ -263,7 +263,7 @@ export function DockPanel({
   useKeymap();
   // The panels offered here, in registry order: what the "+" menu and the start page list, and
   // what re-renders the strip when a definition arrives for a tab it already shows.
-  const offered = useDockPanels();
+  const offered = useOwnDocks(useDockPanels());
   const { position, merged, tabs, activeKey } = view;
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);

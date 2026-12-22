@@ -14,6 +14,9 @@
  *   motion, and that motion is not played again on the next visit.
  * - Coming back to a conversation from a page without one (Agents), where it was kept: its panel
  *   is there in the first frame, and what it holds is the element that was there before.
+ * - A conversation left with its terminal open keeps its own shell's tab and text to the last frame,
+ *   however fast the server answers, and from the switch on nothing is asked in its name and no
+ *   shell is started for the conversation come to, which has none.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -74,6 +77,7 @@ const watch = (page) =>
           bottom: Math.round(dock("bottom")?.getBoundingClientRect().height ?? 0),
           panel: shown?.innerText.trim() ? shown.dataset.dockPanel : null,
           bodies: slot.querySelectorAll("[data-dock-panel]").length,
+          shell: shown?.querySelector('[data-testid="terminal-panel"]')?.innerText.trim(),
         };
       }
       if (Object.keys(frame).length > 0) frames.push(frame);
@@ -208,3 +212,50 @@ for (const side of ["right", "bottom"])
     expect(await open(page, ids.plain, stands), "left with a picked panel").toEqual([]);
     expect(await open(page, ids.start, stands), "back to a picked panel").toEqual([]);
   });
+
+test("a conversation being left keeps its own terminal and asks for nothing", async ({ page }) => {
+  test.setTimeout(480_000);
+  const { files: shell, plain } = await setUp(page, "panelshell");
+  const rows = pane(page, shell).locator(".xterm-rows");
+  await page.goto(`${BASE}/chat/${shell}`);
+  await pane(page, shell).getByTestId("dock-toggle-bottom").click();
+  await pane(page, shell).getByTestId("dock-pick-terminal").click();
+  await expect(rows).toContainText(/\S/, { timeout: 60_000 });
+  await page.keyboard.type("echo left-behind");
+  await expect(rows).toContainText("left-behind", { timeout: 60_000 });
+
+  // The list as this computer's own server gives it: within a few milliseconds.
+  const list = await (await page.request.get(`${BASE}/api/terminals`)).text();
+  await page.route("**/api/terminals", async (route) => {
+    if (route.request().method() !== "GET") return route.abort();
+    await new Promise((done) => setTimeout(done, 3));
+    return route.fulfill({ contentType: "application/json", body: list });
+  });
+  const started = [];
+  await page.route("**/api/terminals/projects/**", (route) => {
+    started.push(`${route.request().method()} ${route.request().url()}`);
+    return route.abort();
+  });
+  for (const round of [1, 2, 3]) {
+    await expect(rows).toContainText("left-behind", { timeout: 60_000 });
+    await row(page, plain).hover();
+    const asked = [];
+    const hear = (request) => {
+      if (request.url().includes(shell)) asked.push(`${request.method()} ${request.url()}`);
+    };
+    const frames = await during(page, async () => {
+      page.on("request", hear);
+      await row(page, plain).click();
+    });
+    page.off("request", hear);
+    const drawn = frames.filter((frame) => shell in frame);
+    expect(drawn.length, "the conversation being left fades").toBeGreaterThan(1);
+    const texts = [...new Set(drawn.map((frame) => frame[shell].shell))];
+    expect.soft(texts, `round ${round}: one picture of the terminal`).toHaveLength(1);
+    expect.soft(texts[0], `round ${round}: its own text`).toContain("left-behind");
+    expect.soft(asked, `round ${round}: asked for the conversation being left`).toEqual([]);
+    expect.soft(started, `round ${round}: shells started`).toEqual([]);
+    await row(page, shell).click();
+    await expect(pane(page, shell)).toBeVisible();
+  }
+});

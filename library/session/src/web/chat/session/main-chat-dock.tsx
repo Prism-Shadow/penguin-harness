@@ -3,7 +3,7 @@ import {
   agentSettingsPath as agentPagePath,
 } from "@prismshadow/penguin-web/internal";
 import { sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
-import { useCallback, useContext } from "react";
+import { useCallback, useContext, useMemo } from "react";
 
 import { useDockMount, closedDockView, dockScopeOf, dockViews, matchesDockOwner } from "../../dock";
 import type { ChatDockState } from "./main-dock-context";
@@ -43,6 +43,7 @@ export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
     routeSessionId,
     paneFocused,
     hostsAppPanel,
+    dockSession,
   } = scope;
 
   // The docks to render: right beside the chat row, bottom below it (the narrow merged
@@ -59,6 +60,10 @@ export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
   const docksLive =
     (hostsAppPanel || paneFocused) &&
     matchesDockOwner(dockScopeOf(routeSessionId, projectId), page?.id);
+  const dockOwner = useMemo(
+    () => ({ live: docksLive, session: dockSession }),
+    [docksLive, dockSession],
+  );
   const views = dockViews();
   const rightMount = useDockMount(
     views.find((view) => view.position === "right") ?? null,
@@ -110,7 +115,7 @@ export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
   };
   return {
     ...scope,
-    docksLive,
+    dockOwner,
     rightMount,
     bottomMount,
     openMemorySettings,

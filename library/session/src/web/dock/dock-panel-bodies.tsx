@@ -18,6 +18,7 @@ import {
   usePanelWidthValue,
 } from "./use-panel-width";
 import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
+import { DockOwnerProvider, type DockOwner } from "./dock-owner";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
@@ -51,19 +52,6 @@ export function useDockAreaWidth<T extends string | number | boolean | null>(
   of: (width: number | null) => T,
 ): T {
   return useLiveSize(useContext(Area), of);
-}
-
-const Live = createContext(true);
-
-/**
- * `value`, read off the store of the docks on screen, for as long as those are this page's; from
- * then on what it was last, so a conversation being left does not take on the next one's.
- */
-export function useOwnDocks<T>(value: T): T {
-  const live = useContext(Live);
-  const own = useRef(value);
-  if (live) own.current = value;
-  return own.current;
 }
 
 /** The width of a dock at the right: the one the reader chose, within what the area leaves it. */
@@ -107,15 +95,15 @@ export function useNativePanelSlots() {
 
 export function DockPanelArea({
   mounts,
-  live = true,
+  owner = null,
   Body,
   toolbar,
   right,
   children,
 }: {
   mounts: DockMount[] | null;
-  /** Whether the store's docks are this page's now; if not, `mounts` are the ones it last had. */
-  live?: boolean;
+  /** Whose docks these are. While they are not on screen, `mounts` are the ones it last had. */
+  owner?: DockOwner | null;
   Body: ComponentType<PanelBodyProps>;
   toolbar: ReactNode;
   right: ReactNode;
@@ -148,10 +136,11 @@ export function DockPanelArea({
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
   const last = useRef(new Map<string, PanelBodyProps>());
-  // A page that is not on screen keeps its bodies as they were: on the page being left they stay
-  // drawn until it is gone (its Activity stops them then), and the actual editor is there again
-  // when it is come back to, even after visiting another page.
-  const owns = mounts !== null && live;
+  // A page that is not on screen keeps its bodies where they were: on the page being left they stay
+  // drawn until it is gone, and the actual editor is there again when it is come back to, even
+  // after visiting another page. None of them is active: it neither asks for, starts nor writes
+  // anything while another conversation is on screen.
+  const owns = mounts !== null && owner?.live !== false;
   const placements = new Map<string, PanelBodyProps>();
   if (owns) {
     for (const position of ["right", "bottom"] as const) {
@@ -162,7 +151,11 @@ export function DockPanelArea({
     }
   } else {
     for (const [id, body] of last.current)
-      placements.set(id, mounts === null ? { ...body, active: false, fullscreen: false } : body);
+      placements.set(id, {
+        ...body,
+        active: false,
+        fullscreen: mounts !== null && body.fullscreen,
+      });
   }
   for (const { view, open } of owns ? mounts : []) {
     if (!view) continue;
@@ -190,7 +183,7 @@ export function DockPanelArea({
   }
   return (
     <Containers.Provider value={pool}>
-      <Live.Provider value={live}>
+      <DockOwnerProvider value={owner}>
         <Area.Provider value={size}>
           <div
             ref={area}
@@ -217,7 +210,7 @@ export function DockPanelArea({
             })}
           </div>
         </Area.Provider>
-      </Live.Provider>
+      </DockOwnerProvider>
     </Containers.Provider>
   );
 }
