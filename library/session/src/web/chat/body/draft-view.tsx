@@ -126,7 +126,6 @@ import {
   draftKey,
   loadDraft,
   saveDraft,
-  sessionDraftKey,
   type DraftCache,
 } from "../draft-cache";
 
@@ -153,6 +152,7 @@ import {
   isUnderWay,
   latestMark,
   notePosted,
+  passOn,
   sendUnderWay,
   sendingMark,
   takeSentFromDraft,
@@ -160,7 +160,7 @@ import {
   whereUnsent,
   type SentDraft,
 } from "../sent-draft";
-import { composed, holdTyping } from "../type-ahead";
+import { composed } from "../type-ahead";
 import { ensureSessionUiSnapshot } from "../session-ui-state";
 import { useAgentSkills } from "../use-agent-skills";
 import { useSendWait } from "../use-send-wait";
@@ -820,38 +820,27 @@ export function DraftView({
       // A sent prefill has done its job; the unmount that follows has nothing left to drop.
       aiPrefillRef.current = false;
       uploads?.tray.clearSent(sent.attachments, workspaceMachine);
-      const rest = follows ? sent.handOver() : sent.left();
+      if (follows) passOn(sent, sessionId, userId, uiScopeKey);
+      const rest = sent.left();
       // Whatever is written from here on (the unmount flush, an option picked) writes these.
-      textRef.current = follows ? "" : rest.text;
-      skillsRef.current = follows ? [] : rest.skills;
-      const keep = (text: string) => {
-        if (!userId) return;
-        const skills = rest.skills.length > 0 ? { skills: rest.skills } : {};
-        saveDraft(sessionDraftKey(userId, sessionId), { text, ...skills });
-      };
-      // In the same step as `handOver`, so that no key falls between the two boxes.
-      if (follows) holdTyping(sent.box, sessionId, rest.text, keep);
+      textRef.current = rest.text;
+      skillsRef.current = rest.skills;
       if (!userId) return;
       // From the draft that holds it by now: the page may have been left and its draft parked, and
       // the new-chat slot may hold what was written since, here or in another window. A sent
       // parked draft disappears from the list.
       const taken = takeSentFromDraft(userId, projectId, draftId, sent, { all: follows });
       if (!openRef.current) return;
-      const written = rest.text !== "" || rest.skills.length > 0;
       const tray = uploads !== undefined && !uploads.tray.isEmpty ? uploads.tray : undefined;
-      if (!follows && (written || tray)) {
-        if (taken) persistRef.current();
+      if (!follows) {
+        const written = rest.text !== "" || rest.skills.length > 0;
+        if (taken && (written || tray)) persistRef.current();
         return;
       }
-      if (written) keep(rest.text);
-      if (tray || rest.references.length > 0) {
-        const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
-        if (composer && rest.references.length > 0) composer.references = rest.references;
-        if (composer && tray) {
-          composer.tray = tray;
-          releaseDraftUploads(userId, projectId, draftId);
-        }
-      }
+      const composer = tray && ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
+      if (!composer) return;
+      composer.tray = tray;
+      releaseDraftUploads(userId, projectId, draftId);
     },
     [
       cancelPendingSave,

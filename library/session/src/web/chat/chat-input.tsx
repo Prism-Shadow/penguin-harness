@@ -933,6 +933,8 @@ export interface ComposerControl {
   restoreMessage: (message: RestoredMessage) => boolean;
   /** What a message this composer did not send itself, named by its draft's mark, takes from it. */
   sentBefore: (mark: SendingMark) => SentDraft;
+  /** Such a message is where it was sent: what it took leaves the composer. */
+  clearSent: (sent: SentDraft) => void;
 }
 
 /**
@@ -2033,7 +2035,7 @@ export function ChatInput({
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
   // Set each render, below: it reads the box and what is staged as they are when it is called.
-  const sentBeforeRef = useRef<ComposerControl["sentBefore"]>(null!);
+  const sentRef = useRef<Pick<ComposerControl, "sentBefore" | "clearSent">>(null!);
   useImperativeHandle(
     controlRef,
     () => ({
@@ -2041,7 +2043,8 @@ export function ChatInput({
       addReference,
       focus: focusBody,
       restoreMessage,
-      sentBefore: (mark) => sentBeforeRef.current(mark),
+      sentBefore: (mark) => sentRef.current.sentBefore(mark),
+      clearSent: (sent) => sentRef.current.clearSent(sent),
     }),
     [fillPrompt, addReference, focusBody, restoreMessage],
   );
@@ -2497,19 +2500,26 @@ export function ChatInput({
     ));
   const sentBefore = ({ sentAt, text: gone, skills = [] }: SendingMark): SentDraft =>
     sentDraft({ sentAt, text: gone, skills, attachments: [] }, []);
-  sentBeforeRef.current = sentBefore;
   /** An accepted message leaves the composer, whose stored copies follow; the rest stays. */
   const clearSent = (sent: Pick<SentDraft, "left" | "attachments">, consumedOn: string | null) => {
     const left = sent.left();
     setText(left.text);
     setReferences(left.references);
     setSelectedSkills(left.skills);
+    // The page can be gone before this is drawn, and keeps what the mirror says.
+    composerUiMirrorRef.current = {
+      ...composerUiMirrorRef.current,
+      text: left.text,
+      references: left.references,
+      selectedSkills: left.skills,
+    };
     tray.clearSent(sent.attachments, consumedOn);
     // The host dropped its cached copy with the message: what stayed is written again, unless
     // the conversation is no longer the one on screen, whose cache is another's by now.
     if (left.text !== "" && textareaRef.current !== null) onTextChange?.(left.text);
     if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId, left);
   };
+  sentRef.current = { sentBefore, clearSent: (sent) => clearSent(sent, machineId) };
 
   // A message whose answer never came, found in the conversation: its own `sent` when this page
   // sent it, else what the draft says it took. Before the box is drawn, so a page loaded again

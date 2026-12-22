@@ -19,7 +19,15 @@ import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 import { discardUnstartedSession } from "../unstarted-session";
 import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
 import { promptHooksField } from "../prompt-modes";
-import { answerLost, newestSent, sendingMark, sentBody, type SentDraft } from "../sent-draft";
+import {
+  answerLost,
+  newestSent,
+  passOn,
+  sendingMark,
+  sentBody,
+  type SentDraft,
+} from "../sent-draft";
+import { composed } from "../type-ahead";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
 
 /** Exact consecutive main ChatPage statements 129..135; called once, in original order. */
@@ -38,9 +46,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     loseDraftAnswer,
     allItems,
     turnThinkingLevel,
+    uiScopeKey,
     syncHealedSessionId,
     switches,
   } = scope;
+  const userId = scope.user?.userId ?? null;
   /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
   const switchesOn = switches.on;
   const itemsRef = useRef(allItems);
@@ -77,6 +87,21 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       }
     },
     [markDraftSending, notSent, discardSessionDraft],
+  );
+
+  /**
+   * Handed to another Agent or model, the message began the conversation `id`: that is where the
+   * person goes, with what they wrote after it.
+   */
+  const goOnTo = useCallback(
+    async (id: string, sent: SentDraft) => {
+      // A word still being composed belongs to this page's box: the change waits for it.
+      await composed(sent.box);
+      passOn(sent, id, userId, uiScopeKey);
+      discardSessionDraft();
+      navigate(`/chat/${id}`);
+    },
+    [userId, uiScopeKey, discardSessionDraft, navigate],
   );
 
   /** A Task from the composer; false leaves the message in the box, to be fixed and sent again. */
@@ -161,10 +186,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           if (deskId !== null) {
             markDraftSending(sendingMark(sent, { to: deskId }));
             const res = await api.postTask(deskId, { input: [origin, ...input] });
-            discardSessionDraft();
             void company.reloadOrgChart();
             void company.reloadOrgSessions();
-            navigate(`/chat/${res.sessionId}`);
+            await goOnTo(res.sessionId, sent);
             return true;
           }
         } catch (e) {
@@ -201,9 +225,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         );
         const res = await api.postTask(createdId, { input: [origin, ...input] });
         addSession(created.session);
-        // The remainder text has been carried into the new chat: discard the source session's input draft along with it.
-        discardSessionDraft();
-        navigate(`/chat/${res.sessionId}`);
+        await goOnTo(res.sessionId, sent);
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
@@ -218,17 +240,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return false;
       }
     },
-    [
-      projectId,
-      selected,
-      addSession,
-      removeSession,
-      markDraftSending,
-      notSent,
-      discardSessionDraft,
-      navigate,
-      company,
-    ],
+    [projectId, selected, addSession, removeSession, markDraftSending, notSent, goOnTo, company],
   );
 
   // /agent handoff: doesn't use the current Session — creates a new chat for the picked agent
@@ -264,9 +276,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         markDraftSending(sendingMark(sent, { to: createdId }));
         const res = await api.postTask(createdId, { input: [origin, ...input] });
         addSession(created.session);
-        // The text body has been handed off into the new chat: discard the current session's input draft along with it.
-        discardSessionDraft();
-        navigate(`/chat/${res.sessionId}`);
+        await goOnTo(res.sessionId, sent);
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
@@ -290,8 +300,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       removeSession,
       markDraftSending,
       notSent,
-      discardSessionDraft,
-      navigate,
+      goOnTo,
       models,
     ],
   );
@@ -410,6 +419,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   );
   return {
     ...scope,
+    goOnTo,
     onSend,
     onSwitchModel,
     onHandoff,

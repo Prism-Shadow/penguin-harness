@@ -166,6 +166,7 @@ describe("Add to conversation", () => {
       },
       restoreMessage: () => false,
       sentBefore: vi.fn(),
+      clearSent: () => {},
     };
     const onDone = vi.fn();
     const add = rows({ selection: SELECTION, onAddExcerpt: control.addReference, onDone }).find(

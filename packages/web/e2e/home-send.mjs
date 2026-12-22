@@ -11,8 +11,16 @@ export const send = (page) => page.locator("[data-pane] .pk-prompt-input-submit"
 export const sentMessages = (page) =>
   page.locator('[data-pane] [data-slot="message"][data-align="end"] .pk-bubble-content');
 
+const model = (modelId) => ({
+  provider: "custom",
+  modelId,
+  apiKey: "sk-mock",
+  baseUrl: MOCK,
+  contextWindow: 200000,
+});
+
 /**
- * Signs in a new person whose Project has one mock model; returns the Project's API address. New
+ * Signs in a new person whose Project has two mock models; returns the Project's API address. New
  * on every run: drafts follow the account, so an earlier run's text would be in the box.
  */
 export async function mockProject(page, name) {
@@ -22,15 +30,7 @@ export async function mockProject(page, name) {
   const models = await page.request.put(`${project}/models`, {
     data: {
       defaultModel: { provider: "custom", modelId: "claude-4-8" },
-      models: [
-        {
-          provider: "custom",
-          modelId: "claude-4-8",
-          apiKey: "sk-mock",
-          baseUrl: MOCK,
-          contextWindow: 200000,
-        },
-      ],
+      models: [model("claude-4-8"), model("claude-4-9")],
     },
   });
   expect(models.ok(), "put models").toBeTruthy();

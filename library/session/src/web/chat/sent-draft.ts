@@ -15,11 +15,14 @@ import {
   draftKey,
   loadDraft,
   saveDraft,
+  sessionDraftKey,
   type DraftCache,
   type DraftStorage,
   type SendingMark,
 } from "./draft-cache";
 import { findDraftSession, removeDraftSession, saveDraftSession } from "./draft-sessions";
+import { ensureSessionUiSnapshot } from "./session-ui-state";
+import { holdTyping } from "./type-ahead";
 import { parseUserMessageBody } from "./user-message-body";
 
 export interface SentDraft {
@@ -51,6 +54,49 @@ export interface DraftRest {
  */
 export function textAfterSend(text: string, sent: string): string {
   return text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
+}
+
+/** The message `mark` stands for, out of a stored draft that no composer shows. */
+export function sentFromStored(
+  draft: Pick<DraftCache, "text" | "skills">,
+  { sentAt, text, skills = [] }: SendingMark,
+): SentDraft {
+  let rest: DraftRest = {
+    text: textAfterSend(draft.text ?? "", text),
+    references: [],
+    skills: draft.skills?.filter((name) => !skills.includes(name)) ?? [],
+  };
+  const left = () => rest;
+  const handOver = () => {
+    const given = rest;
+    rest = { text: "", references: [], skills: [] };
+    return given;
+  };
+  return { sentAt, text, skills, box: null, attachments: [], left, handOver };
+}
+
+/**
+ * Gives what a composer holds beyond the message `sent` to the Session that message began: text,
+ * skills and quotations as its draft, and the keyboard to whoever types on (type-ahead.ts).
+ */
+export function passOn(
+  sent: Pick<SentDraft, "box" | "handOver">,
+  sessionId: string,
+  userId: string | null,
+  uiScopeKey: string | null,
+): void {
+  const { text, skills, references } = sent.handOver();
+  const keep = (text: string) => {
+    if (userId === null) return;
+    const picked = skills.length > 0 ? { skills } : {};
+    saveDraft(sessionDraftKey(userId, sessionId), { text, ...picked });
+  };
+  // In the same step as `handOver`, so that no key falls between the two boxes.
+  holdTyping(sent.box, sessionId, text, keep);
+  if (text !== "" || skills.length > 0) keep(text);
+  if (references.length === 0) return;
+  const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
+  if (composer) composer.references = references;
 }
 
 /** The mark a sent message leaves on its draft; `at` says where it was posted, once it was. */

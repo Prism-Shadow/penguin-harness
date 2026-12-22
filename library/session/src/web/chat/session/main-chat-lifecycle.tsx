@@ -952,6 +952,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     onRemoveProcess,
     exitedIds,
     onClearExitedProcesses,
+    uiScopeKey,
     syncHealedSessionId,
   };
 }

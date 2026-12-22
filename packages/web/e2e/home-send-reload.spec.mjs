@@ -10,6 +10,8 @@
  * - Given a message the server never got, it is still in the box.
  * - Given the first message sent from home and slow to go, Send says so, before and after Back and
  *   Forward; another Enter sends nothing, and what was typed meanwhile goes to the conversation.
+ * - Given a message handed to another Agent or model, what is typed after it goes along to the
+ *   conversation it began, whether the answer comes late or never.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -21,7 +23,11 @@ const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.t
 
 /** Home, or a conversation with one message and its answer; `frames` steers the page's calls. */
 async function open(page, user, { conversation }) {
-  await mockProject(page, user);
+  const project = await mockProject(page, user);
+  const agent = await page.request.post(`${project}/agents`, {
+    data: { agentId: "second_agent", name: "Second" },
+  });
+  expect(agent.ok(), "create an Agent").toBeTruthy();
   const frames = await watchSocket(page);
   await page.goto("/chat/new");
   await expect(composer(page)).toBeFocused();
@@ -31,7 +37,8 @@ async function open(page, user, { conversation }) {
     await page.waitForURL(/\/chat\/session-/);
     await expect(sentMessages(page)).toHaveText("the first message");
   }
-  return { frames, box: composer(page).filter({ visible: true }) };
+  const box = composer(page).filter({ visible: true });
+  return { frames, box, sendButton: send(page).filter({ visible: true }) };
 }
 
 async function write(page, text) {
@@ -94,7 +101,7 @@ test("a message the server never got is still in the box", async ({ page }) => {
 });
 
 test("New chat opened again while its message is on its way goes on with it", async ({ page }) => {
-  const { frames, box } = await open(page, "reloadback", { conversation: true });
+  const { frames, box, sendButton } = await open(page, "reloadback", { conversation: true });
   await page.keyboard.press("ControlOrMeta+Alt+n");
   await expect(page).toHaveURL(/\/chat\/new/);
   await expect(box).toBeFocused();
@@ -111,7 +118,6 @@ test("New chat opened again while its message is on its way goes on with it", as
   await page.keyboard.press("Enter");
   await asked;
   await page.keyboard.type(" plus");
-  const sendButton = send(page).filter({ visible: true });
   await expect(sendButton).toHaveAttribute("aria-busy", "true");
 
   await page.goBack();
@@ -133,3 +139,56 @@ test("New chat opened again while its message is on its way goes on with it", as
   // The conversation at the start, and this one.
   expect(frames.calls.filter(isCreate)).toHaveLength(2);
 });
+
+/** Runs a slash command, and picks the last of what it offers. */
+async function pickLast(page, command) {
+  await page.keyboard.type(command);
+  await page.getByRole("option").filter({ visible: true }).first().waitFor();
+  await page.keyboard.press("Enter");
+  await expect(composer(page).filter({ visible: true })).toHaveValue("");
+  await page.getByRole("option").filter({ visible: true }).last().click();
+}
+
+for (const command of ["/agent", "/model"]) {
+  test(`what is typed after a message handed on with ${command} goes along`, async ({ page }) => {
+    const { frames, box, sendButton } = await open(page, `reload${command.slice(1)}`, {
+      conversation: true,
+    });
+    const from = page.url();
+    // Its answer comes late.
+    const held = Promise.withResolvers();
+    frames.slowDown(async (call) => (isTask(call) ? (await held.promise, 0) : 0));
+    await pickLast(page, command);
+    await box.focus();
+    await write(page, "over to you");
+    const posted = frames.nextCall(isTask);
+    await page.keyboard.press("Enter");
+    await posted;
+    await page.keyboard.type(" and later");
+    held.resolve();
+    await expect(page).not.toHaveURL(from);
+    await expect(sentMessages(page)).toHaveText(["over to you"]);
+    await expect(box).toHaveValue("and later");
+    await expect(box).toBeFocused();
+
+    // Its answer never comes.
+    await page.goto(from);
+    await expect(sentMessages(page)).toHaveText("the first message");
+    await expect(box).toHaveValue("");
+    await pickLast(page, command);
+    await box.focus();
+    await write(page, "once more");
+    frames.answers.length = 0;
+    await sendUnheard(page, frames);
+    await page.keyboard.type(" and then");
+    await expect(sendButton).toHaveAttribute("aria-busy", "true");
+    await page.waitForTimeout(400);
+    await page.reload();
+    await expect(page).not.toHaveURL(from);
+    await expect(sentMessages(page)).toHaveText(["once more"]);
+    await expect(box).toHaveValue("and then");
+    await page.goto(from);
+    await expect(sentMessages(page)).toHaveText("the first message");
+    await expect(box).toHaveValue("");
+  });
+}

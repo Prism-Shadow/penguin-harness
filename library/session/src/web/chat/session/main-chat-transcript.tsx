@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
@@ -14,7 +14,8 @@ import { useMemoryListing } from "../use-memory-listing";
 import { deletedChangeKeys } from "../memory-nav";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useSessionDraft } from "../use-session-draft";
-import { arrivedHere, whereArrived } from "../sent-draft";
+import type { SendingMark } from "../draft-cache";
+import { arrivedHere, whereArrived, type Landed } from "../sent-draft";
 import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
@@ -138,20 +139,22 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
       returnedSteering,
     ],
   );
-  // Handed to another agent or model, it began a conversation of its own: that is where it is.
-  const { navigate } = scope;
+  // Handed to another Agent or model, it began a conversation of its own: once the server says
+  // so, the person goes on there (main-chat-composer.tsx). Until then nobody can send it again.
+  const [found, setFound] = useState<{ mark: SendingMark; landed: Landed | null } | null>(null);
   useEffect(() => {
-    if (unanswered?.to === undefined) return;
+    if (unanswered?.to === undefined) return undefined;
     let current = true;
     void whereArrived(unanswered).then((landed) => {
-      if (!current || landed === null) return;
-      discardSessionDraft();
-      navigate(`/chat/${landed.sessionId}`);
+      if (current) setFound({ mark: unanswered, landed });
     });
     return () => {
       current = false;
     };
-  }, [unanswered, discardSessionDraft, navigate]);
+  }, [unanswered]);
+  const asked = found !== null && found.mark === unanswered;
+  const handedOn = asked ? found.landed : null;
+  const sendWaiting = unanswered?.to !== undefined && !asked;
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -240,7 +243,10 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     discardSessionDraft,
     markDraftSending,
     loseDraftAnswer,
+    unanswered,
     alreadySent,
+    handedOn,
+    sendWaiting,
     allItems,
     inputHistory,
     outline,

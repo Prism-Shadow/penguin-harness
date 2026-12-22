@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { SessionInfo, SessionPatchRequest } from "@prismshadow/penguin-server/api";
 import {
   ApiError,
@@ -12,6 +12,7 @@ import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web
 
 import type { A2uiActions } from "../message-stream";
 import type { ComposerControl } from "../chat-input";
+import { sentFromStored } from "../sent-draft";
 
 import type { useMainChatSends } from "./main-chat-sends";
 
@@ -25,6 +26,10 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     selected,
     stream,
     selectedSessionId,
+    sessionDraft,
+    unanswered,
+    handedOn,
+    goOnTo,
   } = scope;
 
   /**
@@ -34,6 +39,14 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
    * task otherwise), so this path needs no delivery rules of its own.
    */
   const composerRef = useRef<ComposerControl | null>(null);
+  // A message handed on whose answer this page never heard: the person goes on to where it is, as
+  // when the answer comes. The composer may not be on screen yet; its draft then holds everything.
+  useEffect(() => {
+    if (unanswered === null || handedOn === null) return;
+    const composer = composerRef.current;
+    const sent = composer?.sentBefore(unanswered) ?? sentFromStored(sessionDraft, unanswered);
+    void goOnTo(handedOn.sessionId, sent).then(() => composer?.clearSent(sent));
+  }, [unanswered, handedOn, sessionDraft, goOnTo]);
   const prefillComposer = useCallback((text: string) => {
     // An empty pin list: a schedule prompt names no Skills, so the composer's own selection stands.
     composerRef.current?.fillPrompt(text, []);
