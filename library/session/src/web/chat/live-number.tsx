@@ -37,9 +37,7 @@ export function LiveNumber({
       epoch: counted || seen.value === value ? seen.epoch : seen.epoch + 1,
     });
   }
-  return (
-    <AnimatedNumber key={seen.epoch} value={value} formatter={format} className={className} />
-  );
+  return <AnimatedNumber key={seen.epoch} value={value} formatter={format} className={className} />;
 }
 
 /**
