@@ -574,11 +574,14 @@ Style by state with these selectors. The first hides a group when the sidebar co
 
 ### Folding without reflow
 
-The kit's own parts take their icon layout from the `sidebar-icon` variant: inside a sidebar collapsed to icons, or inside a box marked `data-sidebar-layout="icon"`. A box marked `data-sidebar-layout="expanded"` keeps the expanded layout inside a collapsed sidebar. An app that shows its full column and its icon rail at once while the width moves marks each one, so neither changes size as the state flips.
+The kit's own parts take their icon layout from the `sidebar-icon` variant: inside a sidebar collapsed to icons, or inside a box marked `data-sidebar-layout="icon"`. A box marked `data-sidebar-layout="expanded"` keeps the expanded layout inside a collapsed sidebar.
+
+Keep one column in both states, with its icons on the icon width's middle, and let the page's edge pass over the labels. Every icon then stays where it is while the sidebar folds. Do not lay out a second column of icons that fades in: its icons land beside the first ones.
+
+Give each row a tooltip for the folded state, and hide from the keyboard what the edge covers.
 
 ```tsx
 <Sidebar collapsible="icon">
-  <div data-sidebar-layout="expanded">{/* the column, clipped as the width closes */}</div>
-  <div data-sidebar-layout="icon">{/* the rail */}</div>
+  <div data-sidebar-layout="expanded">{/* one column, in both states */}</div>
 </Sidebar>
 ```

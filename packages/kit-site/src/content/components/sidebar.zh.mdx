@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:702c225d91ae */}
+{/* en: sha256:81cee77872a7 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -576,11 +576,14 @@ export function AppSidebar() {
 
 ### 折叠时不重排 \{#folding-without-reflow\}
 
-套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，即使侧边栏已收起，也保持展开布局。应用若在宽度变化期间同时显示完整的侧栏和图标栏，就分别标注两者，状态切换时两边都不会改变尺寸。
+套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，在收起的侧边栏里仍保持展开布局。
+
+两种状态下都用同一列，让图标位于图标栏宽度的正中，由页面的边缘滑过去盖住文字。这样侧边栏收起时，每个图标都停在原位。不要另排一列淡入的图标：它们会落在原来那些图标的旁边。
+
+给每一行加上收起时用的工具提示，并让被边缘盖住的内容不能用键盘聚焦。
 
 ```tsx
 <Sidebar collapsible="icon">
-  <div data-sidebar-layout="expanded">{/* 侧栏，随宽度收拢被裁切 */}</div>
-  <div data-sidebar-layout="icon">{/* 图标栏 */}</div>
+  <div data-sidebar-layout="expanded">{/* 同一列，两种状态通用 */}</div>
 </Sidebar>
 ```
