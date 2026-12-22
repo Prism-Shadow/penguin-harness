@@ -27,6 +27,15 @@ export function isDesktopShellWindow(session: AccountMenuSession): boolean {
 }
 
 /**
+ * Whether `path` can be opened in a window of its own. A browser opens any page in a tab; the
+ * desktop app opens a conversation and refuses the rest without a word (classifyWindowOpen in
+ * packages/desktop/src/util.ts), so a menu there leaves the entry out.
+ */
+export function opensInOwnWindow(path: string, session: AccountMenuSession): boolean {
+  return !isDesktopShellWindow(session) || path.startsWith("/chat/session-");
+}
+
+/**
  * Whether to offer a change-password entry at all.
  *
  * The desktop shell's own window is the one session with no password to change: it signs in

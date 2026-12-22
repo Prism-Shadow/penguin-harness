@@ -47,9 +47,13 @@ import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
 import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
+import { opensInOwnWindow } from "../../lib/account-menu";
 import { SidebarToggle } from "../window-chrome";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
+
+/** The New chat page. */
+const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
 
 /**
  * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
@@ -83,6 +87,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     offeredModes,
     renderSections,
     inCompany,
+    sessionVia,
     rootRef,
     canDrag,
     newChat,
@@ -158,7 +163,10 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
             S.chat.newSessionMenu,
             <CommandKbd id="chat.new" />,
             () => newChat(),
-            { active: activeSessionId === DRAFT_SESSION_ID, page: `/chat/${DRAFT_SESSION_ID}` },
+            {
+              active: activeSessionId === DRAFT_SESSION_ID,
+              ...(opensInOwnWindow(DRAFT_PATH, { sessionVia }) ? { page: DRAFT_PATH } : {}),
+            },
           )}
           {navEntries.map(renderNavEntry)}
           {controlRow("search", SearchIcon, S.nav.search, <CommandKbd id="search.open" />, () => {

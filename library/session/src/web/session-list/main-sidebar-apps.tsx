@@ -64,9 +64,11 @@ import {
   RowActionsMenu,
   RowContextMenu,
   S,
+  opensInOwnWindow,
   reloadPage,
   setAppMuted,
   useAppAudioOf,
+  useAuth,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -144,6 +146,7 @@ function AppsGroup({
   onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
+  const { sessionVia } = useAuth();
   const projectId = useProject().currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(projectId, rows.length > 0);
   const [folded, setFolded] = useState(readFolded);
@@ -186,17 +189,21 @@ function AppsGroup({
   };
   /** A row's menu: what a browser tab's does, the × and the speaker of the row included. */
   const menuOf = (row: SidebarAppRow, act: AppRowActs): RowActionItem[] => [
-    {
-      id: "separate",
-      label: S.pageWorkspace.separate,
-      icon: <LineIcon icon={ExternalLinkIcon} />,
-      group: "open",
-      hotkey: MENU_KEY.newWindow,
-      onSelect: () => {
-        workspace.separate(row.page);
-        onNavigate?.();
-      },
-    },
+    ...(opensInOwnWindow(row.page.path, { sessionVia })
+      ? [
+          {
+            id: "separate",
+            label: S.pageWorkspace.separate,
+            icon: <LineIcon icon={ExternalLinkIcon} />,
+            group: "open" as const,
+            hotkey: MENU_KEY.newWindow,
+            onSelect: () => {
+              workspace.separate(row.page);
+              onNavigate?.();
+            },
+          },
+        ]
+      : []),
     {
       id: "fullscreen",
       label: S.sidebarApps.fullScreen,

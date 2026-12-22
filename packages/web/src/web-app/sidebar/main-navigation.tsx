@@ -21,7 +21,7 @@ import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
 import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon } from "./nav-icon";
-import { isDesktopShellWindow } from "../../lib/account-menu";
+import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
 import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
 import { projectDisplayName } from "../../state/project";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
@@ -108,13 +108,14 @@ export function createMainSidebarNavigation(
 
   /**
    * A page's row and its right-click menu. In a browser the row is a link and keeps the browser's
-   * own menu for one; the desktop window has none to offer.
+   * own menu for one; the desktop window has none, and gets the app's where it can open the page.
    */
-  const ownMenus = isDesktopShellWindow({ sessionVia });
-  const pageTrigger = (button: ReactElement) =>
-    ownMenus ? <ContextMenuTrigger render={button} /> : button;
+  const ownMenu = (to: string) =>
+    isDesktopShellWindow({ sessionVia }) && opensInOwnWindow(to, { sessionVia });
+  const pageTrigger = (to: string, button: ReactElement) =>
+    ownMenu(to) ? <ContextMenuTrigger render={button} /> : button;
   const withPageMenu = (key: string, to: string, row: ReactElement) =>
-    ownMenus ? (
+    ownMenu(to) ? (
       <RowContextMenu key={key} getItems={() => pageMenu(to)}>
         {row}
       </RowContextMenu>
@@ -175,7 +176,7 @@ export function createMainSidebarNavigation(
         <span>{label}</span>
       </>
     );
-    const trigger = pageTrigger(button);
+    const trigger = pageTrigger(to, button);
     return withPageMenu(
       key,
       to,
@@ -213,6 +214,7 @@ export function createMainSidebarNavigation(
                 <SidebarMenuSubItem>
                   {cloneElement(
                     pageTrigger(
+                      child.to,
                       <SidebarMenuSubButton
                         isActive={childActive}
                         render={
