@@ -87,7 +87,10 @@ export function MessagingBindingModal({
           <MessagingBindingBody b={b} />
           {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
           {b.form !== null && (
-            <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
+            <MessagingBindingHelp
+              channel={b.form.channel}
+              machineAlias={b.location?.alias ?? null}
+            />
           )}
         </div>
         <DialogFooter className="m-0 shrink-0 rounded-none border-t px-6 py-3">

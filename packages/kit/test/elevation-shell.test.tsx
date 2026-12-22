@@ -7,8 +7,6 @@ import {
   PromptInput,
   PromptInputBody,
   PromptInputTextarea,
-  PromptInputPills,
-  PromptInputStack,
 } from "../src/components/prompt-input"
 
 // DESIGN.md §Elevation on Fluent 2 (.review/home-lab/ELEVATION-FLUENT.md §2.4, Part 3): the main
@@ -33,19 +31,14 @@ describe("the floating composer", () => {
       </PromptInput>
     )
     expect(filled).toContain('data-variant="filled"')
-    const stack = renderToStaticMarkup(
-      <PromptInputStack>
-        <PromptInputPills>context</PromptInputPills>
-        <PromptInput variant="raised" onSubmit={() => {}}>
-          <PromptInputBody>
-            <PromptInputTextarea />
-          </PromptInputBody>
-        </PromptInput>
-      </PromptInputStack>
+    const raised = renderToStaticMarkup(
+      <PromptInput variant="raised" onSubmit={() => {}}>
+        <PromptInputBody>
+          <PromptInputTextarea />
+        </PromptInputBody>
+      </PromptInput>
     )
-    expect(stack).toContain('data-slot="prompt-input-stack"')
-    expect(stack).toContain('data-slot="prompt-input-pills"')
-    expect(stack).toContain('data-variant="raised"')
+    expect(raised).toContain('data-variant="raised"')
   })
 
   it("lifts the card at shadow-4, 8 while its text has focus, none while disabled", () => {

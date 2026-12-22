@@ -44,8 +44,10 @@
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
 }
-/* Cards declare their role in the UI package, so a new page inherits the same fill. */
-.ui-shell[data-wallpaper] [data-slot="composer"],
+/* Cards declare their role in the UI package, so a new page inherits the same fill. The kit's
+   composer paints its own card: the box around it is not a surface, and filling it would show
+   square corners behind the round ones. */
+.ui-shell[data-wallpaper] .ui-glass[data-slot="composer"],
 .ui-shell[data-wallpaper] [data-wallpaper-surface="panel"]:not([role="dialog"] *) {
   background-color: var(--wallpaper-panel-fill, var(--ui-surface));
 }

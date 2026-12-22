@@ -38,6 +38,7 @@ export type CommandId =
   | "sidebar.toggle"
   | "dock.toggleRight"
   | "dock.toggleBottom"
+  | "dock.closeTab"
   | "terminal.toggle"
   | "terminal.new"
   | "terminal.close"
@@ -78,8 +79,11 @@ export interface ShortcutCommand {
     windows?: string | null;
     linux?: string | null;
   };
-  /** Alternate desktop chord when the browser uses that combination itself. */
-  desktopDefault?: string;
+  /**
+   * Alternate desktop chord when the browser uses that combination itself; by platform where only
+   * some desktops have it.
+   */
+  desktopDefault?: string | Partial<Record<Platform, string>>;
 }
 
 /** id → chord (null = unbound), fully resolved for the current platform. */

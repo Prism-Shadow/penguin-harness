@@ -9,8 +9,9 @@
  * - Given some calls of a run were refused, the folded group counts them beside its steps.
  * - It says so both while the Task goes on and once it is over.
  * - Given two calls refused by different deciders, the group names neither.
- * - Given the only call of a run failed or ran out of time, the folded group says "Failed" and
- *   never "Done"; beside calls that did their work, or refused ones, it is counted like them.
+ * - Given the only call of a run failed, which is how one out of time is recorded, the folded
+ *   group says "Failed" and never "Done"; beside calls that did their work, or refused ones, it is
+ *   counted like them.
  * - Given a command ended with a code of its own, or a signal, its row says which.
  * - A refused call's row says the same in words once the group is open, with no time: it never ran.
  * - An approved call says who approved it only when that is known, and a call cut short while it
@@ -45,7 +46,7 @@ interface Call {
   /** Answered in this window. */
   here?: boolean;
   /** The output's status; a refusal's is `aborted`. */
-  status?: "completed" | "aborted" | "fatal" | "timeout";
+  status?: "completed" | "aborted" | "fatal";
   output?: string;
 }
 
@@ -134,15 +135,12 @@ describe("a refused step", () => {
 });
 
 describe("a step that failed", () => {
-  it.each(["fatal", "timeout"] as const)(
-    "reads as failed, its status %s, not as done",
-    async (status) => {
-      await show([{ decision: "allow", status }]);
-      expect(title()).toBe(S.chat.workStepsFailed);
-      expect(head().closest("[data-state]")?.getAttribute("data-state")).toBe("error");
-      expect(beside()).toBeUndefined();
-    },
-  );
+  it("reads as failed, not as done", async () => {
+    await show([{ decision: "allow", status: "fatal" }]);
+    expect(title()).toBe(S.chat.workStepsFailed);
+    expect(head().closest("[data-state]")?.getAttribute("data-state")).toBe("error");
+    expect(beside()).toBeUndefined();
+  });
 
   it("is counted beside the steps of a run that did something, with the refused ones", async () => {
     const failed: Call = { decision: "allow", status: "fatal" };

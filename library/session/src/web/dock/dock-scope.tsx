@@ -6,6 +6,7 @@ import {
   useNarrow,
   usePageWorkspace,
   useProject,
+  useRunningAppRecords,
 } from "@prismshadow/penguin-web/internal";
 /**
  * Keeps the dock's scope on the conversation on screen (`WebAppModule.layers`, mounted once beside
@@ -28,11 +29,12 @@ import {
   detachDockPage,
   dockScopeOf,
   dockVersion,
-  frontDockPage,
+  frontDockPages,
   keepDockPage,
   setDockFullscreen,
   setDockScope,
   subscribeDock,
+  tabHome,
 } from "./dock-state";
 
 export function DockScope() {
@@ -89,17 +91,27 @@ export function DockScope() {
   useLayoutEffect(() => {
     if (app && scope && projectId) keepDockPage(app, projectId);
   }, [app, scope, windowKey, projectId]);
-  // A tab brought back by a reload opens its page once it is in front, not before.
+  // A tab brought back by a reload opens its page once it is in front, not before. With a page in
+  // each panel the address names one: the other joins it, once the address is free. An app needs it
+  // to start from, so the next page waits for the one that is starting.
   const version = useSyncExternalStore(subscribeDock, dockVersion);
+  const running = useRunningAppRecords();
+  const starting = app?.kind === "window" && !running.some(({ key }) => app.id === "app:" + key);
+  const whole = !!workspace?.exitFullScreen;
   useLayoutEffect(() => {
     const { workspace: shell } = paired.current;
-    if (!scope || appId || !shell || shell.current?.kind !== "session") return;
-    const front = frontDockPage();
-    if (front && front.projectId === projectId) shell.resumeDockedPage(front);
-  }, [version, scope, windowKey, appId, projectId]);
+    if (!scope || starting || whole || !shell) return;
+    if (!appId && shell.current?.kind !== "session") return;
+    const front = frontDockPages().find(
+      (page) =>
+        page.projectId === projectId &&
+        (!appId || !shell.layout.pages.some((open) => open.id === page.id)),
+    );
+    if (front) shell.resumeDockedPage(front);
+  }, [version, scope, windowKey, appId, projectId, starting, whole]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
-    setDockFullscreen(narrow ? "bottom" : "right");
+    setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
   return null;

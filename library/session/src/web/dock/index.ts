@@ -11,6 +11,8 @@ export {
   openPanel,
   revealDockPage,
   setSessionPanelOpener,
+  showDockPage,
+  tabHome,
 } from "./dock-state";
 
 export { dockWorkspace } from "./dock-terminal";
@@ -18,6 +20,8 @@ export { dockWorkspace } from "./dock-terminal";
 export { currentDockScope } from "./dock-state";
 
 export { isTabShown } from "./dock-state";
+
+export { togglePanelShown } from "./dock-state";
 
 export { dockPanelDefinition } from "./panel-registry";
 

@@ -37,9 +37,13 @@ describe("a reply linking an audio file", () => {
       taskRunning: false,
       workspace: WS,
       onOpenFile,
-      statFiles: async (paths) => {
-        asked.push(paths);
-        return new Set(paths);
+      files: {
+        known: () => null,
+        ended: () => {},
+        ask: async (paths) => {
+          asked.push([...paths]);
+          return new Set(paths);
+        },
       },
     };
     const items = [

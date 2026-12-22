@@ -214,7 +214,11 @@ export function RetryRow({
   const target = phase === "waiting" ? nextAt : null;
   const hasActions = retry !== null || secondary !== null;
   return (
-    <div role="status" data-retry-phase={phase} className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+    <div
+      role="status"
+      data-retry-phase={phase}
+      className={cn("flex min-w-0 flex-col gap-1.5", className)}
+    >
       <Status status={STATUS[phase]} className={cn("text-foreground", size === "sm" && "text-sm")}>
         <StatusIcon />
         <span className="min-w-0">

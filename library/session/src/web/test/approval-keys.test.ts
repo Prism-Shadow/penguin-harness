@@ -19,6 +19,12 @@
  *   the page in front that shows and has not been seen.
  * - Given the keys of a card do not answer yet, neither do its letters.
  * - Given a dialog lay over the page, the keys come back half a second after it is gone.
+ * - Given the key is held down, the focus in the app or in an app's page beside it, it answers one
+ *   card however many wait; let go and pressed again, it answers the next.
+ * - Given the keyboard is on a card's own button, Enter and Space are kept from the browser, which
+ *   would press it, for as long as the other keys would answer nothing: they bring what has not been
+ *   seen. A click and a screen reader's press decide at once.
+ * - Given the keyboard enters a card whose start is above the edge, the card comes into view whole.
  * - Given no card, the press is left to the browser.
  */
 import { act, createElement as h, type ReactElement } from "react";
@@ -29,6 +35,7 @@ import {
   ThemeProvider,
   approvalKey,
   createStreamModel,
+  forwardFrameKeys,
   pushMessage,
   type PendingApproval,
   type ToolCallItem,
@@ -109,16 +116,25 @@ const keysOf = (at: number) =>
   [...card(at).querySelectorAll("[data-slot=confirmation-action-key]:not([data-idle])")].map(
     (key) => key.textContent,
   );
-async function press(code: string, init: KeyboardEventInit = { altKey: true }) {
-  const event = new KeyboardEvent("keydown", {
+const keyEvent = (type: "keydown" | "keyup", code: string, init: KeyboardEventInit) =>
+  new KeyboardEvent(type, {
     code,
     key: code.slice(3).toLowerCase(),
     bubbles: true,
     cancelable: true,
     ...init,
   });
+async function press(code: string, init: KeyboardEventInit = { altKey: true }) {
+  const event = keyEvent("keydown", code, init);
   await act(async () => void document.activeElement!.dispatchEvent(event));
+  await act(async () => void document.activeElement!.dispatchEvent(keyEvent("keyup", code, init)));
   return event.defaultPrevented;
+}
+/** The document of an app shown beside the conversation, its keys sent on as the app's frame does. */
+function appPage(): Document {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  forwardFrameKeys(frame);
+  return frame.contentDocument!;
 }
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
@@ -173,6 +189,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  document.querySelector("iframe")?.remove();
 });
 
 describe("the approval keys", () => {
@@ -186,6 +203,36 @@ describe("the approval keys", () => {
     expect(await press("KeyN")).toBe(true);
     expect(onApprove.mock.calls).toEqual([["a", "deny", []]]);
     expect(document.activeElement).toBe(box());
+  });
+
+  it.each([
+    ["here", () => document, true],
+    ["in an app's page", () => appPage(), true],
+    // Another way in could lose the browser's mark on them.
+    ["by repeats that don't say so", () => document, false],
+  ])("answer once while the key is held down %s", async (_, where, marked) => {
+    const page = await mount(h(Page, { waits: ["a", "b"] }));
+    const at = where().body;
+    const key = (type: "keydown" | "keyup", repeat = false) =>
+      act(async () => void at.dispatchEvent(keyEvent(type, "KeyY", { altKey: true, repeat })));
+    const heard: boolean[] = [];
+    const hear = (event: KeyboardEvent) => void heard.push(event.repeat);
+    window.addEventListener("keydown", hear);
+    await pass(500);
+    await key("keydown");
+    await page.rerender(h(Page, { waits: ["b"] }));
+    for (let n = 0; n < 40; n++) {
+      await pass(90);
+      await key("keydown", marked);
+    }
+    window.removeEventListener("keydown", hear);
+    expect(heard).toEqual([false, ...Array<boolean>(40).fill(marked)]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(keysOf(1).length).toBe(2);
+    await key("keyup");
+    await key("keydown");
+    await key("keyup");
+    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", []]);
   });
 
   it("answer nothing in a card's first half second", async () => {
@@ -273,6 +320,59 @@ describe("the approval keys", () => {
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
+  /** The keyboard's way onto a card's Allow, and whether the browser may press it with a key. */
+  const allow = () => cards()[0]!.querySelector<HTMLElement>('[data-decision="allow"]')!;
+  const enter = () =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+      allow().focus();
+    });
+  const pressed = async (key: "Enter" | " ", init?: KeyboardEventInit) => {
+    const events = ["keydown", "keyup"].map(
+      (type) =>
+        new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, ...init }),
+    );
+    for (const event of events) await act(async () => void allow().dispatchEvent(event));
+    return events.every((event) => !event.defaultPrevented);
+  };
+
+  it("bring a card the keyboard enters into view whole, then let Enter and Space press", async () => {
+    pane.scrolled = 180;
+    await mount(h(Page, { waits: ["a"] }));
+    await pass(1000);
+    await enter();
+    const { top, bottom } = rectOf(cards()[0]!);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(bottom).toBeLessThanOrEqual(pane.height);
+    expect([await pressed("Enter"), await pressed(" ")]).toEqual([false, false]);
+    await pass(500);
+    expect([await pressed("Enter"), await pressed(" ")]).toEqual([true, true]);
+    // Held down, Enter would press again and again.
+    expect(await pressed("Enter", { repeat: true })).toBe(false);
+  });
+
+  it("have Enter on the button of a card taller than its pane bring its start and its end first", async () => {
+    pane.card = 900;
+    pane.scrolled = 400;
+    await mount(h(Page, { waits: ["a"] }));
+    await pass(1000);
+    await enter();
+    expect(await pressed("Enter")).toBe(false);
+    expect(rectOf(cards()[0]!).top).toBeGreaterThanOrEqual(0);
+    let more = 0;
+    for (await pass(1000); more < 6 && !(await pressed("Enter")); more++) await pass(1000);
+    expect(more).toBeGreaterThan(0);
+    expect(more).toBeLessThan(6);
+    expect(rectOf(cards()[0]!).bottom).toBeLessThanOrEqual(pane.height);
+  });
+
+  it("leave a click on the button alone, seen or not", async () => {
+    pane.scrolled = 180;
+    await mount(h(Page, { waits: ["a"] }));
+    await act(async () => allow().click());
+    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+  });
+
   it("rest while a dialog lies over the page, and come back after it", async () => {
     await mount(h(Page, { waits: ["a"] }));
     await pass(500);
@@ -338,19 +438,15 @@ describe("the approval keys", () => {
   });
 
   it("answer no letter either while the start of the card is out of view", async () => {
-    pane.scrolled = 130;
+    // Too tall to come into view whole as the keyboard enters it.
+    pane.card = 900;
+    pane.scrolled = 400;
     await mount(h(Page, { waits: ["a"] }));
-    const allow = card(0).querySelector<HTMLElement>("[data-decision=allow]")!;
-    const tab = () =>
-      act(async () => {
-        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
-        allow.focus();
-      });
-    await tab();
+    await enter();
     await pass(1000);
     await press("KeyY", {});
     expect(onApprove).not.toHaveBeenCalled();
-    pane.scrolled = 0;
+    Object.assign(pane, LAID_OUT);
     await scrolled();
     await pass(500);
     await press("KeyY", {});

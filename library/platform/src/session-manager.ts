@@ -121,7 +121,10 @@ import {
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
-import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type {
+  SessionActivity,
+  WorkInProgress,
+} from "@prismshadow/penguin-library-session/runtime/session-activity";
 import {
   goalPluginNotInstalled,
   hasGoalHookPackage,
@@ -1340,7 +1343,11 @@ export class SessionManager {
     return { ...result, hosted };
   }
 
-  /** Operate through the current owner. A cold child runs under its own indexed Agent and Trace. */
+  /**
+   * Operate through the current owner. A cold child runs under its own indexed Agent and Trace, so
+   * its calls ask on its own Session (or its owner's), never on the caller's: the wait ends there,
+   * and the caller is told, since the answer is not the caller's to wait for.
+   */
   private async accessHostedSubagent(
     target: SessionRow,
     options: Parameters<HostedSubagentAccess["access"]>[0],
@@ -1366,10 +1373,11 @@ export class SessionManager {
     const channel = this.deps.channels.get(
       this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id),
     );
-    const wait = (timeout: number) =>
+    const asking = () => running() && this.pendingApprovalCount(id) > 0;
+    const wait = (timeout: number, until: () => boolean = () => !running()) =>
       new Promise<void>((resolve) => {
         const done = () => {
-          if (!running() || options.signal?.aborted) finish();
+          if (until() || options.signal?.aborted) finish();
         };
         const unsubscribe = channel.subscribe(done);
         const timer = setTimeout(finish, timeout);
@@ -1402,7 +1410,12 @@ export class SessionManager {
           throw new Error("The subagent cannot accept input right now.");
       } else await this.startTask(id, input, { steerIfBusy: true, driver });
     }
-    if (running() && !options.signal?.aborted) await wait(options.yieldMs);
+    if (running() && !options.signal?.aborted)
+      await wait(options.yieldMs, () => !running() || asking());
+    if (asking()) {
+      const held = `[subagent held: a tool call of Session ${id} waits for a person to approve it in the Web App; it goes no further until then]`;
+      action = action === undefined ? held : `${action}\n${held}`;
+    }
     let cursor: MessageCursor | null = null;
     let text: string | undefined;
     do {
@@ -2872,6 +2885,18 @@ export class SessionManager {
     clearInterval(this.sweepTimer);
   }
 
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  workInProgress(): WorkInProgress {
+    const work: WorkInProgress = { chats: 0, messages: 0, commands: 0 };
+    for (const entry of this.entries.values()) {
+      const background = backgroundTaskCounts(entry.session);
+      if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
+      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      work.commands += background.processes;
+    }
+    return work;
+  }
+
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   runningSessionIds(): string[] {
     return [...this.entries.values()].filter((e) => e.status === "running").map((e) => e.sessionId);
@@ -4327,6 +4352,8 @@ export abstract class Sessions {
    * the idle sweep. `shutdown` is the other ending, for a state nobody takes over.
    */
   abstract detach(): void;
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  abstract workInProgress(): WorkInProgress;
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   abstract runningSessionIds(): string[];
   /**
@@ -4816,12 +4843,14 @@ export class SessionsModule {
           resolveTable,
         ).approvalMode,
     });
+    this.traces.importedApproval = (projectId) => sessionService.tracedApproval(projectId);
     this.manager = manager;
     this.sessionService = sessionService;
     this.env = env;
     this.activity = {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
+      workInProgress: () => manager.workInProgress(),
     };
   }
 

@@ -578,6 +578,7 @@ export const zh = {
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
+      "dock.closeTab": "关闭面板的当前标签页",
       "terminal.toggle": "显示或隐藏终端",
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
@@ -2177,6 +2178,7 @@ export const zh = {
     close: "关闭",
     create: "创建",
     delete: "删除",
+    undo: "撤销",
     edit: "编辑",
     settings: "设置",
     confirm: "确认",
@@ -2225,6 +2227,8 @@ export const zh = {
     actions: "操作",
     created: "创建时间",
     cost: "成本",
+    /** A cost figure's label, with the currency it is in. */
+    costIn: (currency: string) => `成本（${currency}）`,
     time: "时间",
   },
 
@@ -5299,7 +5303,7 @@ export const zh = {
       appsNoMatch: "没有匹配的应用",
       /** The start page's heading under the mark. */
       greeting: "今天要做什么？",
-      /** The composer tray's machine picker: this server, and the picker's name. */
+      /** The machine picker under the message box: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
       machinePill: (machine: string) => `${machine}，选择机器`,
@@ -5492,7 +5496,10 @@ export const zh = {
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
-    inputPlaceholderShort: "输入消息，/ 使用命令",
+    /** The folder in the row under the message box: a press opens its files. */
+    openFolderFiles: "打开这个文件夹的文件",
+    inputPlaceholder: "输入消息，/ 使用命令",
+    inputPlaceholderShort: "输入消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
@@ -5718,7 +5725,8 @@ export const zh = {
     clearTypedTitle: "清空输入框内容",
     clearTyped: "清空",
     clearTypedBody: "清空输入框里已输入的文字，另写自己的回答？",
-    statTokens: "Token 累计",
+    /** With its unit, as the cost beside it names its currency. */
+    statTokens: "Token 累计（Token）",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,
@@ -5967,7 +5975,10 @@ export const zh = {
     contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
     /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,

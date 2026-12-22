@@ -85,7 +85,7 @@ import {
   confirmClose,
   dockPageId,
   pageSessionId,
-  sessionAppPair,
+  panelHost,
   sessionWorkbenchKindAt,
   setAppMuted,
   shortcutTitle,
@@ -186,12 +186,6 @@ function pageShown(workspace: Workspace | null, key: string): OpenPage | undefin
   return workspace?.layout.pages.find((page) => page.id === id) ?? keptDockPage(key) ?? undefined;
 }
 
-/** The conversation on screen, whose docks these are: beside an app's page, or alone. */
-function dockedBeside(workspace: Workspace): OpenPage | undefined {
-  const { current, layout } = workspace;
-  return sessionAppPair(layout)?.session ?? (current?.kind === "session" ? current : undefined);
-}
-
 /** A tab's ×: its page closes with it, once it has been opened. */
 function closeTabOf(workspace: Workspace | null, key: string): void {
   const id = dockPageId(key);
@@ -231,14 +225,17 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     }),
     [id, position, merged, active, fullscreen, loanKey, workspace],
   );
-  const session = useOwnDocks(workspace && dockedBeside(workspace));
+  const session = useOwnDocks(workspace && panelHost(workspace.layout));
+  // The right dock at full screen lies over the bottom one, whose page would be drawn over it. The
+  // bottom one covers the conversation alone.
+  const covered = useOwnDocks(fullscreenDock()) === "right" && position === "bottom";
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <AppCrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
+            <SessionAppDockBody page={page} host={session} active={active} covered={covered} />
           </AppCrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
@@ -321,7 +318,7 @@ export function DockPanel({
   const closeTab = (tab: DockTab) => closeTabOf(workspace, tabKey(tab));
   const selectTab = (key: string) => {
     const page = pageOf(key);
-    const session = workspace && dockedBeside(workspace);
+    const session = workspace && panelHost(workspace.layout);
     if (page && session && workspace)
       workspace.openBesideSession(
         pageSessionId(session),
@@ -474,7 +471,8 @@ export function DockPanel({
   };
 
   const composer = useComposerHeight();
-  const bottomSpace = { ...column, composer };
+  const coarsePointer = useCoarsePointer();
+  const bottomSpace = { ...column, composer, touch: coarsePointer };
   const bottomMax = bottomDockMaxHeight(bottomSpace);
   const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
   const bottomBox = bottomDockHeightCss(bottomRatio(), bottomSpace);
@@ -489,7 +487,6 @@ export function DockPanel({
   // The header's button toggles in place (corners out ↔ corners in): a flip made there keeps the
   // focus where it is, and a quick second click lands on the same button rather than on whatever
   // slid into its slot. The header button toggles the fullscreen surface.
-  const coarsePointer = useCoarsePointer();
   const toggleFullscreen = () => setDockFullscreen(fullscreen ? null : position);
   // A layer that lays content over a panel's slot by coordinates caches, per slot, which
   // ancestors clip it and whether it sits in a lifted surface. The frame's phase — not the store's
@@ -939,7 +936,7 @@ function DockEdge({
     <DockResizeHandle
       data-testid="dock-resizer"
       aria-label={S.dock.resize}
-      min={bottomMax === null ? 320 : DOCK_MIN_HEIGHT_PX}
+      min={bottomMax === null ? 320 : Math.min(DOCK_MIN_HEIGHT_PX, bottomMax)}
       max={bottomMax ?? rightMax}
       {...props}
     />

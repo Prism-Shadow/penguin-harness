@@ -26,7 +26,7 @@ export interface StreamContextDeps {
   setSubagentFocus: (focus: { sessionId: string; origin: string[] }) => void;
   setMemoryRequest: (request: { target: MemoryLocateTarget | null }) => void;
   deletedMemoryKeys: ReadonlySet<string> | undefined;
-  statFiles: NonNullable<StreamRenderContext["statFiles"]>;
+  files: NonNullable<StreamRenderContext["files"]>;
   onFork: NonNullable<StreamRenderContext["onFork"]>;
   /** What a reply's interactive blocks do (see useMainChatComposer). */
   a2uiActions: NonNullable<StreamRenderContext["a2uiActions"]>;
@@ -45,7 +45,7 @@ export function streamRenderContext({
   setSubagentFocus,
   setMemoryRequest,
   deletedMemoryKeys,
-  statFiles,
+  files,
   onFork,
   a2uiActions,
 }: StreamContextDeps): StreamRenderContext {
@@ -94,7 +94,7 @@ export function streamRenderContext({
     },
     ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
     workspace: selected?.workspace ?? null,
-    statFiles,
+    files,
     onFork,
     a2uiActions,
   };
