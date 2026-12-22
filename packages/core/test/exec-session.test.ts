@@ -1,7 +1,8 @@
 /**
  * Behavior tests for long-running command sessions (exec_command yield + input_command).
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { existsSync, writeFileSync } from "node:fs";
 import { access, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -298,6 +299,69 @@ describe("exec_command — long-running command sessions", () => {
       session.kill();
     }
   });
+});
+
+describe("the end of a command", () => {
+  /** Freezes the harness's own waits: whatever a command still gets done, it does without them. */
+  const withoutTimers = async (body: () => Promise<void>): Promise<void> => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      await body();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("is the end of its output: the result waits for no time to pass after it", () =>
+    withoutTimers(async () => {
+      const env = new Environment({ workspaceDir: tmp, toolConfig: sessionConfig() });
+      const { output } = await runTool(env, "exec_command", { cmd: "echo out; echo err >&2" });
+      expect(output).toMatch(/^(out\nerr|err\nout)\n$/);
+      await env.dispose();
+    }));
+
+  it("sends no signal to a process group that is gone", () =>
+    withoutTimers(async () => {
+      const env = new Environment({ workspaceDir: tmp, toolConfig: sessionConfig() });
+      const kill = vi.spyOn(process, "kill");
+      try {
+        await runTool(env, "exec_command", { cmd: "true" });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(kill.mock.calls.filter(([, signal]) => signal === "SIGKILL")).toEqual([]);
+      } finally {
+        kill.mockRestore();
+        await env.dispose();
+      }
+    }));
+
+  it.skipIf(process.platform === "win32")(
+    "loses no output to a harness that is busy while a child holds the pipes",
+    async () => {
+      const at = (name: string): string => path.join(tmp, name);
+      const child = "until [ -e go ]; do sleep 0.01; done; echo late; touch written; sleep 30";
+      const session = new ManagedSession({
+        cmd: `(${child}) & echo early`,
+        cwd: tmp,
+        env: process.env,
+      });
+      try {
+        // Right after the command's exit the event loop is held until the child has written and
+        // all the time there is for its output has passed.
+        session.setExitListener(() =>
+          setImmediate(() => {
+            const until = Date.now() + 100;
+            writeFileSync(at("go"), "");
+            while (Date.now() < until || !existsSync(at("written")));
+          }),
+        );
+        let output = "";
+        for await (const chunk of session.collect(20_000)) output += chunk;
+        expect(output).toBe("early\nlate\n");
+      } finally {
+        session.kill();
+      }
+    },
+  );
 });
 
 describe("harness environment variables never reach a spawned command", () => {

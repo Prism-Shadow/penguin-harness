@@ -16,7 +16,8 @@
  *   pipe don't hold things up;
  * - `collect(yieldMs)` **streams** output deltas within the budget: data is yielded as soon as it
  *   arrives, without waiting for the window to end; if the command exits mid-window, the trailing
- *   output is yielded along with it (with a capped drain window); if it's still running once the
+ *   output is yielded along with it, up to the end of both pipes (with a capped drain window, for
+ *   a background child that holds them open); if it's still running once the
  *   window expires, whatever output exists is yielded and collection ends, with the process
  *   switching to background; if `signal` aborts, whatever output exists is yielded and collection
  *   ends immediately;
@@ -52,9 +53,10 @@ const SUPPORTS_PROCESS_GROUP = process.platform !== "win32";
  * pipe EOF (see the listener below), so this window is the only thing standing between a
  * fast-exiting command and losing its output — and Git-Bash pipe delivery on Windows routinely
  * misses a 50ms window that POSIX pipes never come close to. Symptom when it is too tight: a
- * command that ran fine reports empty or truncated output, intermittently and under load. The
- * cost of the larger cap is bounded and only paid on Windows, and only when a command exits
- * with its pipe still draining: the loop breaks as soon as the buffer goes quiet.
+ * command that ran fine reports empty or truncated output, intermittently and under load.
+ *
+ * Only a command that leaves a child holding its pipes pays the cap: everywhere else both
+ * pipes end with the command, and the wait ends with them.
  */
 const POST_EXIT_DRAIN_MS = process.platform === "win32" ? 500 : 50;
 /** Capacity cap (characters) for a single session's unread output: prevents a chatty background process from blowing up memory. */
@@ -120,6 +122,8 @@ export class ManagedSession {
   private readonly child: ChildProcess;
   private readonly buffer = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier output");
   private exited = false;
+  /** The process is gone and both its output pipes are at their end: no output can follow. */
+  private outputEnded = false;
   private exitInfo: ProcessExit | null = null;
   private spawnError: Error | null = null;
   private killed = false;
@@ -198,20 +202,28 @@ export class ManagedSession {
     // stdout/stderr pipe EOF — background child processes that inherit and hold the pipe open
     // won't hold up termination.
     this.child.on("exit", (code, signal) => this.handleExit({ code, signal }));
+    this.child.on("close", () => {
+      this.outputEnded = true;
+      this.wakeSignal.notify();
+    });
     this.child.on("error", (err) => this.handleError(err));
   }
 
   /**
-   * Signals the process group; ignores the case where the process/group has already exited (ESRCH).
+   * Signals the process group. False when there was nothing left to signal: the process and
+   * everything it started are gone.
    *
    * Windows has no signals: `child.kill()` is an unconditional TerminateProcess of the direct
    * child only, which would orphan grandchildren (a `node server.js` started by the shell).
    * Every signal therefore becomes a hard kill of the whole tree via `taskkill /t /f` — including
    * SIGINT: without a shared console there is no way to deliver a real Ctrl-C to a piped child,
    * so input_command's Ctrl-C degrades to this hard kill on Windows. `sync` uses spawnSync for
-   * the process-'exit' fallback, where the event loop is no longer running.
+   * the process-'exit' fallback, where the event loop is no longer running. Once the shell has
+   * exited there is no tree to walk (taskkill finds children through the living parent), and
+   * its pid may already belong to somebody else's process.
    */
-  private signalGroup(sig: NodeJS.Signals, sync = false): void {
+  private signalGroup(sig: NodeJS.Signals, sync = false): boolean {
+    if (!SUPPORTS_PROCESS_GROUP && this.exited) return false;
     try {
       if (SUPPORTS_PROCESS_GROUP && typeof this.child.pid === "number" && this.child.pid > 0) {
         process.kill(-this.child.pid, sig); // Negative pid = the whole process group
@@ -224,8 +236,10 @@ export class ManagedSession {
       } else {
         this.child.kill(sig);
       }
-    } catch {
-      // ESRCH etc., ignored.
+      return true;
+    } catch (err) {
+      // Anything but "no such process" (macOS answers EPERM for a group it may only partly signal) leaves a group behind.
+      return (err as NodeJS.ErrnoException).code !== "ESRCH";
     }
   }
 
@@ -385,7 +399,7 @@ export class ManagedSession {
   /**
    * Streams output deltas within `yieldMs` (data is yielded as soon as it arrives). Once done,
    * the terminal state is determined via `running`/`exit`/`error`:
-   * - Exits mid-window -> the trailing output is yielded along with it (extra ≤POST_EXIT_DRAIN_MS drain);
+   * - Exits mid-window -> the trailing output is yielded along with it, up to the end of both pipes (≤POST_EXIT_DRAIN_MS when a child holds them open);
    * - Still running once the window expires -> whatever output exists is yielded and collection ends, with the process switching to background;
    * - `signal` aborts -> whatever output exists is yielded and collection ends immediately (the process isn't killed; the caller decides whether to keep it).
    */
@@ -410,20 +424,22 @@ export class ManagedSession {
         if (!this.buffer.isEmpty) continue;
         await this.wakeSignal.wait(remaining);
       }
-      // Phase two: already exited (or spawn failed) -> drain the trailing output, with a cap.
-      const head = this.buffer.drain();
-      if (head) yield head;
-      const drainStart = Date.now();
+      // Phase two: already exited (or spawn failed) -> the rest of the output, up to the end of
+      // both pipes, or for the capped time when a background child still holds them.
+      const drainUntil = Date.now() + POST_EXIT_DRAIN_MS;
       for (;;) {
-        if (!this.buffer.isEmpty) {
-          yield this.buffer.drain();
-          continue;
-        }
-        const left = POST_EXIT_DRAIN_MS - (Date.now() - drainStart);
+        // Read before draining: whatever arrived ahead of the end is in the buffer by now.
+        const last = this.outputEnded;
+        const chunk = this.buffer.drain();
+        if (chunk) yield chunk;
+        if (last) return;
+        const left = drainUntil - Date.now();
         if (left <= 0) break;
-        await this.wakeSignal.wait(left);
-        if (this.buffer.isEmpty) break; // Woke with no new data (or timed out) -> draining is done
+        if (this.buffer.isEmpty && !this.outputEnded) await this.wakeSignal.wait(left);
       }
+      // The cap measures time, not reading: on a busy event loop it can run out with output
+      // still waiting in the pipe. One turn of the loop reads it.
+      await new Promise((resolve) => setImmediate(resolve));
       const tail = this.buffer.drain();
       if (tail) yield tail;
     } finally {
@@ -450,9 +466,10 @@ export class ManagedSession {
   kill(): void {
     if (this.killed) return;
     this.killed = true;
-    this.signalGroup("SIGTERM");
-    // Unconditionally escalates to SIGKILL: the foreground has exited but background child
-    // processes may still be around; killpg on an already-vanished group is ESRCH (harmless).
+    // Escalates to SIGKILL even when the foreground has exited: its background children may
+    // still be around. With nobody left there is nothing to escalate, and a second later the
+    // group's id could be another process's.
+    if (!this.signalGroup("SIGTERM")) return;
     this.killTimer = setTimeout(() => this.signalGroup("SIGKILL"), SIGKILL_GRACE_MS);
     this.killTimer.unref?.();
   }
