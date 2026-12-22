@@ -69,7 +69,7 @@ When `--timeout` expires, `run` prints what has rendered so far and a dim still-
 
 Ctrl-C at an approval prompt denies that tool call. At any other time it aborts the Task on the server.
 
-Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve` given, the answer is read from the input, and an input that has ended denies the call.
+Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve always-ask` or `--approve read-only`, the answers are read from the input. Only `y` or `yes` approves there; any other line, and an input that has ended, denies the call.
 
 Nobody follows a Task left on the server, so with `--background` or `--timeout 0` a new Session whose mode asks (`always-ask` or `read-only`) is not started: `run` prints an error naming `--approve` and exits 1. This holds whether the mode comes from the Project or from the calling Session. A mode named with `--approve` is used as given; answer its calls in the Web App.
 
@@ -783,7 +783,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
+At an approval prompt, `n` or `no` denies the call. In a terminal, `y`, `yes` or any other answer, including a bare Enter, approves it. When the input is a pipe or a file, only `y` or `yes` does.
 
 ## penguin config
 

@@ -945,6 +945,11 @@ describe("an approval nobody here can give", () => {
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
   });
 
+  it("takes nothing but a yes from an input that is no terminal", async () => {
+    expect(await runPiped([...run, "--approve", "always-ask"], "\n")).toBe(0);
+    expect(decisions).toEqual(["deny"]);
+  });
+
   describe("in a run left on the server", () => {
     const LEFT = [["--background"], ["--timeout", "0"]];
     const creates = () =>
