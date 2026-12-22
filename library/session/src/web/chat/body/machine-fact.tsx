@@ -1,7 +1,7 @@
 /**
  * The machine a conversation runs on, in the row under the message box: its mark and its name.
- * Nothing more while all is well; out of reach, a warning mark and its state in words, which stay
- * when a narrow row leaves the name out. On the home it is a picker (`onPress`).
+ * Nothing more while all is well; out of reach, a warning mark and its state in words, the last of
+ * the row's words to go (the cover over the box says it too). On the home it is a picker (`onPress`).
  */
 import { Button } from "@prismshadow/penguin-kit";
 import { MonitorIcon, TriangleAlertIcon } from "lucide-react";
@@ -31,7 +31,7 @@ export function MachineFact({
       <span data-leave="1" className="max-w-40 truncate">
         {name}
       </span>
-      {state !== null && <span>{state}</span>}
+      {state !== null && <span data-leave="8">{state}</span>}
     </>
   );
   return (

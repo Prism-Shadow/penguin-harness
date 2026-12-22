@@ -169,6 +169,9 @@ import {
   FieldLabel,
   InfoPopover,
   Input,
+  Item,
+  ItemContent,
+  ItemDescription,
   Kbd,
   MotionItem,
   MotionList,
@@ -798,6 +801,20 @@ function trayStatus(
   }
 }
 
+/**
+ * A quiet line above the box, on the queued messages' surface: the transcript ends at its edge, so
+ * no line of text is cut across in the open.
+ */
+function BoxHint({ children }: { children: ReactNode }) {
+  return (
+    <Item size="xs" variant="muted" className="mb-2">
+      <ItemContent>
+        <ItemDescription>{children}</ItemDescription>
+      </ItemContent>
+    </Item>
+  );
+}
+
 /** A staged picture fills its tile, as tall as a file's tile beside it. */
 const pictureClass = "aspect-auto h-11 w-20 rounded-[inherit]";
 
@@ -852,14 +869,8 @@ function StagedTile({
           </AttachmentAction>
         </AttachmentActions>
       )}
-      {/* On the tile's corner, so it covers neither the picture nor the name. */}
-      <AttachmentAction
-        variant="outline"
-        aria-label={removeLabel}
-        onClick={onRemove}
-        className="absolute -top-2 -right-2 z-20 size-5 min-h-0 rounded-full bg-background p-0 dark:bg-background"
-      >
-        <XIcon className="size-3" />
+      <AttachmentAction corner aria-label={removeLabel} onClick={onRemove}>
+        <XIcon />
       </AttachmentAction>
     </Attachment>
   );
@@ -3019,11 +3030,11 @@ export function ChatInput({
         </Presence>
 
         <Presence show={!vision && hasImages} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.imagesAsPathHint}</p>
+          <BoxHint>{S.chat.imagesAsPathHint}</BoxHint>
         </Presence>
 
         <Presence show={stagedRoute === "blocked"} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.modelSwitchBusyHint}</p>
+          <BoxHint>{S.chat.modelSwitchBusyHint}</BoxHint>
         </Presence>
 
         {/* Steering not delivered yet: one row per message with Interrupt, Recall and Copy in
@@ -3054,7 +3065,7 @@ export function ChatInput({
         {/* The subagent panel's steer, queued until the child's stream shows it (the main
             conversation lists its queued steering in the rows above). */}
         <Presence show={steerPending} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.steerQueuedIndicator}</p>
+          <BoxHint>{S.chat.steerQueuedIndicator}</BoxHint>
         </Presence>
 
         <Presence show={pendingFollowUps.length > 0} className="flow-root">
@@ -3092,9 +3103,7 @@ export function ChatInput({
           </div>
         </Presence>
         <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">
-            {S.chat.followUpQueuedChip(queuedFollowUps)}
-          </p>
+          <BoxHint>{S.chat.followUpQueuedChip(queuedFollowUps)}</BoxHint>
         </Presence>
       </>
     ),
@@ -3711,7 +3720,7 @@ export function ChatInput({
         {/* What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the
             machine's word, the Agent's, the permission's, the thinking level, the model's family;
             the folder is then cut to some eight letters and after that left to its icon. The model's
-            own name gives way last, and the gauge never does. */}
+            own name goes after that, then the word for a machine out of reach; the gauge never does. */}
         <PromptInputDetails>
           {details}
           <PermissionSelect

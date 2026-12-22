@@ -5,7 +5,7 @@
  * whole goal loop server-side). (Round inputs themselves render as regular user messages with a
  * harness-origin caption — see message-item.tsx; no goal-specific message rendering remains.)
  */
-import { Badge } from "@prismshadow/penguin-kit";
+import { Badge, Item } from "@prismshadow/penguin-kit";
 import { GoalIcon } from "lucide-react";
 import { S, humanizeTokens } from "@prismshadow/penguin-web/internal";
 
@@ -27,14 +27,17 @@ export function GoalStatusBanner({ goal }: { goal: GoalBannerState }) {
       ? `${humanizeTokens(goal.used)} / ${humanizeTokens(goal.budget)}`
       : humanizeTokens(goal.used);
   return (
-    <HarnessNote
-      className="mt-0 mb-2 w-full"
-      icon={<GoalIcon />}
-      label={S.chat.goalLabel}
-      subject={goal.objective}
-      truncate
-      meta={[S.chat.goalProgress(goal.rounds, tokens)]}
-      end={<Badge variant={STATUS_TONE[goal.status]}>{S.chat.goalStatus[goal.status]}</Badge>}
-    />
+    // On the queued messages' surface: the transcript ends at its edge.
+    <Item size="xs" variant="muted" className="mb-2">
+      <HarnessNote
+        className="my-0 min-w-0 flex-1"
+        icon={<GoalIcon />}
+        label={S.chat.goalLabel}
+        subject={goal.objective}
+        truncate
+        meta={[S.chat.goalProgress(goal.rounds, tokens)]}
+        end={<Badge variant={STATUS_TONE[goal.status]}>{S.chat.goalStatus[goal.status]}</Badge>}
+      />
+    </Item>
   );
 }

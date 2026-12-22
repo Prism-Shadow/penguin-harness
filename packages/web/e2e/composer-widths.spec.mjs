@@ -47,7 +47,8 @@ const office = (connected) => ({
 });
 
 /** A conversation in a folder and with an Agent of long names, on a machine of one. */
-async function conversation(page, lang, { displayName, connected = true } = {}) {
+async function conversation(page, lang, { displayName } = {}) {
+  let connected = true;
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang, initialPasswordBannerDismissed: true });
   const { projects } = await (await page.request.get("/api/projects")).json();
@@ -94,6 +95,12 @@ async function conversation(page, lang, { displayName, connected = true } = {}) 
   await page.locator(`button[data-session-id="${sessionId}"]:visible`).click();
   await expect(page.locator(ROW)).toContainText(MACHINE);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  return {
+    loseMachine() {
+      connected = false;
+      socket.emit("/api/events", "server_event", { type: "machines_changed" });
+    },
+  };
 }
 
 /** What is wrong with the box and its row as drawn now, with the gauge at each figure. */
@@ -222,25 +229,22 @@ for (const lang of ["zh", "en"]) {
     await page.getByTestId("dock-toggle-right").filter({ visible: true }).click();
     const edge = page.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]').filter({ visible: true });
     const seen = [];
-    // The panel has a widest and a narrowest, so each window shows a part of the column's range.
-    for (const window of [1600, 1240, 1080]) {
+    // The panel is half the window at most, so each window shows a part of the column's range.
+    for (const window of [1600, 1240]) {
       await page.setViewportSize({ width: window, height: 800 });
       const at = await edge.boundingBox();
       const y = at.y + at.height / 2;
       await page.mouse.move(at.x + at.width / 2, y);
       await page.mouse.down();
-      let still = 0;
-      for (let x = window - 300, before = 0; x > 560 && still < 6; x -= STEP) {
+      for (let x = window - 300; x > 560; x -= STEP) {
         await page.mouse.move(x, y);
-        const now = await look(page, FIGURES);
-        seen.push(now);
-        still = now.column === before ? still + 1 : 0;
-        before = now.column;
+        seen.push(await look(page, FIGURES));
       }
       await page.mouse.up();
       seen.push(await look(page, FIGURES));
     }
-    judge(seen, "V4.1 Flash", 440);
+    // A conversation beside the panel keeps 480 px; the window's pass goes under that.
+    judge(seen, "V4.1 Flash", 490);
   });
 }
 
@@ -268,14 +272,16 @@ test("a model's long name is shortened with an ellipsis and read whole on hover"
   await expect(page.locator('[data-slot="tooltip-content"]').filter({ hasText: displayName })).toBeVisible();
 });
 
-test("a machine out of reach says so in words at every width", async ({ page }) => {
+test("a machine out of reach says so in words, and the row still fits", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 800 });
-  await conversation(page, "en", { connected: false });
+  const { loseMachine } = await conversation(page, "en");
+  loseMachine();
   const fact = page.locator(`${ROW} [data-slot="session-machine"]`);
   for (const width of [1240, 900, 700, 480, 390, 320, 280]) {
     await page.setViewportSize({ width, height: 800 });
     const { faults } = await look(page, ["100%"]);
     expect(faults, `${width} px: ${faults.join("; ")}`).toEqual([]);
-    await expect(fact.getByText("Not running", { exact: false }).or(fact.getByText("stopped", { exact: false })).first()).toBeVisible();
+    const word = await fact.getByText("Stopped", { exact: true }).boundingBox();
+    if (width >= 390) expect(word.width, `the state's word at ${width} px`).toBeGreaterThan(20);
   }
 });
