@@ -11,6 +11,10 @@
  * Until then a press decides nothing: it brings what has not been seen. As the keys pass to another
  * card the time starts again, so a second press never answers what has only just moved up. A key
  * answers once until it is let go, whatever its repeats look like by the time they arrive.
+ *
+ * Enter and Space on a card's own button are such keys too. As the keyboard enters a card that fits
+ * its pane, the card comes into view whole. A click decides at once, and so does a screen reader's
+ * press, which is no key.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
@@ -195,9 +199,24 @@ function reveal(card: HTMLElement): void {
     } else top = read < end ? top + on(read) : bottom - height;
     bottom = Math.min(bottom, top + height);
   }
+  bring(room, top, bottom);
+  refreshApprovalKeys();
+}
+
+/** Scrolls a pane by as little as shows what lies between `top` and `bottom`, its start first. */
+function bring(room: ReturnType<typeof pane>, top: number, bottom: number): void {
   const move = top < room.top ? top - room.top : Math.max(0, bottom - room.bottom);
   (room.box ?? document.scrollingElement)?.scrollBy(0, move);
-  refreshApprovalKeys();
+}
+
+/** The browser brings no more than the button the keyboard is on: the rest of its card follows. */
+function entered({ target }: FocusEvent): void {
+  const el = target as HTMLElement;
+  const card = el.closest<HTMLElement>('[data-slot="confirmation"]');
+  if (!card || !cards.has(card) || !el.matches(":focus-visible")) return;
+  const room = pane(card);
+  const { top, bottom, height } = card.getBoundingClientRect();
+  if (height <= room.bottom - room.top) bring(room, top, bottom);
 }
 
 /**
@@ -223,6 +242,21 @@ function hearKey({ type, key, code, repeat, isTrusted }: KeyboardEvent): void {
 if (typeof window !== "undefined")
   for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, hearKey, true);
 
+/** Whether the key now down on a button was turned away: Space presses only as it comes up. */
+let refused = false;
+function onButtonKey(event: KeyboardEvent): void {
+  const card = event.currentTarget as HTMLElement;
+  if (event.key !== "Enter" && event.key !== " ") return;
+  if (!(event.target as Element).closest('[data-slot="confirmation-action"]')) return;
+  if (event.type === "keydown" && !held) {
+    refreshApprovalKeys();
+    refused = !armed || next !== card;
+    if (refused) reveal(card);
+  }
+  // Enter held down presses again and again: only the first of them counts.
+  if (refused || (held && event.key === "Enter")) event.preventDefault();
+}
+
 function answer(decision: "allow" | "deny"): boolean {
   refreshApprovalKeys();
   if (!next) return false;
@@ -244,6 +278,7 @@ function add(card: HTMLElement, inFront: boolean): () => void {
     const options = { capture: true, signal: listening.signal };
     // Where a browser does not say that scrolling has ended, each step of it is looked at.
     const scrolled = "onscrollend" in document ? "scrollend" : "scroll";
+    document.addEventListener("focusin", entered, options);
     for (const type of ["focusin", "focusout", "visibilitychange", scrolled])
       document.addEventListener(type, refreshApprovalKeys, options);
     window.addEventListener("resize", refreshApprovalKeys, options);
@@ -262,8 +297,10 @@ function add(card: HTMLElement, inFront: boolean): () => void {
       ? null
       : new IntersectionObserver(refreshApprovalKeys, { threshold: [0, 0.25, 0.5, 0.75, 1] });
   watch?.observe(card);
+  for (const type of ["keydown", "keyup"] as const) card.addEventListener(type, onButtonKey);
   return () => {
     watch?.disconnect();
+    for (const type of ["keydown", "keyup"] as const) card.removeEventListener(type, onButtonKey);
     cards.delete(card);
     if (!cards.size) release?.();
     refreshApprovalKeys();

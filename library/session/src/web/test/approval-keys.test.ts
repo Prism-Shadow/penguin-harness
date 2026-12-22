@@ -21,6 +21,10 @@
  * - Given a dialog lay over the page, the keys come back half a second after it is gone.
  * - Given the key is held down, the focus in the app or in an app's page beside it, it answers one
  *   card however many wait; let go and pressed again, it answers the next.
+ * - Given the keyboard is on a card's own button, Enter and Space are kept from the browser, which
+ *   would press it, for as long as the other keys would answer nothing: they bring what has not been
+ *   seen. A click and a screen reader's press decide at once.
+ * - Given the keyboard enters a card whose start is above the edge, the card comes into view whole.
  * - Given no card, the press is left to the browser.
  */
 import { act, createElement as h, type ReactElement } from "react";
@@ -316,6 +320,59 @@ describe("the approval keys", () => {
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
+  /** The keyboard's way onto a card's Allow, and whether the browser may press it with a key. */
+  const allow = () => cards()[0]!.querySelector<HTMLElement>('[data-decision="allow"]')!;
+  const enter = () =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+      allow().focus();
+    });
+  const pressed = async (key: "Enter" | " ", init?: KeyboardEventInit) => {
+    const events = ["keydown", "keyup"].map(
+      (type) =>
+        new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, ...init }),
+    );
+    for (const event of events) await act(async () => void allow().dispatchEvent(event));
+    return events.every((event) => !event.defaultPrevented);
+  };
+
+  it("bring a card the keyboard enters into view whole, then let Enter and Space press", async () => {
+    pane.scrolled = 180;
+    await mount(h(Page, { waits: ["a"] }));
+    await pass(1000);
+    await enter();
+    const { top, bottom } = rectOf(cards()[0]!);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(bottom).toBeLessThanOrEqual(pane.height);
+    expect([await pressed("Enter"), await pressed(" ")]).toEqual([false, false]);
+    await pass(500);
+    expect([await pressed("Enter"), await pressed(" ")]).toEqual([true, true]);
+    // Held down, Enter would press again and again.
+    expect(await pressed("Enter", { repeat: true })).toBe(false);
+  });
+
+  it("have Enter on the button of a card taller than its pane bring its start and its end first", async () => {
+    pane.card = 900;
+    pane.scrolled = 400;
+    await mount(h(Page, { waits: ["a"] }));
+    await pass(1000);
+    await enter();
+    expect(await pressed("Enter")).toBe(false);
+    expect(rectOf(cards()[0]!).top).toBeGreaterThanOrEqual(0);
+    let more = 0;
+    for (await pass(1000); more < 6 && !(await pressed("Enter")); more++) await pass(1000);
+    expect(more).toBeGreaterThan(0);
+    expect(more).toBeLessThan(6);
+    expect(rectOf(cards()[0]!).bottom).toBeLessThanOrEqual(pane.height);
+  });
+
+  it("leave a click on the button alone, seen or not", async () => {
+    pane.scrolled = 180;
+    await mount(h(Page, { waits: ["a"] }));
+    await act(async () => allow().click());
+    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+  });
+
   it("rest while a dialog lies over the page, and come back after it", async () => {
     await mount(h(Page, { waits: ["a"] }));
     await pass(500);
@@ -381,19 +438,15 @@ describe("the approval keys", () => {
   });
 
   it("answer no letter either while the start of the card is out of view", async () => {
-    pane.scrolled = 130;
+    // Too tall to come into view whole as the keyboard enters it.
+    pane.card = 900;
+    pane.scrolled = 400;
     await mount(h(Page, { waits: ["a"] }));
-    const allow = card(0).querySelector<HTMLElement>("[data-decision=allow]")!;
-    const tab = () =>
-      act(async () => {
-        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
-        allow.focus();
-      });
-    await tab();
+    await enter();
     await pass(1000);
     await press("KeyY", {});
     expect(onApprove).not.toHaveBeenCalled();
-    pane.scrolled = 0;
+    Object.assign(pane, LAID_OUT);
     await scrolled();
     await pass(500);
     await press("KeyY", {});
