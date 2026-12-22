@@ -9,35 +9,40 @@ export interface ExperienceBankJson {
   entries: ExperienceEntry[];
 }
 
+/** Stored entries are private: every entry crossing the boundary is a fresh copy. */
+function copyEntry(entry: ExperienceEntry): ExperienceEntry {
+  return { ...entry };
+}
+
 export class ExperienceBank {
   private readonly entries: ExperienceEntry[] = [];
 
-  /** Appends a lesson unless its content was banked before; returns the entry either way. */
+  /** Appends a lesson unless its content was banked before; returns a copy either way. */
   async append(
     content: Pick<ExperienceEntry, "text" | "agent_state_version" | "benchmark_id">,
   ): Promise<ExperienceEntry> {
     const id = await experienceId(content);
     const existing = this.entries.find((entry) => entry.id === id);
-    if (existing) return existing;
+    if (existing) return copyEntry(existing);
     const entry: ExperienceEntry = { id, ...content };
     this.entries.push(entry);
-    return entry;
+    return copyEntry(entry);
   }
 
-  /** The lessons in the order they were banked. */
+  /** The lessons in the order they were banked, as copies. */
   list(): readonly ExperienceEntry[] {
-    return this.entries;
+    return this.entries.map(copyEntry);
   }
 
   toJSON(): ExperienceBankJson {
-    return { entries: [...this.entries] };
+    return { entries: this.entries.map(copyEntry) };
   }
 
   static fromJSON(json: ExperienceBankJson): ExperienceBank {
     const bank = new ExperienceBank();
     for (const entry of json.entries) {
       if (bank.entries.some((existing) => existing.id === entry.id)) continue;
-      bank.entries.push({ ...entry });
+      bank.entries.push(copyEntry(entry));
     }
     return bank;
   }

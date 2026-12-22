@@ -32,6 +32,7 @@ import type {
   Benchmark,
   Candidate,
   EvaluationRecord,
+  ExperienceEntry,
   MutationPort,
   Runtime,
 } from "../src/index.js";
@@ -198,6 +199,24 @@ interface Vectors {
       expected_root_files: Record<string, string>;
       expected_failure_code: string;
       expected_failed_runs: number;
+    };
+    lesson_copy: {
+      lesson: Pick<ExperienceEntry, "text" | "agent_state_version" | "benchmark_id">;
+      mutated_text: string;
+      seed: number;
+      expected_entry: ExperienceEntry;
+    };
+    boolean_scores: {
+      judge_values: boolean[];
+      expected_failure_code: string;
+      expected_failure_reasons: string[];
+      runs_per_case: number;
+      baseline_content: string;
+      challenger_content: string;
+      tampered_case_id: string;
+      tampered_score_sets: boolean[][];
+      expected_update_reasons: string[];
+      expected_update_approved: boolean;
     };
   };
 }
@@ -646,6 +665,31 @@ describe("frozen gate behavior", () => {
     expect(candidates[0]!.files).toEqual(s.expected_child_files);
   });
 
+  it("gives every proposal its own copy of the banked lessons", async () => {
+    const s = b.lesson_copy;
+    const tree = new CandidateTree({ "AGENTS.md": "root" });
+    const bank = new ExperienceBank();
+    await bank.append(s.lesson);
+    await expect(
+      sample({
+        tree,
+        bank,
+        seed: s.seed,
+        round: 1,
+        mutation: {
+          async propose(input) {
+            input.lessons[0]!.text = s.mutated_text;
+            throw new Error("proposal failed");
+          },
+        },
+      }),
+    ).rejects.toThrow("proposal failed");
+    expect(bank.list()).toEqual([s.expected_entry]);
+    const again = await bank.append({ ...s.lesson });
+    expect(again).toEqual(s.expected_entry);
+    expect(bank.list()).toEqual([s.expected_entry]);
+  });
+
   it("gives every rollout its own snapshot copy when it edits files and fails", async () => {
     const s = b.evaluation_copy;
     const tree = new CandidateTree({ "AGENTS.md": s.root_content });
@@ -723,6 +767,59 @@ describe("frozen gate behavior", () => {
         });
         expect(result.reasons).toEqual(s.expected_reasons);
         expect(result.approved).toBe(s.expected_approved);
+      }
+    }
+  });
+
+  it("rejects boolean judge scores and boolean run scores", async () => {
+    const s = b.boolean_scores;
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const oneCase: Benchmark = {
+      ...vectors.benchmark,
+      cases: vectors.benchmark.cases.slice(0, 1),
+    };
+    for (const [index, value] of s.judge_values.entries()) {
+      const record = await evaluate({
+        benchmark: oneCase,
+        candidate: tree.get(1),
+        rollout: syntheticPorts().rollout,
+        evaluator: {
+          async judge() {
+            return { score: value as unknown as number };
+          },
+        },
+        runs_per_case: s.runs_per_case,
+      });
+      expect(record.failure_code).toBe(s.expected_failure_code);
+      expect(record.metrics).toBeNull();
+      expect(record.evaluation_id).toBeNull();
+      expect(record.failed_runs).toHaveLength(s.runs_per_case);
+      expect(record.failed_runs.map((failed) => failed.reason)).toEqual(
+        Array(s.runs_per_case).fill(s.expected_failure_reasons[index]),
+      );
+    }
+    for (const scores of s.tampered_score_sets) {
+      for (const side of ["baseline", "challenger"] as const) {
+        const t = new CandidateTree({ "AGENTS.md": "" });
+        const base = await evalContent(t, s.baseline_content);
+        const challenger = await evalContent(t, s.challenger_content);
+        const tamper = (record: EvaluationRecord): EvaluationRecord => ({
+          ...record,
+          per_case: record.per_case.map((entry) =>
+            entry.case_id === s.tampered_case_id
+              ? { ...entry, scores: [...scores] as unknown as number[] }
+              : entry,
+          ),
+        });
+        const result = await update({
+          tree: t,
+          benchmark: vectors.benchmark,
+          baseline: side === "baseline" ? tamper(base) : base,
+          challenger: side === "challenger" ? tamper(challenger) : challenger,
+          runtime,
+        });
+        expect(result.reasons).toEqual(s.expected_update_reasons);
+        expect(result.approved).toBe(s.expected_update_approved);
       }
     }
   });

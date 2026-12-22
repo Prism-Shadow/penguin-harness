@@ -1,5 +1,6 @@
 """The experience bank: append-only lessons deduplicated by content hash."""
 
+
 from .canonical import experience_id
 
 
@@ -16,16 +17,17 @@ class ExperienceBank:
         entry_id = experience_id(normalized)
         for entry in self._entries:
             if entry["id"] == entry_id:
-                return entry
+                # Stored entries stay private: callers always receive a fresh copy.
+                return dict(entry)
         entry = {"id": entry_id, **normalized}
         self._entries.append(entry)
-        return entry
+        return dict(entry)
 
     def list(self) -> list:
-        return list(self._entries)
+        return [dict(entry) for entry in self._entries]
 
     def to_json(self) -> dict:
-        return {"entries": list(self._entries)}
+        return {"entries": [dict(entry) for entry in self._entries]}
 
     @classmethod
     def from_json(cls, json: dict) -> "ExperienceBank":

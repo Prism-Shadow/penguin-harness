@@ -53,7 +53,9 @@ async def sample(
                     # A copy, so an in-place edit by the mutation port cannot corrupt the parent.
                     "files": dict(parent["files"]),
                 },
-                "lessons": lessons,
+                # Copies per proposal, so an in-place edit — even one followed by a throw —
+                # cannot rewrite the bank's entries for later proposals or readers.
+                "lessons": [dict(entry) for entry in lessons],
                 "history": history,
                 "seed": draw,
                 "round": round,
@@ -145,6 +147,9 @@ async def evaluate(
                 }
             )
             score = judged["score"]
+            # bool is an int subclass, so reject it before math.isfinite (True would pass).
+            if isinstance(score, bool):
+                raise ValueError("judge score out of range: %s" % ("true" if score else "false"))
             if not math.isfinite(score) or score < 0 or score > 100:
                 raise ValueError("judge score out of range: %s" % score)
             return {"kind": "scored", "case_id": case["id"], "run_index": run_index, "score": score, "rollout": result}

@@ -1128,6 +1128,39 @@
       },
       "expected_failure_code": "evaluation_failed",
       "expected_failed_runs": 4
+    },
+    "lesson_copy": {
+      "lesson": {
+        "text": "original",
+        "agent_state_version": "v1",
+        "benchmark_id": "b"
+      },
+      "mutated_text": "modified",
+      "seed": 1,
+      "expected_entry": {
+        "id": "bc5fbe37ab414448eaa6eb08fa13c238b55f15871f9aa7aefadab1f20fb317f6",
+        "text": "original",
+        "agent_state_version": "v1",
+        "benchmark_id": "b"
+      }
+    },
+    "boolean_scores": {
+      "judge_values": [true, false],
+      "expected_failure_code": "evaluation_failed",
+      "expected_failure_reasons": [
+        "judge score out of range: true",
+        "judge score out of range: false"
+      ],
+      "runs_per_case": 2,
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "tampered_case_id": "CASE-001",
+      "tampered_score_sets": [
+        [true, true],
+        [false, false]
+      ],
+      "expected_update_reasons": ["invalid_score"],
+      "expected_update_approved": false
     }
   }
 }

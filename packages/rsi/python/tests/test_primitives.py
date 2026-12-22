@@ -588,6 +588,19 @@ class TestSampleAndBank(unittest.IsolatedAsyncioTestCase):
         candidates = await sample(tree, Mutation(), bank, seed=42, round=1, count=2)
         self.assertEqual([c["version"] for c in candidates], [2, 3])
 
+    async def test_bank_entries_stay_private_on_append_list_and_export(self):
+        bank = ExperienceBank()
+        content = {"text": "original", "agent_state_version": "v1", "benchmark_id": "b"}
+        appended = await bank.append(content)
+        appended["text"] = "modified"
+        bank.list()[0]["text"] = "modified"
+        bank.to_json()["entries"][0]["text"] = "modified"
+        expected = {"id": appended["id"], **content}
+        self.assertEqual(bank.list(), [expected])
+        again = await bank.append(dict(content))
+        self.assertEqual(again, expected)
+        self.assertEqual(bank.list(), [expected])
+
     async def test_parent_files_survive_an_in_place_mutation_edit(self):
         tree = CandidateTree({"AGENTS.md": "original"})
 

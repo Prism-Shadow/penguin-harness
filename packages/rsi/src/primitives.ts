@@ -75,7 +75,9 @@ export async function sample(options: SampleOptions): Promise<Candidate[]> {
         options.mutation.propose({
           // A copy, so an in-place edit by the mutation port cannot corrupt the parent.
           parent: { agent_state_version: parent.agent_state_version, files: { ...parent.files } },
-          lessons,
+          // Copies per proposal, so an in-place edit — even one followed by a throw —
+          // cannot rewrite the bank's entries for later proposals or readers.
+          lessons: lessons.map((entry) => ({ ...entry })),
           history,
           seed,
           round: options.round,

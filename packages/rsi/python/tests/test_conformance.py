@@ -391,6 +391,24 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tree.get(1)["files"], s["expected_root_files"])
         self.assertEqual(candidates[0]["files"], s["expected_child_files"])
 
+    async def test_lesson_copy_protects_the_bank(self):
+        s = self.b["lesson_copy"]
+        tree = CandidateTree({"AGENTS.md": "root"})
+        bank = ExperienceBank()
+        await bank.append(s["lesson"])
+
+        class Corrupting:
+            async def propose(self, input):
+                input["lessons"][0]["text"] = s["mutated_text"]
+                raise RuntimeError("proposal failed")
+
+        with self.assertRaises(RuntimeError):
+            await sample(tree, Corrupting(), bank, seed=s["seed"], round=1)
+        self.assertEqual(bank.list(), [s["expected_entry"]])
+        again = await bank.append(dict(s["lesson"]))
+        self.assertEqual(again, s["expected_entry"])
+        self.assertEqual(bank.list(), [s["expected_entry"]])
+
     async def test_rollout_copy_protects_the_evaluated_snapshot(self):
         s = self.b["evaluation_copy"]
         tree = CandidateTree({"AGENTS.md": s["root_content"]})
@@ -463,6 +481,61 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(result["reasons"], s["expected_reasons"])
                 self.assertEqual(result["approved"], s["expected_approved"])
+
+    async def test_boolean_scores_are_rejected(self):
+        s = self.b["boolean_scores"]
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        one_case = {**VECTORS["benchmark"], "cases": VECTORS["benchmark"]["cases"][:1]}
+
+        class BooleanEvaluator:
+            def __init__(self, score):
+                self.score = score
+
+            async def judge(self, input):
+                return {"score": self.score}
+
+        for index, value in enumerate(s["judge_values"]):
+            record = await evaluate(
+                one_case,
+                tree.get(1),
+                Rollout(),
+                BooleanEvaluator(value),
+                runs_per_case=s["runs_per_case"],
+            )
+            self.assertEqual(record["failure_code"], s["expected_failure_code"])
+            self.assertIsNone(record["metrics"])
+            self.assertIsNone(record["evaluation_id"])
+            self.assertEqual(len(record["failed_runs"]), s["runs_per_case"])
+            self.assertEqual(
+                [failed["reason"] for failed in record["failed_runs"]],
+                [s["expected_failure_reasons"][index]] * s["runs_per_case"],
+            )
+        for scores in s["tampered_score_sets"]:
+            for side in ("baseline", "challenger"):
+                t = CandidateTree({"AGENTS.md": ""})
+                base = await eval_content(t, s["baseline_content"])
+                challenger = await eval_content(t, s["challenger_content"])
+
+                def tamper(record):
+                    return {
+                        **record,
+                        "per_case": [
+                            {**e, "scores": list(scores)}
+                            if e["case_id"] == s["tampered_case_id"]
+                            else e
+                            for e in record["per_case"]
+                        ],
+                    }
+
+                result = await update(
+                    t,
+                    VECTORS["benchmark"],
+                    tamper(base) if side == "baseline" else base,
+                    tamper(challenger) if side == "challenger" else challenger,
+                    self.runtime,
+                )
+                self.assertEqual(result["reasons"], s["expected_update_reasons"])
+                self.assertEqual(result["approved"], s["expected_update_approved"])
 
     async def test_out_of_range_run_scores_refuse(self):
         s = self.b["invalid_score_refuses"]
