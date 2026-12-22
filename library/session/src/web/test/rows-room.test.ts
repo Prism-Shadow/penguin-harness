@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+/**
+ * The spacers of a long transcript take exactly the room of the rows they stand for
+ * (`TranscriptRows`), read off a pretend layout in which margins collapse as in a browser: a reply
+ * stands closer to a spacer than to the question above it.
+ *
+ * - Given a reader at the end, when they leave it or come back, rows go and come in far above, and
+ *   the page stays as tall and the text where it was.
+ * - Given every row was once on the page, each stands where it does with all of them mounted, at
+ *   every place on the way down and up.
+ */
+import { act, createElement as h, useRef, type RefObject } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  TranscriptRows,
+  type TranscriptRow,
+} from "@prismshadow/penguin-library-session/web/chat/transcript-rows";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+
+const VIEW = 700;
+const PADDING = 20;
+const COUNT = 60;
+const question = (i: number) => i % 2 === 0;
+const heightOf = (i: number) =>
+  question(i) ? 60 + (i % 5) * 22.4 : 90 + ((i * 137) % 900) + 0.375;
+const rows: TranscriptRow[] = Array.from({ length: COUNT }, (_, i) => ({
+  key: `row-${i}`,
+  estHeight: 300,
+  estChars: 100,
+  render: () => h("div", { key: `row-${i}`, "data-stream-block": `row-${i}` }),
+}));
+
+let scroller: HTMLElement;
+let top: number;
+let following: boolean;
+let frames: FrameRequestCallback[];
+
+/** Height and margins of a child of the content. */
+function box(el: HTMLElement) {
+  const key = el.dataset["streamBlock"];
+  if (key === undefined) {
+    const { height, marginTop, marginBottom } = el.style;
+    return [height, marginTop, marginBottom].map((px) => parseFloat(px) || 0);
+  }
+  const i = Number(key.slice(4));
+  return [heightOf(i), question(i) ? 17.9063 : 13.4375, 17.9063];
+}
+/** Where each child of the content starts, and how tall the content is. */
+function layout() {
+  const starts = new Map<Element, number>();
+  let y = PADDING;
+  let below = 0;
+  for (const el of scroller.firstElementChild!.children) {
+    const [height, over, under] = box(el as HTMLElement);
+    y += Math.max(below, over!);
+    starts.set(el, y);
+    y += height!;
+    below = under!;
+  }
+  return { starts, height: y + below + PADDING };
+}
+const end = () => layout().height - VIEW;
+/** Where the last row starts, from the top of the content: it is on the page near the end. */
+const lastRow = () => layout().starts.get(scroller.querySelector(`[data-stream-block="row-59"]`)!);
+
+function Page() {
+  const ref = useRef<HTMLDivElement>(null);
+  return h(
+    "div",
+    { ref, id: "scroller" },
+    h(
+      "div",
+      { style: { paddingTop: `${PADDING}px` } },
+      h(TranscriptRows, {
+        blocks: rows,
+        showAll: false,
+        scrollRef: ref as RefObject<HTMLDivElement | null>,
+        isFollowing: () => following,
+        savedHeights: null,
+        initialAnchorKey: null,
+        initialAnchorOffsetPx: 0,
+        hasPendingAnchorRestore: () => false,
+        restoreEpoch: 0,
+        preparePrependAnchor: () => {},
+      }),
+    ),
+  );
+}
+
+/** The view goes to `to`, and the page hears of it. */
+async function scrollTo(to: number): Promise<void> {
+  await act(async () => {
+    top = to;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+  for (let n = 0; n < 5 && frames.length > 0; n += 1)
+    await act(async () => frames.splice(0).forEach((frame) => frame(0)));
+}
+
+beforeEach(async () => {
+  frames = [];
+  following = true;
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const content = scroller.firstElementChild!;
+    const { starts, height } = layout();
+    const at = this === content ? 0 : starts.get(this);
+    if (at === undefined) return { top: 0, bottom: VIEW } as DOMRect;
+    const own = this === content ? height : box(this as HTMLElement)[0]!;
+    return { top: at - top, bottom: at - top + own } as DOMRect;
+  });
+  await mount(h(Page));
+  scroller = document.querySelector<HTMLElement>("#scroller")!;
+  Object.defineProperties(scroller, {
+    clientHeight: { configurable: true, get: () => VIEW },
+    scrollHeight: { configurable: true, get: () => layout().height },
+    scrollTop: { configurable: true, get: () => top, set: (to: number) => (top = to) },
+  });
+  await scrollTo(end());
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const mounted = () => scroller.querySelectorAll("[data-stream-block]").length;
+
+it("keeps the page as tall and the text in place as the reader leaves the end and comes back", async () => {
+  const before = { rows: mounted(), height: layout().height, last: lastRow()! };
+  following = false;
+  await scrollTo(end() - 60);
+  await scrollTo(end() - 400);
+  expect(mounted(), "rows far above were let go of").toBeLessThan(before.rows);
+  expect(layout().height).toBeCloseTo(before.height, 3);
+  expect(lastRow()).toBeCloseTo(before.last, 3);
+  following = true;
+  await scrollTo(end() - 40);
+  expect(mounted(), "and came back").toBe(before.rows);
+  expect(layout().height).toBeCloseTo(before.height, 3);
+  expect(lastRow()).toBeCloseTo(before.last, 3);
+});
+
+it("has every row where it stands with all of them on the page, once each has been there", async () => {
+  following = false;
+  for (let to = end(); to > 0; to -= 300) await scrollTo(to);
+  await scrollTo(0);
+  const place: number[] = [];
+  let y = PADDING + 17.9063;
+  for (let i = 0; i < COUNT; i += 1) {
+    place.push(y);
+    y += heightOf(i) + 17.9063;
+  }
+  const off = new Set<string>();
+  let most = 0;
+  const look = () => {
+    for (const [el, at] of layout().starts) {
+      const key = (el as HTMLElement).dataset["streamBlock"];
+      if (key === undefined) continue;
+      const by = at - place[Number(key.slice(4))]!;
+      if (Math.abs(by) > 0.001) off.add(`${key} by ${by.toFixed(2)} px, scrolled to ${top}`);
+    }
+    most = Math.max(most, mounted());
+  };
+  for (let to = 0; to < y - VIEW; to += 170) {
+    await scrollTo(to);
+    look();
+  }
+  for (let to = y - VIEW; to > 0; to -= 130) {
+    await scrollTo(to);
+    look();
+  }
+  expect([...off]).toEqual([]);
+  expect(most).toBeLessThan(COUNT / 2);
+});
