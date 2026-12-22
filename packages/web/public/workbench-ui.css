@@ -29,8 +29,14 @@
  * and any background a page sets on its own wins. Opened on its own, the page paints `--wb-canvas`.
  *
  * This is a floor, not a framework: it styles the plain HTML an agent writes (headings, lists,
- * forms, tables, code) and gets out of the way. It is injected FIRST in the head, so a page's own
- * rules always win.
+ * forms, tables, code) and gets out of the way. A page's own rules always win: this sheet is
+ * injected FIRST in the head, and no selector in it weighs more than one class. What would weigh
+ * more stands in `:where()`, which weighs nothing.
+ * - A state's own sign (a link's underline, the focus ring, a disabled button's fading) weighs one
+ *   class: `button { cursor: pointer }` leaves it standing, any class of the page replaces it.
+ * - A state's background weighs no more than the bare element. A page that gives its buttons a
+ *   background chose the label's colour for it, so the background may not change under the pointer
+ *   behind the page's back: the label would be gone.
  */
 
 :root {
@@ -142,12 +148,12 @@
 /* The app stamps `dark` or `light` on the root; `prefers-color-scheme` only decides for a
    page opened on its own, where no class is stamped at all. */
 @media (prefers-color-scheme: dark) {
-  :root:not(.light) {
+  :root:where(:not(.light)) {
     color-scheme: dark;
   }
 }
 
-:root.dark {
+:root:where(.dark) {
   color-scheme: dark;
 }
 
@@ -203,7 +209,7 @@ a {
   color: var(--wb-accent);
   text-decoration: none;
 }
-a:hover {
+:where(a):hover {
   text-decoration: underline;
 }
 
@@ -222,13 +228,13 @@ li {
   margin: 4px 0;
 }
 /* A list used as a row list rather than prose: the page opts in. */
-ul.wb-rows {
+:where(ul).wb-rows {
   list-style: none;
   padding: 0;
   border: 1px solid var(--wb-border);
   border-radius: var(--wb-radius);
 }
-ul.wb-rows > li {
+:where(ul).wb-rows > :where(li) {
   margin: 0;
   padding: 8px 12px;
   display: flex;
@@ -236,7 +242,7 @@ ul.wb-rows > li {
   gap: 8px;
   border-top: 1px solid var(--wb-border);
 }
-ul.wb-rows > li:first-child {
+:where(ul).wb-rows > :where(li:first-child) {
   border-top: 0;
 }
 
@@ -292,15 +298,12 @@ textarea {
   border-radius: var(--wb-radius);
   padding: 5px 8px;
 }
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-button:focus-visible {
+:where(input, select, textarea, button):focus-visible {
   outline: 2px solid var(--wb-accent);
   outline-offset: 1px;
 }
-input[type="checkbox"],
-input[type="radio"] {
+:where(input)[type="checkbox"],
+:where(input)[type="radio"] {
   accent-color: var(--wb-accent);
   padding: 0;
 }
@@ -316,19 +319,19 @@ button {
   cursor: pointer;
   transition: background-color 150ms;
 }
-button:hover:not(:disabled) {
+button:where(:hover:not(:disabled)) {
   background: var(--wb-hover);
 }
-button:disabled {
+:where(button):disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
-button.wb-primary {
+:where(button).wb-primary {
   background: var(--wb-accent);
   border-color: var(--wb-accent);
   color: var(--wb-accent-fg);
 }
-button.wb-primary:hover:not(:disabled) {
+:where(button).wb-primary:where(:hover:not(:disabled)) {
   background: var(--wb-accent);
   opacity: 0.9;
 }
@@ -368,32 +371,32 @@ button.wb-primary:hover:not(:disabled) {
   line-height: var(--ui-badge-lh, 1rem);
   font-weight: var(--ui-badge-weight, 600);
 }
-.wb-badge[data-tone="success"] {
+.wb-badge:where([data-tone="success"]) {
   --_wb-badge-fg: var(--wb-tone-success-fg);
   --_wb-badge-bg: var(--wb-tone-success-bg);
   --_wb-badge-line: var(--wb-tone-success-line);
 }
-.wb-badge[data-tone="attention"] {
+.wb-badge:where([data-tone="attention"]) {
   --_wb-badge-fg: var(--wb-tone-attention-fg);
   --_wb-badge-bg: var(--wb-tone-attention-bg);
   --_wb-badge-line: var(--wb-tone-attention-line);
 }
-.wb-badge[data-tone="danger"] {
+.wb-badge:where([data-tone="danger"]) {
   --_wb-badge-fg: var(--wb-tone-danger-fg);
   --_wb-badge-bg: var(--wb-tone-danger-bg);
   --_wb-badge-line: var(--wb-tone-danger-line);
 }
-.wb-badge[data-tone="done"] {
+.wb-badge:where([data-tone="done"]) {
   --_wb-badge-fg: var(--wb-tone-done-fg);
   --_wb-badge-bg: var(--wb-tone-done-bg);
   --_wb-badge-line: var(--wb-tone-done-line);
 }
-.wb-badge[data-tone="neutral"] {
+.wb-badge:where([data-tone="neutral"]) {
   --_wb-badge-fg: var(--wb-tone-neutral-fg);
   --_wb-badge-bg: var(--wb-tone-neutral-bg);
   --_wb-badge-line: var(--wb-tone-neutral-line);
 }
-.wb-badge[data-tone="info"] {
+.wb-badge:where([data-tone="info"]) {
   --_wb-badge-fg: var(--wb-tone-info-fg);
   --_wb-badge-bg: var(--wb-tone-info-bg);
   --_wb-badge-line: var(--wb-tone-info-line);
@@ -407,6 +410,6 @@ button.wb-primary:hover:not(:disabled) {
 }
 
 /* App layouts must not override the native hidden state of an alert or empty view. */
-[hidden]:not([hidden="until-found"]) {
+[hidden]:where(:not([hidden="until-found"])) {
   display: none !important;
 }

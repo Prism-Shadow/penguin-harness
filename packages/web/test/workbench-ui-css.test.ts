@@ -34,6 +34,56 @@ const PUBLISHED_CLASSES = ["wb-muted", "wb-rows", "wb-primary", "wb-card", "wb-r
 
 const TONE_PARTS = ["fg", "bg", "line"] as const;
 
+type Weight = readonly [ids: number, classes: number, types: number];
+const heavier = (a: Weight, b: Weight) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/** `text` cut at each `separator` outside brackets. */
+function cut(text: string, separator: string): string[] {
+  const parts = [""];
+  let depth = 0;
+  for (const ch of text) {
+    if ("([".includes(ch)) depth++;
+    if (")]".includes(ch)) depth--;
+    if (ch === separator && depth === 0) parts.push("");
+    else parts[parts.length - 1] += ch;
+  }
+  return parts.map((part) => part.trim());
+}
+
+/** What a selector weighs in the cascade (Selectors 4): `:where()` nothing, `:not()` its heaviest. */
+function weigh(selector: string): Weight {
+  let [ids, classes, types] = [0, 0, 0];
+  let rest = selector;
+  while (rest !== "") {
+    const part = /^(::[\w-]+|:[\w-]+|\[|[#.]?[\w-]+|[\s>+~*]+)/.exec(rest)?.[0];
+    if (part === undefined) throw new Error(`cannot weigh ${selector}`);
+    let length = part.length;
+    if (part === "[" || rest[length] === "(") {
+      // To the end of the brackets, their own brackets included.
+      let depth = 0;
+      for (length = part === "[" ? 0 : part.length; length < rest.length; length++) {
+        if ("([".includes(rest[length]!)) depth++;
+        if (")]".includes(rest[length]!) && --depth === 0) break;
+      }
+      length++;
+    }
+    const inside = rest.slice(part.length + 1, length - 1);
+    if (/^:(not|is|has)$/.test(part)) {
+      const most = cut(inside, ",").map(weigh).sort(heavier).at(-1)!;
+      [ids, classes, types] = [ids + most[0], classes + most[1], types + most[2]];
+    } else if (part.startsWith("::") || /^[\w-]/.test(part)) types++;
+    else if (part.startsWith("#")) ids++;
+    else if (/^[.[:]/.test(part) && part !== ":where") classes++;
+    rest = rest.slice(length);
+  }
+  return [ids, classes, types];
+}
+
+/** Every rule of the stylesheet, one per selector of a list, those inside `@media` too. */
+const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) =>
+  cut(selectors!, ",").map((selector) => ({ selector, body: body!.trim() })),
+);
+
 /** `--wb-*` name → its value, from the `:root` rule that maps them. */
 const rootMapping = new Map(
   css
@@ -75,11 +125,50 @@ describe("workbench-ui.css", () => {
           new RegExp(`^var\\(\\s*--ui-tone-${tone}-${part}\\s*,`),
         );
       }
-      expect(css).toContain(`.wb-badge[data-tone="${tone}"]`);
+      expect(css).toContain(`.wb-badge:where([data-tone="${tone}"])`);
     }
   });
 
   it("declares every workbench name it reads", () => {
     expect(read.filter((name) => name.startsWith("--wb-") && !declared.has(name))).toEqual([]);
+  });
+
+  it("weighs a selector as a browser does", () => {
+    const weights: readonly [string, Weight][] = [
+      ["button:hover:not(:disabled)", [0, 2, 1]],
+      ["button:where(:hover:not(:disabled))", [0, 0, 1]],
+      [":where(ul).wb-rows > :where(li:first-child)", [0, 1, 0]],
+      ['.wb-badge[data-tone="done"]', [0, 2, 0]],
+      ["#a :is(.b, #c) *::before", [2, 0, 1]],
+    ];
+    for (const [selector, weight] of weights) expect(weigh(selector), selector).toEqual(weight);
+  });
+
+  it("never outweighs one class of the page's own, which comes after it", () => {
+    expect(rules.length).toBeGreaterThan(50);
+    const stronger = rules.filter(({ selector }) => heavier(weigh(selector), [0, 1, 0]) > 0);
+    expect(stronger.map(({ selector }) => selector)).toEqual([]);
+  });
+
+  it("gives a state a background only where the page gave the element none", () => {
+    // A page that colours `button { background; color }` has chosen the two together, and the one
+    // of them changed under the pointer takes the label with it.
+    const states = rules.filter(
+      ({ selector, body }) =>
+        /:(hover|active|focus|focus-visible|disabled|checked)\b/.test(selector) &&
+        /(^|;|\s)(background|color)[\w-]*\s*:/.test(body) &&
+        !selector.includes(".wb-"),
+    );
+    expect(states.map(({ selector }) => selector)).not.toEqual([]);
+    for (const { selector } of states)
+      expect(heavier(weigh(selector), [0, 0, 1]), selector).toBeLessThanOrEqual(0);
+  });
+
+  it("insists only on what the reader or the page itself has asked for", () => {
+    const insisting = rules.filter(({ body }) => body.includes("!important"));
+    expect(insisting.map(({ selector }) => selector)).toEqual([
+      "*", // the system's setting for less motion
+      expect.stringMatching(/^\[hidden\]/), // an element the page has hidden
+    ]);
   });
 });
