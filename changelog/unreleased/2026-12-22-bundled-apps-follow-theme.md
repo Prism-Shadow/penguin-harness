@@ -12,7 +12,7 @@ Image Studio had a purple-grey palette of its own and some text that kept one si
 
 - AI Slides: text grew with the chosen text size, the smallest labels went from 11px to 12px, and the backdrop behind a dialog followed the theme. Dialogs opened in the middle of the page, and the box for a new deck grew with what is typed.
 - Image Studio's “Generate image” kept its label readable under the pointer.
-- Support, Image Studio, the plugin pages and the harness history showed a sentence instead of the runtime's own error text, such as “Failed to fetch”.
+- Support, Image Studio, the plugin pages and the harness history showed a sentence instead of the runtime's own error text, such as “Failed to fetch”. A harness history that could not be read stopped showing the bars of a list still loading.
 - Support and AI Slides: at the largest text size in a narrow panel, the button beside the title wrapped to its own line instead of being cut off. Support's waiting dot stopped blinking when the system asked for less motion.
 - Apps opened as a full page, and the page that lists them, let the wallpaper through. Quiet text over a wallpaper took a stronger colour.
 - The exit ball of a full page stayed whole inside the page at the largest text size.
