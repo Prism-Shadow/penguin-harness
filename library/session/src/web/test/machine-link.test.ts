@@ -21,7 +21,12 @@
 import { describe, expect, it } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { machineRestartNeeded } from "@prismshadow/penguin-library-session/web/chat/machine-away";
-import { machineLink, machineLinkWord, remoteAgentsEmpty, S } from "@prismshadow/penguin-web/internal";
+import {
+  machineLink,
+  machineLinkWord,
+  remoteAgentsEmpty,
+  S,
+} from "@prismshadow/penguin-web/internal";
 
 const machine = (machineId: string, over: Partial<MachineInfo> = {}): MachineInfo => ({
   id: `ssh:${machineId}`,

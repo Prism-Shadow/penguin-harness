@@ -15,7 +15,13 @@ import { PromptInputDock } from "@prismshadow/penguin-kit";
  * which keeps that room free, so its opening and folding lay nothing out but itself. The column
  * that holds both is marked `data-prompt-input-room`.
  */
-export function ComposerFooter({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+export function ComposerFooter({
+  children,
+  ref,
+}: {
+  children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+}) {
   return (
     <PromptInputDock
       ref={ref}
