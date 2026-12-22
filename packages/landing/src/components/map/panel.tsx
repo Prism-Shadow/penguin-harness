@@ -1,0 +1,332 @@
+/**
+ * The panel beside the map: everything about the chosen place, the short things first. Its own
+ * texts load with its region (`loadRegion`); its name, its sentence and its thread are already here.
+ */
+import { lazy, Suspense, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { Fold } from "@prismshadow/penguin-ui/site";
+import type { SiteLocale } from "@prismshadow/penguin-ui/site";
+import { REGION_IDS } from "../../../../docs/map/src/types";
+import type { CodePlace, MapNode, NodeSummary, RegionId } from "../../../../docs/map/src/types";
+import { loadRegion, world } from "../../lib/map/data";
+import type { NodeIndex, Thread } from "../../lib/map/thread";
+import { S } from "../../lib/strings";
+import { MapIcon, iconOf } from "./map-icon";
+import { PlaceLink } from "./place-link";
+
+const MapMarkdown = lazy(() => import("./map-markdown"));
+
+const regionOf = (id: string) => id.split("/", 1)[0] as RegionId;
+
+/** The full records of the regions a panel reads from, by id, as they arrive. */
+export function useDetails(regions: readonly RegionId[]): ReadonlyMap<string, MapNode> {
+  const [details, setDetails] = useState<ReadonlyMap<string, MapNode>>(new Map());
+  const wanted = regions.join(" ");
+  useEffect(() => {
+    let left = false;
+    void Promise.all((wanted.split(" ").filter(Boolean) as RegionId[]).map(loadRegion)).then(
+      (loaded) => {
+        if (!left) setDetails(new Map(loaded.flat().map((node) => [node.id, node])));
+      },
+      // A chunk that fails to load reloads the page (main.tsx): nothing to handle here.
+      () => undefined,
+    );
+    return () => {
+      left = true;
+    };
+  }, [wanted]);
+  return details;
+}
+
+function sourceUrl(path: string, line?: number): string {
+  const at = line === undefined ? "" : `#L${line}`;
+  return `https://github.com/Prism-Shadow/penguin-harness/blob/${world.commit}/${path}${at}`;
+}
+
+function SourceLink({ path, line }: { path: string; line?: number }) {
+  return (
+    <a
+      className="map-source"
+      href={sourceUrl(path, line)}
+      target="_blank"
+      rel="noreferrer"
+      title={line === undefined ? path : `${path}:${line}`}
+    >
+      {/* A long path breaks at its slashes, never inside a name. */}
+      {path.split("/").map((part, index, parts) => (
+        <span key={index}>
+          {part}
+          {index < parts.length - 1 && (
+            <>
+              /<wbr />
+            </>
+          )}
+        </span>
+      ))}
+    </a>
+  );
+}
+
+function Block({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="map-block">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** A list that shows its first entries and folds the rest. */
+function LongList<T>({
+  items,
+  first,
+  render,
+  className,
+}: {
+  items: readonly T[];
+  first: number;
+  render: (item: T, index: number) => ReactNode;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rest = items.slice(first);
+  // One or two more are shown, not folded behind a control as tall as they are.
+  if (rest.length <= 2) return <ul className={className}>{items.map(render)}</ul>;
+  return (
+    <>
+      <ul className={className}>{items.slice(0, first).map(render)}</ul>
+      <Fold open={open}>
+        <ul className={className}>{rest.map(render)}</ul>
+      </Fold>
+      <button type="button" className="map-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? S.map.panel.less : S.map.panel.more(rest.length)}
+      </button>
+    </>
+  );
+}
+
+/** The place's own text: its first paragraph, and the rest behind "Read more". */
+function About({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [first, ...rest] = text.split(/\n{2,}/);
+  const folded = rest.join("\n\n");
+  const short = folded.length < 160 && !folded.includes("\n");
+  return (
+    <div className="map-about">
+      <Suspense fallback={<p>{first}</p>}>
+        <MapMarkdown text={short ? text : first!} />
+      </Suspense>
+      {!short && (
+        <>
+          <Fold open={open}>
+            <Suspense fallback={null}>
+              <MapMarkdown text={folded} />
+            </Suspense>
+          </Fold>
+          <button
+            type="button"
+            className="map-more"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? S.map.panel.less : S.map.panel.readMore}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** What a thread touches, by layer, top to bottom as on the map; commands and plugins last. */
+function threadLayers(thread: Thread, nodes: NodeIndex, locale: SiteLocale) {
+  const all = [...thread.ids].map((id) => nodes.get(id)!);
+  const commands = all.filter((node) => node.kind === "command");
+  const layers = REGION_IDS.map((region) => ({
+    key: region as string,
+    title: nodes.get(region)?.title[locale] ?? region,
+    nodes: all.filter((node) => regionOf(node.id) === region && node.kind !== "command"),
+  })).filter((layer) => layer.nodes.length > 0);
+  if (commands.length > 0)
+    layers.push({ key: "commands", title: S.map.panel.commands, nodes: commands });
+  return layers;
+}
+
+export function DetailPanel({
+  node,
+  nodes,
+  thread,
+  locale,
+  canEnter,
+  inside,
+  onEnter,
+  onClose,
+}: {
+  node: NodeSummary;
+  nodes: NodeIndex;
+  thread: Thread | null;
+  locale: SiteLocale;
+  /** It has an inside to go to, and the reader is not there yet. */
+  canEnter: boolean;
+  inside: boolean;
+  onEnter: () => void;
+  onClose: () => void;
+}) {
+  const layers = thread ? threadLayers(thread, nodes, locale) : [];
+  const withCommands = layers.some((layer) => layer.key === "commands");
+  const regions = new Set<RegionId>([regionOf(node.id)]);
+  if (withCommands) regions.add("entrances");
+  const details = useDetails([...regions]);
+  const full = details.get(node.id);
+  const parts = [...nodes.values()].filter((other) => other.parent === node.id);
+  const parent = node.parent === null ? undefined : nodes.get(node.parent);
+  const icon = iconOf(node);
+  const layered = node.layer !== undefined || node.kind === "library" || node.kind === "package";
+  return (
+    <div className="map-detail">
+      <header>
+        <div className="map-detail-top">
+          <p>{S.map.kind[node.kind]}</p>
+          <button type="button" aria-label={S.map.panel.close} title={S.map.panel.close} onClick={onClose}>
+            <MapIcon name="cross" />
+          </button>
+        </div>
+        <h2>
+          {icon && <MapIcon name={icon} />}
+          <span>{node.title[locale]}</span>
+          {node.status !== "shipped" && (
+            <span className="map-status">{S.map.status[node.status]}</span>
+          )}
+        </h2>
+        <p className="map-detail-line">{node.line[locale]}</p>
+        {canEnter && !inside && (
+          <button type="button" className="map-enter" onClick={onEnter}>
+            {S.map.panel.enter}
+            <MapIcon name="cornersOut" />
+          </button>
+        )}
+      </header>
+
+      {full?.more && <About key={node.id} text={full.more[locale]} />}
+
+      {full?.facts && full.facts.length > 0 && (
+        <Block title={S.map.panel.facts}>
+          <dl className="map-facts">
+            {full.facts.map((fact) => (
+              <div key={fact.label.en}>
+                <dt>{fact.label[locale]}</dt>
+                <dd>
+                  {fact.path ? (
+                    <a
+                      href={sourceUrl(fact.path, fact.line)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`${fact.path}${fact.line === undefined ? "" : `:${fact.line}`}`}
+                    >
+                      {fact.value[locale]}
+                    </a>
+                  ) : (
+                    fact.value[locale]
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Block>
+      )}
+
+      {layers.length > 0 && (
+        <Block title={layered ? S.map.panel.connected : S.map.panel.thread}>
+          <dl className="map-layers">
+            {layers.map((layer) => (
+              <div key={layer.key}>
+                <dt>{layer.title}</dt>
+                <dd>
+                  <LongList
+                    items={layer.nodes}
+                    first={layer.key === "commands" ? 5 : 8}
+                    className={layer.key === "commands" ? "map-commands" : "map-names"}
+                    render={(other) => {
+                      const registered =
+                        layer.key === "commands" ? details.get(other.id)?.code?.[0] : undefined;
+                      return (
+                        <li key={other.id}>
+                          <PlaceLink id={other.id}>{other.title[locale]}</PlaceLink>
+                          {registered && (
+                            <SourceLink path={registered.path} line={registered.line} />
+                          )}
+                        </li>
+                      );
+                    }}
+                  />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Block>
+      )}
+
+      {full?.code && full.code.length > 0 && (
+        <Block title={S.map.panel.code}>
+          <LongList
+            items={full.code}
+            first={5}
+            className="map-code"
+            render={(place: CodePlace) => (
+              <li key={`${place.path}#${place.symbol ?? ""}`}>
+                <span>{place.role[locale]}</span>
+                <SourceLink path={place.path} line={place.line} />
+                {place.symbol && <code>{place.symbol}</code>}
+              </li>
+            )}
+          />
+        </Block>
+      )}
+
+      {parts.length > 0 && (
+        <Block title={S.map.panel.parts}>
+          <LongList
+            items={parts}
+            first={8}
+            className="map-parts"
+            render={(part) => (
+              <li key={part.id}>
+                <PlaceLink id={part.id}>{part.title[locale]}</PlaceLink>
+                {part.status !== "shipped" && (
+                  <span className="map-status">{S.map.status[part.status]}</span>
+                )}
+                <span>{part.line[locale]}</span>
+              </li>
+            )}
+          />
+        </Block>
+      )}
+
+      {full?.links && full.links.length > 0 && (
+        <Block title={S.map.panel.links}>
+          <ul className="map-links">
+            {full.links.map((link) => {
+              const away = !link.href.startsWith("/");
+              return (
+                <li key={link.href}>
+                  <a
+                    href={link.href}
+                    {...(away ? { target: "_blank", rel: "noreferrer" } : {})}
+                  >
+                    {link.label[locale]}
+                    <MapIcon name={away ? "arrowUpRight" : "chevronRight"} />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </Block>
+      )}
+
+      {parent && node.weight === 3 && (
+        <p className="map-within">
+          {S.map.panel.within} <PlaceLink id={parent.id}>{parent.title[locale]}</PlaceLink>
+        </p>
+      )}
+    </div>
+  );
+}

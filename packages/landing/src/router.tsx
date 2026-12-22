@@ -106,20 +106,22 @@ function Layout() {
   useRouteScroll(location);
   // After the route scroll: Back to a hub list puts it where the visitor left it.
   useListReturn(location, navigationType);
+  // The Harness Map is one screen high under the bar, over its own background, with no footer.
+  const onMap = /^\/map(\/|$)/.test(location.pathname);
 
   return (
-    <div className="relative flex min-h-full flex-col">
-      {!location.pathname.startsWith("/rfcs") && <NeonBackground />}
+    <div className={`relative flex flex-col ${onMap ? "h-dvh overflow-hidden" : "min-h-full"}`}>
+      {!onMap && !location.pathname.startsWith("/rfcs") && <NeonBackground />}
       <AnnouncementBar />
       <SiteNav
         siteRoot={import.meta.env.BASE_URL}
         pathname={location.pathname}
         renderLink={routeLink}
       />
-      <main className="flex-1">
+      <main className={onMap ? "min-h-0 flex-1" : "flex-1"}>
         <Outlet />
       </main>
-      <Footer />
+      {!onMap && <Footer />}
     </div>
   );
 }
