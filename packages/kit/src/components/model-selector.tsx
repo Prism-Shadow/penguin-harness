@@ -349,7 +349,7 @@ function ModelSelectorName({
       data-wrap={wrap ? "" : undefined}
       className={cn(
         "pk-model-selector-name min-w-0 truncate text-left",
-        wrap ? "shrink-[0.01]" : "flex-auto",
+        wrap ? "shrink" : "flex-auto",
         className
       )}
       {...props}

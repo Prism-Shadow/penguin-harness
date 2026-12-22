@@ -3890,6 +3890,11 @@
     color: var(--muted-foreground);
   }
 
+  /* A list's own rows are inset; the band around it stays even on both sides. */
+  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
+    padding-inline: calc(var(--spacing) * 2 - 1px);
+  }
+
   .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) :is(.pk-prompt-input-textarea, .pk-prompt-input-header) {
     padding-inline-end: calc(var(--spacing) * 11);
   }
@@ -4072,7 +4077,9 @@
       align-items: center;
       gap: calc(var(--spacing) * 1.5);
       height: calc(var(--spacing) * 7);
+      min-width: calc(var(--spacing) * 6);
       min-height: 0;
+      justify-content: center;
       padding-inline: calc(var(--spacing) * 1.5);
       border: 0;
       background: none;
@@ -4236,7 +4243,7 @@
   }
 
   .pk-model-selector-badges {
-    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[100];
+    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[99999];
   }
 
   /* MARK: Context */
