@@ -50,7 +50,7 @@ export function useMainSidebarToggleGroup(
     if (next.has(key)) next.delete(key);
     else next.add(key);
     setCollapsedGroups(next);
-    saveGroupSet(collapseStoreKey, next);
+    saveGroupSet(collapseStoreKey, collapsedGroups, next);
   };
 
   /** Pin / unpin a group (same toggle-and-persist convention as toggleGroup). */
@@ -59,14 +59,14 @@ export function useMainSidebarToggleGroup(
     if (next.has(key)) next.delete(key);
     else next.add(key);
     setPinnedGroups(next);
-    saveGroupSet(pinStoreKey, next);
+    saveGroupSet(pinStoreKey, pinnedGroups, next);
   };
 
   /** Pin / unpin one conversation (row menu; same toggle-and-persist convention). */
   const toggleSessionPin = (sessionId: string) => {
     const next = togglePinnedSession(pinnedSessions, sessionId);
     setPinnedSessions(next);
-    savePinnedSessions(currentProjectId, next);
+    savePinnedSessions(currentProjectId, pinnedSessions, next);
   };
 
   /** Switch the row sort mode (store-then-set convention). Leaving manual KEEPS the stored order — toggling back restores it. */

@@ -274,6 +274,7 @@ export {
   loadGroupSet,
   pinnedGroupsKey,
   saveGroupSet,
+  withChange,
 } from "./lib/main-sidebar-persistence";
 export { createDeps } from "./lib/module-deps";
 export {

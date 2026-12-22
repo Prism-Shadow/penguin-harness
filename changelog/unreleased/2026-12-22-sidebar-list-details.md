@@ -17,3 +17,4 @@ The sidebar's icons now follow the text size, stand on one vertical line at the 
 - Opening the sidebar on a phone no longer opens a hint over its first rows.
 - Going up the list with Shift+Tab no longer stops on chats hidden under the pinned headings.
 - In a narrow sidebar at a large text size, your name keeps its room beside the buttons. The archived chats button gives way there; the same page is in Settings.
+- With the app open in two windows, pinning a chat or a folder, folding one, or reading a chat in one window is no longer undone by the other.

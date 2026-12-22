@@ -116,7 +116,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       const prunedPins = removePinnedSession(pinnedSessions, target.sessionId);
       if (prunedPins !== pinnedSessions) {
         setPinnedSessions(prunedPins);
-        savePinnedSessions(currentProjectId, prunedPins);
+        savePinnedSessions(currentProjectId, pinnedSessions, prunedPins);
       }
       forgetSession(currentProjectId, target.sessionId);
       const prunedOrder = removeFromSessionOrder(sessionOrder, target.sessionId);
