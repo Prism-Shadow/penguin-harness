@@ -126,6 +126,8 @@ describe("getMessages", () => {
       expect(m.log.timeoutNeedsFollow().length).toBeGreaterThan(0);
       expect(m.run.timeoutWithBackground()).toContain("--background");
       expect(m.run.approvalNoTerminal("exec_command", "always-ask")).toContain("--approve");
+      expect(m.run.approvalUnseen("read-only")).toMatch(/read-only.*--approve/);
+      expect(m.run.approvalRule("exec_command", "gh-pr-merge")).toContain("gh-pr-merge");
       expect(m.input.approvalNoTerminal("exec_command", "a1b2")).toContain(
         "--session a1b2 --approve",
       );

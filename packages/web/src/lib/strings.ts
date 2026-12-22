@@ -7897,6 +7897,8 @@ export const zh = {
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
      */
+    projectConfigUnreadable: (file: string, line: string) =>
+      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     notTheServer: {
       /** A web page came back: a dev server or reverse proxy in front did not forward the request. */
       page: (status: number) =>
@@ -8033,6 +8035,8 @@ export const zh = {
       wechat_send_failed: "微信消息发送失败。",
       wechat_needs_recent_message:
         "微信暂时不接受机器人发消息：先在微信里给机器人发一条消息，再发送测试消息。",
+      approval_follows_parent:
+        "子 Agent 的会话不能比派生它的会话更宽松：请在派生它的会话里修改审批模式。",
       another_channel_enabled: "该会话已启用另一渠道的连接：先停用它，再启用当前渠道。",
       // Deliberately names nothing about the other conversation: it may live in a Project
       // this user cannot see, and the remedy does not depend on knowing which one it is.

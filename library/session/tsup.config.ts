@@ -12,6 +12,7 @@ export default defineConfig({
     "src/session-title.ts",
     "src/session.ts",
     "src/access.ts",
+    "src/approval-order.ts",
     "src/resources.ts",
     "src/schedule-file.ts",
     "src/schedule-store.ts",
