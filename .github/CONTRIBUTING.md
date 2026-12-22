@@ -14,6 +14,11 @@ send it instead.
 - Node >= 24
 - pnpm 11 (`corepack enable` or `npm install -g pnpm`)
 
+The whole way from a clone to a running, tested checkout, with what each system needs and what a
+failing step means, is in
+[`.agents/skills/penguin-harness-setup/`](../.agents/skills/penguin-harness-setup/SKILL.md). A coding
+agent can follow it for you.
+
 ## Setup and daily commands
 
 ```bash

@@ -256,7 +256,11 @@ export function renderCliPageMd(
   ]);
 }
 
-export function renderPackageDocs(data: ExtractedPackageDocs): Map<string, string> {
+/** The page of a plugin's docs that is written by hand, for the Agent that uses the plugin. */
+export const GUIDE_FILE = "guide.md";
+
+/** `guide`: the package has a `guide.md`, which `index.md` then names before the generated tables. */
+export function renderPackageDocs(data: ExtractedPackageDocs, guide = false): Map<string, string> {
   const { pkg, pkgDesc, pSlug, card, modules, components, ifaces, http, cli, workbenches } = data;
   const { systemApps, sessionWorkbenches, slotContribs } = data;
   const emitted = new Map<string, string>();
@@ -407,6 +411,12 @@ export function renderPackageDocs(data: ExtractedPackageDocs): Map<string, strin
       "",
       ...(cardMeta.length > 0 ? [cardMeta.join(" · "), ""] : []),
       ...(lead ? [lead, ""] : []),
+      ...(guide
+        ? [
+            `Read [the guide](./${GUIDE_FILE}) first: when to use this plugin, how, its limits and how to extend it.`,
+            "",
+          ]
+        : []),
       ...tables.flatMap(([h, cols, rows]) => section(h, mdTable(cols, rows))),
       ...(slotKeys.length > 0
         ? [

@@ -5,8 +5,9 @@ description: Use when standing PenguinHarness up to try a change by hand — lau
 
 # Standing PenguinHarness up to test by hand
 
-Node >= 24. `dev:*` runs `dev-prebuild.mjs` first (keeps `pnpm install` current, prebuilds
-workspace deps); `pnpm desktop` runs a full `pnpm -r build`, so it is slow to start.
+No working checkout yet? [`penguin-harness-setup`](../penguin-harness-setup/SKILL.md) first. `dev:*`
+runs `dev-prebuild.mjs` before it starts (keeps `pnpm install` current, prebuilds workspace deps);
+`pnpm desktop` runs a full `pnpm -r build`, so it is slow to start.
 
 ## Entry points
 

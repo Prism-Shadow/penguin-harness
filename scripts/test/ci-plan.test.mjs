@@ -729,6 +729,14 @@ describe("affected CI", { concurrency: false }, () => {
     );
   });
 
+  it("a plugin's agent guide checks that plugin alone, never the whole workspace", () => {
+    const plan = changed("plugins/sandbox-example/docs/guide.md");
+    assert.equal(plan.full, false);
+    assert.deepEqual(plan.packages, ["@penguinharness/sandbox-example"]);
+    assert.equal(plan.plugins, true);
+    assert.equal(plan.e2e, false);
+  });
+
   it("a plugin's web half checks the Web App's suite without the server", () => {
     const plan = changed("plugins/panel/src/web/Card.js");
     assert.equal(plan.full, false);
