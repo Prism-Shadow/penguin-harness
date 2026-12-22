@@ -68,6 +68,7 @@ import { seedProject } from "./seeded-project.js";
 import type {
   EnvironmentConfig,
   EnvironmentServices,
+  SubagentHandle,
   SubagentRunner,
 } from "../src/interfaces/index.js";
 
@@ -891,6 +892,55 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       }
     } finally {
       parent.dispose();
+    }
+  });
+
+  it("a resumed child has the tools it was spawned with: no way to spawn a child of its own", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resume-tools");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    const toolsOf = async (handle: SubagentHandle): Promise<string[]> => {
+      scriptedProvider.state.replies = ["done"];
+      const names: string[] = [];
+      for await (const msg of handle.run({ messages: [userText("go")] })) {
+        const p = msg.payload as { type?: string; tools?: { name: string }[] };
+        if (p.type === "tool_list_ready") names.push(...p.tools!.map((tool) => tool.name));
+      }
+      await handle.dispose();
+      return names;
+    };
+    try {
+      const spawned = await runner.spawn({});
+      const before = await toolsOf(spawned);
+      const after = await toolsOf(await runner.resume!({ sessionId: spawned.sessionId }));
+      expect(before).toContain("exec_command");
+      expect(before).not.toContain("run_subagent");
+      expect(after).toEqual(before);
+    } finally {
+      await parent.dispose();
+    }
+  });
+
+  it("resuming a child of an Agent that was deleted fails and does not bring the Agent back", async () => {
+    const helper = await createAgent({ agentId: "helper_agent" });
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resume-deleted");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    try {
+      const spawned = await runner.spawn({ agentId: "helper_agent" });
+      await spawned.dispose();
+      const helperDir = path.dirname(helper.state.stateDir);
+      await fs.rm(helperDir, { recursive: true });
+      await expect(
+        runner.resume!({ agentId: "helper_agent", sessionId: spawned.sessionId }),
+      ).rejects.toThrow(/not initialized/);
+      await expect(fs.access(helperDir)).rejects.toThrow();
+    } finally {
+      await parent.dispose();
     }
   });
 
