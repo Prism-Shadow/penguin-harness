@@ -135,7 +135,7 @@ export function PaletteDialog(props: PaletteDialogProps) {
       }}
       title={S.commandPalette.title}
       description={S.commandPalette.placeholder.all}
-      // A search overlay: a plain field over a hairline, and a scrim that softly blurs the app.
+      // A search overlay: a plain field over a hairline.
       variant="search"
       // The kit's command dialog gives the panel its motion: a fade on effects.fast both ways,
       // with no scale or travel, and only a fade under reduced motion.
