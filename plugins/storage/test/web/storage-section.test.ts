@@ -9,7 +9,9 @@
  *   browser's session (`/api/me` says `password`) there is no button to show a folder, and in the
  *   desktop app's own window (`desktop`) there is one per folder, which asks the server to show
  *   that Project's folder.
- * - Given Archived chats' Open, the page asks the dialog for that page.
+ * - Each cleanup is a row that opens its own page; the archived chats, which have their own row at
+ *   the top of the category, are not listed again.
+ * - Coming back to the page shows the usage at once, with what was opened on it still open.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
@@ -90,28 +92,42 @@ async function open(usage: StorageUsage, sessionVia = "password") {
     if (request.path === "/api/me/storage/reveal") return new Response(null, { status: 204 });
     return apiError(404, "not_found");
   });
-  const handed: string[] = [];
-  const { container } = await mount(
-    h(LocaleProvider, null, h(StorageSection, { openPage: (key: string) => handed.push(key) })),
-  );
+  const { container } = await mount(page());
   await waitFor(() => container.querySelector(SECTION_HEADING) !== null);
-  return { container, handed };
+  return { container };
 }
+
+/** What Settings hands the page: where it was sent, and what is kept while it is away. */
+let sent: (string | null)[] = [];
+let kept = new Map<string, unknown>();
+const page = () =>
+  h(
+    LocaleProvider,
+    null,
+    h(StorageSection, {
+      openPage: () => undefined,
+      openSubPage: (name: string | null) => void sent.push(name),
+      kept,
+      foot: (content) => content,
+    }),
+  );
 
 const headings = (container: HTMLElement) =>
   [...container.querySelectorAll(SECTION_HEADING)].map((x) => x.textContent);
 
 const text = (container: HTMLElement) => container.textContent ?? "";
 
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  sent = [];
+  kept = new Map();
+});
 
 describe("the Storage page", () => {
   it("labels the first measurement and only shows totals after a completed result", async () => {
     const initial = Promise.withResolvers<StorageUsage>();
     fetch = stubFetch(async () => json(await initial.promise));
-    const { container } = await mount(
-      h(LocaleProvider, null, h(StorageSection, { openPage: () => undefined })),
-    );
+    const { container } = await mount(page());
     const status = () => container.querySelector('[role="status"]')?.getAttribute("aria-label");
     expect(status()).toBe(S.storage.firstMeasurement);
     expect(text(container)).not.toContain(S.storage.used("0 B"));
@@ -120,6 +136,7 @@ describe("the Storage page", () => {
     expect(status()).toBe(S.storage.firstMeasurement);
     expect(headings(container)).not.toContain(S.storage.byProject);
     await unmountAll();
+    kept = new Map();
     const zero = await open({ ...MEMBER, measuring: true, bytes: 0, categories: ZERO });
     expect(text(zero.container)).toContain(S.storage.used("0 B"));
     expect(headings(zero.container)).toContain(S.storage.byProject);
@@ -133,9 +150,7 @@ describe("the Storage page", () => {
       if (request.path === "/api/me") return json({ sessionVia: "password" });
       return ++calls === 1 ? apiError(500, "first_read_failed") : retry.promise;
     });
-    const { container } = await mount(
-      h(LocaleProvider, null, h(StorageSection, { openPage: () => undefined })),
-    );
+    const { container } = await mount(page());
     await waitFor(() => container.querySelector('[role="alert"]') !== null);
     await click(button(S.storage.refresh));
     expect(container.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe(
@@ -164,6 +179,7 @@ describe("the Storage page", () => {
     await settle();
     expect(hasButton(S.storage.reveal)).toBe(false);
     await unmountAll();
+    kept = new Map();
 
     await open(MEMBER, "desktop");
     await waitFor(() => hasButton(S.storage.reveal));
@@ -176,9 +192,28 @@ describe("the Storage page", () => {
     expect(asked.map((r) => r.body)).toEqual([{ projectId: "docs" }]);
   });
 
-  it("asks the dialog for Archived chats from that row's Open", async () => {
-    const { handed } = await open(MEMBER);
-    await click(button(S.storage.open));
-    expect(handed).toEqual(["archived"]);
+  it("opens each cleanup on a page of its own, and does not list the archived chats", async () => {
+    const { container } = await open(MEMBER);
+    const rows = [...container.querySelectorAll<HTMLElement>("button[data-settings-anchor]")];
+    expect(rows.map((row) => row.dataset.settingsAnchor)).toEqual([
+      "temporary-files",
+      "old-chats",
+      "all-chats",
+    ]);
+    for (const row of rows) await click(row);
+    expect(sent).toEqual(["temporary-files", "old-chats", "all-chats"]);
+  });
+
+  it("comes back whole, with the Project still open", async () => {
+    const agent = { agentId: "writer", name: "Writer", bytes: GB, categories: ZERO };
+    const usage = { ...MEMBER, projects: [{ ...project("docs", GB), agents: [agent] }] };
+    const first = await open(usage);
+    await click(button("docs"));
+    expect(text(first.container)).toContain("Writer");
+    await unmountAll();
+    fetch = stubFetch(() => new Promise<Response>(() => undefined));
+    const { container } = await mount(page());
+    expect(headings(container)).toContain(S.storage.byProject);
+    expect(text(container)).toContain("Writer");
   });
 });

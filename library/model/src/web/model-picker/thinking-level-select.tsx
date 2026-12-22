@@ -175,8 +175,10 @@ export function ThinkingLevelChoices({
   const onOff = thinkingOnOffNames();
   const applied = value === null ? null : appliedLevel(row, value);
   return (
-    <div className="flex items-center gap-3 border-b px-3 py-2">
-      <span className="shrink-0 text-sm text-muted-foreground">{S.chat.thinkingLevel}</span>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2">
+      <span className="shrink-0 grow-9999 text-sm text-muted-foreground">
+        {S.chat.thinkingLevel}
+      </span>
       <Segmented
         size="sm"
         aria-label={S.chat.thinkingLevel}
@@ -185,7 +187,7 @@ export function ThinkingLevelChoices({
           if (level) onChange(level, level === applied && applied !== value);
         }}
         disabled={disabled || value === null}
-        className="ms-auto"
+        className="grow"
       >
         {levels.map((level) => (
           <SegmentedItem key={level} value={level}>

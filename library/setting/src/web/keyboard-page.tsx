@@ -11,7 +11,7 @@
  * the same sentence on every row it applies to, so it is one small mark after the command, the
  * sentence in its tooltip and its name, and the common one is said once at the top of the page.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Button,
   Item,
@@ -47,8 +47,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
-import { ConfirmDialog, IconAction, SettingsCard, SettingsRow, sentences } from "./settings-kit";
-import { RotateCcwIcon as RotateCcwLineIcon } from "kubai-icons-react/line";
+import { ConfirmDialog, IconAction, SettingsCard, sentences } from "./settings-kit";
 
 interface RowHint {
   text: string;
@@ -115,6 +114,38 @@ function ClaimGlyph({ attention }: { attention: boolean }) {
   );
 }
 
+/** A card whose rows are all as tall as its tallest, where large text wraps one further. */
+const EVEN_ROWS =
+  "*:data-[slot=inset-group-content]:grid *:data-[slot=inset-group-content]:auto-rows-fr *:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
+
+/**
+ * One row of keys: what they do, and the keys at the end, beside it in a narrow card too. Every
+ * row keeps the room of a name and one line under it (two in a narrow card, where that line
+ * wraps), whether it has that line or not, so the keys stand at one pitch down the page.
+ */
+function KeyRow({
+  anchor,
+  children,
+  keys,
+}: {
+  anchor: string;
+  children: ReactNode;
+  keys: ReactNode;
+}) {
+  return (
+    <Item
+      size="sm"
+      data-settings-anchor={anchor}
+      className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
+    >
+      <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)] justify-center @max-md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)]">
+        {children}
+      </ItemContent>
+      <ItemActions className="@max-md:basis-auto @max-md:justify-end">{keys}</ItemActions>
+    </Item>
+  );
+}
+
 function ShortcutRow({
   cmd,
   chord,
@@ -132,73 +163,70 @@ function ShortcutRow({
   const head = name.slice(0, cut);
   const tail = name.slice(cut);
   return (
-    // No side border or padding: the command starts and the keys end on the page's own edges.
-    <Item
-      size="sm"
-      data-settings-anchor={`shortcut-${cmd.id}`}
-      className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
+    <KeyRow
+      anchor={`shortcut-${cmd.id}`}
+      keys={
+        <>
+          {overridden && (
+            <IconAction
+              label={`${S.shortcuts.resetRow}: ${S.shortcuts.commands[cmd.id]}`}
+              onClick={() => resetBinding(cmd.id)}
+            >
+              <RotateCcwIcon />
+            </IconAction>
+          )}
+          <ShortcutRecorder chord={chord} onCommit={(next) => setBinding(cmd.id, next)} />
+        </>
+      }
     >
-      <ItemContent>
-        <ItemTitle className="font-normal">
-          {/* In its own element so a long command wraps on a phone instead of being cut. The mark
+      <ItemTitle className="font-normal">
+        {/* In its own element so a long command wraps on a phone instead of being cut. The mark
               is inside the same run, on one unbreakable piece with the last word (Chromium breaks
               before an inline-flex box even after a no-break space), so it follows the words on
               a wrapped line rather than the end of the label's box. */}
-          <span className="min-w-0">
-            {hint?.mark === undefined ? (
-              name
-            ) : (
-              <>
-                {head}
-                <span className="whitespace-nowrap">
-                  {tail}
-                  {"\u00A0"}
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span
-                          role="img"
-                          aria-label={hint.text}
-                          tabIndex={0}
-                          className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        />
-                      }
-                    >
-                      <ClaimGlyph attention={hint.tone === "attention"} />
-                    </TooltipTrigger>
-                    <TooltipContent>{hint.text}</TooltipContent>
-                  </Tooltip>
-                </span>
-              </>
-            )}
-          </span>
-        </ItemTitle>
-        {/* What the command does, where its name alone does not say. */}
-        {S.settingsPage.commandHints[cmd.id] !== undefined && (
-          <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
-        )}
-        {/* A conflict names the other command, so it is said in full under the row. */}
-        {hint !== null && hint.mark === undefined && (
-          <ItemDescription className="flex items-start gap-1.5">
-            {hint.tone === "attention" && (
-              <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
-            )}
-            <span>{hint.text}</span>
-          </ItemDescription>
-        )}
-      </ItemContent>
-      <ItemActions>
-        {overridden && (
-          <IconAction
-            label={`${S.shortcuts.resetRow}: ${S.shortcuts.commands[cmd.id]}`}
-            onClick={() => resetBinding(cmd.id)}
-          >
-            <RotateCcwIcon />
-          </IconAction>
-        )}
-        <ShortcutRecorder chord={chord} onCommit={(next) => setBinding(cmd.id, next)} />
-      </ItemActions>
-    </Item>
+        <span className="min-w-0">
+          {hint?.mark === undefined ? (
+            name
+          ) : (
+            <>
+              {head}
+              <span className="whitespace-nowrap">
+                {tail}
+                {"\u00A0"}
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        role="img"
+                        aria-label={hint.text}
+                        tabIndex={0}
+                        className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    }
+                  >
+                    <ClaimGlyph attention={hint.tone === "attention"} />
+                  </TooltipTrigger>
+                  <TooltipContent>{hint.text}</TooltipContent>
+                </Tooltip>
+              </span>
+            </>
+          )}
+        </span>
+      </ItemTitle>
+      {/* What the command does, where its name alone does not say. */}
+      {S.settingsPage.commandHints[cmd.id] !== undefined && (
+        <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
+      )}
+      {/* A conflict names the other command, so it is said in full under the row. */}
+      {hint !== null && hint.mark === undefined && (
+        <ItemDescription className="flex items-start gap-1.5">
+          {hint.tone === "attention" && (
+            <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          )}
+          <span>{hint.text}</span>
+        </ItemDescription>
+      )}
+    </KeyRow>
   );
 }
 
@@ -224,6 +252,7 @@ export function KeyboardPage() {
       {groups.map(({ group, commands }, i) => (
         <SettingsCard
           key={group}
+          className={EVEN_ROWS}
           title={S.shortcuts.groups[group]}
           // The legend for the browser's mark, over the first card while some row carries it.
           description={
@@ -246,17 +275,25 @@ export function KeyboardPage() {
         </SettingsCard>
       ))}
       <SettingsCard>
-        <SettingsRow anchor="reset-shortcuts" icon={RotateCcwLineIcon} label={S.shortcuts.resetAll}>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={overriddenCount === 0}
-            aria-label={S.shortcuts.resetAll}
-            onClick={() => setConfirmReset(true)}
-          >
-            {S.common.reset}
-          </Button>
-        </SettingsRow>
+        <KeyRow
+          anchor="reset-shortcuts"
+          keys={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={overriddenCount === 0}
+              aria-label={S.shortcuts.resetAll}
+              onClick={() => setConfirmReset(true)}
+            >
+              {S.common.reset}
+            </Button>
+          }
+        >
+          <ItemTitle className="font-normal">
+            <span className="min-w-0">{S.shortcuts.resetAll}</span>
+          </ItemTitle>
+          <ItemDescription>{S.settingsPage.hints.resetShortcuts}</ItemDescription>
+        </KeyRow>
       </SettingsCard>
       {confirmReset && (
         <ConfirmDialog

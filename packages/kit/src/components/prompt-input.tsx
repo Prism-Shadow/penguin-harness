@@ -52,7 +52,10 @@ type PromptInputStatus = "ready" | "submitted" | "streaming" | "error"
 
 type PromptInputContextValue = {
   files: PromptInputFile[]
-  addFiles: (files: FileList | File[]) => void
+  /** Whether a file is of a type the composer takes. */
+  accepts: (file: File) => boolean
+  /** Stages the files the composer accepts; answers whether it took any. */
+  addFiles: (files: FileList | File[]) => boolean
   removeFile: (id: string) => void
   clearFiles: () => void
   openFileDialog: () => void
@@ -218,6 +221,7 @@ function PromptInput({
     }
   }, [])
 
+  const accepts = React.useCallback((file: File) => matchesAccept(file, accept), [accept])
   const addFiles = React.useCallback(
     (incoming: FileList | File[]) => {
       const list = Array.from(incoming)
@@ -225,7 +229,7 @@ function PromptInput({
       const rejected: File[] = []
       const room = maxFiles === undefined ? Infinity : maxFiles - filesRef.current.length
       for (const file of list) {
-        if (!matchesAccept(file, accept) || accepted.length >= room || (!multiple && accepted.length > 0)) {
+        if (!accepts(file) || accepted.length >= room || (!multiple && accepted.length > 0)) {
           rejected.push(file)
           continue
         }
@@ -243,8 +247,9 @@ function PromptInput({
         })
       }
       if (rejected.length) onFilesRejected?.(rejected)
+      return accepted.length > 0
     },
-    [accept, maxFiles, multiple, onFilesRejected]
+    [accepts, maxFiles, multiple, onFilesRejected]
   )
 
   const removeFile = React.useCallback((id: string) => {
@@ -292,6 +297,7 @@ function PromptInput({
   const context = React.useMemo<PromptInputContextValue>(
     () => ({
       files,
+      accepts,
       addFiles,
       removeFile,
       clearFiles,
@@ -301,7 +307,7 @@ function PromptInput({
       textareaRef,
       controlledText,
     }),
-    [files, addFiles, removeFile, clearFiles, openFileDialog, hasText]
+    [files, accepts, addFiles, removeFile, clearFiles, openFileDialog, hasText]
   )
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -476,7 +482,7 @@ function PromptInputTextarea({
 }: React.ComponentProps<typeof InputGroupTextarea>) {
   const t = useKitStrings()
   const context = usePromptInput()
-  const { setHasText, textareaRef, controlledText, addFiles } = context
+  const { setHasText, textareaRef, controlledText, accepts, addFiles } = context
   controlledText.current = props.value !== undefined
   const localRef = React.useRef<HTMLTextAreaElement | null>(null)
   const composedRef = useComposedRefs(ref, localRef, textareaRef)
@@ -511,11 +517,11 @@ function PromptInputTextarea({
       onPaste={(event) => {
         onPaste?.(event)
         if (event.defaultPrevented) return
+        // Files this composer takes stand for the paste. Beside text, ones it does not take are
+        // no loss and no matter to report: cells copied in a spreadsheet bring their picture along.
         const pasted = Array.from(event.clipboardData.files)
-        if (pasted.length) {
-          event.preventDefault()
-          addFiles(pasted)
-        }
+        if (!pasted.some(accepts) && event.clipboardData.getData("text/plain")) return
+        if (pasted.length && addFiles(pasted)) event.preventDefault()
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
