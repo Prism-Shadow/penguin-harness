@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
-import { createElement as h } from "react";
+import { createElement as h, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  assistantText,
-  userText,
-} from "@prismshadow/amsp";
+import { assistantText, userText } from "@prismshadow/amsp";
 import type {
   GoalServerEvent,
   PendingFollowUpInfo,
@@ -43,7 +40,11 @@ interface LiveCall {
 
 const mocks = vi.hoisted(() => ({
   liveCalls: [] as LiveCall[],
-  historyCalls: [] as Array<{ sessionId: string; query: HistoryStreamQuery; handlers: HistoryStreamHandlers }>,
+  historyCalls: [] as Array<{
+    sessionId: string;
+    query: HistoryStreamQuery;
+    handlers: HistoryStreamHandlers;
+  }>,
   goalResponse: { goal: null as unknown },
 }));
 
@@ -156,7 +157,12 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.liveCalls).toHaveLength(1);
 
     const subagents: SubagentRuntimeInfo[] = [
-      { sessionId: "child-1", name: "worker", status: "running", origin: ["child-1"] } as unknown as SubagentRuntimeInfo,
+      {
+        sessionId: "child-1",
+        name: "worker",
+        status: "running",
+        origin: ["child-1"],
+      } as unknown as SubagentRuntimeInfo,
     ];
     const pendingFollowUps: PendingFollowUpInfo[] = [
       { id: "fu-1", content: "follow up" } as unknown as PendingFollowUpInfo,
@@ -277,7 +283,14 @@ describe("useSessionStream parked controller lifecycle", () => {
       status?: SessionStatus;
       lastActiveAt?: number | null;
     }) {
-      const state = useSessionStream(sessionId, status, () => {}, "src-s1-run", false, lastActiveAt);
+      const state = useSessionStream(
+        sessionId,
+        status,
+        () => {},
+        "src-s1-run",
+        false,
+        lastActiveAt,
+      );
       if (firstRenderLoading === null) {
         firstRenderLoading = state.loading;
         firstRenderParkedReady = state.parkedReady;
@@ -307,10 +320,7 @@ describe("useSessionStream parked controller lifecycle", () => {
     const returnedSteering: PendingSteeringInfo[] = [
       { id: "st-away", content: "steer while away" } as unknown as PendingSteeringInfo,
     ];
-    mocks.liveCalls[0]!.handlers.onRecord(
-      assistantText("Live answer streamed while away"),
-      "1-11",
-    );
+    mocks.liveCalls[0]!.handlers.onRecord(assistantText("Live answer streamed while away"), "1-11");
     mocks.liveCalls[0]!.handlers.onServerEvent(
       {
         type: "task_state",
@@ -359,6 +369,29 @@ describe("useSessionStream parked controller lifecycle", () => {
           item.kind === "assistant_text" && item.text.includes("Final completion while away"),
       ),
     ).toBe(true);
+  });
+
+  it("stays in memory for every render until its messages are on the page", async () => {
+    const loadingRenders: (boolean | undefined)[] = [];
+    function Probe({ sessionId }: { sessionId: string }) {
+      const [, render] = useState(0);
+      const state = useSessionStream(sessionId, "idle", () => {}, "src-park-frames", false, 1000);
+      if (state.loading) loadingRenders.push(state.parkedReady);
+      // The page renders again before the messages do: a state of its own, set as it mounts.
+      useEffect(() => render(1), []);
+      return null;
+    }
+    const sid = "sess-park-frames";
+    await mount(h(Probe, { sessionId: sid }));
+    expect(loadingRenders).not.toContain(true);
+    await run(() => finishHistory(0));
+    await unmountAll();
+
+    loadingRenders.length = 0;
+    await mount(h(Probe, { sessionId: sid }));
+    expect(mocks.historyCalls).toHaveLength(1);
+    expect(loadingRenders.length).toBeGreaterThan(1);
+    expect(new Set(loadingRenders)).toEqual(new Set([true]));
   });
 
   it("S1: never drops a session with older pages loaded even after visiting more than 8 idle sessions", async () => {

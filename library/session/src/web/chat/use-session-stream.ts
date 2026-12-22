@@ -17,7 +17,7 @@
  * 5. The pending-approval table is keyed by `origin + toolCallId` (approvalKey); on reconnect the
  *    server re-sends still-pending requests.
  */
-import { startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   GoalServerEvent,
   PendingFollowUpInfo,
@@ -327,9 +327,7 @@ function disposeParkedEntry(entry: ParkedEntry): void {
  */
 function isParkedEntryActive(entry: ParkedEntry): boolean {
   return (
-    entry.snapshot.taskState !== "idle" ||
-    entry.snapshot.loading ||
-    entry.controller.older.loading
+    entry.snapshot.taskState !== "idle" || entry.snapshot.loading || entry.controller.older.loading
   );
 }
 
@@ -611,6 +609,9 @@ export function useSessionStream(
     initialParkedRef.current = peeked !== null && !peeked.snapshot.loading;
   }
   const [loading, setLoading] = useState(true);
+  useLayoutEffect(() => {
+    if (!loading) initialParkedRef.current = false;
+  }, [loading]);
   const [taskState, setTaskState] = useState<SessionStatus>(initialStatus);
   const [queuedFollowUps, setQueuedFollowUps] = useState(0);
   const [returnedSteering, setReturnedSteering] = useState<PendingSteeringInfo[]>([]);
@@ -875,7 +876,9 @@ export function useSessionStream(
 
     if (parked) {
       const sameOwner = parked.owner === hookOwnerRef.current;
-      initialParkedRef.current = false;
+      // In memory until its messages are on the page (cleared below): what renders before the
+      // transition that brings them must not put the skeleton up for a frame.
+      initialParkedRef.current = !parked.snapshot.loading;
       if (controllerRef.current && controllerRef.current !== parked.controller) {
         disposeIfNotParked(controllerRef.current);
       }
