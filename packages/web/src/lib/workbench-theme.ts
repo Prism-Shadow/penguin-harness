@@ -150,16 +150,18 @@ export function kitTokenOverlay(computed: (property: string) => string): Record<
 }
 
 /**
- * The quiet inks over the reader's wallpaper: most of the way to the text colour. They are chosen
- * for the plain canvas, and an image showing through behind them takes a third of their contrast.
+ * A quiet ink over the reader's wallpaper: most of the way to the text colour. It is chosen for
+ * the plain canvas, and an image showing through behind it takes a third of its contrast.
  */
+export const quietInkOverWallpaper = (text: string, quiet: string): string =>
+  `color-mix(in srgb, ${text} 80%, ${quiet})`;
+
 function quietOverWallpaper(vars: Record<string, string>): Record<string, string> {
   const text = vars["--ui-fg"];
   const out: Record<string, string> = {};
   for (const name of ["--ui-fg-muted", "--ui-fg-subtle"]) {
     const quiet = vars[name];
-    if (text !== undefined && quiet !== undefined)
-      out[name] = `color-mix(in srgb, ${text} 80%, ${quiet})`;
+    if (text !== undefined && quiet !== undefined) out[name] = quietInkOverWallpaper(text, quiet);
   }
   return out;
 }
