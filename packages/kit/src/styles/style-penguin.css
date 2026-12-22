@@ -1205,7 +1205,13 @@
 
   .pk-dropdown-menu-checkbox-item,
   .pk-dropdown-menu-radio-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+  }
+  /* Two selectors, not one variant on the pair: an `:is()` list before `*` is tried in full on
+     every element in the page. */
+  .pk-dropdown-menu-checkbox-item:focus *,
+  .pk-dropdown-menu-radio-item:focus * {
+    @apply text-accent-foreground;
   }
 
   .pk-dropdown-menu-item-indicator {
