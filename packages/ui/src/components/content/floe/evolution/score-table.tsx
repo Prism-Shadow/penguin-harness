@@ -59,8 +59,13 @@ export function ScoreTable({
                     {name}{" "}
                     <span className="font-normal whitespace-nowrap text-fg-muted">
                       {t.evolution.outOf(figure(score.max))}
-                      {score.judged === true && `, ${t.evolution.judged}`}
                     </span>
+                    {score.judged === true && (
+                      <span className="font-normal text-fg-muted">, {t.evolution.judged}</span>
+                    )}
+                    {score.unverified === true && (
+                      <span className="font-normal text-fg-muted">, {t.evolution.unverified}</span>
+                    )}
                   </span>
                 </span>
               </TableCell>

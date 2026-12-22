@@ -204,6 +204,21 @@ describe("an Evolution", () => {
   const block = (rest: string): string =>
     `<Evolution phase="done" scores={[{name: "Total", values: [60, 100], max: 100, total: true}]} versions={["V1", "V2"]} ${rest} />`;
 
+  it("keeps apart a criterion scored by opinion and one nobody could verify", () => {
+    const rows = props(
+      "Evolution",
+      `<Evolution phase="done" outcome="kept" versions={["V1"]} scores={[
+        {name: "Amount", values: [40], max: 40},
+        {name: "Tone", values: [20], max: 20, judged: true},
+        {name: "Fare", values: [0], max: 40, unverified: true}]} />`,
+    )?.scores.map(({ judged, unverified }) => [judged, unverified]);
+    expect(rows).toEqual([
+      [false, false],
+      [true, false],
+      [false, true],
+    ]);
+  });
+
   it("leaves out what it does not know", () => {
     const read = props(
       "Evolution",

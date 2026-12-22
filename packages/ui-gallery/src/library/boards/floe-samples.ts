@@ -23,12 +23,15 @@ export interface EvolutionSample {
 
 export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
   const [total, first, second, third] = t.criteria;
-  const scores = (rows: readonly (readonly (number | null)[])[], judged = false): string =>
+  const scores = (
+    rows: readonly (readonly (number | null)[])[],
+    mark?: "judged" | "unverified",
+  ): string =>
     js([
       { name: total, values: rows[0], max: 100, total: true },
       { name: first, values: rows[1], max: 40 },
       { name: second, values: rows[2], max: 40 },
-      { name: third, values: rows[3], max: 20, ...(judged ? { judged: true } : {}) },
+      { name: third, values: rows[3], max: 20, ...(mark ? { [mark]: true } : {}) },
     ]);
   const causes = `causes={${js(t.causes)}}`;
   const check = (from: number, to: number) =>
@@ -46,7 +49,7 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
       [40, 40],
       [20, 20],
     ],
-    true,
+    "judged",
   )}}
   ${check(70, 85)} ${causes} ${lesson} />
 
@@ -56,12 +59,15 @@ ${reportButtons(t, true)}`,
       id: "rolled-back",
       caption: t.rolledBack,
       reply: `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["V1", "V2"]}
-  scores={${scores([
-    [72, 68],
-    [32, 28],
-    [30, 30],
-    [10, 10],
-  ])}}
+  scores={${scores(
+    [
+      [62, 58],
+      [32, 28],
+      [30, 30],
+      [0, 0],
+    ],
+    "unverified",
+  )}}
   ${causes} />
 
 ${reportButtons(t, false)}`,

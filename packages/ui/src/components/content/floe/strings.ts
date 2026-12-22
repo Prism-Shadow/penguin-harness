@@ -41,13 +41,14 @@ export interface FloeStrings {
     phase: { baseline: string; review: string; optimize: string; verify: string };
     /** What the run is doing now, in one sentence. */
     doing: { baseline: string; review: string; optimize: string; verify: string };
+    /** The outcome in one sentence: what this run measured, and the version in use now. */
     result: {
-      improved: string;
+      improved: (version?: string) => string;
       kept: string;
       noPointsLost: string;
-      notHigher: string;
-      checkWorse: string;
-      notConfirmed: string;
+      notHigher: (version?: string) => string;
+      checkWorse: (version?: string) => string;
+      notConfirmed: (version?: string) => string;
     };
     score: string;
     points: (n: string) => string;
@@ -73,9 +74,16 @@ export interface FloeStrings {
     lesson: string;
     /** Beside a criterion's full marks: scored by opinion rather than against a fact. */
     judged: string;
+    /** Beside a criterion nobody could look up or run, which therefore has no points. */
+    unverified: string;
     untested: (count: number) => string;
   };
 }
+
+const staysEn = (version?: string) =>
+  version === undefined ? "the Agent stays as it was" : `the Agent stays on ${version}`;
+const staysZh = (version?: string) =>
+  version === undefined ? "智能体保持原版本" : `智能体保持 ${version}`;
 
 export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
   en: {
@@ -107,7 +115,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
     evolution: {
       name: "Self-evolution",
       running: "Running",
-      outcome: { improved: "Improved", kept: "Unchanged", rolled_back: "Rolled back" },
+      outcome: { improved: "Upgraded", kept: "Unchanged", rolled_back: "Rolled back" },
       phase: { baseline: "Answer", review: "Review", optimize: "Learn", verify: "Retest" },
       doing: {
         baseline: "Doing the task properly first",
@@ -116,12 +124,15 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         verify: "Redoing the task with the lesson, then scoring both blind",
       },
       result: {
-        improved: "The new version scored higher, and it is saved",
+        improved: (v) =>
+          v === undefined
+            ? "It scored higher this time, and the new version is saved"
+            : `It scored higher this time and moved up to ${v}`,
         kept: "Nothing was changed",
         noPointsLost: "No points lost in this review, so nothing was changed",
-        notHigher: "The score did not rise, so the Agent stays as it was",
-        checkWorse: "Better here but not on the check, so the Agent stays as it was",
-        notConfirmed: "The gain was not confirmed, so the Agent stays as it was",
+        notHigher: (v) => `It did not score higher this time, so ${staysEn(v)}`,
+        checkWorse: (v) => `It scored higher here but did not pass the check, so ${staysEn(v)}`,
+        notConfirmed: (v) => `The gain was not confirmed, so ${staysEn(v)}`,
       },
       score: "Blind score",
       points: (n) => `${n} points`,
@@ -146,6 +157,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       causes: "Why points were lost",
       lesson: "What it learned",
       judged: "scored by opinion",
+      unverified: "not verified",
       untested: (count) =>
         count === 1
           ? "1 file of the Agent has changed without a test since its last upgrade"
@@ -181,7 +193,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
     evolution: {
       name: "自进化",
       running: "进行中",
-      outcome: { improved: "有提升", kept: "未改动", rolled_back: "已退回" },
+      outcome: { improved: "已升级", kept: "未改动", rolled_back: "已退回" },
       phase: { baseline: "作答", review: "评审", optimize: "学习", verify: "复测" },
       doing: {
         baseline: "先认真完成一遍任务",
@@ -190,12 +202,13 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         verify: "正在带着新经验重做，并对两版盲评打分",
       },
       result: {
-        improved: "新版本得分更高，已保存",
+        improved: (v) =>
+          v === undefined ? "这次考得更好，新版本已保存" : `这次考得更好，已升级到 ${v}`,
         kept: "未作改动",
         noPointsLost: "这次评审没有丢分，未作改动",
-        notHigher: "分数没有提高，智能体保持原版本",
-        checkWorse: "本题有提高，但检查题没有通过，智能体保持原版本",
-        notConfirmed: "提高没有得到确认，智能体保持原版本",
+        notHigher: (v) => `这次没有考得更好，${staysZh(v)}`,
+        checkWorse: (v) => `本题得分更高，但没有通过检查，${staysZh(v)}`,
+        notConfirmed: (v) => `提高没有得到确认，${staysZh(v)}`,
       },
       score: "盲评总分",
       points: (n) => `${n} 分`,
@@ -220,6 +233,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       causes: "丢分原因",
       lesson: "学到的经验",
       judged: "评审主观判断",
+      unverified: "未核实",
       untested: (count) => `上次升级后，智能体有 ${count} 个文件改动过但没有经过测试`,
     },
   },
