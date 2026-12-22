@@ -7,19 +7,28 @@
  *
  * The row's end box shows a pinned group's pin at rest, else for a group whose leading visual does
  * not fold (an Agent, a time bucket, the drafts) a small chevron that turns with the fold; on
- * hover, keyboard focus or an open menu the group's "more" button (`menu`, a
- * `SidebarMenuAction`) takes that box.
+ * hover, keyboard focus or an open menu the group's "more" button takes that box. The button and a
+ * right-click anywhere on the row open one menu (`menu`: its entries, asked for as it opens).
  *
  * The row sticks under the list's heading while its conversations scroll past (sticky-heads.tsx),
  * so the rows on screen always say which group they belong to. It doubles as the drag handle when
  * the caller makes it draggable (a manual group order), so the row costs no width.
  */
-import { Fragment, type DragEvent as ReactDragEvent, type ReactNode, type Ref } from "react";
+import {
+  Fragment,
+  cloneElement,
+  useCallback,
+  useContext,
+  type DragEvent as ReactDragEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { ChevronDownIcon, PinIcon } from "kubai-icons-react/line";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  ContextMenuTrigger,
   SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
@@ -30,8 +39,17 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { LineIcon, S } from "@prismshadow/penguin-web/internal";
+import {
+  LineIcon,
+  ROW_MENU_MARK,
+  RowActionsMenu,
+  RowContextMenu,
+  S,
+} from "@prismshadow/penguin-web/internal";
+import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 
+import { MainRowExtensions } from "./index";
+import type { RowExtensions } from "./row-actions";
 import { GROUP_HEAD_STICKY } from "./sticky-heads";
 import { FadeMark } from "./list-motion";
 
@@ -64,6 +82,32 @@ function PathText({ path }: { path: string }) {
   ));
 }
 
+/**
+ * The row's two ways into its menu: the right-click on it (or a press-and-hold, or Shift+F10) and
+ * its "more" button. The entries are built as either opens and dropped once it has closed.
+ */
+function GroupHeadMenu({
+  menu,
+  label,
+  children,
+}: {
+  menu: (contributed: RowExtensions) => RowActionItem[];
+  label?: string;
+  /** The row, holding the `ContextMenuTrigger`. */
+  children: ReactNode;
+}) {
+  const extensions = useContext(MainRowExtensions);
+  if (extensions === null) throw new Error("Group menu mounted outside contributed list");
+  const { rows } = extensions;
+  const getItems = useCallback(() => menu(rows), [menu, rows]);
+  return (
+    <RowContextMenu getItems={getItems}>
+      {children}
+      <RowActionsMenu getItems={getItems} {...(label !== undefined ? { label } : {})} />
+    </RowContextMenu>
+  );
+}
+
 export function GroupBlock({
   ref,
   groupKey,
@@ -75,6 +119,7 @@ export function GroupBlock({
   pinned = false,
   foldCue = false,
   menu,
+  menuLabel,
   header,
   dropEdge = null,
   children,
@@ -98,8 +143,10 @@ export function GroupBlock({
    * Workspace folder's own icon opens and closes instead.
    */
   foldCue?: boolean;
-  /** The group's "more" menu, on a `SidebarMenuAction` shown on hover and focus. */
-  menu?: ReactNode;
+  /** The group's menu (menus.tsx), built when it opens; the contributed entries are handed in. */
+  menu?: (contributed: RowExtensions) => RowActionItem[];
+  /** The "more" button's name. */
+  menuLabel?: string;
   /** The header's drag wiring, under a manual group order. */
   header?: GroupHeaderDrag;
   /** Which edge of this group a drop would land on while a group drag hovers it. */
@@ -111,7 +158,7 @@ export function GroupBlock({
     <SidebarMenuButton
       size="compact"
       // The "more" button takes the end box (as on a conversation's row without a mark).
-      className={cn(menu !== undefined && "max-md:pe-7 md:pe-1")}
+      className={cn(menu !== undefined && ["max-md:pe-7 md:pe-1", ROW_MENU_MARK])}
     />
   );
   const content = (
@@ -145,6 +192,21 @@ export function GroupBlock({
       </span>
     </>
   );
+  const press = <CollapsibleTrigger render={button} />;
+  // What a right-click lands on is the row itself, so the menu's trigger is the innermost part.
+  const trigger = menu === undefined ? press : <ContextMenuTrigger render={press} />;
+  const head =
+    title !== undefined ? (
+      <Tooltip>
+        <TooltipTrigger render={trigger}>{content}</TooltipTrigger>
+        {/* Beside the sidebar, so it covers no row of the list. */}
+        <TooltipContent side="right" className="max-w-96 wrap-anywhere">
+          <PathText path={title} />
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      cloneElement(trigger, undefined, content)
+    );
   const draggable = header?.draggable === true;
   return (
     <Collapsible
@@ -174,20 +236,13 @@ export function GroupBlock({
         >
           <SidebarMenu>
             <SidebarMenuItem>
-              {title !== undefined ? (
-                <Tooltip>
-                  <TooltipTrigger render={<CollapsibleTrigger render={button} />}>
-                    {content}
-                  </TooltipTrigger>
-                  {/* Beside the sidebar, so it covers no row of the list. */}
-                  <TooltipContent side="right" className="max-w-96 wrap-anywhere">
-                    <PathText path={title} />
-                  </TooltipContent>
-                </Tooltip>
+              {menu === undefined ? (
+                head
               ) : (
-                <CollapsibleTrigger render={button}>{content}</CollapsibleTrigger>
+                <GroupHeadMenu menu={menu} label={menuLabel}>
+                  {head}
+                </GroupHeadMenu>
               )}
-              {menu}
             </SidebarMenuItem>
           </SidebarMenu>
         </div>

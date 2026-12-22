@@ -118,8 +118,6 @@ export const en: Strings = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "Collapse",
     expandGroup: "Expand",
-    pinGroup: "Pin group",
-    unpinGroup: "Unpin group",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "Overview",
@@ -1969,6 +1967,7 @@ export const en: Strings = {
     create: "Create",
     delete: "Delete",
     edit: "Edit",
+    rename: "Rename",
     settings: "Settings",
     confirm: "Confirm",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -4984,6 +4983,7 @@ export const en: Strings = {
     deleteWorkspace: "Delete workspace",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "Browse files",
+    copyWorkspacePath: "Copy path",
     deleteWorkspaceConfirm: (name: string, count: number) =>
       count > 0
         ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
@@ -4995,7 +4995,6 @@ export const en: Strings = {
     tempWorkspaces: "Temporary workspaces",
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
     machineTag: (machine: string) => `on ${machine}`,
-    newSessionInWorkspace: "New chat in this workspace",
     start: {
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
@@ -5857,6 +5856,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This copies the conversation up to this reply into a new chat. The original chat stays unchanged.",
     forkSessionConfirmAction: "Fork",
     forkSessionFailed: "This reply could not be located. Refresh and try again.",
+    forkSessionNothing: "This chat has no finished reply to fork from yet.",
+    forkNoReply: "No reply yet",
+    sessionArchived: "Archived",
+    undoArchive: "Undo",
     copyMessage: "Copy message",
     deleteSession: "Delete chat",
     renameSession: "Rename chat",

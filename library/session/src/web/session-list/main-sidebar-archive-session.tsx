@@ -1,5 +1,7 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import { toast } from "@prismshadow/penguin-kit";
 import {
+  S,
   api,
   failureNode,
   forgetSession,
@@ -7,6 +9,8 @@ import {
   saveSessionOrder,
   showDeletionLeftovers,
   toastApiError,
+  toastFailure,
+  toldFailure,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
 
@@ -20,6 +24,7 @@ import {
   prepareNewChatDraft,
   hasUnsentDraft,
 } from "../chat";
+import { findForkPosition } from "../chat/fork-position";
 import { releaseSessionCache } from "../lib/session-cache-release";
 import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
@@ -32,6 +37,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     navigate,
     user,
     setCurrentAgentId,
+    add,
     remove,
     replace,
     activeSessionId,
@@ -58,17 +64,55 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
    * Archive: persists immediately and moves the row out of the list in place (fails silently;
    * the next list refresh self-corrects). Archiving the conversation on screen leaves it for a
    * new chat, as the New chat button does — it is filed away, not something to read on; only
-   * its URL, opened again later, shows the archived stub.
+   * its URL, opened again later, shows the archived stub. It asks nothing first, so a toast says
+   * where the row went and brings it back.
    */
   const archiveSession = async (s: SessionInfo) => {
     try {
       const res = await api.patchSession(s.sessionId, { archived: true });
       releaseSessionCache(s.sessionId);
       // Leave first, so the page never paints the stub for the row it is about to drop.
-      if (activeSessionId === s.sessionId) newChat();
+      const wasOpen = activeSessionId === s.sessionId;
+      if (wasOpen) newChat();
       replace(res.session);
+      toast(S.chat.sessionArchived, {
+        description: s.title ?? S.chat.defaultSessionTitle,
+        action: {
+          label: S.chat.undoArchive,
+          onClick: () => {
+            void api
+              .patchSession(s.sessionId, { archived: false })
+              .then((back) => {
+                replace(back.session);
+                if (wasOpen) go(`/chat/${s.sessionId}`);
+              })
+              .catch(toastApiError);
+          },
+        },
+      });
     } catch {
       /* Ignore: non-critical operation */
+    }
+  };
+
+  /** Copies the conversation up to its last finished reply into a new one, and opens it. */
+  const forkSession = async (s: SessionInfo) => {
+    try {
+      const position = await findForkPosition(s.sessionId, (item) => item.forkable === true);
+      if (position === undefined) {
+        toastFailure(
+          toldFailure(S.chat.forkSessionNothing, {
+            what: "a conversation could not be forked: it has no finished reply",
+            detail: null,
+          }),
+        );
+        return;
+      }
+      const created = await api.forkSession(s.sessionId, { position });
+      add(created.session);
+      go(`/chat/${created.session.sessionId}`);
+    } catch (e) {
+      toastApiError(e);
     }
   };
 
@@ -216,6 +260,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   return {
     ...scope,
     archiveSession,
+    forkSession,
     confirmRename,
     confirmDeleteSession,
     go,

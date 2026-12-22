@@ -30,14 +30,11 @@ import {
   AlarmClockIcon,
   ChevronsDownUpIcon,
   CircleCheckIcon,
-  ExternalLinkIcon,
   HourglassIcon,
   PinIcon,
   SendIcon,
 } from "kubai-icons-react/line";
 import {
-  ContextMenu,
-  ContextMenuContent,
   ContextMenuTrigger,
   MotionItem,
   SidebarMenuButton,
@@ -49,25 +46,24 @@ import {
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
-import { withEntries, MainRowExtensions } from "./index";
+import { MainRowExtensions } from "./index";
+import { conversationMenu } from "./menus";
 import {
-  CONTEXT_MENU_ACTIONS,
   LineIcon,
   RegistryIcon,
   RowActionsMenu,
-  RowMenuItems,
+  ROW_MENU_MARK,
+  RowContextMenu,
   S,
   backgroundSourceMark,
   getLatestPageWorkspace,
   sessionActivityLabel,
-  sessionRowActions,
   writeClipboard,
 } from "@prismshadow/penguin-web/internal";
 import type {
   OpenPage,
   RowActionItem,
   SessionActivity,
-  SessionRowAction,
 } from "@prismshadow/penguin-web/internal";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -170,7 +166,6 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
   );
 }
 
-const EMPTY_MENU: readonly RowActionItem[] = [];
 
 /**
  * Where the "more" button stands on a row with a mark: in the box before the mark (the row's end
@@ -202,6 +197,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onTogglePin,
   onRename,
   onMessaging,
+  onFork,
   onDelete,
   onArchive,
 }: {
@@ -238,26 +234,10 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onTogglePin: (s: SessionInfo) => void;
   onRename: (s: SessionInfo) => void;
   onMessaging: (s: SessionInfo) => void;
+  onFork: (s: SessionInfo) => void;
   onDelete: (s: SessionInfo) => void;
   onArchive: (s: SessionInfo) => void;
 }) {
-  /** Run one action on this Session (the menu has closed first). */
-  const run = (action: SessionRowAction) => {
-    const handler: Record<SessionRowAction, (x: SessionInfo) => void> = {
-      pin: onTogglePin,
-      rename: onRename,
-      // The menu closes under the reader, so a toast is the confirmation that survives it —
-      // once the write has landed.
-      copy: (x) => {
-        void writeClipboard(x.sessionId).then((ok) => ok && toast.success(S.common.copied));
-      },
-      messaging: onMessaging,
-      archive: onArchive,
-      delete: onDelete,
-    };
-    handler[action](s);
-  };
-  // (rowState built lazily inside buildMenu)
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Session row mounted outside contributed list");
   const { rows } = extensions;
@@ -265,8 +245,6 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   // The context menu counts as open until its exit ends: focus comes back to the row only then,
   // so the mark would otherwise fade back in for that moment and straight out again.
-  // Keep Base UI ContextMenu mounted (touch long-press, edge flip, keyboard Shift+F10/ContextMenu)
-  // and lazy-mount only ContextMenuContent while open or exiting.
   const [menuShown, setMenuShown] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
@@ -274,20 +252,9 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   // Build menu items lazily only while a menu is open, and read the latest PageWorkspace snapshot
   // on demand so switching sessions never subscribes all 40+ sidebar rows to workspace changes.
   const buildMenu = useCallback((): RowActionItem[] => {
-    const rowState = { pinned };
-    const items: RowActionItem[] = withEntries(
-      sessionRowActions(CONTEXT_MENU_ACTIONS, rowState, run).filter(
-        (item) => !rows.sessionEntries.some((entry) => entry.id === item.id),
-      ),
-      rows.sessionEntries.map((entry) => ({
-        id: entry.id,
-        label: entry.label(),
-        icon: <RegistryIcon name={entry.icon} />,
-        onSelect: () => setOpenEntry(entry.id),
-      })),
-    );
     const workspace = getLatestPageWorkspace();
-    if (workspace) {
+    const separate = () => {
+      if (!workspace) return;
       const id = "chat:" + s.sessionId;
       const page: OpenPage = workspace.layout.pages.find((entry) => entry.id === id) ?? {
         id,
@@ -295,18 +262,27 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
         title: s.title ?? S.chat.defaultSessionTitle,
         path: "/chat/" + encodeURIComponent(s.sessionId),
       };
-      items.unshift({
-        id: "separate",
-        label: S.pageWorkspace.separate,
-        icon: <LineIcon icon={ExternalLinkIcon} />,
-        onSelect: () => {
-          workspace.separate(page);
-          onNavigate?.();
-        },
-      });
-    }
-    return items;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      workspace.separate(page);
+      onNavigate?.();
+    };
+    return conversationMenu(s, {
+      pinned,
+      run: {
+        ...(workspace ? { separate } : {}),
+        pin: () => onTogglePin(s),
+        rename: () => onRename(s),
+        messaging: () => onMessaging(s),
+        fork: () => onFork(s),
+        // The menu closes under the reader, so a toast is the confirmation that survives it —
+        // once the write has landed.
+        copy: () =>
+          void writeClipboard(s.sessionId).then((ok) => ok && toast.success(S.common.copied)),
+        archive: () => onArchive(s),
+        delete: () => onDelete(s),
+      },
+      entries: rows.sessionEntries,
+      onEntry: setOpenEntry,
+    });
   }, [
     pinned,
     rows.sessionEntries,
@@ -315,10 +291,10 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     onTogglePin,
     onRename,
     onMessaging,
+    onFork,
     onDelete,
     onArchive,
   ]);
-  const contextItems = menuShown ? buildMenu() : EMPTY_MENU;
   const title = s.title ?? S.chat.defaultSessionTitle;
   const glyph = rowGlyph({
     approvals: s.pendingApprovalCount,
@@ -338,14 +314,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
       {EntryDialog && <EntryDialog session={s} onClose={() => setOpenEntry(null)} />}
       {/* The row's place in the list's MotionList: it fades in where it lands, out as it
           leaves, and glides when the order changes. */}
-      <ContextMenu
-        onOpenChange={(open) => {
-          if (open) setMenuShown(true);
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) setMenuShown(false);
-        }}
-      >
+      <RowContextMenu getItems={buildMenu} onShownChange={setMenuShown}>
         <MotionItem
           ref={ref}
           fadeIn={!inPlace}
@@ -384,7 +353,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 // From `md` up the "more" button takes a box inside the row (the empty end box, or
                 // the one before the mark), so the row keeps no gutter for it; on a phone it always
                 // shows, so the row keeps a gutter for it and the mark stands just before it.
-                className="max-md:pe-7 md:pe-1"
+                className={cn("max-md:pe-7 md:pe-1", ROW_MENU_MARK)}
               />
             }
           >
@@ -412,12 +381,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             {...(glyph !== null ? { className: MARKED_ACTION } : {})}
           />
         </MotionItem>
-        {menuShown && (
-          <ContextMenuContent className="min-w-40">
-            <RowMenuItems items={contextItems} kind="context" />
-          </ContextMenuContent>
-        )}
-      </ContextMenu>
+      </RowContextMenu>
     </>
   );
 });

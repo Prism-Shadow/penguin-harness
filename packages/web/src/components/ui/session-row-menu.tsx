@@ -1,29 +1,20 @@
 /**
- * Actions on a sidebar Session row, and the two surfaces that offer them.
+ * What a menu on a thing holds (`RowActionItem`), how it is drawn (`RowMenuItems`), and the
+ * actions of a Session.
  *
- * The row carries a **pared-back hover affordance** and a **full context menu**, and this
- * module owns which actions belong to each so the two cannot drift:
- *
- * - Hovering or focusing a row reveals its "more" button, which opens the row's menu from
- *   itself: the menu carries configuration actions (messaging binding) that right-click
- *   alone would leave undiscoverable, so the pointer entry is the ellipsis.
- * - Right-clicking a row (or holding it on touch, Shift+F10 on the keyboard, or clicking
- *   the ellipsis) opens the whole set — pin, rename, messaging, archive, copy id, delete —
- *   as a labelled menu.
- *
- * Rename therefore keeps a home: every Session must stay renamable, archivable and
- * deletable, and paring the hover affordance down would otherwise have dropped rename
- * off the row entirely.
- *
- * The surfaces are the kit's, as its session-list block draws them: a `ContextMenu` on the row
- * and a `DropdownMenu` from the row's `SidebarMenuAction`; this module says which actions they
- * carry, in what words and with which icons.
+ * The entries are data, apart from the menu that shows them: a right-click on the thing (or a
+ * press-and-hold, or Shift+F10) and its "…" button open the same entries, with the same keys, and
+ * so does any other place that shows the thing. Each entry says which group it belongs to; the
+ * menu puts the groups in their one order and a line between them (lib/menu-keys.ts holds the
+ * order and the keys).
  */
 import { Fragment, useCallback, useState, type ReactNode } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   ArchiveIcon,
   CopyIcon,
+  ExternalLinkIcon,
+  GitBranchIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PinIcon,
@@ -32,43 +23,55 @@ import {
   TrashIcon,
 } from "kubai-icons-react/line";
 import {
+  ContextMenu,
+  ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
   SidebarMenuAction,
 } from "@prismshadow/penguin-kit";
 
+import { MENU_KEY, menuGroups, type MenuGroup } from "../../lib/menu-keys";
 import { S } from "../../lib/strings";
 import { LineIcon } from "./group-list";
 
 /** One thing a Session row can do to its Session. */
-export type SessionRowAction = "pin" | "rename" | "copy" | "messaging" | "archive" | "delete";
+export type SessionRowAction =
+  | "separate"
+  | "pin"
+  | "rename"
+  | "messaging"
+  | "fork"
+  | "copy"
+  | "archive"
+  | "delete";
 
 /**
- * Row state the labels read (the pin toggle flips on it). A row the sidebar draws is never
- * archived — an archived Session is listed on the archive page — so archive is always the
- * action, never its undo.
+ * What the entries read off the row. A row the sidebar draws is never archived — an archived
+ * Session is listed on the archive page — so archive is always the action, never its undo.
  */
 export interface SessionRowState {
+  /** The pin entry says Unpin. */
   pinned: boolean;
+  /** Why it can't be forked now, in words; absent when it can. */
+  forkBlocked?: string;
 }
 
-/**
- * The context menu's actions. The order runs from the actions that change the Session to the
- * one that ends it: pin, rename and the messaging binding first, then archive, then copying
- * the id — the one row that changes nothing, kept between archive and delete — and delete
- * last.
- */
+/** A Session's menu, whole. A caller leaves out what it cannot do (`separate` without windows). */
 export const CONTEXT_MENU_ACTIONS = [
+  "separate",
   "pin",
   "rename",
   "messaging",
-  "archive",
+  "fork",
   "copy",
+  "archive",
   "delete",
 ] as const satisfies readonly SessionRowAction[];
 
@@ -87,37 +90,55 @@ export interface SessionRowMenuItem {
   /** Label in the action's current state, and the icon-only buttons' accessible name. */
   label: string;
   icon: RowIcon;
+  group: MenuGroup;
+  hotkey: string;
   /** Destructive: the destructive menu row. */
   danger: boolean;
+  disabled?: string;
 }
 
-/** Label + icon for one action, given the state of the row it sits on. */
+/** Everything about one action but what it runs, given the state of the row it sits on. */
 export function sessionRowMenuItem(
   action: SessionRowAction,
   state: SessionRowState,
 ): SessionRowMenuItem {
+  const entry = (
+    label: string,
+    icon: RowIcon,
+    group: MenuGroup,
+    hotkey: string,
+    more: { danger?: boolean; disabled?: string } = {},
+  ) => ({ label, icon, group, hotkey, danger: false, ...more });
   switch (action) {
+    case "separate":
+      return entry(S.pageWorkspace.separate, ExternalLinkIcon, "open", MENU_KEY.newWindow);
     case "pin":
-      return {
-        label: state.pinned ? S.chat.unpinSession : S.chat.pinSession,
-        icon: state.pinned ? PinOffIcon : PinIcon,
-        danger: false,
-      };
+      return state.pinned
+        ? entry(S.chat.unpinSession, PinOffIcon, "change", MENU_KEY.pin)
+        : entry(S.chat.pinSession, PinIcon, "change", MENU_KEY.pin);
     case "rename":
-      return { label: S.chat.renameSession, icon: PencilIcon, danger: false };
-    case "copy":
-      // The same icon and label the details card's Session id row carries: one copy
-      // affordance for one value, wherever the reader meets it.
-      return { label: S.chat.copySessionId, icon: CopyIcon, danger: false };
+      return entry(S.common.rename, PencilIcon, "change", MENU_KEY.rename);
     case "messaging":
       // Same paper plane the session row flies when it is actually relaying: the menu entry
       // and the mark it produces are one feature, and a reader should not have to learn two
       // shapes for it.
-      return { label: S.messaging.bindAction, icon: SendIcon, danger: false };
+      return entry(S.messaging.bindAction, SendIcon, "change", MENU_KEY.remote);
+    case "fork":
+      return entry(
+        S.chat.forkSessionConfirmAction,
+        GitBranchIcon,
+        "copy",
+        MENU_KEY.fork,
+        state.forkBlocked !== undefined ? { disabled: state.forkBlocked } : {},
+      );
+    case "copy":
+      // The same icon and label the details card's Session id row carries: one copy
+      // affordance for one value, wherever the reader meets it.
+      return entry(S.chat.copySessionId, CopyIcon, "copy", MENU_KEY.copy);
     case "archive":
-      return { label: S.chat.archiveSession, icon: ArchiveIcon, danger: false };
+      return entry(S.chat.archiveSession, ArchiveIcon, "remove", MENU_KEY.archive);
     case "delete":
-      return { label: S.chat.deleteSession, icon: TrashIcon, danger: true };
+      return entry(S.common.delete, TrashIcon, "remove", MENU_KEY.remove, { danger: true });
   }
 }
 
@@ -129,10 +150,17 @@ export interface RowActionItem {
   label: string;
   /** The icon, at the menu's size (a `LineIcon`, or a contribution's `RegistryIcon`). */
   icon: ReactNode;
+  /** The group it stands in; entries without one lead the menu, in the order given. */
+  group?: MenuGroup;
+  /** The key that runs it while the menu is open (`MENU_KEY`). */
+  hotkey?: string;
   /** Destructive: the destructive menu row. */
   danger?: boolean;
-  /** Starts another group in the menu: a rule is drawn above its row. */
-  separated?: boolean;
+  /**
+   * It can't be done now, and why, in a word or two: the entry is grey and says this where its key
+   * stands. An entry that can never be done here is left out.
+   */
+  disabled?: string;
   onSelect: () => void;
 }
 
@@ -148,18 +176,18 @@ export function sessionRowActions(
   return actions.map((action) => {
     const item = sessionRowMenuItem(action, state);
     return {
+      ...item,
       id: action,
-      label: item.label,
       icon: <LineIcon icon={item.icon} />,
-      danger: item.danger,
       onSelect: () => run(action),
     };
   });
 }
 
 /**
- * A row's menu body: one labelled item per action, a rule above each that starts a group. The
- * same items serve the right-click menu (`kind="context"`) and the ellipsis menu.
+ * A menu's body: its entries in words, each with its key at the end, a line between the groups.
+ * No icons: the words are few and the keys already stand in a column of their own. The same items
+ * serve the right-click menu (`kind="context"`) and the ellipsis menu.
  */
 export function RowMenuItems({
   items,
@@ -170,22 +198,80 @@ export function RowMenuItems({
 }) {
   const Item = kind === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator = kind === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
+  const End = kind === "context" ? ContextMenuShortcut : DropdownMenuShortcut;
   return (
     <>
-      {items.map((item) => (
-        <Fragment key={item.id}>
-          {item.separated === true && <Separator />}
-          <Item
-            variant={item.danger === true ? "destructive" : "default"}
-            onClick={item.onSelect}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-          </Item>
+      {menuGroups(items).map((group, i) => (
+        <Fragment key={group[0]!.id}>
+          {i > 0 && <Separator />}
+          {group.map((item) => (
+            <Item
+              key={item.id}
+              variant={item.danger === true ? "destructive" : "default"}
+              disabled={item.disabled !== undefined}
+              hotkey={item.disabled === undefined ? item.hotkey : undefined}
+              onClick={item.onSelect}
+            >
+              {item.label}
+              {item.disabled !== undefined && (
+                // The whole entry is dimmed, so its reason starts from the full ink.
+                <End className="tracking-normal text-popover-foreground">{item.disabled}</End>
+              )}
+            </Item>
+          ))}
         </Fragment>
       ))}
     </>
   );
+}
+
+/**
+ * The right-click menu of a row, around the row that holds its `ContextMenuTrigger`: opened by a
+ * right-click, a press-and-hold or Shift+F10. The entries are built as it opens, and it is on the
+ * page only from then until it has closed, so a long list carries no menus.
+ */
+export function RowContextMenu({
+  getItems,
+  onShownChange,
+  children,
+}: {
+  getItems: () => readonly RowActionItem[];
+  /** The menu is on the page (until its closing has ended). */
+  onShownChange?: (shown: boolean) => void;
+  children: ReactNode;
+}) {
+  const [shown, setShown] = useState(false);
+  const show = (next: boolean) => {
+    setShown(next);
+    onShownChange?.(next);
+  };
+  return (
+    <ContextMenu
+      onOpenChange={(open) => open && show(true)}
+      onOpenChangeComplete={(open) => !open && show(false)}
+    >
+      {children}
+      {shown && (
+        <ContextMenuContent className={ROW_MENU_WIDTH}>
+          <RowMenuItems items={getItems()} kind="context" />
+        </ContextMenuContent>
+      )}
+    </ContextMenu>
+  );
+}
+
+/** The menu of a row that stands for a page: the page in a window of its own. */
+export function pageMenu(path: string): RowActionItem[] {
+  return [
+    {
+      id: "separate",
+      label: S.pageWorkspace.separate,
+      icon: <LineIcon icon={ExternalLinkIcon} />,
+      group: "open",
+      hotkey: MENU_KEY.newWindow,
+      onSelect: () => window.open(path, "_blank", "noopener"),
+    },
+  ];
 }
 
 /**
@@ -238,6 +324,11 @@ export function RowActionsMenu({
         aria-haspopup="menu"
         aria-expanded={false}
         onClick={openNow}
+        // A right-click on the button asks for the same menu.
+        onContextMenu={(e) => {
+          e.preventDefault();
+          openNow();
+        }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -252,10 +343,16 @@ export function RowActionsMenu({
   const resolved = open ? (getItems ? getItems() : (items ?? [])) : EMPTY_ITEMS;
   return (
     <DropdownMenu open={open} onOpenChange={handleOpenChange}>
-      <DropdownMenuTrigger render={<SidebarMenuAction showOnHover className={className} aria-label={label} />}>
+      <DropdownMenuTrigger
+        onContextMenu={(e) => {
+          e.preventDefault();
+          handleOpenChange(true);
+        }}
+        render={<SidebarMenuAction showOnHover className={className} aria-label={label} />}
+      >
         <LineIcon icon={MoreHorizontalIcon} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="start">
+      <DropdownMenuContent side="right" align="start" className={ROW_MENU_WIDTH}>
         <RowMenuItems items={resolved} kind="dropdown" />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -263,3 +360,10 @@ export function RowActionsMenu({
 }
 
 const EMPTY_ITEMS: readonly RowActionItem[] = [];
+
+/** A row menu's width, from either way in: room for the keys, and the same box for both. */
+export const ROW_MENU_WIDTH = "min-w-48";
+
+/** A row whose menu is open, from either way in, keeps the hover's fill: this is what it acts on. */
+export const ROW_MENU_MARK =
+  "group-has-[[data-popup-open]]/menu-item:not-data-active:bg-sidebar-foreground/4";

@@ -135,8 +135,6 @@ export const zh = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "折叠",
     expandGroup: "展开",
-    pinGroup: "置顶分组",
-    unpinGroup: "取消置顶",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "概览",
@@ -2123,6 +2121,8 @@ export const zh = {
     create: "创建",
     delete: "删除",
     edit: "编辑",
+    /** Gives a thing another name: the same word in every menu. */
+    rename: "重命名",
     settings: "设置",
     confirm: "确认",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -5225,7 +5225,9 @@ export const zh = {
     renameWorkspaceHint: "留空则使用目录名",
     deleteWorkspace: "删除工作区",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
-    browseWorkspaceFiles: "打开文件浏览",
+    browseWorkspaceFiles: "浏览文件",
+    /** A Workspace group's menu: its directory's full path. */
+    copyWorkspacePath: "复制路径",
     deleteWorkspaceConfirm: (name: string, count: number) =>
       count > 0
         ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
@@ -5241,7 +5243,6 @@ export const zh = {
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
     /** The same mark on its own, for a row that is attributed to a machine rather than named after one. */
     machineTag: (machine: string) => `在 ${machine} 上`,
-    newSessionInWorkspace: "在此工作区新建对话",
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
       examplesTitle: "示例与快捷指令",
@@ -6196,6 +6197,13 @@ export const zh = {
     forkSessionConfirmBody: "将把这段对话（截至这条回复）复制为一个新对话，原对话保持不变。",
     forkSessionConfirmAction: "分叉",
     forkSessionFailed: "无法定位这条回复，请刷新后重试。",
+    /** Fork from the list, on a conversation with no finished reply to fork at. */
+    forkSessionNothing: "这个对话还没有完成的回复，无法分叉。",
+    /** Why Fork is grey on a conversation that has not run: stands where the entry's key would. */
+    forkNoReply: "还没有回复",
+    /** The toast once a conversation left the list for the archive; its button brings it back. */
+    sessionArchived: "已归档",
+    undoArchive: "撤销",
     copyMessage: "复制消息",
     deleteSession: "删除对话",
     renameSession: "重命名对话",

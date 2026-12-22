@@ -90,6 +90,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     toggleSessionPin,
     commitManualDrop,
     archiveSession,
+    forkSession,
     openSession,
     agentNameById,
   } = scope;
@@ -110,7 +111,14 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     [setMessagingSession],
   );
   const handleDelete = useCallback((x: SessionInfo) => setDeletingSession(x), [setDeletingSession]);
-  const handleArchive = useCallback((x: SessionInfo) => void archiveSession(x), [archiveSession]);
+  // These two are new functions on every render of the list; the rows get one that stays.
+  const latestRef = useRef({ archiveSession, forkSession });
+  latestRef.current = { archiveSession, forkSession };
+  const handleArchive = useCallback(
+    (x: SessionInfo) => void latestRef.current.archiveSession(x),
+    [],
+  );
+  const handleFork = useCallback((x: SessionInfo) => void latestRef.current.forkSession(x), []);
 
   // Keep manual-sort drag state and per-row scope lookup in refs so drag event callbacks
   // remain referentially stable across renders (preserving memo(LiveSidebarSessionRow)).
@@ -259,6 +267,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
               onTogglePin={handleTogglePin}
               onRename={handleRename}
               onMessaging={handleMessaging}
+              onFork={handleFork}
               onDelete={handleDelete}
               onArchive={handleArchive}
             />
