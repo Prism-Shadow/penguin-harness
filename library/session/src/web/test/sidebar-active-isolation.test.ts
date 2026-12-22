@@ -150,9 +150,9 @@ describe("S2: useMainSidebarOpenSession pending highlight lifetime", () => {
     await act(async () => {
       latest!.openSession(makeSession("s2"));
     });
-    expect(document.querySelector("[data-active-session]")?.getAttribute("data-active-session")).toBe(
-      "s2",
-    );
+    expect(
+      document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
+    ).toBe("s2");
 
     // Advance 500ms: even after > 400ms, the pending highlight MUST STILL stay on s2 while
     // navigation has not yet committed!
@@ -160,18 +160,18 @@ describe("S2: useMainSidebarOpenSession pending highlight lifetime", () => {
       vi.advanceTimersByTime(500);
     });
     expect(goCalls).toEqual(["/chat/s2"]);
-    expect(document.querySelector("[data-active-session]")?.getAttribute("data-active-session")).toBe(
-      "s2",
-    );
+    expect(
+      document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
+    ).toBe("s2");
 
     // Now route commits s2 and navigation promise resolves: highlight stays on s2 seamlessly.
     await act(async () => {
       resolvers.get("/chat/s2")?.();
     });
     await view.rerender(h(Harness, { activeSessionId: "s2" }));
-    expect(document.querySelector("[data-active-session]")?.getAttribute("data-active-session")).toBe(
-      "s2",
-    );
+    expect(
+      document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
+    ).toBe("s2");
 
     // Superseded navigation: click s3, then click s4 before s3 resolves -> s4 stays highlighted
     // even when s3's promise settles later.
@@ -186,30 +186,30 @@ describe("S2: useMainSidebarOpenSession pending highlight lifetime", () => {
     await act(async () => {
       resolvers.get("/chat/s3")?.();
     });
-    expect(document.querySelector("[data-active-session]")?.getAttribute("data-active-session")).toBe(
-      "s4",
-    );
+    expect(
+      document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
+    ).toBe("s4");
     await act(async () => {
       resolvers.get("/chat/s4")?.();
     });
     await view.rerender(h(Harness, { activeSessionId: "s4" }));
-    expect(document.querySelector("[data-active-session]")?.getAttribute("data-active-session")).toBe(
-      "s4",
-    );
+    expect(
+      document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
+    ).toBe("s4");
 
     // Refused navigation (e.g. unsaved-form guard): highlight clears once transition settles.
     await view.rerender(h(Harness, { activeSessionId: "s4", refuse: true }));
     await act(async () => {
       latest!.openSession(makeSession("s5"));
     });
-    expect(document.querySelector("[data-active-session]")?.getAttribute("data-active-session")).toBe(
-      "s5",
-    );
+    expect(
+      document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
+    ).toBe("s5");
     await act(async () => {
       vi.advanceTimersByTime(100);
     });
-    expect(document.querySelector("[data-active-session]")?.getAttribute("data-active-session")).toBe(
-      "s4",
-    );
+    expect(
+      document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
+    ).toBe("s4");
   });
 });

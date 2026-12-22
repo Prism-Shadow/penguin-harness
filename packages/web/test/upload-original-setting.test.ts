@@ -14,14 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
 import { S } from "../src/lib/strings";
 import { fakeBrowserImage, fakeImageCodec } from "./helpers/browser-image";
-import {
-  button,
-  click,
-  hasButton,
-  pickFile,
-  unmountAll,
-  waitFor,
-} from "./helpers/dom";
+import { button, click, hasButton, pickFile, unmountAll, waitFor } from "./helpers/dom";
 import { draftWorld, mountDraft, type DraftWorld } from "./helpers/draft-world";
 import { json, routeXhrToFetch, type FetchRequest } from "./helpers/fetch";
 
@@ -47,7 +40,8 @@ const settingRow = () =>
   ) ?? null;
 const setting = () => {
   const row = settingRow();
-  if (row === null) throw new Error(`no menu check row named ${JSON.stringify(S.chat.uploadOriginal)}`);
+  if (row === null)
+    throw new Error(`no menu check row named ${JSON.stringify(S.chat.uploadOriginal)}`);
   return row;
 };
 

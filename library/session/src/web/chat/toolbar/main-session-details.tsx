@@ -184,14 +184,10 @@ export function renderMainSessionDetails(scope: MainChatView) {
             <StatChip
               icon={CircleDollarSignIcon}
               value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
-              label={`${S.common.cost}（${currency}）`}
+              label={S.common.costIn(currency)}
             />
           </Presence>
-          <StatChip
-            icon={DatabaseIcon}
-            value={hs.tokensText}
-            label={`${S.chat.statTokens}（Token）`}
-          />
+          <StatChip icon={DatabaseIcon} value={hs.tokensText} label={S.chat.statTokens} />
           {/* The elapsed time ticks every second while a run is live. Its digits are tabular, and
               the figure keeps the width of the next unit (5.5ch fits `9m59s`, `12.3s`, `350ms`),
               so `58s` → `1m0s` does not push the chips and the panel toggles sideways. */}

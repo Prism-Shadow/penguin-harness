@@ -2218,6 +2218,8 @@ export const zh = {
     actions: "操作",
     created: "创建时间",
     cost: "成本",
+    /** A cost figure's label, with the currency it is in. */
+    costIn: (currency: string) => `成本（${currency}）`,
     time: "时间",
   },
 
@@ -5692,7 +5694,8 @@ export const zh = {
     clearTypedTitle: "清空输入框内容",
     clearTyped: "清空",
     clearTypedBody: "清空输入框里已输入的文字，另写自己的回答？",
-    statTokens: "Token 累计",
+    /** With its unit, as the cost beside it names its currency. */
+    statTokens: "Token 累计（Token）",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,

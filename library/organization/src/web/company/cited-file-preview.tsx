@@ -11,12 +11,7 @@
  * instead of drawing as a broken picture.
  */
 import { useEffect, useState } from "react";
-import {
-  CopyButton,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@prismshadow/penguin-kit";
+import { CopyButton, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { DownloadIcon, FileIcon, XIcon } from "lucide-react";
 import { languageForFileName, useMarkdownReader } from "@prismshadow/penguin-ui";
 import {

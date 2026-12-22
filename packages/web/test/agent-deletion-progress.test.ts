@@ -65,7 +65,9 @@ describe("following an agent's removal", () => {
     // Still counting: no amount yet, so the bar has no value.
     expect(card()?.progress).toBeNull();
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS);
-    expect(lastUpdate()).toMatchObject({ data: { [Symbol.for("penguin-kit.toast.progress")]: (1200 / 9000) * 100 } });
+    expect(lastUpdate()).toMatchObject({
+      data: { [Symbol.for("penguin-kit.toast.progress")]: (1200 / 9000) * 100 },
+    });
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS);
     await done;
     expect(lastUpdate()).toMatchObject({ type: "success" });
@@ -105,7 +107,11 @@ describe("following an agent's removal", () => {
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS);
     await done;
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(vi.mocked(toast.add).mock.calls.at(-1)?.[0]).toMatchObject({ type: "error", timeout: 0, data: { [Symbol.for("penguin-kit.toast.progress")]: (8999 / 9000) * 100 } });
+    expect(vi.mocked(toast.add).mock.calls.at(-1)?.[0]).toMatchObject({
+      type: "error",
+      timeout: 0,
+      data: { [Symbol.for("penguin-kit.toast.progress")]: (8999 / 9000) * 100 },
+    });
   });
 
   it("stops reading once the user closes the card", async () => {
