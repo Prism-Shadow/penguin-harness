@@ -9,6 +9,7 @@
  *   system's.
  * - Given the start takes long, then it says how long and what to do; given the server stops
  *   answering, then it says that instead, and still goes on by itself once the App is up.
+ * - Given a proxy in front of the server says that it reaches nobody, then the page stays its own.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runInNewContext } from "node:vm";
@@ -98,6 +99,20 @@ describe("the page while the server starts", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(page.reload).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(5_000);
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it("stays while a proxy in front of the server reaches nobody", async () => {
+    vi.useFakeTimers();
+    const page = await openPage({});
+    for (const status of [502, 504, 522]) {
+      page.server.answer = async () => new Response("<h1>Bad gateway</h1>", { status });
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(page.said("heading")).toBe("PenguinHarness isn’t answering");
+    page.server.answer = async () => new Response("<!doctype html>");
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(page.reload).toHaveBeenCalledOnce();
   });
 

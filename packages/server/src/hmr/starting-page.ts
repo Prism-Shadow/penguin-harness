@@ -59,7 +59,10 @@ p { margin: 6px 0 0; color: var(--muted); max-width: 26rem; }
 #time { font-variant-numeric: tabular-nums; }
 `;
 
-/** Runs in the browser. Any answer but the starting one means that the App is up. */
+/**
+ * Runs in the browser. Any answer but the starting one means that the App is up, except a proxy's
+ * word that it reached nobody: reloaded for that, the page would be the proxy's, and stay so.
+ */
 const SCRIPT = `
 (() => {
   const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -92,8 +95,9 @@ const SCRIPT = `
   const ask = async () => {
     try {
       const res = await fetch(location.href, { cache: "no-store" });
-      if (res.status !== 503 || !res.headers.has("retry-after")) return location.reload();
-      unanswered = 0;
+      if (res.status === 502 || res.status === 504 || res.status >= 520) unanswered += 1;
+      else if (res.status !== 503 || !res.headers.has("retry-after")) return location.reload();
+      else unanswered = 0;
     } catch {
       unanswered += 1;
     }
