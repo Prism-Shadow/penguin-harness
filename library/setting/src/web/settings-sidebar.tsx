@@ -158,7 +158,8 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
                   </span>
                   <span>{S.settingsPage.exit}</span>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">{S.settingsPage.exitHint}</TooltipContent>
+                {/* Beside the sidebar: under the button it would stand on the search field. */}
+                <TooltipContent side="right">{S.settingsPage.exitHint}</TooltipContent>
               </Tooltip>
             </SidebarMenuItem>
           </SidebarMenu>

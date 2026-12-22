@@ -457,7 +457,7 @@ function ArchiveGroup({
           {allChosen ? S.archivedSessions.deselectAll : S.archivedSessions.selectAll}
         </Button>
       </div>
-      <div ref={bodyRef}>
+      <div ref={bodyRef} className="@container/archived-rows">
         {waiting ? (
           <WaitingRows rows={Math.min(group.count, 3)} />
         ) : (
@@ -571,8 +571,9 @@ function ArchiveRow({
         </ItemTitle>
         <ItemDescription>{formatDateTime(s.lastActiveAt)}</ItemDescription>
       </ItemContent>
-      {/* At phone width: the two actions in one menu, so the title keeps the line. */}
-      <ItemActions className="sm:hidden">
+      {/* In a narrow list, on a phone or beside the sidebar: the two actions in one menu, so the
+          title keeps the line. */}
+      <ItemActions className="@lg/archived-rows:hidden">
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -598,7 +599,7 @@ function ArchiveRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </ItemActions>
-      <ItemActions className="max-sm:hidden">
+      <ItemActions className="@max-lg/archived-rows:hidden">
         {/* Named with the row's title; the tooltip says the verb alone, which is what the icon is. */}
         <Tooltip>
           <TooltipTrigger
