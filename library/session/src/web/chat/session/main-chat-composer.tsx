@@ -11,6 +11,7 @@ import {
 import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web/internal";
 
 import type { A2uiActions } from "../message-stream";
+import { answerOnce } from "../approval-press";
 import type { ComposerControl } from "../chat-input";
 
 import type { useMainChatSends } from "./main-chat-sends";
@@ -156,16 +157,18 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const onApprove = useCallback(
     async (toolCallId: string, decision: "allow" | "deny", origin: string[]) => {
       if (!selected) return;
-      // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
-      stream.markLocalDecision(toolCallId);
       const key = approvalKey(origin, toolCallId);
-      const answered = stream.pendingApprovals.get(key);
-      try {
-        await api.postApproval(selected.sessionId, toolCallId, { decision });
-        stream.resolveApproval(key, answered);
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, answered);
-      }
+      await answerOnce(`${selected.sessionId} ${key}`, async () => {
+        // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
+        stream.markLocalDecision(toolCallId);
+        const answered = stream.pendingApprovals.get(key);
+        try {
+          await api.postApproval(selected.sessionId, toolCallId, { decision });
+          stream.resolveApproval(key, answered);
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, answered);
+        }
+      });
     },
     [selected, stream],
   );
