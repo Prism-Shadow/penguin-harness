@@ -1,0 +1,411 @@
+/**
+ * The sidebar's fold, sampled on every frame.
+ *
+ * - Given the desktop window on a page, when the sidebar folds, unfolds, and is turned back halfway
+ *   in both directions, then every icon both states show stands still on every frame (within half
+ *   a pixel): the sidebar's button, back and forward, the Project (or the organization), the
+ *   navigation, the account, and the page's own actions. They are the same elements throughout.
+ * - And the top is one row on every frame: the window's buttons, the page's title and its actions
+ *   share one line, and the page's content starts right under it, at the same height in both states.
+ * - And every control of the sidebar and of the row can be pressed where it stands, open and folded.
+ * - And the content card's edges end where they belong: beside the sidebar and up to the window's
+ *   top gap when open, beside the icons and under the row when folded; never outside that way.
+ * - With every theme pack, at the default and at a dragged sidebar width, and at the smallest and
+ *   the largest text; on a conversation, a page with a header, Settings and company mode; on macOS,
+ *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
+ * - Given reduced motion, the fold is there on the next frame.
+ */
+import { test, expect, request } from "@playwright/test";
+import { provisionAndLogin, ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+
+const BASE = process.env.BASE_URL;
+const P = "password123";
+const THEMES = ["modern", "geek", "github", "doodle"];
+/** The most a shared icon may stand from where it was, in px. */
+const STILL = 0.5;
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+/** The desktop shell's window bridge (packages/desktop/src/preload.ts), as a page sees it. */
+function standInBridge(platform) {
+  window.penguinWindow = {
+    platform,
+    bandHeight: 38,
+    isMaximized: () => false,
+    onMaximizedChange: () => () => {},
+    minimize() {},
+    toggleMaximize() {},
+    close() {},
+    placeWindowButtons() {},
+    setVibrancy() {},
+    isVibrant: () => false,
+    onVibrancyChange: () => () => {},
+  };
+}
+
+/** Installs the recorder: what both states share, and a sample of it on every frame. */
+function installRecorder() {
+  const shell = () => document.querySelector(".ui-shell");
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  };
+  const seen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  /** The page's top bar that holds something, whoever draws it. */
+  const bar = () =>
+    [...document.querySelectorAll('[data-slot="page-bar-row"], [data-top-row]')].find(
+      (el) => el.childElementCount > 0 && seen(el),
+    );
+  /** The drawing in a cell: the glyph, the picture, or the cell's own mark. */
+  const drawing = (cell) => cell.querySelector("svg, img, [data-slot=avatar]") ?? cell;
+  const icons = () => {
+    const found = new Map();
+    const add = (name, el) => el !== null && el !== undefined && seen(el) && found.set(el, name);
+    for (const button of document.querySelectorAll('[data-slot="window-nav"] button'))
+      add(`top row: ${button.getAttribute("aria-label")}`, drawing(button));
+    for (const cell of document.querySelectorAll(
+      '[data-slot="sidebar-container"] .sidebar-row-icon',
+    ))
+      add(`sidebar: ${cell.closest("a, button, .sidebar-search")?.textContent}`, drawing(cell));
+    for (const control of bar()?.querySelectorAll(
+      ':is([data-slot="chat-header-actions"], [data-slot="page-header-actions"]) :is(button, a)',
+    ) ?? [])
+      add(`page: ${control.getAttribute("aria-label") ?? control.textContent}`, drawing(control));
+    return found;
+  };
+  window.__fold = {
+    icons: () => {
+      window.__fold.shared = [...icons()];
+      return window.__fold.shared.map(([, name]) => name);
+    },
+    /** Keeps the icons still shown now: those both states share. */
+    share: () => {
+      const now = icons();
+      window.__fold.shared = window.__fold.shared.filter(([el]) => now.has(el));
+      return window.__fold.shared.map(([, name]) => name);
+    },
+    toggle: () => document.querySelector('[data-slot="window-nav"] button').click(),
+    folded: () => shell().dataset.sidebar === "collapsed",
+    sample: () => {
+      const card = document.querySelector(".shell-card");
+      const nav = box(document.querySelector('[data-slot="window-nav"] button'));
+      const top = bar();
+      const title = top?.querySelector("h1, [data-slot=chat-header-title]");
+      const content = [...document.querySelectorAll('[data-slot="page-bar"]')].filter(seen)[0];
+      return {
+        fold: Number.parseFloat(getComputedStyle(card).getPropertyValue("--fold")),
+        card: box(card),
+        row: {
+          center: (nav.top + nav.bottom) / 2,
+          end: Math.max(
+            ...[...document.querySelectorAll('[data-slot="window-nav"] button')].map(
+              (b) => box(b).right,
+            ),
+          ),
+        },
+        bar: top === undefined ? null : box(top),
+        title: title === null || title === undefined ? null : box(title),
+        /** The lines of text or controls that stand above the page's content. */
+        contentTop: box(content.querySelector('[data-slot="page-bar-content"]')).top,
+        icons: window.__fold.shared.map(([el]) => (el.isConnected ? box(el) : null)),
+      };
+    },
+    /** The sidebar's and the top row's controls that something else would be pressed instead of. */
+    covered: () =>
+      [
+        ...document.querySelectorAll(
+          ':is([data-slot="window-nav"], [data-slot="sidebar-container"], [data-slot="page-bar-row"], [data-top-row]) :is(a, button)',
+        ),
+      ]
+        .filter((el) => seen(el) && getComputedStyle(el).pointerEvents !== "none")
+        .filter((el) => {
+          const at = box(el);
+          if (at.right - at.left < 8 || at.bottom > innerHeight) return false;
+          const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+          return !el.contains(hit);
+        })
+        .map((el) => el.getAttribute("aria-label") ?? el.textContent),
+    /** Presses the button, samples every frame until the fold rests, turning back at `turnAt`. */
+    record: (turnAt) =>
+      new Promise((resolve) => {
+        const frames = [];
+        let turned = turnAt === null;
+        let still = 0;
+        window.__fold.toggle();
+        const tick = () => {
+          const frame = window.__fold.sample();
+          const last = frames.at(-1);
+          frames.push(frame);
+          if (!turned && Math.abs(frame.fold - (window.__fold.folded() ? 1 : 0)) >= turnAt) {
+            turned = true;
+            window.__fold.toggle();
+          }
+          still = last !== undefined && last.fold === frame.fold ? still + 1 : 0;
+          if (still > 8 && turned) resolve(frames);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  };
+}
+
+/** The most any shared icon stood from where it was at rest, by name, over the frames. */
+function mostMoved(names, rest, frames) {
+  const moved = {};
+  for (const frame of frames)
+    names.forEach((name, i) => {
+      const at = frame.icons[i];
+      const was = rest.icons[i];
+      const by =
+        at === null
+          ? Infinity
+          : Math.max(
+              Math.abs(at.left - was.left),
+              Math.abs(at.top - was.top),
+              Math.abs(at.right - was.right),
+              Math.abs(at.bottom - was.bottom),
+            );
+      moved[name] = Math.max(moved[name] ?? 0, by);
+    });
+  return moved;
+}
+
+/** Folds, unfolds and turns back, and holds every frame to the rules. Returns the most any moved. */
+async function holdStill(page, { expected, title = true }) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.__fold.icons());
+  const open = await page.evaluate(() => window.__fold.record(null));
+  const shared = await page.evaluate(() => window.__fold.share());
+  for (const name of expected)
+    expect(
+      shared.some((s) => s.includes(name)),
+      `shared icons hold ${name}: ${shared}`,
+    ).toBe(true);
+  // From here every recording holds the shared icons only.
+  const folded = await page.evaluate(() => window.__fold.sample());
+  expect(await page.evaluate(() => window.__fold.covered()), "pressable folded").toEqual([]);
+  const unfold = await page.evaluate(() => window.__fold.record(null));
+  const rest = await page.evaluate(() => window.__fold.sample());
+  expect(await page.evaluate(() => window.__fold.covered()), "pressable open").toEqual([]);
+  const fold = await page.evaluate(() => window.__fold.record(null));
+  const foldBack = await page.evaluate(() => window.__fold.record(0.4));
+  const unfoldBack = await page.evaluate(async () => {
+    const frames = await window.__fold.record(null);
+    return [...frames, ...(await window.__fold.record(0.4)), ...(await window.__fold.record(null))];
+  });
+  expect(open.length).toBeGreaterThan(5);
+
+  const frames = [...unfold, ...fold, ...foldBack, ...unfoldBack, folded];
+  const values = foldBack.map((f) => f.fold);
+  expect(Math.max(...values), "the turned-back fold was on its way").toBeGreaterThan(0.3);
+  expect(values.at(-1), "and went back").toBe(0);
+  // It turned from where it was: no frame jumps to an end and starts again.
+  const turn = values.indexOf(Math.max(...values));
+  for (let i = turn; i < values.length - 1; i++)
+    expect(values[i + 1]).toBeLessThanOrEqual(values[i] + 0.01);
+
+  const moved = mostMoved(shared, rest, frames);
+  for (const [name, by] of Object.entries(moved)) expect(by, name).toBeLessThanOrEqual(STILL);
+
+  for (const frame of frames) {
+    // One row: the page's title and actions are on the window's buttons' line, and the page starts
+    // right under that row, at one height.
+    if (frame.bar !== null) {
+      expect(Math.abs((frame.bar.top + frame.bar.bottom) / 2 - frame.row.center)).toBeLessThan(1);
+      expect(Math.abs(frame.contentTop - frame.bar.bottom)).toBeLessThan(1);
+    }
+    expect(Math.abs(frame.contentTop - rest.contentTop)).toBeLessThan(STILL);
+    if (title) {
+      expect(frame.title.left).toBeGreaterThan(frame.row.end);
+      expect(frame.title.left).toBeGreaterThan(frame.card.left);
+      expect(frame.title.top).toBeGreaterThan(frame.row.center - 30);
+      expect(frame.title.bottom).toBeLessThan(frame.contentTop + 1);
+    }
+    // The card: between its two places, its bottom and its end where they always are.
+    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + STILL);
+    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - STILL);
+    expect(frame.card.top).toBeGreaterThanOrEqual(rest.card.top - STILL);
+    expect(frame.card.top).toBeLessThanOrEqual(folded.card.top + STILL);
+    expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
+    expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
+  }
+  // Folded, the card begins under the row; open, it holds the row.
+  expect(Math.abs(folded.card.top - folded.contentTop)).toBeLessThan(1);
+  expect(rest.card.top).toBeLessThan(rest.row.center - 10);
+  return Math.max(...Object.values(moved));
+}
+
+/** A user of its own, in Chinese, in one theme pack; the last browser choices apply on load. */
+async function prepare(page, { platform = "darwin", theme = "modern", choices = {}, prefs = {} }) {
+  if (platform !== null) await page.addInitScript(standInBridge, platform);
+  await page.addInitScript(installRecorder);
+  await page.addInitScript((stored) => {
+    for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
+  }, choices);
+  await setAccountPrefs(page.request, {
+    themeId: theme,
+    initialPasswordBannerDismissed: true,
+    ...prefs,
+  });
+}
+
+/** The user's first Project, with a model that answers from the mock. */
+async function project(page) {
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const id = projects[0].projectId;
+  const put = await page.request.put(`${BASE}/api/projects/${id}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: process.env.MOCK_URL,
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  expect(put.ok()).toBe(true);
+  return id;
+}
+
+/** One titled conversation in the user's first Project. */
+async function conversation(page) {
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
+    data: { provider: "custom", modelId: "claude-4-8" },
+  });
+  expect(made.ok()).toBe(true);
+  const { session } = await made.json();
+  await page.request.patch(`${BASE}/api/sessions/${session.sessionId}`, {
+    data: { title: "Fold" },
+  });
+  return `/chat/${session.sessionId}`;
+}
+
+const NAV = ["新建对话", "Agent", "应用中心", "搜索"];
+const WINDOW = ["top row: ", "后退", "前进"];
+
+for (const theme of THEMES) {
+  test(`shared icons stand still on every frame of the fold: ${theme}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const user = `fold_${theme}`;
+    await provisionAndLogin(page.request, user, P);
+    await prepare(page, { theme });
+    const chat = await conversation(page);
+    let most = 0;
+    for (const size of ["m", "s", "xl"])
+      for (const width of [null, "410"]) {
+        await page.goto(`${BASE}${chat}`);
+        await page.evaluate(
+          ([size, width]) => {
+            localStorage.setItem("penguin.sidebarCollapsed", "0");
+            localStorage.setItem("penguin.textSize", size);
+            if (width === null) localStorage.removeItem("penguin.sidebarWidth");
+            else localStorage.setItem("penguin.sidebarWidth", width);
+          },
+          [size, width],
+        );
+        await page.goto(`${BASE}${chat}`);
+        await expect(page.locator("[data-session-toolbar] h1")).toBeVisible();
+        await test.step(`text ${size}, sidebar ${width ?? "as it comes"}`, async () => {
+          const by = await holdStill(page, {
+            expected: [...WINDOW, ...NAV, user, "page: 下侧栏", "page: 右侧栏"],
+          });
+          most = Math.max(most, by);
+        });
+      }
+    test.info().annotations.push({ type: "most moved (px)", description: String(most) });
+  });
+}
+
+test("a page with a header of its own keeps its title and actions on the window's row", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_pages", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
+  await holdStill(page, { expected: [...WINDOW, ...NAV, "page: "] });
+  // The page itself holds no second header.
+  await expect(
+    page.locator('[data-slot="page-bar-content"] [data-slot="page-header"]'),
+  ).toHaveCount(0);
+});
+
+test("Settings keeps its rows where they are", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_settings", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/settings/general`);
+  await expect(page.locator('nav a[href="/settings/appearance"]')).toBeVisible();
+  await holdStill(page, { expected: [...WINDOW, "返回应用", "账户", "外观"], title: false });
+});
+
+test("company mode keeps the organization, its pages, its channels and its desks", async ({
+  page,
+}) => {
+  const admin = await request.newContext();
+  await login(admin, ADMIN_ID, ADMIN_PASSWORD);
+  const on = await admin.put(`${BASE}/api/admin/settings`, { data: { companyMode: true } });
+  expect(on.ok()).toBe(true);
+  await admin.dispose();
+  await provisionAndLogin(page.request, "fold_company", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  await page.goto(`${BASE}/org`);
+  await expect(page.locator('[data-slot="sidebar-container"] nav a').first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Folding CEO/ }).first()).toBeVisible();
+  await holdStill(page, {
+    expected: [...WINDOW, "Folding", "概览", "全员频道", "Folding CEO", "fold_company"],
+  });
+});
+
+for (const [name, platform] of [
+  ["Windows", "win32"],
+  ["a browser", null],
+]) {
+  test(`the same holds in ${name}`, async ({ page }) => {
+    await provisionAndLogin(page.request, `fold_${platform ?? "web"}`, P);
+    await prepare(page, { platform });
+    const chat = await conversation(page);
+    await page.goto(`${BASE}${chat}`);
+    await expect(page.locator("[data-session-toolbar] h1")).toBeVisible();
+    await holdStill(page, { expected: ["top row: ", ...NAV, "page: 右侧栏"] });
+    if (platform === null) return;
+    // The window's buttons are on the row's end, clear of the page's actions in both states.
+    const clear = () =>
+      page.evaluate(() => {
+        const actions = document
+          .querySelector('[data-slot="chat-header-actions"]')
+          .getBoundingClientRect();
+        const buttons = document
+          .querySelector('[data-slot="title-bar-controls"]')
+          .getBoundingClientRect();
+        return buttons.left - actions.right;
+      });
+    const folded = await clear();
+    expect(folded).toBeGreaterThan(0);
+    await page.evaluate(() => window.__fold.record(null));
+    expect(await clear()).toBeCloseTo(folded, 0);
+  });
+}
+
+test("reduced motion folds at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await provisionAndLogin(page.request, "fold_reduced", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
+  await page.evaluate(() => window.__fold.icons());
+  const frames = await page.evaluate(() => window.__fold.record(null));
+  expect(frames[1].fold).toBe(0);
+  expect(await page.locator("[data-folding]").count()).toBe(0);
+});
