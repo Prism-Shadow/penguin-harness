@@ -20,7 +20,7 @@ export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactN
 /** A menu entry's words, without the key that stands at its end. */
 export function entryWords(entry: Element) {
   const words = entry.cloneNode(true) as Element;
-  words.querySelector('[data-slot$="menu-shortcut"]')?.remove();
+  words.querySelector('[data-slot="menu-hotkey"]')?.remove();
   return words.textContent?.trim();
 }
 
