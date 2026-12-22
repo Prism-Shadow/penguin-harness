@@ -108,7 +108,6 @@
     opacity: 0;
   }
   20% {
-    transform: translateY(0);
     opacity: 1;
   }
   to {
