@@ -71,7 +71,7 @@
   /* Code and selection */
   --code-highlight: var(--ui-accent-muted);
   --code-string: var(--ui-tone-info-fg);
-  --code-comment: var(--ui-fg-muted);
+  --code-comment: var(--muted-foreground);
   --code-tag: var(--ui-tone-info-fg);
   --code-constant: var(--ui-tone-done-fg);
   --code-inserted: var(--ui-tone-success-fg);
@@ -123,6 +123,14 @@
   --font-sans-latin: var(--ui-font-sans);
   --font-heading: var(--ui-font-display, var(--font-sans));
   --font-mono: var(--ui-font-mono);
+}
+
+/* Over a desktop window's own material (`data-vibrancy`, AppShell) secondary text sits on a colour
+   the desktop decides, so the pack gives it an ink of its own there. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme][data-vibrancy] {
+    --muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
+  }
 }
 
 :root[data-theme]:lang(zh) {
