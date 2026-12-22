@@ -12,7 +12,7 @@
  *   empty line follow it.
  */
 import { describe, expect, it, vi } from "vitest";
-import { PassThrough, Readable, Writable } from "node:stream";
+import { PassThrough, Readable, Writable, type WritableOptions } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
@@ -23,15 +23,17 @@ import { sessionruntimeEn } from "../src/cli/session-runtime.messages.js";
 /** The approval helpers' bundle in English: the locale plus the session-runtime group that carries the approval prompt. */
 const t: ApprovalMessages = { language: "en", ...sessionruntimeEn };
 
-/** An in-memory writable stream that collects everything written to output. */
-function collector(): { stream: Writable; text: () => string } {
+/** An in-memory writable stream that collects everything written to output; `screen` makes it a terminal, where readline edits the line. */
+function collector(screen = false): { stream: Writable; text: () => string } {
   let buf = "";
-  const stream = new Writable({
-    write(chunk, _enc, cb) {
-      buf += chunk.toString();
-      cb();
-    },
-  });
+  const write: WritableOptions["write"] = (chunk, _enc, cb) => {
+    buf += chunk.toString();
+    cb();
+  };
+  const stream = Object.assign(
+    new Writable({ write }),
+    screen ? { isTTY: true, columns: 100 } : {},
+  );
   return { stream, text: () => buf };
 }
 
@@ -46,6 +48,29 @@ const perms: Record<string, "r" | "rw"> = {
   exec_command: "rw",
 };
 const toolPermission = (name: string): "r" | "rw" | undefined => perms[name];
+
+/** A terminal that already holds `held`: the keys pressed while nothing was reading. */
+function terminal(held = "") {
+  const input = Object.assign(new PassThrough(), {
+    isTTY: true,
+    isRaw: false,
+    setRawMode: () => input,
+  });
+  if (held !== "") input.write(held);
+  return input;
+}
+
+/** Asks on a terminal where each question gets the next of `lines`, once it is on screen. */
+async function answered(lines: string[], { stream, text } = collector()) {
+  const input = terminal();
+  const questions = () => text().split("? Approve this tool call?").length - 1;
+  const decision = promptApproval({ input, output: stream, t });
+  for (const [at, line] of lines.entries()) {
+    await vi.waitFor(() => expect(questions()).toBe(at + 1));
+    input.write(line);
+  }
+  return { decision: await decision, text: text() };
+}
 
 describe("promptApproval", () => {
   it('returns "allow" when the user types "y"', async () => {
@@ -103,6 +128,12 @@ describe("promptApproval", () => {
     );
   });
 
+  it("reads on where every line of a pipe has come at once", async () => {
+    const { stream } = collector();
+    const input = Readable.from(["wait\nyes\n"]);
+    expect(await promptApproval({ input, output: stream, t })).toBe("allow");
+  });
+
   it("denies when the input ends after an unclear line", async () => {
     const { stream } = collector();
     const decision = await promptApproval({
@@ -125,25 +156,44 @@ describe("promptApproval", () => {
 });
 
 describe("promptApproval on a terminal", () => {
-  /** A terminal that already holds `held`: the keys pressed while nothing was reading. */
-  const terminal = (held: string) => {
-    const input = Object.assign(new PassThrough(), {
-      isTTY: true,
-      isRaw: false,
-      setRawMode: () => input,
-    });
-    input.write(held);
-    return input;
-  };
+  it("takes nothing typed before a question for its answer, at the first and at every later one", async () => {
+    const input = terminal();
+    for (const early of ["git status\ny\n", "y\n", "\n", "y"]) {
+      const { stream, text } = collector();
+      input.write(early);
+      const decision = promptApproval({ input, output: stream, t });
+      await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+      input.write("n\n");
+      expect(await decision).toBe("deny");
+      expect(text()).toBe(t.approvePrompt());
+    }
+  });
 
-  it("takes nothing typed before the question for its answer", async () => {
-    const { stream, text } = collector();
-    const input = terminal("git status\ny\n");
+  it.each([
+    ["with a blank line in it", "no, the other file\n\nand keep the first\n"],
+    ["that begins with a blank line", "\nkeep the first\n"],
+    ["with a yes in it", "x\ny\nz"],
+    ["that begins with a yes", "y\nand the second, too"],
+    ["with the ends a terminal sends", "one\r\rtwo\r"],
+    ["marked by the terminal", "\x1b[200~one\n\ntwo\x1b[201~"],
+  ])("takes no line of a paste %s for an answer", async (_what, paste) => {
+    const { decision, text } = await answered([paste, "\n", "n\n"], collector(true));
+    expect(decision).toBe("deny");
+    expect(text.split(t.approveUnclear())).toHaveLength(3);
+    expect(text.split(t.approvePrompt("ask"))).toHaveLength(3);
+  });
+
+  it("takes a paste that arrives in pieces for one", async () => {
+    const { stream, text } = collector(true);
+    const input = terminal();
     const decision = promptApproval({ input, output: stream, t });
     await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
-    input.write("n\n");
-    expect(await decision).toBe("deny");
-    expect(text()).toBe(t.approvePrompt());
+    input.write("no, the other\n");
+    setImmediate(() => input.write("\ny\n"));
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt("ask")));
+    expect(text().split(t.approveUnclear())).toHaveLength(2);
+    input.write("y\n");
+    expect(await decision).toBe("allow");
   });
 
   it("denies on a Ctrl-C pressed as the question was about to come", async () => {

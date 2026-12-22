@@ -11,6 +11,7 @@
 ## 细节
 
 - 提示出现之前输入的内容不再被当作回答。`penguin run` 与 `penguin session input` 会丢弃它。`penguin chat` 仍把它当作原本要发的消息，尚未发送的消息会在作答后回到输入行。
+- 粘贴的多行文本同样不算回答，不论其中写了什么。回答没有看懂之后，提示写作 `[y/n]`，直接回车不算回答。
 - 有这样一条消息在等待时，对话中的提示写作 `[y/n]`，直接回车不算回答。
 - 输入在提示处结束时，调用会被拒绝。过去 `penguin chat` 会让它一直悬而未决。
 - 直接回车的含义由一个值决定，即 `library/session/src/cli/approval-answer.ts` 中的 `BARE_ENTER`，提示中显示的按键也由它生成。`approvalAnswer` 与 `confirmed` 取代了 `parseApprovalAnswer`。

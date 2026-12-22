@@ -43,6 +43,11 @@ export function approvalAnswer(
   return answer === "empty" && bareEnter !== "ask" ? bareEnter : null;
 }
 
+/** Whether `input` is a terminal, where a person reads the question and can be asked again. */
+export function isTerminal(input: NodeJS.ReadableStream): boolean {
+  return (input as { isTTY?: boolean }).isTTY === true;
+}
+
 /** Whether a `[y/N]` confirmation (leaving the chat, opening a new shell) was answered yes; every other line is a no. */
 export function confirmed(line: string): boolean {
   return readAnswer(line) === "yes";

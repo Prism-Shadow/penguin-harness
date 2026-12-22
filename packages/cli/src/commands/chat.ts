@@ -663,8 +663,11 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (state === "approving" && pendingApproval) {
           const decision = approvalAnswer(line, bareEnter);
           if (decision === null) {
-            // Neither yes nor no: the call goes on waiting, and the question comes again.
+            // Neither yes nor no: the call goes on waiting, and the question comes again. In a
+            // terminal its Enter alone answers nothing: the line may be the first of several.
             out.write(`${t.approveUnclear()}\n`);
+            if (isTTY) bareEnter = "ask";
+            rl.setPrompt(t.approvePrompt(bareEnter));
             rl.prompt();
             return;
           }
