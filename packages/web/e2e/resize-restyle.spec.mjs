@@ -13,9 +13,29 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
 const U = `resize${process.pid}`;
 const P = "password123";
 const HELD = 3000;
+
+/** A Session needs a model to be created with. */
+async function configureProjectModel(request, projectId) {
+  const put = await request.put(`${BASE}/api/projects/${projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: MOCK,
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+}
 
 /** Puts a page's worth of elements in `selector`, as a long conversation or a big diff would. */
 const fill = (page, selector) =>
@@ -72,6 +92,7 @@ test("dragging the dock's edge leaves the panel's elements alone", async ({ page
   await page.setViewportSize({ width: 1600, height: 900 });
   await provisionAndLogin(page.request, U, P);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  await configureProjectModel(page.request, projects[0].projectId);
   const created = await page.request.post(
     `${BASE}/api/projects/${projects[0].projectId}/agents/default_agent/sessions`,
     { data: {} },
@@ -86,6 +107,7 @@ test("dragging the dock's edge leaves the panel's elements alone", async ({ page
   await fill(page, '[data-testid="dock"][data-position="right"] [data-dock-content]');
   const before = (await dock.boundingBox()).width;
   const most = await restyledByDragging(page, dock.getByTestId("dock-resizer"), -60);
-  expect((await dock.boundingBox()).width).toBeCloseTo(before + 30, 0);
+  // The edge goes to the pointer on the first move, so it lands within the handle's own width.
+  expect(Math.abs((await dock.boundingBox()).width - (before + 30))).toBeLessThanOrEqual(6);
   expect(most).toBeLessThan(HELD / 3);
 });
