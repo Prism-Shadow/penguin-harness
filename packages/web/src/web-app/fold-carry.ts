@@ -9,8 +9,9 @@
  * moves with the box it is in and only what moved differently is animated.
  *
  * A box one sees (a border, a fill) whose width changed keeps its old width too, and grows or
- * shrinks to the new one: a message box beside a dock, the cards of a row. What it holds is laid
- * out with it, so only small boxes do that, and none in a transcript.
+ * shrinks to the new one: a message box beside a dock, the cards of a row. So does its height,
+ * where its lines wrap to more or fewer. What it holds is laid out with it, so only small boxes do
+ * that, and none in a transcript.
  */
 import { run, type Edge, type Path } from "./fold-edge.js";
 
@@ -104,8 +105,8 @@ interface Move {
 }
 interface Resize {
   el: HTMLElement;
-  from: number;
-  to: number;
+  was: Place;
+  now: Place;
 }
 
 const painted = (style: CSSStyleDeclaration) =>
@@ -158,7 +159,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
         el.getElementsByTagName("*").length <= SMALL &&
         el.querySelector(DRAWN) === null
       ) {
-        resizes.push({ el, from: was.width, to: now.width });
+        resizes.push({ el, was, now });
         inside = false;
       } else if (was.text !== null && now.text !== null) {
         dx = was.text - now.text - x;
@@ -225,16 +226,29 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     let found = look();
     // Again after each round: a box inside may have a width of its own, which has changed too.
     for (let round = 0; found.resizes.length > 0 && round < ROUNDS; round++) {
-      const ends = found.resizes.map(({ el }) => getComputedStyle(el).marginInlineEnd);
-      found.resizes.forEach(({ el, from, to }, i) => {
+      const ends = found.resizes.map(({ el }) => {
+        const { marginInlineEnd, marginBlockEnd, display } = getComputedStyle(el);
+        return { marginInlineEnd, marginBlockEnd, table: display === "table" };
+      });
+      found.resizes.forEach(({ el, was, now }, i) => {
+        const { marginInlineEnd, marginBlockEnd, table } = ends[i]!;
+        const taller = was.height - now.height;
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
         const at = (fold: number) => {
-          const off = aside(from - to, fold);
-          const width = `${to + off}px`;
-          return {
+          const wider = aside(was.width - now.width, fold);
+          const width = `${now.width + wider}px`;
+          const across = {
             minWidth: width,
             maxWidth: width,
-            marginInlineEnd: `calc(${ends[i]} - ${off}px)`,
+            marginInlineEnd: `calc(${marginInlineEnd} - ${wider}px)`,
+          };
+          if (Math.abs(taller) < STILL || table) return across;
+          const higher = aside(taller, fold);
+          return {
+            ...across,
+            height: `${now.height + higher}px`,
+            marginBlockEnd: `calc(${marginBlockEnd} - ${higher}px)`,
+            overflow: "clip",
           };
         };
         go(el, at);
