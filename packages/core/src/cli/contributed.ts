@@ -5,8 +5,9 @@
  * command class needs nothing a module tree gives: it takes no `@Use` field, and both halves of
  * its command are on it — the `contributes` entry its decorator recorded and the `@Bind` field
  * its `setup()` assigns. So the host reads them here instead of booting a tree, which first loads
- * the schema checker and the generated interface table. What the tree checks — each class against its manifest, each entry against the slot's data type — is a
- * property of the build, and the host's build checks it (the CLI's `test/command-trees.test.ts`).
+ * the schema checker and the generated interface table. What the tree checks — each class against
+ * its manifest, each entry against the slot's data type — is a property of the build, and the
+ * host's tests check it (the CLI's `test/command-trees.test.ts`).
  */
 import type { ModuleClass } from "../kernel/decorators.js";
 import { fieldsOf, metaOf } from "../kernel/decorators.js";
