@@ -75,7 +75,17 @@ export interface TrayFile extends TrayItemBase {
 
 export type TrayItem = TrayImage | TrayFile;
 
+/** Local preview until send, or an already encoded clip restored from a queued message. */
+interface TrayAudio {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly src: string;
+  readonly blob: Blob | null;
+}
+
 export interface TraySnapshot {
+  readonly audio: readonly TrayAudio[];
   readonly images: readonly TrayImage[];
   readonly files: readonly TrayFile[];
 }
@@ -172,7 +182,8 @@ const PROGRESS_STEP = 0.05;
 export class AttachmentTray {
   #images: TrayImage[] = [];
   #files: TrayFile[] = [];
-  #snapshot: TraySnapshot = { images: [], files: [] };
+  #audio: TrayAudio[] = [];
+  #snapshot: TraySnapshot = { images: [], audio: [], files: [] };
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
 
@@ -187,7 +198,7 @@ export class AttachmentTray {
 
   /** Nothing staged at all. */
   get isEmpty(): boolean {
-    return this.#images.length === 0 && this.#files.length === 0;
+    return this.#images.length === 0 && this.#files.length === 0 && this.#audio.length === 0;
   }
 
   /** Items still being processed or uploaded: a message cannot carry them yet. */
@@ -205,7 +216,7 @@ export class AttachmentTray {
   }
 
   #emit(): void {
-    this.#snapshot = { images: this.#images, files: this.#files };
+    this.#snapshot = { images: this.#images, audio: this.#audio, files: this.#files };
     for (const listener of this.#listeners) listener();
   }
 
@@ -311,12 +322,35 @@ export class AttachmentTray {
     for (const item of added) void this.#upload(item.id);
   }
 
+  /** Clips travel inline. Keep bytes local and encode them only when the user sends. */
+  addAudio(file: File, mime: "audio/wav" | "audio/mpeg"): void {
+    const blob = file.slice(0, file.size, mime);
+    this.#audio = [
+      ...this.#audio,
+      {
+        id: nextId(),
+        name: file.name,
+        size: file.size,
+        src: URL.createObjectURL(blob),
+        blob,
+      },
+    ];
+    this.#emit();
+  }
+
+  async audioParts(): Promise<string[]> {
+    return Promise.all(
+      this.#audio.map((clip) => (clip.blob ? this.ports.readDataUrl(clip.blob) : clip.src)),
+    );
+  }
+
   /**
    * Puts a recalled message's attachments back, in front of what is staged: they were composed
    * first. They come back as URLs, already whole, so they are ready at once and go inline.
    */
   restore(recalled: {
     images: readonly string[];
+    audio?: readonly string[];
     files: readonly { fileName: string; dataUrl: string }[];
   }): void {
     const images: TrayImage[] = recalled.images.map((url) => ({
@@ -347,7 +381,15 @@ export class AttachmentTray {
       upload: null,
       server: null,
     }));
-    if (images.length === 0 && files.length === 0) return;
+    const audio = (recalled.audio ?? []).map((src, i) => ({
+      id: nextId(),
+      name: `audio-${i + 1}.${/^data:audio\/(mpeg|mp3);/i.test(src) ? "mp3" : "wav"}`,
+      size: dataUrlBytes(src),
+      src,
+      blob: null,
+    }));
+    if (images.length === 0 && files.length === 0 && audio.length === 0) return;
+    this.#audio = [...audio, ...this.#audio];
     this.#images = [...images, ...this.#images];
     this.#files = [...files, ...this.#files];
     this.#emit();
@@ -355,6 +397,13 @@ export class AttachmentTray {
 
   /** Takes one item back: its work stops, its staged copy is dropped, its pictures released. */
   remove(id: string): void {
+    const clip = this.#audio.find((a) => a.id === id);
+    if (clip) {
+      if (clip.blob) this.ports.revoke(clip.src);
+      this.#audio = this.#audio.filter((a) => a !== clip);
+      this.#emit();
+      return;
+    }
     const item = this.#find(id);
     if (!item) return;
     this.#release(item, true);
@@ -363,7 +412,7 @@ export class AttachmentTray {
     this.#emit();
   }
 
-  /** Every file goes (goal mode takes images only); their staged copies are dropped. */
+  /** Every ordinary file goes (goal mode takes images and audio); their staged copies are dropped. */
   removeFiles(): void {
     if (this.#files.length === 0) return;
     for (const f of this.#files) this.#release(f, true);
@@ -381,6 +430,8 @@ export class AttachmentTray {
         sent !== null && item.upload !== null && item.upload.server === sent.consumedOn;
       this.#release(item, !consumed);
     }
+    for (const clip of this.#audio) if (clip.blob) this.ports.revoke(clip.src);
+    this.#audio = [];
     this.#images = [];
     this.#files = [];
     this.#emit();

@@ -9,10 +9,9 @@ export interface PluginTableFeature {
 
 export interface PluginTableDep {
   readonly package: string;
-  readonly range?: string;
+  readonly version: string;
   readonly when?: string;
   readonly features?: readonly string[];
-  readonly optional?: boolean;
 }
 
 /** Host-provided validators and schema helpers injected by `@prismshadow/penguin-core`. */
@@ -27,7 +26,8 @@ export interface GenIfacesHost {
   formatFeatureExpr(expr: unknown): string;
   isFeatureExprError(err: unknown): err is Error;
   readonly builtinPartitionValidators: Readonly<Record<string, (value: string) => boolean>>;
-  isValidDepPackageSpecifier(spec: string): boolean;
+  isValidDepPackageName(name: string): boolean;
+  isValidDepVersionConstraint(constraint: string): boolean;
   isValidFeatureIdent(name: string): boolean;
 }
 

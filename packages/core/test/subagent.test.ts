@@ -277,6 +277,12 @@ describe("run_subagent tool (foreground)", () => {
     // complete tool_call_output from this).
     expect(ownDeltas(out)).toBe("Hello world");
     expect(result?.status).toBe("completed");
+    // A completed child is pointed at for reuse, by the handle the model can address it with.
+    const id = extractSubagentId(result);
+    expect(result?.note).toContain(`Session ID: ${HOP}]`);
+    expect(result?.note).toContain(
+      `reuse this session with input_subagent(subagent_id="${id}", prompt=...)`,
+    );
     // The model is free to choose the agent, model, and thinking level (spawn arguments); the
     // prompt is handed to run.
     expect(seen[0]).toEqual({
@@ -543,6 +549,8 @@ describe("run_subagent backgrounding + input_subagent", () => {
     expect(ownDeltas(out)).toContain("end:task");
     expect(result?.status).toBe("completed");
     expect(result?.note).toContain(`subagent idle with subagent_id ${id}`);
+    // The poll saw the run complete: it carries the same reuse hint.
+    expect(result?.note).toContain(`input_subagent(subagent_id="${id}", prompt=...)`);
   });
 
   it("continues the same subagent session with a follow-up prompt", async () => {
@@ -557,13 +565,21 @@ describe("run_subagent backgrounding + input_subagent", () => {
     const writeTool = createInputSubagentTool(INPUT_DEF, services);
     await collectWithReturn(writeTool.execute({ subagent_id: id, yield_time_ms: 3000 }, CTX));
 
-    // Appends a Prompt: resumes for a second turn on the same child Session.
+    // Appends a Prompt: starts a second turn on the same child Session and returns at once,
+    // without waiting for that turn's answer.
     const { out, result } = await collectWithReturn(
-      writeTool.execute({ subagent_id: id, prompt: "two", yield_time_ms: 3000 }, CTX),
+      writeTool.execute({ subagent_id: id, prompt: "two" }, CTX),
     );
-    expect(ownDeltas(out)).toContain("ran:two");
+    expect(ownDeltas(out)).toContain(`follow-up run started on subagent ${id}`);
+    expect(ownDeltas(out)).not.toContain("ran:two");
     expect(result?.status).toBe("completed");
+    await until(() => child.prompts.length === 2);
     expect(child.prompts).toEqual(["one", "two"]);
+    // The answer is there for the next poll.
+    const polled = await collectWithReturn(
+      writeTool.execute({ subagent_id: id, yield_time_ms: 3000 }, CTX),
+    );
+    expect(ownDeltas(polled.out)).toContain("ran:two");
   });
 
   it("rejects a mid-run prompt when the handle predates steering", async () => {
@@ -577,7 +593,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
 
     const writeTool = createInputSubagentTool(INPUT_DEF, services);
     const { out, result } = await collectWithReturn(
-      writeTool.execute({ subagent_id: id, prompt: "more", yield_time_ms: 250 }, CTX),
+      writeTool.execute({ subagent_id: id, prompt: "more" }, CTX),
     );
     expect(result?.status).toBe("fatal");
     expect(ownDeltas(out)).toContain("still running");
@@ -836,7 +852,7 @@ describe("subagent steering and per-run abort", () => {
 
     const writeTool = createInputSubagentTool(INPUT_DEF, services);
     const { out, result } = await collectWithReturn(
-      writeTool.execute({ subagent_id: id, prompt: "go left", yield_time_ms: 250 }, CTX),
+      writeTool.execute({ subagent_id: id, prompt: "go left" }, CTX),
     );
     expect(ownDeltas(out)).toContain(`steering message queued for subagent ${id}`);
     expect(result?.status).toBe("completed");
@@ -868,13 +884,16 @@ describe("subagent steering and per-run abort", () => {
     expect(result?.status).toBe("fatal");
     expect(result?.note).toContain("subagent aborted");
     expect(result?.note).toContain(`subagent idle with subagent_id ${id}`);
+    // An aborted run keeps its id visible but is not pushed for reuse.
+    expect(result?.note).not.toContain("reuse this session");
     expect(manager.get(id)).toBeDefined();
 
     const followUp = await collectWithReturn(
-      writeTool.execute({ subagent_id: id, prompt: "again", yield_time_ms: 3000 }, CTX),
+      writeTool.execute({ subagent_id: id, prompt: "again" }, CTX),
     );
-    expect(ownDeltas(followUp.out)).toContain("ran:again");
+    expect(ownDeltas(followUp.out)).toContain(`follow-up run started on subagent ${id}`);
     expect(followUp.result?.status).toBe("completed");
+    await until(() => child.prompts.length === 2);
     expect(child.prompts).toEqual(["task", "again"]);
   });
 
@@ -889,13 +908,11 @@ describe("subagent steering and per-run abort", () => {
 
     const writeTool = createInputSubagentTool(INPUT_DEF, services);
     const { out, result } = await collectWithReturn(
-      writeTool.execute(
-        { subagent_id: id, abort: true, prompt: "redirect", yield_time_ms: 3000 },
-        CTX,
-      ),
+      writeTool.execute({ subagent_id: id, abort: true, prompt: "redirect" }, CTX),
     );
-    expect(ownDeltas(out)).toContain("ran:redirect");
+    expect(ownDeltas(out)).toContain(`subagent ${id} interrupted and redirected`);
     expect(result?.status).toBe("completed");
+    await until(() => child.prompts.length === 2);
     expect(child.prompts).toEqual(["task", "redirect"]);
     // The redirect ran fresh — nothing was delivered as steering.
     expect(child.steers).toHaveLength(0);
@@ -1201,13 +1218,13 @@ describe("subagent steering and per-run abort", () => {
     // agentId recorded) and the prompt runs as its next round on the same handle.
     const input = createInputSubagentTool(INPUT_DEF, services);
     const { out, result } = await collectWithReturn(
-      input.execute({ subagent_id: id, prompt: "again", yield_time_ms: 3000 }, CTX),
+      input.execute({ subagent_id: id, prompt: "again" }, CTX),
     );
     expect(ownDeltas(out)).toContain(`[subagent ${id} resumed]`);
-    expect(ownDeltas(out)).toContain("ran:again");
+    expect(ownDeltas(out)).toContain(`follow-up run started on subagent ${id}`);
     expect(result?.status).toBe("completed");
     expect(resumes).toEqual([{ sessionId: HOP }]);
-    expect(prompts).toContain("again");
+    await until(() => prompts.includes("again"));
     expect(manager.get(id)).toBeDefined();
   });
 

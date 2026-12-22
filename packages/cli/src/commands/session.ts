@@ -6,6 +6,7 @@
  *   penguin session input [session_id] [options]    message it or poll its reply (input.ts)
  *   penguin session rename [session_id] -t <title>
  *                          [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]
+ *   penguin session subagents [session_id] [options]  its subagents and whether each runs (subagents.ts)
  *
  * `rename` is the manual rename the Web App's "Rename chat" does (PATCH /api/sessions),
  * surfaced for the terminal and for agents running inside a Session. The target follows
@@ -33,6 +34,7 @@ import { checkSessionTitle, renameSession, resolveSessionTarget } from "../serve
 import { registerInputCommand } from "./input.js";
 import { registerLogCommand } from "./log.js";
 import { registerLsCommand } from "./ls.js";
+import { registerSubagentsCommand } from "./subagents.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -43,6 +45,7 @@ export function registerSessionCommand(session: Command, t: Messages): void {
   registerLsCommand(session, t);
   registerLogCommand(session, t);
   registerInputCommand(session, t);
+  registerSubagentsCommand(session, t);
   session
     .command("rename")
     .description(t.session.renameDesc)
@@ -84,8 +87,8 @@ export function registerSessionCommand(session: Command, t: Messages): void {
         id: "cli.session",
         key: "session",
         summary: {
-          en: "Work with the project's sessions: list them, read a session's history, send it a message, rename it",
-          zh: "管理 Project 的会话：列出会话、查看历史、发送消息、重命名",
+          en: "Work with the project's sessions: list them, read a session's history, send it a message, rename it, list its subagents",
+          zh: "管理 Project 的会话：列出会话、查看历史、发送消息、重命名、查看子会话",
         },
       },
     ],

@@ -1,6 +1,12 @@
-import { StorageModule } from "./storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
-import { DataRootModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
+import {
+  DataRootModule,
+  ScopeNodes,
+  ScopeNodesRepo,
+  ScopeSchema,
+  ServerIdentity,
+  ServerIdentityModule,
+} from "@prismshadow/penguin-library-scope";
 import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
@@ -229,6 +235,10 @@ import {
 import { Workbenches } from "@prismshadow/penguin-library-workbench";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
+import {
+  AgentStateHistorySettings,
+  AgentStateHistorySettingsStatus,
+} from "./workbenches/settings.js";
 import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import {
@@ -361,11 +371,15 @@ export class Startup {
  * repos, the seams a test replaces, the route components — is visible only inside it.
  * A whole group is replaceable, and so is any node inside one.
  */
-/** Runtime-owned capabilities exposed to the platform tree: config, SQLite db, channels, proxy, HMR, desktop, auth state, and clock. */
+/** Runtime-owned capabilities exposed to the platform tree: config, SQLite db, server identity, scope nodes, channels, proxy, HMR, desktop, auth state, and clock. */
 @Module({
   children: [
     RuntimeConfig,
-    StorageModule,
+    ScopeSchema,
+    DbModule,
+    DataRootModule,
+    ServerIdentityModule,
+    ScopeNodesRepo,
     RuntimeChannels,
     RuntimeProxy,
     RuntimeHmr,
@@ -563,6 +577,13 @@ export class PluginIndexModule {}
 })
 export class SandboxSettingsModule {}
 
+/** Agent State Git engine preference settings group and live engine status reporter. */
+@Module({
+  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
+  exports: [],
+})
+export class AgentStateHistorySettingsModule {}
+
 /** Error logging and token/cost usage recording and query services. */
 @Module({
   children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
@@ -666,17 +687,13 @@ export class CompanyModule {}
 export class ApiModule {}
 
 /**
- * Workbenches, and the Agent State history behind their versions: `AgentStateHistoryModule`
- * owns the `engines` slot a plugin contributes a faster engine to (./workbenches/engines.ts).
+ * Workbenches; the Agent State history behind their versions (`AgentStateHistoryModule`) sits
+ * above, next to the other groups: it provides the `engines` slot a plugin contributes a faster
+ * engine to (@prismshadow/penguin-library-workbench/engines), and the Agent service and the API
+ * routes read it too.
  */
-/** Agent-owned Workbenches runtime, Agent State history engines, and workbench HTTP routes. */
 @Module({
-  children: [
-    AgentStateHistoryModule,
-    WorkbenchPlatformTableProvider,
-    WorkbenchService,
-    WorkbenchRoutes,
-  ],
+  children: [WorkbenchPlatformTableProvider, WorkbenchService, WorkbenchRoutes],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -736,6 +753,7 @@ export class PluginModulesModule {}
     ObservabilityModule,
     TracesModule,
     AgentsModule,
+    AgentStateHistoryModule,
     WorkspaceModule,
     MessagingHubModule,
     CompanyModule,
@@ -745,6 +763,7 @@ export class PluginModulesModule {}
     DocsModule,
     SandboxModule,
     SandboxSettingsModule,
+    AgentStateHistorySettingsModule,
     TerminalModule,
     MachinesModule,
     TerminalRelay,

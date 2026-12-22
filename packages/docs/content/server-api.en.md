@@ -208,7 +208,7 @@ PUT validates them as follows:
 - The effective total (the value in this PUT, or the stored one if this PUT does not change it) must not be below the effective per-file cap.
 - Anything else returns `400` with code `invalid_attachment_limit`, and the rejected PUT writes nothing.
 
-Two limits cannot be changed: the number of files per message (20) and the per-image cap (20MB, `413` `image_too_large`). An image is sent to the model itself, and providers refuse images far smaller than an attachment may be, so this cap deliberately does not follow the attachment cap upward. Image bytes do count toward the per-message total: an image lands in the Session scratchpad beside the files. `GET /api/me` reports all of these limits under `uploadLimits`, so a client can check a file against the limits actually in force before sending it.
+Three limits cannot be changed: the number of files per message (20), the per-image cap (20MB, `413` `image_too_large`) and the per-audio-clip cap (20MB, `413` `audio_too_large`). An image or clip is sent to the model itself, and providers refuse media far smaller than an attachment may be, so these caps deliberately do not follow the attachment cap upward. Image and audio bytes do count toward the per-message total: they land in the Session scratchpad beside the files. `GET /api/me` reports all of these limits under `uploadLimits`, so a client can check a file against the limits actually in force before sending it.
 
 ### Company mode switch
 
@@ -493,6 +493,7 @@ Manage a Project's model table and probe model endpoints. Reading the table and 
 | POST | `/api/projects/:projectId/models/detect` | Detects the protocol a custom base URL speaks |
 | POST | `/api/projects/:projectId/models/list` | Lists the model ids an endpoint serves, for the add-group import |
 | POST | `/api/projects/:projectId/models/detect-vision` | Probes whether a model accepts images |
+| POST | `/api/projects/:projectId/models/detect-audio` | Checks whether a model accepts audio |
 
 Every route that names a model takes the complete `(provider, modelId)` pair. Nothing is inferred: a request that carries only half the pair is a 400, never a lookup. Where the model reference itself is optional (Session creation, schedules), omitting both halves selects the Project's default model.
 
@@ -504,6 +505,8 @@ A row's `pricing` is always the list price. A promotion, a fraction above 0 and 
 - `POST /models/detect` probes `openai-responses`, `ant-messages`, `openai-chat`, then `google-genai`. It tries the normalized base URL first, then the same URL with `/v1` added or removed. Google detection requires a successful model-list response from `GET /v1beta/models?pageSize=1`. Select the protocol manually for MMSP or a Vertex service account. The request is `{baseUrl, apiKey?, …}` and the response is `{detected?, baseUrl?, probes}`.
 - `POST /models/list` returns the ids the endpoint serves on a detected protocol: `{baseUrl, clientType, apiKey?}` → `{ok, models?, unsupported?, message?}`.
 - `POST /models/detect-vision` sends one 1x1 image with this model's credential, which is a real, billed completion: `{provider, modelId, apiKey?, baseUrl?, clientType?}` → `{outcome: supported|unsupported|failed, message?}`.
+- `POST /models/detect-audio` uses the same request and outcome fields as the vision check. The project owner can send a synthetic WAV sample for a potentially billable completion. The probe does not save settings.
+- A new custom row on `PUT /models` can set `audioInput` to a boolean. The returned `audio` field reports support for the current connection and is read-only.
 
 ### Provider key minting
 
@@ -1054,7 +1057,7 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/tasks` | Starts a Task: `{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?}` → 202 |
-| POST | `/steer` | Queues a steering message for the running Task: `{text, images?}` → 202 |
+| POST | `/steer` | Queues a steering message for the running Task: `{text, images?, audio?}` → 202 |
 | DELETE | `/steer/:steerId` | Recalls a steering message that has not been delivered yet |
 | DELETE | `/follow-ups/:followUpId` | Recalls a queued follow-up Task |
 | POST | `/interrupt` | Sends one waiting message now: `{followUpId}` or `{steerId}` → 202 |
@@ -1071,11 +1074,11 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 - `POST /tasks` answers `{sessionId, queued?, steered?}`. With `queueIfBusy`, a busy Session holds the input as a follow-up (`queued: true`) and starts it as an ordinary next Task once the Session is idle; `task_state` events report the number queued. `file` input parts are written to the Session scratchpad and handed to the model as `[attached file: <path>]` lines (see [Request bodies](#request-bodies)).
 - `POST /tasks` with `interrupt: true` stops a busy Session's run and sends the input right after the turn it cut. The input goes to the head of the follow-up queue (behind earlier interrupts; the queue's cap still applies), the run is aborted as `POST /abort` aborts it, and the input starts first once the run settles (`queued: true`); follow-ups queued before it start after it. Whatever the cut turn had produced is sent ahead of it, so the committed history is unchanged. Steering not yet delivered is handed back as it is on `POST /abort` (`returnedSteering`). Until it starts, the entry is listed in `pendingFollowUps` with `interrupt: true` and can be recalled. An idle Session just starts the Task. Combining it with `queueIfBusy` or `goal` returns 400.
 - `POST /tasks` with `steerIfBusy: true` is one request whatever the Session is doing, decided under the Session lock. An idle Session starts the Task. A running Task takes the input as steering, as `POST /steer` gives it, with the same mirror, recall and hand-back, and `file` parts riding as `[attached file: <path>]` lines; the answer is `{sessionId, queued: false, steered: true}`. A compaction, which has no Task to steer, or a run already settling queues the input as `queueIfBusy` does (`queued: true`). Combining it with `interrupt` or `goal` returns 400; `queueIfBusy` alongside it changes nothing.
-- `POST /tasks` with `goal: {budget?}` starts a goal loop instead. It returns 409 `goal_plugin_not_installed` unless the `goal` plugin is installed on the agent. If the plugin's start hook fails (its script errors or times out, or the sandbox refuses to run it), it returns 409 `goal_start_failed` with the reason, and no task is started. The objective is the input's text, with any leading marker blocks removed, so the input must carry non-empty text (400 otherwise): an image alone states no objective. Images are sent in round 1 as ordinary input, and later rounds re-inject only the objective text. `file` parts are refused with 400, because nothing carries them into the objective that every round re-injects. See [Goal mode](/goal-mode).
+- `POST /tasks` with `goal: {budget?}` starts a goal loop instead. It returns 409 `goal_plugin_not_installed` unless the `goal` plugin is installed on the agent. If the plugin's start hook fails (its script errors or times out, or the sandbox refuses to run it), it returns 409 `goal_start_failed` with the reason, and no task is started. The objective is the input's text, with any leading marker blocks removed, so the input must carry non-empty text (400 otherwise): an image alone states no objective. Images and `audio` parts are sent in round 1 as ordinary input, and later rounds re-inject only the objective text. `file` parts are refused with 400, because nothing carries them into the objective that every round re-injects. See [Goal mode](/goal-mode).
 - `POST /tasks` with `promptHooks: [name, …]` carries the composer's switches. For each named hook package, in order, the Server runs its `"trigger": "host"` `user_prompt` command on the user's words and sends the context right behind the message, stamped `sender: "harness"`. The commands run when the request is accepted, so a queued or interrupting input waits with its contexts, while its queue line and recall stay the user's own; an input that becomes steering runs none. A package the agent does not have, or that declares no such command, returns 409 `prompt_hook_not_installed`; a command that fails returns 409 `prompt_hook_failed` with the reason. Neither starts or queues anything. Combining it with `goal` returns 400.
-- `POST /steer` delivers the message between turns as a standalone `[user_steering]` user message, with its images right after it. Either field can carry the message on its own, but a request with neither returns 400. It returns 409 `not_running` when no Task is in progress.
-- `DELETE /steer/:steerId` takes an id from `pendingSteering` in `task_state` and withdraws that message from the queue. It answers 200 with the original content, `{text, images, files}`, so the composer can restore it for editing: files are read back from the scratchpad as data URLs, and their copies on disk are deleted. Once the message was delivered to the model, it returns 409 `not_pending`.
-- `DELETE /follow-ups/:followUpId` takes an id from `pendingFollowUps` in `task_state` and removes that follow-up before it starts. It answers 200 with the original content, `{text, images, files}`, which every queued follow-up carries however it was queued. It returns 409 `follow_up_started` once the follow-up has started or when the id is unknown.
+- `POST /steer` delivers the message between turns as a standalone `[user_steering]` user message, with its images and audio clips right after it. `audio` is a list of data URLs under the same rules as an `audio` input part (see [Request bodies](#request-bodies)). Any field can carry the message on its own, but a request with none returns 400. It returns 409 `not_running` when no Task is in progress.
+- `DELETE /steer/:steerId` takes an id from `pendingSteering` in `task_state` and withdraws that message from the queue. It answers 200 with the original content, `{text, images, audio?, files}`, so the composer can restore it for editing: audio clips come back as their data URLs, files are read back from the scratchpad as data URLs, and their copies on disk are deleted. Once the message was delivered to the model, it returns 409 `not_pending`.
+- `DELETE /follow-ups/:followUpId` takes an id from `pendingFollowUps` in `task_state` and removes that follow-up before it starts. It answers 200 with the original content, `{text, images, audio?, files}`, which every queued follow-up carries however it was queued. It returns 409 `follow_up_started` once the follow-up has started or when the id is unknown.
 - `POST /interrupt` does what `interrupt: true` does for one message already waiting: the queued follow-up `followUpId` names, which keeps its id, or the undelivered steering message `steerId` names. The body names exactly one of them (400 otherwise). It returns 409 `follow_up_started` when the follow-up has already started, and 409 `not_pending` when the steering message already reached the model.
 - `POST /tool-calls/:toolCallId/background` hands one executing tool call back as a background task, so the turn can close and the conversation can continue. The call ends as `completed` with its `process_id` or `subagent_id`, nothing is killed, and the result arrives later as the usual background-task notice. It returns 404 `tool_call_not_found` when nothing with that id is executing (the id is unknown, the call already finished, or the runtime is gone), and 409 `tool_not_detachable` when the call is running but its tool has no background form. Only `exec_command` and `run_subagent` have one.
 - `POST /subagents/:childSessionId/message` delivers the text as user input to the child, whatever its state. `outcome` is `steered` when the child was running and the message was queued as steering, `started` when the idle child began a follow-up run, and `resumed` when a released child was revived and began its next round. The child runs at its own context's thinking level, which you can pin with `PATCH` on the child Session. An empty `text` returns 400, 404 `subagent_gone` means the child's record does not exist or cannot be revived, and 409 `subagent_busy` means the child cannot take a message right now.
@@ -1097,6 +1100,11 @@ interface TaskCreateRequest {
 type TaskInputPart =
   | { type: "text"; text: string }
   | { type: "image_url"; imageUrl: string }    // pasted images arrive as data URLs, ≤20MB (413 image_too_large)
+  // Audio clip: data:audio/wav or data:audio/mpeg base64 (audio/x-wav, audio/wave,
+  // audio/vnd.wave and audio/mp3 are accepted as aliases), ≤20MB (413 audio_too_large),
+  // counted toward the per-message total. Saved to the Session scratchpad and named by an
+  // `[attached file: <path>]` line; a model with audio input also hears it.
+  | { type: "audio"; dataUrl: string }
   // File attachment: base64 data: URL, by default ≤100MB each (413 file_too_large beyond that),
   // at most 20 per request and 120MB of decoded bytes in total (413 too_many_files /
   // payload_too_large; all three are checked before anything is written). The two sizes are
@@ -1145,7 +1153,7 @@ There are two ways to change model. The in-session switch is `POST /switch-model
 | DELETE | `/files/content?path=&ifVersion=` | Deletes one file → 204 |
 | POST | `/files/reveal?path=` | Shows the file in the machine's own file manager → 204 |
 | GET | `/files/search?q=` | Searches the whole Workspace by entry name |
-| GET | `/scratchpad/:fileName` | Reads a scratch file of the Session, such as an input image or file attachment |
+| GET | `/scratchpad/:fileName` | Reads a scratch file of the Session, such as an input image, audio clip or file attachment |
 
 - `GET /files/preview-redirect` backs **Open in new tab** and the rendered HTML view of the **Files** panel; see [Preview on a separate origin](#preview-on-a-separate-origin).
 - `PUT /files/content` answers with the version it wrote in `ETag`: the marker the next conditional write of the same file carries, so the **Files** panel's editor keeps editing after a save.
@@ -1172,8 +1180,8 @@ The file name is always sent as `filename*=UTF-8''` with percent-encoding.
 `GET /scratchpad/:fileName` serves the same kind of untrusted bytes (uploads and temporary files an agent wrote) and is locked down the same way, without the flags:
 
 - `X-Content-Type-Options: nosniff` is always sent.
-- A fixed allowlist of five inert image types (`.png` / `.jpg` / `.jpeg` / `.gif` / `.webp`) is served inline, for the conversation's `<img>` tags.
-- Everything else is served as `application/octet-stream` with `Content-Disposition: attachment`, so nothing except those images can render as a document on the app's origin.
+- A fixed allowlist of five inert image types (`.png` / `.jpg` / `.jpeg` / `.gif` / `.webp`) and eight audio types (`.wav` / `.mp3` / `.m4a` / `.aac` / `.ogg` / `.oga` / `.flac` / `.webm`, with audio MIME types) is served inline, for the conversation's `<img>` tags and the play buttons on audio file tiles.
+- Everything else is served as `application/octet-stream` with `Content-Disposition: attachment`, so nothing except those images and audio can render as a document on the app's origin.
 
 ### Preview on a separate origin
 
@@ -1496,6 +1504,7 @@ export type ServerEvent =
       returnedSteering?: PendingSteeringInfo[];
       pendingFollowUps?: PendingFollowUpInfo[];
       subagents?: SubagentRuntimeInfo[];
+      quiescent?: boolean;
     }
   | { type: "session_title"; sessionId: string; title: string }
   | { type: "session_state"; sessionId: string; projectId: string; state: "idle" | "running" | "compacting"; lastActiveAt: string; hasTrace: boolean }
@@ -1552,6 +1561,7 @@ export type ServerEvent =
 
 - `approval_request` covers every call under `always-ask`, and calls with `rw` or unknown permission under `read-only`. Pending approvals are sent again on reconnect.
 - `task_state` also carries the number of queued follow-ups (`queued`), the steering messages still waiting for delivery (`pendingSteering`), steering that the run ended without delivering (`returnedSteering`), the queued follow-ups themselves (`pendingFollowUps`) and the live subagent children (`subagents`). An absent field means none.
+- An `idle` `task_state` also carries `quiescent`: `true` when the Session owes no background report, `false` while a command or subagent the agent started in the background will still report. With `false`, the report starts the Session's next Task; if the last owed work settles without a report instead, a fresh `idle` `task_state` with `quiescent: true` follows. `penguin run` and `penguin session input` exit at an idle with `quiescent: true`. A subagent child's `task_state` and servers before this field omit it; a client then treats the first idle as the end.
 - `session_title` is sent on the Session's channel and on the user channels of the Project's owner and members.
 - `session_state` names the Session by `sessionId` and its Project by `projectId`, so every row of a Session list stays live, not only the conversation a client has open, and a list can tell a Session of its own Project that it holds no row for, which it can then fetch by id; the Web App's sidebar shows that row only if the Session is active. It carries the row fields needed to redraw the row without refetching: `lastActiveAt` as just stamped, and `hasTrace`, which is true whenever the state is `running` or `compacting`, because a running Session has by definition started a Task. It is sent to the user channels of the Project's owner and members.
 - `session_background` fires when a command moves to the background past its yield window or starts with `run_in_background`, when a process exits or is stopped, and when a background subagent starts, settles or is released. It carries `SessionInfo.backgroundTasks` as it now stands (`processes` = background command sessions still running, `subagents` = subagent Sessions moved to the background and mid-round), zeros included, so a list can clear its mark without refetching. The list rows and the single-Session GET omit the field when both counts are zero. Its audience is the same as for `session_state`.

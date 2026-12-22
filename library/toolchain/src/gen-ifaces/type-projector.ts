@@ -207,7 +207,7 @@ export function createTypeProjector(
     // itself and needs no cut. Anonymous shapes still guard on identity.
     const key = namedKeyOf(type);
     if (key !== null && !(type.getFlags() & (primitiveFlag | tsMod.TypeFlags.Literal))) {
-      if (key in types || stack.includes(type)) return { $ref: key };
+      if (key in types) return { $ref: key };
       types[key] = null; // reserve: a self-reference met while projecting resolves to $ref
       // Projected from ITS OWN root so named types cut at the same depth regardless of reach path.
       const projected = projectData(type, atNode, [type]);
