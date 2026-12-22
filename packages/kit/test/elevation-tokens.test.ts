@@ -127,3 +127,12 @@ describe("theme-pack bridge planes", () => {
     expect(bridge).not.toMatch(/^\s*--shadow-(?:2xs|xs|sm|md|lg|xl|2xl)\s*:/m)
   })
 })
+
+describe("scrims", () => {
+  it("dim the page and never blur it, the search overlay's too", () => {
+    const styles = style("style-penguin.css").replace(/\/\*[\s\S]*?\*\//g, "")
+    expect(styles).toContain(".pk-dialog-overlay")
+    expect(styles).not.toMatch(/backdrop-(filter|blur)/)
+    expect(tokens).not.toMatch(/backdrop-(filter|blur)/)
+  })
+})
