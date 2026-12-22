@@ -10,8 +10,8 @@
  * failed can be retried; one that lost its connection is first retried by itself, a few times
  * (upload-retry.ts). A message names a ready item by its upload id; an item whose upload
  * lives on another server than the message's target (a draft moved to another machine, a
- * hand-off), has waited longer than the server keeps one, or whose server has no staging at all,
- * goes inline as a data URL instead.
+ * hand-off), or whose server has no staging at all, goes inline as a data URL instead. One that
+ * waited until the server is about to drop it is uploaded again (`renew`).
  *
  * It is a plain object outside React, with a subscribe/snapshot pair for useSyncExternalStore,
  * because its work outlives a render: an unsent message (draft-uploads.ts) keeps its tray, and an
@@ -177,18 +177,8 @@ function dataUrlType(dataUrl: string): string {
 let sequence = 0;
 const nextId = () => `att-${++sequence}`;
 
-/**
- * An upload younger than this is named by its id: half of what the server keeps an unused one for
- * (STAGED_UPLOAD_TTL_MS in upload-staging.ts). An older one goes inline.
- */
-const UPLOAD_REUSE_MS = 12 * 60 * 60 * 1000;
-
-/** The upload id a message to `target` can name `item` by; null when its bytes go inline. */
-function stagedOn(item: TrayItem, target: string | null): string | null {
-  const { upload } = item;
-  if (upload === null || upload.server !== target) return null;
-  return Date.now() - upload.at < UPLOAD_REUSE_MS ? upload.uploadId : null;
-}
+/** An hour less than the server keeps an unused upload for (STAGED_UPLOAD_TTL_MS in upload-staging.ts). */
+const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
 
 /** Progress is drawn in whole steps: a repaint per percent of a fast upload is wasted work. */
 const PROGRESS_STEP = 0.05;
@@ -440,7 +430,8 @@ export class AttachmentTray {
    */
   clear(sent: { consumedOn: string | null } | null = null): void {
     for (const item of this.#all()) {
-      const consumed = sent !== null && stagedOn(item, sent.consumedOn) !== null;
+      const consumed =
+        sent !== null && item.upload !== null && item.upload.server === sent.consumedOn;
       this.#release(item, !consumed);
     }
     for (const clip of this.#audio) if (clip.blob) this.ports.revoke(clip.src);
@@ -461,6 +452,16 @@ export class AttachmentTray {
     if (!item || item.state !== "error" || item.blob === null) return;
     this.#patch(id, { state: "uploading", progress: 0, error: null });
     void this.#upload(id);
+  }
+
+  /** Uploads again what waited so long that the server drops it, or has: it is `busy` until then. */
+  renew(): void {
+    for (const { id, blob, upload } of this.#all()) {
+      if (!blob || !upload || Date.now() - upload.at < UPLOAD_KEPT_MS) continue;
+      this.ports.unstage(upload.uploadId, upload.server);
+      this.#patch(id, { state: "uploading", progress: 0, upload: null });
+      void this.#upload(id);
+    }
   }
 
   #release(item: TrayItem, unstageIt: boolean): void {
@@ -590,15 +591,15 @@ export class AttachmentTray {
   }
 
   /**
-   * The images as a message to `target` names them: by upload id where that server still holds
-   * them, inline otherwise. Only ready items; call when `busy` and `failed` are both zero.
+   * The images as a message to `target` names them: by upload id where they are staged on that
+   * server, inline otherwise. Only ready items; call when `busy` and `failed` are both zero.
    */
   async imageParts(target: string | null): Promise<ImagePart[]> {
     const parts: ImagePart[] = [];
     for (const item of this.#images) {
       if (item.state !== "ready") continue;
-      const uploadId = stagedOn(item, target);
-      if (uploadId !== null) parts.push({ uploadId });
+      if (item.upload && item.upload.server === target)
+        parts.push({ uploadId: item.upload.uploadId });
       else if (item.blob) parts.push({ imageUrl: await this.ports.readDataUrl(item.blob) });
       else if (item.url) parts.push({ imageUrl: item.url });
     }
@@ -610,9 +611,8 @@ export class AttachmentTray {
     const parts: FilePart[] = [];
     for (const item of this.#files) {
       if (item.state !== "ready") continue;
-      const uploadId = stagedOn(item, target);
-      if (uploadId !== null) {
-        parts.push({ fileName: item.name, uploadId });
+      if (item.upload && item.upload.server === target) {
+        parts.push({ fileName: item.name, uploadId: item.upload.uploadId });
       } else if (item.blob) {
         parts.push({ fileName: item.name, dataUrl: await this.ports.readDataUrl(item.blob) });
       } else if (item.url) parts.push({ fileName: item.name, dataUrl: item.url });

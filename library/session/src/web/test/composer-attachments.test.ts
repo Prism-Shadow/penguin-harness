@@ -14,6 +14,8 @@
  * - Given a message that was sent, or a file that was removed, then neither comes back.
  * - Given a deleted conversation, then its uploads are taken back from the server.
  * - Given an upload that is still running in one conversation, then another one's does not wait.
+ * - Given a message that waited for longer than the server keeps an upload, when its page is shown
+ *   again, then the file is uploaded again, and the message names that copy.
  */
 import { Activity, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
@@ -78,6 +80,7 @@ afterEach(async () => {
   await unmountAll();
   opened.forEach(forgetSessionUploads);
   opened.clear();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -249,6 +252,20 @@ describe("the attachments of an unsent message", () => {
     await waitFor(() => staged === 1);
     await click(button(S.chat.send));
     expect(files(sent[0])).toEqual([{ type: "file", fileName: "small.txt", uploadId: "up-1" }]);
+  });
+
+  it("are uploaded again when they waited longer than the server keeps them", async () => {
+    const view = await open("a");
+    await attach("old.txt");
+    await waitFor(() => staged === 1);
+    await view.rerender(page("a", { hidden: true }));
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now + 25 * 60 * 60 * 1000);
+    await view.rerender(page("a"));
+    await waitFor(() => staged === 2);
+    await click(button(S.chat.send));
+    expect(files(sent[0])).toEqual([{ type: "file", fileName: "old.txt", uploadId: "up-2" }]);
+    expect(dropped()).toEqual(["up-1"]);
   });
 
   it("go with a deleted conversation, off the server too", async () => {

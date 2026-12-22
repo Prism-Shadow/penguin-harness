@@ -16,8 +16,8 @@
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
- * Given an upload that waited longer than the server is sure to keep it, then the message carries
- *   the bytes, and what is left of the upload is dropped once it is sent.
+ * Given an upload that waited until the server is about to drop it, when it is renewed, then it is
+ *   uploaded again and the message names the new copy; before that, the first one is kept.
  * Given an upload the server refuses as too large, then the tile stops on that reason at once.
  * Given an upload that loses its connection, then it is tried again by itself — the tile still
  *   uploading meanwhile — and lands when the link comes back; only after every automatic try
@@ -257,20 +257,28 @@ describe("attachment tray", () => {
     ]);
   });
 
-  it("inlines an upload that waited too long for the server to still hold it", async () => {
+  it("uploads again what waited until the server is about to drop it", async () => {
     const fake = fakePorts();
     const tray = new AttachmentTray(fake.ports);
     tray.addFiles([new File(["notes"], "notes.txt")], context().ctx);
     fake.stages[0]!.done.resolve({ uploadId: "up-old" });
     await flush();
+    const uploaded = Date.now();
+
+    const clock = vi.spyOn(Date, "now").mockReturnValue(uploaded + 22 * 60 * 60 * 1000);
+    tray.renew();
+    expect(tray.busy).toBe(0);
     expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-old" }]);
 
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
-    expect(await tray.fileParts(null)).toEqual([
-      { fileName: "notes.txt", dataUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
-    ]);
-    tray.clear({ consumedOn: null });
+    clock.mockReturnValue(uploaded + 25 * 60 * 60 * 1000);
+    tray.renew();
+    tray.renew();
+    expect(tray.busy).toBe(1);
+    expect(fake.stages).toHaveLength(2);
     expect(fake.unstaged).toEqual(["up-old"]);
+    fake.stages[1]!.done.resolve({ uploadId: "up-new" });
+    await flush();
+    expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-new" }]);
   });
 
   it("stops a refused upload on its reason at once", async () => {

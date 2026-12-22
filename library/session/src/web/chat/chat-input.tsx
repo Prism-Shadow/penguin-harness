@@ -1049,6 +1049,8 @@ export function ChatInput({
   // also runs when an <Activity> hides the page or the composer. Without one there is nothing to
   // free: the subagent composer takes text only.
   const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
+  // Back at a message that waited for a day: its uploads are renewed before anyone presses Send.
+  useEffect(() => tray.renew(), [tray]);
   const {
     images,
     audio: audioClips,
@@ -1949,6 +1951,7 @@ export function ChatInput({
   const send = async () => {
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
+    tray.renew();
     if (tray.busy > 0) {
       toastInfo(S.chat.attachmentsPending);
       return;
