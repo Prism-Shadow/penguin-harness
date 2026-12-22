@@ -263,6 +263,14 @@ const FOOT_BOX = "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-
 /** Held for a chord, they say nothing on their own. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
 
+/**
+ * Whether what an input method is composing is already what is meant. Mostly it is not: letters on
+ * their way to a word (`tie zhi`), or half of one. Hangul is, and its last syllable stays open
+ * until the next key. On Android keyboards compose plain words too, so nothing tells those apart.
+ */
+const meantAsComposed = (data: string | null): boolean =>
+  /^\p{Script=Hangul}+$/u.test(data ?? "") || /Android/.test(navigator.userAgent);
+
 /** The keys that move the highlight. */
 const MOVES: Readonly<Record<string, PaletteMove>> = {
   ArrowDown: "next",
@@ -303,9 +311,14 @@ function PalettePanel({
 
   /** Null in the panel's first frame, which is the field alone. */
   const [asked, setAsked] = useState<Asked | null>(null);
+  /**
+   * What the field said before the word an input method is composing. Until that word is confirmed
+   * the results go on answering this, whatever asks them.
+   */
+  const before = useRef<string | null>(null);
   /** What the field and the tabs say now, and what the results were last asked. */
   const now = useRef({ text, tab });
-  now.current = { text, tab };
+  now.current = { text: before.current ?? text, tab };
   const answered = useRef<Asked | null>(null);
   const waiting = useRef<(() => void) | null>(null);
 
@@ -404,26 +417,30 @@ function PalettePanel({
     (next: { tab?: PaletteTab; text?: string }) => {
       early.current = null;
       if (next.tab !== undefined) setTab(next.tab);
-      if (next.text !== undefined) setText(next.text);
+      if (next.text !== undefined) {
+        before.current = null;
+        // The field may say it already: then no render follows to tell.
+        now.current = { ...now.current, text: next.text };
+        setText(next.text);
+      }
       askSoon();
     },
     [askSoon],
   );
 
-  /** An input method spells a word (`tie zhi` on its way to 贴纸): letters nobody searches for. */
-  const spelling = useRef(false);
-
-  const onValueChange = (value: string, typed: InputEvent) => {
-    early.current = null;
-    spelling.current = typed.isComposing && /^[ -~]+$/.test(typed.data ?? "");
-    if (spelling.current) {
-      setText(value);
-      return;
-    }
+  const search = (value: string) => {
+    const from = before.current ?? text;
     const scoped = PREFIXES[value.charAt(0)];
-    if (scoped !== undefined && text === "" && (link.current?.tabs ?? allTabs).includes(scoped))
+    if (scoped !== undefined && from === "" && (link.current?.tabs ?? allTabs).includes(scoped))
       go({ tab: scoped, text: value.slice(1) });
     else go({ text: value });
+  };
+  const onValueChange = (value: string, typed: InputEvent) => {
+    early.current = null;
+    if (typed.isComposing && !meantAsComposed(typed.data)) {
+      before.current ??= text;
+      setText(value);
+    } else search(value);
   };
 
   const cycle = (step: 1 | -1) => {
@@ -550,10 +567,8 @@ function PalettePanel({
           cmdk-input=""
           value={text}
           onChange={(event) => onValueChange(event.target.value, event.nativeEvent as InputEvent)}
-          // The letters were taken as they stand: they are the word.
-          onCompositionEnd={() => {
-            if (spelling.current) askSoon();
-            spelling.current = false;
+          onCompositionEnd={(event) => {
+            if (before.current !== null) search(event.currentTarget.value);
           }}
           onKeyDown={onKeyDown}
           type="text"

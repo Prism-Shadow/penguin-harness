@@ -15,6 +15,7 @@
  * - the count is what there is; a group with more leads to its tab, a tab with none to All;
  * - recent searches stand under the first group, two of them, forgotten one by one or at once;
  * - a key that acts on the list acts on the list of what is typed, however fast it follows;
+ * - an input method's word is searched once it is confirmed; until then the list stands as it was;
  * - Enter opens the row that is lit on the page; an answer that lands later joins below that row;
  * - an Enter ahead of the finds opens the first row once it is certain and drawn, and typing on, a
  *   key that moves the highlight, another tab and closing call it off.
@@ -559,33 +560,96 @@ describe("the palette panel", () => {
     });
   });
 
-  it("waits with the list for the word an input method spells, not its letters", async () => {
-    await open();
-    const spell = (value: string, data: string) =>
+  describe("while an input method composes", () => {
+    /** What Chromium sends for a word on its way: the field as it stands, and the word's own part. */
+    const compose = (value: string, data: string) =>
       act(async () => {
         const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
         set.call(field(), value);
         field().dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true, data }));
       });
-    const end = () =>
+    const confirm = () =>
       act(async () => {
         field().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
       });
-    await spell("zh", "zh");
-    await settle();
-    expect(field().value).toBe("zh");
-    expect(highlighted()).toBe("conversations:Redesign the palette");
-    // The word itself is searched at once, before it is committed.
-    await spell("研", "研");
-    await settle();
-    expect(rows()).toEqual([]);
-    // Letters committed as they stand are a word too.
-    await spell("resea", "resea");
-    await settle();
-    expect(rows()).toEqual([]);
-    await end();
-    await settle();
-    expect(highlighted()).toBe("agents:Researcher");
+    const listText = () => document.querySelector("[data-palette-list]")!.textContent;
+
+    it("keeps the list as it is until the word is confirmed, then searches it", async () => {
+      await open();
+      const before = [rows(), listText(), count(), metaTitle()];
+      runs.clear();
+      // The letters, the narrow space macOS sets between syllables, half a word chosen, the word.
+      for (const word of ["re", "re\u2006sou", "re sou", "\u70edsou", "Research"]) {
+        await compose(word, word);
+        await settle();
+        expect(field().value).toBe(word);
+        expect([rows(), listText(), count(), metaTitle()]).toEqual(before);
+        expect(highlighted()).toBe("conversations:Redesign the palette");
+      }
+      expect(runs.size).toBe(0);
+      await confirm();
+      await settle();
+      expect(highlighted()).toBe("agents:Researcher");
+      expect(rows()).toEqual(["agents:Researcher"]);
+    });
+
+    it("keeps the finds of the words before it", async () => {
+      await open();
+      await type(field(), "zeta");
+      await settle();
+      const before = [rows(), listText(), count()];
+      await compose("zeta ming", "ming");
+      await settle();
+      expect([rows(), listText(), count()]).toEqual(before);
+      // Given up: the field is what it was, and so is the list.
+      await compose("zeta ", "");
+      await confirm();
+      await settle();
+      expect([rows(), listText(), count()]).toEqual(before);
+    });
+
+    it("keeps to it in the first frames too, when the panel asks its sources one after another", async () => {
+      await act(async () => openPalette());
+      await compose("sou", "sou");
+      await settle();
+      expect(field().value).toBe("sou");
+      expect(highlighted()).toBe("conversations:Redesign the palette");
+      await confirm();
+      await settle();
+      expect(rows()).toEqual([]);
+    });
+
+    it("asks for the word an Enter means that follows its confirmation at once", async () => {
+      await open();
+      await compose("Fix", "Fix");
+      await confirm();
+      await key("Enter");
+      expect(ran).toEqual(["conversations:Fix the dock"]);
+    });
+
+    it("narrows with a prefix that was composed", async () => {
+      await open();
+      await compose("\uff20", "\uff20");
+      await confirm();
+      await settle();
+      expect(pressedTab()).toEqual([S.commandPalette.tabs.agents]);
+      expect(field().value).toBe("");
+    });
+
+    it("searches Hangul as it is written: its last syllable stays open", async () => {
+      await open();
+      await compose("\ud55c", "\ud55c");
+      await settle();
+      expect(rows()).toEqual([]);
+    });
+
+    it("searches as typed on Android, where a keyboard composes plain words", async () => {
+      vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 16; Pixel 10)" });
+      await open();
+      await compose("resea", "resea");
+      await settle();
+      expect(highlighted()).toBe("agents:Researcher");
+    });
   });
 
   it("leaves the keys of an input method to it", async () => {
