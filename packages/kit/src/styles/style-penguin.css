@@ -4941,7 +4941,7 @@
      is reserved whether the page scrolls or not, and the padding steps with the frame's own width
      (not the viewport's: a page beside an open sidebar is narrow sooner). */
   .pk-page-frame {
-    scrollbar-gutter: stable;
+    scrollbar-gutter: stable both-edges;
     @apply @container/page-frame h-full min-h-0 w-full flex-1 overflow-y-auto overscroll-contain;
   }
 
