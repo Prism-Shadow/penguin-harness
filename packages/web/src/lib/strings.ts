@@ -2208,6 +2208,7 @@ export const zh = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "复制",
     copied: "已复制",
+    copyFailed: "没能复制。",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "说明",
     /** The same, named for what it explains — so the trigger never repeats the heading it sits in. */

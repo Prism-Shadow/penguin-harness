@@ -66,7 +66,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  toast,
 } from "@prismshadow/penguin-kit";
 import {
   ChevronDownIcon,
@@ -79,11 +78,11 @@ import {
 import {
   api,
   S,
+  copyAndSay,
   sessionActivityLabel,
   useAuth,
   useProject,
   useLiveSessionStatuses,
-  writeClipboard,
   orgKey,
   toastApiError,
   CornerStatus,
@@ -234,9 +233,7 @@ function DeskRow({
       onMessaging(sessionId);
       return;
     }
-    // The menu closes under the click, so the confirmation is a toast, shown once the write
-    // has landed.
-    void writeClipboard(sessionId).then((ok) => ok && toast.success(S.common.copied));
+    void copyAndSay(sessionId);
   };
 
   const hint = row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name;

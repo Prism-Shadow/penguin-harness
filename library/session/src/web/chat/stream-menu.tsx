@@ -29,11 +29,10 @@ import {
   MENU_KEY,
   S,
   canCopyImage,
+  copyAndSay,
   excerptReference,
   startDownload,
-  writeClipboard,
   writeClipboardImage,
-  writeSelectionCopy,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ComposerReference, RowActionItem } from "@prismshadow/penguin-web/internal";
 
@@ -77,8 +76,6 @@ export interface StreamActs {
   onQuote?: (reference: ComposerReference) => void;
   onFork?: (target: ForkTarget) => void;
 }
-
-const copied = (ok: boolean) => void (ok && toast.success(S.common.copied));
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -124,7 +121,7 @@ function linkEntries(href: string, acts: StreamActs): RowActionItem[] {
       icon: <LinkIcon />,
       group: "copy",
       hotkey: MENU_KEY.copyLink,
-      onSelect: () => void writeClipboard(href).then(copied),
+      onSelect: () => void copyAndSay(href),
     },
   ];
 }
@@ -156,7 +153,7 @@ function fileEntries(path: string, acts: StreamActs): RowActionItem[] {
     icon: <CopyIcon />,
     group: "copy",
     hotkey: MENU_KEY.copy,
-    onSelect: () => void writeClipboard(path).then(copied),
+    onSelect: () => void copyAndSay(path),
   });
   if (fileUrl)
     entries.push({
@@ -216,11 +213,7 @@ function textEntries(text: StreamText, acts: StreamActs): RowActionItem[] {
       icon: <CopyIcon />,
       group: "copy",
       hotkey: MENU_KEY.copy,
-      // A selection is written as ⌘C writes it (lib/selection-copy.ts).
-      onSelect: () =>
-        void (text.of === "selection" ? writeSelectionCopy : writeClipboard)(text.value).then(
-          copied,
-        ),
+      onSelect: () => void copyAndSay(text.value),
     },
     ...(plain !== undefined && MARKDOWN.test(text.value)
       ? [
@@ -230,7 +223,7 @@ function textEntries(text: StreamText, acts: StreamActs): RowActionItem[] {
             icon: <TypeIcon />,
             group: "copy" as const,
             hotkey: MENU_KEY.copyPlain,
-            onSelect: () => void writeClipboard(plain()).then(copied),
+            onSelect: () => void copyAndSay(plain()),
           },
         ]
       : []),

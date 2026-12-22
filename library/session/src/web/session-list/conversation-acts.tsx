@@ -13,10 +13,10 @@ import { useMatch, useNavigate } from "react-router";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { toast } from "@prismshadow/penguin-kit";
 import {
   S,
   api,
+  copyAndSay,
   failureNode,
   forgetKeptFiles,
   forgetSession,
@@ -35,7 +35,6 @@ import {
   useAuth,
   useProject,
   useSessionsStore,
-  writeClipboard,
 } from "@prismshadow/penguin-web/internal";
 import type { OpenPage, SessionRowAction } from "@prismshadow/penguin-web/internal";
 import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
@@ -343,10 +342,7 @@ export function useConversationActs(onNavigate?: () => void): ConversationActs {
       messaging: ask("messaging"),
       // The copy opens as a row of this Project's list.
       ...(here ? { fork: () => void forkConversation(place.current, session) } : {}),
-      // The menu closes under the reader, so a toast is the confirmation that survives it —
-      // once the write has landed.
-      copy: () =>
-        void writeClipboard(session.sessionId).then((ok) => ok && toast.success(S.common.copied)),
+      copy: () => void copyAndSay(session.sessionId),
       // An archived conversation is in no list a pin would order.
       ...(session.archived
         ? {}

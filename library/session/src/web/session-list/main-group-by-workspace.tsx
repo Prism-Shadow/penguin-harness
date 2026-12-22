@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import { FolderIcon, FolderOpenIcon } from "kubai-icons-react/line";
-import { toast } from "@prismshadow/penguin-kit";
 import {
   LineIcon,
   S,
+  copyAndSay,
   nameOnMachine,
   sessionWork,
-  writeClipboard,
 } from "@prismshadow/penguin-web/internal";
 
 import { GroupBlock } from "./main-group-block";
@@ -122,10 +121,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
                 }),
               onTogglePin: () => togglePin(group.key),
               onRename: () => fullPath !== null && openRenameWorkspace(fullPath, group.machineId),
-              onCopyPath: () =>
-                void writeClipboard(fullPath ?? "").then(
-                  (ok) => ok && toast.success(S.common.copied),
-                ),
+              onCopyPath: () => void copyAndSay(fullPath ?? ""),
               // The count the delete confirmation names is the group's whole active share, never
               // the search-filtered rows.
               onDelete: () => {
