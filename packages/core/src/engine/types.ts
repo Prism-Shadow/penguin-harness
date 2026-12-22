@@ -26,6 +26,8 @@ export interface TraceSink {
   rotate?(): Promise<void>;
   /** Optional: absolute path of the file the next `write` lands in (what stop hooks read the conversation from). */
   currentPath?(): string;
+  /** Optional: the records of the current file that are not in it yet, because the disk refuses them. */
+  waiting?(): AmspRecord[];
   /** Optional: what the sink holds in memory because the disk refused it, null when nothing (see trace/writer.ts). */
   unsaved?(): UnsavedTrace | null;
   /** Optional: attaches the single listener for the moments `unsaved` begins, changes its reason and ends. */

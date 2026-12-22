@@ -184,6 +184,13 @@ export class Writer {
     return this.failing === null ? null : { ...this.failing, records: this.held.length };
   }
 
+  /** The records of the current file that are not wholly in it: who reads the file adds them. */
+  waiting(): AmspRecord[] {
+    return this.held
+      .filter((record) => record.index === this.index)
+      .map((record) => JSON.parse(record.line.toString("utf8")) as AmspRecord);
+  }
+
   /** Attaches the single listener for the moments `unsaved()` begins, changes its reason and ends. */
   onUnsavedChange(listener: () => void): void {
     this.unsavedListener = listener;
@@ -203,7 +210,13 @@ export class Writer {
     this.closed = true;
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
     this.retryTimer = null;
-    return this.saveUnsaved();
+    const saved = await this.saveUnsaved();
+    if (!saved) {
+      process.stderr.write(
+        `[trace] ${this.sessionId}: ended with ${this.held.length} records not written\n`,
+      );
+    }
+    return saved;
   }
 
   /** Writes what is held, in order, until it is empty or the disk refuses one. Never throws. */

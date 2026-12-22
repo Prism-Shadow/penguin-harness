@@ -1354,7 +1354,8 @@ export class Session {
    * The hand-off note (see ContextEngineDeps.buildHandoff), built from the running Trace file —
    * the one being closed, since the rotation comes after it — with `closing`, the
    * `compaction_end` the engine writes next, behind its records: the note reads the file as a
-   * restart will find it. An unreadable file gives the note without its digest.
+   * restart will find it. Records a full disk keeps out of the file are read from memory. An
+   * unreadable file gives the note without its digest.
    */
   private async compactionHandoff(
     template: string | undefined,
@@ -1364,7 +1365,7 @@ export class Session {
     const written =
       tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
     return userText(
-      buildCompactionHandoff([...written, closing], {
+      buildCompactionHandoff([...written, ...(this.trace?.waiting?.() ?? []), closing], {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),

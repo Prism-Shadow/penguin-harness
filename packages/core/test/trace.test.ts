@@ -387,6 +387,8 @@ describe("Writer", () => {
       await writer.rotate();
       await writer.write(c!);
       expect(writer.unsaved()).toMatchObject({ reason: "disk_full", records: 2 });
+      // Who reads the current file reads these with it (the compaction's hand-off does).
+      expect(writer.waiting()).toEqual([c]);
       disk.free();
       await writer.write(d!);
       expect(await readTrace(firstPath)).toEqual([a, b]);
