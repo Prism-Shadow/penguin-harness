@@ -44,7 +44,8 @@ A host thinks in four ports and three verbs.
 The ports are the host's harness seen from the loop: a **mutation** port proposes the next
 candidate's files from a copy of the parent's files — an in-place edit cannot corrupt the
 tree — the banked lessons and the score history; a
-**rollout** port runs one benchmark case once under a candidate's files; an **evaluator**
+**rollout** port runs one benchmark case once under a copy of a candidate's files — an
+in-place edit cannot corrupt the tree; an **evaluator**
 port owns the rubric and grades an output; a **reflector** port turns an evaluation into one
 lesson sentence. The host implements them against whatever it has — real Sessions and a
 model endpoint, a subprocess, or a deterministic fake in a test.
@@ -105,14 +106,17 @@ to this tree: each must name a version the tree holds and carry the state hash o
 that version's files, or the gate refuses with `candidate_mismatch` — again without
 touching the tree, since a record evaluated against another tree's same-numbered candidate
 does not implicate the candidate it names here. Then it checks, in order: both
-records complete; one benchmark content hash on both sides, matching the published
+records complete — no failure code and no failed runs, or the gate refuses with
+`incomplete_matrix`; one benchmark content hash on both sides, matching the published
 benchmark passed in; symmetric `runs_per_case >= 2`; both evaluation IDs intact under
 recomputation; complete per-case evidence on both sides — every benchmark case present
 exactly once, one score per run — or the gate refuses with `incomplete_evidence`, since
-the evaluation ID seals the metrics, not the evidence. The evidence must also agree with
-the metrics it summarizes: every per-case mean and the overall score are recomputed from
-the individual runs, in benchmark order and left to right, and a record that contradicts
-its own runs refuses with `inconsistent_evidence`. Then the policy: `score_strict` requires a positive score delta and no
+the evaluation ID seals the metrics, not the evidence. Every individual run score must
+then be finite and within 0–100, or the gate refuses with `invalid_score`. The evidence
+must also agree with the metrics it summarizes: every per-case mean and the overall score
+are recomputed from the individual runs, in benchmark order and left to right, and a
+record that contradicts its own runs refuses with `inconsistent_evidence`. Then the
+policy: `score_strict` requires a positive score delta and no
 per-case regression; `pareto` requires no comparable metric to regress and at least one to
 strictly improve, again with no per-case regression; a complete user override (approver,
 time, reason, acknowledged regressions) decides instead of the policy. The override is
@@ -120,8 +124,9 @@ stricter than PRFC-0028's completeness-only rule by design: it must acknowledge 
 per-case regression it waives, or the gate refuses with `override_unacknowledged` — an
 override speaks only for the regressions it names. Approval rolls the tree's current
 pointer to the challenger and seals the proof; refusal marks the challenger's version
-rejected with the reasons, except the root, which is never rejected — it is the fallback
-every retreat depends on. A rejection validates its retreat before mutating the tree, so
+rejected with the reasons, except the root, which is never rejected — even when it is no
+longer current — as it is the fallback every retreat depends on. A rejection validates its
+retreat before mutating the tree, so
 it can never leave the tree without a current version. Promotion is internal to that approval path: neither SDK
 exposes a public method that moves the current pointer, so no candidate becomes current
 without passing the gate.
@@ -189,7 +194,7 @@ list.
 
 ### The gate is deterministic and sealed
 
-> An approval requires records bound to this tree's candidate snapshots, complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, complete per-case evidence consistent with its individual runs on both sides, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
+> An approval requires records bound to this tree's candidate snapshots, complete matrices with no failed runs and every run score finite and in 0–100, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, complete per-case evidence consistent with its individual runs on both sides, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
 
 The gate is the only path that promotes a challenger to current, and the proof is the
 auditable record of why it moved. A rollback only retreats the pointer to the root or to a
