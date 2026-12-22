@@ -818,7 +818,6 @@ export const zh = {
     /** A mixed card's caption: who its settings apply to. */
     scopeYou: "只对你",
     scopeServer: "对本服务端的所有用户",
-    scopeDevice: "只对这台设备",
     /** This device: the `penguin` command. */
     cli: "命令行工具",
     /** About: the update flow's card. */
@@ -837,6 +836,7 @@ export const zh = {
     /** Section headings the pages share. */
     sections: {
       interface: "界面",
+      taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
       text: "文字",

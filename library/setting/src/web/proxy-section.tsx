@@ -63,7 +63,6 @@ import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
-  ControlIcon,
   S,
   apiErrorText,
   useInstantSetting,
@@ -71,7 +70,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { SettingsCard, SettingsFormFooter, SettingsRow, SettingsSwitchRow } from "./settings-kit";
-import { BotIcon, GaugeIcon, GlobeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
+import { ProviderMark } from "@prismshadow/penguin-web/internal-hub";
+import { BotIcon, GaugeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
 
 /** Brand names: identical in every locale, so they are keyed off the server's provider id rather than doubled into both dictionaries. */
 const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
@@ -83,6 +83,16 @@ const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
   // defaults to, and the mainland one a bigmodel.cn key needs.
   zai: "Z.AI",
   bigmodel: "BigModel",
+};
+
+/** The model group whose logo each provider wears, as on the Models page. */
+const MODEL_GROUP: Record<ProxyProbeProvider, string> = {
+  openai: "openai",
+  anthropic: "anthropic",
+  gemini: "google",
+  deepseek: "deepseek",
+  zai: "zai",
+  bigmodel: "bigmodel",
 };
 
 /**
@@ -269,6 +279,7 @@ export function ProxySection() {
         }
       >
         <SettingsRow
+          anchor="proxy-address"
           icon={LinkIcon}
           label={S.settings.proxyAddress}
           description={S.settingsPage.hints.proxyAddress}
@@ -333,7 +344,7 @@ export function ProxySection() {
           return (
             <Item key={t.provider} size="sm">
               <ItemMedia variant="icon">
-                <ControlIcon icon={GlobeIcon} />
+                <ProviderMark id={MODEL_GROUP[t.provider]} label={PROVIDER_LABEL[t.provider]} />
               </ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>

@@ -9,7 +9,7 @@
  * offered only while the server allows company mode at all: the admin's switch for the whole
  * server is on Users & organization.
  */
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { guardLeave } from "@prismshadow/penguin-ui";
 import {
   S,
@@ -34,6 +34,19 @@ import {
 } from "kubai-icons-react/line";
 import { SettingsCard, SettingsSelectRow, SettingsSwitchRow } from "./settings-kit";
 
+/** The app is being drawn again in the language just chosen: the select takes focus back then. */
+let languageChosen = false;
+
+function useFocusAfterLanguage(): void {
+  useEffect(() => {
+    if (!languageChosen) return;
+    languageChosen = false;
+    document
+      .querySelector<HTMLElement>('[data-settings-anchor="language"] [role="combobox"]')
+      ?.focus({ preventScroll: true });
+  }, []);
+}
+
 export function GeneralPage() {
   const { lang, locale, setLang } = useLocale();
   const { toolAliases, setToolAliases, activityDisplayMode, setActivityDisplayMode } = useTheme();
@@ -45,8 +58,13 @@ export function GeneralPage() {
   const changeLang = (next: LangPref) => {
     const shown = next === "system" ? resolveSystemLocale(navigator.language) : next;
     if (shown === locale) setLang(next);
-    else void guardLeave(() => setLang(next));
+    else
+      void guardLeave(() => {
+        languageChosen = true;
+        setLang(next);
+      });
   };
+  useFocusAfterLanguage();
 
   return (
     <>

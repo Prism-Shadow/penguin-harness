@@ -51,6 +51,12 @@ import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsPlace } from "./settings-scroll";
 import { useContributionsSettled } from "./contributions-settled";
 
+/**
+ * The page's scroller, between the bar and what a page keeps under it: rows dissolve at both edges
+ * rather than being cut there, and one the keyboard moves to stops clear of the fade.
+ */
+const PAGE_EDGES = "scroll-fade-y scroll-py-10 [--scroll-fade-size:--spacing(8)]";
+
 /** Whether a contribution could still bring `raw` to this viewer (Backup & move, a member's Plugins). */
 function broughtByContribution(raw: string, model: SettingsModel): boolean {
   return (
@@ -228,7 +234,11 @@ function SettingsFrame({
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </div>
         ) : (
-          <PageFrame ref={root} contentClassName="max-w-3xl gap-6 pt-2 pb-10">
+          <PageFrame
+            ref={root}
+            className={PAGE_EDGES}
+            contentClassName="max-w-3xl gap-6 pt-2 pb-10"
+          >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}

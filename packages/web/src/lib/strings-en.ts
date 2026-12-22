@@ -694,7 +694,6 @@ export const en: Strings = {
     opensElsewhere: "Opens its own page",
     scopeYou: "Only you",
     scopeServer: "Everyone on this server",
-    scopeDevice: "Only this device",
     /** This device: the `penguin` command. */
     cli: "Command-line tool",
     /** About: the update flow's card. */
@@ -712,6 +711,7 @@ export const en: Strings = {
       "The permission belongs to the browser or desktop app on this device; each device asks once.",
     sections: {
       interface: "Interface",
+      taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
       text: "Text",

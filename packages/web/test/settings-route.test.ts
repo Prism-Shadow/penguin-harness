@@ -14,12 +14,15 @@
  *   name and version, with both parts for an admin and the personal part alone for a member.
  * - Given a plugin page asked for before the plugins are known, no other page shows meanwhile.
  * - Given the old plugins and sandbox keys, they land on plugin sources and the Agent sandbox.
+ * - Notifications is one card: the switch and what this device allows.
+ * - After the language is changed the language select has focus again, though the app is redrawn.
+ * - After Escape closes the dialog that adds a user, the button that opened it has focus again.
+ * - Each option on Plugin sources has a drawing of its own.
  * - On the Agent sandbox page the sandbox's switch saves alone; a backend's line opens its page.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
-import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import type {
   MeResponse,
@@ -32,12 +35,8 @@ import { en } from "../src/lib/strings-en";
 import { NavigationGuard } from "../src/lib/unsaved/navigation-guard";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { settingsRequestPath } from "../src/lib/settings-categories";
-import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/settings-route";
-import { SettingsRuntime } from "@prismshadow/penguin-library-setting/web/settings-runtime";
 import { setContributedSections } from "@prismshadow/penguin-library-setting/web/contributed-sections";
 import { setRunningServerModules, setServerModuleGates } from "../src/lib/module-gate";
-import { AuthProvider } from "../src/state/auth";
-import { LocaleProvider } from "../src/state/locale";
 import { ADMIN_ME, adminSettingsServer } from "./helpers/admin-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 import {
@@ -54,6 +53,7 @@ import {
   unmountAll,
   waitFor,
 } from "./helpers/dom";
+import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 let router: DataRouter | null = null;
 
@@ -63,22 +63,7 @@ async function open(path: string, from = "/chat/abc") {
     [
       {
         path: "*",
-        element: h(
-          LocaleProvider,
-          null,
-          h(
-            AuthProvider,
-            null,
-            h(
-              SidebarProvider,
-              null,
-              h(NavigationGuard),
-              h(SettingsRuntime),
-              h(SettingsRoutePage),
-              h(UnsavedPrompt),
-            ),
-          ),
-        ),
+        element: settingsTree(h(NavigationGuard), h(UnsavedPrompt)),
       },
     ],
     { initialEntries: [from] },
@@ -151,6 +136,17 @@ const ENTRIES: PluginConfigEntry[] = [
   },
 ];
 
+const CHOICES = [
+  { value: "a", title: "A" },
+  { value: "b", title: "B" },
+];
+
+/** A settings group of the host's own, as Plugin sources draws them. */
+const source = (
+  name: string,
+  properties: PluginConfigEntry["configuration"]["properties"],
+): PluginConfigEntry => ({ name, configuration: { title: name, properties }, values: {} });
+
 /** One member's request to run a plugin's server module, waiting. */
 const WAITING: PluginModuleRequestsResponse = {
   pending: 1,
@@ -181,7 +177,11 @@ const WAITING: PluginModuleRequestsResponse = {
  */
 function server(
   me: MeResponse,
-  opts: { holdLibrary?: boolean; requests?: PluginModuleRequestsResponse } = {},
+  opts: {
+    holdLibrary?: boolean;
+    requests?: PluginModuleRequestsResponse;
+    entries?: PluginConfigEntry[];
+  } = {},
 ) {
   let releaseLibrary: () => void = () => {};
   const held = new Promise<void>((resolve) => (releaseLibrary = resolve));
@@ -210,7 +210,9 @@ function server(
       return json(opts.requests);
     }
     if (request.path === "/api/admin/plugin-config") {
-      return me.user.isAdmin ? json({ plugins: ENTRIES }) : apiError(403, "forbidden");
+      return me.user.isAdmin
+        ? json({ plugins: opts.entries ?? ENTRIES })
+        : apiError(403, "forbidden");
     }
     return apiError(404, "not_found");
   });
@@ -250,10 +252,15 @@ function contribute() {
 
 describe("Settings as a route", () => {
   beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
+  beforeEach(stubMatchMedia);
+  afterAll(() => {
+    setActiveStrings(zh);
+    vi.unstubAllGlobals();
+  });
   afterEach(async () => {
     setContributedSections([]);
     await unmountAll();
+    localStorage.clear();
     router = null;
   });
 
@@ -389,5 +396,61 @@ describe("Settings as a route", () => {
     await click(button("Open"));
     await waitFor(() => heroTitle() === "Acme Helper");
     expect(here()).toBe("/settings/plugins/@acme/helper");
+  });
+
+  it("draws Notifications as one card", async () => {
+    server(ADMIN_ME);
+    await open("/settings/notifications");
+    expect(document.querySelectorAll('[data-slot="inset-group"]')).toHaveLength(1);
+    expect(
+      [...document.querySelectorAll("[data-settings-anchor]")].map((e) =>
+        e.getAttribute("data-settings-anchor"),
+      ),
+    ).toEqual(["notifications", "notification-permission"]);
+  });
+
+  it("keeps focus on the language select once the app is redrawn in it", async () => {
+    server(ADMIN_ME);
+    await open("/settings/general");
+    const select = () =>
+      document.querySelector<HTMLElement>('[data-settings-anchor="language"] [role="combobox"]')!;
+    await run(() => select().focus());
+    await click(select());
+    const next = [...document.querySelectorAll('[role="option"]')].find(
+      (o) => o.getAttribute("aria-selected") !== "true",
+    )!;
+    const before = select();
+    await click(next);
+    await waitFor(() => select() !== null && select() !== before);
+    await waitFor(() => document.activeElement === select());
+  });
+
+  it("gives focus back to the button that opened the Add user dialog", async () => {
+    server(ADMIN_ME);
+    await open("/settings/users");
+    await waitFor(() => document.body.textContent!.includes(en.admin.createUser));
+    await run(() => button(en.admin.createUser).focus());
+    await click(button(en.admin.createUser));
+    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+    await pressEscape();
+    await waitFor(() => document.activeElement === button(en.admin.createUser));
+    expect(here()).toBe("/settings/users");
+  });
+
+  it("draws each option on Plugin sources apart", async () => {
+    server(ADMIN_ME, {
+      entries: [
+        source("plugin-sources", { npmRegistry: { type: "string", title: "npm registry" } }),
+        source("plugin-index", { sources: { type: "enum", options: CHOICES, title: "Index" } }),
+        source("plugin-mirrors", { mirrors: { type: "enum", options: CHOICES, title: "Mirror" } }),
+      ],
+    });
+    await open("/settings/plugins/sources");
+    const icons = () =>
+      [
+        ...document.querySelectorAll('[data-settings-anchor^="field:"] [data-slot="item-media"]'),
+      ].map((media) => media.querySelector("svg")?.innerHTML);
+    await waitFor(() => icons().length === 3);
+    expect(new Set(icons()).size).toBe(3);
   });
 });
