@@ -1398,10 +1398,15 @@ export function rowDescribedBy(
  * Beside its text (a card of 28rem or more; under that it stands below), a control leaves the text
  * 11rem of what the card's padding, the icon's tile and the gaps leave (22 units): a field gets
  * narrower, a long value or a second button takes another line. A Segmented moves under the text
- * by itself.
+ * by itself. A typed field (`data-field`) stays under it to 32rem: with less beside the text, its
+ * placeholder would be cut.
  */
-const BESIDE_TEXT =
-  "@md:not-has-[>[data-slot=segmented]]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]";
+const BESIDE_TEXT = [
+  "@md:not-has-[>:is([data-slot=segmented],[data-field])]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
+  "@lg:has-[>[data-field]]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
+  "@max-lg:has-[>[data-field]]:ms-[calc(var(--spacing)*11)]",
+  "@max-lg:has-[>[data-field]]:max-w-[calc(100%-var(--spacing)*11)] @max-lg:has-[>[data-field]]:basis-full",
+].join(" ");
 
 export function SettingsRow({
   rowId: givenRowId,

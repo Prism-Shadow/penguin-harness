@@ -298,7 +298,7 @@ export function ProxySection({ children }: { children?: ReactNode }) {
           error={addressError ?? undefined}
         >
           {(describedBy) => (
-            <div className="w-72 max-w-full @max-md:w-full">
+            <div data-field className="w-72 max-w-full @max-lg:w-full">
               <Input
                 id={addressId}
                 aria-label={S.settings.proxyAddress}
