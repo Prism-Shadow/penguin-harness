@@ -1,0 +1,151 @@
+/**
+ * The button back to the latest message floats over the transcript and covers only its own circle
+ * (the kit's MessageScrollerFloatingButton, composer-footer.tsx).
+ *
+ * - Given a conversation longer than the window, when the reader stands anywhere above its end,
+ *   the transcript runs right down to what stands in the page's foot (the composer, at rest and
+ *   with a draft in it), every line keeps its full ink (no mask, fade or clip over it), and the
+ *   only thing painted over a line is the button.
+ * - When the button comes, no line moves; at the end it is gone, and the last line stands clear
+ *   above the foot.
+ */
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+
+/** Parts of the page in front (a hidden page keeps its own, without `data-pane`). */
+const PANE = "[data-pane]";
+const TEXT = `${PANE} [data-slot="composer"] textarea`;
+const BUTTON = `${PANE} [data-slot="message-scroller-floating-button"]:not([inert])`;
+
+/** A conversation whose reply is several windows long, read to its end. */
+async function longConversation(page) {
+  await provisionAndLogin(page.request, "latestbutton", "password123");
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  const created = await page.request.post(
+    `${BASE}/api/projects/${projects[0].projectId}/agents/default_agent/sessions`,
+    { data: model },
+  );
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { sessionId } = (await created.json()).session;
+  const task = await page.request.post(`${BASE}/api/sessions/${sessionId}/tasks`, {
+    data: { input: [{ type: "text", text: "scroll bounce test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  await page.goto(`/chat/${sessionId}`);
+  await expect(page.locator(PANE).getByText(/^Paragraph 40\./)).toBeVisible({ timeout: 60_000 });
+}
+
+/** What the reader sees of the transcript's lines, and everything painted over them. */
+const look = (page) =>
+  page.evaluate(() => {
+    const pane = document.querySelector("[data-pane]");
+    const view = pane.querySelector("[data-find-region]");
+    const foot = pane.querySelector('[data-slot="composer-footer"] > *').getBoundingClientRect();
+    const button = pane.querySelector('[data-slot="message-scroller-floating-button"]:not([inert])');
+    const box = view.getBoundingClientRect();
+    // What the pointer passes through can still be painted: everything answers for this look.
+    const all = document.createElement("style");
+    all.textContent = "* { pointer-events: auto !important }";
+    document.head.append(all);
+    const over = [];
+    const faded = [];
+    const lines = [];
+    const words = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+    for (let node = words.nextNode(); node; node = words.nextNode()) {
+      if (node.data.trim() === "") continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        if (r.bottom <= box.top + 1 || r.top >= foot.top || r.width < 1) continue;
+        lines.push([Math.round(r.top), Math.round(r.bottom)]);
+        const y = Math.min(r.top + r.height / 2, foot.top - 1);
+        if (y <= box.top) continue;
+        for (let x = r.left + 1; x < r.right; x += 6) {
+          for (const el of document.elementsFromPoint(x, y)) {
+            if (el.contains(node.parentElement) || node.parentElement.contains(el)) break;
+            if (button?.contains(el)) break;
+            const style = getComputedStyle(el);
+            const clear = style.backgroundColor === "rgba(0, 0, 0, 0)" || style.opacity === "0";
+            if (!clear || style.backgroundImage !== "none") over.push([el.dataset.slot ?? el.className, Math.round(x), Math.round(y)]);
+          }
+        }
+      }
+      for (let el = node.parentElement; el; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        if (style.maskImage !== "none" || style.opacity !== "1") faded.push(el.dataset.slot ?? el.className);
+      }
+    }
+    all.remove();
+    const last = [...view.querySelectorAll("p")].at(-1).getBoundingClientRect();
+    return {
+      gap: foot.top - box.bottom,
+      over: [...new Set(over.map(String))],
+      faded: [...new Set(faded)],
+      lowest: Math.max(...lines.map(([, bottom]) => bottom)) - foot.top,
+      lastLineClear: foot.top - last.bottom,
+      button: button && { ...button.getBoundingClientRect().toJSON(), toFoot: foot.top - button.getBoundingClientRect().bottom },
+      topLine: lines[0]?.[0],
+    };
+  });
+
+test.use({ viewport: { width: 1080, height: 800 } });
+
+for (const draft of ["", "a draft\nof two lines"]) {
+  test(`only the button's circle covers the transcript, composer ${draft ? "with a draft" : "empty"}`, async ({ page }) => {
+    await longConversation(page);
+    if (draft) {
+      await page.locator(TEXT).fill(draft);
+      await page.waitForTimeout(400);
+    }
+    const end = await look(page);
+    expect(Math.abs(end.gap), "the transcript ends where the foot's content begins").toBeLessThanOrEqual(1);
+    expect(end.button, "no button at the end").toBeNull();
+    expect(end.lastLineClear, "the last line stands clear of the foot").toBeGreaterThanOrEqual(16);
+
+    const view = page.locator(`${PANE} [data-find-region]`);
+    const room = await view.evaluate((el) => el.scrollHeight - el.clientHeight);
+    let reached = 0;
+    for (let i = 1; i <= 10; i++) {
+      await view.evaluate((el, top) => el.scrollTo({ top }), Math.round(room - (room * i) / 11 - i * 7));
+      await expect(page.locator(BUTTON)).toBeVisible();
+      await page.waitForTimeout(500);
+      const at = await look(page);
+      expect(Math.abs(at.gap), `position ${i}: no strip above the foot`).toBeLessThanOrEqual(1);
+      expect(at.faded, `position ${i}: full ink`).toEqual([]);
+      expect(at.over, `position ${i}: nothing but the button over a line`).toEqual([]);
+      expect(at.button.width, "small").toBeLessThanOrEqual(32);
+      expect(at.button.toFoot, "close above the foot").toBeLessThanOrEqual(12);
+      expect(at.button.toFoot).toBeGreaterThanOrEqual(4);
+      if (at.lowest > -4) reached++;
+    }
+    // Lines are read down to the foot's edge, not only above a strip there.
+    expect(reached, "positions where a line meets the foot").toBeGreaterThanOrEqual(3);
+  });
+}
+
+test("the button moves no line as it comes, and is gone at the end", async ({ page }) => {
+  await longConversation(page);
+  const view = page.locator(`${PANE} [data-find-region]`);
+  await page.locator(TEXT).fill("keeps the composer open");
+  await view.evaluate((el) => el.scrollBy(0, -240));
+  const before = await look(page);
+  await expect(page.locator(BUTTON)).toBeVisible();
+  await page.waitForTimeout(500);
+  expect((await look(page)).topLine).toBe(before.topLine);
+  await page.locator(BUTTON).click();
+  await expect(page.locator(BUTTON)).toHaveCount(0);
+  await expect
+    .poll(() => view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+    .toBeLessThanOrEqual(1);
+});

@@ -107,6 +107,7 @@ import {
   WrapTextIcon,
 } from "lucide-react";
 import {
+  LiveSize,
   languageForFileName,
   readCodePlace,
   restoreCodePlace,
@@ -701,7 +702,7 @@ export function WorkspaceBrowser({
   // ----------------------------------------------------------------------------- chrome
   const [treeVisible, setTreeVisible] = useState(() => readTreeVisible());
   /** The dragged tree width, or null while the user has never dragged it (the computed default stands). */
-  const [treeWidthPref, setTreeWidthPref] = useState<number | null>(() => readTreeWidth());
+  const [treeWidth] = useState(() => new LiveSize(readTreeWidth()));
   /** Soft wrap, shared by the source view and the editor so Edit reflows nothing (see parseWrapLines). */
   const [wrapLines, setWrapLines] = useState(() => readWrapLines());
   /**
@@ -836,7 +837,7 @@ export function WorkspaceBrowser({
         })
       : 0,
   );
-  const layout = useFilesLayout(rootRef, treeWidthPref, initialDockWidth);
+  const layout = useFilesLayout(rootRef, treeWidth, initialDockWidth);
   const narrow = layout.narrow;
 
   // --------------------------------------------------------------------------- loading
@@ -2888,8 +2889,8 @@ export function WorkspaceBrowser({
           tree={tree}
           preview={previewPane}
           dividerLabel={S.files.treeWidth}
-          onTreeWidthChange={setTreeWidthPref}
           onTreeWidthCommit={writeTreeWidth}
+          onTreeCollapsed={() => setTree(false)}
         >
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
