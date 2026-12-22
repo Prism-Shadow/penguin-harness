@@ -76,9 +76,16 @@ export function providerWordsOf(message: string): string {
  * too long, depending on who answers. Read from the error codes and the sentences the providers
  * send; null when none of them is there.
  */
-export type ProviderComplaint = "key" | "credit" | "model" | "tooLong";
+export type ProviderComplaint = "key" | "credit" | "model" | "tooLong" | "turnedAway" | "proxy";
 
 const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
+  // A proxy on the way that wants a name and a password.
+  ["proxy", /\bproxy\b[^.\n]{0,40}\b407\b|\b407\b[^.\n]{0,40}\bproxy\b|proxy authentication/i],
+  // Where the request comes from: the country, or a network that the provider's own guard blocks.
+  [
+    "turnedAway",
+    /unsupported_country|country, region,? or territory|location is not supported|not (?:available|supported) in (?:your|this) (?:country|region|location)|attention required!|you have been blocked|\b403\b[^<]{0,40}<(?:!doctype|html)/i,
+  ],
   [
     "credit",
     /insufficient[ _-]?(?:quota|balance|credits?|funds)|exceeded your current quota|credit balance is too low|out of credits?|billing (?:details|hard limit)|payment required|余额不足|欠费/i,
@@ -97,6 +104,35 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
 ];
 
+/**
+ * Whether the provider means a limit that passes by itself, and not an empty account: Google words
+ * both alike ("exceeded your current quota"), and says when to ask again, or which limit it was.
+ */
+export function limitPasses(message: string | undefined): boolean {
+  return /quota exceeded for (?:quota )?metric|retry in \d|retry-after: \d/i.test(message ?? "");
+}
+
+/** Whether what answered sent a web page: a guard on the way, or an address that serves no model. */
+export function isWebPage(message: string | undefined): boolean {
+  return /<(?:!doctype html|html)\b/i.test(message ?? "");
+}
+
+/** The provider's sentence as a notice can show it: no status, page or body; null for none. */
+export function providerSentenceOf(message: string | undefined): string | null {
+  const words = providerWordsOf(message ?? "")
+    .replace(ASKED_WAIT, "")
+    .replace(LEADING_STATUS, "")
+    .trim();
+  return words === "" || isWebPage(words) || /^[[{]/.test(words) ? null : words;
+}
+
+/** Whether a refusal says that the key lacks the right to what was asked for. */
+export function lacksPermission(message: string | undefined): boolean {
+  return /permission|not (?:authori[sz]ed|entitled|allowed|permitted) to|have access|access denied|无权|没有权限/i.test(
+    message ?? "",
+  );
+}
+
 export function complaintOf(message: string | undefined): ProviderComplaint | null {
   if (message === undefined) return null;
   return COMPLAINTS.find(([, said]) => said.test(message))?.[0] ?? null;
@@ -105,10 +141,12 @@ export function complaintOf(message: string | undefined): ProviderComplaint | nu
 /**
  * What went wrong on the way where no status says it: a provider that failed or was overloaded in
  * the middle of its answer, one that went silent, an answer that broke off, or a provider that
- * could not be reached at all. Read from the words of the providers, the SDKs and Node's fetch; null
- * when none of them is there.
+ * could not be reached: because nothing runs at the address (its own, or a proxy's), because its
+ * certificate was not accepted, or at all. Read from the words of the providers, the SDKs and
+ * Node's fetch; null when none of them is there.
  */
-export type Breakdown = "busy" | "down" | "slow" | "garbled" | "offline";
+export type Breakdown =
+  "busy" | "down" | "slow" | "garbled" | "certificate" | "notRunning" | "offline";
 
 const BREAKDOWNS: readonly (readonly [Breakdown, RegExp])[] = [
   ["busy", /rate[ _-]?limit|too many requests/i],
@@ -118,9 +156,11 @@ const BREAKDOWNS: readonly (readonly [Breakdown, RegExp])[] = [
   ],
   ["slow", /(?:body|headers) timeout|UND_ERR_(?:BODY|HEADERS)_TIMEOUT|request timed out/i],
   ["garbled", /^terminated\b|ended without|premature close|unexpected end/i],
+  ["certificate", /certificate|self[- ]signed|\bCERT_|\bERR_TLS_|UNABLE_TO_(?:VERIFY|GET)/i],
+  ["notRunning", /\bECONNREFUSED\b/i],
   [
     "offline",
-    /fetch failed|connection error|connect timeout|other side closed|socket hang up|certificate|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|ETIMEDOUT|EPIPE|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/i,
+    /fetch failed|connection error|connect timeout|other side closed|socket hang up|HTTP tunneling|\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|ETIMEDOUT|EPIPE|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/i,
   ],
 ];
 

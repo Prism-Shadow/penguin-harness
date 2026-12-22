@@ -14,7 +14,8 @@
  *   and what to do, with the help for it (failure-help.test.ts).
  * - What happened is said in words, never the provider's message or a status code; a cause with no
  *   words still reads as one.
- * - Given a fatal error, it says what happened and what to do, never the provider's words.
+ * - Given a fatal error, it says what happened and what to do; the provider's words only where
+ *   nobody can say what happened.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -200,7 +201,7 @@ describe("a fatal error's notice", () => {
     ...over,
   });
 
-  it("says what happened and what to do, never the provider's words", () => {
+  it("says what happened and what to do, and the provider's words where nobody knows", () => {
     expect(inLang("zh", () => llmErrorNotice(fatal()))).toMatchObject({
       title: "模型服务不接受这个 API key",
       text: "换一个可用的 key，再重试。",
@@ -217,7 +218,7 @@ describe("a fatal error's notice", () => {
     );
     expect(unknown).toMatchObject({
       title: "The request failed",
-      text: "Retry, and if that doesn’t help, choose another model.",
+      text: "It says: “boom”",
     });
   });
 });

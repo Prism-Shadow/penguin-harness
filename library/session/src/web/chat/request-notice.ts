@@ -17,8 +17,8 @@
  * - the run ended on it (the attempts ran out, or a stop came during a wait): the same notice a
  *   fatal error leaves, and how often it was tried.
  *
- * The provider's message itself is never on the notice: that is the failure details'
- * (`RequestFailure`, the notice's 「详情」).
+ * The provider's message is the failure details' (`RequestFailure`, the notice's 「详情」). Its
+ * sentence is on the notice only where nobody can say for certain what happened.
  */
 import type { RetryAction } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -100,7 +100,7 @@ export function requestNotice(
       ...NO_WAIT,
       phase: "gaveUp",
       title: help.what,
-      text: `${S.chat.failure.tried(item.attempt)}${help.todo}`,
+      text: `${S.chat.failure.tried(item.attempt)}${helpText(help)}`,
       help,
     };
   }
@@ -142,6 +142,10 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
   model: item.model,
 });
 
+/** What to do about it, or what the provider says where nobody knows what happened. */
+const helpText = ({ words, todo }: FailureHelp): string =>
+  words === null ? todo : S.chat.failure.itSays(words);
+
 /** A fatal request's notice: what happened, what to do about it, and the button that does it. */
 export function llmErrorNotice(
   item: LlmErrorItem,
@@ -152,7 +156,7 @@ export function llmErrorNotice(
   help: FailureHelp;
 } {
   const help = failureHelp({ ...failedOf(item), switchedTo });
-  return { title: help.what, text: help.todo, help };
+  return { title: help.what, text: helpText(help), help };
 }
 
 /** A ladder's failure, as its details report it. */

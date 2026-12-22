@@ -3,7 +3,8 @@
  * from what a provider answers to the sentence and the button.
  *
  * - Given each kind of failure as providers word it (a wrong key, an empty account, a model that
- *   is not there or not allowed, too many requests, no answer, a provider in trouble, no network,
+ *   is not there or not allowed, a country or network it does not serve, too many requests, no
+ *   answer, a provider in trouble, no network, a proxy that wants a password,
  *   an input too long, no fast mode, an image it cannot read, an answer cut off or broken), then
  *   the sentence names what happened, and the button leads to what solves it.
  * - Given a provider that answers an empty account or a wrong key with another code than usual,
@@ -14,12 +15,16 @@
  *   no cause.
  * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
  *   the same model again, then nothing has changed.
+ * - Given a provider whose address a person typed, then a failure that a wrong address may be to
+ *   blame for leads to where the address is.
+ * - Given a failure whose cause nobody can tell for certain, then the provider's own sentence is
+ *   shown instead of a guess.
  * - Given a fault of ours, then the button files it, and only then is it the button; a provider's
  *   failure with a known cause offers no issue at all.
  * - Given a provider with a page for its account, then an empty account leads there; given none, to
  *   another model.
  * - Given no provider or model on record, then the sentence still reads as one.
- * - No sentence carries the provider's words or a status code.
+ * - No sentence of ours carries the provider's words or a status code.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -60,9 +65,42 @@ describe("a failed request", () => {
     ],
     [
       "a model the key may not use",
-      failed("denied", "403 Forbidden"),
+      failed("denied", "403 Your API key does not have permission to use the specified resource."),
       "model",
       "This API key isn’t allowed to use deepseek-chat",
+    ],
+    [
+      "a country it does not serve",
+      failed("denied", "403 Country, region, or territory not supported"),
+      "model",
+      "DeepSeek doesn’t accept requests from here",
+    ],
+    [
+      "a guard before the provider",
+      failed("denied", "403 <!DOCTYPE html><title>Attention Required! | Cloudflare</title>"),
+      "model",
+      "DeepSeek doesn’t accept requests from here",
+    ],
+    [
+      "a guard's page that speaks of permission",
+      failed("denied", "403 <html><h1>Access Denied</h1>You don't have permission to access this"),
+      "model",
+      "DeepSeek doesn’t accept requests from here",
+    ],
+    [
+      "a limit that Google words like an empty account",
+      failed(
+        "rate_limited",
+        "429 You exceeded your current quota, please check your plan and billing details. (Retry-After: 37 s)",
+      ),
+      "again",
+      "Too many requests to DeepSeek right now",
+    ],
+    [
+      "a proxy that wants a password",
+      failed("network", "fetch failed: Proxy response (407) !== 200 when HTTP Tunneling"),
+      "network",
+      "The proxy on the way to DeepSeek asks for a password",
     ],
     [
       "too many requests",
@@ -122,6 +160,11 @@ describe("a failed request", () => {
   it.each<[string, FailedRequest, FailureFix]>([
     ["credit, answered as a rate", failed("rate_limited", "429 insufficient_quota"), "account"],
     [
+      "credit, answered as a quota",
+      failed("rate_limited", "429 You exceeded your current quota, please check your plan"),
+      "account",
+    ],
+    [
       "credit, answered as a bad request",
       failed("rejected", "400 Your credit balance is too low to access the API."),
       "account",
@@ -169,8 +212,23 @@ describe("a failed request", () => {
       "Can’t connect to DeepSeek",
     ],
     [
-      "a refused connection",
+      "nothing running at the address",
       "fetch failed: connect ECONNREFUSED 127.0.0.1:1",
+      "The connection to DeepSeek was refused",
+    ],
+    [
+      "a certificate that ran out",
+      "fetch failed: certificate has expired (CERT_HAS_EXPIRED)",
+      "The connection to DeepSeek can’t be trusted",
+    ],
+    [
+      "a certificate of its own making",
+      "fetch failed: self-signed certificate (DEPTH_ZERO_SELF_SIGNED_CERT)",
+      "The connection to DeepSeek can’t be trusted",
+    ],
+    [
+      "a proxy in trouble",
+      "fetch failed: Proxy response (503) !== 200 when HTTP Tunneling",
       "Can’t connect to DeepSeek",
     ],
     ["words nobody knows", "Something went sideways", "The request failed"],
@@ -205,10 +263,27 @@ describe("a failed request", () => {
       issue: true,
     });
     expect(failureHelp(failed("something_new"))).toMatchObject({ fix: "again", issue: true });
+    expect(failureHelp(failed("denied", "403 Forbidden"))).toMatchObject({
+      what: "DeepSeek refused this request",
+      issue: true,
+    });
     expect(failureHelp(failed("rejected", "400 roles must alternate"))).toMatchObject({
       fix: "model",
       issue: true,
     });
+  });
+
+  it("shows the provider’s sentence where nobody can say what happened, and only there", () => {
+    const refusal = '403 {"error":{"type":"forbidden","message":"Request not allowed"}}';
+    expect(failureHelp(failed("denied", refusal)).words).toBe("Request not allowed");
+    expect(failureHelp(failed("network", "Something went sideways")).words).toBe(
+      "Something went sideways",
+    );
+    for (const message of [undefined, "403", "403 <html><body>No</body></html>", '403 {"a":1}'])
+      expect(failureHelp(failed("denied", message)).words).toBeNull();
+    expect(failureHelp(failed("auth", "401 Invalid key")).words).toBeNull();
+    const switchedTo = { provider: "anthropic", modelId: "claude-haiku" };
+    expect(failureHelp({ ...failed("denied", refusal), switchedTo }).words).toBeNull();
   });
 
   it("leads an empty account to the provider’s page, or to another model where it has none", () => {
@@ -217,6 +292,41 @@ describe("a failed request", () => {
     expect(new URL(known.href!).protocol).toBe("https:");
     const own = failureHelp({ ...empty, model: { provider: "my-relay", modelId: "m" } });
     expect([own.fix, own.href]).toEqual(["model", null]);
+  });
+
+  it.each<[string, string, string, string]>([
+    [
+      "leads to a web page",
+      "denied",
+      "404 <!DOCTYPE html><html><body>Not Found</body></html>",
+      "The address for my-relay leads to a web page",
+    ],
+    [
+      "sends no answer that can be read",
+      "malformed",
+      "The response stream ended without a stop event.",
+      "The answer from my-relay arrived incomplete",
+    ],
+    [
+      "signs for itself",
+      "network",
+      "fetch failed: self-signed certificate (DEPTH_ZERO_SELF_SIGNED_CERT)",
+      "The connection to my-relay can’t be trusted",
+    ],
+    [
+      "has nothing running",
+      "network",
+      "fetch failed: connect ECONNREFUSED 127.0.0.1:1",
+      "The connection to my-relay was refused",
+    ],
+  ])("leads to the address somebody typed where it %s", (_, errorCode, message, what) => {
+    setActiveStrings(en);
+    const model = { provider: "my-relay", modelId: "m" };
+    const help = failureHelp({ errorCode, message, model });
+    expect([help.what, help.fix]).toEqual([what, "settings"]);
+    expect(help.todo).toContain("address");
+    const custom = failureHelp({ errorCode, message, model: { ...model, provider: "custom" } });
+    expect([custom.fix, custom.todo]).toEqual(["settings", help.todo]);
   });
 
   it("still reads as a sentence with no provider or model on record", () => {
