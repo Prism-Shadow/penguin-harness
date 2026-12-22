@@ -7,21 +7,23 @@ import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
 /**
- * The room a page's scrollbar takes, in px: none where scrollbars lie over the page, else as wide as
+ * The room a page's scrollbar takes: none where scrollbars lie over the page, else as wide as
  * the theme's. CSS cannot tell, so every frame reads its own once it is laid out, before it is
  * painted, and the next one starts from what the last one read.
  */
-let scrollbarRoom = 0
+let scrollbarRoom = "0px"
 const frameSizes =
   typeof ResizeObserver === "undefined"
     ? undefined
     : new ResizeObserver((entries) => {
         for (const { target, borderBoxSize, contentBoxSize } of entries) {
-          const room = borderBoxSize[0]!.inlineSize - contentBoxSize[0]!.inlineSize
-          if (borderBoxSize[0]!.inlineSize && room !== scrollbarRoom) {
-            scrollbarRoom = room
-            ;(target as HTMLElement).style.setProperty("--frame-scrollbar", `${room}px`)
-          }
+          const { style } = target as HTMLElement
+          const width = borderBoxSize[0]!.inlineSize
+          const room = `${width - contentBoxSize[0]!.inlineSize}px`
+          // Hidden, a frame has no width to read.
+          if (!width || style.getPropertyValue("--frame-scrollbar") === room) continue
+          scrollbarRoom = room
+          style.setProperty("--frame-scrollbar", room)
         }
       })
 
@@ -59,7 +61,7 @@ function PageFrame({
       data-slot="page-frame"
       data-width={width}
       className={cn("pk-page-frame", className)}
-      style={{ "--frame-scrollbar": `${scrollbarRoom}px`, ...style } as React.CSSProperties}
+      style={{ "--frame-scrollbar": scrollbarRoom, ...style } as React.CSSProperties}
       {...props}
     >
       <div data-slot="page-frame-content" className={cn("pk-page-frame-content", contentClassName)}>
