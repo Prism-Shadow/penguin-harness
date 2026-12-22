@@ -4,7 +4,7 @@
 
 <h1 align="center">PenguinHarness</h1>
 
-<p align="center"><strong>Self-Evolving Harness OS for RSI</strong><br />The unified self-evolving foundation for agent apps, dozens of times cheaper.</p>
+<p align="center"><strong>Improve your agents with RSI! A multi-model, self-evolving agent harness for everyone.</strong><br />The unified self-evolving foundation for agent apps, dozens of times cheaper.</p>
 
 <p align="center">
   <a href="https://penguin.ooo/download">
