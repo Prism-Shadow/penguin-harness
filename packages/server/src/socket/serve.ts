@@ -224,12 +224,19 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
    * Starts a call: a stream at once, any other in a turn of the event loop of its own. The frames
    * of one packet are handed over in one go, so without the turns the synchronous part of every
    * call in it would run before the first of them could go on past its first `await`.
+   *
+   * A read whose caller is gone by then is dropped. Anything else has arrived and is carried out,
+   * as if it had started on arrival: the page that saves a draft as it closes ends its socket
+   * right behind the call. It gets a signal of its own, since its caller's has fired already.
    */
   async function start(frame: CallFrame, controller: AbortController): Promise<void> {
     if (!wantsStream(frame)) {
       turns = turns.then(() => new Promise((resolve) => setImmediate(resolve)));
       await turns;
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        if (frame.call.method === "GET") return;
+        return dispatch(frame, new AbortController());
+      }
     }
     await dispatch(frame, controller);
   }

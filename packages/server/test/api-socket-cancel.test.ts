@@ -73,7 +73,7 @@ describe("a cancel frame for a one-shot call", () => {
     ws.close();
   });
 
-  it("drops a call cancelled before its turn came", async () => {
+  it("drops a read cancelled before its turn came", async () => {
     const ws = new StandInSocket();
     const paths: string[] = [];
     serveApiSocket(ws as unknown as WebSocket, {
@@ -95,5 +95,30 @@ describe("a cancel frame for a one-shot call", () => {
     expect(paths).toEqual(["/api/me"]);
     expect((JSON.parse(ws.sent[0]!) as { id?: number }).id).toBe(5);
     ws.close();
+  });
+
+  it("carries out a write that arrived, though the socket ended before its turn", async () => {
+    const ws = new StandInSocket();
+    const seen: Array<{ call: string; body: string; aborted: boolean }> = [];
+    serveApiSocket(ws as unknown as WebSocket, {
+      sessionIsLive: () => true,
+      fetch: async (request) => {
+        const call = `${request.method} ${new URL(request.url).pathname}`;
+        seen.push({ call, body: await request.text(), aborted: request.signal.aborted });
+        return Response.json({});
+      },
+      fetchStream: () => {
+        throw new Error("no stream call is made here");
+      },
+      origin: "http://localhost:7364",
+      log: () => undefined,
+    });
+    for (let id = 1; id <= 5; id++) ws.frame({ id, call: { method: "GET", path: "/api/me" } });
+    const body = { drafts: { s1: { text: "typed" } } };
+    ws.frame({ id: 6, call: { method: "PATCH", path: "/api/me/drafts", body } });
+    ws.close();
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    const saved = { call: "PATCH /api/me/drafts", body: JSON.stringify(body), aborted: false };
+    expect(seen).toEqual([saved]);
   });
 });
