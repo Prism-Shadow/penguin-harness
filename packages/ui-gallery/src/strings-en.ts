@@ -587,6 +587,16 @@ export const en: GalleryStrings = {
         description:
           "The file tree and the read-only file browser; the Files panel's tree and preview panes with the draggable split between them, the path strip, the file menu, the editor and the drop feedback.",
       },
+      floe: {
+        title: "Floe replies",
+        description:
+          "The solid blocks a model writes in a reply: figures, charts, steps, timelines, tabs, notes, controls and forms, drawn as whole replies with their prose, each with a replay of its stream.",
+      },
+      evolution: {
+        title: "Self-evolution report",
+        description:
+          "The result card of Self-Evolution Mode: improved, rolled back for either reason, unchanged, a rejected attempt before an adopted one, and the run while it goes on.",
+      },
       content: {
         title: "Content",
         description:
@@ -1605,6 +1615,142 @@ export const en: GalleryStrings = {
       dropAttach: "Drop files to attach",
       dropAttachHint: "Images and files are added to the message draft",
       dropUpload: (dir: string) => `Drop to upload into ${dir}`,
+    },
+    floe: {
+      replies: "Replies",
+      repliesHint:
+        "What a model writes, as the page draws it. Every figure is made up for this board.",
+      evolution: "Self-evolution report",
+      evolutionHint:
+        "Each way a run can end, and how it looks while it goes on. The scores are made up for this board, not from a real run.",
+      improved: "Improved",
+      rolledBack: "The score did not rise: rolled back",
+      rolledBackCheck: "Better here, worse on the check: rolled back",
+      secondAttempt: "First attempt not adopted, second adopted",
+      kept: "Full marks from the start",
+      runningReview: "Running: review",
+      runningVerify: "Running: retest",
+      sibling: "Severance for a clerk",
+      lesson:
+        "Look for a higher local rule before using the statewide floor, and name the source of every figure.",
+      missed: "The standard missed: ",
+      missedSend: "The standard missed: ",
+      undo: "Undo this upgrade",
+      undoSend: "Undo this upgrade",
+      criteria: ["Total", "Amount owed", "Legal basis", "Clear writing"],
+      causes: [
+        "Used the statewide floor where a local rule sets a higher one",
+        "Did not name the source of the pay cap",
+      ],
+      samples: [
+        {
+          id: "calculator",
+          caption: "A small calculator: the figures follow the slider",
+          reply: `Three nights in the old town fit your budget. Move the slider to see what a longer stay does.
+
+<State nights={3} rooms={1} />
+<Card title="Hotel budget" subtitle="Two adults, breakfast included" source="Sample price list" asOf="May 2">
+  <Row>
+    <Slider label="Nights" bind="nights" min={1} max={10} />
+    <Choice label="Rooms" bind="rooms" options={[1, 2, 3]} />
+  </Row>
+  <Row>
+    <Stat label="Total" value={nights * rooms * 180} format="usd" />
+    <Stat label="Per person" value={nights * rooms * 90} format="usd" />
+    <Stat label="Left of $1,200" value={1200 - nights * rooms * 180} format="usd" />
+  </Row>
+</Card>
+
+City tax is paid at the desk and is not in the total.`,
+        },
+        {
+          id: "figures",
+          caption: "Figures with what they were, and a chart with its numbers",
+          reply: `Revenue grew faster than cost for the third quarter in a row.
+
+<Row>
+  <Stat label="Revenue" value={482000} from={431000} better="up" format="usd" />
+  <Stat label="Cost per order" value={3.18} from={3.42} better="down" format="usd" digits={2} />
+  <Stat label="Late deliveries" value={4.1} from={3.6} better="down" unit="%" digits={1} />
+</Row>
+
+<Chart kind="bar" title="Orders by region" x={["North", "East", "South", "West"]} series={[{ name: "Q1", values: [820, 1240, 610, 930] }, { name: "Q2", values: [910, 1390, 580, 1080] }]} yLabel="Orders" source="Sample orders table" asOf="June 30" />
+
+Late deliveries are the one figure that moved the wrong way.`,
+        },
+        {
+          id: "charts",
+          caption: "Charts side by side",
+          reply: `<Grid columns={2}>
+  <Chart kind="area" title="Daily visitors" x={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]} series={[{ name: "Visitors", values: [320, 410, 390, 460, 520, 780, 690] }]} />
+  <Chart kind="donut" title="Where the money goes" x={["Rent", "Food", "Transport", "Other"]} series={[{ name: "Share", values: [1450, 620, 210, 380] }]} format="usd" />
+</Grid>
+
+<Chart kind="scatter" title="Price against battery life" x={[499, 649, 799, 999, 1199]} labels={["Alpha", "Bravo", "Coast", "Delta", "Echo"]} series={[{ name: "Battery life", values: [14, 19, 17, 24, 22] }]} xLabel="Price, USD" yLabel="Hours" />`,
+        },
+        {
+          id: "trip",
+          caption: "A plan in tabs, with times and steps",
+          reply: `<Tabs>
+  <Tab label="Saturday">
+    <Timeline>
+      <Event time="9:30" title="Ferry to the island" status="done">Seats are on the left side for the view.</Event>
+      <Event time="12:00" title="Lunch at the harbour" status="now" />
+      <Event time="14:30" title="Lighthouse walk" status="todo">Two miles, mostly flat. **Bring water**: there is none on the way.</Event>
+    </Timeline>
+  </Tab>
+  <Tab label="Before you go">
+    <Steps>
+      <Step title="Book the ferry" status="done" />
+      <Step title="Reserve lunch" status="now">Ask for a table outside.</Step>
+      <Step title="Check the wind" status="todo" />
+    </Steps>
+  </Tab>
+</Tabs>
+
+<Callout tone="warning" title="The last ferry leaves at 6:10 PM">Miss it and the next one is on Sunday morning.</Callout>`,
+        },
+        {
+          id: "form",
+          caption: "Questions the reader answers; sending fills the composer",
+          reply: `Tell me a little more and I will draft the plan.
+
+<Form title="Your trip" submit="Use these answers">
+  <Select label="From" bind="from" options={["Boston", "Chicago", "Seattle"]} required />
+  <Choice label="Pace" bind="pace" options={["Easy", "Balanced", "Full"]} />
+  <Choice label="Interests" bind="likes" options={["Food", "Museums", "Hiking", "Music"]} multiple />
+  <Input label="Travellers" bind="people" type="number" min={1} max={12} />
+  <Toggle label="Step-free routes only" bind="stepfree" />
+  <Input label="Anything else" bind="note" multiline placeholder="Allergies, dates to avoid" />
+</Form>`,
+        },
+        {
+          id: "misc",
+          caption: "Progress, badges, a fold and a note",
+          reply: `<Card title="Release checklist" subtitle="Version 2.4">
+  <Progress label="Tests passed" value={182} max={200} />
+  <Progress label="Docs" value={60} tone="warning" />
+  <Badge label="Blocked" tone="danger" />
+  <Badge label="Needs review" tone="warning" />
+  <Badge label="Signed" tone="success" />
+  <Card title="Open question">Who signs off on the new permissions page?</Card>
+</Card>
+
+<Details title="What changed since 2.3">
+
+- The export is twice as fast on large files.
+- Settings open where you left them.
+
+| Area | Before | After |
+| --- | ---: | ---: |
+| Export | 14 s | 7 s |
+| Search | 300 ms | 120 ms |
+
+</Details>
+
+<Callout tone="success" title="Nothing else is needed from you" />`,
+        },
+      ],
     },
     content: {
       headings: "Headings",

@@ -178,6 +178,28 @@ export interface LinkAction {
   open?(href: string): boolean;
 }
 
+/** What a contributed reply body is handed: the reply's text so far, and how it is arriving. */
+export interface ReplyBodyProps {
+  text: string;
+  /** More of the text may come, or its last runs are still fading in. */
+  streaming: boolean;
+  /** The runs of `text` that have just arrived, for a theme that fades text in. */
+  arrivals?: readonly { readonly start: number; readonly at: number }[];
+}
+
+/**
+ * `ChatModule.replyBlocks`, code half: a language of UI blocks a model may write in a reply. While
+ * the contributor's server half runs, the first contributor in `order` draws every reply's body
+ * through its `Body`, Markdown included (the host's own renderer is `Md`), so prose never
+ * changes hands when a first block arrives. While it does not run, the host draws the reply's
+ * Markdown itself and passes the text through `plain` first: what the blocks say, as Markdown a
+ * person can read, never the tags.
+ */
+export interface ReplyBlocks {
+  Body: ComponentType<ReplyBodyProps>;
+  plain(text: string, lang: "zh" | "en"): string;
+}
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

@@ -117,6 +117,7 @@ function Plot(props: FloeChartProps) {
               }),
             }))}
             fmtX={(value) => formatFigure(value, {}, lang)}
+            fmtY={fmt}
             pointBubble={(s, k) => {
               // `points` leaves out the entries with no reading, so step over them again here.
               const read = x.flatMap((at, i) =>

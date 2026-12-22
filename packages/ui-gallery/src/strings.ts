@@ -607,6 +607,16 @@ export const zh = {
         description:
           "文件树与只读文件浏览器，文件面板的树栏、预览栏与可拖动的分隔条，路径条、文件菜单、编辑器与拖放反馈。",
       },
+      floe: {
+        title: "Floe 回复",
+        description:
+          "模型写在回复里的实体块：数字、图、步骤、时间线、分页、提示、控件与表单，整条回复连同正文一起画，并可重播流式过程。",
+      },
+      evolution: {
+        title: "自进化报告",
+        description:
+          "自进化模式的结果卡：有提升、已退回（两种原因）、未改动、先拒后采，以及进行中的各步。",
+      },
       content: {
         title: "内容",
         description:
@@ -1574,6 +1584,137 @@ export const zh = {
       dropAttach: "松开以添加附件",
       dropAttachHint: "图片与文件将添加到输入框",
       dropUpload: (dir: string) => `松开即上传到 ${dir}`,
+    },
+    floe: {
+      replies: "回复",
+      repliesHint: "模型这样写，页面这样画。所有数字都是为本页编的示例。",
+      evolution: "自进化报告",
+      evolutionHint:
+        "一次运行的各种结果与进行中的样子。分数都是为本页编的示例，不是真实运行的结果。",
+      improved: "有提升",
+      rolledBack: "分数没有提高，已退回",
+      rolledBackCheck: "本题提高，检查题变差，已退回",
+      secondAttempt: "第一次未采用，第二次采用",
+      kept: "初版已是满分",
+      runningReview: "进行中：评审",
+      runningVerify: "进行中：复测",
+      sibling: "一位店员的遣散费",
+      lesson: "先查当地是否有更高的标准，再用全州的下限；列出每个数字的来源。",
+      missed: "标准漏了：",
+      missedSend: "标准漏了：",
+      undo: "撤回这次升级",
+      undoSend: "撤回这次升级",
+      criteria: ["总分", "应付金额", "法律依据", "表达清楚"],
+      causes: ["当地标准更高时，仍用了全州的下限", "没有写明工资上限的来源"],
+      samples: [
+        {
+          id: "calculator",
+          caption: "小计算器：数字跟着滑块变",
+          reply: `在老城区住三晚没有超出预算。拖动滑块，看看多住几晚要多少钱。
+
+<State nights={3} rooms={1} />
+<Card title="住宿预算" subtitle="两位成人，含早餐" source="示例价目表" asOf="5 月 2 日">
+  <Row>
+    <Slider label="入住晚数" bind="nights" min={1} max={10} />
+    <Choice label="房间数" bind="rooms" options={[1, 2, 3]} />
+  </Row>
+  <Row>
+    <Stat label="合计" value={nights * rooms * 680} format="cny" />
+    <Stat label="人均" value={nights * rooms * 340} format="cny" />
+    <Stat label="5000 元预算还剩" value={5000 - nights * rooms * 680} format="cny" />
+  </Row>
+</Card>
+
+城市税到店支付，不含在合计里。`,
+        },
+        {
+          id: "figures",
+          caption: "带前后对比的数字，以及附有数据表的图",
+          reply: `收入连续第三个季度比成本涨得快。
+
+<Row>
+  <Stat label="收入" value={482000} from={431000} better="up" format="cny" />
+  <Stat label="单均成本" value={21.8} from={23.4} better="down" format="cny" digits={1} />
+  <Stat label="延误率" value={4.1} from={3.6} better="down" unit="%" digits={1} />
+</Row>
+
+<Chart kind="bar" title="各地区订单" x={["华北", "华东", "华南", "西部"]} series={[{ name: "一季度", values: [820, 1240, 610, 930] }, { name: "二季度", values: [910, 1390, 580, 1080] }]} yLabel="订单数" source="示例订单表" asOf="6 月 30 日" />
+
+只有延误率这一项在变差。`,
+        },
+        {
+          id: "charts",
+          caption: "并排的图",
+          reply: `<Grid columns={2}>
+  <Chart kind="area" title="每日访客" x={["周一", "周二", "周三", "周四", "周五", "周六", "周日"]} series={[{ name: "访客", values: [320, 410, 390, 460, 520, 780, 690] }]} />
+  <Chart kind="donut" title="钱花在哪里" x={["房租", "餐饮", "交通", "其他"]} series={[{ name: "支出", values: [4500, 2200, 600, 980] }]} format="cny" />
+</Grid>
+
+<Chart kind="scatter" title="价格与续航" x={[2999, 3999, 4999, 6999, 8999]} labels={["甲", "乙", "丙", "丁", "戊"]} series={[{ name: "续航", values: [14, 19, 17, 24, 22] }]} xLabel="价格（元）" yLabel="小时" />`,
+        },
+        {
+          id: "trip",
+          caption: "分页的行程，带时间与步骤",
+          reply: `<Tabs>
+  <Tab label="周六">
+    <Timeline>
+      <Event time="9:30" title="坐船上岛" status="done">坐左侧，风景更好。</Event>
+      <Event time="12:00" title="码头午餐" status="now" />
+      <Event time="14:30" title="灯塔步道" status="todo">约三公里，基本平路。**带上水**，沿途没有卖的。</Event>
+    </Timeline>
+  </Tab>
+  <Tab label="出发前">
+    <Steps>
+      <Step title="订船票" status="done" />
+      <Step title="订午餐" status="now">要室外的座位。</Step>
+      <Step title="看风力预报" status="todo" />
+    </Steps>
+  </Tab>
+</Tabs>
+
+<Callout tone="warning" title="末班船 18:10 开">错过的话，下一班要等到周日早上。</Callout>`,
+        },
+        {
+          id: "form",
+          caption: "请读者回答的问题；提交只会填入输入框",
+          reply: `再告诉我一些情况，我来拟定计划。
+
+<Form title="你的行程" submit="使用这些答案">
+  <Select label="出发地" bind="from" options={["北京", "上海", "成都"]} required />
+  <Choice label="节奏" bind="pace" options={["轻松", "适中", "紧凑"]} />
+  <Choice label="兴趣" bind="likes" options={["美食", "博物馆", "徒步", "音乐"]} multiple />
+  <Input label="人数" bind="people" type="number" min={1} max={12} />
+  <Toggle label="只走无台阶路线" bind="stepfree" />
+  <Input label="其他要求" bind="note" multiline placeholder="过敏、需要避开的日期" />
+</Form>`,
+        },
+        {
+          id: "misc",
+          caption: "进度、徽标、折叠与提示",
+          reply: `<Card title="发布清单" subtitle="2.4 版">
+  <Progress label="已通过测试" value={182} max={200} />
+  <Progress label="文档" value={60} tone="warning" />
+  <Badge label="受阻" tone="danger" />
+  <Badge label="待审阅" tone="warning" />
+  <Badge label="已签名" tone="success" />
+  <Card title="待定问题">新的权限页由谁签字确认？</Card>
+</Card>
+
+<Details title="相比 2.3 版的改动">
+
+- 大文件的导出速度是原来的两倍。
+- 打开设置时会回到上次的位置。
+
+| 功能 | 之前 | 之后 |
+| --- | ---: | ---: |
+| 导出 | 14 秒 | 7 秒 |
+| 搜索 | 300 毫秒 | 120 毫秒 |
+
+</Details>
+
+<Callout tone="success" title="你这边没有别的事要做了" />`,
+        },
+      ],
     },
     content: {
       headings: "标题",

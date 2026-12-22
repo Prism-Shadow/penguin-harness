@@ -51,6 +51,7 @@ export function totalScore(scores: readonly FloeEvolutionScore[]): FloeEvolution
   return {
     name: "",
     total: true,
+    judged: false,
     max: scores.reduce((sum, score) => sum + score.max, 0),
     values: Array.from({ length }, (_, i) =>
       scores.reduce<number | null>((sum, score) => {
