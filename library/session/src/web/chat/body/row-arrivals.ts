@@ -1,27 +1,45 @@
 /**
  * Rows appended to an open work group (a "Thinking", then a "Read src/rag.ts" under "Running")
  * arrive as the kit's list rows do (MotionList's enter, DESIGN.md §Motion): the new row fades in
- * on effects.default while the list opens to its new height on spatial.default, so the group and
- * what follows it in the transcript glide down instead of jumping. The row is laid out at its
- * place from the first frame; only the list's box moves, its overflow clipped meanwhile.
+ * on effects.default, laid out at its place from the first frame.
+ *
+ * The list takes its new height at once while its run is live, or while the transcript is at its
+ * bottom: the row lands at the edge the view follows, so there is no jump to smooth. A height
+ * glide is a layout of the group and all that follows it on every frame, and a run adds rows
+ * faster than a glide ends: back to back they would lay the transcript out for the whole run and
+ * leave the bottom it follows trailing. Only a row added to a settled group, read further up,
+ * glides: the list opens to its new height on spatial.default, its overflow clipped meanwhile, and
+ * what follows moves down with it.
  *
  * It runs on the kit's Web Animations primitives rather than a `MotionList` of `MotionItem`s: a
  * running group re-renders its rows on every streamed chunk, and a motion layout item measures
- * itself on every one of those renders, where this measures once per appended row.
+ * itself on every one of those renders.
  *
  * Only a row added while the list is open and was already drawn arrives: a group that mounts (a
  * conversation loaded, a switch back), opens, or changes rows while folded shows them settled.
- * Under reduced motion the list takes its height at once and the row keeps a plain fade
- * (effects.fast, the kit's `fadeIn`). Content growing inside a row (a streaming thought) is not
- * an arrival and does not animate.
+ * Under reduced motion the row keeps a plain fade (effects.fast, the kit's `fadeIn`) and nothing
+ * glides. Content growing inside a row (a streaming thought) is not an arrival and does not
+ * animate.
  */
 import { useEffect, useLayoutEffect, useRef, type Key, type RefObject } from "react";
 import { fadeIn, holdClip, prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
+
+/** How near its end a transcript counts as at the bottom (stream-follow.ts resumes there). */
+const NEAR_BOTTOM_PX = 80;
+
+/** Whether the transcript around `el` was at its bottom before `el` grew by `grown`. */
+function wasAtBottom(el: HTMLElement, grown: number): boolean {
+  const view = el.closest<HTMLElement>('[data-slot="message-scroller-viewport"]');
+  if (view === null) return false;
+  return view.scrollHeight - grown - view.scrollTop - view.clientHeight < NEAR_BOTTOM_PX;
+}
 
 export function useRowArrivals(
   ref: RefObject<HTMLElement | null>,
   keys: readonly Key[] | undefined,
   open: boolean,
+  /** Whether the group's run is live. */
+  live: boolean,
 ): void {
   // The keys the list last drew while open, and its height as last laid out (kept by a resize
   // observer while no glide runs, so reading it costs no layout).
@@ -39,13 +57,13 @@ export function useRowArrivals(
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref, open]);
-  const latest = useRef(keys);
-  latest.current = keys;
+  const latest = useRef({ keys, live });
+  latest.current = { keys, live };
   const signature = keys?.join("\u0000");
   useLayoutEffect(() => {
     const el = ref.current;
     const before = drawn.current;
-    const keys = latest.current;
+    const { keys, live } = latest.current;
     if (!el || !open || keys === undefined) {
       drawn.current = null;
       return;
@@ -57,20 +75,26 @@ export function useRowArrivals(
     for (const row of el.children) {
       if (row instanceof HTMLElement && added.has(row.dataset.rowKey ?? "")) fadeIn(row);
     }
-    if (prefersReducedMotion(el)) return;
+    if (live || prefersReducedMotion(el)) {
+      // A glide begun before the run came back ends here, and its clip with it.
+      gliding.current?.cancel();
+      return;
+    }
     const timing = timingOf(el, "spatial-default");
     if (!timing.duration) return;
     // Mid-glide, from the height drawn now; at rest, from the last one laid out.
     const from = gliding.current ? el.getBoundingClientRect().height : height.current;
     gliding.current?.cancel();
     const to = el.getBoundingClientRect().height;
-    if (!from || Math.abs(to - from) <= 0.5) return;
+    if (!from || Math.abs(to - from) <= 0.5 || wasAtBottom(el, to - from)) return;
     const release = holdClip(el);
     const glide = el.animate({ height: [`${from}px`, `${to}px`] }, timing);
     gliding.current = glide;
     const done = () => {
       release();
-      if (gliding.current === glide) gliding.current = null;
+      // Cancelled for the glide that replaced it: that one keeps the height.
+      if (gliding.current !== glide) return;
+      gliding.current = null;
       height.current = el.getBoundingClientRect().height;
     };
     glide.addEventListener("finish", done);

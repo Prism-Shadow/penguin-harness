@@ -453,6 +453,7 @@ export function ActivityGroup({
     rowsRef,
     rows?.map((row) => row.key),
     shown,
+    state === "running" || state === "waiting",
   );
 
   // Defer instantiating collapsed step trees until this group has actually been opened once.
