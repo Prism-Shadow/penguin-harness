@@ -188,6 +188,7 @@ import { useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
 import { audioClipMime, isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
+import { useKeptFiles } from "./use-kept-files";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -512,6 +513,7 @@ function trayStatus(
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
       if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
+      if (reason === "lost") return { state: "error", label: S.chat.attachmentLost };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }
@@ -1051,6 +1053,8 @@ export function ChatInput({
     () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
     [tray, draftUploads],
   );
+  // A draft's files are kept by the store its tray comes from (draft-uploads.ts).
+  useKeptFiles(tray, variant === "session" && !draftUploads ? sessionId : undefined);
   const {
     images,
     audio: audioClips,
