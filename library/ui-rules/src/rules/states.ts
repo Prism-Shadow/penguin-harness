@@ -17,10 +17,13 @@ import {
 } from "./theme.js";
 import { brief } from "./values.js";
 
-/** What `/workbench-ui.css`, which comes before a plain page's own sheet, gives every button. */
+/**
+ * What `/workbench-ui.css`, which comes before a plain page's own sheet, gives a button the page
+ * gave no background: both weigh as little as the bare element, so any rule of the page's wins.
+ */
 export const BASE_BUTTON = [
   { selector: "button", background: "var(--wb-bg)" },
-  { selector: "button:hover:not(:disabled)", background: "var(--wb-hover)" },
+  { selector: "button:where(:hover:not(:disabled))", background: "var(--wb-hover)" },
 ] as const;
 
 /** A background that wins in some state: a rule of the page's, or of the base sheet (`d` null). */
@@ -103,11 +106,11 @@ export function statePairs(painter: Painter, surface: Themed): StateHit[] {
       const grounds = rules.filter((p) => p.d.property !== "color").map((p) => ground(p, painter));
       if (surface === "app-plain" && tag === "button")
         grounds.unshift(
-          ...BASE_BUTTON.map((rule) => ({
+          ...BASE_BUTTON.map((rule, i) => ({
             ...rule,
             weight: parseSelector(rule.selector).weight,
             states: parseSelector(rule.selector).subject.states,
-            order: -1,
+            order: i - BASE_BUTTON.length,
             fill: fillOfToken(/--[\w-]+/.exec(rule.background)![0], surface),
             value: rule.background,
             d: null,

@@ -19,13 +19,19 @@ export interface Selector {
   readonly weight: number;
 }
 
+/** What stands in brackets, brackets of its own included. */
+const INSIDE = String.raw`(?:[^()]|\((?:[^()]|\([^()]*\))*\))*`;
+const WHERE = new RegExp(String.raw`:where\(${INSIDE}\)`, "g");
+/** `:where(:hover:not(.off))`, `:is(.a)`: one thing asked of the same element, only put otherwise. */
+const SAME = new RegExp(String.raw`:(?:where|is)\(((?:[^()\s,>+~]|\([^()]*\))*)\)`, "g");
+
 function compound(text: string): Compound {
   const marks: string[] = [];
   const states: string[] = [];
   let pseudo = "";
-  for (const m of text.matchAll(
-    /::?[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?|[.#][\w-]+|\[[^\]]*\]|[a-zA-Z][\w-]*/g,
-  )) {
+  for (const m of text
+    .replace(SAME, "$1")
+    .matchAll(/::?[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?|[.#][\w-]+|\[[^\]]*\]|[a-zA-Z][\w-]*/g)) {
     const part = m[0];
     if (/^::|^:(before|after)$/.test(part)) pseudo = part.replace(/^:+/, "");
     else if (part === ":root") marks.push("html");
@@ -66,7 +72,7 @@ export function parseSelector(text: string): Selector {
 
 /** Id, class and tag counts of a selector, as one comparable number. */
 export function specificity(selector: string): number {
-  const bare = selector.replace(/:where\([^)]*\)/g, "").replace(/:(is|not|has)\(/g, " ");
+  const bare = selector.replace(WHERE, "").replace(/:(is|not|has)\(/g, " ");
   const ids = bare.match(/#[\w-]+/g)?.length ?? 0;
   const classes = bare.match(/\.[\w-]+|\[[^\]]*\]|(?<!:):(?!:)[\w-]+/g)?.length ?? 0;
   const tags = bare.match(/(?<![\w.#:[="-])[a-z][\w-]*|::[\w-]+/gi)?.length ?? 0;

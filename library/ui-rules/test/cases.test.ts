@@ -423,6 +423,14 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
     `a:focus{outline:none}\na:focus-visible{box-shadow:0 0 0 2px blue}`,
   ],
   ["focus-hidden", "app-plain", "ui/style.css", `input:focus-visible{outline:none}`],
+  // The ring of /workbench-ui.css weighs one class: a class takes it off, a bare element does not.
+  [
+    "focus-hidden",
+    "app-plain",
+    "ui/index.html",
+    `<style>.field{outline:none}</style><input class="field" aria-label="a">`,
+  ],
+  ["", "app-plain", "ui/index.html", `<style>input{outline:none}</style><input aria-label="a">`],
   ["focus-hidden", "standalone", "index.html", `<input style="outline:none">`],
   ["focus-hidden", "app-tsx", "ui/a.css", `.search input{outline:0}`],
   [

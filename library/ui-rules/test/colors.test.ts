@@ -296,41 +296,24 @@ describe("a state keeps its text readable", () => {
     expect(more).toEqual([]);
   });
 
-  it("finds the hover every button of a plain page gets", () => {
-    // `button:hover:not(:disabled)` of /workbench-ui.css is stronger than one class.
-    const [first] = found(page(PRIMARY));
-    expect(first!.found).toMatch(/:hover/);
-    expect(first!.todo ?? first!.write).toContain("wb-primary");
-    expect(found(page(`${PRIMARY}\n.primary:hover { background: var(--wb-accent) }`))).toHaveLength(
-      1,
-    );
-    expect(found(page(PRIMARY, '<a class="primary" href="/">Go</a>'))).toEqual([]);
-    expect(found(page(PRIMARY, "<p>Go</p>"))).toEqual([]);
-    expect(
-      found([
-        css(PRIMARY),
-        {
-          path: "ui/app.js",
-          text: 'const go = document.createElement("button");\ngo.className = "primary";',
-        },
-      ]),
-    ).toHaveLength(1);
-    expect(
-      found(
-        page(
-          `${PRIMARY}\nbutton.primary:hover:not(:disabled) { background: var(--ui-accent-hover, var(--wb-accent)) }`,
-        ),
-      ),
-    ).toEqual([]);
-    expect(found(page(".primary { font-weight: 600 }"))).toEqual([]);
-    // Said in the same round as the two literals, not after they were replaced.
-    expect(found(page(".primary { background: #4f46e5; color: #fff }"))[0]!.todo).toContain(
-      "wb-primary",
-    );
-    expect(found(page(".primary { background: #f3f4f6; color: #374151 }"))).toEqual([]);
+  it.each([
+    PRIMARY,
+    "button { background: var(--wb-accent); color: var(--wb-accent-fg) }",
+    `${PRIMARY}\n.primary:hover { background: var(--wb-accent) }`,
+    ".primary { background: #4f46e5; color: #fff }",
+    ".primary { background: var(--wb-accent); color: var(--wb-accent-fg); font-weight: 600 }",
+  ])("knows that /workbench-ui.css leaves a button its own colours: %s", (sheet) => {
+    expect(found(page(sheet))).toEqual([]);
   });
 
-  it("knows the base sheet's own rule for buttons as it is written", () => {
+  it("knows the hover /workbench-ui.css gives a button without a background", () => {
+    // The light text is lost on the page's own surface, and on the shared hover too.
+    const [first] = found(page(".primary { color: var(--wb-accent-fg) }"));
+    expect(first?.found).toMatch(/:hover: background: var\(--wb-hover\)/);
+    expect(found(page(".primary { color: var(--wb-accent) }"))).toEqual([]);
+  });
+
+  it("knows the shared sheet's rules for buttons as they are written", () => {
     const base = readFileSync(
       new URL("../../../packages/web/public/workbench-ui.css", import.meta.url),
       "utf8",
