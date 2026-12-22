@@ -1499,6 +1499,7 @@ export const en: Strings = {
     restore: "Restore",
     workbenches: "Workbenches",
     separate: "Open in a new window",
+    separateTab: "Open in a new tab",
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
@@ -5380,6 +5381,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session ID",
     copySessionId: "Copy session ID",
+    copyId: "Copy ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
     processStop: "Stop",

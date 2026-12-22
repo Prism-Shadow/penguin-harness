@@ -66,6 +66,7 @@ import {
   S,
   opensInOwnWindow,
   reloadPage,
+  separateLabel,
   setAppMuted,
   useAppAudioOf,
   useAuth,
@@ -193,7 +194,7 @@ function AppsGroup({
       ? [
           {
             id: "separate",
-            label: S.pageWorkspace.separate,
+            label: separateLabel(),
             icon: <LineIcon icon={ExternalLinkIcon} />,
             group: "open" as const,
             hotkey: MENU_KEY.newWindow,

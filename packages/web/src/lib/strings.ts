@@ -1627,6 +1627,8 @@ export const zh = {
     restore: "恢复",
     workbenches: "工作台",
     separate: "在新窗口打开",
+    /** The same in a browser, which opens a tab for it. */
+    separateTab: "在新标签页打开",
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
@@ -5650,6 +5652,8 @@ export const zh = {
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "会话 ID",
     copySessionId: "复制会话 ID",
+    /** In a conversation's own menu, which has said what the ID is of. */
+    copyId: "复制 ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "会话进程",
     processStop: "停止",

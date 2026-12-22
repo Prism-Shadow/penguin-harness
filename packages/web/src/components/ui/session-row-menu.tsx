@@ -37,6 +37,7 @@ import {
   SidebarMenuAction,
 } from "@prismshadow/penguin-kit";
 
+import { isElectronRenderer } from "../../lib/desktop-renderer";
 import { MENU_KEY, menuGroups, type MenuGroup } from "../../lib/menu-keys";
 import { S } from "../../lib/strings";
 import { LineIcon } from "./group-list";
@@ -97,6 +98,13 @@ export interface SessionRowMenuItem {
   disabled?: string;
 }
 
+/** What opening a page apart gives: a window of the desktop app, a tab in a browser. */
+export function separateLabel(): string {
+  return isElectronRenderer(navigator.userAgent)
+    ? S.pageWorkspace.separate
+    : S.pageWorkspace.separateTab;
+}
+
 /** Everything about one action but what it runs, given the state of the row it sits on. */
 export function sessionRowMenuItem(
   action: SessionRowAction,
@@ -111,7 +119,7 @@ export function sessionRowMenuItem(
   ) => ({ label, icon, group, hotkey, danger: false, ...more });
   switch (action) {
     case "separate":
-      return entry(S.pageWorkspace.separate, ExternalLinkIcon, "open", MENU_KEY.newWindow);
+      return entry(separateLabel(), ExternalLinkIcon, "open", MENU_KEY.newWindow);
     case "pin":
       return state.pinned
         ? entry(S.chat.unpinSession, PinOffIcon, "change", MENU_KEY.pin)
@@ -132,9 +140,7 @@ export function sessionRowMenuItem(
         state.forkBlocked !== undefined ? { disabled: state.forkBlocked } : {},
       );
     case "copy":
-      // The same icon and label the details card's Session id row carries: one copy
-      // affordance for one value, wherever the reader meets it.
-      return entry(S.chat.copySessionId, CopyIcon, "copy", MENU_KEY.copy);
+      return entry(S.chat.copyId, CopyIcon, "copy", MENU_KEY.copy);
     case "archive":
       return entry(S.chat.archiveSession, ArchiveIcon, "remove", MENU_KEY.archive);
     case "delete":
@@ -265,7 +271,7 @@ export function pageMenu(path: string): RowActionItem[] {
   return [
     {
       id: "separate",
-      label: S.pageWorkspace.separate,
+      label: separateLabel(),
       icon: <LineIcon icon={ExternalLinkIcon} />,
       group: "open",
       hotkey: MENU_KEY.newWindow,
@@ -364,6 +370,9 @@ const EMPTY_ITEMS: readonly RowActionItem[] = [];
 /** A row menu's width, from either way in: room for the keys, and the same box for both. */
 export const ROW_MENU_WIDTH = "min-w-48";
 
-/** A row whose menu is open, from either way in, keeps the hover's fill: this is what it acts on. */
+/**
+ * A row whose menu is open, from either way in, is filled while it is: this is what the menu acts
+ * on. A step over the hover's fill, which alone is hard to make out beside an open menu in dark.
+ */
 export const ROW_MENU_MARK =
-  "group-has-[[data-popup-open]]/menu-item:not-data-active:bg-sidebar-foreground/4";
+  "group-has-[[data-popup-open]]/menu-item:not-data-active:bg-sidebar-foreground/8";
