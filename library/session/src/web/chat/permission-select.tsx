@@ -29,11 +29,11 @@
  */
 import { useId, useState, type ComponentType } from "react";
 import {
-  EllipsisIcon,
   SettingsIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   ShieldHalfIcon,
+  ShieldIcon,
   ShieldOffIcon,
 } from "lucide-react";
 import type {
@@ -339,9 +339,9 @@ export function PermissionSelect({
           >
             {/* A new level swaps the icon at once: a pick is frequent and often from the
                 keyboard, and the name beside it already says what changed. Unknown, the button
-                holds the thinking picker's "…", in no level's tone. */}
+                holds an empty shield, in no level's tone. */}
             {level === null ? (
-              <EllipsisIcon className="text-muted-foreground" />
+              <ShieldIcon className="text-muted-foreground" />
             ) : (
               <LevelIcon level={level} />
             )}
