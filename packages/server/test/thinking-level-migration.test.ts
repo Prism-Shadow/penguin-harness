@@ -16,6 +16,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { parse } from "smol-toml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { systemConfigPath } from "@prismshadow/penguin-core";
 import type { ModelEntry, ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
@@ -184,6 +185,7 @@ describe("thinking-level migration", () => {
   it.each([
     ["a string", "always-ask"],
     ["a list of tables", [{ approval_mode: "always-ask" }]],
+    ["a date", parse("written = 2026-12-22").written],
   ])("leaves a default_chat that is %s as it is written", async (_, written) => {
     const unset = await writeAgent("helper", "name: Helper\n");
     const s = stores({ models: [LOCAL], default_model: LOCAL }, [], []);

@@ -6,15 +6,19 @@
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { TooltipItem } from "@prismshadow/penguin-library-observability/web/usage/chart-parts";
+import { TooltipItem } from "../usage/chart-parts";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(unmountAll);
 
 describe("TooltipItem", () => {
   it("gives the name a line height that holds its descenders and keeps the ellipsis", async () => {
-    const { container: root } = await mount(h(TooltipItem, { color: "#f00", label: "GPT Image 2.5 Flare", values: ["12"] }));
-    const name = [...root.querySelectorAll("span")].find((s) => s.textContent === "GPT Image 2.5 Flare");
+    const { container: root } = await mount(
+      h(TooltipItem, { color: "#f00", label: "GPT Image 2.5 Flare", values: ["12"] }),
+    );
+    const name = [...root.querySelectorAll("span")].find(
+      (s) => s.textContent === "GPT Image 2.5 Flare",
+    );
     expect(name).toBeDefined();
     const cls = name!.className;
     expect(cls).toContain("leading-tight");

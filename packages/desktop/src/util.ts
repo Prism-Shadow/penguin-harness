@@ -69,6 +69,27 @@ const PREVIEW_REDIRECT_PATH = /^\/api\/sessions\/[^/]+\/files\/preview-redirect$
 const TERMINAL_PATH = "/terminal";
 
 /**
+ * A conversation: `/chat/<Session id>` (session-YYYY-MM-DD-HH-MM-SS-xxxxxxxx). The id's own shape
+ * is what tells it from a relative link in a reply, which lands under `/chat/` as well.
+ */
+const CONVERSATION_PATH = /^\/chat\/session-\d{4}(?:-\d{2}){5}-[0-9a-f]{8}$/;
+
+/** A new chat, and the pages the sidebar lists: their rows offer a window of their own too. */
+const APP_PAGES: ReadonlySet<string> = new Set([
+  "/chat/new",
+  "/agents",
+  "/apps",
+  "/machines",
+  "/plugins",
+]);
+
+/** Whether a path on the app origin is one "Open in a new window" asks for, and nothing beside it. */
+function isOwnWindowPage({ pathname, search, hash }: URL): boolean {
+  if (hash !== "") return false;
+  return CONVERSATION_PATH.test(pathname) || (APP_PAGES.has(pathname) && search === "");
+}
+
+/**
  * Whether a URL may be handed to the operating system: a web page or a mail link. Never a
  * file, a script or a custom protocol handler — a preview window runs Agent-written HTML, and
  * `shell.openExternal` on such a URL launches whatever the OS has registered for it.
@@ -84,7 +105,7 @@ export function isExternalScheme(url: string): boolean {
 }
 
 /** What a window-open request may do; see classifyWindowOpen. */
-export type WindowOpenAction = "window" | "external" | "deny";
+export type WindowOpenAction = "window" | "app" | "external" | "deny";
 
 /**
  * Routes a request to open a new window — a `target="_blank"` link or a `window.open` call,
@@ -96,6 +117,13 @@ export type WindowOpenAction = "window" | "external" | "deny";
  * - a preview page, `/preview/…` on the preview host, which is where a preview's own links and
  *   `window.open` calls land;
  * - the standalone terminal page, `/terminal` on the app origin: the page needs the session.
+ *
+ * `app` is an address "Open in a new window" asks for: a conversation's own, a new chat's, or a
+ * page of the sidebar's. It is the App itself, so the shell opens the window (app-window.ts) and the
+ * page that asked gets none to hold: whatever frame asked can neither script it nor hide it. Only
+ * the bare address counts; one with a fragment is a footnote's link inside a reply. And only a
+ * window that shows the App may ask (`opener` is the address of its page): a preview window's page
+ * is Agent-written. A running app (`/app/…`) is left out, for the same reason.
  *
  * `external`, the system browser, is for an http(s) or mailto URL that is not this instance —
  * another site, or another port on this machine, such as a dev server a conversation started.
@@ -115,13 +143,18 @@ export type WindowOpenAction = "window" | "external" | "deny";
  * renderer (it reads `Electron/` in the user agent, whatever session it holds): it opens
  * Penguin Go's authorization URL directly, which this rule routes to the system browser.
  */
-export function classifyWindowOpen(url: string, origin: string | null): WindowOpenAction {
+export function classifyWindowOpen(
+  url: string,
+  origin: string | null,
+  opener: string,
+): WindowOpenAction {
   if (origin === null || !isExternalScheme(url)) return "deny";
   const target = new URL(url);
   if (!isLocalSurfaceUrl(url, origin)) return "external";
   // Parses: isLocalSurfaceUrl answers false for an origin that does not.
   const appHost = new URL(origin).hostname;
   if (target.hostname === appHost) {
+    if (isOwnWindowPage(target)) return isAppUrl(opener, origin) ? "app" : "deny";
     return PREVIEW_REDIRECT_PATH.test(target.pathname) || target.pathname === TERMINAL_PATH
       ? "window"
       : "deny";
@@ -130,6 +163,13 @@ export function classifyWindowOpen(url: string, origin: string | null): WindowOp
     ? "window"
     : "deny";
 }
+
+/**
+ * The smallest a window showing the App can be made: the size down to which every page of it is
+ * whole and a conversation can be read and answered with a panel open below it. A preview or a
+ * terminal, one surface with nothing beside it, goes smaller (APP_WINDOW_OPTIONS).
+ */
+export const APP_MIN_SIZE = { width: 640, height: 480 } as const;
 
 /**
  * What a window of this app looks like, whatever the page that opened it asked for.
@@ -250,6 +290,31 @@ export function hidesOnClose(state: {
   return !state.quitting && state.trayShown && state.closeToTray;
 }
 
+/** The part of a BrowserWindow that hiding it takes. */
+export interface HiddenWindow {
+  isDestroyed(): boolean;
+  isFullScreen(): boolean;
+  setFullScreen(on: boolean): void;
+  once(event: "leave-full-screen", listener: () => void): unknown;
+  hide(): void;
+}
+
+/**
+ * Hides the main window in place of closing it. On macOS a window in full screen has a Space of its
+ * own, and hidden there it leaves that Space standing, black and empty: it goes back to a window
+ * first, as macOS itself does with one that closes.
+ */
+export function putAway(window: HiddenWindow, platform: NodeJS.Platform): void {
+  if (platform !== "darwin" || !window.isFullScreen()) {
+    window.hide();
+    return;
+  }
+  window.once("leave-full-screen", () => {
+    if (!window.isDestroyed()) window.hide();
+  });
+  window.setFullScreen(false);
+}
+
 /**
  * Calls `listener` on each announcement that the app is on its way out, whichever comes
  * first — what `quitting` above has to know before any window is asked to close.
@@ -261,12 +326,35 @@ export function hidesOnClose(state: {
  * happening — the restart is never made, and the page waits on it forever. Its own event,
  * `before-quit-for-update` on Electron's `autoUpdater`, comes before the windows close, on
  * Windows and Linux too (electron-updater raises it there ahead of its own quit).
+ *
+ * `mayLeave` may hold an ordinary exit back (quit-question.ts): the app stays, and nothing was
+ * announced. An update's restart was agreed to before it got here (wireInstallGate in main.ts).
  */
 export function onLeaving(
-  app: { on(event: "before-quit", listener: () => void): unknown },
+  app: {
+    on(event: "before-quit", listener: (event: { preventDefault(): void }) => void): unknown;
+  },
   updater: { on(event: "before-quit-for-update", listener: () => void): unknown },
+  mayLeave: () => boolean,
   listener: () => void,
 ): void {
-  app.on("before-quit", listener);
+  app.on("before-quit", (event) => {
+    if (mayLeave()) listener();
+    else event.preventDefault();
+  });
   updater.on("before-quit-for-update", listener);
+}
+
+/**
+ * Whether closing a window for real is a quit: on Windows and Linux the last window takes the app
+ * with it. Such a close is made as a quit from the start, so whatever the quit asks is asked while
+ * the window is still there to stay in.
+ */
+export function closeIsQuit(state: {
+  platform: NodeJS.Platform;
+  /** The app is leaving already, or an update is closing its windows. */
+  leaving: boolean;
+  otherWindows: number;
+}): boolean {
+  return state.platform !== "darwin" && !state.leaving && state.otherWindows === 0;
 }

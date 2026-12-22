@@ -546,7 +546,9 @@ export function useMessagingBinding(
       // The fields mark themselves invalid on this render; put the caret in the first.
       requestAnimationFrame(() =>
         document
-          .querySelector<HTMLElement>(`[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`)
+          .querySelector<HTMLElement>(
+            `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
+          )
           ?.focus(),
       );
       return;

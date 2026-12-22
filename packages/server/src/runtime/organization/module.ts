@@ -21,6 +21,7 @@ import type {
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
@@ -56,6 +57,7 @@ export class OrganizationModule {
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly runner!: OrgRuns;
   @Use() private readonly sessionCreator!: OrgSessions;
   @Use() private readonly agentService!: AgentLifecycle;
@@ -84,6 +86,7 @@ export class OrganizationModule {
       projects: this.projects,
       members: this.members,
       sessions: this.sessionsRepo,
+      openedByCompany: (sessionId) => this.traceStore.getSession(sessionId)?.source === "company",
       runner,
       sessionCreator: this.sessionCreator,
       agents: {
