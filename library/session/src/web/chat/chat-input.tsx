@@ -207,6 +207,7 @@ import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
 
 import {
   AttachmentTray,
+  COARSE_POINTER_QUERY,
   S,
   agentDisplayName,
   buildSkillsMessage,
@@ -1954,6 +1955,13 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  /**
+   * After a press on a button of the box that takes itself away (a cross, Retry) or turns itself
+   * off (Stop): the keyboard goes on in the text. A tap leaves the on-screen keyboard down.
+   */
+  const backToText = useCallback(() => {
+    if (!window.matchMedia?.(COARSE_POINTER_QUERY).matches) focusBody();
+  }, [focusBody]);
   useImperativeHandle(
     controlRef,
     () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
@@ -2775,7 +2783,7 @@ export function ChatInput({
             onRemove: () => {
               setTarget(null);
               onHandoffTargetChange?.(null);
-              textareaRef.current?.focus();
+              backToText();
             },
           },
         ]
@@ -2796,7 +2804,7 @@ export function ChatInput({
             removeLabel: S.chat.modelSwitchRemove,
             onRemove: () => {
               stageModel(null);
-              textareaRef.current?.focus();
+              backToText();
             },
           },
         ]
@@ -2812,7 +2820,7 @@ export function ChatInput({
         removeLabel: `${S.chat.skillRemove} ${name}`,
         onRemove: () => {
           toggleSkill(name);
-          textareaRef.current?.focus();
+          backToText();
         },
       };
     }),
@@ -3245,7 +3253,7 @@ export function ChatInput({
                 key={image.id}
                 status={trayStatus(image, uploadLimits.imageMaxMb, () => {
                   tray.retry(image.id);
-                  focusBody();
+                  backToText();
                 })}
                 media={
                   image.thumbUrl !== null ? (
@@ -3273,7 +3281,7 @@ export function ChatInput({
                 removeLabel={S.chat.removeImage}
                 onRemove={() => {
                   tray.remove(image.id);
-                  focusBody();
+                  backToText();
                 }}
               />
             ))}
@@ -3282,7 +3290,7 @@ export function ChatInput({
                 key={file.id}
                 status={trayStatus(file, uploadLimits.attachmentMaxMb, () => {
                   tray.retry(file.id);
-                  focusBody();
+                  backToText();
                 })}
                 media={
                   <AttachmentMedia variant="icon">
@@ -3294,7 +3302,7 @@ export function ChatInput({
                 removeLabel={`${S.chat.removeFile} ${file.name}`}
                 onRemove={() => {
                   tray.remove(file.id);
-                  focusBody();
+                  backToText();
                 }}
               />
             ))}
@@ -3312,7 +3320,7 @@ export function ChatInput({
                   removeLabel: S.chat.goalRemove,
                   onRemove: () => {
                     liveRef.current.toggleGoal(false);
-                    focusBody();
+                    backToText();
                   },
                   control: goalBudgetPicker,
                 }}
@@ -3329,7 +3337,7 @@ export function ChatInput({
                     removeLabel: S.chat.switchOff(mode.title),
                     onRemove: () => {
                       liveRef.current.flipSwitch(mode.name);
-                      focusBody();
+                      backToText();
                     },
                   }}
                 />
@@ -3344,7 +3352,7 @@ export function ChatInput({
                 reference={reference}
                 onRemove={() => {
                   setReferences((prev) => prev.filter((_, j) => j !== i));
-                  textareaRef.current?.focus();
+                  backToText();
                 }}
               />
             ))}
@@ -3586,7 +3594,10 @@ export function ChatInput({
           <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
-              onStop={() => void liveRef.current.onStop()}
+              onStop={() => {
+                void liveRef.current.onStop();
+                backToText();
+              }}
               aria-label={actionLabel}
               disabled={actionDisabled}
               onClick={(e) => {
