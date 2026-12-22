@@ -14,12 +14,16 @@
  * - With every theme pack, at the default and at a dragged sidebar width, and at the smallest and
  *   the largest text; on a conversation, a page with a header, Settings and company mode; on macOS,
  *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
- * - And the sidebar's edge is dragged from either side of the card's visible edge.
+ * - And the sidebar's edge is dragged from either side of the card's visible edge, and its handle
+ *   says the width one sees.
+ * - And the row that has the keyboard's focus keeps it, a folded channel's unread count is a dot at
+ *   its icon's corner, and a channel that fails to load says so clear of the card's corners.
  * - Given reduced motion, the fold is there on the next frame.
  */
-import { test, expect, request } from "@playwright/test";
-import { provisionAndLogin, ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const P = "password123";
@@ -34,23 +38,6 @@ const SIZES = [
 const STILL = 0.5;
 
 test.use({ viewport: { width: 1280, height: 800 } });
-
-/** The desktop shell's window bridge (packages/desktop/src/preload.ts), as a page sees it. */
-function standInBridge(platform) {
-  window.penguinWindow = {
-    platform,
-    bandHeight: 38,
-    isMaximized: () => false,
-    onMaximizedChange: () => () => {},
-    minimize() {},
-    toggleMaximize() {},
-    close() {},
-    placeWindowButtons() {},
-    setVibrancy() {},
-    isVibrant: () => false,
-    onVibrancyChange: () => () => {},
-  };
-}
 
 /** Installs the recorder: what both states share, and a sample of it on every frame. */
 function installRecorder() {
@@ -377,11 +364,7 @@ test("Settings keeps its rows where they are", async ({ page }) => {
 test("company mode keeps the organization, its pages, its channels and its desks", async ({
   page,
 }) => {
-  const admin = await request.newContext();
-  await login(admin, ADMIN_ID, ADMIN_PASSWORD);
-  const on = await admin.put(`${BASE}/api/admin/settings`, { data: { companyMode: true } });
-  expect(on.ok()).toBe(true);
-  await admin.dispose();
+  await allowCompanyMode();
   await provisionAndLogin(page.request, "fold_company", P);
   await prepare(page, { prefs: { workMode: "company" } });
   const id = await project(page);
@@ -584,6 +567,114 @@ test("the sidebar's edge is taken from both sides of the line one sees", async (
     await page.mouse.up();
     // The edge goes to the pointer, so it lands within the handle's own width.
     await expect.poll(edge, `taken ${side} px beside the edge`).toBeGreaterThan(from + 20);
+  }
+});
+
+test("the sidebar's handle says and steps the width one sees", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_edge_keys", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const handle = page.locator('[data-slot="sidebar-resize-handle"]');
+  await handle.focus();
+  const width = Number(await handle.getAttribute("aria-valuenow"));
+  const box = await page.locator('[data-slot="sidebar-container"]').boundingBox();
+  expect(Math.abs(box.width - width)).toBeLessThan(STILL);
+  await page.keyboard.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", String(width + 16));
+});
+
+test("the row that has the focus keeps it as the sidebar folds and unfolds", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_focus", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const rows = page.locator('[data-slot="sidebar-container"] .sidebar-row');
+  await expect(rows.last()).toContainText("fold_focus");
+  for (let i = 0; i < (await rows.count()); i += 1) {
+    const row = rows.nth(i);
+    if (!(await row.isVisible())) continue;
+    await row.focus();
+    await row.evaluate((el) => (el.dataset.held = ""));
+    for (const state of ["collapsed", "expanded"]) {
+      // As the keyboard shortcut does: the focus stays where it is.
+      await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+      await expect(page.locator(`.ui-shell[data-sidebar="${state}"]`)).toBeVisible();
+      const held = await page.evaluate(() => document.activeElement?.dataset.held);
+      expect(held, `row ${i}, ${state}`).toBe("");
+    }
+    await row.evaluate((el) => delete el.dataset.held);
+  }
+});
+
+test("a folded channel shows its unread count as a dot beside the icon", async ({ page }) => {
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_unread", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  await page.route(/\/organizations\/folding\/channels(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const channel of body.channels) channel.unread = 3;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${BASE}/org`);
+  const row = page.getByRole("link", { name: /^全员频道/ }).first();
+  const count = row.locator("xpath=..").locator('[data-sidebar="menu-badge"]');
+  await expect(count).toHaveText("3");
+  await expect(row).toHaveAccessibleName(/3/);
+  await page.locator('[data-slot="window-nav"] button').first().click();
+  await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+  const seen = await row.evaluate((el) => {
+    const shown = (part) =>
+      part.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const icon = el.querySelector(".sidebar-row-icon");
+    const { left, right, top, bottom } = icon.getBoundingClientRect();
+    const dots = [...icon.querySelectorAll('[data-only="rail"] *')].filter(shown);
+    const box = dots.at(-1)?.getBoundingClientRect();
+    return {
+      count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
+      dot: box && box.width,
+      // From the middle of the icon.
+      aside: box && [box.left - (left + right) / 2, (top + bottom) / 2 - box.bottom],
+    };
+  });
+  expect(seen.count).toBe(false);
+  expect(seen.dot).toBeGreaterThan(3);
+  expect(Math.min(...seen.aside)).toBeGreaterThan(0);
+  await expect(row).toHaveAccessibleName(/3/);
+});
+
+test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_failed", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  await page.route(/\/channels\/all-hands(\/|\?|$)/, (route) =>
+    route.fulfill({ status: 500, json: { error: { code: "internal", message: "broken" } } }),
+  );
+  await page.goto(`${BASE}/org`);
+  await page
+    .getByRole("link", { name: /^全员频道/ })
+    .first()
+    .click();
+  const notice = page.locator('[data-slot="page-bar"] [data-slot="alert"]').first();
+  await expect(notice).toBeVisible();
+  for (const state of ["expanded", "collapsed"]) {
+    if (state === "collapsed")
+      await page.locator('[data-slot="window-nav"] button').first().click();
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    const card = await page.locator(".shell-card").boundingBox();
+    const box = await notice.boundingBox();
+    expect(box.x - card.x, state).toBeGreaterThan(8);
+    expect(card.x + card.width - box.x - box.width, state).toBeGreaterThan(8);
+    expect(box.y - card.y, state).toBeGreaterThan(8);
   }
 });
 
