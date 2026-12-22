@@ -15,7 +15,7 @@ const DestinationGrid = part("ul", "pk-destination-grid")
 const DestinationItem = part("li", "pk-destination-item")
 const DestinationCardTitle = part("span", "pk-destination-card-title")
 const DestinationCardIcon = part("span", "pk-destination-card-icon")
-/** The card's top-end corner: an update dot, a state mark. */
+/** The card's top-end corner: a count, a state mark. */
 const DestinationCardBadge = part("span", "pk-destination-card-badge")
 
 /** The card: a button, or what `render` gives (a link). */

@@ -43,7 +43,7 @@ Status
 
 ## 圆点 \{#dot\}
 
-需要更低调的标记时（比如机器列表），用 `variant="dot"`。运行中的圆点会闪动。单独使用时，`StatusDot` 可以标记未读：用 `text-foreground` 涂成墨色，因为未读不是一种状态；旁边没有文字说明含义时，给它加 `aria-label`。
+需要更低调的标记时（比如机器列表），用 `variant="dot"`。运行中的圆点会闪动。不要单独使用圆点：它只有颜色，说不出含义。放不下文字时用 `StatusIcon`，形状会说明状态；要表示有几项在等待，用带数字的 [Badge](/docs/components/badge)。
 
 <ComponentPreview name="status-dot" />
 

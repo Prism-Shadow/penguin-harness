@@ -40,7 +40,7 @@ To arrange the mark and the word yourself, pass the parts. They take the status 
 
 ## Dot
 
-Use `variant="dot"` for a quieter mark, as in a list of machines. A running dot pulses. On its own, `StatusDot` can mark something unread: color it ink with `text-foreground`, since unread is not a status, and give it an `aria-label` when nothing beside it says what it means.
+Use `variant="dot"` for a quieter mark, as in a list of machines. A running dot pulses. Never use a dot on its own: its color is all it says. Where a word doesn’t fit, use `StatusIcon`, whose shape says the state; for how many things wait, use a [Badge](/docs/components/badge) with the number.
 
 <ComponentPreview name="status-dot" />
 
