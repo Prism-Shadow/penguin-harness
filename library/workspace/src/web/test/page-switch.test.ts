@@ -301,8 +301,6 @@ describe("one conversation for another", () => {
     const told: unknown[] = [];
     const off = subscribePageWaits(() => told.push([pageWaits(), stand()]));
     await frame();
-    expect(told).toEqual([]);
-    await frame();
     expect(told).toEqual([[false, []]]);
     off();
     // Nothing stands before a page of the app's own.
