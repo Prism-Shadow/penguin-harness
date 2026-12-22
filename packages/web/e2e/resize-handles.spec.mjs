@@ -368,7 +368,8 @@ test("a drag goes on over a web page in the panel, which has its pointer back af
   await page.keyboard.press("Escape");
   await drag.release();
   await answers("after Escape");
-  expect(await widthOf(panel(page))).toBeCloseTo(before - 220, 0);
+  // It glides back to the width it had.
+  await expect.poll(() => widthOf(panel(page))).toBeCloseTo(before - 220, 0);
 
   // Who was writing in the page goes on writing there.
   const field = panel(page).frameLocator("iframe").locator("input");
@@ -493,11 +494,17 @@ test("a press takes the panel's edge or the scrollbar beside it, never both", as
       await transcript.evaluate((el) => (el.scrollTop = 0));
       await page.mouse.move(x + across, 560);
       await page.mouse.down();
+      const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
+      const held = async () => (await resizing(page).count()) > 0;
+      await expect
+        .poll(async () => (await held()) || (await scrolled()), `${across} px: a press takes one`)
+        .toBe(true);
+      // Time for the other to answer as well.
       await page.waitForTimeout(120);
-      const edge = (await resizing(page).count()) > 0;
+      const edge = await held();
       await page.mouse.up();
       await page.waitForTimeout(60);
-      const bar = (await transcript.evaluate((el) => el.scrollTop)) > 0;
+      const bar = await scrolled();
       const took = [edge && "the edge", bar && "the scrollbar"].filter(Boolean);
       expect.soft(took, `${across} px from the edge`).toHaveLength(1);
       if (across <= -4) expect.soft(took).toEqual(["the scrollbar"]);

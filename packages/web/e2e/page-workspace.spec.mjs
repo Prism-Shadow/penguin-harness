@@ -270,8 +270,9 @@ test("dragging a running app previews the right dock that receives it", async ({
   await expect(app).toHaveAttribute("data-pane", "right");
   await expect(chat.locator(composer)).toHaveValue("Preserve this draft across the drop");
   expect(await document.evaluate(() => window.dropContinuity)).toBe("running");
+  // The panel opens to the width the preview showed.
+  await expect.poll(async () => Math.round((await dock.boundingBox()).width)).toBe(410);
   const after = await dock.boundingBox();
-  expect(Math.round(after.width)).toBe(410);
   await info.attach("after-drop", { body: await page.screenshot(), contentType: "image/png" });
   for (const key of ["x", "y", "width", "height"]) {
     expect(

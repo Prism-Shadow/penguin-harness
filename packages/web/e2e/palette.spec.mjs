@@ -449,14 +449,20 @@ test.describe("search palette", () => {
         });
         expect(text, `${lang}, tab ${i}`).toBeLessThanOrEqual(room);
         const strip = panel(page).locator("[data-palette-foot] [role=group]").locator("..");
-        const goesOn = await strip.evaluate((e) => ({
-          left: e.scrollLeft > 1,
-          right: e.scrollLeft < e.scrollWidth - e.clientWidth - 1,
-          faded: ["s", "e"].map(
-            (side) => parseFloat(e.style.getPropertyValue(`--_sf-${side}`) || "0") > 0,
-          ),
-        }));
-        expect(goesOn.faded, `${lang}, tab ${i}`).toEqual([goesOn.left, goesOn.right]);
+        // The strip is measured once it is on screen, a moment after the panel.
+        await expect
+          .poll(
+            () =>
+              strip.evaluate((e) => {
+                const goesOn = [e.scrollLeft > 1, e.scrollLeft < e.scrollWidth - e.clientWidth - 1];
+                return ["s", "e"].every(
+                  (side, at) =>
+                    parseFloat(e.style.getPropertyValue(`--_sf-${side}`) || "0") > 0 === goesOn[at],
+                );
+              }),
+            `${lang}, tab ${i}: each end that goes on is faded, and no other`,
+          )
+          .toBe(true);
         await page.keyboard.press("Tab");
         await page.waitForTimeout(600);
         // The tab switched to is in sight, whole.
