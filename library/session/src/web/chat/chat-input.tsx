@@ -2810,7 +2810,10 @@ export function ChatInput({
         icon: <SkillIcon icon={meta?.icon} size={14} className="shrink-0" />,
         ...(meta ? { tooltip: localizedShortText(locale, meta) } : {}),
         removeLabel: `${S.chat.skillRemove} ${name}`,
-        onRemove: () => toggleSkill(name),
+        onRemove: () => {
+          toggleSkill(name);
+          textareaRef.current?.focus();
+        },
       };
     }),
   ];
@@ -3240,7 +3243,10 @@ export function ChatInput({
             {images.map((image) => (
               <StagedTile
                 key={image.id}
-                status={trayStatus(image, uploadLimits.imageMaxMb, () => tray.retry(image.id))}
+                status={trayStatus(image, uploadLimits.imageMaxMb, () => {
+                  tray.retry(image.id);
+                  focusBody();
+                })}
                 media={
                   image.thumbUrl !== null ? (
                     image.fullUrl !== null ? (
@@ -3265,13 +3271,19 @@ export function ChatInput({
                   )
                 }
                 removeLabel={S.chat.removeImage}
-                onRemove={() => tray.remove(image.id)}
+                onRemove={() => {
+                  tray.remove(image.id);
+                  focusBody();
+                }}
               />
             ))}
             {attachments.map((file) => (
               <StagedTile
                 key={file.id}
-                status={trayStatus(file, uploadLimits.attachmentMaxMb, () => tray.retry(file.id))}
+                status={trayStatus(file, uploadLimits.attachmentMaxMb, () => {
+                  tray.retry(file.id);
+                  focusBody();
+                })}
                 media={
                   <AttachmentMedia variant="icon">
                     <FileTextIcon />
@@ -3280,7 +3292,10 @@ export function ChatInput({
                 title={file.name}
                 size={formatBytes(file.size)}
                 removeLabel={`${S.chat.removeFile} ${file.name}`}
-                onRemove={() => tray.remove(file.id)}
+                onRemove={() => {
+                  tray.remove(file.id);
+                  focusBody();
+                }}
               />
             ))}
           </AttachmentGroup>
@@ -3295,7 +3310,10 @@ export function ChatInput({
                   icon: <GoalIcon />,
                   tooltip: S.chat.goalModeDesc,
                   removeLabel: S.chat.goalRemove,
-                  onRemove: () => liveRef.current.toggleGoal(false),
+                  onRemove: () => {
+                    liveRef.current.toggleGoal(false);
+                    focusBody();
+                  },
                   control: goalBudgetPicker,
                 }}
               />
@@ -3309,7 +3327,10 @@ export function ChatInput({
                     icon: modeIcon(mode.icon),
                     tooltip: mode.description,
                     removeLabel: S.chat.switchOff(mode.title),
-                    onRemove: () => liveRef.current.flipSwitch(mode.name),
+                    onRemove: () => {
+                      liveRef.current.flipSwitch(mode.name);
+                      focusBody();
+                    },
                   }}
                 />
               ))
