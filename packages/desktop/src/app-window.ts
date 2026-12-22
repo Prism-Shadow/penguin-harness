@@ -1,19 +1,20 @@
 /**
- * Another window of this app on the App, opened by the shell: on the front page for the command
- * palette's New Window, on a conversation for its "Open in a new window".
+ * Another window of this app on the App, opened by the shell: on the front page for New Window, on
+ * a conversation for its "Open in a new window".
  *
- * New Window arrives over the server's message port (relayed from POST /api/desktop/window). A
- * conversation arrives as a window-open request from the page, of which the shell takes the
- * address alone: it cannot tell which frame asked, so it refuses the page a window of its own and
- * opens this one instead (see classifyWindowOpen in util.ts). A conversation has one such window;
- * asked for again, that one comes forward.
+ * New Window is the macOS menu bar's, or the command palette's, whose request arrives over the
+ * server's message port (relayed from POST /api/desktop/window). A conversation arrives as a
+ * window-open request from the page, of which the shell takes the address alone: it cannot tell
+ * which frame asked, so it refuses the page a window of its own and opens this one instead (see
+ * classifyWindowOpen in util.ts). A conversation has one such window; asked for again, that one
+ * comes forward.
  *
- * The window it opens is a subordinate one, like a detached terminal: the same options a
- * page-opened window gets, the same guard, and no `<webview>` — the built-in browser's tabs are
- * guests of the main window alone, and the page does not offer the built-in browser where the tag
- * is missing. Its one preload is the notifications' bridge (second-window-preload.ts), since its
- * page sees a conversation finish as the main window's does. The main window stays the one that hides to the tray, reloads after a crash and
- * signs back in.
+ * The window is a subordinate one, like a detached terminal: the same options a page-opened
+ * window gets, the same guard, and no `<webview>` — the built-in browser's tabs are guests of
+ * the main window alone, and the page does not offer the built-in browser where the tag is
+ * missing. Its one preload carries the application menu's bridge and the notifications'
+ * (second-window-preload.ts), so an entry of the menu bar acts on this window while it is in front. The main window stays the one that hides to
+ * the tray, reloads after a crash and signs back in.
  */
 import type { BrowserWindowConstructorOptions } from "electron";
 import type { DesktopOpenWindowMessage } from "@prismshadow/penguin-library-setting/types";

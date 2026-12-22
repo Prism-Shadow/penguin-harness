@@ -424,6 +424,7 @@ Ctrl+F（Mac 上为 ⌘F）在焦点所在的区域打开查找栏：对话、�
 | 左 / 右方向键 | 聚焦压缩阈值标记时，每次移动 1,000 Token（按住 Shift 为 10,000） |
 | Ctrl+Alt+S | 打开侧边栏的**搜索会话** |
 | Ctrl+Alt+N | 新建对话 |
+| Ctrl+, | 打开**设置**（Mac 上仅桌面应用可用） |
 | Ctrl+F | 在对话或焦点所在的区域中查找 |
 | Ctrl+Shift+F | 在屏上所有区域中查找 |
 | Ctrl+Alt+1 | 显示或隐藏侧边栏 |
@@ -434,7 +435,7 @@ Ctrl+F（Mac 上为 ⌘F）在焦点所在的区域打开查找栏：对话、�
 | Ctrl+Alt+` | 确认后关闭当前聚焦的终端 |
 | Ctrl+S | 在文件浏览面板的编辑器或手册中保存 |
 
-在 Mac 上，Ctrl+S、Ctrl+F、Ctrl+Shift+F 以及终端之外的 Ctrl+Alt 组合里，Ctrl 换成 ⌘（⌘S、⌘F、⌥⌘S）；三个终端按键在 Mac 上同样用 Control 键。从 Ctrl+Alt+S 起的各行都是缺省组合，可以在[系统设置 › 快捷键](/settings#快捷键)中修改。
+在 Mac 上，Ctrl+S、Ctrl+F、Ctrl+Shift+F 以及终端之外的 Ctrl+Alt 组合里，Ctrl 换成 ⌘（⌘S、⌘F、⌥⌘S）；三个终端按键在 Mac 上同样用 Control 键。从 Ctrl+Alt+S 起的各行都是缺省组合，可以在[系统设置 › 快捷键](/settings#快捷键)中修改。在 macOS 桌面应用里，菜单栏提供同样的命令，并显示你设置的组合。
 
 ## 限制
 
