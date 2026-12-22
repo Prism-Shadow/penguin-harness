@@ -16,7 +16,10 @@
  * - Given a pin the file misspells, a Session naming no mode starts on `always-ask`, never on the
  *   looser `allow-all` of no pin, and the server's log says once which file and value it is.
  * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
- *   Session, rather than starting one without the pin.
+ *   Session, rather than starting one without the pin; the read of the pin alone failing is
+ *   enough, since every other read of the file would refuse it too.
+ * - Given a Trace this server has no Session for, the Session adopted from it takes the pin; an
+ *   organization's takes `allow-all`; and one of a Project whose config cannot be read asks.
  *
  * One app for the file; every case works in a Project of its own.
  */
@@ -24,7 +27,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectCreateResponse, SessionCreateResponse } from "../src/api/types.js";
-import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
+import { sessionMeta } from "@prismshadow/penguin-core";
+import type { SessionMetaPayload } from "@prismshadow/penguin-core";
+import { uniqueSessionId } from "./fixtures/session.js";
+import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const MODEL = { provider: "anthropic", modelId: "claude-sonnet-4-6" };
@@ -188,5 +194,46 @@ describe("a Project's pinned approval mode", () => {
     const res = await owner.post(`${agentUrl()}/sessions`, MODEL);
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(rows()).toEqual([]);
+  });
+
+  it("refuses it as well when no other read of the config fails", async () => {
+    await pin("always-ask");
+    vi.spyOn(t.deps.projectConfigService, "getChatDefaults").mockRejectedValueOnce(new Error());
+    expect((await owner.post(`${agentUrl()}/sessions`, MODEL)).status).toBe(500);
+    expect(rows()).toEqual([]);
+    // The read works again, and so does the pin.
+    expect(await storedMode(MODEL)).toBe("always-ask");
+  });
+
+  /** Leaves the Trace of a Session no server knows, and has the startup sweep adopt it. */
+  const adopt = async (source: SessionMetaPayload["source"]) => {
+    const sessionId = uniqueSessionId();
+    await writeTraceFile(t.root, projectId, "default_agent", sessionId.slice(8, 18), sessionId, 1, [
+      sessionMeta({
+        session_id: sessionId,
+        model_id: MODEL.modelId,
+        provider: MODEL.provider,
+        model_context_window: 1000,
+        system_prompt: "",
+        agent_state: "/a",
+        workspace: "/w",
+        source,
+      }),
+    ]);
+    expect(await t.deps.sessionService.adoptUnmanagedTraceSessions()).toBe(1);
+    return t.deps.sessionsRepo.findById(sessionId)?.approvalMode;
+  };
+
+  it("reaches a Session adopted from its Trace, but not an organization's", async () => {
+    expect(await adopt("user")).toBe("allow-all");
+    await pin("read-only");
+    expect(await adopt("user")).toBe("read-only");
+    expect(await adopt("company")).toBe("allow-all");
+  });
+
+  it("is unknown to a Session adopted while the Project's config cannot be read, which asks", async () => {
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    await fs.appendFile(file, "\n[default_chat\n");
+    expect(await adopt("user")).toBe("always-ask");
   });
 });

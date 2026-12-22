@@ -68,6 +68,7 @@ import {
 } from "./listing.js";
 import { traceFilePath } from "./trace-file-path.js";
 import { sessionIdCreatedAt } from "./session-id.js";
+import { stricterMode } from "./approval-order.js";
 
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
@@ -419,6 +420,12 @@ export class SessionService {
     view?: ListingView,
   ): Promise<SessionInfo> {
     const source = await this.sourceOf(row, hasTrace, view);
+    // Nobody has looked for this subagent's parent yet (SessionManager.withParent), and a view
+    // never does: a list would do it once per row. Until then it asks.
+    const approvalMode =
+      source === "subagent" && (row.parentSessionId ?? null) === null
+        ? stricterMode(row.approvalMode, "always-ask")
+        : row.approvalMode;
     const messagingChannel = this.deps.messagingChannel?.(row.sessionId) ?? null;
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
@@ -431,7 +438,7 @@ export class SessionService {
       modelId: row.modelId,
       ...(pendingModel ? { pendingModel } : {}),
       workspace: row.workspace,
-      approvalMode: row.approvalMode,
+      approvalMode,
       sandbox: this.sandboxView(this.sandboxOf(row)),
       ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
       ...(row.title !== null ? { title: row.title } : {}),
@@ -1033,6 +1040,7 @@ export class SessionService {
   async adoptUnmanagedTraceSessions(): Promise<number> {
     let adopted = 0;
     for (const { id: projectId } of await listProjectDirs(this.deps.root)) {
+      let approval: Promise<ApprovalMode> | undefined;
       const agentIds = await listChildDirs(agentsDir(this.deps.root, projectId));
       for (const agentId of agentIds) {
         // A dot-directory (`.deleting/`, where a deleted Agent's files wait) is never an Agent.
@@ -1042,7 +1050,10 @@ export class SessionService {
         );
         for (const sessionId of await this.discoverTraces(projectId, agentId)) {
           if (known.has(sessionId)) continue;
-          if (this.adoptTraceSession(projectId, agentId, sessionId) !== null) adopted += 1;
+          // A Project whose config cannot be read may ask for any mode: the Session asks.
+          approval ??= this.startApproval({ projectId }).catch(() => "always-ask" as const);
+          if (this.adoptTraceSession(projectId, agentId, sessionId, await approval) !== null)
+            adopted += 1;
         }
       }
     }
@@ -1052,12 +1063,14 @@ export class SessionService {
   /**
    * Adopts a Session that exists only in the Trace directory, from the index's
    * registration-time facts (the reconciler head-read the earliest shard's session_meta
-   * once when the file first appeared — adoption itself reads no file).
+   * once when the file first appeared — adoption itself reads no file). `approvalMode` is the
+   * one a new Session of the Project starts with: a Trace does not record the one it ran under.
    */
   private adoptTraceSession(
     projectId: string,
     agentId: string,
     sessionId: string,
+    approvalMode: ApprovalMode,
   ): SessionRow | null {
     const facts = this.deps.traceStore.getSession(sessionId);
     if (!facts?.metaRead) return null; // Corrupt/unreadable head: skip (does not block the list; retried by a later reconcile)
@@ -1077,8 +1090,10 @@ export class SessionService {
       provider: facts.provider,
       modelId: facts.modelId,
       workspace: facts.workspace,
-      // The approval mode for an unmanaged Session (started via the CLI) isn't in the Trace, so it's backfilled with the default value.
-      approvalMode: "allow-all",
+      // An organization's keeps the mode its runtime would give it, and a subagent's has none of
+      // its own: it runs under its parent's (SessionRow.approvalMode).
+      approvalMode:
+        facts.source === "company" || facts.source === "subagent" ? "allow-all" : approvalMode,
       title: null,
       // Adopted = a Trace this server never created, i.e. a legacy CLI-direct run: the
       // row keeps that provenance, and lists serve it like any other.

@@ -67,6 +67,8 @@ export interface StreamFollow {
    * only a real scroll event or a snap may seed the model.
    */
   observed(m: ScrollMetrics): void;
+  /** The app moved the view itself to keep what is being read in place (`holdPlace`): its scroll event says nothing about the intent. */
+  placed(m: ScrollMetrics): void;
   /** Explicit re-entry (the back-to-bottom button): resumes follow immediately — the caller scrolls to the bottom right after, and the resulting scroll event sees a bottom position, keeping it stuck. */
   resume(): void;
 }
@@ -142,6 +144,13 @@ export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
     observed(m) {
       if (lastTop !== null) scrolled(m);
     },
+    placed(m) {
+      if (lastTop === null) return;
+      lastTop = m.scrollTop;
+      lastHeight = m.clientHeight;
+      lastDist = m.scrollHeight - m.scrollTop - m.clientHeight;
+      lastContentHeight = m.scrollHeight;
+    },
     resume() {
       stick = true;
       // Forget the last position: the caller jumps to the bottom right after, and that large
@@ -205,6 +214,49 @@ export function followToBottom(el: ScrollContainer, follow: StreamFollow): void 
   }
   el.scrollTop = m.scrollHeight;
   follow.scrolled({ ...m, scrollTop: el.scrollTop });
+}
+
+/** A scroll container's edges in the window. */
+export interface Edges {
+  top: number;
+  bottom: number;
+}
+
+/** Where a scroll container stood, the position asked of it there, and the one it took. */
+export interface Place extends Edges {
+  asked: number;
+  took: number;
+}
+
+export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
+  return { top, bottom, asked: el.scrollTop, took: el.scrollTop };
+}
+
+/**
+ * Keeps what is being read where it is on the screen when something above the container takes room
+ * or gives it back (a notice across the top of the page): its top edge moves then, and its bottom
+ * edge stays. A container that moved as a whole, or that something below it made taller or
+ * shorter, is left alone, and so is its position. Near the top of a transcript, and in one too
+ * short to scroll, there is less to scroll than the edge moved; the rest moves with the edge.
+ *
+ * Returns the place to compare the next change with. The browser rounds a position to device
+ * pixels, so a height that closes over many frames goes on from what was asked, not from what the
+ * container took; otherwise the text would creep.
+ */
+export function holdPlace(
+  el: ScrollContainer,
+  follow: StreamFollow,
+  now: Edges,
+  before: Place | null,
+): Place {
+  const moved =
+    before === null || Math.abs(now.bottom - before.bottom) > 1 ? 0 : now.top - before.top;
+  if (before === null || moved === 0) return placeOf(el, now);
+  const from = el.scrollTop === before.took ? before.asked : el.scrollTop;
+  const asked = Math.max(0, from + moved);
+  el.scrollTop = asked;
+  follow.placed(metricsOf(el));
+  return { top: now.top, bottom: now.bottom, asked, took: el.scrollTop };
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {
