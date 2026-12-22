@@ -5,9 +5,11 @@
  * for want of `lib.es2022.full.d.ts`.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PluginHost } from "../src/host.js";
 import { bindPluginPlatformPorts } from "../src/ports.js";
 import {
   DEFAULT_LIBRARIES,
@@ -15,12 +17,12 @@ import {
   compilerFile,
   nodeTypesFrom,
 } from "../src/typescript.js";
+import { getCachedPluginWebState } from "../src/web-compile.js";
 
 /**
  * The compiler's pushed-assets base reads the assets dir through the ports; the server's
  * startup and platform entry points bind them, and a test binds its own: the assets dir stands
- * in as is. These suites hand `compilerFile` and `nodeTypesFrom` their bases directly, so
- * the binding only keeps the module's own resolution safe to touch.
+ * in as is.
  */
 bindPluginPlatformPorts({
   unpackedAssetsDir: (dir) => dir,
@@ -93,6 +95,73 @@ describe("the compiler the server takes", () => {
     expect(message).toContain(`has no ${DEFAULT_LIBRARIES[0]} beside it`);
     expect(message).toMatch(/nowhere.*Cannot find module 'typescript'/);
   });
+});
+
+describe("the compiler a plugin's web part is compiled with", () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-pushed-compiler-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const write = (rel: string, content: string): string => {
+    const file = path.join(root, ...rel.split("/"));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    return file;
+  };
+
+  it("is the pushed one, though nothing in this process has asked for a compiler before", async () => {
+    // The real compiler, which says when it is loaded from the push.
+    const loaded = path.join(root, "loaded-from-the-push");
+    const lib = "assets/node_modules/typescript/lib";
+    write(`${lib}/../package.json`, `{ "name": "typescript", "main": "./lib/typescript.js" }`);
+    write(
+      `${lib}/typescript.js`,
+      `require("node:fs").writeFileSync(${JSON.stringify(loaded)}, "");
+       module.exports = require(${JSON.stringify(createRequire(import.meta.url).resolve("typescript"))});`,
+    );
+    for (const file of DEFAULT_LIBRARIES) write(`${lib}/${file}`, "");
+    const web = new Map([
+      [
+        "index.html",
+        `<script type="importmap">{ "imports": { "react/jsx-runtime": "/jsx.js" } }</script>`,
+      ],
+      [
+        "types/node_modules/react/package.json",
+        `{ "name": "react", "exports": { "./jsx-runtime": { "types": "./jsx-runtime.d.ts" } } }`,
+      ],
+      [
+        "types/node_modules/react/jsx-runtime.d.ts",
+        "export namespace JSX { interface Element {} }",
+      ],
+    ]);
+    write("reader/package.json", `{ "name": "@acme/reader", "browser": "./src/web.ts" }`);
+    write("reader/ifaces.json", `{ "ifaces": {}, "types": {}, "modules": {} }`);
+    write("reader/src/web.ts", "export const answer: number = 42;\n");
+    const host = new PluginHost();
+    host.use({
+      specifier: "@acme/reader",
+      file: write("reader/index.js", "export default {};\n"),
+      modules: [],
+      replaces: [],
+    });
+
+    const { manifest } = await getCachedPluginWebState(
+      host,
+      { kind: "mem", files: new Map([...web].map(([rel, text]) => [rel, Buffer.from(text)])) },
+      path.join(root, "cache"),
+      path.join(root, "assets"),
+    );
+
+    expect(manifest.unsatisfied).toEqual([]);
+    expect(manifest.modules.map((module) => module.specifier)).toEqual(["@acme/reader"]);
+    expect(fs.existsSync(loaded)).toBe(true);
+  }, 30_000);
 });
 
 describe("the Node declarations the server takes", () => {

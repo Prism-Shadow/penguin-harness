@@ -569,14 +569,14 @@ export async function loadPluginSpecifiers(
   specifiers: readonly string[],
   bases: readonly PluginBase[],
   options: {
-    assetsDir?: string | null;
+    /** The pushed build's assets (hmr.assetsDir()); null when nothing was pushed. */
+    assetsDir: string | null;
     reuse?: ReadonlyMap<string, LoadedPlugin>;
     /** When true, refuse ambient `import(specifier)` fallback if `bases` does not resolve it. */
     strict?: boolean;
-  } = {},
+  },
 ): Promise<PluginLoadResult> {
   const failed = new Map<string, string>();
-  const pushedAssets = options.assetsDir ?? null;
   const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
   const strict = options.strict === true;
   const loaded: LoadedPlugin[] = [];
@@ -640,7 +640,7 @@ export async function loadPluginSpecifiers(
         specifier,
         read.ifaces,
         [...modules, ...replaces],
-        pushedAssets,
+        options.assetsDir,
         packageNameOf(read.where),
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));

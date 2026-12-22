@@ -114,8 +114,12 @@ async function resolveAndImport(assets: string | null): Promise<TypeScript> {
   throw unavailable(tried);
 }
 
-/** `assets` is the pushed build's assets directory (the hmr capability's `assetsDir()`), when there is one. */
-export function loadTypeScript(assets: string | null = null): Promise<TypeScript> {
+/**
+ * `assets` is the pushed build's assets directory (the hmr capability's `assetsDir()`), null when
+ * nothing was pushed. It has no default: the first caller decides which compiler this process
+ * keeps, and any caller can be the first.
+ */
+export function loadTypeScript(assets: string | null): Promise<TypeScript> {
   loading ??= resolveAndImport(assets).catch((err) => {
     loading = null;
     throw err;
@@ -177,7 +181,7 @@ export function nodeTypesFrom(bases: readonly (() => string)[]): string | null {
  * Declarations only: they change what the compiler accepts, not what the code may do. A
  * handler has always run in this process, unconfined.
  */
-export function nodeTypesRoot(assets: string | null = null): string | null {
+export function nodeTypesRoot(assets: string | null): string | null {
   if (nodeTypes !== undefined) return nodeTypes;
   return (nodeTypes = nodeTypesFrom(compilerBases(assets)));
 }
