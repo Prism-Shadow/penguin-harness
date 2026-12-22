@@ -13,3 +13,4 @@ On macOS, with the Frost theme, the desktop window's sidebar and the chrome arou
 - A theme pack opts in through the new `--ui-shell-nav-vibrant` token (the kit's `--sidebar-vibrant`); Frost sets it in light and dark, and Primer, Console and Doodle keep the sidebar opaque.
 - The material is off under macOS's "Reduce transparency", under a wallpaper, and in a browser, on Windows and on Linux.
 - The window follows the system's active and inactive appearance.
+- A window opens in the page's own colour. The desktop shows through once the page is on screen.

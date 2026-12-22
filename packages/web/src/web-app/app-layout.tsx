@@ -62,7 +62,7 @@ import { ChangePasswordDialog } from "../components/account/change-password-dial
 import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
-import { ProjectConfigNotice, useConfigMended } from "./project-config-notice";
+import { ProjectConfigNotice, useConfigMended, useConfigNotice } from "./project-config-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
@@ -368,7 +368,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   }, [shownCollapsed]);
   const { currentProject } = useProject();
   const configMended = useConfigMended(currentProject);
-  const bannerMounted = passwordBannerMounted || currentProject?.configFault !== undefined;
+  const configNotice = useConfigNotice(currentProject);
+  const bannerMounted = passwordBannerMounted || configNotice.mounted;
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
     if (!bannerMounted) return;
@@ -502,13 +503,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               </AlertBanner>
             )}
 
-            <ProjectConfigNotice />
+            {configNotice.mounted && (
+              <ProjectConfigNotice ref={configNotice.ref} pageId={PAGE_MAIN_ID} />
+            )}
 
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
             <HostCommandNotice />
 
             <PageArea
-              key={configMended}
+              mended={configMended}
               renderRoute={renderRoute}
               layers={layers.map(
                 ({ id, Component, area }) => area === "page" && <Component key={id} />,

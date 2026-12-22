@@ -20,6 +20,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   COARSE_POINTER_QUERY,
+  afterPalette,
   kitLayerOpen,
   usePageArrival,
   usePaneFocus,
@@ -44,9 +45,7 @@ export function useComposerAutoFocus(
   const arrival = usePageArrival();
   useEffect(() => {
     if (!enabled) return;
-    // One frame later: the route's own effects (a dialog opened on arrival) have run, and a
-    // page hidden in the same commit has given up its focus.
-    const frame = requestAnimationFrame(() => {
+    const take = () => {
       const el = ref.current;
       if (!el || !el.isConnected || el.disabled || document.activeElement === el) return;
       const moment: FocusMoment = {
@@ -59,8 +58,18 @@ export function useComposerAutoFocus(
       el.focus({ preventScroll: true });
       const end = el.value.length;
       el.setSelectionRange(end, end);
+    };
+    // One frame later: the route's own effects (a dialog opened on arrival) have run, and a
+    // page hidden in the same commit has given up its focus. The search palette that opened this
+    // page may still be fading then, with the caret in its field: the composer waits for it.
+    let cancelWait = () => {};
+    const frame = requestAnimationFrame(() => {
+      cancelWait = afterPalette(take);
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelWait();
+    };
     // `arrival` is no value read here: it reruns the effect when the page comes back to the front.
   }, [ref, enabled, arrival]);
 }

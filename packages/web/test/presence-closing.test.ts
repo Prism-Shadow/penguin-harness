@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+/**
+ * How a notice leaves (`usePresence`, lib/swap-fade.ts).
+ *
+ * - Given a notice with padding and a border, when it is no longer shown, it closes to nothing:
+ *   neither is left to hold it open until it is taken out, and it is taken out once it has closed.
+ */
+import { createElement as h, useRef } from "react";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { usePresence } from "../src/lib/swap-fade";
+import { mount, unmountAll, waitFor } from "./helpers/dom";
+
+type Frames = Record<string, string[]>;
+let played: Frames[];
+let end: () => void;
+
+beforeEach(() => {
+  played = [];
+  const finished = new Promise<void>((resolve) => (end = resolve));
+  // jsdom plays no animations: this one says what it was asked to play, and ends on `end()`.
+  Element.prototype.animate = function (frames) {
+    played.push(frames as Frames);
+    return { finished, cancel: () => undefined } as unknown as Animation;
+  };
+  for (const name of ["effects-fast", "spatial-fast"])
+    document.documentElement.style.setProperty(`--duration-spring-${name}`, "100ms");
+});
+
+afterEach(async () => {
+  await unmountAll();
+  Reflect.deleteProperty(Element.prototype, "animate");
+  document.documentElement.removeAttribute("style");
+});
+
+function Notice({ show }: { show: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  if (!usePresence(ref, show)) return null;
+  const style = { padding: "9px 18px", border: "1px solid", height: "90px" };
+  return h("div", { ref, style }, "A notice");
+}
+
+it("closes a notice with its padding and border, then takes it out", async () => {
+  const { container, rerender } = await mount(h(Notice, { show: true }));
+  await rerender(h(Notice, { show: false }));
+
+  const closing = played.find((frames) => "height" in frames)!;
+  const left = ["height", "paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"].map(
+    (side) => closing[side]?.at(-1),
+  );
+  expect(left).toEqual(["0px", "0px", "0px", "0px", "0px"]);
+  expect(container.textContent).toBe("A notice");
+  end();
+  await waitFor(() => container.textContent === "");
+});
