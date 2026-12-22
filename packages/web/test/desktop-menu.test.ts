@@ -6,7 +6,7 @@
  *   now, and null for one without a key or with a key no menu can show.
  * - Given a command that would do nothing now (its surface is not there, its own condition fails, or
  *   a dialog is open), the menu is told so, with its key; and told again once it would, whether a
- *   surface came, the focus moved or the pointer went to the menu bar.
+ *   surface came, the focus moved, the dialog closed or the pointer went to the menu bar.
  * - Given a key changed in Settings › Keyboard, or a keyboard layout that arrives, it is told again.
  * - Given an entry chosen in the menu, the command's own handler runs, once.
  * - Given an open dialog, an entry runs nothing behind it, like its key; the palette still opens.
@@ -14,6 +14,7 @@
  * - Given the page signed out, the menu is told that nothing answers, and hears no more of keys.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { popEscLayer, pushEscLayer } from "@prismshadow/penguin-ui";
 import { onCommand, setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import {
@@ -22,6 +23,7 @@ import {
   setBinding,
 } from "../src/lib/shortcuts/store";
 import { parseChord } from "../src/lib/shortcuts/chord";
+import { holdCommandsBehindLayers } from "../src/lib/shortcuts/open-layers";
 import { serveDesktopMenu } from "../src/web-app/desktop-menu";
 
 /** The shell's side: what it was told last, and a menu to choose from. */
@@ -169,6 +171,19 @@ describe("an entry that would do nothing now", () => {
     setShortcutBlocker(null);
     leave();
     expect(shell.offers("sidebar.toggle")).toBe(true);
+  });
+
+  it("comes back once a dialog has closed, though the focus went to nothing", async () => {
+    counted("sidebar.toggle");
+    holdCommandsBehindLayers();
+    const { shell } = serve();
+    const offered = () => shell.offers("sidebar.toggle");
+    expect(offered()).toBe(true);
+    // Nothing here moves the focus or the pointer.
+    const layer = pushEscLayer();
+    await vi.waitFor(() => expect(offered()).toBe(false));
+    popEscLayer(layer);
+    await vi.waitFor(() => expect(offered()).toBe(true));
   });
 });
 
