@@ -112,7 +112,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 | `MessageScrollerViewport` | 滚动的元素。 |
 | `MessageScrollerContent` | 容纳各行。 |
 | `MessageScrollerItem` | 一行：一条消息、一个标记、一个输入中提示，或一行「加载更早的消息」。内容里的每个子元素都要用它包住。 |
-| `MessageScrollerButton` | 滚动到开头或末尾。无处可滚时不可用。它居中浮在滚动器底部上方，底色不透明。它显示时，对话底部在它身后淡出遮住，所以它不会压在复制按钮、行的箭头或气泡末端上，也不会有文字从它后面透出来。 |
+| `MessageScrollerButton` | 滚动到开头或末尾。无处可滚时不可用。它小而不透明，居中浮在滚动器底部的文字之上。两侧的文字保持完整墨色，一直排到底部：不要为它给对话加淡出、遮罩或留白。 |
 
 ## 核心概念 \{#core-concepts\}
 

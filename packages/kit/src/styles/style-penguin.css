@@ -3232,7 +3232,9 @@
   }
 
   /* The jump control floats over text, so it is opaque in both modes (the popover fill, never a
-     tinted outline), with a hairline and a small shadow, above the stuck heads (z-1, z-2). It is
+     tinted outline), with a hairline and a small shadow, above the stuck heads (z-1, z-2). Only
+     its own circle covers anything: the text beside and under it keeps its full ink, with no fade,
+     mask or strip of the page's colour made for the button, and nothing moves for it. It is
      centred on the scroller, never at an edge, where a column that reaches the edge keeps its
      copy buttons, chevrons, figures and the end of the user's bubbles. Two classes, so it
      outranks any Button variant passed to it. */
@@ -3241,22 +3243,7 @@
   }
 
   .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
-    @apply bottom-3;
-  }
-
-  /* While it shows, the transcript's foot is masked over a band that holds it, so nothing is read
-     beside it: clear up to just under the button's top (its 3-unit inset, its 7-unit height, less
-     a unit), then opaque again 3 units above it, so a line beside the button shows at no more
-     than a quarter of its ink. The band is a mask layer of its own, intersected with any scroll
-     fade (!important: the scroll-fade utilities sit in a later layer), so the fade's
-     scroll-driven reveal cannot shrink it. At the end of the transcript the button goes and the
-     band with it: the last line is whole. (`black` is the opaque stop, not a drawn colour.) */
-  .pk-message-scroller[data-has-end-button] > .pk-message-scroller-viewport {
-    mask-image: var(--scroll-fade-mask, var(--scroll-fade-block, linear-gradient(black, black))), linear-gradient(to top, transparent --spacing(9), black --spacing(13)) !important;
-    mask-composite: intersect !important;
-    mask-repeat: no-repeat !important;
-    mask-size: 100% 100% !important;
-    mask-position: 0 0 !important;
+    @apply bottom-2;
   }
 
   /* MARK: Message */
@@ -4071,10 +4058,6 @@
 
   [data-prompt-input-room="open"] .pk-message-scroller-button {
     margin-bottom: var(--prompt-input-rise, 0px);
-  }
-
-  [data-prompt-input-room="open"] .pk-message-scroller[data-has-end-button] > .pk-message-scroller-viewport {
-    mask-size: 100% calc(100% - var(--prompt-input-rise, 0px)) !important;
   }
 
   .pk-prompt-input-microphone-meter {

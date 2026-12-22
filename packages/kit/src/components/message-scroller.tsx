@@ -8,7 +8,6 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
-import { hasChildElement, incrementFlag } from "../lib/dom-flag"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -344,30 +343,7 @@ function MessageScrollerButton({
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
   const t = useKitStrings()
   const initial = useInitialActive()
-  const localRef = React.useRef<HTMLButtonElement | null>(null)
-  const composedRef = useComposedRefs(ref, initial.ref, localRef)
-  React.useLayoutEffect(() => {
-    if (direction !== "end") return
-    const el = localRef.current
-    const scroller = el?.parentElement
-    if (!el || scroller?.getAttribute("data-slot") !== "message-scroller") return
-    let release: (() => void) | null = null
-    const sync = () => {
-      const active = el.getAttribute("data-active") === "true"
-      if (active && !release) release = incrementFlag(scroller, "data-has-end-button")
-      else if (!active && release) {
-        release()
-        release = null
-      }
-    }
-    sync()
-    const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(sync)
-    observer?.observe(el, { attributes: true, attributeFilter: ["data-active"] })
-    return () => {
-      observer?.disconnect()
-      release?.()
-    }
-  }, [direction])
+  const composedRef = useComposedRefs(ref, initial.ref)
   return (
     <MessageScrollerPrimitive.Button
       ref={composedRef}
@@ -398,31 +374,19 @@ function MessageScrollerButton({
 
 /**
  * The scroller's floating control on its own: the jump button's look (an opaque popover fill,
- * hairline and small shadow in both modes) and place (centred above the scroller's foot, which
- * is masked behind it while it shows), with no scroll behaviour. For a host that drives its own scrolling (a
- * `MessageScrollerFrame` transcript) and wires `onClick` itself; inside a `MessageScroller` use
- * `MessageScrollerButton`.
+ * hairline and small shadow in both modes) and place (centred just above the scroller's foot, over
+ * the text, which runs on beside it at full ink), with no scroll behaviour. For a host that drives
+ * its own scrolling (a `MessageScrollerFrame` transcript) and wires `onClick` itself; inside a
+ * `MessageScroller` use `MessageScrollerButton`.
  */
 function MessageScrollerFloatingButton({
   className,
   variant = "secondary",
   size = "icon-sm",
-  ref,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const localRef = React.useRef<HTMLButtonElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  // Leaving (inert, while it fades out) it gives the foot back at once: the mask goes with the
-  // press or the scroll that sent it away, not in a page already at rest.
-  const leaving = !!props.inert
-  React.useLayoutEffect(() => {
-    const parent = localRef.current?.parentElement
-    if (leaving || parent?.getAttribute("data-slot") !== "message-scroller") return
-    return incrementFlag(parent, "data-has-end-button")
-  }, [leaving])
   return (
     <Button
-      ref={composedRef}
       data-slot="message-scroller-floating-button"
       variant={variant}
       size={size}
@@ -465,14 +429,9 @@ function MessageScrollerFrame({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const composedRef = useComposedRefs(ref, stuckRef)
-  const hasFloatingButton = hasChildElement(
-    overlay,
-    (el) => el.type === MessageScrollerFloatingButton,
-  )
   return (
     <div
       data-slot="message-scroller"
-      data-has-end-button={hasFloatingButton ? "" : undefined}
       className="pk-message-scroller group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden"
     >
       <div
