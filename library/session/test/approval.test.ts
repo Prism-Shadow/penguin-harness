@@ -6,8 +6,13 @@
  *   Enter alone does what the prompt's capital says.
  * - Given any other line, then nothing is decided: the person is told so and asked again, and the
  *   input ending there denies.
- * - Given a terminal holding keys typed before the question, then they answer nothing, a Ctrl-C
- *   among them denies, and the answer typed after the question counts.
+ * - Given an input that is no terminal, then each line answers one question and any but a clear yes
+ *   denies; an input that has ended denies every later call.
+ * - Given a terminal holding keys typed before the question, then they answer nothing, at the first
+ *   question of a run as at the later ones; a Ctrl-C among them denies, and the answer typed after
+ *   the question counts.
+ * - Given several lines that come at once, then none of them answers, whatever they say, and none
+ *   is left over for the question that follows; there, Enter alone answers nothing.
  * - Given a value for what Enter alone does, then the keys the prompt offers and the reading of an
  *   empty line follow it.
  */
@@ -74,26 +79,25 @@ async function answered(lines: string[], { stream, text } = collector()) {
 
 describe("promptApproval", () => {
   it('returns "allow" when the user types "y"', async () => {
-    const { stream, text } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["y\n"]),
-      output: stream,
-      t,
-    });
+    const { decision, text } = await answered(["y\n"]);
     expect(decision).toBe("allow");
     // Output is exactly the approval prompt itself — no input echo, no repeated tool-call rendering.
-    expect(text()).toBe("? Approve this tool call? [Y/n] ");
+    expect(text).toBe("? Approve this tool call? [Y/n] ");
   });
 
   it('returns "allow" on empty input (Enter) — tool approval defaults to yes', async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["\n"]),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("allow");
+    expect((await answered(["\n"])).decision).toBe("allow");
   });
+
+  it.each(["\n", "maybe\n", "Review the notes\n"])(
+    "denies on %j from an input that is no terminal: only a yes approves there",
+    async (line) => {
+      const { stream, text } = collector();
+      const decision = await promptApproval({ input: Readable.from([line]), output: stream, t });
+      expect(decision).toBe("deny");
+      expect(text()).toBe("? Approve this tool call? [y/N] ");
+    },
+  );
 
   it('returns "allow" for "yes" (case-insensitive, trimmed)', async () => {
     const { stream } = collector();
@@ -116,32 +120,21 @@ describe("promptApproval", () => {
   });
 
   it("asks again after a line that is neither yes nor no, and decides by the next clear one", async () => {
-    const { stream, text } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["wait\n", "nein\n", "n\n"]),
-      output: stream,
-      t,
-    });
+    const { decision, text } = await answered(["wait\n", "nein\n", "n\n"]);
     expect(decision).toBe("deny");
-    expect(text()).toBe(
-      `${t.approvePrompt()}${t.approveUnclear()}\n${t.approvePrompt()}${t.approveUnclear()}\n${t.approvePrompt()}`,
-    );
-  });
-
-  it("reads on where every line of a pipe has come at once", async () => {
-    const { stream } = collector();
-    const input = Readable.from(["wait\nyes\n"]);
-    expect(await promptApproval({ input, output: stream, t })).toBe("allow");
+    const again = `${t.approveUnclear()}\n${t.approvePrompt("ask")}`;
+    expect(text).toBe(`${t.approvePrompt()}${again}${again}`);
   });
 
   it("denies when the input ends after an unclear line", async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["stop\n"]),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("deny");
+    const { stream, text } = collector();
+    const input = terminal();
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.write("stop\n");
+    await vi.waitFor(() => expect(text()).toContain(t.approveUnclear()));
+    input.end();
+    expect(await decision).toBe("deny");
   });
 
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {
@@ -152,6 +145,16 @@ describe("promptApproval", () => {
       t,
     });
     expect(decision).toBe("deny");
+  });
+
+  it('returns "deny" for every later call of a run whose input has ended', async () => {
+    const input = Readable.from([]);
+    const { stream } = collector();
+    const decisions = [];
+    for (let call = 0; call < 3; call++) {
+      decisions.push(await promptApproval({ input, output: stream, t }));
+    }
+    expect(decisions).toEqual(["deny", "deny", "deny"]);
   });
 });
 

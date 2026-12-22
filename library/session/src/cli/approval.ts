@@ -10,7 +10,7 @@ import type { ReadStream } from "node:tty";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
-import { approvalAnswer, BARE_ENTER, isTerminal, type BareEnter } from "./approval-answer.js";
+import { answerFrom, bareEnterOn, isTerminal } from "./approval-answer.js";
 import {
   type SessionRuntimeText,
   sessionruntimeEn,
@@ -170,15 +170,11 @@ async function moreBehind(rl: Interface): Promise<boolean> {
 /** What was typed at a question: a line, the first line of a paste, or neither because the input ended or Ctrl-C closed it. */
 type Typed = { line: string; pasted: boolean } | null;
 
-/**
- * Asks and reads what is typed. The readline instance is closed after reading; on a pipe, where
- * the next lines may be here already, it reads on until one of them answers.
- */
+/** Shows `prompt` and reads what is typed at it. The readline instance is closed after reading. */
 function readTyped(
   input: NodeJS.ReadableStream,
   output: NodeJS.WritableStream,
-  t: ApprovalMessages,
-  bareEnter: BareEnter,
+  prompt: string,
 ): Promise<Typed> {
   const rl = createInterface({ input, output });
   return new Promise<Typed>((resolve) => {
@@ -198,22 +194,14 @@ function readTyped(
       if (activePromptDeny === deny) activePromptDeny = null;
       resolve(null);
     });
-    const ask = (): void =>
-      rl.question(t.approvePrompt(bareEnter), (line) => {
-        if (isTerminal(input)) {
-          void moreBehind(rl).then((pasted) => {
-            // What follows is written on a row of its own, not behind the end of the paste.
-            if (pasted && rl.line !== "") output.write("\n");
-            finish({ line, pasted });
-          });
-        } else if (approvalAnswer(line, bareEnter) !== null) {
-          finish({ line, pasted: false });
-        } else {
-          output.write(`${t.approveUnclear()}\n`);
-          ask();
-        }
+    rl.question(prompt, (line) => {
+      if (!isTerminal(input)) return finish({ line, pasted: false });
+      void moreBehind(rl).then((pasted) => {
+        // What follows is written on a row of its own, not behind the end of the paste.
+        if (pasted && rl.line !== "") output.write("\n");
+        finish({ line, pasted });
       });
-    ask();
+    });
   });
 }
 
@@ -226,7 +214,7 @@ function readTyped(
  * comes again (approval-answer.ts), and so is a paste, whatever its lines say: they were written
  * for something else. Asked again, Enter alone answers nothing.
  *
- * On a pipe, each line is an answer in turn.
+ * Behind a pipe each line answers one call, and any but a yes is a no.
  *
  * Input-stream EOF/close is treated as a deny, for this call and for every later one: an input
  * that has ended can answer nothing more. Ctrl-C while waiting is collapsed to a deny by the caller
@@ -239,16 +227,16 @@ export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
   try {
-    for (let bareEnter = BARE_ENTER; ; bareEnter = "ask") {
+    for (let bareEnter = bareEnterOn(input); ; bareEnter = "ask") {
       if (!hasEnded(input) && isTerminal(input) && (await dropTypeAhead(input as ReadStream))) {
         return "deny";
       }
       // A stream that ended under an earlier question says so only once: a new readline on it
       // would wait for an end that has already been.
       if (hasEnded(input)) return "deny";
-      const typed = await readTyped(input, output, t, bareEnter);
+      const typed = await readTyped(input, output, t.approvePrompt(bareEnter));
       if (typed === null) return "deny";
-      const decision = typed.pasted ? null : approvalAnswer(typed.line, bareEnter);
+      const decision = typed.pasted ? null : answerFrom(input, typed.line, bareEnter);
       if (decision !== null) return decision;
       output.write(`${t.approveUnclear()}\n`);
     }
