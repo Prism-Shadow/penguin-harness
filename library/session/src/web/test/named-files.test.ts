@@ -8,6 +8,9 @@
  *   none are shown at once.
  * - Given a conversation shown before, its cards are there before the server answers, and one
  *   request asks for all of them again. The cards stay when it cannot answer.
+ * - Given a Task that ends, on the screen or while another conversation is, its reply's card goes by
+ *   what is there now: a file an earlier reply named before it existed is listed at once, one named
+ *   again is listed again, one that is gone is not.
  * - Given a file that is gone since, its card keeps its rows while it is on the screen and drops
  *   the file once it is off it, or on the next visit.
  */
@@ -24,8 +27,9 @@ import { mount, settle, unmountAll, waitFor } from "@prismshadow/penguin-web/tes
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
+/** A reply; the later ones ended later. */
 const reply = (id: number, text: string) =>
-  ({ kind: "task_stats", id, stats: null, assistantText: text }) as ChatItem;
+  ({ kind: "task_stats", id, stats: null, assistantText: text, atMs: id * 1000 }) as ChatItem;
 const ITEMS = [reply(1, "Wrote `src/a.ts` and `src/b.ts`."), reply(2, "Now `docs/c.md`.")];
 
 /** A page showing these replies: the cards, or "waiting" while its messages are held back. */
@@ -51,7 +55,8 @@ function Page({ items = ITEMS }: { items?: ChatItem[] }) {
       : null,
   );
 }
-const open = (items?: ChatItem[]) => mount(h(LocaleProvider, null, h(Page, items && { items })));
+const page = (items?: ChatItem[]) => h(LocaleProvider, null, h(Page, items && { items }));
+const open = (items?: ChatItem[]) => mount(page(items));
 const text = () => document.body.textContent ?? "";
 const server = (existing: string[]) => () => json({ existing });
 const unanswered = () => new Promise<Response>(() => {});
@@ -119,6 +124,46 @@ describe("a conversation opened for the first time", () => {
     await open([reply(1, "Run `pnpm test`.")]);
     expect(text()).toBe("");
     expect(requests).toEqual([]);
+  });
+});
+
+describe("a Task that ends", () => {
+  const plan = reply(1, "Plan: read `README.md`, then write `out/d.md`.");
+  const names = () =>
+    [...document.querySelectorAll("[data-slot=changes]")].map((c) => c.textContent);
+
+  it("lists what it wrote at once, though an earlier reply named it before it existed", async () => {
+    const fake = stubFetch(server(["README.md"]));
+    const shown = await open([plan]);
+    await waitFor(() => names().length === 1);
+    fake.answer(server(["README.md", "out/d.md"]));
+    await shown.rerender(page([plan, reply(2, "Wrote `out/d.md`, as `README.md` says.")]));
+    await waitFor(() => names().length === 2);
+    expect(names()[0]).not.toContain("d.md");
+    expect(names()[1]).toContain("d.md");
+    expect(names()[1]).toContain("README.md");
+  });
+
+  it("lists a file again that it changed again, and not one that it deleted", async () => {
+    const fake = stubFetch(server(["README.md", "out/d.md"]));
+    const shown = await open([plan]);
+    await waitFor(() => names().length === 1);
+    fake.answer(server(["README.md"]));
+    await shown.rerender(page([plan, reply(2, "Changed `README.md`, deleted `out/d.md`.")]));
+    await waitFor(() => names().length === 2);
+    expect(names()[1]).toContain("README.md");
+    expect(names()[1]).not.toContain("d.md");
+  });
+
+  it("lists what it wrote while another conversation was shown", async () => {
+    const fake = stubFetch(server(["README.md"]));
+    const visit = await open([plan]);
+    await waitFor(() => names().length === 1);
+    await visit.unmount();
+    fake.answer(server(["README.md", "out/d.md"]));
+    await open([plan, reply(2, "Wrote `out/d.md`.")]);
+    await waitFor(() => names().length === 2);
+    expect(names()[1]).toContain("d.md");
   });
 });
 

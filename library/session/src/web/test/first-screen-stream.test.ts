@@ -38,7 +38,10 @@ const baseCtx: StreamRenderContext = {
 };
 
 function longParagraph(prefix: string, lines: number): string {
-  return Array.from({ length: lines }, (_, i) => `${prefix} line ${i + 1}: ` + "word ".repeat(14)).join("\n\n");
+  return Array.from(
+    { length: lines },
+    (_, i) => `${prefix} line ${i + 1}: ` + "word ".repeat(14),
+  ).join("\n\n");
 }
 
 const longItems: ChatItem[] = [
@@ -47,7 +50,12 @@ const longItems: ChatItem[] = [
   { kind: "user_text", id: 3, text: "Turn 2 question" },
   { kind: "assistant_text", id: 4, text: longParagraph("Turn 2 answer", 14), streaming: false },
   { kind: "user_text", id: 5, text: "Turn 3 question" },
-  { kind: "assistant_text", id: 6, text: longParagraph("Turn 3 final answer", 18), streaming: false },
+  {
+    kind: "assistant_text",
+    id: 6,
+    text: longParagraph("Turn 3 final answer", 18),
+    streaming: false,
+  },
 ];
 
 beforeEach(() => {
@@ -361,7 +369,12 @@ describe("MessageStream first-screen-first progressive fill", () => {
         ...Array.from({ length: 18 }, (_, i) =>
           i % 2 === 0
             ? { kind: "user_text" as const, id: 100 + i, text: `Extra Q ${i}` }
-            : { kind: "assistant_text" as const, id: 100 + i, text: `Extra A ${i}`, streaming: false },
+            : {
+                kind: "assistant_text" as const,
+                id: 100 + i,
+                text: `Extra A ${i}`,
+                streaming: false,
+              },
         ),
       ];
       await view.rerender(

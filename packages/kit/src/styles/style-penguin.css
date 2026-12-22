@@ -76,13 +76,14 @@
     @apply text-foreground;
   }
 
-  /* A banner is one line where it can be: icon, text and action side by side on the first row. */
+  /* A banner, and an alert without a title, is one line where it can be: icon, text and action side
+     by side on the first row. */
   .pk-alert-banner > svg {
     grid-row: 1;
   }
 
   @container alert (width >= 28rem) {
-    .pk-alert-banner[data-has-action] > .pk-alert-description:first-of-type {
+    .pk-alert[data-has-action] > .pk-alert-description:first-of-type {
       grid-column: -3 / -2;
       grid-row: 1;
       align-self: center;
@@ -1888,9 +1889,11 @@
   }
 
   /* MARK: InfoPopover */
-  /* A circled "?" in the line of the title it explains: quiet until hovered or open. */
+  /* A circled "?" in the line of the title it explains: quiet until hovered or open. The mark is
+     smaller than a click needs, so a 24px square around its middle takes the click: past the
+     mark by 3 or 4px, inside the gap a label keeps to it. */
   .pk-info-popover-trigger {
-    @apply size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-3.5 [&_svg]:pointer-events-none;
+    @apply relative after:absolute after:inset-[calc(50%-12px)] size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-3.5 [&_svg]:pointer-events-none;
   }
 
   /* As wide as its text up to 18rem; a short breakdown stays narrow. */
@@ -2867,6 +2870,11 @@
     @apply absolute inset-0 z-10 outline-none;
   }
 
+  /* Opaque, since it lies half on the card and half on what is behind it. */
+  .pk-attachment-action[data-corner] {
+    @apply absolute -top-2 -end-2 z-20 size-5 min-h-0 rounded-full p-0 bg-background dark:bg-background [&_svg]:size-3;
+  }
+
   /* An action drawn over a picture carries its own surface, so it reads on any image in both
      modes: a round chip of the page fill at 80% with an ink glyph and a 1px edge (it holds the
      chip's edge on a picture of the same tone); hover and focus only deepen it to the solid fill. */
@@ -2985,9 +2993,14 @@
   /* The row is the full width of its list: the line takes it, and the chevron ends it, so the
      chevrons (and the figures before them) of a list form one column. The focus ring's offset is
      the surface under the head; a stuck head's fill (a border image) would cover the ring and the
-     scroller clips above it, so there the ring is drawn inset, as an outline over the fill. */
+     scroller clips above it, so there the ring is drawn inset, as an outline over the fill.
+     A line of text is lower than a click needs: the row pads itself to 24px and takes the padding
+     back as margin, so it moves nothing and reaches 2px into the gap on either side, over the open
+     body that starts under it (`relative`). */
   .pk-trace-collapsible-trigger {
-    @apply gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
+    padding-block: max(0px, (24px - 1lh) / 2);
+    margin-block: min(0px, (1lh - 24px) / 2);
+    @apply relative gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
   }
 
   /* A row with nothing to open has no chevron. Where a sibling row does open (in a Trace, a
@@ -3703,7 +3716,7 @@
   /* chat & agent build-out */
 
   /* MARK: Prompt Input */
-  /* The composer measures itself, so its toolbar can fit a phone (below). */
+  /* What stands in the composer can ask for its width. */
   .pk-prompt-input {
     @apply @container/prompt-input;
   }
@@ -3724,8 +3737,10 @@
     @apply opacity-50;
   }
 
+  /* What stands here is as far from the card's top as from its sides (the attachments bring half of
+     it, room for a focus ring), and the text's own inset is all the room under it. */
   .pk-prompt-input-header {
-    @apply px-2 pt-2 gap-2;
+    @apply px-2 pt-2 pb-0 gap-2;
   }
 
   /* The 3-unit inset above the text is a transparent top border, not padding: a border sits
@@ -3739,6 +3754,10 @@
     &:is(:focus-visible, [aria-invalid="true"], :focus-visible[aria-invalid="true"]) {
       border-top-color: transparent;
     }
+  }
+
+  .pk-prompt-input-body, .pk-prompt-input-body > div {
+    display: contents;
   }
 
   .pk-prompt-input-footer {
@@ -3768,7 +3787,8 @@
   }
 
   /* The model pill is the one toolbar control that may shrink: on a phone its name truncates and
-     the pill keeps its edge and caret, instead of being cut by the scrolling tools row. */
+     the pill keeps its edge and caret, instead of being cut by the scrolling tools row. A composer
+     with more to say than a toolbar holds says it in the row under it (PromptInputDetails). */
   .pk-prompt-input-footer .pk-model-selector-trigger {
     @apply shrink!;
   }
@@ -3783,45 +3803,14 @@
     @apply h-8 min-h-8 rounded-full;
   }
 
-  /* On a narrow composer (below 45rem: a phone, a tablet, a narrow window) the toolbar's selects
-     and the context gauge show their icon alone (no value, no caret), so the whole row fits and
-     the submit button never leaves it. Each trigger keeps its accessible name; a select or model
-     pill with no icon of its own (a bare value, nothing chosen yet) keeps its words. The words leave the
-     row at once, so the icon centres in its square, and fade out past its end, clipped to the
-     pill; they fade back in as the composer widens (`motion-fit`, DESIGN.md §Motion). */
-  .pk-prompt-input-footer .pk-context-trigger[data-tone=default] .pk-context-trigger-percent,
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger > svg ~ [data-slot=prompt-input-select-value],
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger[data-has-icon-value] > .pk-select-trigger-icon {
-    @apply motion-fit @max-[45rem]/prompt-input:hidden @max-[45rem]/prompt-input:absolute @max-[45rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[45rem]/prompt-input:opacity-0;
-  }
-
-  /* The model's name gives way last: the pill keeps it whole down to 30.5rem and shows its logo
-     alone below that. The step sits where the tools row reaches its floor, so the name is whole or
-     hidden, never cut (at 30rem it truncated across 480–487px in the app, d7 K1-03). The order of
-     giving way on a narrowing composer is the permission name (the app's chip, at 48rem), the
-     select values and the context share (45rem), then the model name (30.5rem). */
-  .pk-prompt-input-footer .pk-model-selector-trigger[data-has-logo] :is(.pk-model-selector-name, .pk-model-selector-caret) {
-    @apply motion-fit @max-[30.5rem]/prompt-input:hidden @max-[30.5rem]/prompt-input:absolute @max-[30.5rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[30.5rem]/prompt-input:opacity-0;
-  }
-
-  /* Shown as an icon alone, a select or model pill is a square, as an icon button beside it. The
-     select is sized by its padding, less its 1px edge (its own `w-fit` and `justify-between` are
-     utilities, which a width here could not beat). */
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger[data-has-icon-value] {
-    @apply @max-[45rem]/prompt-input:px-1.75 @max-[45rem]/prompt-input:relative @max-[45rem]/prompt-input:overflow-clip;
-  }
-
-  .pk-prompt-input-footer .pk-model-selector-trigger[data-has-logo] {
-    @apply @max-[30.5rem]/prompt-input:w-8 @max-[30.5rem]/prompt-input:px-0 @max-[30.5rem]/prompt-input:relative @max-[30.5rem]/prompt-input:overflow-clip;
-  }
-
-  /* So is the context gauge while its share is hidden (below the warning tone). */
-  .pk-prompt-input-footer .pk-context-trigger[data-tone=default] {
-    @apply @max-[45rem]/prompt-input:w-8 @max-[45rem]/prompt-input:px-0 @max-[45rem]/prompt-input:relative @max-[45rem]/prompt-input:overflow-clip;
-  }
-
   .pk-prompt-input-submit {
     @apply size-8 rounded-full data-initial:transition-none;
+
+    /* With nothing to send yet it is a quiet place, not a faded black button. */
+    &:disabled {
+      background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+      color: var(--muted-foreground);
+    }
   }
 
   .pk-prompt-input-speech-button {
@@ -3847,139 +3836,312 @@
     @apply border-transparent bg-transparent font-normal hover:bg-accent aria-expanded:bg-accent data-popup-open:bg-accent;
   }
 
-  /* MARK: Prompt Input Stack
-     The floating composer (PromptInputStack): a line over the raised card (PromptInputPills) of
-     where the message goes, its facts quiet text and what can be pressed floating capsules, with
-     no plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
-     so the bar is a stadium and the card that grows out of it keeps the same corners, concentric
-     with the 32px toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a
-     square pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant
-     stacks would cost the kit's CSS budget several times over. */
-  .pk-prompt-input-stack .pk-prompt-input-group {
-    border-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));
-    justify-content: end !important;
+  /* MARK: Prompt Input Layouts
+     The raised card stands on its bottom edge, in one of two layouts (lib/prompt-input-layout.ts):
+     one line, 11 units tall, or the text over a row of controls. Its corner is half that line, so
+     the line is a stadium and the card that grows out of it keeps the same corners, concentric
+     with the 32px controls 1.5 units in. A pack with a smaller radius scales it down, a square
+     pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant stacks
+     would cost the kit's CSS budget several times over. */
+  .pk-prompt-input {
+    --inset: calc(var(--spacing) * 1.5 - 1px);
   }
 
-  /* While the card's height runs, its parts keep their own heights and the overflow is cut at
-     the top (the text body inside PromptInputBody's `display: contents` too). */
-  .pk-prompt-input-stack :is(.pk-prompt-input-group, .pk-prompt-input-body) > * {
-    flex: none !important;
+  .pk-prompt-input[data-variant="raised"] {
+    & > .pk-prompt-input-group {
+      --bar-radius: min(calc(var(--spacing) * 5.5), calc(var(--radius) * 2.3));
+      border-radius: var(--bar-radius);
+    }
+
+    & .pk-prompt-input-footer {
+      padding: var(--spacing) var(--inset) var(--inset);
+    }
+
+    & .pk-prompt-input-header {
+      padding-inline-start: calc(var(--spacing) * 4 - 1px);
+    }
+
+    & .pk-prompt-input-body, & .pk-prompt-input-body > div {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    & .pk-prompt-input-body > div {
+      position: relative;
+    }
+
+    /* The first line stands as far under the card's top as the one line's text does, level with the
+       expand button in the corner. */
+    & .pk-prompt-input-textarea {
+      min-height: 0 !important;
+      border-top-width: calc(var(--spacing) * 5.5 - 0.5lh - 1px);
+      padding-inline: calc(var(--spacing) * 4 - 1px);
+    }
   }
 
-  .pk-prompt-input-stack .pk-prompt-input-footer {
-    padding: var(--spacing) calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5);
+  .pk-prompt-input-expand {
+    position: absolute;
+    inset-block-start: var(--inset);
+    inset-inline-end: var(--inset);
+    border-radius: 3.40282e38px;
+    color: var(--muted-foreground);
   }
 
-  /* The row and the gap under it (the frame's `pb-1`) fold together, so the card never jumps.
-     The row scrolls sideways, which clips both axes: it is padded by a capsule's shadow and focus
-     ring (`p-1`, 1 unit) and pulled back by as much at the sides (`-mx-1`), so nothing is cut and
-     the row lines up with the card's edge; a capsule scrolled to keeps that unit too. */
-  .pk-prompt-input-pills {
-    scroll-padding-inline: var(--spacing);
+  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) :is(.pk-prompt-input-textarea, .pk-prompt-input-header) {
+    padding-inline-end: calc(var(--spacing) * 11);
+  }
 
-    /* A plain span is a read-only fact (where a conversation runs, fixed once it started): muted
-       text with its mark, no surface, so it never reads as something to press. What the row lets
-       you press floats as a capsule: the card fill, Fluent shadow-2 (a pill's level), the 1px edge
-       every elevated surface keeps (outside the keyboard focus ring) and the transparent border
-       for forced colours; 32px, the conversation chips' 0 12px. Hovered or open it takes the
-       opaque muted fill, so the capsule stays solid on the page. The gauge closes the row. */
-    & > :is(span, button) {
+  /* One line: the footer's start (the "+"), the text, the expand button and the footer's end (the
+     microphone, send). The controls stand where the taller card has them, so in a change of layout
+     only the text, the expand button and the top edge travel. `!important`: InputGroup draws itself
+     as a flex column with utilities, which outrank this layer. */
+  .pk-prompt-input[data-inline] {
+    & > .pk-prompt-input-group {
+      display: grid !important;
+      grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+      align-items: center;
+      min-height: calc(var(--spacing) * 11);
+      padding-inline: var(--inset);
+    }
+
+    & .pk-prompt-input-footer {
+      display: contents !important;
+    }
+
+    /* The width alone of the inset goes: its colour stays transparent, or it would fade in from the
+       ink as a dark band. */
+    & .pk-prompt-input-body, & > .pk-prompt-input-group > .pk-prompt-input-textarea {
+      grid-area: 1 / 2;
+    }
+
+    & > .pk-prompt-input-group .pk-prompt-input-textarea {
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: hidden;
+      border-top-width: 0;
+      padding: 0 var(--spacing);
+    }
+
+    & .pk-prompt-input-expand {
+      position: static;
+      grid-area: 1 / 3;
+    }
+  }
+
+  /* Expanded: the box takes the room it stands in, from the page's top to the dock's foot, over the
+     page's own ground; everything between the dock and the box grows with it. */
+  .pk-prompt-input[data-expanded] {
+    min-height: min(70dvh, 40rem);
+
+    & > .pk-prompt-input-group {
+      flex: 1;
+      min-height: 0;
+    }
+
+    & .pk-prompt-input-body, & .pk-prompt-input-body > div {
+      flex: 1;
+    }
+
+    /* The room decides its height, never the text, which scrolls. `!important`: it sizes to its
+       content by a utility, which outranks this layer. */
+    & .pk-prompt-input-textarea {
+      flex: 1 !important;
+      height: auto !important;
+      max-height: none !important;
+      field-sizing: fixed !important;
+    }
+
+    /* A list opened by typing stands under the text, which stays where it is. */
+    & .pk-prompt-input-header:has([data-slot="command"]) {
+      order: 1 !important;
+    }
+  }
+
+  .pk-prompt-input[data-expanded], .pk-prompt-input-dock[data-expanded] :has(.pk-prompt-input-group) {
+    display: flex;
+    width: 100%;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .pk-prompt-input-dock[data-expanded] {
+    position: absolute;
+    inset: 0;
+    margin-top: 0;
+    pointer-events: auto;
+    isolation: isolate;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--background);
+    }
+
+    & :has(.pk-prompt-input-group), & .pk-prompt-input {
+      min-height: 0;
+    }
+  }
+
+  /* A hint is one line in every layout. */
+  .pk-prompt-input-textarea::placeholder {
+    white-space: nowrap;
+  }
+
+  /* While the card changes height (`data-moving`) its surface is drawn in two pieces, so its top
+     edge can travel by a transform with its corners, edge and shadow whole. The group keeps its
+     box and its values but not its paint, and both pieces inherit them (focus and theme changes
+     included): below, the one line's lower half, which every height of the card shares and which
+     stays still; above, the rest, gliding inside a clip that ends where the lower half begins. */
+  .pk-prompt-input-surface {
+    display: none;
+  }
+
+  .pk-prompt-input[data-moving] > .pk-prompt-input-group {
+    isolation: isolate;
+    visibility: hidden;
+
+    & > * {
+      visibility: visible;
+    }
+
+    &::after, & > .pk-prompt-input-surface, & > .pk-prompt-input-surface::before {
+      content: "";
+      display: block;
+      position: absolute;
+      z-index: -1;
+      box-shadow: inherit;
+      background: inherit;
+    }
+
+    &::after {
+      inset: auto -1px -1px;
+      height: calc(var(--spacing) * 11);
+      border-radius: 0 0 var(--bar-radius) var(--bar-radius);
+      /* The fill starts a pixel above the seam, so no gap can show in it; the edge and the shadow
+         beside it start on the seam, where the upper half's end: overlapping, they would draw a
+         dark tick at each side. */
+      clip-path: polygon(-100% 50%, 0 50%, 0 calc(50% - 1px), 100% calc(50% - 1px), 100% 50%, 200% 50%, 200% 200%, -100% 200%);
+      visibility: visible;
+    }
+
+    & > .pk-prompt-input-surface {
+      inset: calc(-1rem - var(--travel)) -1rem calc(var(--spacing) * 5.5 - 1px);
+      overflow: clip;
+      visibility: hidden;
+
+      &::before {
+        inset: calc(1rem - 1px + var(--travel)) calc(1rem - 1px) calc(var(--travel) * -1);
+        border-radius: var(--bar-radius) var(--bar-radius) 0 0;
+        visibility: visible;
+      }
+    }
+  }
+
+  /* While the card grows, what is in it shows as the top edge passes. The header and the text's
+     inner wrapper travel with that edge and cut there; the outer wrapper stands still and cuts at
+     the text's foot. */
+  .pk-prompt-input[data-moving="up"] {
+    & .pk-prompt-input-header {
+      clip-path: inset(0 -1rem -100vh);
+    }
+
+    & .pk-prompt-input-body {
+      clip-path: inset(-100vh -1rem calc(var(--foot) * -1));
+    }
+
+    & .pk-prompt-input-body > div {
+      clip-path: inset(calc(var(--head) * -1) -1rem -100vh);
+    }
+  }
+
+  /* MARK: Prompt Input Details
+     The row under the box: plain text with a mark each, no edge and no fill until one is pressed or
+     pointed at. Its first mark stands on the text's own edge above it. */
+  .pk-prompt-input-details {
+    gap: var(--spacing);
+    padding: var(--spacing) calc(var(--spacing) * 2.5) 0;
+
+    & > :not(.sr-only) {
       display: inline-flex;
-      flex-shrink: 0;
+      flex: none;
       align-items: center;
       gap: calc(var(--spacing) * 1.5);
-      height: calc(var(--spacing) * 8);
-      padding-inline: var(--spacing);
-      font-size: var(--text-sm);
+      height: calc(var(--spacing) * 7);
+      min-height: 0;
+      padding-inline: calc(var(--spacing) * 1.5);
+      border: 0;
+      background: none;
+      font-size: 0.8125rem;
       font-weight: 400;
+      line-height: calc(var(--spacing) * 5);
+      color: var(--foreground);
+    }
+
+    & > :is(button, a, .pk-button) {
+      &:is([aria-expanded="true"], [data-popup-open]) {
+        background: var(--muted);
+      }
+
+      /* What cannot be changed now can still be read: the model while it answers. */
+      &:disabled {
+        opacity: 1 !important;
+        color: var(--muted-foreground);
+      }
+
+      @media (hover: hover) {
+        &:hover {
+          background: var(--muted);
+        }
+      }
+    }
+
+    & > * > svg:not([class*="text-"]) {
       color: var(--muted-foreground);
     }
 
-    /* A class's weight (`:is` takes its heaviest), not the element's: the mark's size must
-       outrank the button's own. */
-    & > :is(*, .pk-button) svg:not([class*="size-"]) {
-      width: calc(var(--spacing) * 3.5);
-      height: calc(var(--spacing) * 3.5);
+    & > * > svg:not([class*="size-"]) {
+      width: calc(var(--spacing) * 4);
+      height: calc(var(--spacing) * 4);
     }
 
-    & > button {
-      min-height: 0;
-      padding-inline: calc(var(--spacing) * 3);
-      border: 1px solid transparent;
-      border-radius: 3.40282e38px;
-      background: var(--card);
-
-      &:not(:focus-visible) {
-        box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
-      }
-
-      /* Hover only where a pointer hovers (Tailwind's `hover:`): a tap would leave it filled on a
-         touch screen. */
-      @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
-
-      /* A capsule showing a mark alone is round (one that hides its words on a narrow row says so
-         itself, with the same width and no padding there). */
-      &:not(:has(> :not(svg, .sr-only, [aria-hidden="true"]))) {
-        width: calc(var(--spacing) * 8);
-        padding: 0;
-      }
-
+    & > [data-shorten] {
+      flex-shrink: 1 !important;
     }
 
-    & > .pk-context-trigger {
-      margin-inline-start: auto;
-    }
-  }
+    &[data-tight] {
+      gap: 0;
+      padding-inline: var(--spacing);
 
-  /* The bar: one row, 11 units tall: the footer's start (the "+") and end (the model label, the
-     mic, send) in its corners 1.5 units in, the text on a single line between them (placed in the
-     middle column, so the footer's two groups fall into the first and the last). Both ends sit
-     where the open card's toolbar row has them, so while the card folds only the text travels.
-     `!important`: InputGroup draws itself as a flex column with utilities, which outrank this
-     layer. */
-  .pk-prompt-input[data-collapsed] {
-    & > .pk-prompt-input-group {
-      display: grid !important;
-      grid-template-columns: max-content minmax(0, 1fr) max-content;
-      align-content: end;
-      align-items: center;
-      min-height: calc(var(--spacing) * 11);
-      padding-inline: calc(var(--spacing) * 1.5);
-
-      & .pk-prompt-input-footer {
-        display: contents !important;
+      & > :not(.sr-only) {
+        padding-inline: calc(var(--spacing) * 0.5);
       }
     }
 
-    & .pk-prompt-input-textarea {
-      grid-area: 1 / 2;
-      min-height: 0 !important;
+    & [data-gone] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
       overflow: hidden;
-      border-top: 0;
-      padding: 0 calc(var(--spacing) * 2);
-      text-wrap: nowrap;
-
-      /* The placeholder stops at the text box's edge (an ellipsis would not draw on a textarea). */
-      &::placeholder {
-        overflow: hidden;
-      }
-    }
-
-    /* `!important`: the part's own `flex` is a utility, which outranks this layer. */
-    & .pk-prompt-input-extras {
-      display: none !important;
+      clip-path: inset(50%);
     }
   }
 
-  /* Leaving, the extras go at once: held in their row for a fade they would push the text the
-     bar lays out beside the "+", which would then jump when they left. Coming back after a change
-     that moved (`data-moved`, never on load), they fade in on the layout lane, half an exit late,
-     once the text has left their row. */
-  .pk-prompt-input[data-moved]:not([data-collapsed]) .pk-prompt-input-extras {
-    transition: opacity var(--motion-layout-duration, var(--duration-spring-effects-default)) var(--motion-layout-ease, var(--ease-spring-effects-default)) calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
+  /* MARK: Prompt Input Dock
+     The dock's top padding (3 units: the box's shadow) lies over the end of the scroller above it
+     and lets the pointer through. */
+  .pk-prompt-input-dock {
+    position: relative;
+    margin-top: calc(var(--spacing) * -3);
+    padding-top: calc(var(--spacing) * 3);
+    pointer-events: none;
 
-    @starting-style {
-      opacity: 0;
+    & > * {
+      pointer-events: auto;
     }
   }
 
@@ -3992,7 +4154,8 @@
   }
 
   .pk-prompt-input-microphone-meter-bar {
-    @apply w-[3px] shrink-0 rounded-full bg-current transition-[height] duration-(--duration-press);
+    @apply w-[3px] shrink-0 rounded-full bg-current;
+    transition: height var(--duration-press) var(--ease-out);
   }
 
   .pk-prompt-input-microphone-meter-text {
@@ -4038,7 +4201,11 @@
   }
 
   .pk-model-selector-logo-group {
-    @apply -space-x-1 *:data-[slot=model-selector-logo]:ring-2 *:data-[slot=model-selector-logo]:ring-background;
+    @apply *:data-[slot=model-selector-logo]:ring-2 *:data-[slot=model-selector-logo]:ring-background;
+
+    :where(& > :not(:last-child)) {
+      margin-inline-end: calc(var(--spacing) * -1);
+    }
   }
 
   .pk-model-selector-name {
@@ -4079,13 +4246,14 @@
   }
 
   /* The share updates while it is read. From the warning tone on, the number takes the tone as
-     ink (70% of the hue, as a changes stat), so the level is a figure and not only a colour. */
+     ink, so the level is a figure and not only a colour: half the hue for the warning, whose
+     yellow a light card swallows, 70% for the danger red. */
   .pk-context-trigger-percent {
     @apply font-normal tabular-nums;
   }
 
-  .pk-context-trigger[data-tone=warning] .pk-context-trigger-percent {
-    @apply text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))];
+  .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
+    @apply text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))];
   }
 
   .pk-context-trigger[data-tone=destructive] .pk-context-trigger-percent {
@@ -4107,7 +4275,8 @@
   }
 
   .pk-context-ring-value {
-    @apply stroke-current transition-[stroke-dasharray] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
+    stroke: currentColor;
+    transition: stroke-dasharray var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
 
   .pk-context-content {
@@ -5246,15 +5415,16 @@
   }
 
   .pk-floating-ball-tuck {
-    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
+    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 min-h-[24px] min-w-[24px] rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
   /* The handle appears once the ball has left (it fades in after the exit). It is a tab of the
      ball's own surface with a chevron that points back into the page, so it reads as something to
-     pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge. In
-     a page that is itself arriving (`data-arriving`) it stands there at once. */
+     pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge, and
+     never narrower than a click needs. In a page that is itself arriving (`data-arriving`) it
+     stands there at once. */
   .pk-floating-ball-handle {
-    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] [&:not([data-arriving]_*)]:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
+    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] [&:not([data-arriving]_*)]:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 }
 

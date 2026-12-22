@@ -58,8 +58,6 @@ export interface SessionComposerUiState {
   goalOn?: boolean;
   goalBudgetText?: string;
   selection?: { start: number; end: number };
-  /** The transcript was scrolled away from its end: the empty composer comes back as a bar. */
-  away?: boolean;
 }
 
 export interface SessionPanelsUiState {
@@ -76,6 +74,8 @@ export interface SessionUiSnapshot {
   blockHeights: Map<string, number>;
   /** By Workspace-relative path: whether the file existed when last asked (named-files.ts). */
   files: Map<string, boolean>;
+  /** When the newest reply they answer for ended. */
+  filesUntil?: number;
   composer: SessionComposerUiState;
   panels: SessionPanelsUiState;
 }
