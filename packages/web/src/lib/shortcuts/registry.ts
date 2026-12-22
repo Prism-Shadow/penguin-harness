@@ -72,6 +72,7 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     defaults: { default: "Mod+KeyZ" },
     overDialogs: true,
     sharesKey: true,
+    unlisted: true,
   },
   {
     id: "sidebar.toggle",

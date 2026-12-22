@@ -73,6 +73,8 @@ export interface ShortcutCommand {
    * browser or the desktop menu does with the same chord goes on working.
    */
   sharesKey?: true;
+  /** Has no row on the Keyboard page: nothing in the app answers it yet. */
+  unlisted?: true;
   /**
    * Serialized chords ("Mod+Shift+KeyW"); null = unbound by default. `default` covers every
    * platform without an entry of its own.
