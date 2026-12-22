@@ -391,7 +391,7 @@ describe("MessageStream error banner", () => {
     };
     const runningHtml = failures([step1, retried, step2], true);
     expect(groupHeaders(runningHtml)).toBe(1);
-    const record = t.retried("模型服务暂时出了问题", 3, 10);
+    const record = t.retried("模型服务暂时出了问题", 3);
     expect(runningHtml).toContain(record);
 
     const settledHtml = failures([step1, retried, step2, reply], false);
