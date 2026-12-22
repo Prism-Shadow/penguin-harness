@@ -42,21 +42,18 @@ export function Chart(props: FloeChartProps & { busy?: boolean }) {
       kind="Chart"
       {...(title !== undefined ? { title } : { label: t.chart })}
       busy={busy}
-      foot={
-        <>
-          {hasEvidence(props) && <Evidence {...props} />}
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={open}
-            aria-controls={tableId}
-            className="ml-auto"
-            onClick={() => setOpen((was) => !was)}
-          >
-            {open ? t.hideTable : t.showTable}
-          </Button>
-        </>
+      aside={
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={open}
+          aria-controls={tableId}
+          onClick={() => setOpen((was) => !was)}
+        >
+          {open ? t.hideTable : t.showTable}
+        </Button>
       }
+      {...(hasEvidence(props) ? { foot: <Evidence {...props} /> } : {})}
     >
       <Plot {...props} />
       <div id={tableId} className={open ? "" : "sr-only"}>

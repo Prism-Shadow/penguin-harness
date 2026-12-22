@@ -35,9 +35,9 @@ export interface PlateProps {
   subtitle?: ReactNode;
   /** Before the title: a mark that says something the title does not. */
   mark?: ReactNode;
-  /** At the head's far end: a state badge. */
+  /** At the head's far end: a state badge, a table switch. */
   aside?: ReactNode;
-  /** The quiet line under the body: source, time, a table switch. */
+  /** The quiet line under the body: source and time, or the block's buttons. */
   foot?: ReactNode;
   /** The accessible name where there is no title. */
   label?: string;
