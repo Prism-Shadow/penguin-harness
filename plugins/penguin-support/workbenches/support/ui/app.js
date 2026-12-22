@@ -37,6 +37,7 @@ let tickets = [];
 let selected = null;
 let busy = false;
 let loaded = false;
+let unread = false; // the last read failed: the error above the list says so
 let requestVersion = 0;
 let listSignature = "";
 let detailSignature = "";
@@ -120,6 +121,7 @@ function renderList() {
   const signature = JSON.stringify([
     language,
     loaded,
+    unread,
     query,
     filter,
     visible.map(({ id, title, status, updatedAt }) => [id, title, status, updatedAt]),
@@ -153,7 +155,7 @@ function renderList() {
     row.append(button);
     return row;
   });
-  if (!rows.length) {
+  if (!rows.length && (loaded || !unread)) {
     const empty = document.createElement("li");
     empty.className = "empty wb-muted";
     empty.textContent = !loaded
@@ -450,10 +452,14 @@ async function refresh() {
     if (version !== requestVersion) return;
     tickets = data.tickets;
     loaded = true;
+    unread = false;
     $("page-error").hidden = true;
     render();
   } catch (error) {
-    if (version === requestVersion) report("page-error", error);
+    if (version !== requestVersion) return;
+    report("page-error", error);
+    unread = true;
+    renderList();
   }
 }
 
