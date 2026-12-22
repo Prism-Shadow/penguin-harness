@@ -58,37 +58,10 @@ export function readGoal(file) {
       // Set by the stop hook when it ends the goal, whatever the status: the model only ever
       // writes `status`, so a terminal status without it is a verdict this run has yet to act on.
       ...(parsed.ended === true ? { ended: true } : {}),
-      // A persistent goal's own fields (PRFC-0032; see persistent.mjs). Absent from every
-      // other goal file, which keeps exactly the shape above.
-      ...(parsed.persistent === true ? persistentFieldsOf(parsed) : {}),
     };
   } catch {
     return "broken";
   }
-}
-
-/** The persistent fields of a parsed goal file, normalized like readGoal normalizes the rest. */
-export function persistentFieldsOf(parsed) {
-  const str = (v) => (typeof v === "string" ? v : null);
-  const list = (v) => (Array.isArray(v) ? v : []);
-  return {
-    persistent: true,
-    started_at: str(parsed.started_at) ?? new Date().toISOString(),
-    deadline: str(parsed.deadline),
-    updates: list(parsed.updates)
-      .filter((u) => u && typeof u.text === "string")
-      .map((u) => ({ at: str(u.at) ?? "", text: u.text })),
-    awaiting: list(parsed.awaiting)
-      .filter((w) => w && typeof w.id === "string")
-      .map((w) => ({
-        kind: w.kind === "subagent" ? "subagent" : "command",
-        id: w.id,
-        label: typeof w.label === "string" ? w.label : w.id,
-      })),
-    ...(parsed.wrap_up === "time" || parsed.wrap_up === "budget"
-      ? { wrap_up: parsed.wrap_up }
-      : {}),
-  };
 }
 
 export function writeGoal(file, goal) {
@@ -100,16 +73,18 @@ export function writeGoal(file, goal) {
 
 /**
  * Whether a Trace record is a round's injected input: a main-session harness-injected user
- * text (`sender: "harness"`) that is not a background-task completion notice — notices share
- * the stamp but ride inside a round as reports, and treating one as a boundary would drop
- * part of the round from the usage count. Each round input starts a new accounting window.
+ * text (`sender: "harness"`) that starts a Task. Two kinds share the stamp but ride inside a
+ * round — a background-task completion notice, and what the host tells a persistent goal's
+ * running Task (a `[user_steering]` block; see persistent.mjs) — and treating one as a
+ * boundary would drop part of the round from the usage count. Each round input starts a new
+ * accounting window.
  */
 export function isRoundInput(record) {
   if (!record || record.type !== "model_msg" || (record.origin && record.origin.length))
     return false;
   const p = record.payload;
   if (!p || p.type !== "text" || p.role !== "user" || p.sender !== "harness") return false;
-  return !/^\[background_task_done\]/.test(p.text || "");
+  return !/^\[(?:background_task_done|user_steering)\]/.test(p.text || "");
 }
 
 /** Uncached input + output of one token_usage record (`request.total − cache_read`); 0 for anything else. */
@@ -121,25 +96,26 @@ export function uncachedTokens(record) {
 }
 
 /**
- * Everything after the last round input, or all available records if it is missing.
+ * Everything after the last round input (or the last record `opens` picks), or all available
+ * records if it is missing.
  */
-export function lastRoundRecords(records) {
+export function lastRoundRecords(records, opens = isRoundInput) {
   let start = 0;
   records.forEach((r, i) => {
-    if (isRoundInput(r)) start = i + 1;
+    if (opens(r)) start = i + 1;
   });
   return records.slice(start);
 }
 
-/** Read preceding compaction shards only as far as this round's input. */
-export function readRoundRecords(file, sessionId, records) {
+/** Read preceding compaction shards only as far as this round's input (or as `opens` says). */
+export function readRoundRecords(file, sessionId, records, opens = isRoundInput) {
   const match = /^(.*)_(\d+)\.jsonl$/.exec(path.basename(file));
-  if (!match || match[1] !== sessionId) return lastRoundRecords(records);
+  if (!match || match[1] !== sessionId) return lastRoundRecords(records, opens);
   let index = Number(match[2]);
-  if (!Number.isSafeInteger(index)) return lastRoundRecords(records);
+  if (!Number.isSafeInteger(index)) return lastRoundRecords(records, opens);
   const chunks = [records];
   let chunk = records;
-  while (!chunk.some(isRoundInput) && index > 1) {
+  while (!chunk.some(opens) && index > 1) {
     index -= 1;
     const previous = readTrace(
       path.join(path.dirname(file), `${sessionId}_${String(index).padStart(3, "0")}.jsonl`),
@@ -150,7 +126,7 @@ export function readRoundRecords(file, sessionId, records) {
     chunks.unshift(previous);
     chunk = previous;
   }
-  return lastRoundRecords(chunks.flat());
+  return lastRoundRecords(chunks.flat(), opens);
 }
 
 /**

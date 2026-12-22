@@ -17,8 +17,9 @@
 // hook stays silent for those). A file that no longer parses ends the goal as blocked and is
 // moved aside as GOAL.json.broken.
 //
-// A persistent goal (`persistent: true` in the file) is decided by persistent.mjs instead: it
-// can also rest between runs, end as time_limited or cancelled, and keeps the user's updates.
+// A persistent goal (a record beside the file; see record.mjs) is decided by persistent.mjs
+// instead: it can also rest between runs, end as time_limited or cancelled, and keeps the
+// user's updates.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -35,7 +36,8 @@ import {
   wrapUpMessage,
   writeGoal,
 } from "./lib.mjs";
-import { backgroundWorkOf, decidePersistent } from "./persistent.mjs";
+import { backgroundWorkOf, decide, readTaskRecords } from "./persistent.mjs";
+import { closeBroken, readAskedStatus, readRecord, saveBetweenTasks } from "./record.mjs";
 
 const input = readInput();
 const sessionId = String(input.session_id || "");
@@ -46,10 +48,35 @@ const records = readTrace(tracePath);
 const scratchpad = scratchpadDirOf(records, sessionId);
 if (!scratchpad) process.exit(0);
 const goalFile = path.join(scratchpad, GOAL_FILE);
+const emit = (result) => process.stdout.write(`${JSON.stringify(result)}\n`);
+
+const persistent = readRecord(scratchpad);
+if (persistent !== null) {
+  if (persistent === "broken") {
+    closeBroken(scratchpad);
+    const output = { status: "blocked", round: 0, tokens_used: 0, budget: -1, persistent: true };
+    emit({
+      decision: "stop",
+      reason: "blocked · the goal's record is missing or does not parse",
+      output,
+    });
+  } else if (!persistent.ended) {
+    const taskRecords = readTaskRecords(tracePath, sessionId, records);
+    persistent.tokens_used += taskRecords.reduce((n, r) => n + uncachedTokens(r), 0);
+    const result = decide(persistent, goalFile, new Date(), {
+      asked: readAskedStatus(scratchpad),
+      taskRecords,
+      work: backgroundWorkOf(input.background_work),
+    });
+    saveBetweenTasks(scratchpad, persistent);
+    emit(result);
+  }
+  process.exit(0);
+}
+
 const goal = readGoal(goalFile);
 if (goal === null) process.exit(0);
 
-const emit = (result) => process.stdout.write(`${JSON.stringify(result)}\n`);
 const record = (g) => ({
   status: g.status,
   round: g.round,
@@ -82,21 +109,6 @@ if (goal.ended) process.exit(0);
 
 const round = readRoundRecords(tracePath, sessionId, records);
 goal.tokens_used += round.reduce((n, r) => n + uncachedTokens(r), 0);
-
-// A persistent goal (PRFC-0032) has a decision of its own, which also needs the Session's
-// live background work; every other goal takes the original path below, unchanged.
-if (goal.persistent === true) {
-  const decided = decidePersistent(
-    goal,
-    round,
-    backgroundWorkOf(input.background_work),
-    goalFile,
-    new Date(),
-  );
-  writeGoal(goalFile, decided.goal);
-  emit(decided.answer);
-  process.exit(0);
-}
 
 if (goal.status === "complete" || goal.status === "blocked") {
   stop(goal, goal.status, true);

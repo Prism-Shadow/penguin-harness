@@ -4,38 +4,59 @@
  * list.
  *
  * Starting:
- * - A persistent start records the start time and a deadline from the time limit, and its
- *   round-1 message tells the model how to rest.
+ * - A persistent start fixes the start time and the deadline, and the model's file is what the
+ *   round-1 message quotes.
  *
  * The decision at the end of a Task, first match wins:
  * - `complete` ends the goal; the hook then stays silent for it.
  * - The user's stop ends it as `cancelled`; a server shutdown, the turn cap and a failed request
  *   end it as `aborted`.
- * - After the wrap-up round it ends as `time_limited` or `budget_limited`, whichever caused it.
+ * - A passed deadline or a used budget starts one wrap-up round, which ends the goal as
+ *   `time_limited` or `budget_limited` whatever live status the model leaves, work still running
+ *   or a request that failed included. The user's stop during it ends the goal as `cancelled`.
  * - The round cap ends it as `aborted`.
- * - A passed deadline or a used budget starts one wrap-up round.
- * - `resting` with reporting work live rests: the run ends, the awaited work is recorded and the
- *   round does not move.
- * - `resting` with only polled work live is refused: the next round says why.
- * - `active` with reporting work live gets the next round, which lists that work.
+ * - `resting` rests while a command runs, also one that would not report, or a subagent's round
+ *   that reports; the round does not move. A round the user started in a subagent does not count.
+ * - `resting` with nothing running is refused: the next round says why.
+ * - `active` with work running gets the next round, which lists that work; after three rounds
+ *   without a tool call the goal rests by itself, and the round that ends the rest says so.
+ *
+ * The file the model edits:
+ * - Rewritten from what the message showed, emptied, no longer JSON or holding a status the model
+ *   may not write, it costs the goal nothing: the next round restates the objective and the
+ *   updates, and the file is whole again.
+ * - With the harness's own record gone, the goal ends as `blocked` and no round runs without an
+ *   objective.
  *
  * Updates:
- * - A steering message sent during a Task is recorded verbatim and restated in every later
- *   message, including the first one after a compaction.
+ * - A message sent into a Task is kept verbatim and restated in every later round.
  *
- * Re-entry:
- * - A report starts a new round that restates the updates.
+ * While a Task runs:
+ * - A limit turns the rest of the Task into the wrap-up: the goal ends when the Task does, and
+ *   the model's file is left alone meanwhile. A goal the model has already ended is not touched.
+ * - A Task the host cuts off past its wrap-up ends the goal as the limit, not as `cancelled`.
+ * - After a compaction the Task is told the goal again, with the messages it has received so far,
+ *   each recorded once; after a limit it is told to wrap up again.
+ *
+ * Re-entry of a resting goal:
+ * - A report starts a new round that restates the updates and names the work that still runs.
  * - Work that reports more than once under one id (a subagent sent a follow-up) wakes each rest
  *   on it: every report is a new outcome.
+ * - Work that ended without a report starts a new round that says its outcome is unknown; a
+ *   message of the user's that found it so is an update, and the round is told to answer it.
  * - A user message is recorded as an update; the goal stays resting, the round does not move,
  *   and the Task that answers it rests again.
- * - A user message to a rest whose awaited work is gone and has no report pending ends the goal
- *   as `aborted`; with a report pending it is answered like any other.
+ * - A user message to a rest whose work is gone with no report pending ends the goal as
+ *   `aborted`; with a report pending it is answered like any other.
  * - The deadline starts the wrap-up round.
- * - Cancelling a rest ends the goal as `cancelled`, and nothing wakes it afterwards.
+ * - A Task that began without the goal's message (the script failed then) still has the user's
+ *   message recorded when it ends, also with another plugin's context behind it, and only its
+ *   own usage is counted.
+ * - A cancelled goal, and one whose run is gone, stay ended: nothing wakes them.
  *
  * Goals that are not persistent:
- * - `resting` stays outside their protocol and ends them as `blocked`, as any unknown status does.
+ * - `resting` stays outside their protocol and ends them as `blocked`, as any unknown status does,
+ *   also when a persistent goal ran on the Session before.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -49,12 +70,14 @@ let root: string;
 let scratchpad: string;
 let tracePath: string;
 let goalFile: string;
+let recordFile: string;
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-persistent-goal-"));
   scratchpad = path.join(root, "agents", "a1", "scratchpad", "s1");
   tracePath = path.join(root, "agents", "a1", "traces", "2026-12-19", "s1_001.jsonl");
   goalFile = path.join(scratchpad, "GOAL.json");
+  recordFile = path.join(scratchpad, "GOAL.record.json");
   await fs.mkdir(path.dirname(tracePath), { recursive: true });
 });
 
@@ -113,26 +136,36 @@ const wake = (extras: Record<string, unknown>) =>
     background_work: "[]",
     ...extras,
   });
-const cancel = () =>
+/** What the host tells a live persistent goal outside a wake; `trace_path` as the harness passes it. */
+const tell = (action: string, extras: Record<string, unknown> = {}) =>
   run("start.mjs", {
     hook: "user_prompt",
     session_id: "s1",
+    trace_path: tracePath,
     scratchpad_dir: scratchpad,
     prompt: "",
-    action: "cancel",
+    action,
+    ...extras,
   });
 
 const meta = () => ({
   type: "session_meta",
   payload: { session_id: "s1", agent_state: path.join(root, "agents", "a1", "agent_state") },
 });
+const taskBegin = { type: "event_msg", payload: { type: "task_begin" } };
 const harness = (text: string) => ({
   type: "model_msg",
   payload: { type: "text", role: "user", text, sender: "harness" },
 });
-const steering = (text: string) => ({
+/** A message the user sent into the running Task; the Trace stamps each record with its instant. */
+const steering = (text: string, timestamp = "2026-12-19T10:00:00.000Z") => ({
+  timestamp,
   type: "model_msg",
   payload: { type: "text", role: "user", text: `[user_steering]\n${text}\n[/user_steering]` },
+});
+const toolCall = () => ({
+  type: "model_msg",
+  payload: { type: "tool_call", name: "exec_command", tool_call_id: "t1", arguments: "{}" },
 });
 const report = (work: Work) =>
   harness(
@@ -158,170 +191,355 @@ const abort = (code: string) => ({
 async function writeTrace(records: unknown[], file = tracePath): Promise<void> {
   await fs.writeFile(file, records.map((r) => `${JSON.stringify(r)}\n`).join(""), "utf8");
 }
-async function readGoal(): Promise<Record<string, unknown>> {
-  return JSON.parse(await fs.readFile(goalFile, "utf8")) as Record<string, unknown>;
-}
+const readJson = async (file: string) =>
+  JSON.parse(await fs.readFile(file, "utf8")) as Record<string, unknown>;
+/** The goal as the harness keeps it. */
+const readGoal = () => readJson(recordFile);
 async function patchGoal(patch: Record<string, unknown>): Promise<void> {
-  await fs.writeFile(goalFile, JSON.stringify({ ...(await readGoal()), ...patch }), "utf8");
+  await fs.writeFile(recordFile, JSON.stringify({ ...(await readGoal()), ...patch }), "utf8");
+}
+/** The model's edit of its file: the `status` field alone. */
+async function ask(status: string): Promise<void> {
+  await fs.writeFile(goalFile, JSON.stringify({ ...(await readJson(goalFile)), status }), "utf8");
 }
 /** One finished Task of round `n`: its injected input, then `body`. */
 async function task(body: unknown[], records: unknown[] = []): Promise<void> {
-  await writeTrace([meta(), ...records, harness("goal round protocol"), ...body]);
+  await writeTrace([meta(), ...records, taskBegin, harness("goal round protocol"), ...body]);
 }
 
 /** A goal resting on candidate A's evaluation, after one round. */
 async function restingOnA(): Promise<void> {
   start();
-  await patchGoal({ status: "resting" });
-  await task([usage(100), requestEnd()]);
+  await ask("resting");
+  await task([usage(100), toolCall(), requestEnd()]);
   expect(stop([evalA]).output?.status).toBe("resting");
 }
 
 describe("starting a persistent goal", () => {
-  it("records the start and the deadline, and round 1 explains resting", async () => {
-    const before = Date.now();
-    const answer = start({ time_limit: 3600 });
+  it("fixes the start and the deadline, and the model's file is what the message quotes", async () => {
+    const answer = start({ time_limit: 60 });
     const goal = await readGoal();
-    expect(goal).toMatchObject({ persistent: true, status: "active", round: 1, updates: [] });
-    const deadline = Date.parse(goal.deadline as string) - Date.parse(goal.started_at as string);
-    expect(deadline).toBe(3_600_000);
-    expect(Date.parse(goal.started_at as string)).toBeGreaterThanOrEqual(before - 1000);
-    expect(answer.context).toContain("set `status` to `resting`");
+    expect(goal).toMatchObject({ objective: "improve validation accuracy", round: 1, updates: [] });
+    expect(Date.parse(String(goal.deadline)) - Date.parse(String(goal.started_at))).toBe(60_000);
+    const quoted = /```json\n([\s\S]*?)\n```/.exec(answer.context!)![1]!;
+    expect(JSON.parse(quoted)).toEqual(await readJson(goalFile));
   });
 });
 
 describe("the decision at the end of a Task", () => {
   it("complete ends the goal, and the hook is silent for it afterwards", async () => {
     start();
-    await patchGoal({ status: "complete" });
-    await task([usage(50), requestEnd()]);
+    await ask("complete");
+    await task([usage(10), requestEnd()]);
     expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: "complete" } });
-    expect(await readGoal()).toMatchObject({ status: "complete", ended: true });
+    const goal = await readGoal();
+    expect(goal).toMatchObject({ status: "complete", ended: true });
+    expect(Date.parse(String(goal.ended_at))).toBeGreaterThanOrEqual(
+      Date.parse(String(goal.started_at)),
+    );
     expect(stop([evalA])).toEqual({});
   });
 
   it.each([
     ["the user's stop", [abort("user_abort")], "cancelled"],
+    ["the user's stop during a reconnect wait", [abort("backoff_interrupted")], "cancelled"],
+    ["the user's stop during a compaction", [abort("compaction_interrupted")], "cancelled"],
     ["a server shutdown", [abort("server_shutdown")], "aborted"],
     ["the turn cap", [abort("max_turns")], "aborted"],
-    ["a failed request", [requestEnd("failed")], "aborted"],
-  ])("%s ends the goal as %s", async (_name, cut, outcome) => {
+    ["a failed request", [requestEnd("fatal")], "aborted"],
+  ])("%s ends the goal as %3$s", async (_cause, body, ending) => {
     start();
-    await patchGoal({ status: "resting" });
-    await task([usage(10), ...cut]);
-    expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: outcome } });
-    expect(await readGoal()).toMatchObject({ status: outcome, ended: true, awaiting: [] });
+    await task(body);
+    expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: ending } });
   });
 
-  it("a passed deadline starts one wrap-up round, which ends as time_limited", async () => {
-    start({ time_limit: 60 });
-    await patchGoal({ deadline: new Date(Date.now() - 1000).toISOString() });
-    await task([usage(10), requestEnd()]);
-    const wrap = stop([evalA]);
-    expect(wrap.decision).toBe("continue");
-    expect(wrap.input).toContain("reached its deadline");
-    expect(wrap.input).toContain("`time_limited`");
-    expect(await readGoal()).toMatchObject({ status: "wrapping_up", wrap_up: "time", round: 2 });
-    await task([usage(10), requestEnd()]);
-    expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: "time_limited" } });
-  });
-
-  it("a used budget starts one wrap-up round, which ends as budget_limited", async () => {
-    start({ budget: 100 });
-    await task([usage(150), requestEnd()]);
-    expect(stop([]).input).toContain("reached its token budget");
-    await task([usage(10), requestEnd()]);
-    expect(stop([])).toMatchObject({ decision: "stop", output: { status: "budget_limited" } });
-  });
+  const reach = {
+    time: () => patchGoal({ deadline: "2026-01-01T00:00:00.000Z" }),
+    budget: () => patchGoal({ budget: 5 }),
+  };
+  it.each([
+    ["time", "resting", [requestEnd()], "time_limited"],
+    ["time", "active", [requestEnd()], "time_limited"],
+    ["time", "active", [requestEnd("fatal")], "time_limited"],
+    ["budget", "resting", [requestEnd()], "budget_limited"],
+    ["budget", "wrapping_up", [requestEnd()], "budget_limited"],
+    ["budget", "active", [abort("user_abort")], "cancelled"],
+  ] as const)(
+    "a reached %s limit gives one wrap-up round; left %s, it ends the goal as %4$s",
+    async (limit, left, body, ending) => {
+      start();
+      await reach[limit]();
+      await task([usage(10), requestEnd()]);
+      const wrapUp = stop([evalA]);
+      expect(wrapUp).toMatchObject({ decision: "continue", output: { status: "wrapping_up" } });
+      expect(wrapUp.input).toContain("Do not start new substantive work");
+      expect(wrapUp.input).not.toContain("`resting`");
+      await ask(left);
+      await task([usage(10), ...body]);
+      expect(stop([evalA])).toMatchObject({
+        decision: "stop",
+        output: { status: ending, round: 2 },
+      });
+    },
+  );
 
   it("the round cap ends the goal as aborted", async () => {
     start();
     await patchGoal({ round: 100 });
-    await task([usage(10), requestEnd()]);
-    expect(stop([])).toMatchObject({ decision: "stop", output: { status: "aborted" } });
+    await task([usage(10), toolCall(), requestEnd()]);
+    expect(stop()).toMatchObject({ decision: "stop", output: { status: "aborted", round: 100 } });
   });
 
-  it("resting with reporting work live rests without moving the round", async () => {
+  it("resting rests on every running command and on a subagent that reports, without moving the round", async () => {
     start();
-    await patchGoal({ status: "resting" });
-    await task([usage(100), requestEnd()]);
-    const answer = stop([evalA, devServer]);
-    expect(answer).toMatchObject({
-      decision: "stop",
-      output: { status: "resting", round: 1, awaiting: "python eval.py A" },
-    });
-    expect(answer.input).toBeUndefined();
-    expect(await readGoal()).toMatchObject({
-      status: "resting",
-      round: 1,
-      awaiting: [{ kind: "command", id: "proc-a", label: "python eval.py A" }],
-    });
-    expect((await readGoal()).ended).toBeUndefined();
+    await ask("resting");
+    await task([usage(100), toolCall(), requestEnd()]);
+    const answer = stop([evalA, devServer, reviewer]);
+    expect(answer).toMatchObject({ decision: "stop", output: { status: "resting", round: 1 } });
+    expect(String(answer.output?.awaiting_ids).split("\n")).toEqual([
+      "command:proc-a",
+      "command:proc-dev",
+      "subagent:sub-1",
+    ]);
+    expect(await readGoal()).toMatchObject({ status: "resting", tokens_used: 100 });
   });
 
-  it("resting with only polled work live is refused, and the next round says why", async () => {
+  it.each([
+    ["nothing runs", []],
+    ["only the user's own conversation with a subagent runs", [{ ...reviewer, reports: false }]],
+  ])("resting while %s is refused, and the next round says why", async (_case, work) => {
     start();
-    await patchGoal({ status: "resting" });
-    await task([usage(100), requestEnd()]);
-    const answer = stop([devServer]);
-    expect(answer.decision).toBe("continue");
-    expect(answer.input).toContain("the rest was refused");
-    expect(await readGoal()).toMatchObject({ status: "active", round: 2, awaiting: [] });
+    await ask("resting");
+    await task([usage(10), toolCall(), requestEnd()]);
+    const answer = stop(work);
+    expect(answer).toMatchObject({ decision: "continue", output: { status: "active", round: 2 } });
+    expect(answer.input).toContain("it was refused");
   });
 
-  it("active with reporting work live gets the next round, which lists that work", async () => {
+  it("active with work running gets the next round, which lists that work", async () => {
     start();
-    await task([usage(100), requestEnd()]);
+    await task([usage(10), toolCall(), requestEnd()]);
     const answer = stop([evalA]);
-    expect(answer.decision).toBe("continue");
+    expect(answer).toMatchObject({ decision: "continue", output: { round: 2 } });
     expect(answer.input).toContain("- command proc-a: python eval.py A");
-    expect(answer.input).toContain("set `status` to `resting` and end your turn");
+  });
+
+  it("three rounds without a tool call while work runs rest by themselves, and the wake says so", async () => {
+    start();
+    for (const round of [2, 3]) {
+      await task([usage(10), requestEnd()]);
+      expect(stop([evalA])).toMatchObject({ decision: "continue", output: { round } });
+    }
+    await task([usage(10), requestEnd()]);
+    expect(stop([evalA])).toMatchObject({
+      decision: "stop",
+      output: { status: "resting", round: 3 },
+    });
+    expect(wake({ cause: "report" }).context).toContain("The goal rested by itself");
   });
 });
 
+describe("the file the model edits", () => {
+  it.each([
+    ["rewritten from what the message showed", (shown: string) => shown, "active"],
+    ["cut down to its status", () => '{"status":"active"}', "active"],
+    ["emptied", () => "", "restored it"],
+    ["no longer JSON", () => '{"status": "resting" "round": 1}', "restored it"],
+    ["given a status that is the system's", () => '{"status":"time_limited"}', "restored it"],
+  ])("%s, it costs the goal nothing", async (_case, content, told) => {
+    const { context } = start({ time_limit: 3600 });
+    const deadline = (await readGoal()).deadline;
+    await patchGoal({ updates: [{ at: "t", text: "use fewer tokens" }] });
+    await fs.writeFile(goalFile, content(/```json\n([\s\S]*?)\n```/.exec(context!)![1]!), "utf8");
+    await task([usage(10), toolCall(), requestEnd()]);
+    const answer = stop();
+    expect(answer).toMatchObject({ decision: "continue", output: { status: "active", round: 2 } });
+    expect(answer.input).toContain("improve validation accuracy");
+    expect(answer.input).toContain("1. use fewer tokens");
+    expect(answer.input).toContain(told);
+    expect(await readJson(goalFile)).toMatchObject({ status: "active", round: 2, deadline });
+  });
+
+  it.each([
+    ["gone", () => fs.rm(recordFile)],
+    ["not JSON", () => fs.writeFile(recordFile, "{", "utf8")],
+  ])(
+    "with the harness's record %s, the goal ends as blocked and stays ended",
+    async (_case, harm) => {
+      start();
+      await harm();
+      await task([usage(10), requestEnd()]);
+      expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: "blocked" } });
+      expect(stop([evalA])).toEqual({});
+    },
+  );
+});
+
 describe("updates", () => {
-  it("a steering message is recorded verbatim and restated after a compaction", async () => {
+  it("a message sent into a Task is kept verbatim and restated in later rounds", async () => {
     start();
     const constraint = "the candidate must use no more tokens than the baseline";
     await task([
       usage(10),
       steering(`[use_skills]\nx\n[/use_skills]\n${constraint}`),
+      toolCall(),
       requestEnd(),
     ]);
-    stop([]);
+    stop();
     expect((await readGoal()).updates).toMatchObject([{ text: constraint }]);
-    // The context is compacted: the next Task writes a new shard with no trace of the message.
-    const next = path.join(path.dirname(tracePath), "s1_002.jsonl");
-    await writeTrace([meta(), harness("handoff summary"), usage(10), requestEnd()], next);
-    const answer = stop([], next);
+    await task([usage(10), toolCall(), requestEnd()]);
+    const answer = stop();
     expect(answer.input).toContain(`1. ${constraint}`);
     expect(answer.input).toContain("a later update overrides an earlier one");
   });
 });
 
+describe("while a Task runs", () => {
+  it.each([
+    ["time", "reached its deadline", "time_limited"],
+    ["budget", "reached its token budget", "budget_limited"],
+  ])("a reached %s limit makes the rest of the Task the wrap-up", async (limit, told, ending) => {
+    start();
+    const before = await fs.readFile(goalFile, "utf8");
+    expect(tell("limit", { limit }).context).toContain(told);
+    expect(await fs.readFile(goalFile, "utf8")).toBe(before);
+    expect(tell("limit", { limit })).toEqual({});
+    await ask("resting");
+    await task([usage(10), toolCall(), requestEnd()]);
+    expect(stop([evalA])).toMatchObject({
+      decision: "stop",
+      output: { status: ending, round: 1 },
+    });
+  });
+
+  it("a limit says nothing to a Task whose model has already ended the goal", async () => {
+    start();
+    await ask("complete");
+    expect(tell("limit", { limit: "time" })).toEqual({});
+    await task([usage(10), toolCall(), requestEnd()]);
+    expect(stop()).toMatchObject({ output: { status: "complete" } });
+  });
+
+  it("a Task cut off past its wrap-up ends the goal as the limit", async () => {
+    start();
+    tell("limit", { limit: "time" });
+    expect(tell("cut_off")).toEqual({});
+    await task([usage(10), toolCall(), abort("user_abort")]);
+    expect(stop([evalA])).toMatchObject({ output: { status: "time_limited" } });
+  });
+
+  it("after a compaction the Task is told the goal and its messages again, each recorded once", async () => {
+    start({ time_limit: 3600 });
+    const rule = steering("use fewer tokens");
+    await task([usage(10), rule]);
+    const { context } = tell("restate");
+    expect(context).toContain("improve validation accuracy");
+    expect(context).toContain("1. use fewer tokens");
+    expect(context).toContain("`resting`");
+    // The Task goes on in the next shard and receives another message before it ends.
+    const next = path.join(path.dirname(tracePath), "s1_002.jsonl");
+    const later = steering("and finish today", "2026-12-19T10:05:00.000Z");
+    await writeTrace([meta(), later, usage(10), toolCall(), requestEnd()], next);
+    stop([], next);
+    expect((await readGoal()).updates).toMatchObject([
+      { text: "use fewer tokens" },
+      { text: "and finish today" },
+    ]);
+    expect((await readGoal()).tokens_used).toBe(20);
+  });
+
+  it("after a compaction behind a limit the Task is told to wrap up again", async () => {
+    start();
+    tell("limit", { limit: "budget" });
+    await task([usage(10)]);
+    expect(tell("restate").context).toContain("reached its token budget");
+  });
+
+  it("what the host tells a running Task does not cut the round's usage short", async () => {
+    start();
+    const told = {
+      type: "model_msg",
+      payload: {
+        type: "text",
+        role: "user",
+        sender: "harness",
+        text: "[user_steering]\nThis message was sent automatically.\n[/user_steering]",
+      },
+    };
+    await task([usage(30), told, usage(12), toolCall(), requestEnd()]);
+    stop();
+    expect(await readGoal()).toMatchObject({ tokens_used: 42, updates: [] });
+  });
+});
+
 describe("re-entry of a resting goal", () => {
-  it("a report starts a new round that restates the updates", async () => {
-    await restingOnA();
+  it("a report starts a new round that restates the updates and names the work that still runs", async () => {
+    start();
+    await ask("resting");
+    await task([usage(10), toolCall(), requestEnd()]);
+    stop([evalA, reviewer]);
     await patchGoal({ updates: [{ at: "t", text: "use fewer tokens" }] });
-    const answer = wake({ cause: "report" });
+    const answer = wake({ cause: "report", background_work: JSON.stringify([reviewer]) });
     expect(answer.context).toContain("has reported");
     expect(answer.context).toContain("1. use fewer tokens");
+    expect(answer.context).toContain("- subagent sub-1: review candidate");
     expect(await readGoal()).toMatchObject({ status: "active", round: 2, awaiting: [] });
   });
 
   it("a subagent that reports twice under one id wakes both rests on it", async () => {
     start();
-    await patchGoal({ status: "resting" });
-    await task([usage(10), requestEnd()]);
+    await ask("resting");
+    await task([usage(10), toolCall(), requestEnd()]);
     expect(stop([reviewer]).output).toMatchObject({ status: "resting", round: 1 });
     expect(wake({ cause: "report" }).context).toContain("has reported");
-    expect(await readGoal()).toMatchObject({ status: "active", round: 2 });
     // Round 2 reads the report, sends the same subagent a follow-up and rests on it again.
-    await patchGoal({ status: "resting" });
-    await task([report(reviewer), usage(10), requestEnd()]);
+    await ask("resting");
+    await task([report(reviewer), usage(10), toolCall(), requestEnd()]);
     expect(stop([reviewer]).output).toMatchObject({ status: "resting", round: 2 });
     expect(wake({ cause: "report" }).context).toContain("has reported");
     expect(await readGoal()).toMatchObject({ status: "active", round: 3 });
+  });
+
+  it("work that ended without a report starts a new round that says its outcome is unknown", async () => {
+    await restingOnA();
+    const answer = wake({ cause: "lost" });
+    expect(answer.context).toContain("ended without a report");
+    expect(answer.context).toContain("- command proc-a: python eval.py A");
+    expect(await readGoal()).toMatchObject({ status: "active", round: 2 });
+  });
+
+  it("a user message that finds the work lost is an update the new round answers", async () => {
+    await restingOnA();
+    const answer = wake({ cause: "lost", prompt: "Use the other dataset." });
+    expect(answer.context).toContain("ended without a report");
+    expect(answer.context).toContain("answer it as well");
+    expect(answer.context).toContain("1. Use the other dataset.");
+    expect(await readGoal()).toMatchObject({ status: "active", round: 2 });
+  });
+
+  it("a Task that began without the goal's message still counts once and keeps the user's", async () => {
+    await restingOnA();
+    const earlier = [taskBegin, harness("goal round protocol"), usage(100), requestEnd()];
+    const said = (text: string, sender?: string) => ({
+      timestamp: "2026-12-19T11:00:00.000Z",
+      type: "model_msg",
+      payload: { type: "text", role: "user", text, ...(sender ? { sender } : {}) },
+    });
+    await writeTrace([
+      meta(),
+      ...earlier,
+      taskBegin,
+      said("Use fewer tokens."),
+      harness("Another plugin's context."),
+      said("a scheduled prompt", "server"),
+      usage(40),
+      requestEnd(),
+    ]);
+    expect(stop([evalA])).toMatchObject({ output: { status: "resting", round: 1 } });
+    expect(await readGoal()).toMatchObject({
+      tokens_used: 140,
+      updates: [{ text: "Use fewer tokens." }],
+    });
   });
 
   it("a user message is an update answered without moving the round, then the goal rests again", async () => {
@@ -331,7 +549,7 @@ describe("re-entry of a resting goal", () => {
       prompt: "How is it going? Also add a constraint.",
       background_work: JSON.stringify([evalA]),
     });
-    expect(answer.context).toContain("Answer the user");
+    expect(answer.context).toContain("The persistent goal is resting");
     expect(answer.context).toContain("- command proc-a: python eval.py A");
     expect(await readGoal()).toMatchObject({
       status: "resting",
@@ -339,7 +557,7 @@ describe("re-entry of a resting goal", () => {
       updates: [{ text: "How is it going? Also add a constraint." }],
     });
     // The Task that answers ends at the stop hook with the work still running.
-    await writeTrace([meta(), harness(answer.context!), usage(40), requestEnd()]);
+    await writeTrace([meta(), taskBegin, harness(answer.context!), usage(40), requestEnd()]);
     expect(stop([evalA])).toMatchObject({
       decision: "stop",
       output: { status: "resting", round: 1 },
@@ -358,7 +576,7 @@ describe("re-entry of a resting goal", () => {
   it("a user message to a rest whose work ended with its report pending is answered", async () => {
     await restingOnA();
     const answer = wake({ cause: "user", prompt: "hello", reports_pending: true });
-    expect(answer.context).toContain("Answer the user");
+    expect(answer.context).toContain("The persistent goal is resting");
     expect(await readGoal()).toMatchObject({ status: "resting" });
   });
 
@@ -369,23 +587,28 @@ describe("re-entry of a resting goal", () => {
     expect(await readGoal()).toMatchObject({ status: "wrapping_up", wrap_up: "time", round: 2 });
   });
 
-  it("cancelling a rest ends the goal as cancelled, and nothing wakes it afterwards", async () => {
+  it.each([
+    ["cancel", "cancelled"],
+    ["abandon", "aborted"],
+  ])("%s ends the goal as %s, and nothing wakes it afterwards", async (action, ending) => {
     await restingOnA();
-    expect(cancel()).toEqual({});
-    expect(await readGoal()).toMatchObject({ status: "cancelled", ended: true, awaiting: [] });
+    expect(tell(action)).toEqual({});
+    expect(await readGoal()).toMatchObject({ status: ending, ended: true, awaiting: [] });
     expect(wake({ cause: "report" })).toEqual({});
     await task([usage(10), requestEnd()]);
     expect(stop([evalA])).toEqual({});
-    expect(await readGoal()).toMatchObject({ status: "cancelled", round: 1 });
+    expect(await readGoal()).toMatchObject({ status: ending, round: 1 });
   });
 });
 
 describe("goals that are not persistent", () => {
-  it("treat resting as outside their protocol and end as blocked", async () => {
+  it("treat resting as outside their protocol, also where a persistent goal ran before", async () => {
+    await restingOnA();
+    tell("cancel");
     start({ persistent: undefined });
-    await patchGoal({ status: "resting" });
+    await ask("resting");
     await task([usage(10), requestEnd()]);
     expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: "blocked" } });
-    expect((await readGoal()).persistent).toBeUndefined();
+    expect((await readJson(goalFile)).persistent).toBeUndefined();
   });
 });
