@@ -66,7 +66,7 @@ export const runEn: RunText = {
     approvalUnseen: (mode) =>
       `Nothing was started: the run would ask before tool calls (approval mode ${mode}), and nobody would see the question. Name a mode with --approve, or run it in a terminal without --background.`,
     emptySessionLeft: (sessionId) =>
-      `[note] the empty Session ${sessionId} could not be deleted: delete it in the Web App (Settings › Archived chats)`,
+      `[note] the empty Session ${sessionId} could not be deleted: delete it in the Web App (Settings › Conversations & storage › Archived chats)`,
     approvalMayWait: (mode, command) =>
       `[approval mode ${mode}] this Session asks before tool calls, and waits for each answer. To see what it asks and answer it: ${command}`,
     approvalWaits: (command) =>
@@ -100,7 +100,7 @@ export const runZh: RunText = {
     approvalUnseen: (mode) =>
       `没有启动：这次运行会在工具调用前询问（审批模式 ${mode}），而没有人会看到。请用 --approve 指定模式，或不带 --background 在终端里运行。`,
     emptySessionLeft: (sessionId) =>
-      `[提示] 未能删除空会话 ${sessionId}：请在 Web App（设置 › 已归档对话）中删除`,
+      `[提示] 未能删除空会话 ${sessionId}：请在 Web App（设置 › 对话与存储 › 已归档对话）中删除`,
     approvalMayWait: (mode, command) =>
       `[审批模式 ${mode}] 这个会话会在工具调用前询问，每次都等到有人回答。查看它问了什么并回答：${command}`,
     approvalWaits: (command) =>
