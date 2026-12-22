@@ -573,6 +573,7 @@ export const zh = {
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
+      undo: "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -875,6 +876,7 @@ export const zh = {
       "sessions.search": "在你所有的对话里查找。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
+      undo: "出现带“撤销”的提示时可用。",
     } as Partial<Record<string, string>>,
     /** A row's button to a screen outside Settings. */
     open: "打开",

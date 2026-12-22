@@ -63,6 +63,15 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     defaults: { default: "Mod+Shift+KeyF" },
   },
   {
+    id: "undo",
+    scope: "global",
+    group: "general",
+    // Answered only while a notice offers to undo something (lib/offer-undo.tsx); at any other time,
+    // and in a field with text in it, the key keeps the meaning it has there.
+    defaults: { default: "Mod+KeyZ" },
+    sharesKey: true,
+  },
+  {
     id: "sidebar.toggle",
     scope: "global",
     group: "panels",
