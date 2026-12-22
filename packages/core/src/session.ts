@@ -114,6 +114,16 @@ export interface SessionOpenContextOptions extends OpenContextOptions {
   modelRef?: ModelRef;
 }
 
+/** The Traces of a Session's subagents, as far as the disk refuses them. */
+export interface ChildTraces {
+  /** What it refuses of one of them; null when all are saved. */
+  unsaved(): UnsavedTrace | null;
+  /** Attaches the single listener; `filled` as for Session.onUnsavedTrace. */
+  onChange(listener: (filled: boolean) => void): void;
+  /** Ends the released ones that are still being saved, after a last attempt. */
+  end(): Promise<void>;
+}
+
 export interface SessionConfig {
   /** Session metadata: the first context's runtime configuration (session_id / provider / model_id / model_context_window / system_prompt / agent_state / workspace / source) — a context a compaction or a model switch opens brings its own through `openNextContext`; the toolset travels separately as the first run's tool_list_ready event. */
   meta: SessionMetaPayload;
@@ -134,8 +144,8 @@ export interface SessionConfig {
   cancelBootstrap?: () => void;
   environment: EnvironmentInterface;
   trace?: TraceSink;
-  /** Ends the released subagents whose Trace the disk still refuses, after a last attempt; called as the Session is disposed. */
-  endUnsavedChildren?: () => Promise<void>;
+  /** What the disk refuses of the Traces of the subagents this Session runs or ran. */
+  childTraces?: ChildTraces;
   /** Maximum LLM turns per Task in the first context; -1 removes the cap. Omitted means -1 too — the agent-config default and the SDK fallback agree (unlimited). A context `openNextContext` opens brings its own. */
   maxTurns?: number;
   /**
@@ -435,7 +445,7 @@ export class Session {
   >;
   private readonly environment: EnvironmentInterface;
   private readonly trace?: TraceSink;
-  private readonly endUnsavedChildren?: () => Promise<void>;
+  private readonly childTraces?: ChildTraces;
   /** session_meta of the context that is running: the first context's at construction, re-stamped by each context `openNextContext` opens (see `metaMessage`); `provider` / `modelId` read from it. */
   private meta: SessionMetaMessage;
   private readonly createBareLLM?: () => LLMInterface;
@@ -506,7 +516,7 @@ export class Session {
     this.workspaceDir = config.meta.workspace;
     this.environment = config.environment;
     this.trace = config.trace;
-    this.endUnsavedChildren = config.endUnsavedChildren;
+    this.childTraces = config.childTraces;
     this.meta = sessionMeta(config.meta);
     this.metaWritten = config.metaAlreadyWritten ?? false;
     if (config.resumedHistory) this.resumedHistory = config.resumedHistory;
@@ -1358,7 +1368,7 @@ export class Session {
    * The hand-off note (see ContextEngineDeps.buildHandoff), built from the running Trace file —
    * the one being closed, since the rotation comes after it — with `closing`, the
    * `compaction_end` the engine writes next, behind its records: the note reads the file as a
-   * restart will find it. Records a full disk keeps out of the file are read from memory. An
+   * restart will find it. Records the disk keeps out of the file are read from memory. An
    * unreadable file gives the note without its digest.
    */
   private async compactionHandoff(
@@ -1367,9 +1377,11 @@ export class Session {
   ): Promise<AmspRecord> {
     const tracePath = this.trace?.currentPath?.();
     const written =
-      tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
+      tracePath !== undefined
+        ? await readTraceTolerant(tracePath, this.trace?.contents?.()).catch(() => [])
+        : [];
     return userText(
-      buildCompactionHandoff([...written, ...(this.trace?.waiting?.() ?? []), closing], {
+      buildCompactionHandoff([...written, closing], {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),
@@ -1688,22 +1700,22 @@ export class Session {
 
   /**
    * The Trace records the disk refused so far, held in memory and tried again until it takes them;
-   * null when all of the Session is saved. They are gone if the Session is disposed or the process
-   * ends before that, so a host keeps the Session loaded and tells whoever is about to quit.
+   * null when all of the Session, its subagents included, is saved. They are gone if the Session
+   * is disposed or the process ends before that, so a host keeps the Session loaded and tells
+   * whoever is about to quit.
    */
   unsavedTrace(): UnsavedTrace | null {
-    return this.trace?.unsaved?.() ?? null;
+    return this.trace?.unsaved?.() ?? this.childTraces?.unsaved() ?? null;
   }
 
-  /** Tries the held records now; true when all of the Session is saved. */
-  async saveTrace(): Promise<boolean> {
-    await this.trace?.saveUnsaved?.();
-    return this.unsavedTrace() === null;
-  }
-
-  /** Attaches the single listener for the moments {@link unsavedTrace} begins, changes its reason and ends. */
-  onUnsavedTrace(listener: () => void): void {
+  /**
+   * Attaches the single listener for the moments {@link unsavedTrace} begins, changes its reason
+   * and ends. `filled`: records that were missing are in their places now, so a history read
+   * before is out of date.
+   */
+  onUnsavedTrace(listener: (filled: boolean) => void): void {
     this.trace?.onUnsavedChange?.(listener);
+    this.childTraces?.onChange(listener);
   }
 
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
@@ -1802,7 +1814,7 @@ export class Session {
   async dispose(opts: { keepSaving?: boolean } = {}): Promise<void> {
     try {
       await this.environment.dispose?.();
-      await this.endUnsavedChildren?.();
+      await this.childTraces?.end();
     } finally {
       // Last, so that what the environment's end still recorded is tried once more too.
       await (opts.keepSaving ? this.trace?.saveUnsaved?.() : this.trace?.close?.());
