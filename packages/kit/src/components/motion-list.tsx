@@ -136,7 +136,9 @@ function MotionList({ children, initial = false, animate = true }: MotionListPro
   return (
     <LazyMotion features={loadFeatures} strict>
       <TransitionsContext.Provider value={t}>
-        <AnimatePresence initial={initial} mode="popLayout">
+        {/* Lifting a leaving row out of the flow measures it and gives it a style sheet of its own,
+            which restyles the page once per row. A row that leaves at once has no fade to lift. */}
+        <AnimatePresence initial={initial} mode={animate ? "popLayout" : "sync"}>
           {children}
         </AnimatePresence>
       </TransitionsContext.Provider>
