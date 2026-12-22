@@ -387,3 +387,20 @@ test("the bar stands in the header at every width, and nothing moves for it", as
     }
   }
 });
+
+test("an open bar goes back into the header after a visit to another page", async ({ page }) => {
+  const newSession = await setup(page, "findreturn");
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  await page.getByPlaceholder(/输入消息/).waitFor();
+  const bar = page.getByRole("search");
+  const inHeader = page.locator('[data-session-toolbar] [role="search"]');
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(inHeader).toBeVisible();
+  // Off the conversation the bar floats, wide enough to lie over the header's middle on the way back.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.locator('[data-slot="sidebar"] a[href^="/agents"]').first().click();
+  await expect(bar).toBeVisible();
+  await expect(inHeader).toHaveCount(0);
+  await page.goBack();
+  await expect(inHeader).toBeVisible();
+});

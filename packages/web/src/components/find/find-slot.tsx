@@ -3,7 +3,7 @@
  *
  * The header lays the slot out by its own width and gives it a line of its own where the title and
  * the buttons leave no room, so the bar never stands over either. That line makes the header
- * taller; `holdReading` moves the transcript's scroll offset by the same amount in the same frame,
+ * taller; `openSlot` moves the transcript's scroll offset by the same amount in the same frame,
  * so the text being read stays where it is.
  */
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
@@ -56,8 +56,11 @@ function reachable(slot: HTMLElement): boolean {
   const header = headerOf(slot);
   const box = header.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return false;
-  const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-  return top === null || header.contains(top);
+  // What is drawn there apart from the bar itself, which floats over the header until it has a slot.
+  const top = document
+    .elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    .find((el) => !el.closest("[data-find-panel]"));
+  return top === undefined || header.contains(top);
 }
 
 /** The slot for a search of `region`: the one on its own page, or else the one last shown. */

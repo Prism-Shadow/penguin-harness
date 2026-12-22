@@ -669,6 +669,7 @@ export function FindBar() {
         ref={panelRef}
         size="sm"
         data-find-skip
+        data-find-panel
         onKeyDown={onPanelKeyDown}
         className={cn(
           "fixed end-3 z-handle max-h-[70vh] w-[27rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden py-0 shadow-lg",
@@ -684,7 +685,13 @@ export function FindBar() {
     );
   }
   return createPortal(
-    <div ref={panelRef} data-find-skip onKeyDown={onPanelKeyDown} className="relative w-full">
+    <div
+      ref={panelRef}
+      data-find-skip
+      data-find-panel
+      onKeyDown={onPanelKeyDown}
+      className="relative w-full"
+    >
       <Command {...command} className="h-auto overflow-visible rounded-none! bg-transparent p-0">
         {row}
         {results && (
