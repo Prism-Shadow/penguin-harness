@@ -14,6 +14,8 @@
  *   off screen, and when it leaves the screen otherwise. Another conversation's stays.
  * - Given a program asks the terminal something, it is answered on screen; asked off screen, the
  *   view that comes back sends no late answer.
+ * - Given a program copies something, that reaches the clipboard on screen; copied off screen, it
+ *   does not take the place of what the reader has copied since.
  * - Given a shell ends on screen, or by its own ×, nothing is said about it later.
  */
 import { createElement as h } from "react";
@@ -297,6 +299,31 @@ it("answers a program's question on screen, and not late", async () => {
   await settle();
 
   expect(stream.typed).toEqual(["\x1b[0n", "\x1b[0n"]);
+});
+
+it("lets a program copy on screen, and not late", async () => {
+  let copies = 0;
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    clipboard: { writeText: async () => void (copies += 1) },
+  });
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1);
+  const stream = attached("a")[0]!;
+  const copy = (text: string) => stream.print(`\x1b]52;c;${btoa(text)}\x07`);
+  await run(() => copy("seen"));
+  await waitFor(() => copies === 1);
+
+  await show(null);
+  await run(() => copy("unseen"));
+  await show(session!);
+  await run(() => copy("seen again"));
+  await waitFor(() => copies > 1);
+  await settle();
+
+  expect(copies).toBe(2);
 });
 
 it("says nothing of a shell that ended on screen or by its own ×", async () => {
