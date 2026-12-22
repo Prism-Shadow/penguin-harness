@@ -194,6 +194,16 @@
 :root:active-view-transition [data-workspace-page] {
   transition: none;
 }
+/* The sidebar comes back with a page that has no dock beside it (app-layout.tsx): what follows its
+   width is in its last place in that page's first frame. A conversation laid out unseen before
+   that frame is as wide as it will be. */
+.ui-shell[data-column-at-once]
+  :is(.pk-sidebar-gap, .pk-sidebar-container, .pk-chat-header, .pk-page-header) {
+  transition: none;
+}
+.ui-shell[data-column-next] [data-page-wait] > [data-pane]:not([data-stands], [data-pane="right"]) {
+  margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
+}
 
 /* Reduced motion: nothing broader than the page's own scrolling. The kit turns its own motion
    into instant changes and keeps its overlay fades, and the UI package silences its own; a

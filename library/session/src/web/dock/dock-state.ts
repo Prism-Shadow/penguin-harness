@@ -270,17 +270,27 @@ export function revealDockPage(key: string): void {
  * opens in the right dock, an existing tab is shown. A dock the user put away stays away when
  * the page only comes back with its Session (switching back, a reload) or its definition arrives:
  * a missing tab is added as the dock's shown tab, for the next open, and an existing one stays.
- * False when the page stays out of sight that way.
+ * A right dock with no room beside the sidebar is kept back with it. False when the page stays out
+ * of sight that way.
  */
 export function attachDockPage(key: string, nativeId: string | null, sameScope: boolean): boolean {
   const requested = revealing === key;
   if (requested) revealing = null;
   const home = panelDock(key);
-  if (!requested && layout[home ?? "right"].putAway) {
-    standIn(key, nativeId);
+  const edge = home ?? "right";
+  const away = layout[edge].putAway;
+  const comes = !away && edge === "right" && (!sameScope || keptBack.has(layout));
+  if (!requested && (away || comes)) {
+    if (away || home === null) standIn(key, nativeId);
     if (home === null) insertTab({ kind: "panel", panel: key }, "right", false);
+    if (comes) {
+      layout.right.active = key;
+      layout.right.open = true;
+      layout.focus = "right";
+      settleKeptBack();
+    }
     commit();
-    return false;
+    return isDockVisible(edge);
   }
   if (home === null || sameScope) openDockPage(key, nativeId);
   else activateTab(key);
@@ -352,6 +362,43 @@ let layout: ScopeLayout = scopes[scope] ?? emptyScope();
  * A reload or breakpoint flip starts every arrangement in the normal layout.
  */
 let fullscreenByLayout = new WeakMap<ScopeLayout, DockPosition>();
+
+/**
+ * Arrangements whose open right dock is kept back: their conversation came on screen where there
+ * is no room for it beside the sidebar. It stays open in the record, which is what a wider window
+ * goes by; until then a press on it brings it, and the sidebar makes room.
+ */
+const keptBack = new WeakSet<ScopeLayout>();
+let mustKeepBack: () => boolean = () => false;
+
+function settleKeptBack(): void {
+  keptBack.delete(layout);
+  if (mustKeepBack()) keptBack.add(layout);
+}
+
+/**
+ * The shell's word on a dock that comes with its conversation: `asked` says whether the dock, open,
+ * would take the room of something that is to stay. Asked at each change of conversation, and as
+ * the window grows. Returns what ends it.
+ */
+export function keepDockBack(asked: () => boolean): () => void {
+  mustKeepBack = asked;
+  const onResize = () => {
+    if (!keptBack.has(layout)) return;
+    settleKeptBack();
+    if (!keptBack.has(layout)) notify();
+  };
+  window.addEventListener("resize", onResize);
+  return () => {
+    mustKeepBack = () => false;
+    window.removeEventListener("resize", onResize);
+  };
+}
+
+/** Whether the right dock is open in this conversation's record and kept back on screen. */
+export function isDockKeptBack(): boolean {
+  return layout.right.open && !isDockVisible("right");
+}
 
 /** Whether a scope's arrangement is worth a storage entry at all. */
 function scopeIsEmpty(s: ScopeLayout): boolean {
@@ -535,6 +582,7 @@ function switchScope(target: string, mayHandOver: boolean): void {
   layout = scopes[scope] ?? emptyScope();
   // The incoming arrangement's fullscreen is checked against what it holds now.
   reconcileFullscreen();
+  if (!handedOver) settleKeptBack();
   notify();
 }
 
@@ -611,6 +659,7 @@ export function tabHome(key: string): DockPosition | null {
 
 /** Whether a dock occupies its edge. An open dock with no tabs shows its start page. */
 export function isDockVisible(position: DockPosition): boolean {
+  if (position === "right" && !narrow && keptBack.has(layout)) return false;
   return area(position).open;
 }
 
@@ -724,6 +773,7 @@ function activate(position: DockPosition, key: string): void {
   const state = area(position);
   state.active = key;
   state.open = true;
+  if (position === "right") keptBack.delete(layout);
   layout.focus = position;
 }
 
@@ -898,7 +948,8 @@ export function reorderDock(position: DockPosition, keys: readonly string[]): vo
  */
 export function toggleDock(position: DockPosition): void {
   const state = area(position);
-  state.open = !state.open;
+  state.open = !isDockVisible(position);
+  if (position === "right") keptBack.delete(layout);
   if (state.open) layout.focus = position;
   else state.putAway = true;
   commit();
@@ -985,6 +1036,7 @@ function reconcileFullscreen(candidate: ScopeLayout = layout): void {
  */
 export function setDockFullscreen(position: DockPosition | null): void {
   if (position !== null && !fullscreenEligible(position, layout, true)) return;
+  if (position === "right") keptBack.delete(layout);
   if (position !== null && !narrow && layout.focus !== position) {
     layout.focus = position;
     persist();

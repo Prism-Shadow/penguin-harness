@@ -630,6 +630,7 @@ export const en: Strings = {
     moveToBottom: "Move to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
+    rightDockKept: "open here, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",

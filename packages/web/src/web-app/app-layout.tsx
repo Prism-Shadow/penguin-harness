@@ -25,7 +25,12 @@ import type { CSSProperties, ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import { PAGE_MAIN_ID, PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import {
+  PAGE_MAIN_ID,
+  PageArea,
+  pageWaits,
+  subscribePageWaits,
+} from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import {
   AlertAction,
   AlertBanner,
@@ -127,11 +132,26 @@ function expandedSidebarPx(dragged: number | null): number {
   return 20 * rootFontPx();
 }
 
+/** Whether the open right dock would crowd the chat beside the expanded column. */
+function dockCrowdsChat(dragged: number | null): boolean {
+  return (
+    pinnedSidebarOnScreen() &&
+    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged))
+  );
+}
+
+/** One object until the answer flips. `atOnce`: it flipped with another conversation or page. */
+interface Crowding {
+  crowds: boolean;
+  atOnce: boolean;
+}
+
 /**
- * Whether the open right dock would crowd the chat beside the expanded column, re-read on every
- * dock change and window resize. A boolean snapshot, so the shell re-renders only when it flips.
+ * {@link dockCrowdsChat}, re-read on every dock change and window resize. The snapshot is the same
+ * object until the answer flips, so the shell re-renders only then.
  */
-function useDockCrowdsChat(dragged: number | null): boolean {
+function useDockCrowdsChat(dragged: number | null): Crowding {
+  const last = useRef({ crowds: false, atOnce: false, instant: dock.instantVersion() });
   return useSyncExternalStore(
     (onChange) => {
       const off = dock.subscribeDock(onChange);
@@ -141,9 +161,14 @@ function useDockCrowdsChat(dragged: number | null): boolean {
         window.removeEventListener("resize", onChange);
       };
     },
-    () =>
-      pinnedSidebarOnScreen() &&
-      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged)),
+    () => {
+      const crowds = dockCrowdsChat(dragged);
+      const instant = dock.instantVersion();
+      if (crowds !== last.current.crowds)
+        last.current = { crowds, atOnce: instant !== last.current.instant, instant };
+      else last.current.instant = instant;
+      return last.current;
+    },
   );
 }
 
@@ -263,18 +288,34 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
   // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
   // persisted, so the stored preference stays the reader's own.
-  const dockCrowds = useDockCrowdsChat(sidebarWidth.width);
+  const crowding = useDockCrowdsChat(sidebarWidth.width);
+  const dockCrowds = crowding.crowds;
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!dockCrowds) setHeld(false);
   }, [dockCrowds]);
   const stepped = dockCrowds && !collapsed && !held;
-  const shownCollapsed = collapsed || stepped;
+  // A page without a dock brings the column back in its first frame, and not before: while the
+  // conversation on screen stands in for the next one, the rail stands too, and the next one is
+  // laid out for the column (`data-column-next`, styles.css). Every other fold has its motion.
+  const next = collapsed || stepped;
+  const [fold, setFold] = useState({ collapsed: next, crowding, atOnce: false });
+  const returns = fold.collapsed && !next && fold.crowding !== crowding && crowding.atOnce;
+  const waits = useSyncExternalStore(subscribePageWaits, () => returns && pageWaits());
+  if (!waits && (fold.collapsed !== next || fold.crowding !== crowding))
+    setFold({ collapsed: next, crowding, atOnce: returns });
+  const shownCollapsed = fold.collapsed;
+  // The other way about, a conversation never takes the column from under the pointer that chose
+  // it: one with a dock that needs the room comes with it kept back (`keepDockBack`). The first
+  // one after loading comes as it was left, since no column was on screen yet.
+  const wouldFold = useRef(() => false);
+  wouldFold.current = () => !shownCollapsed && dockCrowdsChat(sidebarWidth.width);
+  useEffect(() => dock.keepDockBack(() => wouldFold.current()), []);
   // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
   // the column open until the dock closes); otherwise it flips the stored preference.
   const toggleShown = () => {
-    if (stepped) setHeld(true);
-    else toggleCollapsed();
+    if (dockCrowds) setHeld(true);
+    if (!stepped) toggleCollapsed();
   };
   // The command palette's way back to a closed download window (the window itself floats in the
   // app's corner column, web-app/corner-stack.tsx).
@@ -331,7 +372,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   useLayoutEffect(() => {
     const was = lastShownCollapsed.current;
     lastShownCollapsed.current = shownCollapsed;
-    if (shownCollapsed || !was) return;
+    if (shownCollapsed || !was || fold.atOnce) return;
     const sidebar = shellRef.current?.querySelector<HTMLElement>(
       ':scope > [data-slot="app-shell-body"] > [data-slot="sidebar"]',
     );
@@ -411,6 +452,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         className="ui-shell"
         variant={background.image === null ? "sheet" : "flat"}
         {...(background.image === null ? {} : { "data-wallpaper": "" })}
+        {...(waits ? { "data-column-next": "" } : {})}
+        {...(fold.atOnce ? { "data-column-at-once": "" } : {})}
       >
         {/* The keyboard's first stop: past the title bar and the sidebar to the page
             (p4-r1-a11y-005). The target is PageArea's <main>. */}
@@ -429,6 +472,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             <KitSidebar collapsible="icon">
               <SidebarColumn
                 collapsed={shownCollapsed}
+                atOnce={fold.atOnce}
                 band={band}
                 onFold={foldSidebar}
                 initialSearchOpen={openSearchOnExpand}
@@ -555,14 +599,18 @@ function ShellLayout({ renderRoute }: LayoutProps) {
  * leading edge fades out. Unfolding shows the column at once, revealed as the width grows, while
  * the rail fades out over its leading edge. Every fade is opacity only, on the kit's effects.fast
  * spring (the UI package's `anim-fade` / `anim-fade-out`, which stay fades under reduced motion).
+ *
+ * `atOnce`: the column came back with another page, and nothing of the above plays.
  */
 function SidebarColumn({
   collapsed,
+  atOnce,
   band,
   onFold,
   initialSearchOpen,
 }: {
   collapsed: boolean;
+  atOnce: boolean;
   band: boolean;
   onFold: () => void;
   initialSearchOpen: boolean;
@@ -576,6 +624,7 @@ function SidebarColumn({
       <FoldPane
         layout="expanded"
         shown={!folded}
+        atOnce={atOnce}
         className="flex min-h-0 w-(--sidebar-width) flex-1 shrink-0 flex-col"
         leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex min-h-0 w-(--sidebar-width) flex-col"
       >
@@ -587,6 +636,7 @@ function SidebarColumn({
       <FoldPane
         layout="icon"
         shown={folded}
+        atOnce={atOnce}
         className="anim-fade flex min-h-0 flex-1 flex-col"
         leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex w-(--sidebar-width-icon) min-w-0! flex-col bg-sidebar"
       >
@@ -615,6 +665,7 @@ function SidebarColumn({
 function FoldPane({
   layout,
   shown,
+  atOnce,
   className,
   leavingClassName,
   children,
@@ -627,6 +678,7 @@ function FoldPane({
    */
   layout: "expanded" | "icon";
   shown: boolean;
+  atOnce: boolean;
   className: string;
   leavingClassName: string;
   children: ReactNode;
@@ -638,8 +690,8 @@ function FoldPane({
   const [returned, setReturned] = useState(false);
   if (wasShown !== shown) {
     setWasShown(shown);
-    setLeaving(!shown);
-    if (shown) setReturned(true);
+    setLeaving(!shown && !atOnce);
+    if (shown) setReturned(!atOnce);
   }
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

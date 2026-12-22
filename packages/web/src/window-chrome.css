@@ -145,6 +145,10 @@
   ~ [data-slot="sidebar-inset"] {
   --window-row-inset-start: max(0px, calc(var(--window-nav-width) - var(--sidebar-width-icon)));
 }
+/* Laid out for the sidebar's return (styles.css), a page starts where it will beside it. */
+:root[data-window-controls] [data-column-next] [data-page-wait] > :not([data-stands]) {
+  --window-row-inset-start: 0px;
+}
 @media (width < 48rem) {
   :root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
     --window-row-inset-start: var(--window-nav-width);

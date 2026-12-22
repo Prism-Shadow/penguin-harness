@@ -60,7 +60,7 @@ export { isPanelOpen } from "./dock-state";
 
 export { instantVersion, subscribeDock } from "./dock-state";
 
-export { isDockVisible } from "./dock-state";
+export { isDockKeptBack, isDockVisible, keepDockBack } from "./dock-state";
 
 export { isNarrow } from "./dock-state";
 

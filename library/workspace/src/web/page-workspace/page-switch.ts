@@ -82,6 +82,20 @@ function settle(page: Element): void {
       if (motion.effect?.getComputedTiming().endTime !== Infinity) motion.finish();
 }
 
+let waiting = false;
+const listeners = new Set<() => void>();
+function setWaiting(next: boolean): void {
+  waiting = next;
+  for (const notify of listeners) notify();
+}
+
+/** Whether a conversation stands in for the one arriving, which is laid out unseen. */
+export const pageWaits = () => waiting;
+export function subscribePageWaits(onChange: () => void): () => void {
+  listeners.add(onChange);
+  return () => listeners.delete(onChange);
+}
+
 /**
  * Keeps `standing` on screen until the conversation arriving in `area` has loaded and has been laid
  * out once more, which is when its transcript is scrolled to its place; then calls `done`. Returns
@@ -90,6 +104,7 @@ function settle(page: Element): void {
 function standIn(area: HTMLElement, standing: readonly Element[], done: () => void): () => void {
   for (const page of standing) page.setAttribute("data-stands", "");
   area.dataset.pageWait = "";
+  setWaiting(true);
   const since = performance.now();
   let laidOut = false;
   let frame = 0;
@@ -97,6 +112,7 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
     cancelAnimationFrame(frame);
     delete area.dataset.pageWait;
     for (const page of standing) page.removeAttribute("data-stands");
+    if (waiting) setWaiting(false);
   };
   const check = () => {
     const loading = isLoading(area);

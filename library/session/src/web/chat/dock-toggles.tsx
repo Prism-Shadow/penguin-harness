@@ -8,7 +8,8 @@
  *
  * The pending-approval amber dot rides the toggle of the dock that holds the agents tab
  * (the right one while the panel is closed — the default edge panels open on), keeping a
- * nested approval discoverable while the panel is off screen.
+ * nested approval discoverable while the panel is off screen. A quiet dot says that a right dock
+ * this conversation has open is kept back for want of room (`isDockKeptBack`).
  *
  * The new-chat draft has no toolbar, and the one panel it has a use for is Files, on the folder
  * picked there: `FilesPanelToggle` is the same toggle, for that one panel, beside the draft's
@@ -22,6 +23,7 @@ import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
 
 import {
   dockVersion,
+  isDockKeptBack,
   isDockVisible,
   isNarrow,
   isTabShown,
@@ -40,7 +42,8 @@ import {
  * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
  * label and hinted by its tooltip (the label with its shortcut, or why it cannot open). An
  * unavailable one stays focusable and hoverable, so the reason can be read, and does nothing.
- * The pending dot is the warning tone, with the same words for screen readers.
+ * The pending dot is the warning tone, the kept-back one quiet; the name says what the dot does. A
+ * pending approval goes first.
  */
 function PanelToggle({
   testId,
@@ -49,6 +52,7 @@ function PanelToggle({
   icon: Icon,
   active,
   pending = false,
+  keptBack = false,
   unavailable = false,
   onToggle,
 }: {
@@ -58,16 +62,18 @@ function PanelToggle({
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   active: boolean;
   pending?: boolean;
+  keptBack?: boolean;
   unavailable?: boolean;
   onToggle: () => void;
 }) {
+  const note = pending ? S.dock.launcherPending : keptBack ? S.dock.rightDockKept : null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Toggle
             size="sm"
-            aria-label={label}
+            aria-label={note === null ? label : `${label} · ${note}`}
             data-testid={testId}
             pressed={active}
             aria-disabled={unavailable || undefined}
@@ -80,11 +86,11 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {pending && (
-          <>
-            <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" />
-            <span className="sr-only">{S.dock.launcherPending}</span>
-          </>
+        {note !== null && (
+          <span
+            aria-hidden
+            className={`absolute top-1 right-1 size-1.5 rounded-full ${pending ? "bg-warning" : "bg-muted-foreground"}`}
+          />
         )}
       </TooltipTrigger>
       <TooltipContent>{tooltip}</TooltipContent>
@@ -105,6 +111,7 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
   const rightOpen = useOwnDocks(isDockVisible("right"));
   const bottomOpen = useOwnDocks(isDockVisible("bottom"));
   const mergedOpen = useOwnDocks(mergedDockOpen());
+  const rightKept = useOwnDocks(isDockKeptBack());
 
   const bottomTitle = useShortcutTitle(S.dock.bottomDock, "dock.toggleBottom");
   const rightTitle = useShortcutTitle(S.dock.rightDock, "dock.toggleRight");
@@ -143,10 +150,11 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
       <PanelToggle
         testId="dock-toggle-right"
         label={S.dock.rightDock}
-        tooltip={rightTitle}
+        tooltip={rightKept ? `${rightTitle} · ${S.dock.rightDockKept}` : rightTitle}
         icon={PanelRightIcon}
         active={rightOpen}
         pending={agentsPending && pendingDock === "right"}
+        keptBack={rightKept}
         onToggle={() => toggleDock("right")}
       />
     </div>

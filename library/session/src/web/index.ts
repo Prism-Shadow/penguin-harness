@@ -90,6 +90,7 @@ export {
   instantVersion,
   isNarrow,
   isTabShown,
+  keepDockBack,
   launcherHiddenVersion,
   openPanel,
   ownTerminals,
