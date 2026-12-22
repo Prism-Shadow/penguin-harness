@@ -427,6 +427,30 @@ describe("the palette panel", () => {
     expect(words()).not.toContain(S.commandPalette.unfinished);
   });
 
+  it("says in the list that a long search goes on, where its first find comes to stand", async () => {
+    const line = () => document.querySelector<HTMLElement>("[data-palette-searching]");
+    const said = () => document.querySelector("[role=dialog] [role=status]")!.textContent;
+    const later = (ms: number) => act(async () => new Promise((go) => setTimeout(go, ms)));
+    await open();
+    told.set("conversations", { items: [], pending: true });
+    await type(field(), "quay");
+    // Mostly the answer is there at once: the line would only flash.
+    expect(line()).toBeNull();
+    await later(700);
+    expect(line()?.textContent).toBe(S.commandPalette.searching);
+    expect(said()).toBe(S.commandPalette.searching);
+    const place = line()!.style.marginTop;
+    await answer("conversations", { items: items("conversations", ["The quay at dawn"]) });
+    expect(line()).toBeNull();
+    expect(option("conversations:The quay at dawn")!.style.top).toBe(place);
+    // Another search that has its finds at once says nothing of the kind.
+    await answer("conversations", null);
+    await type(field(), "dock");
+    await later(700);
+    expect(line()).toBeNull();
+    expect(said()).toBe(S.commandPalette.count(1));
+  });
+
   it("lights nothing in an empty field until the last conversations have answered", async () => {
     told.set("conversations", { items: [], pending: true });
     await open();

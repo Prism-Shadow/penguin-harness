@@ -47,6 +47,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Kbd,
+  Spinner,
   useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { HistoryIcon, SearchIcon } from "kubai-icons-react/line";
@@ -64,7 +65,14 @@ import {
   paletteTrigger,
   usePaletteState,
 } from "../../lib/palette/palette-store";
-import { layOut, type PaletteEntry, type PaletteMove } from "../../lib/palette/palette-view";
+import {
+  HEADING_REM,
+  LIST_PAD_REM,
+  ROW_REM,
+  layOut,
+  type PaletteEntry,
+  type PaletteMove,
+} from "../../lib/palette/palette-view";
 import { forgetQuery, readRecentQueries, rememberQuery } from "../../lib/palette/recent-queries";
 import {
   PALETTE_TABS,
@@ -85,6 +93,8 @@ const TAB_ROWS = 50;
 const RECENT_QUERY_ROWS = 2;
 /** How long typing pauses before the new count is announced. */
 const ANNOUNCE_DELAY_MS = 600;
+/** How long the list may stand empty before a line in it says that the search goes on. */
+const SEARCHING_DELAY_MS = 300;
 
 const NO_ITEMS: readonly PaletteItem[] = [];
 const RECENT_QUERY_MARK = <LineIcon icon={HistoryIcon} />;
@@ -855,7 +865,14 @@ const PaletteResults = memo(function PaletteResults({
   // once typing pauses. Written straight into the panel's one live region.
   useEffect(() => {
     const region = live.current;
-    if (region === null || pending) return;
+    if (region === null) return;
+    if (pending) {
+      if (listed > 0) return;
+      const timer = setTimeout(() => {
+        region.textContent = S.commandPalette.searching;
+      }, ANNOUNCE_DELAY_MS);
+      return () => clearTimeout(timer);
+    }
     // The region remembers the tab it last named, across the results it outlives.
     if (region.dataset.tab !== tab) {
       region.dataset.tab = tab;
@@ -866,7 +883,7 @@ const PaletteResults = memo(function PaletteResults({
       region.textContent = says;
     }, ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [live, tab, says, pending]);
+  }, [live, tab, says, pending, listed]);
 
   return (
     <>
@@ -899,6 +916,7 @@ const PaletteResults = memo(function PaletteResults({
         empty={
           <PaletteEmpty
             pending={pending}
+            headed={headed}
             recent={recent}
             tab={tab}
             onSearchAll={searchAll}
@@ -1062,15 +1080,41 @@ const FootHints = memo(function FootHints({ tabs }: { tabs: boolean }) {
   );
 });
 
+/** Stands where the first find will, in a row's own measures: the find takes its place. */
+function StillSearching({ below }: { below: number }) {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), SEARCHING_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!long) return null;
+  return (
+    <p
+      data-palette-searching=""
+      className="mx-2 flex items-center gap-3 px-2.5 text-sm text-muted-foreground"
+      style={{ marginTop: `${LIST_PAD_REM + below}rem`, height: `${ROW_REM}rem` }}
+    >
+      <span className="flex size-5 shrink-0 items-center justify-center">
+        {/* The panel's one live region says it to a screen reader. */}
+        <Spinner role="presentation" aria-label={undefined} aria-hidden />
+      </span>
+      {S.commandPalette.searching}
+    </p>
+  );
+}
+
 /** No rows: still searching, a search that failed, nothing recent, in this tab, or anywhere. */
 function PaletteEmpty({
   pending,
+  headed,
   recent,
   tab,
   onSearchAll,
   onRetry,
 }: {
   pending: boolean;
+  /** The first group comes with a heading. */
+  headed: boolean;
   recent: boolean;
   tab: PaletteTab;
   /** Leads on from a tab without finds. */
@@ -1078,9 +1122,8 @@ function PaletteEmpty({
   /** Asks again for what could not be asked for. */
   onRetry: (() => void) | undefined;
 }) {
-  // Hold the frame while an answer is on its way (the count says so), so "nothing found" never
-  // flashes before the rows it would have found.
-  if (pending) return null;
+  // "Nothing found" is said once every source has answered, never before the rows one still finds.
+  if (pending) return <StillSearching below={headed ? HEADING_REM : 0} />;
   const words = S.commandPalette;
   const [title, hint] =
     onRetry !== undefined
