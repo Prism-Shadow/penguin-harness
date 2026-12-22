@@ -54,3 +54,50 @@ export function missingKeyframes(css) {
   }
   return [...missing];
 }
+
+/** What the graphics process moves by itself. Anything else is a style and a paint per frame. */
+const FREE = new Set([
+  "transform", "translate", "rotate", "scale", "opacity", "animation-timing-function",
+]);
+
+/** Each keyframes rule of `css` with the properties it changes. */
+function keyframesOf(css) {
+  const rules = new Map();
+  for (const m of css.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)\s*\{/g)) {
+    let depth = 1;
+    let end = m.index + m[0].length;
+    const start = end;
+    for (; depth > 0 && end < css.length; end++) depth += { "{": 1, "}": -1 }[css[end]] ?? 0;
+    const properties = [...css.slice(start, end).matchAll(/[{;]\s*([\w-]+)\s*:/g)].map((p) => p[1]);
+    rules.set(m[1], new Set([...(rules.get(m[1]) ?? []), ...properties]));
+  }
+  return rules;
+}
+
+/**
+ * The endless animations of `css` that change more than a transform or the opacity, each as
+ * `name: property, …`. An endless animation runs for as long as its element is on screen: one that
+ * paints keeps a processor core busy for a page nobody touches. The names are those of an
+ * `animation` (or a variable) that says `infinite`; where the count is set on its own, every name
+ * set on its own in the same sheet counts, also through a variable.
+ */
+export function endlessPaints(css) {
+  const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = keyframesOf(sheet);
+  const endless = new Set();
+  const add = (value) => {
+    for (const token of value.match(/[\w-]+/g) ?? []) if (rules.has(token)) endless.add(token);
+  };
+  const counted = /animation-iteration-count\s*:[^;}]*\binfinite\b/.test(sheet);
+  for (const m of sheet.matchAll(/([\w-]+)\s*:\s*([^;{}]+)/g)) {
+    const [, property, value] = m;
+    if (property === "animation" || property.startsWith("--"))
+      for (const layer of layers(value)) if (layer.includes("infinite")) add(layer.join(" "));
+    if (counted && (property === "animation-name" || (property.startsWith("--") && rules.has(value.trim()))))
+      add(value);
+  }
+  return [...endless].flatMap((name) => {
+    const paints = [...rules.get(name)].filter((p) => !FREE.has(p));
+    return paints.length > 0 ? [`${name}: ${paints.join(", ")}`] : [];
+  });
+}

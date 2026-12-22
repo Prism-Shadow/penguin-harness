@@ -851,7 +851,7 @@ Questionnaire moves between questions, checks answers and shows progress. Closin
 
 A one-line note between messages, such as a status, an app event or a date.
 
-- Exports: `Marker`, `MarkerIcon`, `MarkerContent`, `markerVariants`
+- Exports: `Marker`, `MarkerIcon`, `MarkerContent`, `ShimmerText`, `markerVariants`
 - Full page, every example's source inline: `/docs/components/marker.md` on the kit site
 
 ### Usage
