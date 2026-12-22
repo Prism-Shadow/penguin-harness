@@ -328,7 +328,7 @@ export function useConversationActs(onNavigate?: () => void): ConversationActs {
     activeSessionId: useMatch("/chat/:sessionId")?.params.sessionId ?? null,
   };
   const [desk] = useState<Desk>(() => createStore(() => ({ ask: null })));
-  const [run] = useState<ConversationActs["run"]>(() => (session, options = {}) => {
+  const [run] = useState(() => (session: SessionInfo, options: ConversationActOptions = {}) => {
     const ask = (kind: Ask["kind"]) => () => desk.setState({ ask: { kind, session, options } });
     const here = session.projectId === place.current.projectId;
     return {
