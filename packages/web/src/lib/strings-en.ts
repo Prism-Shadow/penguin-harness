@@ -774,6 +774,7 @@ export const en: Strings = {
       "editor.save": "Save the file you are editing.",
       "settings.open": "Open Settings from any page.",
     },
+    pluginOptions: "This plugin’s options.",
     open: "Open",
     chatCard: "Chats",
     closeToTrayNote:

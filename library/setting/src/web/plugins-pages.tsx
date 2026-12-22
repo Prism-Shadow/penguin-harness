@@ -56,6 +56,22 @@ function usePluginPages(model: SettingsModel): Page[] | null {
   );
 }
 
+/**
+ * What a plugin is, in the one line under its name in a list: its short description, in Chinese
+ * either Chinese text before an English one. A plugin the library does not list, or lists without
+ * a word, says what its row opens.
+ */
+function pluginLine({ library: item }: Page): string {
+  const own =
+    webLocale() === "zh"
+      ? item?.shortDescriptionZh ||
+        item?.descriptionZh ||
+        item?.shortDescription ||
+        item?.description
+      : item?.shortDescription || item?.description;
+  return own || S.settingsPage.pluginOptions;
+}
+
 /** The top of a plugin's page: its drawing, its name, what it is and its version. */
 function PluginHero({ page }: { page: Page }) {
   const locale = webLocale();
@@ -215,6 +231,7 @@ export function PluginsDirectory({
               <SettingsLinkRow
                 key={page.key}
                 label={page.title}
+                description={pluginLine(page)}
                 media={<PluginRailIcon page={page} />}
                 value={pluginVersionLabel(page)}
                 to={settingsPath({ category: "plugins", sub: [page.package] })}
@@ -224,6 +241,7 @@ export function PluginsDirectory({
               <SettingsLinkRow
                 key={data.key}
                 label={code.label()}
+                description={code.info?.() || S.settingsPage.pluginOptions}
                 icon={pageIcon(data.icon).line}
                 to={settingsPath({ category: "plugins", sub: [data.key] })}
               />
@@ -277,6 +295,7 @@ export function SandboxPages({
             <SettingsLinkRow
               key={page.key}
               label={page.title}
+              description={pluginLine(page)}
               media={<PluginRailIcon page={page} />}
               value={pluginVersionLabel(page)}
               to={settingsPath({ category: "sandbox", sub: [page.package] })}

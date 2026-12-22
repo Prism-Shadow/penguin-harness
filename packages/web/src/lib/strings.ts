@@ -901,6 +901,8 @@ export const zh = {
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "从任何页面打开设置。",
     } satisfies Record<CommandId, string>,
+    /** A plugin's row in Settings, where the plugin does not say what it is. */
+    pluginOptions: "这个插件的选项。",
     /** A row's button to a screen outside Settings. */
     open: "打开",
     /** General: the chat card's caption. */
