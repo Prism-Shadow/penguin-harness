@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-no-bare-dots.zh.md)
 
-An unread reply and an available update used to be the same blue dot. An unread chat now has a heavier title and a check mark, and the App Center says how many updates there are.
+An unread reply and an available update used to be the same blue dot. An unread chat now has a heavier title and a message mark, and the App Center says how many updates there are.
 
 ## Details
 

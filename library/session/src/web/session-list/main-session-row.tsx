@@ -29,9 +29,9 @@ import {
   ActivityIcon,
   AlarmClockIcon,
   ChevronsDownUpIcon,
-  CircleCheckIcon,
   ExternalLinkIcon,
   HourglassIcon,
+  MessageSquareDotIcon,
   PinIcon,
   SendIcon,
 } from "kubai-icons-react/line";
@@ -114,7 +114,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "compacting":
       return <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />;
     case "unread":
-      return <LineIcon icon={CircleCheckIcon} box={14} className="text-info" />;
+      return <LineIcon icon={MessageSquareDotIcon} box={14} className="text-info" />;
     case "scheduled":
       return <LineIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />;
     case "background":

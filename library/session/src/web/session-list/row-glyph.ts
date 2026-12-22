@@ -4,7 +4,8 @@
  *
  *   1. approvals waiting on the person (the one colour on the row, attention);
  *   2. running, then compacting (live work, in the text ink);
- *   3. an unread reply;
+ *   3. a run that ended and was not looked at yet, whether it did well or not: the list does not
+ *      know, so the mark is a message and no check;
  *   4. the standing facts, last: scheduled to run on its own, background work still running,
  *      relayed to a messaging channel, pinned, and the program that opened it.
  *
