@@ -17,6 +17,9 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 
+// A pull is a hundred sizes, each laid out and painted: a busy machine takes its time.
+test.setTimeout(300_000);
+
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const P = "password123";

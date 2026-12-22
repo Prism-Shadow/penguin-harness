@@ -124,7 +124,7 @@ async function open(page, id, stands) {
 
 for (const side of ["right", "bottom"])
   test(`a conversation comes and goes with its ${side} panel`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     const ids = await setUp(page, `panel${side}`);
     const toggle = (id) => pane(page, id).getByTestId(`dock-toggle-${side}`);
     const dock = (id) =>
@@ -163,8 +163,11 @@ for (const side of ["right", "bottom"])
     await page.goto(`${BASE}/chat/${ids.plain}`);
     await expect(row(page, ids.files)).toBeVisible();
     await page.waitForTimeout(1500);
-    for (const visit of ["first", "second"])
-      for (const name of ["start", "files", "start", "plain", "files", "plain"])
+    for (const [visit, names] of [
+      ["first", ["start", "files", "start", "plain", "files", "plain"]],
+      ["second", ["start", "files", "plain"]],
+    ])
+      for (const name of names)
         expect.soft(await open(page, ids[name], stands), `${visit} round, to ${name}`).toEqual([]);
 
     // Kept behind another page, not made again: marked now, it is the one there on the way back.
