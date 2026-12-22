@@ -20,6 +20,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { watchApi } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -217,6 +218,7 @@ test("a conversation being left keeps its own terminal and asks for nothing", as
   test.setTimeout(480_000);
   const { files: shell, plain } = await setUp(page, "panelshell");
   const rows = pane(page, shell).locator(".xterm-rows");
+  const { api } = await watchApi(page);
   await page.goto(`${BASE}/chat/${shell}`);
   await pane(page, shell).getByTestId("dock-toggle-bottom").click();
   await pane(page, shell).getByTestId("dock-pick-terminal").click();
@@ -239,20 +241,20 @@ test("a conversation being left keeps its own terminal and asks for nothing", as
   for (const round of [1, 2, 3]) {
     await expect(rows).toContainText("left-behind", { timeout: 60_000 });
     await row(page, plain).hover();
-    const asked = [];
-    const hear = (request) => {
-      if (request.url().includes(shell)) asked.push(`${request.method()} ${request.url()}`);
-    };
-    const frames = await during(page, async () => {
-      page.on("request", hear);
-      await row(page, plain).click();
-    });
-    page.off("request", hear);
+    const from = api.length;
+    const frames = await during(page, () => row(page, plain).click());
+    const asked = api
+      .slice(from)
+      .filter((call) => call.path.includes(shell))
+      .map((call) => `${call.method} ${call.path}`);
     const drawn = frames.filter((frame) => shell in frame);
     expect(drawn.length, "the conversation being left fades").toBeGreaterThan(1);
     const texts = [...new Set(drawn.map((frame) => frame[shell].shell))];
     expect.soft(texts, `round ${round}: one picture of the terminal`).toHaveLength(1);
-    expect.soft(texts[0], `round ${round}: its own text`).toContain("left-behind");
+    // A long folder name in the prompt can wrap the line anywhere.
+    expect
+      .soft(texts[0].replaceAll(/\s/g, ""), `round ${round}: its own text`)
+      .toContain("left-behind");
     expect.soft(asked, `round ${round}: asked for the conversation being left`).toEqual([]);
     expect.soft(started, `round ${round}: shells started`).toEqual([]);
     await row(page, shell).click();

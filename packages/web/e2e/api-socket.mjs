@@ -135,3 +135,51 @@ export async function watchSocket(page, { forwardPath } = {}) {
     },
   };
 }
+
+/**
+ * Every API call the page makes, whichever way it travels: a frame of the API socket or a plain
+ * HTTP request (uploads, downloads, a page's first load). A check that nothing was sent has to
+ * read this: `page.on("request")` alone sees no call that rides the socket, so such a check
+ * could never fail.
+ *
+ * Installed before `goto`. Returns the socket's handles (`watchSocket`) and:
+ * - `api` — one `{ at, method, path, body, status }` per call, oldest first; `status` is null
+ *   until the answer comes, and `body` is what the page sent (undefined when it is not JSON);
+ * - `sent(method, path)` — those calls with that method and a path the pattern matches; pass
+ *   null for any method.
+ */
+export async function watchApi(page, options) {
+  const socket = await watchSocket(page, options);
+  const api = [];
+  const ofCall = new Map();
+  const record = (key, method, path, body) => {
+    const entry = { at: Date.now(), method, path, body, status: null };
+    ofCall.set(key, entry);
+    api.push(entry);
+  };
+  socket.onCall((call) => record(call, call.method, call.path, call.body));
+  socket.onAnswer((frame, call) => {
+    if (typeof frame.status === "number") ofCall.get(call).status = frame.status;
+  });
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) return;
+    let body;
+    try {
+      body = request.postDataJSON() ?? undefined;
+    } catch {
+      body = undefined; // an upload's bytes
+    }
+    record(request, request.method(), url.pathname + url.search, body);
+  });
+  page.on("response", (response) => {
+    const entry = ofCall.get(response.request());
+    if (entry !== undefined) entry.status = response.status();
+  });
+  return {
+    ...socket,
+    api,
+    sent: (method, path) =>
+      api.filter((call) => (method === null || call.method === method) && path.test(call.path)),
+  };
+}
