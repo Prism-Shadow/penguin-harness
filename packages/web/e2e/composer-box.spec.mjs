@@ -74,14 +74,15 @@ async function conversation(page, words = "Some words to read here.\n".repeat(60
   return text;
 }
 
-/** How far the transcript stands off its end (px). */
+/** How far the transcript stands off its end (px); 0 when all of it fits. */
 const fromEnd = (page) =>
   page.evaluate(() => {
     const el = document.querySelector("[data-pane] [data-find-region=conversation]");
     const scroller = [el, ...el.querySelectorAll("*")].find(
       (n) => n.scrollHeight > n.clientHeight + 100 && getComputedStyle(n).overflowY !== "visible",
     );
-    return scroller ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop : Infinity;
+    if (scroller) return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+    return el.querySelector("[data-stream-block]") ? 0 : Infinity;
   });
 
 /** The box's height on every painted frame until `stop`, each value once. */
@@ -186,11 +187,12 @@ test("a hint of the row stands under it, and a press beside it lands", async ({ 
     await expect(hint).toHaveCount(0);
     await item.hover();
     await expect(hint).toBeVisible();
-    const box = await item.boundingBox();
     const words = await hint.innerText();
+    // Under the item; a path that needs two lines moves up over the row, never over the box.
+    const card = await page.locator("[data-pane] .pk-prompt-input").boundingBox();
     await expect
-      .poll(async () => (await hint.boundingBox()).y - (box.y + box.height), { message: words })
-      .toBeGreaterThan(-6);
+      .poll(async () => (await hint.boundingBox()).y - (card.y + card.height), { message: words })
+      .toBeGreaterThanOrEqual(0);
     const at = await hint.boundingBox();
     expect(at.y + at.height, words).toBeLessThanOrEqual(720);
   }
@@ -228,6 +230,10 @@ test("the skills list has the keyboard while it is open, and the message after i
   await page.keyboard.type("agent-e");
   await page.keyboard.press("Enter");
   await expect(chip(box, "agent-evaluation")).toBeVisible();
+  // The first Escape empties the search, as in every search box; the next one closes the list.
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(skillsList(page)).toBeHidden();
   await expect(text).toBeFocused();
