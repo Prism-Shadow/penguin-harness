@@ -3,6 +3,7 @@ import {
   useLocale,
   S,
   COMPANY_NAV_KEYS,
+  OpenOnly,
   isOrgRoute,
   orgPagePath,
   parseOrgKey,
@@ -92,7 +93,12 @@ export const companySwitcher: SidebarSection = { Full: OrgSwitcher };
 function Channels({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
   // No organization to list: the create block, not an empty channel list.
-  if (navOrg === null) return <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />;
+  if (navOrg === null)
+    return (
+      <OpenOnly>
+        <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />
+      </OpenOnly>
+    );
   return (
     <ChannelSidebar
       projectId={navOrg.projectId}
