@@ -1,14 +1,17 @@
 /**
  * Whether one of the component kit's layers is open: a dialog, an alert dialog, a sheet, a
- * popover, a menu or a listbox (Base UI marks an open popup `data-open`). No global shortcut runs
- * behind one, as none runs behind the UI package's Escape layers (main.tsx joins the two). Tooltips
- * are not layers: they take no keys.
+ * popover, a menu or a listbox (Base UI marks an open popup `data-open`). A Select's and a
+ * Combobox's popup is matched by its slot: the listbox is the list inside it, and the popup itself
+ * has no role of its own. No global shortcut runs behind one, as none runs behind the UI package's
+ * Escape layers (main.tsx joins the two). Tooltips are not layers: they take no keys.
  */
 const OPEN_KIT_LAYER = [
   '[data-slot][data-open][role="dialog"]',
   '[data-slot][data-open][role="alertdialog"]',
   '[data-slot][data-open][role="menu"]',
   '[data-slot][data-open][role="listbox"]',
+  '[data-slot="select-content"][data-open]',
+  '[data-slot="combobox-content"][data-open]',
 ].join(", ");
 
 export function kitLayerOpen(

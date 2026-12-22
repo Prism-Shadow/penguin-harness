@@ -8,10 +8,15 @@
  *   stays still.
  * - Given a new entry (another category, or coming back), it plays again.
  * - Given reduced motion, it never moves.
+ * - Given a picture with no parts to play (a plugin's icon), it comes in as a whole by the same
+ *   rules, on its size and opacity alone, at the length and on the curve of the drawings.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PageIconHero } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import {
+  PageIconEntrance,
+  PageIconHero,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { mount, unmountAll } from "./helpers/dom";
 
 const moving = () => document.querySelector("svg")?.hasAttribute("data-entry-motion") === true;
@@ -83,5 +88,43 @@ describe("the page icon's entry motion", () => {
     expect(moving()).toBe(false);
     await advance(800);
     expect(moving()).toBe(false);
+  });
+});
+
+describe("the entry motion of a picture", () => {
+  const animate = vi.fn(() => ({ playState: "finished", cancel() {} }));
+  beforeEach(() => {
+    animate.mockClear();
+    Object.assign(Element.prototype, { animate });
+    reducedMotion(false);
+  });
+  afterEach(async () => {
+    await unmountAll();
+    delete (Element.prototype as { animate?: unknown }).animate;
+  });
+
+  const picture = (entry: string) =>
+    h(PageIconEntrance, { entry, children: h("img", { alt: "" }) });
+
+  it("comes in once on entry, and again for a new one", async () => {
+    const page = await mount(picture("p1"));
+    expect(animate).toHaveBeenCalledTimes(1);
+    const [frames, timing] = animate.mock.calls[0] as unknown as [object, object];
+    expect(Object.keys(frames).sort()).toEqual(["opacity", "transform"]);
+    expect(timing).toEqual({ duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+
+    await page.rerender(picture("p1"));
+    await unmountAll();
+    const again = await mount(picture("p1"));
+    expect(animate).toHaveBeenCalledTimes(1);
+
+    await again.rerender(picture("p2"));
+    expect(animate).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays still under reduced motion", async () => {
+    reducedMotion(true);
+    await mount(picture("p3"));
+    expect(animate).not.toHaveBeenCalled();
   });
 });

@@ -30,7 +30,7 @@ import {
   agentDisplayName,
   projectDisplayName,
   useProject,
-  useSessions,
+  useSessionsIfAny,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SettingsCard, SettingsRow, SettingsSelectRow } from "./settings-kit";
@@ -66,7 +66,7 @@ export function traceImportTargets(
 
 export function TraceImportCard() {
   const { projects, currentProject } = useProject();
-  const { reload } = useSessions();
+  const sessions = useSessionsIfAny();
   /** Explicit picks; "" means "not chosen yet", which resolves to the defaults below. */
   const [pickedProject, setPickedProject] = useState("");
   const [pickedAgent, setPickedAgent] = useState("");
@@ -121,7 +121,7 @@ export function TraceImportCard() {
       }`;
       // Only the open Project's conversation list is on screen behind the dialog; refresh it
       // so the imported Session is there, and let the toast name the destination either way.
-      if (projectId === currentProject?.projectId) await reload();
+      if (projectId === currentProject?.projectId) await sessions?.reload();
       toastSuccess(S.settings.importTraceDone(target));
     } catch (e: unknown) {
       // Transient action failure → toast (the app's one notification rule).

@@ -54,7 +54,8 @@ describe("surface levels", () => {
     for (const sel of [".pk-sidebar-menu-button", ".pk-sidebar-menu-sub-button"])
       expect(rule(sel).filter((c) => /shadow/.test(c))).toEqual([])
     // The chip that slides to the chosen option, and the option's own chip before it is placed.
-    expect(rule(".pk-segmented-indicator")).toContain("shadow-2")
+    const chips = ".pk-segmented-indicator, .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked]"
+    expect(shadows(rule(chips))).toEqual(["shadow-2"])
   })
 })
 

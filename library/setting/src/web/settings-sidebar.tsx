@@ -8,7 +8,6 @@
  * Folded to the rail it keeps the same places as icons with their names as tooltips. On a phone
  * the column is the sheet's, closing as a row is followed.
  */
-import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   Avatar,
@@ -40,7 +39,7 @@ import {
 import { PageIconMark } from "./settings-kit";
 import { useSettingsModel } from "./settings-model";
 import { settingsReturnPath } from "./settings-runtime";
-import { searchSettings } from "./settings-search";
+import { useSettingsSearchField } from "./settings-search-field";
 
 /** A category's name, in the interface's language. */
 export function categoryTitle(category: SettingsCategoryKey): string {
@@ -80,15 +79,18 @@ export function useLeaveSettings(): () => void {
 export function SettingsNavList({
   current,
   onNavigate,
+  touch = false,
 }: {
   current: string | null;
   onNavigate?: () => void;
+  /** The list is a page of its own on a phone: rows a finger can hit. */
+  touch?: boolean;
 }) {
   const { groups } = useSettingsModel();
   // One list, so the current row's fill is one pill that slides between rows, groups included.
   // Rows are the reference's density: about 30px a row, no gap between them.
   return (
-    <nav aria-label={S.settingsPage.nav} className="px-2">
+    <nav aria-label={S.settingsPage.nav}>
       <SidebarMenu indicator className="gap-0">
         {groups.flatMap((group, i) => [
           group.key === "about" ? (
@@ -110,7 +112,7 @@ export function SettingsNavList({
             <SidebarMenuItem key={category}>
               <SidebarMenuButton
                 variant="filled"
-                className="h-7"
+                className={touch ? "h-11 text-base" : "h-7"}
                 isActive={current === category}
                 aria-current={current === category ? "page" : undefined}
                 {...(group.key === "about"
@@ -129,79 +131,10 @@ export function SettingsNavList({
   );
 }
 
-/**
- * What the search field names: the matching rows, best first, each with the category it is in;
- * choosing one opens its page at the row. Arrow down from the field moves into the list.
- */
-function SearchResults({
-  query,
-  onNavigate,
-  listRef,
-}: {
-  query: string;
-  onNavigate?: () => void;
-  listRef: React.RefObject<HTMLUListElement | null>;
-}) {
-  const model = useSettingsModel();
-  const results = useMemo(
-    () =>
-      searchSettings(
-        query,
-        { viewer: model.viewer, categories: model.categories },
-        undefined,
-        settingsReturnPath(),
-      ),
-    [query, model],
-  );
-  if (results.length === 0) {
-    return (
-      <p role="status" className="px-2 py-3 text-sm text-muted-foreground break-keep">
-        {S.settingsPage.noResults(query.trim())}
-      </p>
-    );
-  }
-  return (
-    <nav aria-label={S.settingsPage.searchResults}>
-      <SidebarMenu
-        ref={listRef}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-          const links = [...(listRef.current?.querySelectorAll<HTMLElement>("a") ?? [])];
-          const at = links.indexOf(document.activeElement as HTMLElement);
-          const next = links[at + (event.key === "ArrowDown" ? 1 : -1)];
-          if (next !== undefined) {
-            event.preventDefault();
-            next.focus();
-          }
-        }}
-      >
-        {results.map((result) => (
-          <SidebarMenuItem key={result.row.id}>
-            <SidebarMenuButton size="lg" render={<Link to={result.to} onClick={onNavigate} />}>
-              <PageIconMark
-                name={result.row.outside === undefined ? result.row.category : "appWindow"}
-                line
-              />
-              <span className="grid min-w-0 flex-1 leading-tight">
-                <span className="truncate">{result.label}</span>
-                <span className="truncate text-xs text-muted-foreground">{result.where}</span>
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
-      </SidebarMenu>
-    </nav>
-  );
-}
-
 export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnProps) {
   const current = useCurrentCategory();
   const leave = useLeaveSettings();
-  const navigate = useNavigate();
-  const model = useSettingsModel();
-  const [query, setQuery] = useState("");
-  const listRef = useRef<HTMLUListElement | null>(null);
-  const searching = query.trim() !== "";
+  const search = useSettingsSearchField(onNavigate);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <SidebarHeader className="gap-2">
@@ -230,41 +163,10 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
             </SidebarMenuItem>
           </SidebarMenu>
         </div>
-        <SearchInput
-          size="sm"
-          value={query}
-          onValueChange={setQuery}
-          placeholder={S.settingsPage.searchPlaceholder}
-          aria-label={S.settingsPage.searchLabel}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown") {
-              event.preventDefault();
-              listRef.current?.querySelector<HTMLElement>("a")?.focus();
-            } else if (event.key === "Enter" && searching) {
-              // Enter opens the best result.
-              const best = searchSettings(
-                query,
-                { viewer: model.viewer, categories: model.categories },
-                undefined,
-                settingsReturnPath(),
-              )[0];
-              if (best !== undefined) {
-                event.preventDefault();
-                void navigate(best.to);
-                onNavigate?.();
-              }
-            }
-          }}
-        />
+        <SearchInput size="sm" {...search.field} />
       </SidebarHeader>
       <SidebarContent className="px-2 pb-3">
-        {searching ? (
-          <SearchResults
-            query={query}
-            listRef={listRef}
-            {...(onNavigate !== undefined ? { onNavigate } : {})}
-          />
-        ) : (
+        {search.results ?? (
           <SettingsNavList
             current={current}
             {...(onNavigate !== undefined ? { onNavigate } : {})}
