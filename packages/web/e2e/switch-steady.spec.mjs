@@ -111,6 +111,7 @@ const watch = (page, id) =>
       const composer = pane?.querySelector('[data-slot="composer"]');
       const box = composer?.getBoundingClientRect();
       const at = scroller?.getBoundingClientRect();
+      if (pane && !(at?.height && box?.height)) window.__empty += 1;
       if (!at?.height) return;
       const rows = {};
       for (const el of scroller.querySelectorAll("[data-stream-block]")) {
@@ -136,8 +137,7 @@ const watch = (page, id) =>
         if (!el) return `no ${part}`;
         const { x, y, height } = el.getBoundingClientRect();
         const area = el.closest('[data-slot="floating-ball"]').getBoundingClientRect();
-        // The kit places it for a 48 px button; a larger text size makes it a few pixels larger.
-        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 6;
+        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 1;
         return `${part} at ${Math.round(x)}, ${Math.round(y)}${middle ? ", half way down" : ""}, veiled by "${veils(el, pane)}"`;
       });
       frames.push({
@@ -153,6 +153,7 @@ const watch = (page, id) =>
     };
     window.__stopWatching = false;
     window.__frames = frames;
+    window.__empty = 0;
     // What is painted is what stands after the last of the page's own resize observers, which may
     // take several rounds in a frame. Each round goes only to elements deeper than those of the
     // one before, so the probes lie deeper than anything of the page and take no round from it.
@@ -181,14 +182,18 @@ const watch = (page, id) =>
 
 /** The frames, once the conversation has stood still for a second. */
 async function frames(page) {
-  await page.waitForFunction(() => {
-    const f = window.__frames;
-    if (f.length < 2) return false;
-    const { t, ...last } = f.at(-1);
-    const same = JSON.stringify(last);
-    const since = f.findLast(({ t: _, ...frame }) => JSON.stringify(frame) !== same)?.t ?? f[0].t;
-    return t - since > 1000;
-  });
+  await page.waitForFunction(
+    () => {
+      const f = window.__frames;
+      if (f.length < 2) return false;
+      const { t, ...last } = f.at(-1);
+      const same = JSON.stringify(last);
+      const since = f.findLast(({ t: _, ...frame }) => JSON.stringify(frame) !== same)?.t ?? f[0].t;
+      return t - since > 1000;
+    },
+    null,
+    { timeout: 120_000 },
+  );
   return page.evaluate(() => {
     window.__stopWatching = true;
     return window.__frames;
@@ -208,6 +213,9 @@ async function open(page, id, again = true) {
   const seen = await frames(page);
   const last = seen.at(-1);
   const moved = [];
+  // A conversation that is still in memory comes with its page, not after it.
+  const empty = await page.evaluate(() => window.__empty);
+  if (again && empty > 0) moved.push(`${empty} frames of its page without its content`);
   for (const [i, frame] of seen.entries()) {
     if (frame.box !== last.box)
       moved.push(`frame ${i}: message box ${frame.box} px, then ${last.box}`);
@@ -314,6 +322,31 @@ for (const [width, height, panels] of [
     expect(drafted.last.box).toBeGreaterThan(atEnd);
   });
 }
+
+test("a conversation left in the middle with words in its box comes back as it was", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const middle = await conversation(page, projectId, "Middle", 8, 150);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  await page.goto(`${BASE}/chat/${middle}`);
+  const words = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await page.mouse.wheel(0, -1500);
+  await words.fill("half a thought");
+  await watch(page, middle);
+  const left = (await frames(page)).at(-1);
+  for (const visit of ["first", "second"]) {
+    await open(page, other);
+    const back = await open(page, middle);
+    const at = (rows) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
+    expect(at(back.last.rows), `the rows, ${visit} return`).toEqual(at(left.rows));
+    expect(back.last.box, `the message box, ${visit} return`).toBe(left.box);
+    expect(back.moved, `${visit} return`).toEqual([]);
+    await expect(words).toHaveValue("half a thought");
+  }
+});
 
 test("quick clicks between two conversations keep the place in each", async ({ page }) => {
   test.setTimeout(600_000);

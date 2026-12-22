@@ -56,7 +56,7 @@ import {
   subscribeLauncherHidden,
   writeLauncherRatio,
 } from "./dock-launcher-state";
-import { LAUNCHER_COLUMN_CLEARANCE } from "./launcher-geometry";
+import { launcherColumnClearance } from "./launcher-geometry";
 import { useFadePresence } from "./dock-motion";
 import { dockTransitionMs } from "./use-dock-mount";
 
@@ -325,7 +325,7 @@ let chosen: Pick<FloatingBallValue, "side" | "tucked"> = { side: "right", tucked
 /**
  * Whether the transcript's column leaves the ball too little room on its side: the free margin
  * between the column's edge (the message list's content box) and the pane's edge is under
- * LAUNCHER_COLUMN_CLEARANCE. Measured on the launcher's host (the chat body), again whenever the
+ * launcherColumnClearance. Measured on the launcher's host (the chat body), again whenever the
  * host resizes (a window resize, a sidebar drag, a dock opening); a column that mounts after the
  * launcher (history still loading) is picked up as it appears.
  */
@@ -347,7 +347,8 @@ function useColumnCrowding(
       const box = host.getBoundingClientRect();
       const col = content.getBoundingClientRect();
       const free = side === "right" ? box.right - col.right : col.left - box.left;
-      lastCrowded = free < LAUNCHER_COLUMN_CLEARANCE;
+      const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      lastCrowded = free < launcherColumnClearance(rootPx);
       setCrowded(lastCrowded);
     };
     const resize = new ResizeObserver(measure);

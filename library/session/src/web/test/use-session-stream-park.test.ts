@@ -272,8 +272,7 @@ describe("useSessionStream parked controller lifecycle", () => {
 
   it("S1: keeps a running session's live stream parked across eviction, applies events arriving while away, and returns with no skeleton", async () => {
     let latest: SessionStreamState | null = null;
-    let firstRenderLoading: boolean | null = null;
-    let firstRenderParkedReady: boolean | undefined;
+    let firstRender: { loading: boolean; queued: number; texts: string[] } | null = null;
     function Probe({
       sessionId,
       status = "running",
@@ -291,10 +290,11 @@ describe("useSessionStream parked controller lifecycle", () => {
         false,
         lastActiveAt,
       );
-      if (firstRenderLoading === null) {
-        firstRenderLoading = state.loading;
-        firstRenderParkedReady = state.parkedReady;
-      }
+      firstRender ??= {
+        loading: state.loading,
+        queued: state.queuedFollowUps,
+        texts: state.model.items.flatMap((i) => (i.kind === "assistant_text" ? [i.text] : [])),
+      };
       latest = state;
       return null;
     }
@@ -331,13 +331,16 @@ describe("useSessionStream parked controller lifecycle", () => {
       "1-12",
     );
 
-    // Return to the running session: NO history refetch, NO skeleton (parkedReady on Render 1),
-    // and ALL events received while away are immediately shown!
-    firstRenderLoading = null;
-    firstRenderParkedReady = undefined;
+    // Return to the running session: NO history refetch, NO skeleton, and ALL events received
+    // while away are there in the very first render, before any effect has run.
+    firstRender = null;
     await mount(h(Probe, { sessionId: sid, status: "running", lastActiveAt: 2000 }));
     expect(mocks.historyCalls).toHaveLength(1);
-    expect(firstRenderParkedReady).toBe(true);
+    expect(firstRender).toEqual({
+      loading: false,
+      queued: 1,
+      texts: ["Live answer streamed while away"],
+    });
     expect(latest!.loading).toBe(false);
     expect(latest!.taskState).toBe("running");
     expect(latest!.queuedFollowUps).toBe(1);
@@ -371,27 +374,25 @@ describe("useSessionStream parked controller lifecycle", () => {
     ).toBe(true);
   });
 
-  it("stays in memory for every render until its messages are on the page", async () => {
-    const loadingRenders: (boolean | undefined)[] = [];
+  it("is whole in every render of a return, also in one its page makes as it mounts", async () => {
+    let loadingRenders = 0;
     function Probe({ sessionId }: { sessionId: string }) {
       const [, render] = useState(0);
       const state = useSessionStream(sessionId, "idle", () => {}, "src-park-frames", false, 1000);
-      if (state.loading) loadingRenders.push(state.parkedReady);
-      // The page renders again before the messages do: a state of its own, set as it mounts.
+      if (state.loading) loadingRenders += 1;
       useEffect(() => render(1), []);
       return null;
     }
     const sid = "sess-park-frames";
     await mount(h(Probe, { sessionId: sid }));
-    expect(loadingRenders).not.toContain(true);
+    expect(loadingRenders).toBeGreaterThan(1);
     await run(() => finishHistory(0));
     await unmountAll();
 
-    loadingRenders.length = 0;
+    loadingRenders = 0;
     await mount(h(Probe, { sessionId: sid }));
     expect(mocks.historyCalls).toHaveLength(1);
-    expect(loadingRenders.length).toBeGreaterThan(1);
-    expect(new Set(loadingRenders)).toEqual(new Set([true]));
+    expect(loadingRenders).toBe(0);
   });
 
   it("S1: never drops a session with older pages loaded even after visiting more than 8 idle sessions", async () => {
