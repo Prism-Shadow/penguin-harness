@@ -351,6 +351,8 @@ function useColumnCrowding(
       lastCrowded = free < launcherColumnClearance(rootPx);
       setCrowded(lastCrowded);
     };
+    // Before the first paint: the last page's measure does not hold beside another page's docks.
+    if (column()) measure();
     const resize = new ResizeObserver(measure);
     resize.observe(host);
     // Until the column exists, watch for it; once it does, its own resizes are the host's.
