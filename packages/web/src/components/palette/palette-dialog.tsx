@@ -806,9 +806,20 @@ const PaletteResults = memo(function PaletteResults({
     !recent && tab !== "all" && !pending && view.rows.length === 0 && tabs.includes("all")
       ? () => onGo({ tab: "all" })
       : undefined;
+  // Nothing to show, and some of it could not be asked for: that is not "nothing found".
+  const failures = [...answers.values()].flatMap((a) => (a.retry === undefined ? [] : [a.retry]));
+  const again =
+    failures.length > 0 && !pending && view.rows.length === 0
+      ? () => failures.forEach((retry) => retry())
+      : undefined;
   // Nothing found yet with a source that cannot tell: "0+" says nothing the empty list does not.
   const untold = total === 0 && more;
-  const says = untold ? S.commandPalette.noResults : S.commandPalette.count(total, more);
+  const says =
+    again !== undefined
+      ? S.commandPalette.unfinished
+      : untold
+        ? S.commandPalette.noResults
+        : S.commandPalette.count(total, more);
   // Finds are ordered by how well they match, so any answer still on its way may bring a better
   // one. With nothing typed the groups keep their order: the first row is known once no group
   // before it can still bring any.
@@ -821,7 +832,7 @@ const PaletteResults = memo(function PaletteResults({
     return query.ready;
   };
   const certain = recent ? leads() : query.ready && !pending;
-  link.current = { tabs, run, instead: searchAll, certain };
+  link.current = { tabs, run, instead: again ?? searchAll, certain };
   useEffect(onDrawn);
 
   // Each commit of these results, for a listener that counts them (a test).
@@ -874,7 +885,15 @@ const PaletteResults = memo(function PaletteResults({
         describe={(section) => `${listId}-in-${section}`}
         onLit={onLit}
         onRun={(item, event) => run(item, modHeld(event) && item.secondary !== undefined)}
-        empty={<PaletteEmpty pending={pending} recent={recent} tab={tab} onSearchAll={searchAll} />}
+        empty={
+          <PaletteEmpty
+            pending={pending}
+            recent={recent}
+            tab={tab}
+            onSearchAll={searchAll}
+            onRetry={again}
+          />
+        }
         className={LIST_BOX}
       />
       {/* Each section's name, for the rows to be described by: its heading may be scrolled away. */}
@@ -1032,28 +1051,36 @@ const FootHints = memo(function FootHints({ tabs }: { tabs: boolean }) {
   );
 });
 
-/** No rows: still searching, nothing recent, nothing in this tab, or nothing anywhere. */
+/** No rows: still searching, a search that failed, nothing recent, in this tab, or anywhere. */
 function PaletteEmpty({
   pending,
   recent,
   tab,
   onSearchAll,
+  onRetry,
 }: {
   pending: boolean;
   recent: boolean;
   tab: PaletteTab;
   /** Leads on from a tab without finds. */
   onSearchAll: (() => void) | undefined;
+  /** Asks again for what could not be asked for. */
+  onRetry: (() => void) | undefined;
 }) {
   // Hold the frame while an answer is on its way (the count says so), so "nothing found" never
   // flashes before the rows it would have found.
   if (pending) return null;
   const words = S.commandPalette;
-  const [title, hint] = recent
-    ? [words.noRecents, words.noRecentsHint]
-    : onSearchAll !== undefined
-      ? [words.noResultsInTab(words.tabs[tab]), words.noResultsInTabHint]
-      : [words.noResults, words.noResultsHint];
+  const [title, hint] =
+    onRetry !== undefined
+      ? [words.unfinished, words.unfinishedHint]
+      : recent
+        ? [words.noRecents, words.noRecentsHint]
+        : onSearchAll !== undefined
+          ? [words.noResultsInTab(words.tabs[tab]), words.noResultsInTabHint]
+          : [words.noResults, words.noResultsHint];
+  const [label, act] =
+    onRetry !== undefined ? [words.searchAgain, onRetry] : [words.searchAll, onSearchAll];
   return (
     <Empty className="h-full gap-3 py-0">
       <EmptyHeader className="gap-3">
@@ -1066,9 +1093,9 @@ function PaletteEmpty({
         <EmptyTitle className="text-sm">{title}</EmptyTitle>
         <EmptyDescription className="max-w-md text-xs break-keep">{hint}</EmptyDescription>
       </EmptyHeader>
-      {onSearchAll !== undefined && (
-        <Button variant="outline" size="sm" tabIndex={-1} onClick={onSearchAll}>
-          {words.searchAll}
+      {act !== undefined && (
+        <Button variant="outline" size="sm" tabIndex={-1} onClick={act}>
+          {label}
         </Button>
       )}
     </Empty>

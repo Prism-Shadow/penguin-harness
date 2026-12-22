@@ -82,6 +82,8 @@ export interface PaletteSourceResult {
   items: readonly PaletteItem[];
   /** An answer is on its way; the items shown are the last ones the source had. */
   pending?: boolean;
+  /** Asking for some of it failed: the items are what is known without it. Asks again. */
+  retry?: () => void;
   /** How many things there are, when `items` holds fewer of them. */
   total?: number;
   /** There may be more than the source can tell: the count is what it knows of, and says so. */

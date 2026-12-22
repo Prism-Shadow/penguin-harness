@@ -7,7 +7,7 @@
  * come back for is pending. So asking renders nothing by itself — the panel draws once for a
  * keystroke, and once more when the answer lands.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** How long typing has to pause before a source asks a server. */
 export const PALETTE_DEBOUNCE_MS = 160;
@@ -19,7 +19,14 @@ export interface PaletteFetch<T> {
   pending: boolean;
   /** `data` answers this key; false while one is on its way, and when it failed to come. */
   current: boolean;
+  /** Asking for this key failed. */
+  failed: boolean;
+  /** Asks for the same key again. */
+  retry: () => void;
 }
+
+/** The key of an answer that is to be asked for again: no key is this one. */
+const ASKED_AGAIN = "\0again";
 
 /**
  * Runs `fetcher` for `key` once typing pauses; `key` null asks nothing and clears the answer.
@@ -33,6 +40,12 @@ export function usePaletteFetch<T>(
 ): PaletteFetch<T> {
   const [answer, setAnswer] = useState<{ key: string; data: T } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setFailed(null);
+    setAnswer((last) => last && { ...last, key: ASKED_AGAIN });
+    setAttempt((n) => n + 1);
+  }, []);
   const latest = useRef(fetcher);
   latest.current = fetcher;
 
@@ -46,8 +59,8 @@ export function usePaletteFetch<T>(
           if (!controller.signal.aborted) setAnswer({ key, data });
         })
         .catch(() => {
-          // A failed or aborted read leaves the last answer standing; a search is not a place to
-          // report a server's trouble, and the next keystroke asks again.
+          // A failed or aborted read leaves the last answer standing. The next keystroke asks
+          // again; the panel offers to when it has nothing to show.
           if (!controller.signal.aborted) setFailed(key);
         });
     }, delay);
@@ -55,9 +68,10 @@ export function usePaletteFetch<T>(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, delay]);
+  }, [key, delay, attempt]);
 
-  if (key === null) return { data: null, pending: false, current: true };
+  if (key === null) return { data: null, pending: false, current: true, failed: false, retry };
   const current = answer?.key === key;
-  return { data: answer?.data ?? null, pending: !current && failed !== key, current };
+  const broke = !current && failed === key;
+  return { data: answer?.data ?? null, pending: !current && !broke, current, failed: broke, retry };
 }

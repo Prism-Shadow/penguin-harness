@@ -370,6 +370,25 @@ describe("the palette panel", () => {
     });
   });
 
+  it("does not call a search that failed one that found nothing, and asks again on Enter", async () => {
+    const retry = vi.fn();
+    const words = () => document.querySelector("[data-palette-list]")!.textContent;
+    told.set("conversations", { items: [], retry });
+    await open();
+    await type(field(), "quay");
+    await settle();
+    expect(words()).toContain(S.commandPalette.unfinished);
+    expect(words()).not.toContain(S.commandPalette.noResults);
+    await key("Enter");
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(paletteState().open).toBe(true);
+    // With something to show the list shows it.
+    await type(field(), "dock");
+    await answer("conversations", { items: items("conversations", ["Fix the dock"]), retry });
+    expect(highlighted()).toBe("conversations:Fix the dock");
+    expect(words()).not.toContain(S.commandPalette.unfinished);
+  });
+
   it("lights nothing in an empty field until the last conversations have answered", async () => {
     told.set("conversations", { items: [], pending: true });
     await open();

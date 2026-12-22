@@ -37,6 +37,7 @@ import {
 } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { DRAFT_SESSION_ID, prepareNewChatDraft } from "@prismshadow/penguin-library-session/web";
+import { ApiError } from "../../api/client";
 import * as api from "../../api/endpoints";
 import { PaletteDialog, type PalettePlacePicker } from "../../components/palette/palette-dialog";
 import { LineIcon } from "../../components/ui/group-list";
@@ -93,6 +94,10 @@ import { useWebAppPages } from "../contributions";
 import { DestinationIcon } from "../sidebar/nav-icon";
 
 const glyph = (icon: KubaiIconComponent) => <LineIcon icon={icon} />;
+
+/** Whether a read failed by the server's fault. A refusal (a folder that is gone) is an answer. */
+const broke = (read: PromiseSettledResult<unknown>): boolean =>
+  read.status === "rejected" && !(read.reason instanceof ApiError && read.reason.status < 500);
 
 /** A row's chord, as the platform writes it; null while unbound or unreachable on this host. */
 function chordOf(id: CommandId): string | null {
@@ -214,6 +219,8 @@ interface FoundSessions {
   sessions: SessionInfo[];
   /** The totals of the lists asked for whole, by Project. */
   totals: ReadonlyMap<string, number>;
+  /** A server's failure left some out. */
+  failed: boolean;
   /** A page came back full, or did not come: there may be more. */
   more: boolean;
 }
@@ -343,12 +350,15 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
         sessions: answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])),
         totals,
         more: more || answers.some((a) => a.status === "rejected"),
+        failed: answers.some(broke),
       };
     },
   );
   /** The Projects this answer may speak for: a row of any other (an older answer's) is dropped. */
   const askedKey = asks.map((a) => a.projectId).join("\n");
   const allAsked = text.length !== 1 || others.length === 0;
+  const { retry } = fetched;
+  const failed = fetched.failed || (fetched.current && fetched.data?.failed === true);
   return useMemo(() => {
     const asked = new Set(askedKey.split("\n"));
     const local = recent ? latest : matchItems(rows, text);
@@ -379,10 +389,12 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
       fetched.pending || (here && loading) || (othersPending && text.length !== 1);
     // Only the rows the panel can list become items: a Project of hundreds builds a few dozen.
     const items = [...local.slice(0, LOCAL_ROWS), ...more].map((n) => sessionItem(n, actions));
+    const again = failed ? { retry } : {};
     if (recent) {
       // This Project's total is known without asking; another's is once any answer told it.
       const elsewhere = others.map((p) => fetched.data?.totals.get(p.projectId));
       return {
+        ...again,
         items,
         pending: waiting,
         total: Math.max(
@@ -393,6 +405,7 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
       };
     }
     return {
+      ...again,
       items,
       pending: waiting,
       total: local.length + more.length,
@@ -414,6 +427,8 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
     here,
     loading,
     othersPending,
+    failed,
+    retry,
     askedKey,
     total,
     machinesWhole,
@@ -610,8 +625,11 @@ function useFiles(query: PaletteQuery, actions: ShellActions): PaletteSourceResu
       files: answers.flatMap((a) => (a.status === "fulfilled" ? a.value.slice(0, FILES_KEPT) : [])),
       total: answers.reduce((n, a) => n + (a.status === "fulfilled" ? a.value.length : 0), 0),
       whole: whole && answers.every((a) => a.status === "fulfilled"),
+      failed: answers.some(broke),
     };
   });
+  const { retry } = fetched;
+  const failed = fetched.failed || (fetched.current && fetched.data?.failed === true);
   return useMemo(() => {
     if (key === null) return { items: [] };
     const items = (fetched.data?.files ?? []).map(({ dir, path }): PaletteItem => {
@@ -637,13 +655,25 @@ function useFiles(query: PaletteQuery, actions: ShellActions): PaletteSourceResu
     const kept = matchItems(items, text);
     const { current, data } = fetched;
     return {
+      ...(failed ? { retry } : {}),
       items: kept,
       pending: fetched.pending,
       ...(current && data !== null ? { total: Math.max(kept.length, data.total) } : {}),
       // The folders further back are not walked, nor is a large one to its end.
       more: !current || data?.whole !== true || unsearched,
     };
-  }, [key, fetched.data, fetched.pending, fetched.current, sessionVia, text, actions, unsearched]);
+  }, [
+    key,
+    fetched.data,
+    fetched.pending,
+    fetched.current,
+    failed,
+    retry,
+    sessionVia,
+    text,
+    actions,
+    unsearched,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------

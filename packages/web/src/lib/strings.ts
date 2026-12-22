@@ -1451,6 +1451,10 @@ export const zh = {
     noResultsInTab: (tab: string): string => `「${tab}」中没有匹配项`,
     noResultsInTabHint: "其他分类里可能有。",
     searchAll: "在全部中搜索",
+    /** Nothing found, and a server did not answer: there may be something. */
+    unfinished: "搜索没有完成",
+    unfinishedHint: "服务器没有回应，可能有结果没找到。",
+    searchAgain: "再搜一次",
     noRecents: "还没有最近记录",
     noRecentsHint: "输入关键词开始搜索。",
     /** The place picker beside the count. */
