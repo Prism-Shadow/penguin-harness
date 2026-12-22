@@ -17,7 +17,15 @@ export interface SourceRows {
   id: string;
   heading: string;
   items: readonly PaletteItem[];
+  /** All its rows are listed, however few a group may have. */
+  whole?: boolean;
 }
+
+/** The rows of a source that are listed, at most `perSource` of them. */
+export const listedOf = (
+  { items, whole }: SourceRows,
+  perSource: number,
+): readonly PaletteItem[] => (whole === true ? items : items.slice(0, perSource));
 
 export interface PaletteSection extends SourceRows {
   /** The source it lists; null for the last section's mix. */
@@ -84,7 +92,10 @@ function belowThem(
   for (const section of best) {
     const rest = section.items.filter((item) => !stands.has(item.id));
     const above = kept.find((s) => s.id === section.id);
-    const room = above === undefined ? rest.length : Math.max(0, perSource - above.items.length);
+    const room =
+      above === undefined || section.whole === true
+        ? rest.length
+        : Math.max(0, perSource - above.items.length);
     if (above !== undefined && above === open) open.items.push(...rest.slice(0, room));
     else if (above !== undefined || section.source === null) left.push(...rest.slice(0, room));
     else if (rest.length > 0) after.push({ ...section, items: rest });
@@ -109,7 +120,7 @@ function bestFirst(
   if (tokens.length === 0)
     return sources
       .filter((s) => s.items.length > 0)
-      .map((s) => ({ ...s, source: s.id, items: s.items.slice(0, perSource) }));
+      .map((s) => ({ ...s, source: s.id, items: listedOf(s, perSource) }));
 
   const found = sources
     .filter((s) => s.items.length > 0)

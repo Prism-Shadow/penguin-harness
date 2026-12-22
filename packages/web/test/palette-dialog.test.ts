@@ -500,6 +500,19 @@ describe("the palette panel", () => {
       expect(ran).toEqual(["conversations:Redesign the palette"]);
     });
 
+    it("lists all of them on every tab, and says how many there are beyond those", async () => {
+      const titles = ["One", "Two", "Three", "Four", "Five"];
+      told.set("under-way", { items: titles.map((t) => busy(t, "runs")), total: 0 });
+      await open();
+      const listed = () => rows().filter((id) => titles.some((t) => id === `conversations:${t}`));
+      expect(listed()).toHaveLength(5);
+      expect(highlighted()).toBe("conversations:Redesign the palette");
+      const named = () => document.querySelector("[data-palette-heading]")!.textContent;
+      expect(named()).toBe("under-way");
+      await answer("under-way", { items: titles.map((t) => busy(t, "runs")), total: 0, of: 8 });
+      expect(named()).toBe(S.commandPalette.headings.ofMany("under-way", 8));
+    });
+
     it("says the state in its short form where the panel is narrow", async () => {
       const said = () =>
         [...document.querySelectorAll("[data-palette-state]")].map((e) => e.textContent).join("");

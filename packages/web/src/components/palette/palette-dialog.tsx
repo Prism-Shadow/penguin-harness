@@ -58,6 +58,7 @@ import type { Chord } from "../../lib/shortcuts/types";
 import { afterPaint } from "../../lib/palette/frames";
 import {
   arrangeSections,
+  listedOf,
   type SourceRows,
   type StandingRow,
 } from "../../lib/palette/palette-arrange";
@@ -665,8 +666,9 @@ function listedOnce(sources: readonly SourceRows[], perSource: number): SourceRo
   const taken = new Set<string>();
   return sources.map((source) => {
     const items = source.items.filter((item) => !taken.has(item.id));
-    for (const item of items.slice(0, perSource)) taken.add(item.id);
-    return items.length === source.items.length ? source : { ...source, items };
+    const own = items.length === source.items.length ? source : { ...source, items };
+    for (const item of listedOf(own, perSource)) taken.add(item.id);
+    return own;
   });
 }
 
@@ -739,7 +741,12 @@ const PaletteResults = memo(function PaletteResults({
   const key = `${tab}\n${placeKey}\n${text}`;
   const sections = arrangeSections(
     listedOnce(
-      active.map((s) => ({ id: s.id, heading: s.heading(), items: answers.get(s.id)!.items })),
+      active.map((s) => {
+        const { items, of = 0 } = answers.get(s.id)!;
+        const heading =
+          of > items.length ? S.commandPalette.headings.ofMany(s.heading(), of) : s.heading();
+        return { id: s.id, heading, items, whole: s.recentOnly === true };
+      }),
       perSource,
     ),
     text,

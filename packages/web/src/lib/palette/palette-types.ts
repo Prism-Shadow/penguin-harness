@@ -91,6 +91,8 @@ export interface PaletteSourceResult {
   retry?: () => void;
   /** How many things there are, when `items` holds fewer of them. */
   total?: number;
+  /** How many this group is about, of which `items` are the first: its heading says so. */
+  of?: number;
   /** There may be more than the source can tell: the count is what it knows of, and says so. */
   more?: boolean;
   /**
@@ -116,7 +118,7 @@ export interface PaletteSource {
    * model or draws costly marks. The field and the sources that answer from memory paint first.
    */
   defer?: boolean;
-  /** It has something to say only while nothing is typed. */
+  /** It has something to say only while nothing is typed: a few rows, all of them listed. */
   recentOnly?: boolean;
   /**
    * While nothing is typed the highlight starts on this source's first item, wherever in the list

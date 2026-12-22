@@ -253,18 +253,17 @@ export function useUnderWay({ place }: PaletteQuery, actions: ShellActions): Pal
   const ids = settled.current;
   return useMemo(() => {
     const names = new Map(agents.map((a) => [a.agentId, agentDisplayName(a)]));
-    const items = (here ? (ids ?? []) : [])
+    const all = (here ? (ids ?? []) : [])
       .flatMap((id) => sessions.find((s) => s.sessionId === id) ?? [])
-      .filter((s) => isSidebarRow(s) && inPlace(place, machineForSession(s.sessionId)))
-      .slice(0, UNDER_WAY_ROWS)
-      .map((s) =>
-        sessionItem(
-          named(s, (id) => names.get(id) ?? id),
-          actions,
-        ),
-      );
+      .filter((s) => isSidebarRow(s) && inPlace(place, machineForSession(s.sessionId)));
+    const items = all.slice(0, UNDER_WAY_ROWS).map((s) =>
+      sessionItem(
+        named(s, (id) => names.get(id) ?? id),
+        actions,
+      ),
+    );
     // The conversations' own source counts them.
-    return { items, total: 0 };
+    return { items, total: 0, of: all.length };
   }, [ids, sessions, agents, here, place, actions]);
 }
 
