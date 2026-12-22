@@ -10,12 +10,12 @@ With the disk full, or the data folder not writable, a conversation went on and 
 
 ## Details
 
-- The Trace writer holds a refused record with its place in the file. Later records are still written at once when they fit. Every three seconds it brings the missing ones in: at the end of the file, or, when something was written after them, through a copy that has them in their places and replaces the file. It leaves 4 MB free on the disk. A record cut short is taken out of the file again.
+- The Trace writer holds a refused record with its place in the file. Later records are still written at once when they fit, behind a short `record_unsaved` event in the place of the missing one. That event is left out when less than 64 KB are free. Every three seconds it brings the missing ones in: at the end of the file, or, when something was written after them, through a copy that has them in their places and replaces the file. It leaves 4 MB free on the disk. A record cut short is taken out of the file again.
 - A file that cannot be written holds back no other, and a removed date folder is made again with the next record.
-- A Session with unwritten records stays loaded: neither the idle timeout nor a change of credentials replaces it. Its page reads the history again whenever missing records come in.
+- A Session with unwritten records stays loaded: neither the idle timeout nor a change of credentials replaces it. An open page reads the whole conversation again whenever missing records come in, and shows them in their places. "Fork chat from here" ends at the reply you chose, before and after that.
 - A subagent that has finished goes on being saved in the same way, and the conversation that started it says so. It can be continued once its Trace is written.
 - Deleting a conversation or an Agent also drops what is still in memory.
 - Records still held when the server ends are lost. It makes one last attempt as it shuts down, and stderr says how many records were not written.
 - A compaction in this state reads the held records from memory, so its hand-off note is complete and in order.
-- API: `SessionInfo.unsaved` carries the reason (`disk_full`, `no_permission`, `other`) and the time, and the user channel has a new event, `session_unsaved`.
+- API: `SessionInfo.unsaved` carries the reason (`disk_full`, `no_permission`, `other`) and the time, and the user channel has a new event, `session_unsaved`. `resync_required` has `filled: true` when missing records were written, and `/fork` takes the reply's time as `atMs`, so that it never cuts at another reply.
 - Core: `Session.unsavedTrace()` and `Session.onUnsavedTrace()` are new. `Writer.write` no longer rejects when the disk refuses a record.
