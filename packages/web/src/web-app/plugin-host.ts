@@ -37,6 +37,30 @@ import {
 import { isOpenPageDrag } from "../lib/page-layout";
 import { navigateApp } from "./page-transitions";
 
+/**
+ * The last press, and the conversation it was made in. A press that brings another conversation is
+ * used up by it, and text being typed asks for nothing: `navigator.userActivation` would count
+ * both, and for five seconds.
+ */
+let press = { at: -Infinity, scope: "" };
+const PRESS_ASKS_FOR_MS = 1000;
+for (const kind of ["pointerdown", "pointerup", "click", "keydown", "submit", "drop"])
+  window.addEventListener(
+    kind,
+    (event) => {
+      const { target } = event;
+      const typed =
+        event instanceof KeyboardEvent &&
+        !(event.metaKey || event.ctrlKey || event.altKey) &&
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.matches("input, textarea"));
+      if (!typed) press = { at: performance.now(), scope: currentDockScope() };
+    },
+    true,
+  );
+const pressed = () =>
+  performance.now() - press.at < PRESS_ASKS_FOR_MS && press.scope === currentDockScope();
+
 /** Money as the app shows it, in the currency the viewer chose: a change of currency re-renders the caller. */
 function useFormatMoney(): (usd: number) => string {
   const { currency } = useTheme();
@@ -52,7 +76,9 @@ provideWebHost({
   toastApiError,
   requestSettings: requestSettingsPage,
   navigate: navigateApp,
-  openPanel,
+  // Only a press moves the sidebar, whatever a plugin asks for.
+  openPanel: (kind, position, fallback) =>
+    (pressed() ? openPanel : offerPanel)(kind, position, fallback),
   offerPanel,
   isTabShown,
   currentDockScope,
