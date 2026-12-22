@@ -560,7 +560,7 @@ describe("N6: DockFrame drops @starting-style entrance class after first transit
         h(DockFrame, {
           position: "right",
           open: true,
-          size: 400,
+          size: "400px",
           contentSize: 400,
           animate: true,
           animateEntrance: true,

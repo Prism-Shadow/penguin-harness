@@ -259,6 +259,7 @@
     "./web/chat/stream-follow": "./src/web/chat/stream-follow.ts",
     "./web/chat/stream-selection-menu": "./src/web/chat/stream-selection-menu.tsx",
     "./web/chat/tool-call-card": "./src/web/chat/tool-call-card.tsx",
+    "./web/chat/transcript-rows": "./src/web/chat/transcript-rows.tsx",
     "./web/chat/unstarted-session": "./src/web/chat/unstarted-session.ts",
     "./web/chat/use-agent-skills": "./src/web/chat/use-agent-skills.ts",
     "./web/chat/use-memory-listing": "./src/web/chat/use-memory-listing.ts",
