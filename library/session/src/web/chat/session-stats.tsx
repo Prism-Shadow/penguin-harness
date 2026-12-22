@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { LiveNumber } from "./live-number";
 import type { CostParts } from "@prismshadow/penguin-server/api";
 import {
   DescriptionListDetails,
@@ -35,6 +36,10 @@ interface ElapsedSource {
   stats: TaskStatsTracker;
   taskOpen: boolean;
   taskStartLocalMs: number;
+  /** Whether a change now counts (LiveNumber): the conversation is loaded. */
+  counting?: boolean;
+  /** The conversation the reading belongs to (LiveNumber). */
+  scope?: string | null;
 }
 
 /**
@@ -65,8 +70,17 @@ function useSessionElapsedMs({ stats, taskOpen, taskStartLocalMs }: ElapsedSourc
  */
 export function SessionElapsed(source: ElapsedSource) {
   const ms = useSessionElapsedMs(source);
-  return <>{source.taskOpen ? humanizeDurationLive(ms) : humanizeDuration(ms)}</>;
+  return (
+    <LiveNumber
+      value={ms}
+      format={source.taskOpen ? liveDuration : humanizeDuration}
+      counting={source.counting ?? false}
+      scope={source.scope ?? null}
+    />
+  );
 }
+
+const liveDuration = (ms: number) => humanizeDurationLive(Math.round(ms));
 
 /**
  * The elapsed total's model API time and tool wall time, each with its share of the total as it
@@ -100,8 +114,8 @@ export function SessionStatsList({
   elapsed,
   elapsedSplit,
 }: {
-  /** The live token total (main conversation and its subagents), formatted. */
-  tokens: string;
+  /** The live token total (main conversation and its subagents), counting as it changes. */
+  tokens: ReactNode;
   /**
    * The recorded usage from the last usage fetch, null until one has applied. The hit rate and
    * the token parts come from it, so mid-run they can trail the live total beside them until the
@@ -109,7 +123,7 @@ export function SessionStatsList({
    */
   usage: UsageParts | null;
   /** The cost reading, or null when the session has none to show (no pricing, nothing run yet). */
-  cost: { text: string; uncosted: boolean; parts: CostParts | null } | null;
+  cost: { text: ReactNode; uncosted: boolean; parts: CostParts | null } | null;
   currency: Currency;
   /** The elapsed reading. */
   elapsed: ReactNode;

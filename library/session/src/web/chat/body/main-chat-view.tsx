@@ -108,6 +108,7 @@ export function createMainChatView(
       liveUsd: liveTaskUsd,
       currency,
     }),
+    { counting: !stream.loading, scope: selected?.sessionId ?? null },
   );
   // Cache hit rate over the recorded input buckets (cacheRead = hits, cacheWrite =
   // uncached input) — the details card's tokens-line parenthetical. Null until a usage

@@ -118,6 +118,8 @@ export interface CostStatObservation {
 /** What the chip renders: null costText = nothing to show yet for this session. */
 export interface CostStatDisplay {
   costText: string | null;
+  /** The figure `costText` formats, in USD (null with it), for a reading that counts. */
+  costUsd: number | null;
   costUncosted: boolean;
 }
 
@@ -136,6 +138,7 @@ function show(hold: CostStatHold, usd: number | null, uncosted: boolean, currenc
   }
   return {
     costText: usd != null ? formatMoney(usd, currency) : null,
+    costUsd: usd,
     costUncosted: uncosted,
   };
 }

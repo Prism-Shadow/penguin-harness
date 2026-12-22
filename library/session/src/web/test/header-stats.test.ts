@@ -66,10 +66,15 @@ describe("advanceCostStat (chat header cost chip)", () => {
     const hold = createCostStatHold();
     advanceCostStat(hold, obs());
     applyUsageFetch(hold, "s1", { cost: 0.5, hasUncosted: true });
-    expect(advanceCostStat(hold, obs())).toEqual({ costText: "$0.500", costUncosted: true });
+    expect(advanceCostStat(hold, obs())).toEqual({
+      costText: "$0.500",
+      costUsd: 0.5,
+      costUncosted: true,
+    });
     // A new Task with pricing missing (liveUsd null): the figure persists with its flag.
     expect(advanceCostStat(hold, obs({ taskCount: 2, taskOpen: true }))).toEqual({
       costText: "$0.500",
+      costUsd: 0.5,
       costUncosted: true,
     });
   });
