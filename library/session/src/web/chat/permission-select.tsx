@@ -321,12 +321,9 @@ export function PermissionSelect({
                 render={
                   <PromptInputButton
                     aria-label={trigger}
-                    // Where the name is hidden, the button is a square, as the icon buttons
-                    // beside it. Where it shows, the chip is the first to give way in a tight
-                    // row (its name truncates, whole in the tooltip), so the model's name beside
-                    // it stays whole; it never gets narrower than that square.
-                    // Squared, it clips the name fading out past the icon (as the kit's pills).
-                    className="min-w-8 shrink @max-[47rem]/prompt-input:relative @max-[47rem]/prompt-input:w-8 @max-[47rem]/prompt-input:justify-center @max-[47rem]/prompt-input:overflow-clip @max-[47rem]/prompt-input:px-0"
+                    // A quiet icon button, as skills beside it: the level is its shield (shape
+                    // and tone), its name the tooltip and the accessible name.
+                    size="icon-sm"
                     // What the level holds, for a screen reader without the hover tip.
                     {...(summary !== null ? { "aria-description": summary } : {})}
                     {...(readOnlyHint !== null ? { "aria-describedby": triggerHintId } : {})}
@@ -344,17 +341,6 @@ export function PermissionSelect({
               <EllipsisIcon className="text-muted-foreground" />
             ) : (
               <LevelIcon level={level} />
-            )}
-            {/* The mode by name where the composer has room, as the pattern's trigger. It
-                leaves the row at once on a narrowing composer, so the icon centres, and fades
-                out past it; it fades back in as the composer widens (`motion-fit`). */}
-            {level !== null && (
-              <span
-                className="block max-w-36 min-w-0 truncate motion-fit @max-[47rem]/prompt-input:absolute @max-[47rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[47rem]/prompt-input:hidden @max-[47rem]/prompt-input:opacity-0"
-                aria-hidden
-              >
-                {levelName}
-              </span>
             )}
           </TooltipTrigger>
           <TooltipContent className="whitespace-pre-line">

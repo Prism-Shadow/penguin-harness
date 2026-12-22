@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client"
 import { HandIcon } from "lucide-react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { AgentAvatar, Avatar, AvatarBadge, AvatarFallback } from "../src/components/avatar"
-import { EntityIcon } from "../src/components/entity-icon"
 import { ModelSelectorLogo } from "../src/components/model-selector"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "../src/components/dropdown-menu"
 import { Status, StatusIcon, StatusLabel } from "../src/components/status"
@@ -59,7 +58,7 @@ it("keeps an Agent's color on image failure, then tries the next revision", () =
   expect(mascot()!.outerHTML).not.toBe(identity)
 })
 
-it("draws a glyph, never a letter, for a person, a group, a provider and an app with no image", () => {
+it("draws a glyph, never a letter, for a person, a group and a provider with no image", () => {
   show(
     <>
       <Avatar><AvatarFallback /></Avatar>
@@ -67,10 +66,6 @@ it("draws a glyph, never a letter, for a person, a group, a provider and an app 
       <Avatar><AvatarFallback><HandIcon /></AvatarFallback></Avatar>
       <ModelSelectorLogo provider="OpenAI" />
       <ModelSelectorLogo provider="Acme"><svg data-own="" /></ModelSelectorLogo>
-      <EntityIcon seed="wb_corpus" />
-      <EntityIcon seed="wb_corpus" />
-      <EntityIcon />
-      <EntityIcon kind="provider" />
     </>
   )
   expect(host.textContent).toBe("")
@@ -83,52 +78,6 @@ it("draws a glyph, never a letter, for a person, a group, a provider and an app 
   expect(logos[0]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
   expect(logos[1]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeNull()
   expect(logos[1]!.querySelector("[data-own]")).toBeTruthy()
-  const icons = [...host.querySelectorAll<HTMLElement>('[data-slot="entity-icon"]')]
-  expect(icons[0]!.outerHTML).toBe(icons[1]!.outerHTML)
-  expect(icons[0]!.hasAttribute("data-tinted")).toBe(true)
-  expect(icons[0]!.style.getPropertyValue("--pk-entity-hue")).not.toBe("")
-  expect(icons[2]!.hasAttribute("data-tinted")).toBe(false)
-  expect(icons[3]!.querySelector("svg")!.classList.contains("lucide-box")).toBe(true)
-})
-
-it("draws a chosen Lucide icon on a chosen tone, the seeded tile's family", () => {
-  show(
-    <>
-      <EntityIcon icon={HandIcon} tone="teal" />
-      <EntityIcon seed="wb_corpus" icon={HandIcon} />
-      <EntityIcon seed="wb_corpus" />
-    </>
-  )
-  const icons = [...host.querySelectorAll<HTMLElement>('[data-slot="entity-icon"]')]
-  expect(icons[0]!.hasAttribute("data-tinted")).toBe(true)
-  expect(icons[0]!.style.getPropertyValue("--pk-entity-hue")).toBe("195")
-  const glyph = icons[0]!.querySelector('[data-slot="entity-icon-glyph"]')!
-  expect(glyph.classList.contains("lucide-hand")).toBe(true)
-  expect(glyph.classList.contains("pk-entity-icon-glyph")).toBe(true)
-  // A chosen icon keeps the seed's tint; the seed's drawing is what it replaces.
-  expect(icons[1]!.style.getPropertyValue("--pk-entity-hue")).toBe(icons[2]!.style.getPropertyValue("--pk-entity-hue"))
-  expect(icons[1]!.querySelector("svg")!.classList.contains("lucide-hand")).toBe(true)
-})
-
-it("draws a Lucide id on demand, and the seeded drawing for an id Lucide does not have", async () => {
-  show(
-    <>
-      <EntityIcon icon="chart-column" tone="green" />
-      <EntityIcon seed="wb_corpus" icon="no-such-icon" />
-      <EntityIcon seed="wb_corpus" />
-    </>
-  )
-  await vi.waitFor(() => {
-    const icons = host.querySelectorAll('[data-slot="entity-icon"]')
-    expect(icons[0]!.querySelector("svg")).toBeTruthy()
-    expect(icons[1]!.querySelector("svg")).toBeTruthy()
-  })
-  const icons = [...host.querySelectorAll<HTMLElement>('[data-slot="entity-icon"]')]
-  expect(icons[0]!.style.getPropertyValue("--pk-entity-hue")).toBe("150")
-  const drawn = icons[0]!.querySelector('[data-slot="entity-icon-glyph"]')!
-  expect(drawn.classList.contains("pk-entity-icon-glyph")).toBe(true)
-  // The unknown id falls back to exactly what the seed alone draws.
-  expect(icons[1]!.innerHTML).toBe(icons[2]!.innerHTML)
 })
 
 it("keeps a custom status glyph in the surrounding status tone", () => {

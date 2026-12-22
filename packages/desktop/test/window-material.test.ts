@@ -18,6 +18,7 @@
 import { describe, expect, it } from "vitest";
 import {
   WINDOW_MATERIAL_CHANNEL,
+  gpuCompositingOn,
   installWindowMaterial,
   materialWindowOptions,
 } from "../src/window-material.js";
@@ -54,7 +55,10 @@ function fakeAppearance({ reduced = false } = {}) {
   };
 }
 
-function setup(platform: NodeJS.Platform, options: { reduced?: boolean } = {}) {
+function setup(
+  platform: NodeJS.Platform,
+  options: { reduced?: boolean; gpuCompositing?: boolean } = {},
+) {
   const window = fakeWindow();
   const appearance = fakeAppearance(options);
   const on = new Map<string, (event: MaterialEvent, ...args: unknown[]) => void>();
@@ -70,6 +74,7 @@ function setup(platform: NodeJS.Platform, options: { reduced?: boolean } = {}) {
     appearance,
     platform,
     (line) => log.push(line),
+    () => options.gpuCompositing ?? true,
   );
   const page = window.webContents;
   return {
@@ -185,5 +190,27 @@ describe("installWindowMaterial: who may drive it", () => {
     expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, stranger)).toBe(false);
     expect(window.calls).toEqual([]);
     expect(log.length).toBeGreaterThan(0);
+  });
+});
+
+describe("GPU compositing", () => {
+  it("reads the feature status: only an enabled one composites on the GPU", () => {
+    for (const on of ["enabled", "enabled_force", "enabled_on", "enabled_readback", undefined])
+      expect(gpuCompositingOn(on)).toBe(true);
+    for (const off of [
+      "disabled_software",
+      "disabled_off",
+      "unavailable_software",
+      "unavailable_off",
+    ])
+      expect(gpuCompositingOn(off)).toBe(false);
+  });
+
+  it("tells the main window's page, and only it, whether the GPU composites", () => {
+    const software = setup("darwin", { gpuCompositing: false });
+    expect(software.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, software.page)).toBe(false);
+    expect(software.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, {})).toBe(true);
+    const gpu = setup("linux");
+    expect(gpu.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, gpu.page)).toBe(true);
   });
 });

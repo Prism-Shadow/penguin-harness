@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A card of the Settings dialog's Plugins page (features/settings/plugin-config-card.tsx) under
+ * A settings group of the Settings route's plugin pages (plugin-config-card.tsx) under
  * the settings commit model, and the page's machine switch, against the plugin-config route
  * behind the fetch fake.
  *
@@ -101,7 +101,6 @@ function Page({ onSwitchedOn = () => {} }: { onSwitchedOn?: (e: PluginConfigEntr
 
 const TEMP = "Temporary directory writable";
 const checked = (name: string) => switchNamed(name).getAttribute("aria-checked");
-
 
 /**
  * Picks an entry of the open machine picker (a kit `Select` option) by its words, as a mouse
@@ -294,7 +293,9 @@ describe("a plugin settings card", () => {
       });
     }
     const root = await mount(h(SourcesCard));
-    expect(root.container.textContent).toContain("Plugin Sources");
+    // A page's one group is named by the page's hero, not again: its fields are its Options.
+    expect(root.container.textContent).toContain("Options");
+    expect(root.container.textContent).toContain("Plugin mirrors");
     expect(root.container.textContent).not.toContain("plugin-index");
     expect(root.container.textContent).not.toContain("plugin-mirrors");
     const addButtons = Array.from(root.container.querySelectorAll("button")).filter(

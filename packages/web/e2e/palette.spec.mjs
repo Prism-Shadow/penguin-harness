@@ -1,0 +1,328 @@
+/**
+ * The search palette, end to end in the real app (components/palette, web-app/palette).
+ *
+ * - ⌘K / Ctrl+K opens it on All; the field is a combobox whose highlighted row is named by
+ *   `aria-activedescendant`; ⌘⇧P opens it on Commands.
+ * - Tab walks every filter tab, and each tab finds its own source's rows: a conversation by its
+ *   title, an Agent by its description, a workspace folder and a file in it, a system app, a
+ *   command, a settings row.
+ * - The prefixes `>`, `@` and `#` narrow to Commands, Agents and Conversations.
+ * - Enter on an Agent opens a new chat with it; ⌘Enter opens its page instead.
+ * - Escape closes the panel and gives focus back to where it was.
+ *
+ * Standalone spec: it registers its own user (which auto-provisions a default Project), an Agent,
+ * a workspace folder on disk and two conversations, one of them in that folder.
+ */
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+const U = "paletteuser";
+const P = "password123";
+const FOLDER = mkdtempSync(join(tmpdir(), "palette-e2e-"));
+const FOLDER_NAME = FOLDER.split("/").pop();
+
+async function seed(page) {
+  await provisionAndLogin(page.request, U, P);
+  const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const projectId = projects.projects[0].projectId;
+  await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: process.env.MOCK_URL ?? "http://127.0.0.1:9",
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  const agent = await page.request.post(`${BASE}/api/projects/${projectId}/agents`, {
+    data: { agentId: "lighthouse", name: "Lighthouse", description: "Watches the release train" },
+  });
+  expect(agent.ok() || agent.status() === 409, "create agent").toBeTruthy();
+  mkdirSync(join(FOLDER, "src"), { recursive: true });
+  writeFileSync(join(FOLDER, "src", "harbour-map.ts"), "export {};\n");
+  for (const [title, workspace] of [
+    ["Chart the northern harbour", FOLDER],
+    ["Plan the spring regatta", undefined],
+  ]) {
+    const res = await page.request.post(
+      `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
+      {
+        data: {
+          provider: "custom",
+          modelId: "claude-4-8",
+          approvalMode: "allow-all",
+          ...(workspace ? { workspace } : {}),
+        },
+      },
+    );
+    expect(res.ok(), "create session").toBeTruthy();
+    const body = await res.json();
+    const id = body.session?.sessionId ?? body.sessionId;
+    await page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } });
+  }
+}
+
+const panel = (page) => page.getByRole("dialog");
+const field = (page) => panel(page).getByRole("combobox");
+const pressedTab = (page) => panel(page).locator("[data-palette-tab][aria-pressed=true]");
+// Each test seeds the same titles again, so a row may be there more than once: take the first.
+const row = (page, text) =>
+  panel(page)
+    .getByRole("option", { name: new RegExp(text) })
+    .first();
+
+async function openPalette(page, chord = "ControlOrMeta+K") {
+  await page.keyboard.press(chord);
+  await expect(field(page)).toBeFocused();
+}
+
+async function retype(page, text) {
+  await field(page).fill("");
+  await field(page).pressSequentially(text);
+}
+
+test.describe("search palette", () => {
+  test.beforeEach(async ({ page }) => {
+    await seed(page);
+    await page.goto(`${BASE}/chat`);
+    await expect(page.getByText("Plan the spring regatta").first()).toBeVisible();
+  });
+
+  test("opens on All with a combobox over the results, and on Commands with ⌘⇧P", async ({
+    page,
+  }) => {
+    await openPalette(page);
+    await expect(pressedTab(page)).toHaveText("全部");
+    await expect(row(page, "Plan the spring regatta")).toBeVisible();
+    const active = await field(page).getAttribute("aria-activedescendant");
+    expect(active).toBeTruthy();
+    await expect(panel(page).locator(`[id="${active}"]`)).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await openPalette(page, "ControlOrMeta+Shift+P");
+    await expect(pressedTab(page)).toHaveText("命令");
+    await expect(row(page, "新建对话")).toBeVisible();
+  });
+
+  test("walks every filter tab with Tab, each finding its own rows", async ({ page }) => {
+    await openPalette(page);
+    const tabs = [
+      ["对话", "northern", "Chart the northern harbour"],
+      ["Agent", "release train", "Lighthouse"],
+      ["工作区与文件", "harbour", "harbour-map.ts"],
+      ["应用", "模型", "模型"],
+      ["命令", "新建", "新建对话"],
+      ["设置", "主题", "主题"],
+    ];
+    for (const [tab, query, expected] of tabs) {
+      await field(page).fill("");
+      await page.keyboard.press("Tab");
+      await expect(pressedTab(page)).toHaveText(tab);
+      await expect(field(page)).toBeFocused();
+      await retype(page, query);
+      await expect(row(page, expected)).toBeVisible();
+    }
+    // The folder itself is a workspace row too.
+    await field(page).fill("");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+Tab");
+    await expect(pressedTab(page)).toHaveText("工作区与文件");
+    await retype(page, FOLDER_NAME);
+    await expect(row(page, FOLDER_NAME)).toBeVisible();
+  });
+
+  test("narrows with a prefix, and runs an Agent's two actions", async ({ page }) => {
+    await openPalette(page);
+    await field(page).pressSequentially(">sett");
+    await expect(pressedTab(page)).toHaveText("命令");
+    await expect(field(page)).toHaveValue("sett");
+    await page.keyboard.press("Escape");
+
+    await openPalette(page);
+    await field(page).pressSequentially("#regatta");
+    await expect(pressedTab(page)).toHaveText("对话");
+    await expect(row(page, "Plan the spring regatta")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await openPalette(page);
+    await field(page).pressSequentially("@lighth");
+    await expect(pressedTab(page)).toHaveText("Agent");
+    await expect(row(page, "Lighthouse")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/agents\/lighthouse/);
+
+    await openPalette(page);
+    await field(page).pressSequentially("@lighth");
+    await expect(row(page, "Lighthouse")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/chat\//);
+  });
+
+  test("closes on Escape and gives focus back", async ({ page }) => {
+    const composer = page.getByRole("textbox").last();
+    await composer.click();
+    await openPalette(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(composer).toBeFocused();
+  });
+
+  test("searches every Project by default, and the place picker never switches the Project", async ({
+    page,
+  }) => {
+    // A second Project with a conversation of its own.
+    const made = await page.request.post(`${BASE}/api/projects`, {
+      // A member's Project id starts with their name.
+      data: { projectId: `${U}-keep`, name: "Lighthouse keep" },
+    });
+    expect(made.ok() || made.status() === 409, "create project").toBeTruthy();
+    await page.request.put(`${BASE}/api/projects/${U}-keep/models`, {
+      data: {
+        defaultModel: { provider: "custom", modelId: "claude-4-8" },
+        models: [
+          {
+            provider: "custom",
+            modelId: "claude-4-8",
+            apiKey: "sk-mock",
+            baseUrl: process.env.MOCK_URL ?? "http://127.0.0.1:9",
+            contextWindow: 200000,
+          },
+        ],
+      },
+    });
+    const res = await page.request.post(
+      `${BASE}/api/projects/${U}-keep/agents/default_agent/sessions`,
+      { data: { provider: "custom", modelId: "claude-4-8", approvalMode: "allow-all" } },
+    );
+    expect(res.ok(), "create session").toBeTruthy();
+    {
+      const body = await res.json();
+      const id = body.session?.sessionId ?? body.sessionId;
+      await page.request.patch(`${BASE}/api/sessions/${id}`, {
+        data: { title: "Polish the far lamp" },
+      });
+    }
+    await page.reload();
+    await expect(page.getByText("Plan the spring regatta").first()).toBeVisible();
+    const current = await page.evaluate(() => localStorage.getItem("penguin.lastProjectId"));
+
+    await openPalette(page);
+    // The scrim softly blurs the app behind (the search variant).
+    const blur = await page.evaluate(
+      () => getComputedStyle(document.querySelector("[data-command-dialog=search]")).backdropFilter,
+    );
+    // Headless Chromium composites in software: there the scrim keeps the plain dim.
+    const software = await page.evaluate(() =>
+      document.documentElement.hasAttribute("data-software-compositing"),
+    );
+    expect(blur).toMatch(software ? /^none$/ : /blur\(\d/);
+    const picker = panel(page).getByRole("button", { name: /搜索范围/ });
+    await expect(picker).toContainText("所有位置");
+    await field(page).pressSequentially("far lamp");
+    await expect(row(page, "Polish the far lamp")).toBeVisible();
+
+    // Narrowing to the current Project drops the other's row, in every frame from the pick on,
+    // and keeps the app where it was.
+    await picker.click();
+    await page.evaluate(() => {
+      window.__sawFarLamp = false;
+      const watch = () => {
+        const rows = [...document.querySelectorAll("[role=dialog] [cmdk-item]")];
+        if (window.__watching && rows.some((r) => r.textContent.includes("Polish the far lamp")))
+          window.__sawFarLamp = true;
+        if (document.querySelector("[role=dialog]")) requestAnimationFrame(watch);
+      };
+      window.__watching = false;
+      requestAnimationFrame(watch);
+      // Watching starts once the pick has been made (the menu closes).
+      const menuGone = () =>
+        document.querySelector("[role=menu]")
+          ? requestAnimationFrame(menuGone)
+          : (window.__watching = true);
+      requestAnimationFrame(menuGone);
+    });
+    await page
+      .getByRole("menuitemradio")
+      .filter({ hasNotText: /所有|这台电脑|Lighthouse keep/ })
+      .first()
+      .click();
+    await expect(row(page, "Polish the far lamp")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("penguin.lastProjectId"))).toBe(current);
+    expect(await page.evaluate(() => window.__sawFarLamp)).toBe(false);
+
+    // Back on all places, the other Project's row comes back, and opens in its Project.
+    await picker.click();
+    await page.getByRole("menuitemradio", { name: "所有项目" }).click();
+    await expect(field(page)).toBeFocused();
+    await expect(row(page, "Polish the far lamp")).toBeVisible();
+    for (
+      let i = 0;
+      i < 10 && (await row(page, "Polish the far lamp").getAttribute("aria-selected")) !== "true";
+      i++
+    )
+      await page.keyboard.press("ArrowDown");
+    await expect(row(page, "Polish the far lamp")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/chat\//);
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("penguin.lastProjectId")))
+      .toBe(`${U}-keep`);
+  });
+
+  test("a folder's ⌘Enter shows its conversations, and Escape still returns focus", async ({
+    page,
+  }) => {
+    const composer = page.getByRole("textbox").last();
+    await composer.click();
+    await openPalette(page);
+    await field(page).pressSequentially(FOLDER_NAME);
+    // The folder's own row: a conversation's row names the folder too, in its detail.
+    const folder = panel(page).locator('[cmdk-item][data-value^="folder:"]').first();
+    await expect(folder).toBeVisible();
+    // The server's conversation search lands after a pause: let every row arrive, then move to
+    // the folder by keyboard, so no row slides in under the highlight.
+    await expect(panel(page).getByText("正在搜索…")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    for (let i = 0; i < 10 && (await folder.getAttribute("aria-selected")) !== "true"; i++)
+      await page.keyboard.press("ArrowDown");
+    await expect(folder).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(pressedTab(page)).toHaveText("对话");
+    await expect(field(page)).toHaveValue(FOLDER_NAME);
+    await expect(row(page, "Chart the northern harbour")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(composer).toBeFocused();
+  });
+
+  test("the sidebar's Search row opens the palette on All, and shows ⌘K", async ({ page }) => {
+    // Opened last on Commands (⌘⇧P): the row still opens on All, never on the last tab.
+    await openPalette(page, "ControlOrMeta+Shift+P");
+    await expect(pressedTab(page)).toHaveText("命令");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    const searchRow = page
+      .locator("[data-sidebar=sidebar] nav")
+      .first()
+      .getByRole("button", { name: /^搜索/ });
+    await searchRow.hover();
+    await expect(page.locator("[data-slot=tooltip-content], [role=tooltip]").first()).toContainText(
+      /K/,
+    );
+    await searchRow.click();
+    await expect(field(page)).toBeFocused();
+    await expect(pressedTab(page)).toHaveText("全部");
+    await expect(field(page)).toHaveValue("");
+  });
+});

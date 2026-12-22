@@ -6,13 +6,14 @@
  * (plugins-section.tsx, which keeps the machine picker, the action confirm and the re-reads), then
  * its admin-only contributed pages.
  *
- * Both parts present, each is a ruled section headed by the rail's Personal and Server group names;
- * one part alone draws no heading. The settings groups are drawn whenever this server declares one
+ * Both parts present, each is a section headed by whom it applies to ("Only you" / "Everyone on
+ * this server"); one part alone draws no heading. The settings groups are drawn whenever this server declares one
  * for the plugin or the Project has a connected machine: the machine picker is how an admin reaches
  * a group another machine declares for it, so a page that exists only through its web half (the
  * browser's) still offers it, and a page that exists only because a machine has the plugin opens
- * on that machine. Inside a part, a contributed page is titled by its own name only when the part holds
- * more than one thing; a lone page's explanation then rides on the part's heading. A request that
+ * on that machine. Inside a part, a contributed page is titled by its own name, with its
+ * explanation on screen under it, only when the part holds more than one thing; a lone page's
+ * explanation then stands under the part's heading. A request that
  * named a part of the page (an old key of a contributed page, a settings group) scrolls it into
  * view once, when it is there.
  */
@@ -21,7 +22,7 @@ import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { Badge } from "@prismshadow/penguin-kit";
 import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import type { PluginPage, PluginSectionRef } from "./lib/plugin-pages";
-import { PluginImage, PagePart } from "./plugin-config-parts";
+import { PluginImage } from "./plugin-config-parts";
 import { PluginsSection } from "./plugins-section";
 import { PageIconMark, pageIcon } from "./settings-kit";
 import { useSettingsNavigation } from "./settings-navigation";
@@ -107,6 +108,35 @@ function useAnchor(anchor: string | undefined) {
   return root;
 }
 
+/** A part's or a page's heading, and what it is under it. */
+function PartHeading({
+  title,
+  info,
+  level,
+}: {
+  title: string;
+  info: ReactNode | undefined;
+  level: "part" | "page";
+}) {
+  const Heading = level === "part" ? "h2" : "h3";
+  // On the sections' own inset (InsetGroupLabel's 16px), so the two levels line up: a part (who it
+  // applies to) is a quieter line above its sections, a titled page inside it a section heading.
+  return (
+    <div className="flex flex-col gap-1 px-4">
+      <Heading
+        className={
+          level === "part" ? "text-sm font-medium text-muted-foreground" : "text-base font-semibold"
+        }
+      >
+        {title}
+      </Heading>
+      {info !== undefined && info !== null && (
+        <p className="text-xs text-pretty text-muted-foreground">{info}</p>
+      )}
+    </div>
+  );
+}
+
 /** One contributed page inside a part, titled only when the part holds more than one thing. */
 function ContributedPart({
   section,
@@ -122,9 +152,10 @@ function ContributedPart({
   return (
     <div data-settings-anchor={section.data.key}>
       {titled ? (
-        <PagePart title={section.code.label()} info={section.code.info?.()}>
+        <section className="flex flex-col gap-3">
+          <PartHeading title={section.code.label()} info={section.code.info?.()} level="page" />
           <Body openPage={openPage} />
-        </PagePart>
+        </section>
       ) : (
         <Body openPage={openPage} />
       )}
@@ -144,12 +175,13 @@ function Part({
   headed: boolean;
   children: ReactNode;
 }) {
-  // The settings pages' section gap (SettingsSection's gap-10) between what the part holds too.
-  if (!headed) return <div className="flex flex-col gap-10">{children}</div>;
+  // The settings pages' section gap (the Settings route's gap-6) between what the part holds too.
+  if (!headed) return <div className="flex flex-col gap-6">{children}</div>;
   return (
-    <PagePart title={title} info={info}>
-      <div className="flex flex-col gap-10">{children}</div>
-    </PagePart>
+    <section className="flex flex-col gap-3">
+      <PartHeading title={title} info={info} level="part" />
+      <div className="flex flex-col gap-6">{children}</div>
+    </section>
   );
 }
 
@@ -177,7 +209,7 @@ export function PluginPageBody({
     titled: boolean,
   ) => (!titled && sections.length === 1 ? sections[0]!.code.info?.() : undefined);
   return (
-    <div ref={root} className="flex flex-col gap-10">
+    <div ref={root} className="flex flex-col gap-6">
       {hasPersonal && (
         // Named by whom they apply to, not by the rail group beside them (Personal / Server).
         <Part

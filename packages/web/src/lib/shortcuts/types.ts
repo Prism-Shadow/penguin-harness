@@ -24,10 +24,11 @@ export type ShortcutScope = "global" | "terminal" | "editor";
 export type ShortcutGroup = "general" | "panels" | "terminal" | "editor";
 
 /**
- * The rebindable commands. `palette.toggle` is owned by the command palette (src/rescue/palette.tsx).
+ * The rebindable commands. `palette.toggle` and `search.open` open the search palette (src/rescue/palette.tsx).
  */
 export type CommandId =
   | "palette.toggle"
+  | "search.open"
   | "sessions.search"
   | "chat.new"
   | "find.open"

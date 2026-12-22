@@ -15,7 +15,7 @@
  * Every way off a page with unsaved edits — a category, a search result, back and forward,
  * leaving — is a route change, which the app's NavigationGuard asks about first.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import {
   Button,
@@ -30,9 +30,11 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   S,
+  categoryVisible,
   isSettingsCategory,
   parseSettingsPath,
   resolveSettingsCategory,
+  runningModulesKnown,
   settingsPath,
   settingsRequestPath,
   settingsTargetFor,
@@ -49,6 +51,32 @@ import {
 import { SettingsNavList, useLeaveSettings } from "./settings-sidebar";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsAnchor } from "./settings-anchor";
+
+/** How long a category a contribution brings (Backup & move) waits for the running list. */
+const CONTRIBUTIONS_WAIT_MS = 4000;
+
+/**
+ * Whether the contributions are known: the server's running list (or the last one seen) is in,
+ * or it has been long enough that an answer without one (an older server) is not coming.
+ */
+function useContributionsSettled(): boolean {
+  const [waited, setWaited] = useState(false);
+  const known = runningModulesKnown();
+  useEffect(() => {
+    if (known) return;
+    const timer = window.setTimeout(() => setWaited(true), CONTRIBUTIONS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [known]);
+  return known || waited;
+}
+
+/** Whether a contribution could still bring `raw` to this viewer (Backup & move, a member's Plugins). */
+function broughtByContribution(raw: string, model: SettingsModel): boolean {
+  return (
+    isSettingsCategory(raw) &&
+    categoryVisible(raw, model.viewer, { categories: new Set([raw]), personalPluginParts: true })
+  );
+}
 
 /** Where a contributed page's key lands, once the contributions are known; null for none. */
 function contributedPlace(key: string, model: SettingsModel): string | null {
@@ -68,6 +96,7 @@ export function SettingsRoutePage() {
   const location = useLocation();
   const { user } = useAuth();
   const model = useSettingsModel();
+  const settled = useContributionsSettled();
   const { isMobile } = useSidebar();
   const parsed = parseSettingsPath(location.pathname);
   const query = new URLSearchParams(location.search);
@@ -100,8 +129,11 @@ export function SettingsRoutePage() {
     const first = resolveSettingsCategory(last, model.categories);
     return <Navigate replace to={`${settingsPath({ category: first })}${location.search}`} />;
   }
-  // An unknown or forbidden category: the viewer's first, as if they had asked for nothing.
+  // An unknown or forbidden category: the viewer's first, as if they had asked for nothing. A
+  // category a contribution brings (Backup & move) is not known to be missing until the running
+  // list is in: a direct visit or a reload waits for it rather than landing on Account.
   if (category !== parsed.category) {
+    if (!settled && broughtByContribution(parsed.category ?? "", model)) return null;
     return <Navigate replace to={settingsPath({ category })} />;
   }
   return <SettingsFrame model={model} category={category} sub={parsed.sub} machine={machine} />;
@@ -200,7 +232,13 @@ function SettingsFrame({
 
   return (
     <SettingsNavigationProvider value={navigation}>
-      <div className="flex h-full min-h-0 flex-col" data-settings-page={category}>
+      {/* The pane leans 40% toward the recessed plane (surface), about 251 under 255 cards in
+          light, as the reference, so a card lifts off it by more than its ring; in dark the
+          recessed plane is darker still, so the cards stand further above it. */}
+      <div
+        className="flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
+        data-settings-page={category}
+      >
         {/* The page's top bar: back and forward through the history. In the desktop window the
             window's own top row has them (WindowNav), and this bar only drags the window. */}
         <div
@@ -223,7 +261,7 @@ function SettingsFrame({
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </div>
         ) : (
-          <PageFrame ref={root} contentClassName="max-w-2xl gap-6 pt-2">
+          <PageFrame ref={root} contentClassName="max-w-3xl gap-6 pt-2 pb-10">
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}

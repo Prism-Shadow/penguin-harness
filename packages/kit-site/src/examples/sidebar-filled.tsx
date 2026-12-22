@@ -8,6 +8,7 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -33,6 +34,7 @@ export function SidebarFilled() {
       <Sidebar collapsible="none" className="h-svh border-e">
         <SidebarContent>
           <SidebarGroup>
+            <SidebarGroupLabel>Preferences</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu indicator>
                 {sections.map((section) => (
@@ -55,7 +57,7 @@ export function SidebarFilled() {
       <main className="min-w-0 flex-1 p-6">
         <SettingsHero>
           <SettingsHeroMedia>
-            <current.icon className="text-muted-foreground" strokeWidth={1.5} />
+            <current.icon className="size-10 text-muted-foreground" strokeWidth={1.5} />
           </SettingsHeroMedia>
           <SettingsHeroTitle>{current.name}</SettingsHeroTitle>
         </SettingsHero>

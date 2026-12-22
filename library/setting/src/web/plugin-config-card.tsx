@@ -23,24 +23,16 @@
  * or picking another machine with a dirty card asks first; while the card's Save is in flight
  * the dialog does not close.
  *
- * On a plugin's own page (`layout: "page"`) the same form is laid out as a status page instead of
- * a boxed card (plugin-group-page.tsx); what it commits and when is the same.
+ * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
+ * rows, a nested group as a card of its own, Reset and Save as a card's footer.
  */
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  FieldGroup,
-  FieldSeparator,
-  Spinner,
-} from "@prismshadow/penguin-kit";
+import { Button } from "@prismshadow/penguin-kit";
+import { PlayIcon } from "kubai-icons-react/line";
 import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -48,6 +40,7 @@ import {
   S,
   apiErrorText,
   dispatchPluginConfigSaved,
+  localizedText,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
@@ -64,8 +57,9 @@ import {
 } from "./plugin-config-draft";
 
 import { ConfigField } from "./plugin-config-field";
-import { ConfigHeading } from "./plugin-config-heading";
+import { ConfigNotices } from "./plugin-config-heading";
 import { PluginGroupPage } from "./plugin-group-page";
+import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
 
 /** A card's draft: each member entry's typed fields, and the secrets the next Save clears. */
 export interface CardDraft {
@@ -170,14 +164,13 @@ export interface PluginCardProps {
   onAction: (entry: PluginConfigEntry, action: string) => void;
   /** An entry's `switch` was turned on (and stored). */
   onSwitchedOn: (entry: PluginConfigEntry) => void;
-  /** `page`: laid out as a status page on its plugin's page rather than as a boxed card. */
-  layout?: "card" | "page";
+  /** Kept for callers: every group is laid out as the route's sections now. */
+  layout?: "page";
   /** On a plugin's page holding more than one group: each is headed by its own title. */
   titled?: boolean;
 }
 
 export function PluginCard({
-  layout = "card",
   titled = false,
   members,
   machine,
@@ -358,101 +351,108 @@ export function PluginCard({
     const advanced = all.filter(([, field]) => field.advanced === true);
     return (
       <>
-        {all.filter(([, field]) => field.advanced !== true).map(([n, f]) => control(entry, n, f))}
+        <SettingsCard>
+          {all.filter(([, field]) => field.advanced !== true).map(([n, f]) => control(entry, n, f))}
+        </SettingsCard>
         {advanced.length > 0 && (
-          <AdvancedFold>{advanced.map(([n, f]) => control(entry, n, f))}</AdvancedFold>
+          <AdvancedFold>
+            <SettingsCard>{advanced.map(([n, f]) => control(entry, n, f))}</SettingsCard>
+          </AdvancedFold>
         )}
       </>
+    );
+  };
+
+  /** A nested group (the plugin index's sources inside plugin sources): a card of its own. */
+  const nestedCard = (child: PluginConfigEntry) => {
+    const localized = (en: string | undefined, zh: string | undefined) =>
+      en === undefined ? undefined : localizedText(locale, en, zh);
+    const all = drawnFields(child, viewOf(child));
+    const basic = all.filter(([, field]) => field.advanced !== true);
+    const advanced = all.filter(([, field]) => field.advanced === true);
+    const live = !switchedOff(child, viewOf(child));
+    const title = localized(child.configuration.title, child.configuration.titleZh);
+    return (
+      <div key={child.name} data-plugin-config={child.name} className="flex flex-col gap-4">
+        <SettingsCard
+          title={title}
+          description={localized(
+            child.configuration.description,
+            child.configuration.descriptionZh,
+          )}
+        >
+          {basic.map(([n, f]) => control(child, n, f))}
+          {live &&
+            (child.actions ?? []).map((action) => (
+              <SettingsRow
+                key={action.id}
+                icon={PlayIcon}
+                label={localized(action.title, action.titleZh) ?? action.title}
+                description={localized(action.description, action.descriptionZh)}
+              >
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => onAction(child, action.id)}
+                >
+                  {localized(action.title, action.titleZh) ?? action.title}
+                </Button>
+              </SettingsRow>
+            ))}
+        </SettingsCard>
+        {live && (child.notices ?? []).length > 0 && (
+          <ConfigNotices entry={child} title={title ?? child.name} locale={locale} />
+        )}
+        {advanced.length > 0 && (
+          <AdvancedFold>
+            <SettingsCard>{advanced.map(([n, f]) => control(child, n, f))}</SettingsCard>
+          </AdvancedFold>
+        )}
+      </div>
     );
   };
 
   const children = members.slice(1);
   const nested = (switchedOff(card, viewOf(card)) ? [] : children).map((child) =>
     child.configuration.title === undefined ? (
-      <Fragment key={child.name}>{fields(child)}</Fragment>
-    ) : (
-      <Fragment key={child.name}>
-        <FieldSeparator />
-        <ConfigHeading
-          entry={child}
-          draft={viewOf(child)}
-          nested
-          disabled={busy !== null}
-          onAction={(action) => onAction(child, action)}
-          locale={locale}
-        />
+      <div key={child.name} data-plugin-config={child.name} className="flex flex-col gap-4">
         {fields(child)}
-      </Fragment>
+      </div>
+    ) : (
+      nestedCard(child)
     ),
   );
-  const actions = (
-    <>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={!form.dirty || busy !== null}
-        onClick={() => {
-          form.reset();
-          setRefused({});
-          setSubmitted(false);
-        }}
-      >
-        {S.common.reset}
-      </Button>
-      <Button size="sm" disabled={!form.dirty || busy !== null} onClick={() => void save()}>
-        {busy === card.name && <Spinner />}
-        {busy === card.name ? S.common.saving : S.common.save}
-      </Button>
-    </>
-  );
-
-  if (layout === "page") {
-    // A group with nothing to type (switches only, or a status alone) has nothing to save.
-    const typed = members.some((m) => typedFields(m).length > 0);
-    const page = (
-      <PluginGroupPage
-        entry={card}
-        live={!switchedOff(card, viewOf(card))}
-        titled={titled}
-        drawn={drawnFields(card, viewOf(card))}
-        control={(name, field) => control(card, name, field)}
-        disabled={busy !== null}
-        onAction={(action) => onAction(card, action)}
-        locale={locale}
-        after={
-          <>
-            {nested.length > 0 && <FieldGroup>{nested}</FieldGroup>}
-            {/* Each group ends with its own Reset and Save, shown only while it has unsaved
-                edits (or its save is in flight), as an inset card's footer is. */}
-            {typed && (form.dirty || busy === card.name) && (
-              <div className="flex flex-wrap justify-end gap-2 border-t pt-4">{actions}</div>
-            )}
-          </>
-        }
-      />
-    );
-    return page;
-  }
+  // A group with nothing to type (switches only, or a status alone) has nothing to save. Its
+  // Reset and Save show only while it has unsaved edits (or its save is in flight).
+  const typed = members.some((m) => typedFields(m).length > 0);
+  const footer = typed ? (
+    <SettingsFormFooter
+      dirty={form.dirty}
+      busy={busy === card.name}
+      onReset={() => {
+        form.reset();
+        setRefused({});
+        setSubmitted(false);
+      }}
+      onSave={() => void save()}
+      saveLabel={busy === card.name ? S.common.saving : S.common.save}
+      resetLabel={S.common.reset}
+    />
+  ) : null;
 
   return (
-    <Card data-plugin-config={card.name} size="sm">
-      <CardHeader>
-        <ConfigHeading
-          entry={card}
-          draft={viewOf(card)}
-          nested={false}
-          disabled={busy !== null}
-          onAction={(action) => onAction(card, action)}
-          locale={locale}
-        />
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>
-          {fields(card)}
-          {nested}
-        </FieldGroup>
-      </CardContent>
-      <CardFooter className="justify-end gap-2">{actions}</CardFooter>
-    </Card>
+    <PluginGroupPage
+      entry={card}
+      live={!switchedOff(card, viewOf(card))}
+      titled={titled}
+      drawn={drawnFields(card, viewOf(card))}
+      control={(name, field) => control(card, name, field)}
+      disabled={busy !== null}
+      onAction={(action) => onAction(card, action)}
+      locale={locale}
+      nested={nested.length > 0 ? nested : null}
+      footer={footer}
+    />
   );
 }

@@ -58,16 +58,16 @@ import { useAuth } from "../state/auth";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
-import { AppInfoDialog } from "../components/account/app-info-dialog";
-import { UpdateDialog } from "../components/account/update-dialog";
+import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 
 import { FindBar } from "../components/find/find-bar";
+import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
-import { WindowNav } from "./window-chrome";
+import { WindowNav, WindowNavHole } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
@@ -508,11 +508,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             />
           </SidebarInset>
         </AppShellBody>
-        {/* The App info dialog (opened from the account menu's App info row), the update
-            dialog behind the update button beside the account, and the one-time notice after
-            an update; mounted here so they outlive the menu and the sidebar that open them. */}
-        <AppInfoDialog />
-        <UpdateDialog />
+        {/* The update flow's owner (its polling and toasts; the account menu's App info row and
+            the update button open Settings › About) and the one-time notice after an update. */}
+        <UpdateFlowOwner />
         <UpdateNotice />
         <ChangePasswordDialog
           open={changePasswordOpen}
@@ -521,10 +519,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route that
             mounts a [data-find-region] container, not only the chat page. */}
         <FindBar />
+        {/* The search palette with every source (⌘K, ⌘⇧P, the sidebar's Search row): here, inside
+            the Project and its Session list, it stands in for the root's commands-only host. */}
+        <ShellPalette />
         {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
             mounted once here, outside every page, so navigating never remounts or re-parents
             one — a terminal would reconnect, a built-in browser's webview would reload. */}
         {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
+        {/* Last, after every drag region of the shell, so WindowNav's buttons stay clickable. */}
+        {band && !fullScreen && <WindowNavHole />}
       </AppShell>
     </SidebarProvider>
   );

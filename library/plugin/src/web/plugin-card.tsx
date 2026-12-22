@@ -1360,7 +1360,7 @@ export function PluginCard(props: PluginCardProps) {
           open={installOpen}
           onClosed={() => setGuideExited(true)}
           title={title}
-          icon={<PluginTile row={row} art={props.art ?? null} size={GUIDE_ICON_PX} glyph={32} />}
+          icon={<PluginTile row={row} art={props.art ?? null} size={GUIDE_ICON_PX} />}
           iconSize={GUIDE_ICON_PX}
           {...(description !== S.plugins.noDescription && description !== S.plugins.shippedNoEntry
             ? { description }
@@ -1501,7 +1501,7 @@ export function PluginCard(props: PluginCardProps) {
           <UninstallRunDialog
             {...presence}
             title={title}
-            icon={<PluginTile row={row} art={props.art ?? null} size={FLOW_ICON_PX} glyph={24} />}
+            icon={<PluginTile row={row} art={props.art ?? null} size={FLOW_ICON_PX} />}
             iconSize={FLOW_ICON_PX}
             confirmLabel={S.skills.uninstall}
             plan={() => uninstallSteps(pendingUninstall, plugin)}

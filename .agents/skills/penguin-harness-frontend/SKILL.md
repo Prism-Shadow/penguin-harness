@@ -197,6 +197,15 @@ The shared rows make that the only shape on offer, at the type level:
 - `SettingRow`'s `description` is for an action row; a row holding a switch passes `info`.
 - A plugin manifest's `hint` on a boolean field joins its description behind the "?".
 
+**The Settings route is the one exception** (owner, 2026-12-22, on the reference with icon rows:
+「设置的说明放进行里」). On `/settings/…` every row of an InsetGroup card — `SettingsRow`,
+`SettingsSwitchRow`, `SettingsSelectRow`, `SettingsLinkRow` in `library/setting`'s settings-kit, a
+schema field of a plugin page, and a plugin web half's own rows (`browser-kit.tsx`) — shows what the
+setting means as the row's `description`, directly under its name, switches included; its
+current condition is the separate `status` line. There is no "?" on those rows and no footnote
+carrying a row's meaning; `InsetGroupFootnote` is only for a note on the card as a whole. Every
+other surface keeps the rule above.
+
 `packages/web/test/toggle-explanation.test.ts` holds the way around them. It parses the JSX of the
 app, the UI package, every library and plugin web half and the gallery, and fails, naming file and
 line, on a `<Switch>` set by hand beside its name (inside a `<label>`, or among other elements in
@@ -400,6 +409,18 @@ one-line brief above it; check it on the gallery's contact sheet (Foundations �
 size, in all three forms, light and dark, and the greyscale row. A third party's app or plugin
 gets no drawing: a monochrome SVG icon (`tint`) is its mark in white on a saturated tile picked
 from its id by a stable hash (`markTileOf`), anything else wears the default.
+
+**On the kit (ui-rewrite), the same drawings are the kit's `AppIcon`.** The registry above stays
+the one source; `pnpm --filter @prismshadow/penguin-kit gen:app-icons` writes each drawing as static
+SVG files (`packages/kit/src/assets/app-icons/`: a tile form and a small form, plus the mark tiles),
+which `AppIcon` loads with an `<img>` on first use, so the art never enters the kit's JavaScript
+(kit `test` fails on stale files). Draw an app with `<AppIcon app={appId} />` (main's app ids:
+`terminal`, `models`, `<plugin>/<workbench>`) or `<AppIcon plugin={packageName} />`; a third
+party's Lucide or monochrome mark is `mark` + `hue`, its colour picture `image`. In the Web App every
+App Center surface goes through `TileIcon` (library/workbench `app-center/app-icon-of.tsx` maps an
+entry to its app id and fallbacks). A grid of places to open (the App Center, the dock's start
+page) is the kit's `DestinationGrid`. The sidebar's destinations keep Kubai's colour style and its
+controls Kubai's line style; an app is its `AppIcon` wherever it appears.
 
 Two marks deliberately live off that grid, because a two-stroke mark aliases when its grid and its
 render size disagree: `ChevronDown` (12×12, stroke 1.5) and `CloseIcon` (14×14, stroke 1.5). Charts,

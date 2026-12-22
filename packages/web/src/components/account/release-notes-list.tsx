@@ -1,25 +1,25 @@
 /**
- * The App info dialog's release notes: every released version's lines, newest first, with only
- * the newest shown — the dialog is opened to see what this release brought, and the rest of the
+ * Settings › About's release notes: every released version's lines, newest first, with only the
+ * newest shown — the page is opened to see what this release brought, and the rest of the
  * history is one click away. The earlier versions sit behind the kit's `Fold` (`aria-expanded`,
  * `aria-controls`). Its panel stays mounted (`keepMounted`, hidden) while folded, so
  * `aria-controls` always resolves, and its notes render only while it is open, because a focus
  * trap may count every focusable element in the panel, hidden or not. A
  * running version older than the newest note (a dev build) is folded with the rest, still
- * carrying the current-version pill. The section's count is every version's.
+ * carrying the current-version pill. The heading's count is every version's. It is an inset card
+ * under its heading: the newest version, then the fold of the rest.
  *
- * Stateless: the dialog owns the fold and starts it closed on every opening, and a test reads
- * both states from static markup.
+ * Stateless: the page owns the fold and starts it closed each time it is entered, and a test
+ * reads both states from static markup.
  */
 import {
   Badge,
   Fold,
   FoldContent,
   FoldTrigger,
-  Section,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
 } from "@prismshadow/penguin-kit";
 import { formatYearMonthDay } from "../../lib/format";
 import { noteLines, releaseNotesNewestFirst, type ReleaseNote } from "../../lib/release-notes";
@@ -56,27 +56,25 @@ export function ReleaseNotesList({
     />
   );
   return (
-    <Section>
-      <SectionHeader>
-        <SectionTitle render={<h3 />}>
-          {S.appInfo.releaseNotes}
-          <span className="ms-1.5 font-normal text-muted-foreground tabular-nums">
-            {sorted.length}
-          </span>
-        </SectionTitle>
-      </SectionHeader>
-      <SectionContent>
-        {newest !== undefined && <ol>{item(newest)}</ol>}
+    <InsetGroup>
+      <InsetGroupLabel>
+        {S.appInfo.releaseNotes}
+        <span className="ms-1.5 font-normal text-muted-foreground tabular-nums">
+          {sorted.length}
+        </span>
+      </InsetGroupLabel>
+      <InsetGroupContent>
+        {newest !== undefined && <ol className="px-4 py-3">{item(newest)}</ol>}
         {earlier.length > 0 && (
-          <Fold open={expanded} onOpenChange={() => onToggle()} className="mt-3">
+          <Fold open={expanded} onOpenChange={() => onToggle()} className="px-4 py-2">
             <FoldTrigger>{S.appInfo.earlierVersions(earlier.length)}</FoldTrigger>
-            <FoldContent keepMounted id={panelId} render={<ol />} className="mt-3 divide-y">
+            <FoldContent keepMounted id={panelId} render={<ol />} className="mt-2 divide-y pb-2">
               {expanded && earlier.map(item)}
             </FoldContent>
           </Fold>
         )}
-      </SectionContent>
-    </Section>
+      </InsetGroupContent>
+    </InsetGroup>
   );
 }
 

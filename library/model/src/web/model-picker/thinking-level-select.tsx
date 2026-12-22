@@ -10,6 +10,8 @@ import {
   PromptInputSelectItem,
   PromptInputSelectTrigger,
   PromptInputSelectValue,
+  Segmented,
+  SegmentedItem,
   Select,
   SelectContent,
   SelectItem,
@@ -138,5 +140,59 @@ export function ThinkingLevelSelect({
         ))}
       </PromptInputSelectContent>
     </PromptInputSelect>
+  );
+}
+
+/**
+ * The thinking level as the conversation composer's model label shows it (its short name, muted
+ * after the model's), or undefined where the model offers no choice; "…" while it loads.
+ */
+export function thinkingLevelSuffix(row: ThinkingRow | null | undefined, value: string | null): string | undefined {
+  const levels = pickerLevels(row);
+  if (!offersThinkingChoice(levels)) return undefined;
+  if (value === null) return "…";
+  return pickerLevelLabel(S.chat.thinkingLevelNames, thinkingOnOffNames(), levels, appliedLevel(row, value)) ?? "—";
+}
+
+/**
+ * The thinking level as a row of choices, heading the model menu the composer's one label opens
+ * (model-select.tsx, "plain"): the model's levels by their short names. A pick reports as
+ * ThinkingLevelSelect's does. Nothing where the model offers no choice.
+ */
+export function ThinkingLevelChoices({
+  value,
+  onChange,
+  disabled,
+  row,
+}: {
+  value: string | null;
+  onChange: (level: string, sameUpstream?: boolean) => void;
+  disabled: boolean;
+  row?: ThinkingRow | null;
+}) {
+  const levels = pickerLevels(row);
+  if (!offersThinkingChoice(levels)) return null;
+  const onOff = thinkingOnOffNames();
+  const applied = value === null ? null : appliedLevel(row, value);
+  return (
+    <div className="flex items-center gap-3 border-b px-3 py-2">
+      <span className="shrink-0 text-sm text-muted-foreground">{S.chat.thinkingLevel}</span>
+      <Segmented
+        size="sm"
+        aria-label={S.chat.thinkingLevel}
+        value={applied ?? ""}
+        onValueChange={(level: string) => {
+          if (level) onChange(level, level === applied && applied !== value);
+        }}
+        disabled={disabled || value === null}
+        className="ms-auto"
+      >
+        {levels.map((level) => (
+          <SegmentedItem key={level} value={level}>
+            {pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level) ?? level}
+          </SegmentedItem>
+        ))}
+      </Segmented>
+    </div>
   );
 }

@@ -31,6 +31,8 @@ import { kitLayerOpen } from "./lib/kit-layers";
 import { bootInstallScope, watchInstallScope } from "./lib/install-scope";
 import { installSelectionCopy } from "./lib/selection-copy";
 import { bootWeb } from "./web-root";
+// Our own apps' icons, inlined before the first render (lib/app-icons-inline.ts).
+import "./lib/app-icons-inline";
 import type { AppRouterProps } from "./web-app/router";
 // The global shortcut dispatcher installs itself at module evaluation (a React effect would
 // leave a post-paint window where a chord is dead); the import is what evaluates it.

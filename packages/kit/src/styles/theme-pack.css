@@ -12,7 +12,7 @@
 :root[data-theme] {
   /* Surfaces and text. The planes (DESIGN.md §Elevation): the pack's shell field is the window
      chrome (title bar and sidebar), its main column the sheet, its inset the recessed plane
-     (composer tray, code wells), its surface the cards and its overlay every floating surface.
+     (code wells), its surface the cards and its overlay every floating surface.
      A pack keeps the order field < inset < main <= surface <= overlay in dark, field < main in
      light. --surface reads the inset, not --ui-surface-muted, which also feeds muted, secondary
      and hover fills and in a dark pack sits above the canvas. */

@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/avatar#api-reference
 ---
 
-{/* en: sha256:0f29b9216876 */}
+{/* en: sha256:87049ee0098b */}
 
 <ComponentPreview
   name="avatar-demo"
@@ -134,17 +134,9 @@ AvatarGroup
 
 <ComponentPreview name="avatar-agent" />
 
-## 实体图标 \{#entity-icon\}
+## 应用图标 \{#app-icon\}
 
-`EntityIcon` 是既不是人也不是 Agent、又没有自己图片的对象的默认图标。应用会得到八种图形之一，画在带色调的底块上；把应用的 id 传给 `seed`，同一个 id 总是得到同一个图标。
-
-`kind="provider"` 用于没有标志的模型 Provider，`kind="site"` 用于没有标志的网站。底块为 32 像素，用 `size-*` 类调整大小，图形随之缩放。
-
-图形要说明自己是什么的应用（比如内置应用）不传 seed，而是传一个 Lucide `icon` 和一个 `tone`。底块和图形比例不变，所以选定的图标和按 seed 生成的图标放在同一个网格里是同一家族。
-
-色调就是 seed 可能落到的七种：`red`、`amber`、`green`、`teal`、`blue`、`violet` 和 `pink`。应用怎样选图标和色调：[应用图标](/design/app-icons)。
-
-<ComponentPreview name="avatar-entity-icon" />
+应用或插件用[应用图标](/docs/components/app-icon) App Icon：画它自己的全彩图形，没有就画默认应用图标，从不用名字的首字母。
 
 ## API 参考 \{#api-reference\}
 
@@ -202,16 +194,3 @@ AvatarGroup
 | `className` | `string` | - |
 
 Base UI Avatar 的属性见 [Base UI 文档](https://base-ui.com/react/components/avatar#api-reference)。
-
-### EntityIcon \{#entityicon\}
-
-接受 `span` 的全部属性。
-
-| 属性 | 类型 | 默认值 | 说明 |
-| ----------- | ------------------------------- | ------- | ------------------------------ |
-| `kind` | `"app" \| "provider" \| "site"` | `"app"` | 绘制哪一种默认图标。 |
-| `seed` | `string` | - | 应用的稳定 id，决定图形和色调。 |
-| `icon` | `ComponentType<SVGProps>` | - | 选定的 Lucide 图形，代替 seed 选出的图形。 |
-| `tone` | `"red" \| "amber" \| "green" \| "teal" \| "blue" \| "violet" \| "pink"` | - | 选定的底块色调，代替 seed 选出的色调。 |
-| `children` | `ReactNode` | - | 替换图形。 |
-| `className` | `string` | - | 用 `size-*` 类设置底块大小。 |

@@ -1,12 +1,12 @@
 ---
 title: Settings Hero
-description: The centred card at the top of a settings page, with a large icon and the page title.
-descriptionZh: "设置页顶部居中的卡片，放一个大图标和页面标题。"
+description: The top of a settings page, its large icon beside the page title.
+descriptionZh: "设置页的顶部：页面标题旁放一个大图标。"
 base: base
 component: true
 ---
 
-{/* en: sha256:3e79505d5988 */}
+{/* en: sha256:cd59c4654fa3 */}
 
 <ComponentPreview name="settings-hero-demo" />
 
@@ -31,7 +31,7 @@ import {
 ```tsx showLineNumbers
 <SettingsHero>
   <SettingsHeroMedia>
-    <BellIcon />
+    <BellIcon className="size-10" />
   </SettingsHeroMedia>
   <SettingsHeroTitle>Notifications</SettingsHeroTitle>
   <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>
@@ -55,7 +55,7 @@ SettingsHero
 
 ### SettingsHeroMedia
 
-图标，以 56px 绘制。
+标题和描述旁的图标。尺寸由调用方决定：设置页用 40px。
 
 ### SettingsHeroTitle
 

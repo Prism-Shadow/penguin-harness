@@ -568,6 +568,7 @@ export const zh = {
   shortcuts: {
     commands: {
       "palette.toggle": "命令面板",
+      "search.open": "搜索",
       "sessions.search": "搜索对话",
       "chat.new": "新建对话",
       "find.open": "页内查找",
@@ -793,8 +794,17 @@ export const zh = {
     title: "设置",
     nav: "设置分类",
     /** Leaves Settings for the page it was opened from. */
-    exit: "返回",
-    exitHint: "返回（Esc）",
+    exit: "返回应用",
+    exitHint: "返回应用（Esc）",
+    /** The sidebar's group headings; About's one row has none. */
+    groups: {
+      account: "账户",
+      app: "应用",
+      admin: "管理",
+      extend: "扩展与开发",
+    },
+    /** A row's button to its sub-page. */
+    configure: "设置",
     back: "后退",
     forward: "前进",
     /** The account row's second line. */
@@ -824,6 +834,50 @@ export const zh = {
     permissionDefault: "未询问",
     permissionUnsupported: "不支持",
     permissionFootnote: "权限属于这台设备上的浏览器或桌面应用，每台设备各自询问一次。",
+    /** Section headings the pages share. */
+    sections: {
+      interface: "界面",
+      costs: "费用",
+      conversations: "对话",
+      text: "文字",
+      terminal: "终端",
+      profile: "个人资料",
+      signIn: "登录",
+      agentApi: "Agent API",
+      installRun: "安装与运行",
+      links: "链接",
+      status: "状态",
+    },
+    /** What a row means, under its name, where no older string says it. */
+    hints: {
+      nickname: "侧栏和对话里显示的名字；留空时显示用户名。",
+      password: "修改后，下次登录要用新密码。",
+      signOut: "退出后，要用用户名和密码重新登录。",
+      language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
+      colorMode: "跟随系统时随系统的浅色或深色外观切换。",
+      textSize: "整个界面的文字一起放大或缩小。",
+      fontLatin: "英文字母和数字使用的字体。",
+      fontCjk: "中文使用的字体。",
+      terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
+      proxyAddress: "形如 http://127.0.0.1:7890；留空则跟随系统代理。",
+      proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
+      proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
+      traceProject: "只列出你拥有的 Project。",
+      traceAgent: "导入的对话归到这个 Agent 名下。",
+      traceFile: "一个 .jsonl 文件，选好就开始导入。",
+      createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
+      cli: "装好后可以在终端里用 penguin 命令操作这台服务端。",
+      costCenter: "查看用量和费用的明细。",
+    },
+    /** Keyboard: what a command does, where its name alone does not say. */
+    commandHints: {
+      "palette.toggle": "搜索并运行任意命令，或跳到一个页面。",
+      "sessions.search": "在你所有的对话里查找。",
+      "find.open": "在你正在使用的区域里查找文字。",
+      "find.all": "同时在页面的每个区域里查找文字。",
+    } as Partial<Record<string, string>>,
+    /** A row's button to a screen outside Settings. */
+    open: "打开",
     /** General: the chat card's caption. */
     chatCard: "对话",
     /** This device: what the tray icon's own menu holds, which this page cannot set. */
@@ -1322,12 +1376,74 @@ export const zh = {
   },
 
   commandPalette: {
-    title: "命令面板",
-    placeholder: "输入以筛选命令…",
-    noResults: "没有匹配的命令",
-    /** Footer of the palette; `toggle` is the formatted palette.toggle chord, null while unbound. */
-    hint: (toggle: string | null): string =>
-      toggle === null ? "↑↓ 选择 · Enter 执行" : `${toggle} 切换 · ↑↓ 选择 · Enter 执行`,
+    title: "搜索与命令",
+    /** The field's placeholder on each filter tab: what can be typed there. */
+    placeholder: {
+      all: "搜索对话、Agent、工作区、应用、命令或设置…",
+      conversations: "搜索对话标题…",
+      agents: "搜索 Agent 名称或描述…",
+      workspaces: "搜索工作区文件夹或其中的文件名…",
+      apps: "搜索应用名称…",
+      commands: "输入要执行的命令…",
+      settings: "搜索设置项…",
+    },
+    tabs: {
+      all: "全部",
+      conversations: "对话",
+      agents: "Agent",
+      workspaces: "工作区与文件",
+      apps: "应用",
+      commands: "命令",
+      settings: "设置",
+    },
+    /** The filter tabs' group, for a screen reader. */
+    tabsLabel: "筛选结果",
+    /** Group headings in the result list. */
+    headings: {
+      recentQueries: "最近搜索",
+      conversations: "对话",
+      agents: "Agent",
+      workspaces: "工作区",
+      files: "文件",
+      apps: "应用",
+      commands: "命令",
+      navigation: "前往",
+      settings: "设置",
+    },
+    /** The meta row's title: recents while the field is empty, results once something is typed. */
+    recent: "最近",
+    results: "搜索结果",
+    searching: "正在搜索…",
+    count: (n: number): string => `${n} 个`,
+    keySelect: "选择",
+    keyOpen: "打开",
+    keyTabs: "切换",
+    noResults: "没有找到搜索结果",
+    noResultsHint: "换个关键词试试，比如对话标题、Agent 名称、文件名或命令。",
+    noRecents: "还没有最近记录",
+    noRecentsHint: "输入关键词开始搜索。",
+    /** The place picker beside the count. */
+    placeLabel: "搜索范围",
+    placeProjects: "项目",
+    placeMachines: "机器",
+    allPlaces: "所有位置",
+    allProjects: "所有项目",
+    allMachines: "所有机器",
+    thisComputer: "这台电脑",
+    placeShortcut: (chord: string): string => `${chord} 打开`,
+    clearRecentQueries: "清除最近搜索",
+    /** What Enter does on a row whose meaning is not its title. */
+    newChatHere: "在此文件夹中新建对话",
+    showConversations: "显示其中的对话",
+    openAgentPage: "打开 Agent 页面",
+    /** Commands the palette offers on its own. */
+    newChat: "新建对话",
+    goTo: (page: string): string => `前往${page}`,
+    openSettings: "打开设置",
+    themeLight: "切换到浅色外观",
+    themeDark: "切换到深色外观",
+    themeSystem: "外观跟随系统",
+    switchLanguage: "Switch to English",
     harnessHistory: "Harness 历史",
     /** The desktop shell's native actions, offered here because its menu bar stays hidden. */
     installCli: "安装 penguin 命令…",
@@ -1621,6 +1737,9 @@ export const zh = {
     recent: "最近使用",
     /** The grid's own section, under the recent row. */
     allApps: "全部应用",
+    /** Under the grid: the gestures a card does not show, with a mouse and with a finger. */
+    arrangeHint: "拖动应用可调整顺序，拖到另一个应用上即可分组；右键查看更多操作",
+    arrangeHintTouch: "长按应用可调整顺序或查看更多操作",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**
@@ -1706,7 +1825,6 @@ export const zh = {
   },
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
-    title: "应用信息",
     /** The avatar-menu row. */
     menuEntry: "应用信息",
     /** The muted labels before the two addresses the identity block links to. */
@@ -1800,8 +1918,6 @@ export const zh = {
     restartNow: "重启并更新",
     /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
     installAndRestart: "安装并重启",
-    /** The update dialog's title once a release waits for its restart. */
-    readyTitle: (v: string | null) => (v !== null ? `新版本 v${v} 已准备就绪` : "新版本已准备就绪"),
     // —— the one-time notice after the app runs a newer version ——
     noticeTitle: (v: string) => `已更新到 v${v}`,
     noticeBody: "新版本已安装完成。",

@@ -16,6 +16,7 @@ import {
   NumberInputInput,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
+import { AppWindowIcon, SquareTerminalIcon } from "kubai-icons-react/line";
 // The app's toasts still render through the UI package's toaster (p4.md).
 import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
@@ -32,6 +33,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 const fields = ["terminalMaxOpen", "browserMaxOpen"] as const;
+const FIELD_ICONS = { terminalMaxOpen: SquareTerminalIcon, browserMaxOpen: AppWindowIcon };
 type Limits = Pick<ServerSettings, (typeof fields)[number]>;
 const defaults: Limits = {
   terminalMaxOpen: DEFAULT_TERMINAL_LIMIT,
@@ -142,8 +144,8 @@ export function ResourceLimitsSection() {
       )}
       <SettingsCard
         anchor="limits"
-        label={words.title}
-        footnote={words.info}
+        title={words.title}
+        description={words.info}
         footer={
           <SettingsFormFooter
             dirty={form.dirty}
@@ -179,27 +181,34 @@ export function ResourceLimitsSection() {
             // integers) is said under the name rather than silently clamped.
             <SettingsRow
               key={field}
+              icon={FIELD_ICONS[field]}
               label={words[field]}
               labelFor={id}
               description={words.range}
               error={invalid ? words.invalid : undefined}
             >
-              <NumberInput
-                className="w-40"
-                value={draftNumber(form.draft[field])}
-                onValueChange={(value) =>
-                  form.patch({ [field]: value === null ? "" : String(value) })
-                }
-                step={1}
-                disabled={!stored || busy}
-                required
-              >
-                <NumberInputGroup>
-                  <NumberInputDecrement />
-                  <NumberInputInput id={id} aria-invalid={invalid || undefined} />
-                  <NumberInputIncrement />
-                </NumberInputGroup>
-              </NumberInput>
+              {(describedBy) => (
+                <NumberInput
+                  className="w-40"
+                  value={draftNumber(form.draft[field])}
+                  onValueChange={(value) =>
+                    form.patch({ [field]: value === null ? "" : String(value) })
+                  }
+                  step={1}
+                  disabled={!stored || busy}
+                  required
+                >
+                  <NumberInputGroup>
+                    <NumberInputDecrement />
+                    <NumberInputInput
+                      id={id}
+                      aria-invalid={invalid || undefined}
+                      {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                    />
+                    <NumberInputIncrement />
+                  </NumberInputGroup>
+                </NumberInput>
+              )}
             </SettingsRow>
           );
         })}

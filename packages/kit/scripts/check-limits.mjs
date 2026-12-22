@@ -42,7 +42,10 @@ budget(
   js.reduce((sum, f) => sum + size(f.contents), 0),
   256 * 1024,
 );
-budget("Kit CSS (gzip)", size(css), 72 * 1024);
+// 73 KiB since the owner's December shell requests (settings v2, sidebar v2, the floating composer,
+// the destination grid): each landed under the old 72 KiB after its own measured trims, together
+// they need about 0.7 KiB more. Raise it again only with the same kind of accounting.
+budget("Kit CSS (gzip)", size(css), 73 * 1024);
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),

@@ -15,8 +15,8 @@ import {
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
-  PromptInputTray,
-  PromptInputTrayBar,
+  PromptInputPills,
+  PromptInputStack,
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -96,21 +96,20 @@ export default function AppShellSheet() {
             </AppShellHeader>
             <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4">
               <h1 className="text-2xl font-medium tracking-tight">What’s next?</h1>
-              <PromptInputTray className="max-w-2xl">
-                <PromptInputTrayBar>
+              <PromptInputStack className="max-w-2xl">
+                <PromptInputPills>
                   <Button variant="ghost" size="sm">
                     <FolderIcon />
                     docs-site
                     <ChevronDownIcon />
                   </Button>
-                  <span aria-hidden className="flex-1" />
                   <Button variant="ghost" size="sm" aria-label="This machine, connected">
                     <MonitorIcon />
                     This machine
                     <StatusDot status="success" className="size-1.5" />
                     <ChevronDownIcon />
                   </Button>
-                </PromptInputTrayBar>
+                </PromptInputPills>
                 <PromptInput variant="raised" onSubmit={() => {}}>
                   <PromptInputBody>
                     <PromptInputTextarea placeholder="Ask the agent to do something…" />
@@ -119,7 +118,7 @@ export default function AppShellSheet() {
                     <PromptInputSubmit />
                   </PromptInputFooter>
                 </PromptInput>
-              </PromptInputTray>
+              </PromptInputStack>
             </div>
           </SidebarInset>
         </AppShellBody>

@@ -401,6 +401,11 @@ export interface SessionBatchPageRequest {
   withCounts?: boolean;
   /** The user's own rows only: leave an organization's own sessions out of page and totals. */
   excludeOrg?: boolean;
+  /**
+   * Title search, as the Agent-level list's `search`: rows whose title, id, Workspace or Agent
+   * holds it (case-insensitive). The search palette asks every Agent of a Project in one request.
+   */
+  search?: string;
 }
 
 /**

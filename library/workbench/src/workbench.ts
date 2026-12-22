@@ -131,18 +131,19 @@ export interface WorkbenchAppCenter {
   /** At most 60 characters; the first tab's `titleZh` when absent. */
   titleZh?: string;
   /**
-   * A Lucide icon id ("chart-column", https://lucide.dev/icons), drawn on the app tile in
-   * `iconHue`. Absent, or an id Lucide does not have, the tile draws the default drawing for the
-   * app's id. A path to an image file under `ui/` (the earlier form) still reads, and is still
-   * checked and served at the icon route, but no tile draws it.
+   * A Lucide icon id ("chart-column", https://lucide.dev/icons), drawn in white on the app icon's
+   * tile for `iconHue` (the kit's `AppIcon` mark). Absent, the app wears the default app icon; an
+   * id Lucide does not have draws an app's window. A path to an image file under `ui/` (the
+   * earlier form) still reads and is served at the icon route: a monochrome SVG is drawn the same
+   * way as a Lucide icon, any other image is not.
    */
   icon?: string;
-  /** The tile's tint for a Lucide `icon` (one of AppIconHue); the app id's tint when absent. */
+  /** The tile for a Lucide `icon` (one of AppIconHue); one the app's id picks when absent. */
   iconHue?: AppIconHue;
   /**
    * A full-colour square icon under `ui/`, in the formats and size an image `icon` takes but never
-   * a monochrome SVG: the App Center's tile and the sidebar's mark draw it filling the kit's app
-   * tile, before the Lucide drawing. Kept only when it holds up; one that does not is dropped with
+   * a monochrome SVG: every app icon of the app draws it filling the tile, before the Lucide
+   * icon. Kept only when it holds up; one that does not is dropped with
    * a hint, and the shortcut stays.
    */
   colorIcon?: string;
@@ -151,8 +152,9 @@ export interface WorkbenchAppCenter {
 }
 
 /**
- * The tints an app tile may take, by name: the kit's EntityIcon tones, the same seven hues an
- * app id's default tile lands on.
+ * The tints a manifest may name for its icon's tile. The App Center maps each to the app icons'
+ * palette tile of its family (app-icon-of.tsx: amber is orange, violet purple, pink red), since a
+ * tile has to carry a white mark.
  */
 export type AppIconHue = "red" | "amber" | "green" | "teal" | "blue" | "violet" | "pink";
 

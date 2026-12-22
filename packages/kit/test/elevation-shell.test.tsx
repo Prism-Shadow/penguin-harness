@@ -7,13 +7,13 @@ import {
   PromptInput,
   PromptInputBody,
   PromptInputTextarea,
-  PromptInputTray,
-  PromptInputTrayBar,
+  PromptInputPills,
+  PromptInputStack,
 } from "../src/components/prompt-input"
 
 // DESIGN.md §Elevation on Fluent 2 (.review/home-lab/ELEVATION-FLUENT.md §2.4, Part 3): the main
 // column is a sheet on the chrome (shadow-sheet + the soft edge), the composer a raised card
-// (shadow-4, 8 on focus) on a recessed tray (surface, the soft edge, no shadow).
+// (shadow-4, 8 on focus) under its floating pills, with no plane beneath.
 const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8")
 
 function rule(selector: string) {
@@ -23,7 +23,7 @@ function rule(selector: string) {
   return m[1]!.split(/\s+/)
 }
 
-describe("the composer's two layers", () => {
+describe("the floating composer", () => {
   it("keeps the filled field as the default and marks the raised card", () => {
     const filled = renderToStaticMarkup(
       <PromptInput onSubmit={() => {}}>
@@ -33,19 +33,19 @@ describe("the composer's two layers", () => {
       </PromptInput>
     )
     expect(filled).toContain('data-variant="filled"')
-    const tray = renderToStaticMarkup(
-      <PromptInputTray>
-        <PromptInputTrayBar>context</PromptInputTrayBar>
+    const stack = renderToStaticMarkup(
+      <PromptInputStack>
+        <PromptInputPills>context</PromptInputPills>
         <PromptInput variant="raised" onSubmit={() => {}}>
           <PromptInputBody>
             <PromptInputTextarea />
           </PromptInputBody>
         </PromptInput>
-      </PromptInputTray>
+      </PromptInputStack>
     )
-    expect(tray).toContain('data-slot="prompt-input-tray"')
-    expect(tray).toContain('data-slot="prompt-input-tray-bar"')
-    expect(tray).toContain('data-variant="raised"')
+    expect(stack).toContain('data-slot="prompt-input-stack"')
+    expect(stack).toContain('data-slot="prompt-input-pills"')
+    expect(stack).toContain('data-variant="raised"')
   })
 
   it("lifts the card at shadow-4, 8 while its text has focus, none while disabled", () => {
@@ -55,11 +55,6 @@ describe("the composer's two layers", () => {
     )
   })
 
-  it("sinks the tray to the recessed plane with no shadow", () => {
-    const tray = rule(".pk-prompt-input-tray")
-    expect(tray).toEqual(expect.arrayContaining(["bg-surface", "ring-edge-soft"]))
-    expect(tray.some((c) => /(^|:)shadow-/.test(c))).toBe(false)
-  })
 })
 
 describe("the sheet shell", () => {

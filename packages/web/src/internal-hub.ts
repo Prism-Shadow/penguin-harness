@@ -43,6 +43,7 @@ export {
   ModelPickerModal,
   ProviderMark,
   SELECTABLE_THINKING_LEVELS,
+  ThinkingLevelChoices,
   ThinkingLevelSelect,
   appliedLevel,
   compactionTally,
@@ -58,6 +59,7 @@ export {
   sessionThinkingLevel,
   thinkingLevelLabel,
   thinkingLevelName,
+  thinkingLevelSuffix,
   thinkingOnOffNames,
   trailingCompaction,
 } from "@prismshadow/penguin-library-model/web";

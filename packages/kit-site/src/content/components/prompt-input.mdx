@@ -70,13 +70,20 @@ PromptInput
     └── PromptInputSubmit
 ```
 
-For the two-layer composer, wrap the form in a tray:
+For a conversation's composer, stack floating pills over the card:
 
 ```text
-PromptInputTray
-├── PromptInputTrayBar
-│   └── Button (one per picker)
+PromptInputStack
+├── PromptInputPills
+│   ├── span (a fact: quiet text)
+│   ├── Button or Toggle (a capsule)
+│   └── Context
 └── PromptInput variant="raised"
+    └── PromptInputFooter
+        ├── PromptInputTools
+        │   ├── PromptInputActionMenu
+        │   └── PromptInputExtras
+        └── PromptInputSubmit
 ```
 
 ## Coming From AI SDK Elements
@@ -117,20 +124,18 @@ Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submit
   previewClassName="h-auto"
 />
 
-### Tray
+### Floating Stack
 
-A two-layer composer. The tray's bar holds where the message goes: the agent, the workspace, the machine. The raised card on it holds what is said and how it runs.
+The composer for a conversation. A quiet line over the card says where the message goes; what can be pressed there (Files, the context gauge) floats as a capsule. The card holds the text, the "+", the run settings and send.
 
-The card takes `shadow-4`, and `shadow-8` while its text has focus. Its toolbar controls become ghost buttons, so send is the one filled control. A `Button` or `Toggle` in the bar becomes a quiet text picker, and the bar scrolls sideways when the composer is narrow, its cut edge fading.
-
-On a narrow tray, show the pickers' marks alone and keep their names as accessible names, as the demo does below 26rem of bar: the workspace name truncates first, and the machine keeps its mark and status dot.
+`collapsed` rests it as one low bar: the toolbar's start (the "+"), one line of text, and the toolbar's end (a model label, the mic, send). Collapse it while the reader scrolls back through history and the composer is empty, even with the caret still in it. The line and `PromptInputExtras` fold away, and come back when it opens.
 
 <ComponentPreview
-  name="prompt-input-tray"
+  name="prompt-input-stack"
   previewClassName="h-auto"
 />
 
-The bar can come after the card instead of before it. `variant="raised"` also works without a tray, as a card lifted off the page.
+The card keeps its bottom edge and its corners. Only its top edge and the text move, on the layout springs. With reduced motion, or `animate={false}` for a state restored on load, it changes at once.
 
 ### Dictation
 
@@ -173,15 +178,24 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
 | `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
-| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page or a tray, with ghost toolbar controls. |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page, with ghost toolbar controls: the card of a `PromptInputStack`. |
 
-### PromptInputTray
+### PromptInputStack
 
-The two-layer composer's base: a recessed plane that holds a `PromptInputTrayBar` and a `PromptInput variant="raised"`. Its radius is the card's plus the gap between them, so the corners stay concentric. Takes the props of a `div`.
+The floating composer: `PromptInputPills` over a `PromptInput variant="raised"`. Takes the props of a `div`.
 
-### PromptInputTrayBar
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `collapsed` | `boolean` | `false` | Rest as one low bar. The pills and `PromptInputExtras` fold away. |
+| `animate` | `boolean` | `true` | `false` applies the next change at once. |
 
-The tray's row of pickers. Every `Button` or `Toggle` in it is drawn as muted text with no edge, filled only while hovered, open or pressed. Takes the props of a `div`.
+### PromptInputPills
+
+A plain `span` in it is a fact, drawn as quiet text; every `Button`, `Toggle` or `Context` trigger floats as a capsule, the `Context` trigger at the row's far end. On a narrow composer the row scrolls sideways. Takes the props of a `div`.
+
+### PromptInputExtras
+
+Toolbar controls that fold away while the stack is collapsed. Takes the props of a `div`.
 
 ### PromptInputTextarea
 
