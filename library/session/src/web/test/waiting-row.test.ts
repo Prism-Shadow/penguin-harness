@@ -124,8 +124,8 @@ describe("the row's room", () => {
       for (const { el, tell } of [...observers])
         if (el === column()) {
           const kept = parseFloat(column().style.minHeight) || 0;
-          const contentRect = { height: Math.max(height, kept), width };
-          tell([{ target: el, contentRect }] as never, null as never);
+          const size = { blockSize: Math.max(height, kept), inlineSize: width };
+          tell([{ target: el, borderBoxSize: [size] }] as never, null as never);
         }
     });
   const column = () => document.querySelector<HTMLElement>("[data-find-region] > div")!;

@@ -71,21 +71,22 @@ export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awa
 }
 
 /**
- * Keeps the transcript's column at least as tall as it was with the row, from the update that
- * takes the row away until the content is taller by itself: a view that stands at the end would
- * follow a column that gets shorter, and pull everything above down with it. Call it before the
- * effect that follows the end.
+ * Keeps the transcript at least as tall as it was with the row, from the update that takes the
+ * row away until the content is taller by itself: a view that stands at the end would follow a
+ * transcript that gets shorter, and pull everything above down with it. `viewport` scrolls, and
+ * its only child is the column. Call it before the effect that follows the end.
  */
-export function useAnswerRoom(column: RefObject<HTMLElement | null>, waiting: boolean): void {
+export function useAnswerRoom(viewport: RefObject<HTMLElement | null>, waiting: boolean): void {
   const height = useRef(0);
   useLayoutEffect(() => {
-    const el = column.current;
-    if (el === null || typeof ResizeObserver === "undefined") return;
+    const column = viewport.current?.firstElementChild;
+    if (!(column instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
+    const sizeOf = (entry: ResizeObserverEntry) => entry.borderBoxSize[0]!;
     if (waiting) {
       const seen = new ResizeObserver(([entry]) => {
-        height.current = entry!.contentRect.height;
+        height.current = sizeOf(entry!).blockSize;
       });
-      seen.observe(el);
+      seen.observe(column);
       return () => seen.disconnect();
     }
     const room = height.current;
@@ -93,19 +94,19 @@ export function useAnswerRoom(column: RefObject<HTMLElement | null>, waiting: bo
     if (room === 0) return;
     const release = () => {
       grown.disconnect();
-      el.style.minHeight = "";
+      column.style.minHeight = "";
     };
     let width: number | undefined;
     const grown = new ResizeObserver(([entry]) => {
-      const now = entry!.contentRect;
-      width ??= now.width;
+      const now = sizeOf(entry!);
+      width ??= now.inlineSize;
       // In a column of another width the row would have had another height.
-      if (now.height > room || now.width !== width) release();
+      if (now.blockSize > room || now.inlineSize !== width) release();
     });
-    el.style.minHeight = `${room}px`;
-    grown.observe(el);
+    column.style.minHeight = `${room}px`;
+    grown.observe(column);
     return release;
-  }, [column, waiting]);
+  }, [viewport, waiting]);
 }
 
 export function WaitingRow({ awaited }: { awaited: Awaited }) {
