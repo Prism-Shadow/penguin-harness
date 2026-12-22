@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `core`
-- **PR:** PR_URL
+- **PR:** [#2377](https://github.com/Prism-Shadow/penguin-harness/pull/2377)
 
 [English](2026-12-22-title-columns.md)
 
