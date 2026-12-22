@@ -13,13 +13,18 @@
  * - Given the page reports its light/dark choice, the app's appearance takes it and it is kept for
  *   the next launch; the window's own fill follows the new mode while the material is off. A value
  *   that is not a mode, or the same one again, or one from another page changes nothing.
+ * - Given a loaded page that never reports (an older server's), the app goes back to the system's
+ *   appearance after a grace and the saved choice is left alone; the next page to report is heard,
+ *   and kept, even when it says "system". A page that reported, before or after its load ended, is
+ *   never let go.
  * - Given the page says where its top row is centred, the traffic lights move there; a centre
  *   that is not a number, not positive or past any row is ignored, and so is any centre off macOS.
  * - Given a message from a page other than the main window's, nothing happens to the window,
  *   the refusal is logged and the question is answered `false`.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  APPEARANCE_REPORT_GRACE_MS,
   WINDOW_MATERIAL_CHANNEL,
   gpuCompositingOn,
   installWindowMaterial,
@@ -84,7 +89,7 @@ function setup(
   };
   const log: string[] = [];
   const remembered: string[] = [];
-  installWindowMaterial(
+  const lifecycle = installWindowMaterial(
     ipc,
     () => window,
     appearance,
@@ -99,6 +104,7 @@ function setup(
     appearance,
     log,
     remembered,
+    lifecycle,
     send: (channel: string, sender: unknown, ...args: unknown[]) =>
       on.get(channel)?.({ sender }, ...args),
     invoke: (channel: string, sender: unknown) => handle.get(channel)?.({ sender }),
@@ -213,6 +219,48 @@ describe("installWindowMaterial: the appearance", () => {
     expect(appearance.themeSource).toBe("system");
     expect(remembered).toEqual([]);
     expect(log.length).toBe(1);
+  });
+});
+
+describe("installWindowMaterial: a page that does not report its mode", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("gets the system's appearance back after the grace, and the saved choice stays", () => {
+    const { appearance, lifecycle, remembered } = setup("darwin", { systemDark: true });
+    appearance.themeSource = "light";
+    lifecycle.navigated();
+    lifecycle.loaded();
+    vi.advanceTimersByTime(APPEARANCE_REPORT_GRACE_MS - 1);
+    expect(appearance.themeSource).toBe("light");
+    vi.advanceTimersByTime(1);
+    expect(appearance.themeSource).toBe("system");
+    expect(remembered).toEqual([]);
+  });
+
+  it("does not outlast the next page that reports, and keeps what it says", () => {
+    const { appearance, lifecycle, send, page, remembered } = setup("darwin");
+    appearance.themeSource = "dark";
+    lifecycle.loaded();
+    vi.advanceTimersByTime(APPEARANCE_REPORT_GRACE_MS);
+    lifecycle.navigated();
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "system");
+    lifecycle.loaded();
+    vi.advanceTimersByTime(APPEARANCE_REPORT_GRACE_MS * 2);
+    expect(appearance.themeSource).toBe("system");
+    expect(remembered).toEqual(["system"]);
+  });
+
+  it("is not a page that reported before its load ended, or during the grace", () => {
+    for (const early of [true, false]) {
+      const { appearance, lifecycle, send, page } = setup("darwin");
+      lifecycle.navigated();
+      if (early) send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "dark");
+      lifecycle.loaded();
+      if (!early) send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "dark");
+      vi.advanceTimersByTime(APPEARANCE_REPORT_GRACE_MS * 2);
+      expect(appearance.themeSource).toBe("dark");
+    }
   });
 });
 

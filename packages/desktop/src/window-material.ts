@@ -15,6 +15,8 @@
  *   it, so a light page on a dark system gets a light material under its sidebar, not a dark one
  *   showing through its light fill. The shell keeps the choice for the next launch
  *   (window-appearance.ts).
+ *   A page that never reports (an older server's) is not held to a choice another page saved:
+ *   shortly after it loads the shell goes back to the system's appearance.
  * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
  *   the page says where the row's centre is (`placeButtons`) and the lights are moved there.
  *
@@ -99,6 +101,20 @@ export interface MaterialIpc {
   handle(channel: string, listener: (event: MaterialEvent) => unknown): unknown;
 }
 
+/**
+ * How long a loaded page may say nothing about its mode before the shell lets go of the saved
+ * one. A page that reports does it as it first renders; an older server's page never does.
+ */
+export const APPEARANCE_REPORT_GRACE_MS = 5_000;
+
+/** What the shell says about the main window's page, for the appearance it may not report. */
+export interface WindowMaterialPage {
+  /** Another page took the window: it has reported nothing yet. */
+  navigated(): void;
+  /** The page has loaded: past the grace, a silent one gets the system's appearance back. */
+  loaded(): void;
+}
+
 /** The tallest top row the lights follow; a centre past it is a page's mistake, not a row. */
 const MAX_ROW_CENTER = 200;
 
@@ -117,7 +133,7 @@ export function installWindowMaterial(
   gpuCompositing: () => boolean = () => true,
   /** Keeps the page's light/dark choice for the next launch. */
   rememberAppearance: (appearance: WindowAppearance) => void = () => undefined,
-): void {
+): WindowMaterialPage {
   const ownWindow = (event: MaterialEvent): MaterialWindow | null => {
     const target = currentWindow();
     if (target === null || target.isDestroyed()) return null;
@@ -167,10 +183,21 @@ export function installWindowMaterial(
     stateOf(target).wanted = on === true;
     apply(target);
   });
+  let reported = false;
+  let letGo = false;
+  let waiting: ReturnType<typeof setTimeout> | null = null;
+  const stopWaiting = () => {
+    if (waiting !== null) clearTimeout(waiting);
+    waiting = null;
+  };
   ipc.on(WINDOW_MATERIAL_CHANNEL.setAppearance, (event, value) => {
     const next = windowAppearanceValue(value);
     if (next === null || ownWindow(event) === null) return;
-    if (next === appearance.themeSource) return;
+    reported = true;
+    stopWaiting();
+    // After a silent page the saved choice may differ from the appearance in force.
+    if (next === appearance.themeSource && !letGo) return;
+    letGo = false;
     // `updated` follows, and re-applies the window's fill in the new mode.
     appearance.themeSource = next;
     rememberAppearance(next);
@@ -192,4 +219,22 @@ export function installWindowMaterial(
     if (centerY <= 0 || centerY > MAX_ROW_CENTER) return;
     target.setWindowButtonPosition(trafficLightPosition(centerY));
   });
+  return {
+    navigated() {
+      reported = false;
+      stopWaiting();
+    },
+    loaded() {
+      if (reported) return;
+      stopWaiting();
+      waiting = setTimeout(() => {
+        waiting = null;
+        // The saved choice was another page's: left in place it would pin this one's
+        // `prefers-color-scheme` with no way to change it. It stays saved for the page that made it.
+        if (appearance.themeSource === "system") return;
+        letGo = true;
+        appearance.themeSource = "system";
+      }, APPEARANCE_REPORT_GRACE_MS);
+    },
+  };
 }

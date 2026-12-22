@@ -146,6 +146,7 @@ import {
   gpuCompositingOn,
   installWindowMaterial,
   materialWindowOptions,
+  type WindowMaterialPage,
 } from "./window-material.js";
 import { readWindowAppearance, writeWindowAppearance } from "./window-appearance.js";
 import { resolveTrayLocale } from "./tray-menu.js";
@@ -211,6 +212,8 @@ app.setName(identity.name);
 if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId);
 
 let win: BrowserWindow | null = null;
+/** Told when the main window's page changes, for the appearance it may not report. */
+let materialPage: WindowMaterialPage | null = null;
 /**
  * The start window (start-window.ts), while a start of the shell's own server is in progress or
  * has failed and waits for Retry; it goes once the main window is on screen.
@@ -419,7 +422,11 @@ function createWindow(url: string): void {
   // came back on another data root. The page asks for a password this installation does not
   // have, so the shell answers it the way it signs every window in (see signInFromDataRoot). Both events are needed: the App routes to the
   // sign-in page within the loaded page, and the server redirects to it across a load.
-  win.webContents.on("did-navigate", (_event, url) => onMainWindowNavigated(url));
+  win.webContents.on("did-navigate", (_event, url) => {
+    materialPage?.navigated();
+    onMainWindowNavigated(url);
+  });
+  win.webContents.on("did-finish-load", () => materialPage?.loaded());
   win.webContents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
     if (isMainFrame) onMainWindowNavigated(url);
   });
@@ -1366,7 +1373,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // own page alone (window-controls.ts).
       installWindowControls(ipcMain, () => win, logLine);
       // The page's say over the macOS material and where the traffic lights sit (window-material.ts).
-      installWindowMaterial(
+      materialPage = installWindowMaterial(
         ipcMain,
         () => win,
         nativeTheme,
