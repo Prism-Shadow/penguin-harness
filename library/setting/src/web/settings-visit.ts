@@ -32,9 +32,10 @@ export interface SettingsVisit {
   returnPath(): string;
   /** Whether the history has an entry behind and ahead of the one on screen. */
   history(): { canBack: boolean; canForward: boolean };
-  keepScroll(pathname: string, entry: string, top: number): void;
+  /** `address` is the page's path and hash. */
+  keepScroll(address: string, entry: string, top: number): void;
   /** Where the page was scrolled to when this entry was last on screen; undefined for a new one. */
-  scrollTop(pathname: string, entry: string): number | undefined;
+  scrollTop(address: string, entry: string): number | undefined;
   /** Writes the visit to the tab's storage; an arrival writes by itself. */
   save(): void;
   subscribe(listener: () => void): () => void;
@@ -67,8 +68,11 @@ function parse(raw: string | null): Partial<Kept> {
   };
 }
 
-/** A key names a position on one page: the first entry of every tab has the same key. */
-const place = (pathname: string, entry: string) => `${entry} ${pathname}`;
+/**
+ * A key names a position at one address: an entry the browser made (the tab's first, an address
+ * edited in it) has none of its own.
+ */
+const place = (address: string, entry: string) => `${entry} ${address}`;
 
 export function createSettingsVisit(
   storage: () => Pick<Storage, "getItem" | "setItem">,
@@ -112,8 +116,8 @@ export function createSettingsVisit(
     },
     returnPath: () => returnPath,
     history: () => reach,
-    keepScroll(pathname, key, top) {
-      const name = place(pathname, key);
+    keepScroll(address, key, top) {
+      const name = place(address, key);
       scroll.delete(name);
       scroll.set(name, top);
       for (const oldest of scroll.keys()) {
@@ -121,7 +125,7 @@ export function createSettingsVisit(
         scroll.delete(oldest);
       }
     },
-    scrollTop: (pathname, key) => scroll.get(place(pathname, key)),
+    scrollTop: (address, key) => scroll.get(place(address, key)),
     save,
     subscribe(listener) {
       listeners.add(listener);

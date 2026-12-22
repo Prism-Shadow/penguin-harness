@@ -61,11 +61,14 @@ const scrollerOf = (root: HTMLElement | null): HTMLElement | null =>
 export function useSettingsPlace(): RefObject<HTMLDivElement | null> {
   const { pathname, hash, key } = useLocation();
   const action = useNavigationType();
+  // The row is part of the place: an address edited in the tab makes an entry with no key of its
+  // own, which only the address tells from the tab's first one.
+  const address = `${pathname}${hash}`;
   // Read once per entry, before this visit to it starts writing its own position.
-  const arrival = useRef<{ key: string; pathname: string; top: number | undefined } | null>(null);
-  if (arrival.current?.key !== key || arrival.current.pathname !== pathname) {
-    const top = action === "POP" ? settingsVisit.scrollTop(pathname, key) : undefined;
-    arrival.current = { key, pathname, top };
+  const arrival = useRef<{ key: string; address: string; top: number | undefined } | null>(null);
+  if (arrival.current?.key !== key || arrival.current.address !== address) {
+    const top = action === "POP" ? settingsVisit.scrollTop(address, key) : undefined;
+    arrival.current = { key, address, top };
   }
   const { top } = arrival.current;
   const root = useSettingsAnchor(top === undefined ? hash.slice(1) : "", key);
@@ -78,7 +81,7 @@ export function useSettingsPlace(): RefObject<HTMLDivElement | null> {
     if (hold === null && shown.current !== pathname) scroller.scrollTop = 0;
     shown.current = pathname;
     const keep = () => {
-      if (hold?.holding() !== true) settingsVisit.keepScroll(pathname, key, scroller.scrollTop);
+      if (hold?.holding() !== true) settingsVisit.keepScroll(address, key, scroller.scrollTop);
     };
     scroller.addEventListener("scroll", keep, { passive: true });
     window.addEventListener("pagehide", settingsVisit.save);
@@ -87,7 +90,7 @@ export function useSettingsPlace(): RefObject<HTMLDivElement | null> {
       scroller.removeEventListener("scroll", keep);
       window.removeEventListener("pagehide", settingsVisit.save);
     };
-  }, [root, pathname, key, top]);
+  }, [root, pathname, address, key, top]);
   // Its fades (PAGE_EDGES in settings-route.tsx, the archived list's own) follow it.
   useEffect(() => {
     const scroller = scrollerOf(root.current);
