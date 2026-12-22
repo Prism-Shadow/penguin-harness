@@ -9,7 +9,7 @@
  */
 import { HttpError } from "@prismshadow/penguin-library-http";
 
-/** Max title length for manual renames: looser than the auto-generated 30-char limit, to accommodate users' own organizing conventions. */
+/** Max title length for manual renames: looser than the auto-generated limit, to accommodate users' own organizing conventions. */
 export const SESSION_TITLE_MAX = 120;
 
 /**
