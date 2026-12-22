@@ -7,13 +7,13 @@
  * long for the box wraps wherever the edge falls, and a text of several lines numbers them, so a
  * wrapped row, which carries no number, cannot be taken for a line of its own.
  *
- * `ExactText` is the kit's code well. It shows sixteen whole rows and scrolls, without the well's
+ * `ExactText` is the kit's code well. It shows a number of whole rows and scrolls, without the well's
  * edge fade: a dimmed row is a row half read. As long as rows are below, its foot says how many,
  * beside the button that opens the text whole. The foot stands whenever the text runs past the
  * box, at its end too, so nothing under it moves while the text is scrolled. `ExactInline` is the
  * same text in a line of its caller's.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Button,
   CodeBlock,
@@ -87,6 +87,7 @@ export function ExactText({
   label,
   code = false,
   sample = false,
+  rows = 16,
   size,
 }: {
   lines: readonly VisibleLine[];
@@ -96,6 +97,8 @@ export function ExactText({
   code?: boolean;
   /** A file's content: its start and how much follows are enough to decide by (approval-keys.ts). */
   sample?: boolean;
+  /** How many rows are in sight until it is scrolled or opened. */
+  rows?: number;
   size?: "default" | "sm";
 }) {
   const box = useRef<HTMLPreElement>(null);
@@ -140,8 +143,9 @@ export function ExactText({
         className={cn(
           "[--scroll-fade-mask:linear-gradient(#000,#000)] data-wrap:break-all data-wrap:whitespace-break-spaces",
           !open &&
-            "max-h-[calc(16lh+--spacing(4))] group-data-[size=sm]/code-block:max-h-[calc(16lh+--spacing(2.5))]",
+            "max-h-[calc(var(--rows)*1lh+--spacing(4))] group-data-[size=sm]/code-block:max-h-[calc(var(--rows)*1lh+--spacing(2.5))]",
         )}
+        style={{ "--rows": rows } as CSSProperties}
       >
         {drawn.map((line, i) => (
           <CodeBlockLine key={i} className={cn(EXACT, code && CODE_ORDER)}>

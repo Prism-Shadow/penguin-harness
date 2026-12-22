@@ -790,16 +790,13 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
-  // before deciding, so below sm the preview wraps in full (pre-wrap, no truncation, the block
-  // may grow) instead of clipping.
-  const pendingPreview = page.getByText("$ ls -la").first();
-  await expect(pendingPreview, "full command shown while pending @390").toBeVisible();
-  const pv = await pendingPreview.evaluate((el) => ({
-    whiteSpace: getComputedStyle(el).whiteSpace,
-    clipped: el.scrollWidth > el.clientWidth + 1,
-  }));
-  expect(pv.whiteSpace, "pending preview wraps below sm").toBe("pre-wrap");
-  expect(pv.clipped, "pending preview not clipped @390").toBe(false);
+  // before deciding, so it stands in a box of its own that wraps and never clips sideways.
+  const command = page.getByRole("region", { name: "cmd", exact: true });
+  await expect(command, "full command shown while pending @390").toHaveText("ls -la");
+  expect(
+    await command.evaluate((el) => el.scrollWidth > el.clientWidth + 1),
+    "pending command not clipped @390",
+  ).toBe(false);
 
   // Approve and let the turn finish: the per-reply stats footer must keep to its one fixed
   // line at 390 (it used to wrap its chips onto a clipped second row that painted over the

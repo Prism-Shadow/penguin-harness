@@ -6,12 +6,16 @@
  * - Given a command of two lines and a harmless description, then both lines are there with their
  *   blanks, ahead of the description, which is named as the agent's word and is not the title.
  * - Given a path deep in folders that leads out of the workspace, then it is there whole, and the
- *   card says where it leads.
+ *   card says next to the buttons where it leads.
+ * - Given a call asked again because a path leads elsewhere by now, or one that names an argument
+ *   twice, then the card says so there, too.
+ * - Given a card whose start is above what is in sight, then the buttons' row says so, and a press
+ *   there brings it.
  * - Given a character nobody would see, then a mark stands for it and the card counts it.
  * - Given a tool the app does not know, then every argument is there under its own name.
  * - Only a file's content is marked as a sample for the approval keys: a command never is.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -43,11 +47,12 @@ afterEach(async () => {
 /** The card of the call of `name`, waiting. */
 async function card(
   name: string,
-  args: object,
+  args: object | string,
   outside?: PendingApproval["outside"],
 ): Promise<HTMLElement> {
   const model = createStreamModel();
-  const call = toolCall({ name, arguments: JSON.stringify(args), toolCallId: "c" });
+  const json = typeof args === "string" ? args : JSON.stringify(args);
+  const call = toolCall({ name, arguments: json, toolCallId: "c" });
   pushMessage(model, call);
   const pending: PendingApproval = { toolCall: call, ...(outside ? { outside } : {}) };
   const ctx = {
@@ -102,9 +107,56 @@ describe("the card of a waiting tool call", () => {
     expectInOrder(it.textContent!, [
       "file_path",
       file_path,
-      S.chat.approvalOutside("/srv/elsewhere/notes.md"),
       "content",
+      S.chat.approvalOutside("/srv/elsewhere/notes.md"),
+      S.chat.deny,
     ]);
+  });
+
+  it("says that a path leads elsewhere since the call was allowed, and that a name came twice", async () => {
+    const it = await card("write_file", '{"file_path":"a","file_path":"b/notes.md"}', [
+      { argument: "file_path", path: "/srv/notes.md", moved: true },
+    ]);
+    expectInOrder(it.textContent!, [
+      "b/notes.md",
+      S.chat.approvalMoved("/srv/notes.md"),
+      S.chat.approvalRepeated("file_path"),
+      S.chat.deny,
+    ]);
+  });
+
+  it("says beside the buttons that the call starts above what is in sight, and brings its start", async () => {
+    let report: (seen: boolean, top: number) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly tell: (entries: unknown[]) => void) {}
+        observe(el: Element) {
+          if (el.getAttribute("data-slot") !== "confirmation-title") return;
+          report = (isIntersecting, top) =>
+            this.tell([{ isIntersecting, boundingClientRect: { top }, rootBounds: { top: 56 } }]);
+        }
+        disconnect() {}
+      },
+    );
+    const it = await card("exec_command", { cmd: "a\nb" });
+    const start = () =>
+      it.querySelector<HTMLElement>(
+        "[data-slot=confirmation-actions] > button:not([data-decision])",
+      );
+    expect(start()).toBeNull();
+    await act(async () => report(false, -300));
+    expect(start()!.textContent).toBe(S.chat.approvalStart);
+    const scrolled = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    vi.spyOn(it, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -320, 300, 900));
+    await act(async () => start()!.click());
+    expect(scrolled).toHaveBeenCalledWith({ top: -320 - 56 });
+    expect(document.activeElement).toBe(it);
+    // Below what is in sight it has not been passed yet, and in sight there is nothing to say.
+    await act(async () => report(false, 900));
+    expect(start()).toBeNull();
+    await act(async () => report(true, 100));
+    expect(start()).toBeNull();
   });
 
   it("marks a character nobody would see, and says so", async () => {

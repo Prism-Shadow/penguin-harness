@@ -54,7 +54,7 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit";
 import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
-import { ApprovalRequest } from "./approval-request";
+import { ApprovalRequest, RequestStart } from "./approval-request";
 import { LinkedText, findPlainWebUrls } from "./linked-text";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
 
@@ -523,6 +523,7 @@ function WaitingApproval({
     <Confirmation ref={ref} state="approval-requested" shortcutsLive={live} className="ms-6">
       {children}
       <ConfirmationActions>
+        <RequestStart card={ref} />
         <ConfirmationAction
           decision="deny"
           aria-label={S.chat.deny}

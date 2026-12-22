@@ -102,6 +102,10 @@ export interface SessionRuntimeText {
   approveUnclear(): string;
   /** Under a path of the call that waits: it leads outside the Session's workspace, and where to. */
   approveOutside(path: string): string;
+  /** The same for a path that has come to lead there since the person allowed the call. */
+  approveMoved(path: string): string;
+  /** Near the question: arguments the call names more than once, `names` separated by commas. */
+  approveRepeated(names: string): string;
   /** The model's own description of the call that waits: its word, not what runs. */
   approveSaid(text: string): string;
   /** Under the call: how many of its characters are printed as marks because nobody would see them. */
@@ -162,6 +166,8 @@ export const sessionruntimeEn: SessionRuntimeText = {
   approveUnclear: () =>
     "That is neither yes nor no, so nothing has run. Type y to approve or n to deny.",
   approveOutside: (path) => `Outside the workspace: ${path}`,
+  approveMoved: (path) => `Asked again: this path now leads outside the workspace, to ${path}`,
+  approveRepeated: (names) => `Unusual: given more than once, only the last counts: ${names}`,
   approveSaid: (text) => `The agent says: ${text}`,
   approveHidden: (count) =>
     count === 1
@@ -220,6 +226,8 @@ export const sessionruntimeZh: SessionRuntimeText = {
   approveUnclear: () =>
     "这既不是“是”也不是“否”，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
   approveOutside: (path) => `在工作区之外：${path}`,
+  approveMoved: (path) => `再次询问：这个路径现在指向工作区之外：${path}`,
+  approveRepeated: (names) => `异常：重复给出，只有最后一个生效：${names}`,
   approveSaid: (text) => `Agent 的说明：${text}`,
   approveHidden: (count) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
   approveNoArguments: () => "调用时没有参数",

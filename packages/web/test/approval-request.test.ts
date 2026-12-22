@@ -7,7 +7,9 @@
  * - Given the model described the call, then that comes apart from what runs.
  * - Given characters nobody would see, in a value or in the description, then they are
  *   counted; given none, the count is zero.
- * - Given the server says a path leads outside the workspace, then its part says where to.
+ * - Given the server says a path leads outside the workspace, then the place it leads to is given.
+ * - Given an argument named twice, then its name is given.
+ * - Given several texts that need a box, then each gets fewer rows, a command as many as ever.
  * - Given a file's content, then it is a sample; a command never is.
  * - Given no arguments, or ones that are no JSON object, then nothing is shown, or they are, as sent.
  */
@@ -45,19 +47,44 @@ describe("shownRequest", () => {
     expect(request.hidden).toBe(0);
   });
 
-  it("gives a path whole and says where it leads when that is outside the workspace", () => {
+  it("gives a path whole, and where it leads when that is outside the workspace", () => {
     const file_path = "links/deep/down/in/the/tree/notes.md";
     const request = shown("write_file", { file_path, content: "a\nb" }, [
       { argument: "file_path", path: "/srv/elsewhere/notes.md" },
     ]);
-    expect(request.parts.map((p) => [p.label, text(p.lines), p.outside, p.sample])).toEqual([
-      ["file_path", [file_path], "/srv/elsewhere/notes.md", false],
-      ["content", ["a", "b"], undefined, true],
+    expect(request.parts.map((p) => [p.label, text(p.lines), p.sample])).toEqual([
+      ["file_path", [file_path], false],
+      ["content", ["a", "b"], true],
     ]);
+    expect(request.outside).toEqual([{ path: "/srv/elsewhere/notes.md", moved: false }]);
     const odd = shown("read_file", { file_path: "link" }, [
       { argument: "file_path", path: "/srv/a\u202etxt" },
     ]);
-    expect(odd.parts[0]!.outside).toBe("/srv/a<U+202E>txt");
+    expect(odd.outside).toEqual([{ path: "/srv/a<U+202E>txt", moved: false }]);
+  });
+
+  it("names what the call gives twice", () => {
+    expect(shownRequest("exec_command", '{"cmd":"ls","cmd":"rm a"}').repeated).toBe("cmd");
+    expect(shown("exec_command", { cmd: "ls" }).repeated).toBe("");
+  });
+
+  it("lets several boxes share the room, and a command keep its own", () => {
+    const rows = (tool: string, args: unknown) =>
+      shown(tool, args).parts.map((p) => [p.label, p.boxed ? p.rows : 0]);
+    expect(rows("write_file", { file_path: "a", content: "a\nb" })).toEqual([
+      ["file_path", 0],
+      ["content", 16],
+    ]);
+    const edit = { file_path: "a", old_string: "a\nb", new_string: "c\nd" };
+    expect(rows("edit_file", edit)).toEqual([
+      ["file_path", 0],
+      ["old_string", 8],
+      ["new_string", 8],
+    ]);
+    expect(rows("exec_command", { cmd: "a\nb", stdin: "c\nd" })).toEqual([
+      ["cmd", 16],
+      ["stdin", 8],
+    ]);
   });
 
   it("gives every argument of a tool it does not know", () => {
@@ -90,7 +117,13 @@ describe("shownRequest", () => {
   });
 
   it("says when there are no arguments and shows unreadable ones as sent", () => {
-    expect(shownRequest("list", "{}")).toEqual({ parts: [], said: null, hidden: 0 });
+    expect(shownRequest("list", "{}")).toEqual({
+      parts: [],
+      said: null,
+      outside: [],
+      repeated: "",
+      hidden: 0,
+    });
     const raw = shownRequest("exec_command", '{"cmd":"rm -f');
     expect(raw.parts.map((p) => [p.label, text(p.lines)])).toEqual([
       [en.chat.approvalRaw, ['{"cmd":"rm -f']],
