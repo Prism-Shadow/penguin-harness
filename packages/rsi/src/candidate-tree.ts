@@ -69,8 +69,8 @@ export class CandidateTree {
   /** Marks a version rejected; it stays in the tree and its version is never handed out again. */
   reject(version: number, reason: string): void {
     const candidate = this.get(version);
-    candidate.status = "rejected";
-    candidate.reject_reason = reason;
+    // Validate the retreat before mutating: a refusal must never leave the root rejected.
+    let fallback: number | null = null;
     if (this.currentVersion === version) {
       let parent = candidate.parent_version;
       while (
@@ -80,8 +80,11 @@ export class CandidateTree {
         parent = this.get(parent).parent_version;
       }
       if (parent === null) throw new Error("cannot reject the root while it is current");
-      this.currentVersion = parent;
+      fallback = parent;
     }
+    candidate.status = "rejected";
+    candidate.reject_reason = reason;
+    if (fallback !== null) this.currentVersion = fallback;
   }
 
   /**

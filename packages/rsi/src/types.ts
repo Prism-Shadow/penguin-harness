@@ -60,6 +60,8 @@ export interface EvaluationRecord {
   benchmark_id: string;
   benchmark_content_sha256: string;
   agent_state_version: string;
+  /** The rsi-state-v1 hash of the evaluated file set; binds the record to that exact snapshot. */
+  agent_state_sha256: string;
   /** "absent" when no Skill bundle rides along with the agent state. */
   bundle_sha256: string;
   runs_per_case: number;

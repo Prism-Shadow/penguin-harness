@@ -2,19 +2,22 @@
  * The three primitives (src/primitives.ts) over the synthetic harness.
  *
  * - Given a parent and a seed, When sampling, Then children commit in proposal order with
- *   monotonic versions, and the mutation sees lessons and history but never the rubric.
+ *   monotonic versions, the mutation sees lessons and history but never the rubric, and
+ *   the parent's files arrive as a copy an in-place edit cannot corrupt.
  * - Given tasks, When pooled, Then at most the cap runs at once and results keep task order.
  * - Given a complete matrix, When evaluating, Then metrics aggregate, noise is reported and
  *   an evaluation_id is sealed; Given any missing cell, Then metrics and id come back null.
  * - Given two records, When updating, Then the gate approves only a real improvement,
  *   reports per-case regressions, refuses asymmetric runs, unpublished or mismatched
- *   benchmarks and tampered ids, and seals a verifiable proof on approval.
+ *   benchmarks, tampered ids, foreign candidate snapshots and evidence that contradicts
+ *   its individual runs, and seals a verifiable proof on approval.
  */
 import { describe, expect, it } from "vitest";
 import {
   CandidateTree,
   ExperienceBank,
   evaluate,
+  evaluationId,
   runPool,
   sample,
   update,
@@ -45,6 +48,18 @@ async function evaluated(
   });
   tree.attachEvaluation(record);
   return { version: candidate.version, record };
+}
+
+async function evaluateCurrent(tree: CandidateTree): Promise<EvaluationRecord> {
+  const record = await evaluate({
+    benchmark: syntheticBenchmark,
+    candidate: tree.current(),
+    rollout: syntheticRollout(),
+    evaluator: syntheticEvaluator(),
+    runs_per_case: 2,
+  });
+  tree.attachEvaluation(record);
+  return record;
 }
 
 describe("sample", () => {
@@ -97,6 +112,24 @@ describe("sample", () => {
       return seeds;
     };
     expect(await run()).toEqual(await run());
+  });
+
+  it("keeps the parent's files safe from an in-place mutation edit", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "original" });
+    const candidates = await sample({
+      tree,
+      bank: new ExperienceBank(),
+      seed: 1,
+      round: 1,
+      mutation: {
+        async propose(input) {
+          input.parent.files["AGENTS.md"] = "corrupted";
+          return { "AGENTS.md": "child" };
+        },
+      },
+    });
+    expect(tree.get(1).files).toEqual({ "AGENTS.md": "original" });
+    expect(candidates[0]!.files).toEqual({ "AGENTS.md": "child" });
   });
 });
 
@@ -453,5 +486,157 @@ describe("update", () => {
       runtime,
     });
     expect(honest.approved).toBe(true);
+  });
+
+  it("refuses a tampered per-case mean or overall score even when the id is intact", async () => {
+    const honestTree = new CandidateTree({ "AGENTS.md": "" });
+    const honestBase = await evaluated(honestTree, "RSI-GOOD-B");
+    const honestChallenger = await evaluated(honestTree, "RSI-GOOD-A RSI-OK");
+    const honest = await update({
+      tree: honestTree,
+      benchmark: syntheticBenchmark,
+      baseline: honestBase.record,
+      challenger: honestChallenger.record,
+      runtime,
+    });
+    expect(honest.reasons).toContain("per_case_regressions");
+
+    // The mean is lifted but the individual runs still say 50: the evidence contradicts itself.
+    const meanTree = new CandidateTree({ "AGENTS.md": "" });
+    const meanBase = await evaluated(meanTree, "RSI-GOOD-B");
+    const meanChallenger = await evaluated(meanTree, "RSI-GOOD-A RSI-OK");
+    const liftedMean: EvaluationRecord = {
+      ...meanChallenger.record,
+      per_case: meanChallenger.record.per_case.map((entry) =>
+        entry.case_id === "CASE-002" ? { ...entry, mean: 100 } : entry,
+      ),
+    };
+    const meanResult = await update({
+      tree: meanTree,
+      benchmark: syntheticBenchmark,
+      baseline: meanBase.record,
+      challenger: liftedMean,
+      runtime,
+    });
+    expect(meanResult.approved).toBe(false);
+    expect(meanResult.reasons).toEqual(["inconsistent_evidence"]);
+    expect(meanTree.current().version).toBe(1);
+
+    // The overall score is lifted and the id resealed over the tampered metrics: the
+    // recomputed score from the per-case means still exposes it.
+    const scoreTree = new CandidateTree({ "AGENTS.md": "" });
+    const scoreBase = await evaluated(scoreTree, "");
+    const scoreChallenger = await evaluated(scoreTree, "RSI-GOOD-A RSI-GOOD-B");
+    const liftedMetrics = { ...scoreChallenger.record.metrics!, score: 105 };
+    const resealed: EvaluationRecord = {
+      ...scoreChallenger.record,
+      metrics: liftedMetrics,
+      evaluation_id: await evaluationId({
+        benchmark_content_sha256: scoreChallenger.record.benchmark_content_sha256,
+        bundle_sha256: scoreChallenger.record.bundle_sha256,
+        agent_state_version: scoreChallenger.record.agent_state_version,
+        runs_per_case: scoreChallenger.record.runs_per_case,
+        metrics: liftedMetrics,
+      }),
+    };
+    const scoreResult = await update({
+      tree: scoreTree,
+      benchmark: syntheticBenchmark,
+      baseline: scoreBase.record,
+      challenger: resealed,
+      runtime,
+    });
+    expect(scoreResult.reasons).toEqual(["inconsistent_evidence"]);
+
+    // The baseline's evidence is held to the same standard.
+    const baseTree = new CandidateTree({ "AGENTS.md": "" });
+    const baseEvaluated = await evaluated(baseTree, "RSI-GOOD-B");
+    const baseChallenger = await evaluated(baseTree, "RSI-GOOD-A RSI-GOOD-B");
+    const liftedBaseline: EvaluationRecord = {
+      ...baseEvaluated.record,
+      per_case: baseEvaluated.record.per_case.map((entry) =>
+        entry.case_id === "CASE-001" ? { ...entry, mean: entry.mean + 5 } : entry,
+      ),
+    };
+    const baseResult = await update({
+      tree: baseTree,
+      benchmark: syntheticBenchmark,
+      baseline: liftedBaseline,
+      challenger: baseChallenger.record,
+      runtime,
+    });
+    expect(baseResult.reasons).toEqual(["inconsistent_evidence"]);
+  });
+
+  it("refuses a record that was evaluated against another tree's candidate", async () => {
+    const a = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const aRoot = await evaluateCurrent(a);
+    a.commit(1, { "AGENTS.md": "A-two" });
+    const b = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const foreign = await evaluated(b, "RSI-GOOD-A RSI-GOOD-B");
+    const result = await update({
+      tree: a,
+      benchmark: syntheticBenchmark,
+      baseline: aRoot,
+      challenger: foreign.record,
+      runtime,
+    });
+    expect(result.approved).toBe(false);
+    expect(result.reasons).toEqual(["candidate_mismatch"]);
+    // A foreign record must not burn this tree's unevaluated version.
+    expect(a.current().version).toBe(1);
+    expect(a.get(2).status).toBe("committed");
+    expect(a.get(2).reject_reason).toBeNull();
+
+    const c = new CandidateTree({ "AGENTS.md": "RSI-GOOD-A RSI-GOOD-B" });
+    const foreignBaseline = await evaluateCurrent(c);
+    const own = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    await evaluateCurrent(own);
+    const ownChallenger = await evaluated(own, "RSI-GOOD-A RSI-GOOD-B");
+    const baselineResult = await update({
+      tree: own,
+      benchmark: syntheticBenchmark,
+      baseline: foreignBaseline,
+      challenger: ownChallenger.record,
+      runtime,
+    });
+    expect(baselineResult.reasons).toEqual(["candidate_mismatch"]);
+    expect(own.current().version).toBe(1);
+    expect(own.get(2).status).toBe("committed");
+  });
+
+  it("refuses the root as a challenger without ever rejecting it", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const root = await evaluateCurrent(tree);
+    const result = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: root,
+      challenger: root,
+      runtime,
+    });
+    expect(result.approved).toBe(false);
+    expect(result.reasons).toContain("score_did_not_improve");
+    expect(tree.get(1).status).toBe("committed");
+    expect(tree.get(1).reject_reason).toBeNull();
+    expect(tree.current().version).toBe(1);
+
+    const tamperedTree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const tamperedRoot = await evaluateCurrent(tamperedTree);
+    const tampered: EvaluationRecord = {
+      ...tamperedRoot,
+      per_case: tamperedRoot.per_case.map((entry) => ({ ...entry, mean: entry.mean + 1 })),
+    };
+    const tamperedResult = await update({
+      tree: tamperedTree,
+      benchmark: syntheticBenchmark,
+      baseline: tamperedRoot,
+      challenger: tampered,
+      runtime,
+    });
+    expect(tamperedResult.reasons).toEqual(["inconsistent_evidence"]);
+    expect(tamperedTree.get(1).status).toBe("committed");
+    expect(tamperedTree.get(1).reject_reason).toBeNull();
+    expect(tamperedTree.current().version).toBe(1);
   });
 });

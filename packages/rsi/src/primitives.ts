@@ -4,7 +4,7 @@
  * EvaluatorPort; update gates a challenger against a baseline and, on approval, rolls the
  * tree forward and seals a VerificationProof. All three are pure over their ports.
  */
-import { benchmarkContentSha256, evaluationId, proofSha256 } from "./canonical.js";
+import { benchmarkContentSha256, evaluationId, proofSha256, stateSha256 } from "./canonical.js";
 import { promoteApproved, type CandidateTree } from "./candidate-tree.js";
 import type { ExperienceBank } from "./experience-bank.js";
 import type { EvaluatorPort, MutationPort, RolloutPort } from "./ports.js";
@@ -73,7 +73,8 @@ export async function sample(options: SampleOptions): Promise<Candidate[]> {
     seeds.map(
       (seed) => async () =>
         options.mutation.propose({
-          parent: { agent_state_version: parent.agent_state_version, files: parent.files },
+          // A copy, so an in-place edit by the mutation port cannot corrupt the parent.
+          parent: { agent_state_version: parent.agent_state_version, files: { ...parent.files } },
           lessons,
           history,
           seed,
@@ -110,11 +111,14 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
   const { benchmark, candidate } = options;
   const runs = options.runs_per_case ?? 2;
   const benchmarkSha = await benchmarkContentSha256(benchmark);
+  // Sealed before any cell runs: the record names the snapshot it was asked to evaluate.
+  const stateSha = await stateSha256(candidate.files);
   const base = {
     evaluation_id: null,
     benchmark_id: benchmark.id,
     benchmark_content_sha256: benchmarkSha,
     agent_state_version: candidate.agent_state_version,
+    agent_state_sha256: stateSha,
     bundle_sha256: options.bundle_sha256 ?? "absent",
     runs_per_case: runs,
     metrics: null,
@@ -248,10 +252,12 @@ function recordVersion(agentStateVersion: string): number | null {
 
 /**
  * The deterministic gate (PRFC-0028's checklist, reduced to what a direct rollout has):
- * complete matrices, one published benchmark on both sides, symmetric runs_per_case >= 2,
- * intact evaluation IDs, then score_strict / pareto / a complete user override. Approval
- * rolls the tree to the challenger and seals a proof; refusal rejects the challenger's
- * version, which is never reused.
+ * records bound to the tree's candidate snapshots, complete matrices, one published
+ * benchmark on both sides, symmetric runs_per_case >= 2, intact evaluation IDs, complete
+ * per-case evidence whose means and overall score agree with the individual runs, then
+ * score_strict / pareto / a complete user override. Approval rolls the tree to the
+ * challenger and seals a proof; refusal rejects the challenger's version, which is never
+ * reused.
  */
 export async function update(options: UpdateOptions): Promise<UpdateResult> {
   const { tree, benchmark, baseline, challenger } = options;
@@ -263,8 +269,22 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   if (tree.get(challengerVersion).status === "rejected") {
     return { approved: false, proof: null, regressions: [], reasons: ["version_rejected"] };
   }
+  // A record must describe this tree's candidate, not a same-numbered version elsewhere:
+  // the state hash binds it to the exact file snapshot the tree holds. A foreign record
+  // is refused without touching the tree — the candidate itself is not implicated.
+  for (const record of [baseline, challenger]) {
+    const version = recordVersion(record.agent_state_version);
+    if (
+      version === null ||
+      !tree.has(version) ||
+      record.agent_state_sha256 !== (await stateSha256(tree.get(version).files))
+    ) {
+      return { approved: false, proof: null, regressions: [], reasons: ["candidate_mismatch"] };
+    }
+  }
   const refuse = (reasons: string[], regressions: Regression[] = []): UpdateResult => {
-    if (tree.get(challengerVersion).status !== "rejected") {
+    // The root is never rejected: it is the fallback every retreat depends on.
+    if (challengerVersion !== 1 && tree.get(challengerVersion).status !== "rejected") {
       tree.reject(challengerVersion, reasons.join("; "));
     }
     return { approved: false, proof: null, regressions, reasons };
@@ -317,6 +337,18 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     ) {
       return refuse(["incomplete_evidence"]);
     }
+  }
+
+  // Nor may the evidence contradict the metrics: every per-case mean and the overall
+  // score are recomputed from the individual runs, in benchmark order, left to right.
+  for (const record of [baseline, challenger]) {
+    const byId = new Map(record.per_case.map((entry) => [entry.case_id, entry]));
+    for (const entry of record.per_case) {
+      const mean = entry.scores.reduce((sum, s) => sum + s, 0) / entry.scores.length;
+      if (mean !== entry.mean) return refuse(["inconsistent_evidence"]);
+    }
+    const score = expectedIds.reduce((sum, id) => sum + byId.get(id)!.mean, 0) / expectedIds.length;
+    if (score !== record.metrics!.score) return refuse(["inconsistent_evidence"]);
   }
 
   const challengerCases = new Map(challenger.per_case.map((entry) => [entry.case_id, entry]));

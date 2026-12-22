@@ -4,7 +4,8 @@
  * - Given a root, When children are committed, Then versions are monotonic; When a version
  *   is rejected or rolled back, Then its number is never handed out again.
  * - Given a chain, When lineage is asked, Then it reads root-first; When the current version
- *   is rejected, Then current falls back to the nearest gate-approved ancestor.
+ *   is rejected, Then current falls back to the nearest gate-approved ancestor, and a retreat
+ *   with nowhere to fall back to raises before any mutation.
  * - Given a candidate the gate never approved, When rollback is asked, Then it is refused
  *   even with a complete evaluation attached; only the root and approved versions roll back,
  *   and no public method promotes a version to current.
@@ -26,6 +27,7 @@ function record(version: number, score: number | null): EvaluationRecord {
     benchmark_id: "b",
     benchmark_content_sha256: "b".repeat(64),
     agent_state_version: `v${version}`,
+    agent_state_sha256: "s".repeat(64),
     bundle_sha256: "absent",
     runs_per_case: 2,
     metrics:
@@ -101,6 +103,14 @@ describe("versions", () => {
     expect(tree.current().version).toBe(1);
     expect(() => tree.reject(1, "no")).toThrow(/root/);
     expect(tree.get(v2).parent_version).toBe(1);
+  });
+
+  it("validates the retreat before mutating when the root is rejected", () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    expect(() => tree.reject(1, "no")).toThrow(/root/);
+    expect(tree.get(1).status).toBe("committed");
+    expect(tree.get(1).reject_reason).toBeNull();
+    expect(tree.current().version).toBe(1);
   });
 
   it("falls back past never-approved ancestors to the nearest approved version", async () => {

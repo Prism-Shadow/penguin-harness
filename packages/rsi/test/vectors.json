@@ -213,6 +213,7 @@
         "benchmark_id": "synthetic-report",
         "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
         "agent_state_version": "v1",
+        "agent_state_sha256": "7065eab9c89eb42fbb78580d6e7611496a2303c5db43491b8c775fa3d20b8218",
         "bundle_sha256": "absent",
         "runs_per_case": 2,
         "metrics": {
@@ -256,6 +257,7 @@
                 "benchmark_id": "synthetic-report",
                 "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v2",
+                "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
                 "metrics": {
@@ -298,6 +300,7 @@
                 "benchmark_id": "synthetic-report",
                 "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v3",
+                "agent_state_sha256": "15f6bb6db43178d623b14cd59c639e4228223d677901b82558e71a43262c70fe",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
                 "metrics": {
@@ -345,6 +348,7 @@
                 "benchmark_id": "synthetic-report",
                 "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v4",
+                "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
                 "metrics": {
@@ -387,6 +391,7 @@
                 "benchmark_id": "synthetic-report",
                 "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v5",
+                "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
                 "metrics": {
@@ -434,6 +439,7 @@
                 "benchmark_id": "synthetic-report",
                 "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v6",
+                "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
                 "metrics": {
@@ -476,6 +482,7 @@
                 "benchmark_id": "synthetic-report",
                 "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v7",
+                "agent_state_sha256": "491f1ad8def50c2803b786ba727ba67fee267c014b14c26d7ce53709615a3d6f",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
                 "metrics": {
@@ -614,6 +621,7 @@
           "benchmark_id": "synthetic-report",
           "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v1",
+          "agent_state_sha256": "7065eab9c89eb42fbb78580d6e7611496a2303c5db43491b8c775fa3d20b8218",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
           "metrics": {
@@ -651,6 +659,7 @@
           "benchmark_id": "synthetic-report",
           "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v2",
+          "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
           "metrics": {
@@ -688,6 +697,7 @@
           "benchmark_id": "synthetic-report",
           "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v3",
+          "agent_state_sha256": "15f6bb6db43178d623b14cd59c639e4228223d677901b82558e71a43262c70fe",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
           "metrics": {
@@ -725,6 +735,7 @@
           "benchmark_id": "synthetic-report",
           "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v4",
+          "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
           "metrics": {
@@ -762,6 +773,7 @@
           "benchmark_id": "synthetic-report",
           "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v5",
+          "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
           "metrics": {
@@ -799,6 +811,7 @@
           "benchmark_id": "synthetic-report",
           "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v6",
+          "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
           "metrics": {
@@ -836,6 +849,7 @@
           "benchmark_id": "synthetic-report",
           "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v7",
+          "agent_state_sha256": "491f1ad8def50c2803b786ba727ba67fee267c014b14c26d7ce53709615a3d6f",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
           "metrics": {
@@ -910,6 +924,7 @@
       "benchmark_id": "sum-parity",
       "benchmark_content_sha256": "c9c13d1333c1518e4943dd27c370db83c240714c68f0f35b48152472651454e4",
       "agent_state_version": "v1",
+      "agent_state_sha256": "1d0591037f989c3a2242eeeba16eeacce91fa272873e4b26b9b389ea90cdbecc",
       "bundle_sha256": "absent",
       "runs_per_case": 10,
       "metrics": {
@@ -936,7 +951,7 @@
     }
   },
   "behavior": {
-    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied. rollback_scope: baseline = evaluate(root v1); challenger = evaluate(v2, approved_content); update approves; evaluate and attach v3 (evaluated_only_content) without approval; rollbackTo(3) must throw expected_refusal and leave current at expected_current_after_refusal; rollbackTo(1) then rollbackTo(2) succeed with the frozen current versions.",
+    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied. rollback_scope: baseline = evaluate(root v1); challenger = evaluate(v2, approved_content); update approves; evaluate and attach v3 (evaluated_only_content) without approval; rollbackTo(3) must throw expected_refusal and leave current at expected_current_after_refusal; rollbackTo(1) then rollbackTo(2) succeed with the frozen current versions. inconsistent_evidence: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); lift the challenger's per_case entry for tampered_case_id to tampered_mean (scores, metrics and id untouched); update must refuse with expected_reasons and leave current at expected_current_version. inconsistent_evidence_resealed_id: baseline = evaluate(root v1); challenger = evaluate(v2, challenger_content); lift metrics.score by score_lift and recompute evaluation_id over the lifted metrics; update must refuse with expected_reasons. candidate_mismatch: tree A root root_content evaluated, commit v2 unevaluated_content without evaluating; tree B root root_content, evaluate v2 foreign_content; update on A with A's root record as baseline and B's v2 record as challenger must refuse with expected_reasons, leave current at expected_current_version and A's v2 at expected_challenger_status. root_reject_atomic: root root_content evaluated; update with the root record as both baseline and challenger must refuse with expected_gate_reasons; then tree.reject(1, 'no') must throw expected_refusal and leave the root at expected_root_status with reject_reason null and current at expected_current_version. mutation_copy: sample on root_files with seed, one proposal, a mutation that sets parent.files['AGENTS.md'] = 'corrupted' in place and returns {AGENTS.md: 'child'}; the root must keep expected_root_files and the child commit expected_child_files.",
     "override_base": {
       "approved_by": "ada",
       "approved_at": "2026-12-21T00:00:00.000Z",
@@ -1036,6 +1051,50 @@
       "expected_current_after_refusal": 2,
       "expected_current_at_root": 1,
       "expected_current_at_approved": 2
+    },
+    "inconsistent_evidence": {
+      "baseline_content": "RSI-GOOD-B",
+      "challenger_content": "RSI-GOOD-A RSI-OK",
+      "tampered_case_id": "CASE-002",
+      "tampered_mean": 100,
+      "expected_reasons": ["inconsistent_evidence"],
+      "expected_approved": false,
+      "expected_current_version": 1
+    },
+    "inconsistent_evidence_resealed_id": {
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "score_lift": 5,
+      "expected_reasons": ["inconsistent_evidence"],
+      "expected_approved": false
+    },
+    "candidate_mismatch": {
+      "root_content": "RSI-OK",
+      "unevaluated_content": "A-two",
+      "foreign_content": "RSI-GOOD-A RSI-GOOD-B",
+      "expected_reasons": ["candidate_mismatch"],
+      "expected_approved": false,
+      "expected_current_version": 1,
+      "expected_challenger_status": "committed"
+    },
+    "root_reject_atomic": {
+      "root_content": "RSI-OK",
+      "expected_gate_reasons": ["score_did_not_improve"],
+      "expected_gate_approved": false,
+      "expected_refusal": "cannot reject the root while it is current",
+      "expected_root_status": "committed",
+      "expected_current_version": 1
+    },
+    "mutation_copy": {
+      "root_files": {
+        "AGENTS.md": "original"
+      },
+      "seed": 1,
+      "expected_root_files": {
+        "AGENTS.md": "original"
+      },
+      "expected_child_files": {
+        "AGENTS.md": "child"
+      }
     }
   }
 }

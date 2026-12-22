@@ -7,7 +7,7 @@ evaluation, and the deterministic gate with its reason strings.
 import asyncio
 import math
 
-from .canonical import benchmark_content_sha256, evaluation_id, proof_sha256
+from .canonical import benchmark_content_sha256, evaluation_id, proof_sha256, state_sha256
 from .rng import mulberry32
 
 DEFAULT_CONCURRENCY = 4
@@ -50,7 +50,8 @@ async def sample(
             {
                 "parent": {
                     "agent_state_version": parent["agent_state_version"],
-                    "files": parent["files"],
+                    # A copy, so an in-place edit by the mutation port cannot corrupt the parent.
+                    "files": dict(parent["files"]),
                 },
                 "lessons": lessons,
                 "history": history,
@@ -95,6 +96,8 @@ async def evaluate(
         "benchmark_id": benchmark["id"],
         "benchmark_content_sha256": benchmark_sha,
         "agent_state_version": candidate["agent_state_version"],
+        # Sealed before any cell runs: the record names the snapshot it was asked to evaluate.
+        "agent_state_sha256": state_sha256(candidate["files"]),
         "bundle_sha256": bundle_sha256,
         "runs_per_case": runs,
         "metrics": None,
@@ -228,8 +231,21 @@ async def update(
     if tree.get(challenger_version)["status"] == "rejected":
         return {"approved": False, "proof": None, "regressions": [], "reasons": ["version_rejected"]}
 
+    # A record must describe this tree's candidate, not a same-numbered version elsewhere:
+    # the state hash binds it to the exact file snapshot the tree holds. A foreign record
+    # is refused without touching the tree — the candidate itself is not implicated.
+    for record in (baseline, challenger):
+        version = _record_version(record["agent_state_version"])
+        if (
+            version is None
+            or not tree.has(version)
+            or record.get("agent_state_sha256") != state_sha256(tree.get(version)["files"])
+        ):
+            return {"approved": False, "proof": None, "regressions": [], "reasons": ["candidate_mismatch"]}
+
     def refuse(reasons, regressions=None):
-        if tree.get(challenger_version)["status"] != "rejected":
+        # The root is never rejected: it is the fallback every retreat depends on.
+        if challenger_version != 1 and tree.get(challenger_version)["status"] != "rejected":
             tree.reject(challenger_version, "; ".join(reasons))
         return {"approved": False, "proof": None, "regressions": regressions or [], "reasons": reasons}
 
@@ -282,6 +298,18 @@ async def update(
             )
         ):
             return refuse(["incomplete_evidence"])
+
+    # Nor may the evidence contradict the metrics: every per-case mean and the overall
+    # score are recomputed from the individual runs, in benchmark order, left to right.
+    for record in (baseline, challenger):
+        by_id = {entry["case_id"]: entry for entry in record["per_case"]}
+        for entry in record["per_case"]:
+            mean = _sum(entry["scores"]) / len(entry["scores"])
+            if mean != entry["mean"]:
+                return refuse(["inconsistent_evidence"])
+        score = _sum(by_id[case_id]["mean"] for case_id in expected_ids) / len(expected_ids)
+        if score != record["metrics"]["score"]:
+            return refuse(["inconsistent_evidence"])
 
     challenger_cases = {entry["case_id"]: entry for entry in challenger["per_case"]}
     regressions = []

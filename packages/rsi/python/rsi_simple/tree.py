@@ -48,8 +48,8 @@ class CandidateTree:
 
     def reject(self, version: int, reason: str) -> None:
         candidate = self.get(version)
-        candidate["status"] = "rejected"
-        candidate["reject_reason"] = reason
+        # Validate the retreat before mutating: a refusal must never leave the root rejected.
+        fallback = None
         if self._current_version == version:
             parent = candidate["parent_version"]
             while parent is not None and (
@@ -59,7 +59,11 @@ class CandidateTree:
                 parent = self.get(parent)["parent_version"]
             if parent is None:
                 raise ValueError("cannot reject the root while it is current")
-            self._current_version = parent
+            fallback = parent
+        candidate["status"] = "rejected"
+        candidate["reject_reason"] = reason
+        if fallback is not None:
+            self._current_version = fallback
 
     def _promote(self, version: int) -> None:
         # Internal to the gate: update() calls this after a verified approval. No public

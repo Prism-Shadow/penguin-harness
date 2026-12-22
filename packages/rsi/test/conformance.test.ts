@@ -9,7 +9,8 @@
  * - Given the summation-parity recipe, When evaluate aggregates 10 identical runs, Then the
  *   full record equals the freeze (left-to-right floats, not compensated sums).
  * - Given the behavior recipes, When each gate/tree/seed scenario replays, Then reasons,
- *   failure codes, tie-breaks, rollback scope and draws equal the freeze.
+ *   failure codes, tie-breaks, rollback scope, evidence consistency, candidate identity,
+ *   atomic rejection, the mutation copy and draws equal the freeze.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -23,6 +24,7 @@ import {
   mulberry32,
   oproSearch,
   proofSha256,
+  sample,
   sha256Hex,
   update,
 } from "../src/index.js";
@@ -127,6 +129,44 @@ interface Vectors {
       expected_current_after_refusal: number;
       expected_current_at_root: number;
       expected_current_at_approved: number;
+    };
+    inconsistent_evidence: {
+      baseline_content: string;
+      challenger_content: string;
+      tampered_case_id: string;
+      tampered_mean: number;
+      expected_reasons: string[];
+      expected_approved: boolean;
+      expected_current_version: number;
+    };
+    inconsistent_evidence_resealed_id: {
+      challenger_content: string;
+      score_lift: number;
+      expected_reasons: string[];
+      expected_approved: boolean;
+    };
+    candidate_mismatch: {
+      root_content: string;
+      unevaluated_content: string;
+      foreign_content: string;
+      expected_reasons: string[];
+      expected_approved: boolean;
+      expected_current_version: number;
+      expected_challenger_status: string;
+    };
+    root_reject_atomic: {
+      root_content: string;
+      expected_gate_reasons: string[];
+      expected_gate_approved: boolean;
+      expected_refusal: string;
+      expected_root_status: string;
+      expected_current_version: number;
+    };
+    mutation_copy: {
+      root_files: Record<string, string>;
+      seed: number;
+      expected_root_files: Record<string, string>;
+      expected_child_files: Record<string, string>;
     };
   };
 }
@@ -460,5 +500,118 @@ describe("frozen gate behavior", () => {
     expect(tree.current().version).toBe(s.expected_current_at_root);
     tree.rollbackTo(2);
     expect(tree.current().version).toBe(s.expected_current_at_approved);
+  });
+
+  it("refuses evidence whose means contradict the individual runs", async () => {
+    const s = b.inconsistent_evidence;
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evalContent(tree, s.baseline_content);
+    const challenger = await evalContent(tree, s.challenger_content);
+    const lifted: EvaluationRecord = {
+      ...challenger,
+      per_case: challenger.per_case.map((e) =>
+        e.case_id === s.tampered_case_id ? { ...e, mean: s.tampered_mean } : e,
+      ),
+    };
+    const result = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: base,
+      challenger: lifted,
+      runtime,
+    });
+    expect(result.reasons).toEqual(s.expected_reasons);
+    expect(result.approved).toBe(s.expected_approved);
+    expect(tree.current().version).toBe(s.expected_current_version);
+  });
+
+  it("refuses a lifted overall score even when the evaluation id is resealed", async () => {
+    const s = b.inconsistent_evidence_resealed_id;
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evalRoot(tree);
+    const challenger = await evalContent(tree, s.challenger_content);
+    const liftedMetrics = {
+      ...challenger.metrics!,
+      score: challenger.metrics!.score + s.score_lift,
+    };
+    const resealed: EvaluationRecord = {
+      ...challenger,
+      metrics: liftedMetrics,
+      evaluation_id: await evaluationId({
+        benchmark_content_sha256: challenger.benchmark_content_sha256,
+        bundle_sha256: challenger.bundle_sha256,
+        agent_state_version: challenger.agent_state_version,
+        runs_per_case: challenger.runs_per_case,
+        metrics: liftedMetrics,
+      }),
+    };
+    const result = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: base,
+      challenger: resealed,
+      runtime,
+    });
+    expect(result.reasons).toEqual(s.expected_reasons);
+    expect(result.approved).toBe(s.expected_approved);
+  });
+
+  it("refuses another tree's record without burning the unevaluated candidate", async () => {
+    const s = b.candidate_mismatch;
+    const a = new CandidateTree({ "AGENTS.md": s.root_content });
+    const aRoot = await evalRoot(a);
+    a.commit(1, { "AGENTS.md": s.unevaluated_content });
+    const other = new CandidateTree({ "AGENTS.md": s.root_content });
+    const foreign = await evalContent(other, s.foreign_content);
+    const result = await update({
+      tree: a,
+      benchmark: vectors.benchmark,
+      baseline: aRoot,
+      challenger: foreign,
+      runtime,
+    });
+    expect(result.reasons).toEqual(s.expected_reasons);
+    expect(result.approved).toBe(s.expected_approved);
+    expect(a.current().version).toBe(s.expected_current_version);
+    expect(a.get(2).status).toBe(s.expected_challenger_status);
+    expect(a.get(2).reject_reason).toBeNull();
+  });
+
+  it("never rejects the root, through the gate or through reject itself", async () => {
+    const s = b.root_reject_atomic;
+    const tree = new CandidateTree({ "AGENTS.md": s.root_content });
+    const root = await evalRoot(tree);
+    const result = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: root,
+      challenger: root,
+      runtime,
+    });
+    expect(result.reasons).toEqual(s.expected_gate_reasons);
+    expect(result.approved).toBe(s.expected_gate_approved);
+    expect(() => tree.reject(1, "no")).toThrow(s.expected_refusal);
+    expect(tree.get(1).status).toBe(s.expected_root_status);
+    expect(tree.get(1).reject_reason).toBeNull();
+    expect(tree.current().version).toBe(s.expected_current_version);
+  });
+
+  it("keeps the parent's files safe from an in-place mutation edit", async () => {
+    const s = b.mutation_copy;
+    const tree = new CandidateTree(s.root_files);
+    const candidates = await sample({
+      tree,
+      bank: new ExperienceBank(),
+      seed: s.seed,
+      round: 1,
+      mutation: {
+        async propose(input) {
+          input.parent.files["AGENTS.md"] = "corrupted";
+          return { "AGENTS.md": "child" };
+        },
+      },
+    });
+    expect(tree.get(1).files).toEqual(s.expected_root_files);
+    expect(candidates[0]!.files).toEqual(s.expected_child_files);
   });
 });

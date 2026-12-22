@@ -7,7 +7,10 @@
 - Given a complete matrix, Then metrics aggregate and an evaluation id is sealed; Given a
   missing cell, Then metrics and id are null with a failure code.
 - Given two records, Then the gate approves a real improvement with a verifiable proof,
-  refuses regressions and asymmetric runs, and honors a complete override.
+  refuses regressions, asymmetric runs, foreign candidate snapshots and evidence that
+  contradicts its individual runs, and honors a complete override.
+- Given a parent's files, When the mutation edits them in place, Then the tree is untouched.
+- Given the root as a challenger, When the gate refuses, Then the root is never rejected.
 - Given identical lesson content, Then the bank stores it once.
 """
 
@@ -18,6 +21,7 @@ from rsi_simple import (
     CandidateTree,
     ExperienceBank,
     evaluate,
+    evaluation_id,
     sample,
     update,
     verify_proof_integrity,
@@ -65,6 +69,12 @@ async def evaluated(tree, content):
     record = await evaluate(BENCHMARK, candidate, Rollout(), Evaluator(), runs_per_case=2)
     tree.attach_evaluation(record)
     return candidate["version"], record
+
+
+async def evaluate_current(tree):
+    record = await evaluate(BENCHMARK, tree.current(), Rollout(), Evaluator(), runs_per_case=2)
+    tree.attach_evaluation(record)
+    return record
 
 
 class TestTree(unittest.IsolatedAsyncioTestCase):
@@ -168,6 +178,14 @@ class TestTree(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tree.current()["version"], 3)
         tree.reject(2, "superseded")
         tree.reject(3, "no")
+        self.assertEqual(tree.current()["version"], 1)
+
+    async def test_reject_validates_the_retreat_before_mutating(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        with self.assertRaises(ValueError):
+            tree.reject(1, "no")
+        self.assertEqual(tree.get(1)["status"], "committed")
+        self.assertIsNone(tree.get(1)["reject_reason"])
         self.assertEqual(tree.current()["version"], 1)
 
     async def test_json_round_trip_preserves_approvals(self):
@@ -328,6 +346,108 @@ class TestUpdate(unittest.IsolatedAsyncioTestCase):
         honest = await update(honest_tree, BENCHMARK, honest_base, honest_challenger, RUNTIME)
         self.assertTrue(honest["approved"])
 
+    async def test_refuses_tampered_mean_or_score_with_intact_id(self):
+        honest_tree = CandidateTree({"AGENTS.md": ""})
+        _, honest_base = await evaluated(honest_tree, "RSI-GOOD-B")
+        _, honest_challenger = await evaluated(honest_tree, "RSI-GOOD-A RSI-OK")
+        honest = await update(honest_tree, BENCHMARK, honest_base, honest_challenger, RUNTIME)
+        self.assertIn("per_case_regressions", honest["reasons"])
+
+        # The mean is lifted but the individual runs still say 50.
+        mean_tree = CandidateTree({"AGENTS.md": ""})
+        _, mean_base = await evaluated(mean_tree, "RSI-GOOD-B")
+        _, mean_challenger = await evaluated(mean_tree, "RSI-GOOD-A RSI-OK")
+        lifted_mean = {
+            **mean_challenger,
+            "per_case": [
+                {**e, "mean": 100} if e["case_id"] == "CASE-002" else e
+                for e in mean_challenger["per_case"]
+            ],
+        }
+        mean_result = await update(mean_tree, BENCHMARK, mean_base, lifted_mean, RUNTIME)
+        self.assertFalse(mean_result["approved"])
+        self.assertEqual(mean_result["reasons"], ["inconsistent_evidence"])
+        self.assertEqual(mean_tree.current()["version"], 1)
+
+        # The overall score is lifted and the id resealed over the tampered metrics.
+        score_tree = CandidateTree({"AGENTS.md": ""})
+        _, score_base = await evaluated(score_tree, "")
+        _, score_challenger = await evaluated(score_tree, "RSI-GOOD-A RSI-GOOD-B")
+        lifted_metrics = {**score_challenger["metrics"], "score": 105}
+        resealed = {
+            **score_challenger,
+            "metrics": lifted_metrics,
+            "evaluation_id": evaluation_id(
+                score_challenger["benchmark_content_sha256"],
+                score_challenger["bundle_sha256"],
+                score_challenger["agent_state_version"],
+                score_challenger["runs_per_case"],
+                lifted_metrics,
+            ),
+        }
+        score_result = await update(score_tree, BENCHMARK, score_base, resealed, RUNTIME)
+        self.assertEqual(score_result["reasons"], ["inconsistent_evidence"])
+
+        # The baseline's evidence is held to the same standard.
+        base_tree = CandidateTree({"AGENTS.md": ""})
+        _, base_evaluated = await evaluated(base_tree, "RSI-GOOD-B")
+        _, base_challenger = await evaluated(base_tree, "RSI-GOOD-A RSI-GOOD-B")
+        lifted_baseline = {
+            **base_evaluated,
+            "per_case": [
+                {**e, "mean": e["mean"] + 5} if e["case_id"] == "CASE-001" else e
+                for e in base_evaluated["per_case"]
+            ],
+        }
+        base_result = await update(base_tree, BENCHMARK, lifted_baseline, base_challenger, RUNTIME)
+        self.assertEqual(base_result["reasons"], ["inconsistent_evidence"])
+
+    async def test_refuses_a_record_from_another_tree(self):
+        a = CandidateTree({"AGENTS.md": "RSI-OK"})
+        a_root = await evaluate_current(a)
+        a.commit(1, {"AGENTS.md": "A-two"})
+        b = CandidateTree({"AGENTS.md": "RSI-OK"})
+        _, foreign = await evaluated(b, "RSI-GOOD-A RSI-GOOD-B")
+        result = await update(a, BENCHMARK, a_root, foreign, RUNTIME)
+        self.assertFalse(result["approved"])
+        self.assertEqual(result["reasons"], ["candidate_mismatch"])
+        # A foreign record must not burn this tree's unevaluated version.
+        self.assertEqual(a.current()["version"], 1)
+        self.assertEqual(a.get(2)["status"], "committed")
+        self.assertIsNone(a.get(2)["reject_reason"])
+
+        c = CandidateTree({"AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"})
+        foreign_baseline = await evaluate_current(c)
+        own = CandidateTree({"AGENTS.md": "RSI-OK"})
+        await evaluate_current(own)
+        _, own_challenger = await evaluated(own, "RSI-GOOD-A RSI-GOOD-B")
+        baseline_result = await update(own, BENCHMARK, foreign_baseline, own_challenger, RUNTIME)
+        self.assertEqual(baseline_result["reasons"], ["candidate_mismatch"])
+        self.assertEqual(own.current()["version"], 1)
+        self.assertEqual(own.get(2)["status"], "committed")
+
+    async def test_refuses_the_root_as_challenger_without_rejecting_it(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        root = await evaluate_current(tree)
+        result = await update(tree, BENCHMARK, root, root, RUNTIME)
+        self.assertFalse(result["approved"])
+        self.assertIn("score_did_not_improve", result["reasons"])
+        self.assertEqual(tree.get(1)["status"], "committed")
+        self.assertIsNone(tree.get(1)["reject_reason"])
+        self.assertEqual(tree.current()["version"], 1)
+
+        tampered_tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        tampered_root = await evaluate_current(tampered_tree)
+        tampered = {
+            **tampered_root,
+            "per_case": [{**e, "mean": e["mean"] + 1} for e in tampered_root["per_case"]],
+        }
+        tampered_result = await update(tampered_tree, BENCHMARK, tampered_root, tampered, RUNTIME)
+        self.assertEqual(tampered_result["reasons"], ["inconsistent_evidence"])
+        self.assertEqual(tampered_tree.get(1)["status"], "committed")
+        self.assertIsNone(tampered_tree.get(1)["reject_reason"])
+        self.assertEqual(tampered_tree.current()["version"], 1)
+
 
 class TestSampleAndBank(unittest.IsolatedAsyncioTestCase):
     async def test_sample_commits_in_order_and_banks_dedup(self):
@@ -343,6 +463,18 @@ class TestSampleAndBank(unittest.IsolatedAsyncioTestCase):
 
         candidates = await sample(tree, Mutation(), bank, seed=42, round=1, count=2)
         self.assertEqual([c["version"] for c in candidates], [2, 3])
+
+    async def test_parent_files_survive_an_in_place_mutation_edit(self):
+        tree = CandidateTree({"AGENTS.md": "original"})
+
+        class Corrupting:
+            async def propose(self, input):
+                input["parent"]["files"]["AGENTS.md"] = "corrupted"
+                return {"AGENTS.md": "child"}
+
+        candidates = await sample(tree, Corrupting(), ExperienceBank(), seed=1, round=1)
+        self.assertEqual(tree.get(1)["files"], {"AGENTS.md": "original"})
+        self.assertEqual(candidates[0]["files"], {"AGENTS.md": "child"})
 
 
 if __name__ == "__main__":

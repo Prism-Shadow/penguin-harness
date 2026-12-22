@@ -8,7 +8,8 @@
 - Given the summation-parity recipe, When evaluate aggregates 10 identical runs, Then the
   full record equals the freeze (left-to-right floats, not compensated sums).
 - Given the behavior recipes, When each gate/tree/seed scenario replays, Then reasons,
-  failure codes, tie-breaks, rollback scope and draws equal the freeze.
+  failure codes, tie-breaks, rollback scope, evidence consistency, candidate identity,
+  atomic rejection, the mutation copy and draws equal the freeze.
 """
 
 import json
@@ -26,6 +27,7 @@ from rsi_simple import (
     mulberry32,
     opro_search,
     proof_sha256,
+    sample,
     sha256_hex,
     update,
 )
@@ -309,6 +311,85 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tree.current()["version"], s["expected_current_at_root"])
         tree.rollback_to(2)
         self.assertEqual(tree.current()["version"], s["expected_current_at_approved"])
+
+    async def test_inconsistent_evidence_refuses(self):
+        s = self.b["inconsistent_evidence"]
+        tree = CandidateTree({"AGENTS.md": ""})
+        base = await eval_content(tree, s["baseline_content"])
+        challenger = await eval_content(tree, s["challenger_content"])
+        lifted = {
+            **challenger,
+            "per_case": [
+                {**e, "mean": s["tampered_mean"]} if e["case_id"] == s["tampered_case_id"] else e
+                for e in challenger["per_case"]
+            ],
+        }
+        result = await update(tree, VECTORS["benchmark"], base, lifted, self.runtime)
+        self.assertEqual(result["reasons"], s["expected_reasons"])
+        self.assertEqual(result["approved"], s["expected_approved"])
+        self.assertEqual(tree.current()["version"], s["expected_current_version"])
+
+    async def test_inconsistent_evidence_refuses_a_resealed_id(self):
+        s = self.b["inconsistent_evidence_resealed_id"]
+        tree = CandidateTree({"AGENTS.md": ""})
+        base = await eval_root(tree)
+        challenger = await eval_content(tree, s["challenger_content"])
+        lifted_metrics = {**challenger["metrics"], "score": challenger["metrics"]["score"] + s["score_lift"]}
+        resealed = {
+            **challenger,
+            "metrics": lifted_metrics,
+            "evaluation_id": evaluation_id(
+                challenger["benchmark_content_sha256"],
+                challenger["bundle_sha256"],
+                challenger["agent_state_version"],
+                challenger["runs_per_case"],
+                lifted_metrics,
+            ),
+        }
+        result = await update(tree, VECTORS["benchmark"], base, resealed, self.runtime)
+        self.assertEqual(result["reasons"], s["expected_reasons"])
+        self.assertEqual(result["approved"], s["expected_approved"])
+
+    async def test_candidate_mismatch_leaves_the_unevaluated_version_alone(self):
+        s = self.b["candidate_mismatch"]
+        a = CandidateTree({"AGENTS.md": s["root_content"]})
+        a_root = await eval_root(a)
+        a.commit(1, {"AGENTS.md": s["unevaluated_content"]})
+        other = CandidateTree({"AGENTS.md": s["root_content"]})
+        foreign = await eval_content(other, s["foreign_content"])
+        result = await update(a, VECTORS["benchmark"], a_root, foreign, self.runtime)
+        self.assertEqual(result["reasons"], s["expected_reasons"])
+        self.assertEqual(result["approved"], s["expected_approved"])
+        self.assertEqual(a.current()["version"], s["expected_current_version"])
+        self.assertEqual(a.get(2)["status"], s["expected_challenger_status"])
+        self.assertIsNone(a.get(2)["reject_reason"])
+
+    async def test_root_reject_is_atomic(self):
+        s = self.b["root_reject_atomic"]
+        tree = CandidateTree({"AGENTS.md": s["root_content"]})
+        root = await eval_root(tree)
+        result = await update(tree, VECTORS["benchmark"], root, root, self.runtime)
+        self.assertEqual(result["reasons"], s["expected_gate_reasons"])
+        self.assertEqual(result["approved"], s["expected_gate_approved"])
+        with self.assertRaises(ValueError) as caught:
+            tree.reject(1, "no")
+        self.assertEqual(str(caught.exception), s["expected_refusal"])
+        self.assertEqual(tree.get(1)["status"], s["expected_root_status"])
+        self.assertIsNone(tree.get(1)["reject_reason"])
+        self.assertEqual(tree.current()["version"], s["expected_current_version"])
+
+    async def test_mutation_copy_protects_the_parent(self):
+        s = self.b["mutation_copy"]
+        tree = CandidateTree(s["root_files"])
+
+        class Corrupting:
+            async def propose(self, input):
+                input["parent"]["files"]["AGENTS.md"] = "corrupted"
+                return {"AGENTS.md": "child"}
+
+        candidates = await sample(tree, Corrupting(), ExperienceBank(), seed=s["seed"], round=1)
+        self.assertEqual(tree.get(1)["files"], s["expected_root_files"])
+        self.assertEqual(candidates[0]["files"], s["expected_child_files"])
 
 
 if __name__ == "__main__":
