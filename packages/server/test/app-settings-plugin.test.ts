@@ -7,13 +7,11 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import { PLATFORM_DB_RESOURCE_ID, type Db } from "@prismshadow/penguin-library-db";
+import { installPackageTarballToDirectory } from "@prismshadow/penguin-library-bootstrap/tarball";
+import { packPackageDirectory } from "@prismshadow/penguin-library-plugin/install";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { APP_PLUGINS_DIR } from "../src/hmr/platform.js";
-import {
-  libraryPluginPackages,
-  stageAppPlugins,
-  type LibraryPluginPackage,
-} from "../../../scripts/lib/app-plugins.mjs";
+import { libraryPluginPackages, stageAppPlugins } from "../../../scripts/lib/app-plugins.mjs";
 import {
   apiClient,
   createTestApp,
@@ -31,20 +29,21 @@ const SETTING_PKG = REQUIRED_PLUGINS.find(
 )!;
 const DB_PKG = REQUIRED_PLUGINS.find((p) => p.name === "@prismshadow/penguin-library-db")!;
 
-async function stageTaggedSetting(
-  destDir: string,
-  plugins: readonly LibraryPluginPackage[],
-  tag: string,
-): Promise<void> {
-  await stageAppPlugins(destDir, plugins);
-  const entryFile = path.join(destDir, ...SETTING_PKG.name.split("/"), "dist", "index.js");
-  const js = await fsp.readFile(entryFile, "utf8");
-  const patched = js.replace(
-    /installId:\s*(ensureInstallId\d*\([^)]+\))/,
-    (_, expr: string) => `installId: \`\${${expr}}:${tag}\``,
-  );
-  if (patched === js) throw new Error(`Expected installId expression in ${entryFile}`);
-  await fsp.writeFile(entryFile, patched, "utf8");
+async function stageTaggedSetting(destDir: string, tag: string): Promise<void> {
+  await stageAppPlugins(destDir, REQUIRED_PLUGINS);
+  const dist = path.join(destDir, SETTING_PKG.name, "dist");
+  for await (const chunk of fsp.glob("**/*.js", { cwd: dist })) {
+    const file = path.join(dist, chunk);
+    const js = await fsp.readFile(file, "utf8");
+    const patched = js.replace(
+      /installId:\s*(ensureInstallId\d*\([^)]+\))/,
+      (_, expr: string) => `installId: \`\${${expr}}:${tag}\``,
+    );
+    if (patched === js) continue;
+    await fsp.writeFile(file, patched, "utf8");
+    return;
+  }
+  throw new Error(`Expected installId expression under ${dist}`);
 }
 
 describe("app-root settings plugin", () => {
@@ -68,6 +67,16 @@ describe("app-root settings plugin", () => {
     const workDir = makeScratchDir("penguin-set-live-");
     const appPluginsDir = path.join(workDir, APP_PLUGINS_DIR);
     await stageAppPlugins(appPluginsDir, REQUIRED_PLUGINS);
+
+    // Boot Setting from the actual npm tarball. A missing chunk must not survive from dev staging.
+    const settingDir = path.join(appPluginsDir, SETTING_PKG.name);
+    const archive = await packPackageDirectory(SETTING_PKG.dir, workDir);
+    await fsp.rm(settingDir, { recursive: true });
+    await installPackageTarballToDirectory(archive, settingDir, SETTING_PKG.name, {
+      expectedVersion: SETTING_PKG.version,
+      expectedTop: "package",
+      admissionMode: "entry-closure",
+    });
 
     appHandle = await createTestApp({ durableDatabase: true, appPluginsDir });
     const session = await loginAdmin(appHandle.app);
@@ -94,6 +103,7 @@ describe("app-root settings plugin", () => {
         .get(session.user.userId),
     ).toEqual(row);
     const baseInstallId = await installId();
+    expect(baseInstallId).toBe((await fsp.readFile(path.join(appHandle.root, "install-id"), "utf8")).trim());
 
     // Invalid pushed app-plugins/ rejects reload rather than falling through to installed.
     const badPushed = path.join(workDir, "bad-pushed");
@@ -118,11 +128,7 @@ describe("app-root settings plugin", () => {
 
     // Valid pushed generation takes precedence and preserves web.db prefs across reload and restart.
     const pushed = path.join(workDir, "pushed");
-    await stageTaggedSetting(
-      path.join(pushed, "plugins", APP_PLUGINS_DIR),
-      REQUIRED_PLUGINS,
-      "pushed-v2",
-    );
+    await stageTaggedSetting(path.join(pushed, "plugins", APP_PLUGINS_DIR), "pushed-v2");
     hmr.assetsDir = () => pushed;
     expect(await appHandle.reload()).toBe(true);
     expect(await installId()).toBe(`${baseInstallId}:pushed-v2`);
@@ -130,8 +136,9 @@ describe("app-root settings plugin", () => {
       prefs: { kept: "before-swap" },
     });
 
-    await stageTaggedSetting(appPluginsDir, REQUIRED_PLUGINS, "staged-v2");
-    appHandle = await restartTestApp(appHandle, { appPluginsDir });
+    const restarted = path.join(workDir, "restart", APP_PLUGINS_DIR);
+    await stageTaggedSetting(restarted, "staged-v2");
+    appHandle = await restartTestApp(appHandle, { appPluginsDir: restarted });
     const reopened = apiClient(appHandle.app, (await loginAdmin(appHandle.app)).cookie);
     expect(await installId()).toBe(`${baseInstallId}:staged-v2`);
     expect(await (await reopened.get("/api/me/prefs")).json()).toEqual({

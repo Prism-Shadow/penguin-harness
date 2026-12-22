@@ -396,7 +396,7 @@ it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKI
           name: libPkg,
           version: "1.2.3",
           type: "module",
-          exports: { "./plugin": { import: "./dist/index.js" } },
+          exports: { ".": { import: "./dist/index.js" } },
         }),
         "package/dist/index.js": "export {};\n",
       }),

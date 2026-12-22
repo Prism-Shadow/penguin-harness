@@ -26,7 +26,8 @@ import {
 export type PluginVetResult =
   { ok: true; library: boolean; modules: boolean } | { ok: false; reason: string };
 
-function isInsideRoot(rootReal: string, candidateReal: string): boolean {
+/** Whether `candidateReal` resolves strictly inside `rootReal`. */
+export function isInsideRoot(rootReal: string, candidateReal: string): boolean {
   const rel = path.relative(rootReal, candidateReal);
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
@@ -82,11 +83,33 @@ function readConfinedFile(
   }
 }
 
-function resolveConfinedRegularEntry(
-  rootReal: string,
+/** Outcome of resolving and confining a package directory's standard root code entry. */
+export type ConfinedEntryResult =
+  | { status: "none" }
+  | { status: "ok"; path: string }
+  | { status: "invalid"; reason: string };
+
+/**
+ * Resolves a package directory's root code entry (`packageEntry(dir)`) and verifies realpath
+ * containment, regular-file status, absence of shadowing nested `package.json` manifests, and
+ * optionally absence of `node_modules` segments. Shared by `vet.ts` and flat-base `loader.ts`.
+ */
+export function resolveConfinedPackageEntry(
   dir: string,
-  explicitEntry: boolean,
-): { status: "none" } | { status: "ok"; path: string } | { status: "invalid"; reason: string } {
+  options: { rootReal?: string; explicitEntry?: boolean; rejectNodeModules?: boolean } = {},
+): ConfinedEntryResult {
+  let rootReal = options.rootReal;
+  if (rootReal === undefined) {
+    try {
+      rootReal = fs.realpathSync(dir);
+    } catch (err) {
+      return {
+        status: "invalid",
+        reason: `its package root cannot be resolved: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+  const explicitEntry = options.explicitEntry ?? false;
   const entry = packageEntry(dir);
   if (entry === null) return { status: "none" };
   let real: string;
@@ -104,6 +127,12 @@ function resolveConfinedRegularEntry(
   }
   if (!isInsideRoot(rootReal, real)) {
     return { status: "invalid", reason: "its code entry resolves outside the package root" };
+  }
+  if (
+    options.rejectNodeModules === true &&
+    path.relative(rootReal, real).split(path.sep).includes("node_modules")
+  ) {
+    return { status: "invalid", reason: "its code entry lies inside node_modules" };
   }
   try {
     const stat = fs.statSync(real);
@@ -226,7 +255,7 @@ export function vetPluginDirectory(dir: string): PluginVetResult {
     const library = hasLibraryContributions(table);
     const declaresModules = declaredModuleNames.length > 0;
     const explicitEntry = declaresExplicitCodeEntry(manifest);
-    const entryCheck = resolveConfinedRegularEntry(rootReal, dir, explicitEntry);
+    const entryCheck = resolveConfinedPackageEntry(dir, { rootReal, explicitEntry });
 
     if (declaresModules) {
       if (entryCheck.status === "ok") {

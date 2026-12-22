@@ -52,6 +52,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
 import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
+import { isInsideRoot, resolveConfinedPackageEntry } from "./vet.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
 
 /**
@@ -218,11 +219,6 @@ export async function committedAssetsDir(root: string): Promise<string | null> {
  * package (`node_modules` upward from the base): its directory, its manifest, and the base
  * that found it — or null. Nothing about the package is assumed: it is whatever npm put there.
  */
-function isInsideDir(root: string, candidate: string): boolean {
-  const rel = path.relative(root, candidate);
-  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
-}
-
 function resolveFlatPackage(
   specifier: string,
   base: PluginBase,
@@ -254,7 +250,7 @@ function resolveFlatPackage(
   } catch {
     return null;
   }
-  if (!isInsideDir(realRoot, realPkg)) return null;
+  if (!isInsideRoot(realRoot, realPkg)) return null;
   const manifest = path.join(realPkg, "package.json");
   if (packageNameOf(manifest) !== specifier) return null;
   return { dir: realPkg, manifest, base };
@@ -309,28 +305,19 @@ function resolvePlugin(
   if (!PACKAGE_NAME.test(specifier)) return null;
   const found = resolvePluginPackage(specifier, bases);
   if (found === null) return null;
-  // Only trusted flat app-plugin roots (`app-plugins/`) prefer `exports["./plugin"]`; ordinary
-  // plugin bases keep core's root entry rule so loader, vet.ts, and kinds.ts inspect the same file.
-  const file =
-    found.base.flat === true
-      ? packageEntry(found.dir, { preferPluginExport: true })
-      : packageEntry(found.dir);
-  if (file === null) {
-    return found.base.flat === true
-      ? { error: `'${specifier}' declares an invalid or missing plugin entry` }
-      : null;
-  }
   if (found.base.flat === true) {
-    if (!existsSync(file)) return null;
-    let realEntry: string;
-    try {
-      realEntry = realpathSync(file);
-    } catch {
-      return null;
+    const confined = resolveConfinedPackageEntry(found.dir, {
+      rootReal: found.dir,
+      explicitEntry: true,
+      rejectNodeModules: true,
+    });
+    if (confined.status !== "ok") {
+      return { error: `'${specifier}' declares an invalid or missing entry` };
     }
-    if (!isInsideDir(found.dir, realEntry)) return null;
-    return { file: realEntry, base: found.base };
+    return { file: confined.path, base: found.base };
   }
+  const file = packageEntry(found.dir);
+  if (file === null) return null;
   return { file, base: found.base };
 }
 

@@ -21,9 +21,6 @@
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
-    "./plugin": {
-      "import": "./dist/plugin.js"
-    },
     "./web": "./src/web/index.ts",
     "./web/agents/agent-groups": "./src/web/agents/agent-groups.ts",
     "./web/agents/agent-select": "./src/web/agents/agent-select.tsx",
@@ -187,7 +184,7 @@
     }
   },
   "scripts": {
-    "build": "tsup && node ../../scripts/lib/app-plugins.mjs .",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
@@ -219,5 +216,6 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   },
-  "private": true
+  "private": true,
+  "sideEffects": false
 }

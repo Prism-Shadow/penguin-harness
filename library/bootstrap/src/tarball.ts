@@ -88,13 +88,13 @@ export interface InstallPackageTarballOptions extends TarballLimits {
   requireGzip?: boolean | undefined;
   /**
    * `"package"` (default) enforces whole-package `npmNeededBecause` rules.
-   * `"plugin-entry"` admits a package exposing an ESM `exports["./plugin"]` entry by verifying
-   * that its static ESM import graph resolves only to Node built-ins or contained local files
-   * inside `destDir`, instead of rejecting the development package's top-level `dependencies`.
-   * Runtime dynamic lookups (`require`, `createRequire`, dynamic `import()`) are intentionally
-   * left to host/runtime contracts (e.g., native assets in `hmr.assetsDir`).
+   * `"entry-closure"` admits a package whose standard root ESM entry (`exports["."]`, `main`,
+   * or `./index.js`) has a static ESM import graph resolving solely to Node built-ins or contained
+   * local files inside `destDir`, without requiring npm to install top-level `dependencies` used
+   * only by other subpaths or dev tooling. Runtime dynamic lookups (`require`, `createRequire`,
+   * dynamic `import()`) are left to host/runtime contracts (e.g., native assets in `hmr.assetsDir`).
    */
-  admissionMode?: "package" | "plugin-entry" | undefined;
+  admissionMode?: "package" | "entry-closure" | undefined;
 }
 
 /** Result returned by {@link installPackageTarballToDirectory}. */
@@ -103,7 +103,7 @@ export interface InstalledPackageDirectory {
   version: string;
   files: string[];
   symlinks: string[];
-  pluginEntry?: string | undefined;
+  entry?: string | undefined;
 }
 
 /** The archive is refused; the message says why, naming the entry when one is to blame. */
@@ -678,38 +678,56 @@ export async function extractTarballToDirectory(
 const PLUGIN_CODE_EXTS = new Set([".js", ".mjs", ".cjs"]);
 const ESM_LOCAL_EXTS = new Set([".js", ".mjs", ".json"]);
 
-function selectExportCondition(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-  const obj = value as Record<string, unknown>;
-  return (
-    selectExportCondition(obj.import) ??
-    selectExportCondition(obj.node) ??
-    selectExportCondition(obj.default) ??
-    null
-  );
+const ROOT_EXPORT_CONDITIONS = new Set(["node", "node-addons", "import", "module-sync", "default"]);
+
+// Matches Node ESM PACKAGE_TARGET_RESOLVE for root imports:
+// - unmatched condition branches return undefined and fall through;
+// - null or invalid targets return null and block subsequent condition keys;
+// - arrays try elements in order (skipping unmatched and null/invalid fallbacks, empty -> null).
+function selectExportCondition(value: unknown): string | null | undefined {
+  if (typeof value === "string") {
+    if (!value.startsWith("./")) return null;
+    const segments = value.slice(2).split("/");
+    return segments.some((s) => s === "." || s === ".." || s === "node_modules") ? null : value;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+    let sawNull = false;
+    for (const item of value) {
+      const hit = selectExportCondition(item);
+      if (typeof hit === "string") return hit;
+      if (hit === null) sawNull = true;
+    }
+    return sawNull ? null : undefined;
+  }
+  if (value === null || typeof value !== "object") return null;
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (!ROOT_EXPORT_CONDITIONS.has(key)) continue;
+    const hit = selectExportCondition(nested);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
 }
 
-/**
- * Resolves `exports["./plugin"]` from `manifest` (`import` -> `node` -> `default`) when declared.
- * Returns `undefined` when undeclared, `null` when declared but syntactically invalid/uncontained,
- * or the normalized relative POSIX path inside the package (e.g. `"dist/plugin.js"`).
- */
-export function resolvePluginExportPath(manifest: PackageManifest): string | null | undefined {
-  const exp = manifest.exports;
-  if (exp === null || typeof exp !== "object" || Array.isArray(exp)) return undefined;
-  if (!Object.hasOwn(exp, "./plugin")) return undefined;
-  const target = selectExportCondition((exp as Record<string, unknown>)["./plugin"]);
+function normalizeRootEntryTarget(target: string, allowBareRelative: boolean): string | null {
   if (
-    target === null ||
-    !target.startsWith("./") ||
+    target.length === 0 ||
     target.includes("\\") ||
     target.includes("\0") ||
-    target.includes("*")
+    target.includes("*") ||
+    target.startsWith("/")
   ) {
     return null;
   }
-  const segments = target.slice(2).split("/");
+  let stripped: string;
+  if (target.startsWith("./")) {
+    stripped = target.slice(2);
+  } else if (allowBareRelative) {
+    stripped = target;
+  } else {
+    return null;
+  }
+  const segments = stripped.split("/");
   const leaf = segments[segments.length - 1];
   if (
     leaf === undefined ||
@@ -719,6 +737,35 @@ export function resolvePluginExportPath(manifest: PackageManifest): string | nul
   }
   if (!PLUGIN_CODE_EXTS.has(path.extname(leaf).toLowerCase())) return null;
   return segments.join("/");
+}
+
+/**
+ * Resolves the package's standard Node root entry (`exports["."]` -> `main` -> `./index.js`).
+ * Returns `null` when declared but syntactically invalid/uncontained (or when `exports` is a
+ * subpath-only map with no `"."` root entry), or the normalized relative POSIX path inside the
+ * package (e.g. `"dist/index.js"`).
+ */
+export function resolveRootEntryPath(manifest: PackageManifest): string | null {
+  const exp = manifest.exports;
+  if (exp !== undefined && exp !== null) {
+    let target: string | null | undefined;
+    if (typeof exp === "string" || Array.isArray(exp)) {
+      target = selectExportCondition(exp);
+    } else if (typeof exp === "object") {
+      const table = exp as Record<string, unknown>;
+      const keys = Object.keys(table);
+      if (keys.length > 0 && keys.every((k) => k.startsWith("."))) {
+        target = Object.hasOwn(table, ".") ? selectExportCondition(table["."]) : null;
+      } else if (keys.length > 0 && keys.every((k) => !k.startsWith("."))) {
+        target = selectExportCondition(table);
+      }
+    }
+    return typeof target === "string" ? normalizeRootEntryTarget(target, false) : null;
+  }
+  if (typeof manifest.main === "string") {
+    return normalizeRootEntryTarget(manifest.main, true);
+  }
+  return "index.js";
 }
 
 async function hasNestedPackageJson(startDir: string, stopDir: string): Promise<boolean> {
@@ -775,11 +822,11 @@ function isEsmCodeExtension(ext: string, packageIsEsm: boolean): boolean {
 }
 
 /**
- * Verifies that an ESM `./plugin` entry and its transitive static ESM imports (`import` /
+ * Verifies that a package's root ESM entry and its transitive static ESM imports (`import` /
  * `export ... from`) resolve solely to Node built-ins or contained local ESM/JSON files inside
  * `destDir`, without executing package code or attempting whole-program CJS/dynamic resolution.
  */
-async function verifyPluginEntryStaticImports(
+async function verifyEntryStaticImports(
   destDir: string,
   entryRel: string,
   manifest: PackageManifest,
@@ -805,7 +852,7 @@ async function verifyPluginEntryStaticImports(
     return {
       entry: entryRel,
       unresolved: [
-        `plugin entry ${JSON.stringify(`./${entryRel}`)} is missing or outside the package`,
+        `root entry ${JSON.stringify(`./${entryRel}`)} is missing or outside the package`,
       ],
     };
   }
@@ -814,7 +861,7 @@ async function verifyPluginEntryStaticImports(
     return {
       entry: entryFile.rel,
       unresolved: [
-        `plugin entry ${JSON.stringify(`./${entryFile.rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
+        `root entry ${JSON.stringify(`./${entryFile.rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
       ],
     };
   }
@@ -966,18 +1013,18 @@ export async function installPackageTarballToDirectory(
       effectiveLabel,
     );
   }
-  let verifiedPluginEntry: string | undefined;
-  const declaredPluginEntry =
-    admissionMode === "plugin-entry" ? resolvePluginExportPath(manifest) : undefined;
-  if (declaredPluginEntry === null) {
+  let verifiedEntry: string | undefined;
+  const rootEntry =
+    admissionMode === "entry-closure" ? resolveRootEntryPath(manifest) : undefined;
+  if (rootEntry === null) {
     throw new PackageAdmissionError(
-      `${effectiveLabel}: declares an invalid ./plugin export; it is not installed`,
+      `${effectiveLabel}: declares an invalid root entry; it is not installed`,
       effectiveLabel,
     );
   }
   const reasons = npmNeededBecause(manifest, {
     bindingGyp: extracted.hasBindingGyp,
-    ignoreDependencies: declaredPluginEntry !== undefined,
+    ignoreDependencies: rootEntry !== undefined,
   });
   if (reasons.length > 0) {
     throw new PackageAdmissionError(
@@ -986,16 +1033,16 @@ export async function installPackageTarballToDirectory(
       reasons,
     );
   }
-  if (declaredPluginEntry !== undefined) {
-    const closure = await verifyPluginEntryStaticImports(destDir, declaredPluginEntry, manifest);
+  if (rootEntry !== undefined) {
+    const closure = await verifyEntryStaticImports(destDir, rootEntry, manifest);
     if (closure.unresolved.length > 0) {
       throw new PackageAdmissionError(
-        `${effectiveLabel} ./plugin entry has unresolved dependencies: ${closure.unresolved.join("; ")}`,
+        `${effectiveLabel} root entry has unresolved dependencies: ${closure.unresolved.join("; ")}`,
         effectiveLabel,
         closure.unresolved,
       );
     }
-    verifiedPluginEntry = closure.entry;
+    verifiedEntry = closure.entry;
   }
   for (const target of Object.values(normalizedBins(manifest, { files: extracted.files }))) {
     const file = path.join(destDir, ...target.split("/"));
@@ -1006,7 +1053,7 @@ export async function installPackageTarballToDirectory(
     version,
     files: extracted.files,
     symlinks: extracted.symlinks ?? [],
-    ...(verifiedPluginEntry !== undefined ? { pluginEntry: verifiedPluginEntry } : {}),
+    ...(verifiedEntry !== undefined ? { entry: verifiedEntry } : {}),
   };
 }
 

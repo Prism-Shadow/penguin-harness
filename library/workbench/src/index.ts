@@ -15,3 +15,4 @@
  */
 export * from "./workbench.js";
 export { WorkbenchHost, WorkbenchMain, Workbenches } from "./mechanism.js";
+export { default } from "./plugin.js";
