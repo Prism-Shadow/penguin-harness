@@ -148,6 +148,55 @@ export const scenes = {
     return metrics;
   },
 
+  /**
+   * The engine and the tools alone: the model is an object in this process, there is no provider
+   * client and no Trace. What is left of the other scenes' numbers is theirs.
+   */
+  async engine(lab) {
+    const { core } = lab;
+    const deltas = 100_000;
+    const turns = 500;
+    const tokens = { cache_read: 0, cache_write: 0, output: 1, total: 1 };
+    const call = { name: READ.call, arguments: JSON.stringify(READ.args) };
+    let request = 0;
+    const llm = {
+      async *streamGenerate() {
+        request += 1;
+        if (request <= turns) {
+          yield core.toolCall({ ...call, toolCallId: `call_${request}` });
+        } else if (request > turns + 1) {
+          yield core.partialText("start");
+          for (let i = 0; i < deltas; i++) yield core.partialText("delta", "word");
+          yield core.partialText("stop");
+          yield core.assistantText("word");
+        }
+        yield core.tokenUsage(tokens, tokens);
+        return { status: "completed" };
+      },
+    };
+    const environment = new core.Environment({
+      workspaceDir: lab.workspaceDir,
+      toolConfig: {
+        customTools: [{ name: READ.call, description: "", parameters: {}, permission: "r" }],
+        mcpServers: [],
+      },
+    });
+    const engine = new core.ContextEngine({ llm, environment });
+    const task = () =>
+      timed(async () => {
+        const run = engine.run([core.userText("begin")], { approve: async () => "allow" });
+        for await (const record of run) void record;
+      });
+    const loop = await task();
+    const stream = await task();
+    await environment.dispose();
+    return {
+      turn_cpu_us: (loop.cpu * 1000) / turns,
+      turn_wall_us: (loop.wall * 1000) / turns,
+      delta_cpu_us: (stream.cpu * 1000) / deltas,
+    };
+  },
+
   /** A reply of 100,000 text deltas. */
   async "stream-text"(lab) {
     await warmUp(lab);
@@ -347,27 +396,31 @@ export const scenes = {
         on: "partial_text",
       },
       reconnect: { script: [[{ fail: 500 }]], on: "request_end" },
+      compaction: { script: [DONE, HANG], on: "request_begin", compact: true },
     };
-    for (const [name, { script, on, approve }] of Object.entries(phases)) {
+    for (const [name, { script, on, approve, compact }] of Object.entries(phases)) {
       const took = [];
       let left = 0;
       for (let i = 0; i < 4; i++) {
         const session = await lab.openSession();
         const controller = new AbortController();
+        const { signal } = controller;
         let stopped = 0;
-        await lab.run(session, script, {
-          signal: controller.signal,
-          ...(approve ? { approve } : {}),
-          onRecord: (record) => {
-            if (stopped || record.payload.type !== on) return;
-            stopped = Infinity;
-            // A moment later, so that the phase is under way and not just announced.
-            setTimeout(() => {
-              stopped = now();
-              controller.abort();
-            }, 100);
-          },
-        });
+        const onRecord = (record) => {
+          if (stopped || record.payload.type !== on) return;
+          stopped = Infinity;
+          // A moment later, so that the phase is under way and not just announced.
+          setTimeout(() => {
+            stopped = now();
+            controller.abort();
+          }, 100);
+        };
+        if (compact) {
+          await lab.run(session, script);
+          for await (const record of session.compact({ signal })) onRecord(record);
+        } else {
+          await lab.run(session, script, { signal, onRecord, ...(approve ? { approve } : {}) });
+        }
         took.push(now() - stopped);
         await sleep(300);
         left += (await childProcesses()).length;
