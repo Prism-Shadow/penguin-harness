@@ -9,11 +9,12 @@
  *
  * - Given the reader is at the end of a conversation, in its middle or at its start, when the
  *   server goes and comes back, then the header, its buttons, the message box and every row on
- *   screen stand where they stood, in every frame. At the start, in a window of the usual width,
- *   the first message can still be read whole.
+ *   screen stand where they stood, in every frame. At the start the first message can still be
+ *   read whole.
  * - Then the strip hangs under the header, as wide as the conversation, and over neither the
  *   header nor the message box; a side panel beside the conversation stays clear of it.
- * - Given another page, then the strip hangs under that page's header, and its buttons stay put.
+ * - Given another page, then the strip hangs under that page's header, one line high at every
+ *   width, over none of its words, and its buttons stay put.
  * - Given the server is back within a second, then nothing is said at all.
  */
 import net from "node:net";
@@ -139,6 +140,30 @@ const places = (page) =>
     strips: window.__places.strips.length,
   }));
 
+/** The words on the page that the strip lies over, by more than its rule. */
+const wordsUnder = (page) =>
+  page.evaluate((selector) => {
+    const strip = document.querySelector(selector);
+    const s = strip.getBoundingClientRect();
+    const under = new Set();
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      if (strip.contains(text) || !text.data.trim()) continue;
+      if (!text.parentElement.checkVisibility({ visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      for (const r of range.getClientRects())
+        if (
+          r.width > 2 &&
+          Math.min(r.right, s.right) - Math.max(r.left, s.left) > 2 &&
+          Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 2
+        )
+          under.add(text.data.trim().slice(0, 40));
+    }
+    return [...under];
+  }, STRIP);
+
 /** The server goes, long enough to be told, and comes back; answers what moved meanwhile. */
 async function outage(page, relay) {
   await page.waitForTimeout(800);
@@ -147,10 +172,11 @@ async function outage(page, relay) {
   await expect(page.locator(STRIP)).toBeVisible();
   await page.waitForTimeout(600);
   await page.screenshot({ path: test.info().outputPath("away.png") });
+  const under = await wordsUnder(page);
   await relay.open();
   await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
   await page.waitForTimeout(600);
-  return places(page);
+  return { ...(await places(page)), under };
 }
 
 const box = async (locator) => {
@@ -190,25 +216,21 @@ for (const width of [1200, 820, 390]) {
       await expect(page.getByText("Turn 1.").first()).toBeInViewport();
       const start = await outage(page, relay);
       expect.soft(start.moved, "at the start").toEqual([]);
-      if (width === 1200) {
-        // One line: not a word of the first message is under it.
-        const words = await page
-          .getByText("Turn 1.")
-          .first()
-          .evaluate((el) => {
-            const range = document.createRange();
-            range.selectNodeContents(el);
-            return Math.min(...Array.from(range.getClientRects(), (r) => r.top));
-          });
-        expect(start.strip[3]).toBeLessThanOrEqual(words);
-      }
+      expect.soft(start.under, "the first message").toEqual([]);
 
-      await page.goto(`${relay.origin}/agents`);
-      const header = page.locator('main [data-slot="page-header"]');
-      await expect(header).toBeVisible();
-      const other = await outage(page, relay);
-      expect.soft(other.moved, "another page").toEqual([]);
-      expect(other.strip[1]).toBeGreaterThanOrEqual(Math.round((await box(header)).bottom) - 1);
+      for (const at of ["/agents", "/apps", "/models", "/settings/general"]) {
+        await page.goto(`${relay.origin}${at}`);
+        const header = page.locator(
+          'main :is([data-slot="page-header"], [data-slot="settings-hero"])',
+        );
+        await expect(header).toBeVisible();
+        const other = await outage(page, relay);
+        expect.soft(other.moved, at).toEqual([]);
+        expect.soft(other.under, at).toEqual([]);
+        const [, top, , bottom] = other.strip;
+        expect.soft(bottom - top, at).toBeLessThanOrEqual(28);
+        expect.soft(top, at).toBeGreaterThanOrEqual(Math.round((await box(header)).top) + 20);
+      }
     } finally {
       await relay.shut();
     }
