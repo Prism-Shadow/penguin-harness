@@ -49,7 +49,9 @@ export function AgentStateSection({
       <CardHeader className={CARD_HEADER_STACKED}>
         <CardTitle className="flex items-center gap-1">
           {S.agent.stateTitle}
-          {children && <InfoPopover subject={S.agent.stateTitle}>{S.agent.transferDesc}</InfoPopover>}
+          {children && (
+            <InfoPopover subject={S.agent.stateTitle}>{S.agent.transferDesc}</InfoPopover>
+          )}
         </CardTitle>
         {children && <CardAction className={CARD_ACTION_UNDER_TITLE}>{children}</CardAction>}
       </CardHeader>
@@ -58,7 +60,9 @@ export function AgentStateSection({
         <DescriptionList className="max-sm:grid-cols-1">
           <DescriptionListItem>
             <DescriptionListTerm>{S.agent.stateVersion}</DescriptionListTerm>
-            <DescriptionListDetails className="font-mono">v{data.config.version}</DescriptionListDetails>
+            <DescriptionListDetails className="font-mono">
+              v{data.config.version}
+            </DescriptionListDetails>
           </DescriptionListItem>
           {/* Label, path and copy button share one centre line. */}
           <DescriptionListItem className="items-center">

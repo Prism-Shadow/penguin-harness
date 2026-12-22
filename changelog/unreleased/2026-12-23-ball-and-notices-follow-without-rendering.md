@@ -10,6 +10,6 @@ The round panels button and the notices in the corner make room for the message 
 
 ## Details
 
-- `FloatingBall` writes its place straight to the page. It had rendered again, with its menu button and its tooltip, for every pixel its area gained or lost, and for every pixel it was dragged.
-- The download window and the notices above it do the same. Each step had also set up their watchers anew.
+- `FloatingBall` renders only when its area gets too narrow for it or wide enough again. It had rendered, with its menu button and its tooltip, for every pixel its area gained or lost.
+- The download window and the notices above it write their place straight to the page. Each step had rendered them and set up their watchers anew.
 - In a scripted scroll through a long conversation, these two made at least 50 of 71 renders, as the message box folds and unfolds on the way.

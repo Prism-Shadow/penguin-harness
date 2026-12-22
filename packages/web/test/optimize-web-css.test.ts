@@ -378,6 +378,17 @@ describe("optimize-web-css", () => {
     expect(code).not.toMatch(/,[^}]*::?-(?:moz|webkit|ms|o)-/i);
   });
 
+  it("writes a list that names several scrollers' vendor pseudo as one rule for each", () => {
+    const css =
+      "@layer components.recipes{.a::-webkit-scrollbar,.b::-webkit-scrollbar,.c,.d{width:11px}}";
+    const js = 'const x = "a b c d";';
+    const { code } = optimizeWebCss(css, js);
+    expect(code).toContain(
+      ".c,.d{width:11px}.a::-webkit-scrollbar{width:11px}.b::-webkit-scrollbar{width:11px}",
+    );
+    expect(() => verifyKitExtraCascade(code, "", { jsChunks: [js] })).not.toThrow();
+  });
+
   it("does not strip .style-penguin after a combinator (keeps dead ancestor rules identical to base)", () => {
     const css = [
       "@layer components.recipes{",

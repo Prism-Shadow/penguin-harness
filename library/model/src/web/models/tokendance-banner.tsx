@@ -92,7 +92,12 @@ export function TokenDanceBanner({ onConnect }: { onConnect: () => void }) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button size="icon-sm" variant="ghost" aria-label={S.common.close} onClick={dismiss} />
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={S.common.close}
+                onClick={dismiss}
+              />
             }
           >
             <XIcon />
