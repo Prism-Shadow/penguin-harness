@@ -12,6 +12,7 @@
  *   conversation from Search, the next keys go to that one's composer; what was typed for the
  *   first waits in its own.
  * - Given its history cannot be read, nothing out of sight keeps the keyboard.
+ * - Given Search opened while the message is on its way, it keeps the keyboard once that has gone.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -138,6 +139,20 @@ test("a conversation that cannot be read keeps no hidden box in use", async ({ p
   await expect(page.getByRole("button", { name: /重试|Retry/ })).toBeVisible();
   await expect(page.locator("textarea[data-next-message]")).toHaveCount(0);
   await expect(page.locator("body")).toBeFocused();
+});
+
+test("a search opened meanwhile keeps the keyboard when the message has gone", async ({ page }) => {
+  const { task, history } = await sendFromHome(page, "homesendsearch");
+  await page.keyboard.press("ControlOrMeta+k");
+  const field = page.getByRole("dialog").getByRole("combobox");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("northern ");
+  history.resolve();
+  task.resolve();
+  await expect(sentMessages(page)).toHaveText(MESSAGE);
+  await expect(composer(page).filter({ visible: true })).toHaveValue("");
+  await page.keyboard.type("harbour");
+  await expect(field).toHaveValue("northern harbour");
 });
 
 test("a word being composed is never cut off by the change of page", async ({ page }) => {

@@ -22,7 +22,6 @@ import {
   composed,
   endTyping,
   holdTyping,
-  typingHeld,
   useTypeAhead,
 } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -88,7 +87,7 @@ describe("typing on after a send from home", () => {
     const home = homeBox("and more");
     home.setSelectionRange(home.value.length - 4, home.value.length - 4);
     holdTyping(home, SESSION, "and more", (text) => saved.push(text));
-    expect(typingHeld()).toBe(true);
+    expect(document.activeElement).toBe(standIn());
     expect(standIn()!.value).toBe("and more");
     expect(standIn()!.selectionStart).toBe("and ".length);
 
@@ -102,7 +101,6 @@ describe("typing on after a send from home", () => {
     expect(document.activeElement).toBe(composer());
     expect(composer().selectionStart).toBe(7);
     expect(standIn()).toBeNull();
-    expect(typingHeld()).toBe(false);
   });
 
   it("waits for a word being composed", async () => {
@@ -147,11 +145,10 @@ describe("typing on after a send from home", () => {
     await mount(h(Conversation));
     holdTyping(homeBox(""), SESSION, "", () => {});
     endTyping((id) => id !== SESSION);
-    expect(typingHeld()).toBe(true);
+    expect(document.activeElement).toBe(standIn());
     type(standIn()!, "for later");
 
     leave();
-    expect(typingHeld()).toBe(false);
     expect(document.activeElement).toBe(document.body);
     await run(() => show(true));
     await waitFor(() => composer().value === "for later");

@@ -63,12 +63,6 @@ export async function composed(box: HTMLTextAreaElement | null): Promise<void> {
 /** The stand-ins whose text no composer has taken yet, by Session. */
 const held = new Map<string, HTMLTextAreaElement>();
 
-/** Whether a stand-in has the keyboard. */
-export function typingHeld(): boolean {
-  const active = document.activeElement;
-  return [...held.values()].some((box) => box === active);
-}
-
 /**
  * Takes the keyboard from home's box `from` for the composer of `sessionId`, with `text`, what
  * `from` holds beyond the message sent. `save` keeps the text as the Session's draft on every

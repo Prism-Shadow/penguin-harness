@@ -272,8 +272,8 @@ import {
 
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
-import { useComposerAutoFocus } from "./composer-autofocus";
-import { typingHeld, useTypeAhead } from "./type-ahead";
+import { focusAfterSend, useComposerAutoFocus } from "./composer-autofocus";
+import { useTypeAhead } from "./type-ahead";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
@@ -1502,10 +1502,6 @@ export function ChatInput({
     onTextChange?.(typed);
     setCaret(typed.length);
   });
-  /** After a send the keyboard is back in the box, unless typing goes on for the conversation it opened. */
-  const focusAfterSend = () => {
-    if (!typingHeld()) textareaRef.current?.focus();
-  };
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -2475,7 +2471,7 @@ export function ChatInput({
         }
       } finally {
         setBusy(false);
-        focusAfterSend();
+        focusAfterSend(textareaRef.current);
       }
       return;
     }
@@ -2531,7 +2527,7 @@ export function ChatInput({
       }
     } finally {
       setBusy(false);
-      focusAfterSend();
+      focusAfterSend(textareaRef.current);
     }
   };
 
@@ -2598,7 +2594,7 @@ export function ChatInput({
         }
       } finally {
         setBusy(false);
-        textareaRef.current?.focus();
+        focusAfterSend(textareaRef.current);
       }
       // Completion race: the SSE snapshot can still say running after /steer reports that the
       // core run has ended. Deliver the untouched whole draft — skills and all — through the
