@@ -70,7 +70,8 @@ const PageIntroContext = React.createContext<HTMLElement | null>(null)
  * on one line, always, the secondary ones folding by the page's width as they do in a PageFrame. Its
  * description stays where the header was, the first line of the page. A page with no PageHeader
  * leaves the bar empty and without its rule, so every page's content starts at one height.
- * `disabled` draws no bar and leaves the header in the page (a phone).
+ * `disabled` draws no bar and leaves the header in the page (a phone); the page stays mounted when
+ * it changes.
  */
 function PageBar({
   className,
@@ -85,10 +86,11 @@ function PageBar({
       className={cn("pk-page-bar flex size-full min-h-0 min-w-0 flex-col", className)}
       {...props}
     >
-      {!disabled && <div ref={setBar} data-slot="page-bar-row" className="pk-page-bar-row" />}
+      {/* Kept while disabled, so that turning the bar on never waits for it and remounts the page. */}
+      <div ref={setBar} hidden={disabled} data-slot="page-bar-row" className="pk-page-bar-row" />
       <div data-slot="page-bar-content" className="min-h-0 min-w-0 flex-1">
         {/* The page mounts once its bar is there, in the same paint: its header never moves. */}
-        <PageBarContext value={disabled ? null : bar}>{(disabled || bar) && children}</PageBarContext>
+        <PageBarContext value={disabled ? null : bar}>{bar && children}</PageBarContext>
       </div>
     </div>
   )
@@ -100,8 +102,9 @@ function PageBar({
  * the title. The title sits on a row of the control height and the actions share that row, with
  * or without a description under the title. Inside a PageFrame narrower than `collapseBelow`
  * (`md`, 40rem; `sm` is 32rem, `lg` 56rem) the actions take their own row under the title, from
- * the leading edge. Inside a `PageBar` it stands in that bar instead. `size="sm"` is the same anatomy one step down, for the head of a dialog or a
- * panel about one thing; give its title `render={<h2 />}`.
+ * the leading edge. Inside a `PageBar` it stands in that bar instead. `size="sm"` is the same
+ * anatomy one step down, for the head of a dialog or a panel about one thing; give its title
+ * `render={<h2 />}`.
  */
 function PageHeader({
   className,
