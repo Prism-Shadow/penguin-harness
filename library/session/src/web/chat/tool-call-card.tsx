@@ -446,9 +446,8 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
 function toolState(item: ToolCallItem, state: RunState): ToolState {
   if (state === "waiting") return "approval-requested";
   if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
+  if (state === "denied") return "output-denied";
   if (state === "failed") {
-    if ((item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted")
-      return "output-denied";
     if (item.outputStatus === "aborted") return "output-cancelled";
     return "output-error";
   }
@@ -628,7 +627,12 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // The row's figures arrive once the call has run (its duration): they fade in where they sit,
   // and a row that loads already settled shows them at once.
   const metaRef = useRef<HTMLSpanElement>(null);
-  const metaMounted = usePresence(metaRef, duration !== undefined || background, false);
+  const denied = state === "denied" ? stateLabel : undefined;
+  const metaMounted = usePresence(
+    metaRef,
+    duration !== undefined || background || denied !== undefined,
+    false,
+  );
 
   return (
     <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
@@ -640,7 +644,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
             <ToolTitle>{shownName}</ToolTitle>
           </Hinted>
-          {stateLabel !== undefined && <span className="sr-only">{stateLabel}</span>}
+          {stateLabel !== undefined && denied === undefined && (
+            <span className="sr-only">{stateLabel}</span>
+          )}
           {/* What the call acts on, the part of the row that gives way: the model's line about
               it, then the path (cut in the middle, so the file name stays), whole on hover. */}
           {shown.description !== undefined && (
@@ -659,9 +665,10 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           )}
           {metaMounted && (
             // The row's figures, in the list's column: a call made with run_in_background (or
-            // moved there) says where its work went, then how long it ran.
+            // moved there) says where its work went, then how long it ran. A refused one says who
+            // refused it, in place of a time: it never ran.
             <ToolMeta ref={metaRef}>
-              {background && S.chat.backgroundCall}
+              {denied ?? (background && S.chat.backgroundCall)}
               {background && duration !== undefined && " · "}
               {duration !== undefined && <DurationText duration={duration} />}
             </ToolMeta>

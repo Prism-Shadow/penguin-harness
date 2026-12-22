@@ -78,7 +78,7 @@ export interface ActivityStepNavigation {
 
 export interface ActivityGroupProps {
   kind: ActivityKind;
-  /** Running while it may still change (the caller decides), then done, failed or stopped. */
+  /** Running while it may still change (the caller decides), then done, failed, stopped or denied. */
   state: RunState;
   /** A step is in flight right now: the clock ticks. Defaults to `state === "running"`. */
   stepRunning?: boolean;
@@ -92,6 +92,8 @@ export interface ActivityGroupProps {
   attention?: boolean;
   /** A count as words ("3 steps"), hidden below `sm`. */
   count?: string | undefined;
+  /** How many of the steps were refused, as words, shown at every width. */
+  denied?: string | undefined;
   /**
    * One line of status or result after the title, in the UI face; it is the part of the line
    * that is cut. A name inside it (a server, a file) is the caller's `<code>`.
@@ -152,6 +154,7 @@ export function ActivityGroup({
   mark,
   attention = false,
   count,
+  denied,
   detail,
   detailTitle,
   startMs,
@@ -353,7 +356,7 @@ export function ActivityGroup({
 
   // The line's metrics come and go with a fade (a count arriving once the first step lands, the
   // clock once it runs), not a pop; the whole box goes when both have.
-  const metaShown = count !== undefined || showDuration;
+  const metaShown = count !== undefined || denied !== undefined || showDuration;
   const metaRef = useRef<HTMLSpanElement | null>(null);
   const metaMounted = usePresence(metaRef, metaShown, false);
   const lastCount = useRef(count);
@@ -410,6 +413,9 @@ export function ActivityGroup({
             className="hidden sm:inline"
           >
             {count ?? lastCount.current}
+          </Presence>
+          <Presence show={denied !== undefined} inline height={false} data-step-denied="">
+            {denied}
           </Presence>
           <Presence show={showDuration} inline height={false} data-step-elapsed="">
             {stepNavigation && <span className="sr-only">{stepNavigation.elapsed}</span>}

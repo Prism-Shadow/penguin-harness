@@ -5250,11 +5250,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    decisionAllow: "Approved",
-    decisionDeny: "Denied",
-    decisionManual: "manual",
-    decisionAuto: "auto",
-    decisionPolicy: "policy",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "Approved",
+    approvedByYou: "Approved by you",
+    denied: "Denied",
+    deniedByYou: "Denied by you",
+    deniedByRule: "Denied by a rule",
     thinking: "Thinking",
     subagent: "Subagent",
     subagentRunning: "Running",
@@ -5766,6 +5767,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
+    /** Beside the step count: how many of the steps were refused. */
+    workGroupDenied: (n: number) => `${n} denied`,
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",

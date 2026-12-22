@@ -73,6 +73,7 @@ import {
 import {
   CircleAlertIcon,
   CircleCheckIcon,
+  CircleSlashIcon,
   CircleStopIcon,
   CircleXIcon,
   FileTextIcon,
@@ -165,7 +166,7 @@ export function DurationText({ duration }: { duration: RowDuration | undefined }
 // Marks
 
 /** The run states a transcript row shows. */
-export type RunState = "running" | "waiting" | "done" | "failed" | "stopped";
+export type RunState = "running" | "waiting" | "done" | "failed" | "stopped" | "denied";
 
 /**
  * A row's state as one Lucide mark: running is quiet (a muted spinner), a wait and a failure take
@@ -185,6 +186,8 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
       <CircleXIcon className="text-destructive" />
     ) : state === "stopped" ? (
       <CircleStopIcon />
+    ) : state === "denied" ? (
+      <CircleSlashIcon />
     ) : (
       <CircleCheckIcon />
     );

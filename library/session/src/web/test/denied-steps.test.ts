@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+/**
+ * A tool call that was refused, in the transcript (work-group.tsx, step-group.tsx,
+ * tool-call-card.tsx), from the records of the stream:
+ *
+ * - Given the only call of a run was refused, the folded group says "Denied" and never "Done":
+ *   by you when the answer was given here, by a rule for the command policy, and nothing more
+ *   than "Denied" for a record that does not say who (a reload, another window).
+ * - Given some calls of a run were refused, the folded group counts them beside its steps.
+ * - It says so both while the Task goes on and once it is over.
+ * - Given two calls refused by different deciders, the group names neither.
+ * - Its row says the same in words once the group is open, with no time: it never ran.
+ * - An approved call says who approved it only when that is known, and a call cut short while it
+ *   ran is no refusal.
+ */
+import { createElement as h } from "react";
+import { approvalDecision, requestEnd, toolCall, toolCallOutput } from "@prismshadow/amsp";
+import type { ApprovalDecision } from "@prismshadow/amsp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  S,
+  ThemeProvider,
+  createStreamModel,
+  finalizeHistory,
+  pushMessage,
+  type ChatItem,
+} from "@prismshadow/penguin-web/internal";
+import { SessionWorkGroup } from "@prismshadow/penguin-library-session/web/chat/work-group";
+import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
+
+const CTX: StreamRenderContext = {
+  origin: [],
+  pendingApprovals: new Map(),
+  onApprove: async () => {},
+  taskRunning: false,
+};
+
+interface Call {
+  decision: ApprovalDecision;
+  /** Answered in this window. */
+  here?: boolean;
+  /** The output's status; a refusal's is `aborted`. */
+  status?: "completed" | "aborted";
+}
+
+/** The items the stream makes of these calls, as a live run or a reload would, its Task `over`. */
+function transcript(calls: Call[], over: boolean): ChatItem[] {
+  const model = createStreamModel();
+  calls.forEach(({ decision, here, status }, i) => {
+    const toolCallId = `c${i}`;
+    pushMessage(model, toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId }));
+    if (here) model.localDecisions.add(toolCallId);
+    pushMessage(model, approvalDecision(decision, toolCallId));
+    pushMessage(
+      model,
+      toolCallOutput({
+        output: "out",
+        toolCallId,
+        status: status ?? (decision === "allow" ? "completed" : "aborted"),
+      }),
+    );
+  });
+  if (over) {
+    pushMessage(model, requestEnd("completed"));
+    finalizeHistory(model);
+  }
+  return model.items;
+}
+
+const show = (calls: Call[], over = true) =>
+  mount(
+    h(
+      ThemeProvider,
+      null,
+      h(SessionWorkGroup, { items: transcript(calls, over), ctx: CTX, isLast: false }),
+    ),
+  );
+const head = () => document.querySelector<HTMLButtonElement>("button[data-group-header]")!;
+const title = () => head().querySelector("[data-step-summary]")!.textContent;
+const beside = () => head().querySelector("[data-step-denied]")?.textContent;
+
+beforeEach(() => {
+  stubLocalStorage(memoryStorage());
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.unstubAllGlobals();
+});
+
+describe("a refused step", () => {
+  it.each([
+    ["by you, when it was answered here", { decision: "deny", here: true }, "deniedByYou"],
+    ["and no more, when the record does not say who", { decision: "deny" }, "denied"],
+    ["by a rule, for the command policy", { decision: "forbidden" }, "deniedByRule"],
+  ] as const)("reads as denied %s, folded and open", async (_, call, word) => {
+    await show([call]);
+    expect(head().getAttribute("aria-expanded")).toBe("false");
+    expect(title()).toBe(S.chat[word]);
+    expect(beside()).toBeUndefined();
+    await click(head());
+    const row = document.querySelector('[data-slot="rows"] [data-slot="tool"]')!;
+    expect(row.getAttribute("data-state")).toBe("output-denied");
+    expect(row.querySelector('[data-slot="tool-meta"]')!.textContent).toBe(S.chat[word]);
+    expect(head().querySelector("[data-step-elapsed]")).toBeNull();
+  });
+
+  it("reads as denied while the Task goes on to another run", async () => {
+    await show([{ decision: "deny" }], false);
+    expect(title()).toBe(S.chat.denied);
+  });
+
+  it("is counted beside the steps of a run that did something", async () => {
+    await show([{ decision: "allow" }, { decision: "deny" }, { decision: "deny", here: true }]);
+    expect(title()).toBe(S.chat.workDone);
+    expect(beside()).toBe(S.chat.workGroupDenied(2));
+  });
+
+  it("names nobody for a run whose calls were refused by different deciders", async () => {
+    await show([{ decision: "forbidden" }, { decision: "deny", here: true }]);
+    expect(title()).toBe(S.chat.denied);
+  });
+});
+
+describe("a step that was not refused", () => {
+  it.each([
+    [{ decision: "allow" }, "approved"],
+    [{ decision: "allow", here: true }, "approvedByYou"],
+  ] as const)("says who approved it only when that is known", async (call, word) => {
+    await show([call]);
+    expect(title()).toBe(S.chat.workDone);
+    await click(head());
+    const row = document.querySelector('[data-slot="rows"] [data-slot="tool"]')!;
+    expect([...row.querySelectorAll(".sr-only")].map((words) => words.textContent)).toContain(
+      S.chat[word],
+    );
+  });
+
+  it("is not called denied when it was cut short while it ran", async () => {
+    await show([{ decision: "allow", status: "aborted" }]);
+    expect(title()).toBe(S.chat.workDone);
+    expect(beside()).toBeUndefined();
+  });
+});

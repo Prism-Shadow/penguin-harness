@@ -5487,11 +5487,12 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    decisionAllow: "已批准",
-    decisionDeny: "已拒绝",
-    decisionManual: "手动",
-    decisionAuto: "自动",
-    decisionPolicy: "策略",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "已批准",
+    approvedByYou: "你已批准",
+    denied: "已拒绝",
+    deniedByYou: "你已拒绝",
+    deniedByRule: "被规则拒绝",
     thinking: "思考",
     subagent: "子会话",
     subagentRunning: "运行中",
@@ -6074,6 +6075,8 @@ export const zh = {
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
     workGroupSteps: (n: number) => `${n} 步`,
+    /** Beside the step count: how many of the steps were refused. */
+    workGroupDenied: (n: number) => `${n} 步被拒绝`,
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",
