@@ -106,7 +106,7 @@ const searchField = () =>
  * or `loop`) is used as the root instead, so both forms work.
  *
  * `variant="search"` is a search overlay (an app's search palette): its field is a plain row over
- * a hairline instead of a well, and its scrim may blur the page (`--overlay-backdrop-blur`).
+ * a hairline instead of a well. The page behind is dimmed, as behind any dialog, never blurred.
  */
 function CommandDialog({
   title,

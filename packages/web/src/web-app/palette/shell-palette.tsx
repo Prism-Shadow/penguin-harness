@@ -58,7 +58,6 @@ import {
   type PaletteSourceResult,
 } from "../../lib/palette/palette-types";
 import { usePaletteFetch } from "../../lib/palette/use-palette-fetch";
-import { markSoftwareCompositing } from "../../lib/palette/software-compositing";
 import { navKeysFor } from "../../lib/nav-pages";
 import { requestSettings } from "../../lib/settings-request";
 import {
@@ -951,7 +950,6 @@ function usePlacePicker(
 /** Mounted once in the app layout. */
 export function ShellPalette() {
   useHostShellPalette();
-  useEffect(markSoftwareCompositing, []);
   const { user } = useAuth();
   const added = useAddedPaletteSources();
   const [chosen, setPlace] = useState<PalettePlace>({ projectId: null, machine: "all" });
