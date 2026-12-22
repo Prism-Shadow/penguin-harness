@@ -679,7 +679,7 @@ function useTranscriptAnnouncement(
  * Back-to-bottom (shown once the reader scrolls away from content below the fold): it floats just
  * above the composer; a click returns to the bottom and re-enters follow, so the view keeps
  * tracking the live stream. It fades in and out (DESIGN.md §Motion, presence), out of reach while
- * it leaves, and is the scroller's own child, which the kit's mask band looks for.
+ * it leaves.
  *
  * A component of its own, reading its flag itself, so coming and going (the frame the composer
  * folds in) renders the button and not the transcript.
