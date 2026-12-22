@@ -59,6 +59,7 @@ function FloatingBall({
   defaultValue = { side: "right", y: 0.75, tucked: false },
   onValueChange,
   hideBelow,
+  showLabel,
   children,
   ...props
 }: Omit<React.ComponentProps<"div">, "defaultValue"> & {
@@ -67,6 +68,8 @@ function FloatingBall({
   onValueChange?: (value: FloatingBallValue) => void
   /** Area width in px under which neither the ball nor its handle is rendered. */
   hideBelow?: number
+  /** Accessible name of the edge handle, saying what it brings back: "Show launcher". */
+  showLabel?: string
 }) {
   const t = useKitStrings()
   const [valueState, setValueState] = React.useState(defaultValue)
@@ -168,8 +171,8 @@ function FloatingBall({
             type="button"
             data-slot="floating-ball-handle"
             data-side={value.side}
-            aria-label={t.showFloatingBall}
-            title={t.showFloatingBall}
+            aria-label={showLabel ?? t.showFloatingBall}
+            title={showLabel ?? t.showFloatingBall}
             onClick={(event) => {
               commit({ ...value, tucked: false })
               if (event.detail === 0) {

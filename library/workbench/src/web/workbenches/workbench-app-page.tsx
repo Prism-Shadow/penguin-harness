@@ -188,7 +188,11 @@ export function WorkbenchAppPage() {
           </WorkbenchPageStatus>
         )}
       </div>
-      <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
+      <WorkbenchExitBall
+        label={S.workbenches.exitFullPageButton}
+        showLabel={S.workbenches.exitBallShow}
+        onExit={() => exit[0]!.run()}
+      />
       {modals}
     </div>
   );
