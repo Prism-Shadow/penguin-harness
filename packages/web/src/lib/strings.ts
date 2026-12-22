@@ -5560,6 +5560,8 @@ export const zh = {
     compactionHandoverTrace: (tracePath: string): string => `Trace 文件：${tracePath}`,
     /** The degraded reason's first line for a switch whose current model could not be reached: it sent no compaction request. */
     compactionHandoverUnasked: "原模型不可用，没有请求摘要",
+    /** The line in the place of a part the disk refused: it goes once that is saved, and stays in a fork made before. */
+    partMissing: "这里缺少一部分对话，因为它没有保存。",
     /** The marker between two contexts on different models (an in-session model switch), naming both by model id. */
     modelChanged: (from: string, to: string): string => `模型已切换 · ${from} → ${to}`,
     /** The same marker when the switch handed the history over by Trace path instead of a summary; the compaction row above it holds the hand-over (`compactionHandover`). */
