@@ -16,6 +16,8 @@
  *   sidebar's own 320), in the desktop window and in a browser.
  * - A reload shows the panel as it was; a wider window brings one that is kept back.
  * - A panel that opens by itself (a subagent at work) is kept back in the same way.
+ * - The panel and the sidebar, both held open by hand, are so again when one comes back.
+ * - New chat, which has no header, shows the button while its panel is kept back.
  * - What is kept back stays so while the window gets narrower and wide again, and is so too in the
  *   conversation that takes the place of a deleted one, right after a reload.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
@@ -244,6 +246,11 @@ for (const [where, size] of [
     await byHand("the window narrower, with both open", narrower, "panel");
     const unfold = page.getByRole("button", { name: "展开侧栏" });
     await byHand("unfolded by hand", () => unfold.click(), "plain");
+    // Held open together, they are so again there.
+    await read("both");
+    expect(width(rest.both), "the list beside the panel").toBe(width(rest.plain));
+    await check("from both", () => row(page, plain).click(), "both", "plain");
+    await check("back to both", () => row(page, panel).click(), "plain", "both");
     await toggle.click();
     await page.waitForTimeout(900);
     await byHand("the panel opened by hand", () => toggle.click(), "panel");
@@ -341,7 +348,7 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
 }) => {
   test.setTimeout(480_000);
   await page.setViewportSize({ width: 1440, height: HEIGHT });
-  const { panel, plain } = await setUp(page, "stepaway");
+  const { start, panel, plain } = await setUp(page, "stepaway");
   await page.goto(chat(panel));
   await pane(page, panel).getByTestId("dock-toggle-right").click();
   const dock = pane(page, panel).locator('[data-testid="dock"][data-open="true"]');
@@ -367,15 +374,57 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
   await expect(kept).toBeVisible();
   const [wide] = await during(page, async () => {});
 
+  const here = async () => {
+    await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
+  };
+  const elsewhere = () => page.request.delete(`${BASE}/api/sessions/${start}`);
+  for (const [gone, remove] of [
+    [plain, here],
+    [start, elsewhere],
+  ]) {
+    await row(page, gone).click();
+    await expect(pane(page, gone)).toBeVisible();
+    await page.reload();
+    await expect(row(page, gone)).toBeVisible();
+    if (remove === here) {
+      await row(page, gone).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "删除对话" }).click();
+    }
+    const frames = await during(page, async () => {
+      await remove();
+      await expect(kept).toBeVisible();
+    });
+    expect(frames.at(-1).on).toBe(panel);
+    expect([...new Set(frames.map(width))], "the sidebar").toEqual([width(wide)]);
+  }
+});
+
+test("New chat says that its panel is kept back", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: HEIGHT });
+  const { plain } = await setUp(page, "stepdraft");
+  const newChat = page.locator("[data-slot=sidebar]").getByRole("button", { name: "新建对话" });
+  await newChat.first().click();
+  await expect(page).toHaveURL(/\/chat\/new/);
+  const button = page.getByTestId("dock-toggle-right");
+  await expect(button).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Alt+2");
+  const dock = page.locator('[data-position="right"][data-open="true"]');
+  await expect(dock).toBeVisible();
+  await expect(button, "the panel is there").toHaveCount(0);
+
   await row(page, plain).click();
   await expect(pane(page, plain)).toBeVisible();
-  await page.reload();
-  await row(page, plain).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "删除对话" }).click();
-  const frames = await during(page, async () => {
-    await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
-    await expect(kept).toBeVisible();
-  });
-  expect(frames.at(-1).on).toBe(panel);
-  expect([...new Set(frames.map(width))], "the sidebar").toEqual([width(wide)]);
+  const place = async () => {
+    const box = await button.filter({ visible: true }).boundingBox();
+    return Math.round(box.x);
+  };
+  await page.setViewportSize({ width: 1080, height: HEIGHT });
+  const there = await place();
+  await newChat.first().click();
+  await expect(button.filter({ visible: true })).toHaveAccessibleName(/此对话已打开/);
+  await expect(dock).toHaveCount(0);
+  expect(await place(), "where a conversation has it").toBe(there);
+  await button.filter({ visible: true }).click();
+  await expect(dock).toBeVisible();
 });

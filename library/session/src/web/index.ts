@@ -80,6 +80,7 @@ export type { MainSidebarState } from "./session-list";
 export {
   LAUNCHER_HIDDEN_KEY,
   TERMINAL_PANEL,
+  areBothHeld,
   closeDockPage,
   clearDockPages,
   createShell,
@@ -87,6 +88,7 @@ export {
   detachDockPage,
   dockActiveKey,
   dockVersion,
+  holdBoth,
   instantVersion,
   isDockVisible,
   isNarrow,

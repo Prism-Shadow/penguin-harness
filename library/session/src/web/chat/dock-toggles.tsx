@@ -95,9 +95,22 @@ function PanelToggle({
 export interface DockTogglesProps {
   /** A pending approval inside a subagent: amber dot beside the agents tab's dock toggle. */
   agentsPending: boolean;
+  /** Without the bottom dock's own button. */
+  rightOnly?: boolean;
 }
 
-export function DockToggles({ agentsPending }: DockTogglesProps) {
+/** New chat has no bar for the buttons: the right dock's stands there while it is kept back. */
+export function KeptBackToggle() {
+  useSyncExternalStore(subscribeDock, dockVersion);
+  if (!useOwnDocks(isDockKeptBack())) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-raised flex h-(--pane-header-height) items-center justify-end pe-[calc(var(--window-row-inset-end,0px)+--spacing(4))] *:pointer-events-auto">
+      <DockToggles agentsPending={false} rightOnly />
+    </div>
+  );
+}
+
+export function DockToggles({ agentsPending, rightOnly = false }: DockTogglesProps) {
   useSyncExternalStore(subscribeDock, dockVersion);
   // The dot follows the agents tab's dock; with the panel closed it sits on the right
   // toggle — the edge the panel opens on.
@@ -133,15 +146,17 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
   // holding unsaved work has nothing to lose and nothing to ask.
   return (
     <div data-testid="panels-toolbar" className="flex shrink-0 items-center gap-1">
-      <PanelToggle
-        testId="dock-toggle-bottom"
-        label={S.dock.bottomDock}
-        tooltip={bottomTitle}
-        icon={PanelBottomIcon}
-        active={bottomOpen}
-        pending={agentsPending && pendingDock === "bottom"}
-        onToggle={() => toggleDock("bottom")}
-      />
+      {!rightOnly && (
+        <PanelToggle
+          testId="dock-toggle-bottom"
+          label={S.dock.bottomDock}
+          tooltip={bottomTitle}
+          icon={PanelBottomIcon}
+          active={bottomOpen}
+          pending={agentsPending && pendingDock === "bottom"}
+          onToggle={() => toggleDock("bottom")}
+        />
+      )}
       <PanelToggle
         testId="dock-toggle-right"
         label={S.dock.rightDock}

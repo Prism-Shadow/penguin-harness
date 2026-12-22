@@ -141,9 +141,13 @@ function dockCrowdsChat(dragged: number | null): boolean {
   );
 }
 
-/** One object until the answer flips. `atOnce`: it flipped with another conversation or page. */
+/**
+ * One object until the answer flips. `held`: the reader has both open in this conversation.
+ * `atOnce`: it flipped with another conversation or page.
+ */
 interface Crowding {
   crowds: boolean;
+  held: boolean;
   atOnce: boolean;
 }
 
@@ -152,7 +156,12 @@ interface Crowding {
  * object until the answer flips, so the shell re-renders only then.
  */
 function useDockCrowdsChat(dragged: number | null): Crowding {
-  const last = useRef({ crowds: false, atOnce: false, instant: dock.instantVersion() });
+  const last = useRef({
+    crowds: false,
+    held: false,
+    atOnce: false,
+    instant: dock.instantVersion(),
+  });
   return useSyncExternalStore(
     (onChange) => {
       const off = dock.subscribeDock(onChange);
@@ -164,9 +173,10 @@ function useDockCrowdsChat(dragged: number | null): Crowding {
     },
     () => {
       const crowds = dockCrowdsChat(dragged);
+      const held = dock.areBothHeld();
       const instant = dock.instantVersion();
-      if (crowds !== last.current.crowds)
-        last.current = { crowds, atOnce: instant !== last.current.instant, instant };
+      if (crowds !== last.current.crowds || held !== last.current.held)
+        last.current = { crowds, held, atOnce: instant !== last.current.instant, instant };
       else last.current.instant = instant;
       return last.current;
     },
@@ -288,21 +298,25 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
   // Decision DD: while a right dock would leave the chat under its reading width beside the
-  // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
-  // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
-  // persisted, so the stored preference stays the reader's own.
+  // expanded column, the column steps to its rail, and comes back when the dock closes. The step is
+  // never persisted, so the stored preference stays the reader's own. A reader who unfolds the
+  // column beside the dock holds both open in that conversation (`held`) until the dock closes:
+  // back there the column stands as it is, and does not step.
   const crowding = useDockCrowdsChat(sidebarWidth.width);
   const dockCrowds = crowding.crowds;
-  const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (!dockCrowds) setHeld(false);
+    if (!dockCrowds) dock.holdBoth(false);
   }, [dockCrowds]);
-  const stepped = dockCrowds && !collapsed && !held;
+  const [fold, setFold] = useState({
+    collapsed: collapsed || dockCrowds,
+    crowding,
+    atOnce: false,
+  });
+  const stepped = dockCrowds && !collapsed && !(crowding.held && !fold.collapsed);
   // A page without a dock brings the column back in its first frame, and not before: while the
   // conversation on screen stands in for the next one, the rail stands too, and the next one is
   // laid out for the column (`data-column-next`, styles.css). Every other fold has its motion.
   const next = collapsed || stepped;
-  const [fold, setFold] = useState({ collapsed: next, crowding, atOnce: false });
   const returns = fold.collapsed && !next && fold.crowding !== crowding && crowding.atOnce;
   const waits = useSyncExternalStore(subscribePageWaits, () => returns && pageWaits());
   if (!waits && (fold.collapsed !== next || fold.crowding !== crowding))
@@ -314,15 +328,18 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const askRoom = () => {
     const crowds = dockCrowdsChat(sidebarWidth.width);
     const fits = !crowds && pinnedSidebarOnScreen() && !dock.isNarrow();
-    return { folds: crowds && !shownCollapsed, fits };
+    return { folds: crowds && !shownCollapsed && !dock.areBothHeld(), fits };
   };
   const room = useRef(askRoom);
   room.current = askRoom;
   useEffect(() => dock.keepDockBack(() => room.current()), []);
-  // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
-  // the column open until the dock closes); otherwise it flips the stored preference.
+  // The reader's fold control acts on what they see: from a stepped rail it unfolds; otherwise it
+  // flips the stored preference.
   const toggleShown = () => {
-    if (dockCrowds) setHeld(true);
+    if (dockCrowds) {
+      dock.holdBoth(shownCollapsed);
+      setFold((now) => ({ ...now, collapsed: !shownCollapsed, atOnce: false }));
+    }
     if (!stepped) toggleCollapsed();
   };
   // The command palette's way back to a closed download window (the window itself floats in the

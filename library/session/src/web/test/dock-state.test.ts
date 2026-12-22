@@ -1255,6 +1255,17 @@ describe("a right dock with no room beside the sidebar", () => {
     expect(dock.isDockKeptBack()).toBe(true);
   });
 
+  it("is held open beside the sidebar for the conversation it was held in", () => {
+    const owner = `held-${scopeSeq}`;
+    dock.setDockScope(owner);
+    dock.holdBoth(true);
+    dock.setDockScope(`held-elsewhere-${scopeSeq}`);
+    expect(dock.areBothHeld()).toBe(false);
+    dock.holdBoth(false); // the shell, once nothing is crowded there
+    dock.setDockScope(owner);
+    expect(dock.areBothHeld()).toBe(true);
+  });
+
   it("goes with a draft to the conversation its first message makes, as it stands", () => {
     dock.leaveStart();
     const draft = comeBack(`project:new-${scopeSeq}`);

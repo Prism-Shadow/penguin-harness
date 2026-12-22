@@ -556,6 +556,21 @@ function bringIfRoom(): void {
   else keptBack.add(layout);
 }
 
+/** Arrangements whose right dock the person holds open beside the sidebar, though it is crowded. */
+const bothHeld = new WeakSet<ScopeLayout>();
+
+/** The person unfolded the sidebar beside the open right dock, or gave that up. */
+export function holdBoth(on: boolean): void {
+  if (on === bothHeld.has(layout)) return;
+  if (on) bothHeld.add(layout);
+  else bothHeld.delete(layout);
+  notify();
+}
+
+export function areBothHeld(): boolean {
+  return bothHeld.has(layout);
+}
+
 /** The person went to another page (DockScope). */
 export function leaveStart(): void {
   atStart = false;
@@ -1288,8 +1303,8 @@ export function openPanel(id: PanelId, position?: DockPosition, fallback?: DockP
  * {@link openPanel} for a panel the person did not ask for (a subagent is at work, an agent opened
  * a page): only a press folds the sidebar, so where there is no room for both it is kept back.
  */
-export function offerPanel(id: PanelId): void {
-  offer(() => openPanel(id));
+export function offerPanel(id: PanelId, position?: DockPosition, fallback?: DockPosition): void {
+  offer(() => openPanel(id, position, fallback));
 }
 
 /** A user choosing a panel within a particular dock keeps that physical placement. */
