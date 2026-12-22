@@ -50,7 +50,10 @@ export interface SessionContextParts {
   contextClosed: boolean;
 }
 
-/** Immutable location of one record in a Session's append-only Trace. */
+/**
+ * Location of one record in a Session's append-only Trace. It never changes, but for one case: a
+ * record that a nearly full disk refused is written later, ahead of those already there.
+ */
 export interface TracePosition {
   /** Trace shard index (`001` on disk becomes `1`). */
   fileIndex: number;
@@ -172,6 +175,8 @@ export interface SessionCreateResponse {
 export interface SessionForkRequest {
   /** The final root assistant text record of the completed Task to keep. */
   position: TracePosition;
+  /** When that record was written (its `timestamp`, ms): a position that has another record by now is refused. */
+  atMs?: number;
 }
 
 export interface SessionForkResponse {
