@@ -152,7 +152,7 @@ export function AppInfoBody(props: AppInfoBodyProps) {
               <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle className="text-base">{S.appName}</ItemTitle>
+              <ItemTitle className="text-base @max-xs:text-sm">{S.appName}</ItemTitle>
               {currentVersion !== null && (
                 <ItemDescription>
                   <VersionStamp
