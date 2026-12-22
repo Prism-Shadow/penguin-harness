@@ -1574,7 +1574,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       });
       // The window-controls bridge's handlers: the one IPC channel the window has, open to its
       // own page alone (window-controls.ts).
-      installWindowControls(ipcMain, () => win, logLine);
+      installWindowControls(ipcMain, () => win, showMainWindow, logLine);
       // The page's say over the macOS material and where the traffic lights sit (window-material.ts).
       materialPage = installWindowMaterial(
         ipcMain,

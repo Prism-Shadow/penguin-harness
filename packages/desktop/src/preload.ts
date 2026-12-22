@@ -3,7 +3,8 @@
  * menu's (`window.penguinMenu`, menu-bridge.ts), and nothing else. It runs sandboxed with context
  * isolation, and the page sees only what `contextBridge` hands it. As `window.penguinWindow`:
  *
- * - `minimize()`, `toggleMaximize()` and `close()`;
+ * - `minimize()`, `toggleMaximize()` and `close()`, and `bringForward()`, for a notification that
+ *   was clicked while the window is hidden;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
  * - `platform` and `bandHeight`, the fallback band's height in CSS pixels;
  * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
@@ -100,6 +101,7 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
+  bringForward: (): void => ipcRenderer.send(WINDOW_CONTROL_CHANNEL.bringForward),
   placeWindowButtons: (centerY: number): void => {
     if (typeof centerY === "number")
       ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.placeButtons, centerY);

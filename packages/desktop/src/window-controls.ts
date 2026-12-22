@@ -10,14 +10,21 @@
  */
 import type { WindowControlAction } from "./title-bar.js";
 
-/** The channels, one per control, plus the maximized state's question and its change. */
+/**
+ * The channels: one per control, one for a page that calls its window to the front, and the
+ * maximized state's question and its change.
+ */
 export const WINDOW_CONTROL_CHANNEL = {
   minimize: "penguin-window:minimize",
   toggleMaximize: "penguin-window:toggle-maximize",
   close: "penguin-window:close",
+  bringForward: "penguin-window:bring-forward",
   isMaximized: "penguin-window:is-maximized",
   maximizedChanged: "penguin-window:maximized-changed",
-} as const satisfies Record<WindowControlAction | "isMaximized" | "maximizedChanged", string>;
+} as const satisfies Record<
+  WindowControlAction | "bringForward" | "isMaximized" | "maximizedChanged",
+  string
+>;
 
 /** The part of a BrowserWindow the bridge drives. */
 export interface ControlledWindow {
@@ -44,11 +51,13 @@ export interface WindowControlIpc {
 
 /**
  * Registers the bridge's handlers, once for the app's life: `currentWindow` names the main window
- * at the moment a message arrives (null while there is none).
+ * at the moment a message arrives (null while there is none), and `bringForward` shows it whatever
+ * state it is in, the tray included, where a page's own `window.focus()` does nothing.
  */
 export function installWindowControls(
   ipc: WindowControlIpc,
   currentWindow: () => ControlledWindow | null,
+  bringForward: () => void,
   log: (line: string) => void,
 ): void {
   /** The main window, when the message came from its own page; null otherwise. */
@@ -72,6 +81,9 @@ export function installWindowControls(
       if (target !== null) actions[action](target);
     });
   }
+  ipc.on(WINDOW_CONTROL_CHANNEL.bringForward, (event) => {
+    if (ownWindow(event) !== null) bringForward();
+  });
   ipc.handle(
     WINDOW_CONTROL_CHANNEL.isMaximized,
     (event) => ownWindow(event)?.isMaximized() ?? false,

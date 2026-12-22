@@ -1,10 +1,11 @@
 /**
- * Task-completion notifications, renderer-side only (standard Web Notification API — no
- * preload, no private IPC: the desktop window stays a plain browser environment).
+ * Task-completion notifications, renderer-side only (the standard Web Notification API). The one
+ * thing asked of the desktop shell is to bring the window forward on a click: the window may be
+ * hidden in the tray, where the page cannot reach it.
  *
  * Watches the tracked Session list for active→idle transitions (lib/completion-notify)
  * and, when the window is hidden or unfocused, shows a system notification with the
- * Session's title; clicking focuses the window and opens that Session. Only the sidebar's own
+ * Session's title; clicking brings the window forward and opens that Session. Only the sidebar's own
  * conversations notify (observedSessions): an archived Session — one a program opened and
  * nobody kept, or one the user filed away — a subagent and an organization's Session never do.
  *
@@ -26,6 +27,7 @@ import {
   readNotificationsEnabled,
   subscribeNotificationsEnabled,
 } from "../lib/notification-pref";
+import { bringWindowForward } from "../lib/window-bridge";
 import { useProject } from "./project";
 import { useSessions } from "./sessions";
 
@@ -67,7 +69,7 @@ export function useCompletionNotifications(): void {
         });
         notification.onclick = () => {
           notification.close();
-          window.focus();
+          bringWindowForward();
           // Mirrors the sidebar's openSession: the current agent follows the Session.
           if (agentId !== null) setCurrentAgentIdRef.current(agentId);
           navigateRef.current(`/chat/${sessionId}`);
