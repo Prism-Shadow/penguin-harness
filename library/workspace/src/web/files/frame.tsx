@@ -61,6 +61,7 @@ import {
   defaultTreeWidth,
   hasNativeResizeObserver,
   isNarrowLayout,
+  treeWidthCss,
 } from "@prismshadow/penguin-web/internal";
 import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion";
@@ -489,6 +490,33 @@ function TreeSplit({
   const folding = useRef<Animation[]>([]);
   /** While the panes spring, the sizes the panel reports are frames of the motion, not widths. */
   const springing = useRef(false);
+  /** Whether the tree stands open beside the preview, for what runs outside a render. */
+  const open = useRef(false);
+  open.current = treeVisible && !narrow;
+  /**
+   * Gives the open tree its width in CSS (`treeWidthCss`), or `px` while the divider is dragged.
+   * The panels' own shares are written after the row was laid out at a new size and would have it
+   * laid out again, in every frame of a drag of the frame's edge. So they hold only while the
+   * panes spring, and otherwise follow along without a say (`data-rest`).
+   */
+  const rest = useCallback(
+    (px?: number) => {
+      const tree = treeEl.current;
+      if (tree === null) return;
+      const still = open.current && !springing.current;
+      tree.toggleAttribute("data-rest", still);
+      tree.style.width = still
+        ? px === undefined
+          ? treeWidthCss(layout.treeWidth.value)
+          : `${px}px`
+        : "auto";
+    },
+    [layout],
+  );
+  /** The tree's px in the panels' shares, which are ahead of the page here. */
+  const shareOf = (shares: Record<string, number>): number =>
+    ((shares[TREE_PANEL] ?? 0) / 100) *
+    ((treeEl.current?.offsetWidth ?? 0) + (previewEl.current?.offsetWidth ?? 0));
   // The panel keeps the open tree's pixels as the frame changes size. Where the frame asks for
   // another width (a default is a share of the frame, a dragged one gives way to the preview and
   // comes back), the panel is told, and nothing here renders.
@@ -518,6 +546,7 @@ function TreeSplit({
     const expand = treeVisible && handle.isCollapsed();
     if (!collapse && !expand) {
       setDividerShown(treeVisible);
+      rest();
       return;
     }
     if (treeVisible) setDividerShown(true);
@@ -526,8 +555,12 @@ function TreeSplit({
       if (collapse) handle.collapse();
       else handle.expand();
       setDividerShown(treeVisible);
+      rest();
       return;
     }
+    // From here to the end of the motion the shares hold, starting where the tree stands.
+    springing.current = true;
+    rest();
     const tree = treeEl.current;
     const pane = previewEl.current;
     const grow = (el: HTMLElement) => parseFloat(getComputedStyle(el).flexGrow) || 0;
@@ -551,6 +584,7 @@ function TreeSplit({
       springing.current = false;
       if (body !== null) body.style.minWidth = "";
       if (!treeVisible) setDividerShown(false);
+      rest();
       follow();
     };
     if (tree === null || pane === null || from === null || typeof tree.animate !== "function") {
@@ -564,7 +598,6 @@ function TreeSplit({
       done();
       return;
     }
-    springing.current = true;
     const run = () => {
       // The hold first: what the panel wrote shows only once it is gone.
       for (const running of folding.current) running.cancel();
@@ -620,8 +653,11 @@ function TreeSplit({
       run();
     });
     observer.observe(tree, { attributes: true, attributeFilter: ["style"] });
-    return () => observer.disconnect();
-  }, [treeVisible, narrow, layout, follow]);
+    return () => {
+      observer.disconnect();
+      springing.current = false;
+    };
+  }, [treeVisible, narrow, layout, follow, rest]);
   return (
     <ResizablePanelGroup
       orientation="horizontal"
@@ -630,21 +666,24 @@ function TreeSplit({
         // One column: the shares stay as they are and neither is drawn.
         "[&>[data-row=all]]:grow! [&>[data-row=none]]:grow-0! [&>[data-row=none]]:overflow-hidden!",
         "[&>[data-row=none]]:[content-visibility:hidden]",
+        // At rest the tree has its own width and the preview the remainder (`rest`).
+        "[&>[data-rest]]:grow-0! [&>[data-rest]]:shrink-0! [&>[data-rest]]:basis-auto! [&>[data-rest]~[data-panel]]:grow!",
       )}
-      // A drag let go or a key pressed. The shares are ahead of the page here, so the width is
-      // worked out from them.
+      // The shares also change with the frame's width: only a divider under the pointer sets px.
+      onLayoutChange={(shares) => {
+        if (handleEl.current?.dataset["separator"] === "active") rest(shareOf(shares));
+      }}
+      // A drag let go or a key pressed.
       onLayoutChanged={(shares, { isUserInteraction }) => {
-        const tree = treeEl.current;
-        const pane = previewEl.current;
-        if (!isUserInteraction || tree === null || pane === null) return;
-        const room = tree.offsetWidth + pane.offsetWidth;
-        const px = Math.round(((shares[TREE_PANEL] ?? 0) / 100) * room);
+        if (!isUserInteraction) return;
+        const px = Math.round(shareOf(shares));
         if (px <= 0) {
           onTreeCollapsed?.();
           return;
         }
         given.current = clampTreeWidth(px, layout.width.value ?? 0);
         layout.treeWidth.set(given.current);
+        rest();
         onTreeWidthCommit?.(given.current);
       }}
     >
