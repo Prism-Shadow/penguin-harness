@@ -64,8 +64,16 @@ export const DROP_AREA = "data-drop-area";
 
 /** How far from a tile, in px, the pointer still means it: the gap a landing line is drawn in. */
 const GAP = 14;
+const AROUND = [
+  [-GAP, 0],
+  [GAP, 0],
+  [0, -GAP],
+  [0, GAP],
+] as const;
 
 const ARRANGED = "li:is([data-app], [data-folder])[draggable]";
+/** The open folder's panel. */
+const PANEL = '[role="dialog"]';
 
 const tileAt = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>(ARRANGED) : null;
@@ -102,8 +110,8 @@ class TileDrag {
 
   /** What letting go here would do; null for nothing. */
   private landingAt(target: EventTarget, x: number, y: number): Landing | null {
-    const { dragged, landing } = this;
-    if (dragged === null) return null;
+    const { dragged } = this;
+    if (dragged === null || !(target instanceof Element)) return null;
     const tile = tileAt(target);
     if (tile !== null) {
       const { id, from } = itemOf(tile);
@@ -113,12 +121,23 @@ class TileDrag {
         ? { drop: { kind: "into", targetId: id }, tile, mark: "into" }
         : { drop: { kind: "beside", targetId: id, side: zone.side }, tile, mark: zone.side };
     }
-    // In the gap beside a tile, over the very line that marks the drop, it is still that drop.
-    if (landing?.tile && landing.drop.kind === "beside") {
-      const { left, right, top, bottom } = landing.tile.getBoundingClientRect();
-      if (x > left - GAP && x < right + GAP && y > top - GAP && y < bottom + GAP) return landing;
+    // In a gap, over the very line that marks a drop, it is beside the tile there.
+    let home = false;
+    for (const [dx, dy] of AROUND) {
+      const near = tileAt(document.elementFromPoint(x + dx, y + dy));
+      if (near === null || near.closest(PANEL) !== target.closest(PANEL)) continue;
+      const { id } = itemOf(near);
+      if (id === dragged.id) {
+        home = true;
+        continue;
+      }
+      const { left, width } = near.getBoundingClientRect();
+      const side = x < left + width / 2 ? "before" : "after";
+      return { drop: { kind: "beside", targetId: id, side }, tile: near, mark: side };
     }
-    const area = target instanceof Element ? target.closest(`[${DROP_AREA}]`) : null;
+    // Nothing else is near the place it was lifted from: letting go there leaves it.
+    if (home) return null;
+    const area = target.closest(`[${DROP_AREA}]`);
     if (area === null) return null;
     // The end is after the last tile, which says so, unless that is the one being dragged.
     const last = [...area.querySelectorAll<HTMLElement>(ARRANGED)].at(-1) ?? null;
@@ -169,6 +188,14 @@ class TileDrag {
     };
   }
 
+  private over = (event: ReactDragEvent<HTMLElement>) => {
+    const landing = this.landingAt(event.target, event.clientX, event.clientY);
+    this.show(landing);
+    if (landing === null) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+  };
+
   readonly props = {
     onDragStart: (event: ReactDragEvent<HTMLElement>) => {
       const tile = tileAt(event.target);
@@ -182,16 +209,12 @@ class TileDrag {
       requestAnimationFrame(() => {
         if (this.lifted === tile) tile.dataset.lifted = "";
       });
-      if (this.dragged.from !== null) this.hearOutside(tile.closest('[role="dialog"]'));
+      if (this.dragged.from !== null) this.hearOutside(tile.closest(PANEL));
     },
     onDragEnd: this.end,
-    onDragOver: (event: ReactDragEvent<HTMLElement>) => {
-      const landing = this.landingAt(event.target, event.clientX, event.clientY);
-      this.show(landing);
-      if (landing === null) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
-    },
+    // The move that enters an element is told as an enter alone, so both are heard alike.
+    onDragEnter: this.over,
+    onDragOver: this.over,
     onDragLeave: (event: ReactDragEvent<HTMLElement>) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) this.show(null);
     },

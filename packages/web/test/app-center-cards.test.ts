@@ -22,7 +22,7 @@
  * Then it stays in the folder.
  */
 import { act, createElement as h } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -93,6 +93,8 @@ function drag(target: Element, kind: string, x = 0, y = 50): Promise<void> {
 }
 /** Lays the cards named out in one row, 100 px wide each with 12 px between them. */
 function layOut(ids: string[]): void {
+  document.elementFromPoint = (x, y) =>
+    y < 0 || y > 100 || x < 0 || x % 112 > 100 ? grid() : item(ids[Math.floor(x / 112)]!);
   ids.forEach((id, i) => {
     const left = i * 112;
     item(id).getBoundingClientRect = () =>
@@ -104,7 +106,12 @@ const marks = () =>
     (li) => `${li.dataset["drop"]} ${li.dataset["app"]?.replace(`${AGENT_ID}/`, "")}`,
   );
 
+beforeEach(() => {
+  // jsdom loads no picture: here the browser has them all.
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+});
 afterEach(async () => {
+  vi.restoreAllMocks();
   await unmountAll();
   setActiveStrings(zh);
 });
@@ -175,7 +182,7 @@ it("lands beside the card whose line the pointer is on, and at the end over empt
 
   // The line between beta and gamma is drawn in the gap: letting go on it is that landing.
   await drag(item("alpha"), "dragstart");
-  await drag(item("beta"), "dragover", 112 + 95);
+  await drag(item("beta"), "dragover", 112 + 50);
   await drag(grid()!, "dragover", 112 + 106);
   expect(marks()).toEqual(["after beta"]);
   await drag(grid()!, "drop", 112 + 106);
