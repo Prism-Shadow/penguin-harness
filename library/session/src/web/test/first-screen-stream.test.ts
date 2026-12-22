@@ -19,6 +19,7 @@ import {
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { ConversationOutline } from "@prismshadow/penguin-library-session/web/chat/conversation-outline";
+import { LiveSize } from "@prismshadow/penguin-ui";
 import { useMainChatActions } from "@prismshadow/penguin-library-session/web/chat/session/main-chat-actions";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -316,6 +317,7 @@ describe("B2: ConversationOutline keyboard focus stability", () => {
       { anchorId: 9, question: "Fifth question", answer: "Fifth answer" },
       { anchorId: 11, question: "Sixth question", answer: "Sixth answer" },
     ];
+    const railHeight = new LiveSize(600);
     function Harness() {
       const scrollRef = useRef<HTMLDivElement>(null);
       return h(
@@ -330,7 +332,7 @@ describe("B2: ConversationOutline keyboard focus stability", () => {
             version: 1,
             scrollRef,
             running: false,
-            fit: { shown: true, height: 600 },
+            fit: { shown: true, height: railHeight },
           }),
         ),
       );

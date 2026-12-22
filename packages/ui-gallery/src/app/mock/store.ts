@@ -517,6 +517,7 @@ export class DemoStore {
    * it on screen. Then the round is rewound out of the history, and the channel says
    * `resync_required`, the server's own "refetch the history" signal, so the page rebuilds
    * without the old answer and the next round streams in its place. The transcript never grows.
+   * A frame held still for a picture (`still`) plays the first round and stays on its answer.
    */
   private keepStreaming(sessionId: string, live: Live): void {
     const from = live.loopFrom;
@@ -548,6 +549,7 @@ export class DemoStore {
         this.emit(live, text("stop", ""));
         this.emit(live, assistantText(0, answer));
       });
+      if (this.init.still) return;
       at += REPLY_HOLD_MS;
       this.schedule(live, at, () => {
         live.transcript.history.length = from;
@@ -770,6 +772,8 @@ interface StoreInit {
   remote?: boolean;
   /** Company mode on, in the company work mode, with one organization (company-demo.ts). */
   company?: boolean;
+  /** For a still picture: the looping reply plays once and rests on its end. */
+  still?: boolean;
 }
 
 /** The store the frame's language and sign-in state ask for; created once per document. */
