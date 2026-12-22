@@ -1,8 +1,8 @@
 /**
  * A call that needs an approval in a command whose input is no terminal (a script, a CI job):
  * asking would wait on a pipe that may never answer. The command says so on stderr and exits 1
- * instead, with the code `approval_no_terminal` under `--json`. Shared by `penguin run` and
- * `penguin session input`.
+ * instead, with the code `approval_no_terminal` under `--json`. Shared by `penguin run`,
+ * `penguin session input` and `penguin chat`.
  */
 import { terminalInput, type Messages, type ServerClient } from "@prismshadow/penguin-server/cli";
 import type { TaskError } from "./task-outcome.js";
