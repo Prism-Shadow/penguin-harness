@@ -45,6 +45,7 @@ import {
   togglePanelShown,
   type DockPosition,
 } from "./dock-state";
+import { useDockOwner } from "./dock-owner";
 
 /** The terminal panel's id in the registry and the dock store (and its stored tab key). */
 export const TERMINAL_PANEL = "terminal";
@@ -113,9 +114,14 @@ export function subscribeDockSession(listener: () => void): () => void {
   };
 }
 
-/** dockSessionId as a render reads it. */
+/**
+ * The Session of the docks a component stands in: its own page's, also while that page is being
+ * left; outside a chat page, dockSessionId as a render reads it.
+ */
 export function useDockSessionId(): string | null {
-  return useSyncExternalStore(subscribeDockSession, dockSessionId);
+  const owner = useDockOwner();
+  const onScreen = useSyncExternalStore(subscribeDockSession, dockSessionId);
+  return owner === null ? onScreen : (owner.session?.sessionId ?? null);
 }
 
 /** The machine a conversation's shells live on (null: this server): the scope's, else the page's. */
@@ -139,11 +145,12 @@ export function selectTerminal(id: string, group?: SessionWorkbenchScope): void 
 
 /**
  * The shell the panel shows: the one last shown here while it is still one of the
- * conversation's live shells, else the newest; null when it has none.
+ * conversation's live shells, else the newest; null when it has none. With `docked`, `group` is
+ * the Session the docks on screen belong to, and their arrangement keeps which shell was shown.
  */
-export function shownTerminalId(group?: SessionWorkbenchScope): string | null {
+export function shownTerminalId(group?: SessionWorkbenchScope, docked = false): string | null {
   const own = ownTerminals(group);
-  const kept = shownShell(group ? terminalSelectionScope(group) : undefined);
+  const kept = shownShell(group && !docked ? terminalSelectionScope(group) : undefined);
   if (kept !== null && own.some((t) => t.id === kept)) return kept;
   return own.at(-1)?.id ?? null;
 }
@@ -203,11 +210,12 @@ function isBadCwd(err: unknown): boolean {
  * how a server-side spawn failure used to present. The toast says it in words, never the
  * request or the server's raw answer; and while the conversation's dock stands under the
  * machine-away cover there is no toast at all, the cover being where that outage is said.
- * Resolves whether a shell started.
+ * Resolves whether a shell started. `docked` is shownTerminalId's.
  */
 export async function createShell(
   group?: SessionWorkbenchScope,
   reuseSession = false,
+  docked = false,
 ): Promise<boolean> {
   const sessionId = group?.sessionId ?? dockSessionId();
   if (sessionId === null) return false;
@@ -243,7 +251,7 @@ export async function createShell(
     noteTerminalCreated(created);
     // Only into the docks it was asked from: the user may have moved to another conversation
     // while the shell started. It is that conversation's own either way, and its panel lists it.
-    setShownShell(created.id, group ? terminalSelectionScope(group) : sessionId);
+    setShownShell(created.id, group && !docked ? terminalSelectionScope(group) : sessionId);
     return true;
   } catch (err) {
     console.error("[terminal] create failed:", err instanceof Error ? err.message : err);
