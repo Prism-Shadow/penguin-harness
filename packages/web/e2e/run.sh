@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end verification (Playwright + mock LLM): build plugins/core/server/web -> start mock Anthropic SSE ->
 # start server (temp data root) -> run Playwright with the requested filters. SKIP_BUILD=1 skips the build.
+# MOCK_PORT and SRV_PORT move the two servers; a port already in use stops the run.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -19,6 +20,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Stops the run when something else answers on one of the two ports: the specs would create their
+# accounts and Sessions on that server, and pass or fail on its data.
+require_free_ports() {
+  local name port host
+  for name in MOCK_PORT SRV_PORT; do
+    port="${!name}"
+    for host in 127.0.0.1 ::1; do
+      if (exec 3<>"/dev/tcp/$host/$port") 2>/dev/null; then
+        echo "PORT $port IS IN USE: set $name to a free one"
+        exit 1
+      fi
+    done
+  done
+}
+require_free_ports
+
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
   echo "== build core/server/web =="
   (cd "$ROOT" \
@@ -34,6 +51,9 @@ fi
 # The preinstalled plugins' server modules (the agent browser's among them) load from the builtin
 # prefix beside the server's entry, which an installed server ships and this checkout stages.
 node "$ROOT/scripts/stage-dev-plugins.mjs" || { echo "STAGING THE BUILTIN PLUGINS FAILED"; exit 1; }
+
+# Again: a build takes minutes, in which another run may have taken a port.
+require_free_ports
 
 echo "== start mock LLM =="
 MOCK_PORT=$MOCK_PORT node "$HERE/mock-llm.mjs" &
@@ -53,6 +73,8 @@ for _ in $(seq 1 40); do
   curl -sf "$BASE_URL/" >/dev/null 2>&1 && break
   sleep 0.5
 done
+# Whatever answered, it has to be the server started above.
+kill -0 "$SRV_PID" 2>/dev/null || { echo "THE SERVER DID NOT START"; exit 1; }
 
 echo "== run playwright =="
 cd "$ROOT/packages/web"
