@@ -14,6 +14,7 @@
  * - With every theme pack, at the default and at a dragged sidebar width, and at the smallest and
  *   the largest text; on a conversation, a page with a header, Settings and company mode; on macOS,
  *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
+ * - And the sidebar's edge is dragged from either side of the card's visible edge.
  * - Given reduced motion, the fold is there on the next frame.
  */
 import { test, expect, request } from "@playwright/test";
@@ -564,6 +565,25 @@ test("a notice stands under the row, and the page's title and actions stay on it
       await page.evaluate(() => window.__fold.icons());
       await page.evaluate(() => window.__fold.record(null));
     }
+  }
+});
+
+test("the sidebar's edge is taken from both sides of the line one sees", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_edge", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
+  const edge = () => page.locator(".shell-card").evaluate((el) => el.getBoundingClientRect().left);
+  const handle = await page.locator('[data-slot="sidebar-resize-handle"]').boundingBox();
+  expect(Math.abs(handle.x + handle.width / 2 - (await edge()))).toBeLessThan(STILL);
+  for (const side of [-3, 3]) {
+    const from = await edge();
+    await page.mouse.move(from + side, 400);
+    await page.mouse.down();
+    await page.mouse.move(from + side + 30, 400, { steps: 5 });
+    await page.mouse.up();
+    // The edge goes to the pointer, so it lands within the handle's own width.
+    await expect.poll(edge, `taken ${side} px beside the edge`).toBeGreaterThan(from + 20);
   }
 });
 
