@@ -1292,6 +1292,7 @@ export const en: Strings = {
     },
     tabsLabel: "Filter results",
     headings: {
+      underWay: "Active",
       recentQueries: "Recent searches",
       conversations: "Conversations",
       agents: "Agents",

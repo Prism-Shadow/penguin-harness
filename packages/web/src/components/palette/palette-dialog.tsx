@@ -56,7 +56,11 @@ import { S } from "../../lib/strings";
 import { currentPlatform } from "../../lib/shortcuts/platform";
 import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
 import { afterPaint } from "../../lib/palette/frames";
-import { arrangeSections, type StandingRow } from "../../lib/palette/palette-arrange";
+import {
+  arrangeSections,
+  type SourceRows,
+  type StandingRow,
+} from "../../lib/palette/palette-arrange";
 import {
   closePalette,
   hostPaletteField,
@@ -635,7 +639,9 @@ function useAnswers(
   const last = useRef(new Map<string, PaletteQuery>());
   const answers = new Map<string, PaletteSourceResult>();
   for (const source of sources) {
-    const asked = query.tab === "all" || source.tab === query.tab;
+    const asked =
+      (query.tab === "all" || source.tab === query.tab) &&
+      !(source.recentOnly === true && query.text !== "");
     if (asked) last.current.set(source.id, query);
     // A hook, called once per source in a fixed order: the key above starts a new instance
     // whenever the set of sources changes.
@@ -652,6 +658,16 @@ function useAnswers(
     );
   }
   return answers;
+}
+
+/** The sources without the items one before them lists already: a row stands in one group. */
+function listedOnce(sources: readonly SourceRows[], perSource: number): SourceRows[] {
+  const taken = new Set<string>();
+  return sources.map((source) => {
+    const items = source.items.filter((item) => !taken.has(item.id));
+    for (const item of items.slice(0, perSource)) taken.add(item.id);
+    return items.length === source.items.length ? source : { ...source, items };
+  });
 }
 
 /**
@@ -721,7 +737,10 @@ const PaletteResults = memo(function PaletteResults({
   const placeKey = `${query.place.projectId ?? ""}\n${query.place.machine ?? ""}`;
   const key = `${tab}\n${placeKey}\n${text}`;
   const sections = arrangeSections(
-    active.map((s) => ({ id: s.id, heading: s.heading(), items: answers.get(s.id)!.items })),
+    listedOnce(
+      active.map((s) => ({ id: s.id, heading: s.heading(), items: answers.get(s.id)!.items })),
+      perSource,
+    ),
     text,
     {
       perSource,
@@ -812,7 +831,8 @@ const PaletteResults = memo(function PaletteResults({
       kind: "note",
       text: recent ? S.commandPalette.latestListed(listed) : S.commandPalette.firstListed(listed),
     });
-  const view = layOut(key, text, entries);
+  const starting = recent ? active.find((s) => s.starts === true) : undefined;
+  const view = layOut(key, text, entries, starting && answers.get(starting.id)!.items[0]?.id);
 
   const run = (item: PaletteItem, second: boolean) => {
     const act = second && item.secondary !== undefined ? item.secondary.run : item.run;
@@ -842,10 +862,10 @@ const PaletteResults = memo(function PaletteResults({
         ? S.commandPalette.noResults
         : S.commandPalette.count(total, more);
   // Finds are ordered by how well they match, so any answer still on its way may bring a better
-  // one. With nothing typed the groups keep their order: the first row is known once no group
-  // before it can still bring any.
+  // one. With nothing typed the source it starts with says where the highlight begins; without
+  // one of those on this tab, the first row is known once no group before it can still bring any.
   const leads = () => {
-    for (const s of active) {
+    for (const s of starting === undefined ? active : [starting]) {
       const { items, pending: due } = answers.get(s.id)!;
       if (items.length > 0) return true;
       if (due === true || (s.defer === true && !query.ready)) return false;

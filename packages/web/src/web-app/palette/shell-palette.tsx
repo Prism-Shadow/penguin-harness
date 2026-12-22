@@ -77,6 +77,7 @@ import { currentPlatform } from "../../lib/shortcuts/platform";
 import { keyboardLayout } from "../../lib/shortcuts/store";
 import type { CommandId } from "../../lib/shortcuts/types";
 import { displayedBinding, useKeymap } from "../../lib/shortcuts/use-keymap";
+import { sessionActivityLabel } from "../../lib/session-activity";
 import { S } from "../../lib/strings";
 import { listSource, usePaletteCommands } from "../../rescue/palette";
 import { useAuth } from "../../state/auth";
@@ -211,8 +212,58 @@ const sessionItem = ({ s, title, detail }: NamedSession, actions: ShellActions):
   title,
   detail,
   icon: CONVERSATION_MARK,
+  ...stateOf(s),
   run: () => actions.openSession(s),
 });
+
+/** Whether it waits for the person before it goes on. */
+const waitsForPerson = (s: SessionInfo): boolean => s.pendingApprovalCount > 0;
+
+/** What a conversation is doing, as the sidebar's row says it. */
+function stateOf(s: SessionInfo): Pick<PaletteItem, "state"> {
+  if (waitsForPerson(s)) return { state: { label: S.chat.runWaiting, waits: true } };
+  if (s.status === "idle") return {};
+  return { state: { label: sessionActivityLabel(s.status) } };
+}
+
+/** The most of them the group lists: the last conversations stay in sight below it. */
+const UNDER_WAY_ROWS = 5;
+
+/**
+ * The conversations that wait for the person, then those that run. Which they are is settled with
+ * the first list the panel sees: one that ends, or begins, while someone reads moves no row, and
+ * its word tells.
+ */
+export function useUnderWay({ place }: PaletteQuery, actions: ShellActions): PaletteSourceResult {
+  const { sessions, loading } = useSessions();
+  const { currentProject, agents } = useProject();
+  const here = inPlaceProject(place, currentProject?.projectId ?? null);
+  const settled = useRef<readonly string[] | null>(null);
+  if (settled.current === null && !loading)
+    settled.current = sessions
+      .filter((s) => isSidebarRow(s) && (waitsForPerson(s) || s.status !== "idle"))
+      .sort(
+        (a, b) =>
+          Number(waitsForPerson(b)) - Number(waitsForPerson(a)) || compareActivityDesc(a, b),
+      )
+      .map((s) => s.sessionId);
+  const ids = settled.current;
+  return useMemo(() => {
+    const names = new Map(agents.map((a) => [a.agentId, agentDisplayName(a)]));
+    const items = (here ? (ids ?? []) : [])
+      .flatMap((id) => sessions.find((s) => s.sessionId === id) ?? [])
+      .filter((s) => isSidebarRow(s) && inPlace(place, machineForSession(s.sessionId)))
+      .slice(0, UNDER_WAY_ROWS)
+      .map((s) =>
+        sessionItem(
+          named(s, (id) => names.get(id) ?? id),
+          actions,
+        ),
+      );
+    // The conversations' own source counts them.
+    return { items, total: 0 };
+  }, [ids, sessions, agents, here, place, actions]);
+}
 
 /** What the server answered about conversations: rows, how many there are, and whether that is all. */
 interface FoundSessions {
@@ -956,9 +1007,18 @@ export function ShellPalette() {
   const sources = useMemo<PaletteSource[]>(
     () => [
       {
+        id: "under-way",
+        tab: "conversations",
+        order: 5,
+        recentOnly: true,
+        heading: () => S.commandPalette.headings.underWay,
+        use: (q) => useUnderWay(q, useShellActions()),
+      },
+      {
         id: "conversations",
         tab: "conversations",
         order: 10,
+        starts: true,
         heading: () => S.commandPalette.headings.conversations,
         use: (q) => useConversations(q, useShellActions()),
       },

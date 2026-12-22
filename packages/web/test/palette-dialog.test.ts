@@ -58,10 +58,15 @@ const runs = new Map<string, number>();
 const told = new Map<string, Partial<PaletteSourceResult>>();
 /** Draws the results again, as an answer that lands does. */
 const redraws = new Map<string, () => void>();
-function source(id: PaletteSource["tab"], order: number, list: PaletteItem[]): PaletteSource {
+function source(
+  id: string,
+  order: number,
+  list: PaletteItem[],
+  tab = id as PaletteSource["tab"],
+): PaletteSource {
   return {
     id,
-    tab: id,
+    tab,
     order,
     heading: () => id,
     use: (q) => {
@@ -80,8 +85,14 @@ const COMMANDS = items("commands", [
   "Open settings",
   ...Array.from({ length: 38 }, (_, i) => `Zeta command ${i + 1}`),
 ]);
+/** What is under way: nothing, unless a test tells of some. */
+const UNDER_WAY: PaletteSource = {
+  ...source("under-way", 5, [], "conversations"),
+  recentOnly: true,
+};
 const SOURCES = [
-  source("conversations", 10, CONVERSATIONS),
+  UNDER_WAY,
+  { ...source("conversations", 10, CONVERSATIONS), starts: true },
   source("agents", 20, AGENTS),
   source("commands", 60, COMMANDS),
 ];
@@ -451,6 +462,86 @@ describe("the palette panel", () => {
     expect(said()).toBe(S.commandPalette.count(1));
   });
 
+  describe("with conversations under way", () => {
+    const busy = (title: string, label: string): PaletteItem => ({
+      ...items("conversations", [title])[0]!,
+      state: { label },
+    });
+    const headings = () =>
+      [...document.querySelectorAll("[data-palette-heading]")].map((h) => h.textContent);
+
+    it("lists them first, each once, and starts on the last conversation all the same", async () => {
+      told.set("under-way", { items: [busy("Fix the dock", "runs")], total: 0 });
+      await open();
+      expect(rows().slice(0, 3)).toEqual([
+        "conversations:Fix the dock",
+        "conversations:Redesign the palette",
+        "agents:Code Reviewer",
+      ]);
+      expect(headings().slice(0, 2)).toEqual(["under-way", "conversations"]);
+      expect(option("conversations:Fix the dock")!.textContent).toContain("runs");
+      expect(highlighted()).toBe("conversations:Redesign the palette");
+      await key("ArrowUp");
+      expect(highlighted()).toBe("conversations:Fix the dock");
+    });
+
+    it("starts on the last conversation where it is itself under way", async () => {
+      told.set("under-way", {
+        items: [busy("Fix the dock", "asks"), busy("Redesign the palette", "runs")],
+        total: 0,
+      });
+      await open();
+      expect(rows().filter((id) => id?.startsWith("conversations:"))).toEqual([
+        "conversations:Fix the dock",
+        "conversations:Redesign the palette",
+      ]);
+      expect(highlighted()).toBe("conversations:Redesign the palette");
+      await key("Enter");
+      expect(ran).toEqual(["conversations:Redesign the palette"]);
+    });
+
+    it("has the row it starts on in view, in a list too short for all before it", async () => {
+      // Ten rem of room; the row ends 13.25 rem down, and the list keeps its margin below it.
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private tell: (entries: unknown[]) => void) {}
+          observe(element: Element) {
+            if (element.hasAttribute("data-palette-list"))
+              this.tell([{ contentRect: { height: 160 } }]);
+          }
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      const list = () => document.querySelector("[data-palette-list]")!;
+      told.set("under-way", {
+        items: ["One", "Two", "Three"].map((title) => busy(title, "runs")),
+        total: 0,
+      });
+      await open({ scope: "conversations" });
+      expect(highlighted()).toBe("conversations:Redesign the palette");
+      expect(list().scrollTop).toBe(3.5 * 16);
+      // Another search starts at the top again.
+      await type(field(), "dock");
+      await settle();
+      expect(list().scrollTop).toBe(0);
+    });
+
+    it("counts a conversation once, and says nothing of them once something is typed", async () => {
+      told.set("under-way", { items: [busy("Fix the dock", "runs")], total: 0 });
+      await open({ scope: "conversations" });
+      expect(count()).toBe(S.commandPalette.count(2));
+      expect(headings()).toEqual(["under-way", "conversations"]);
+      await type(field(), "dock");
+      await settle();
+      expect(rows()).toEqual(["conversations:Fix the dock"]);
+      // One group is left, and the tab names it.
+      expect(headings()).toEqual([]);
+      expect(count()).toBe(S.commandPalette.count(1));
+    });
+  });
+
   it("lights nothing in an empty field until the last conversations have answered", async () => {
     told.set("conversations", { items: [], pending: true });
     await open();
@@ -727,7 +818,12 @@ describe("the palette panel", () => {
     runs.clear();
     await type(field(), "r");
     await settle();
-    expect(Object.fromEntries(runs)).toEqual({ conversations: 1, agents: 1, commands: 1 });
+    expect(Object.fromEntries(runs)).toEqual({
+      "under-way": 1,
+      conversations: 1,
+      agents: 1,
+      commands: 1,
+    });
   });
 
   it("commits the results once per keystroke: the sources answer inside the one render", async () => {

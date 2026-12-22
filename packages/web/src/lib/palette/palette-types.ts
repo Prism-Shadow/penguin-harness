@@ -74,6 +74,8 @@ export interface PaletteItem {
   shortcut?: string | null;
   run: () => void;
   secondary?: PaletteSecondary;
+  /** What it is doing now, in a word at the row's end; `waits` when it is the person's turn. */
+  state?: { label: string; waits?: boolean };
   /** Its actions act on the panel itself, which stays open (a recent search, run again). */
   staysOpen?: boolean;
 }
@@ -111,6 +113,13 @@ export interface PaletteSource {
    * model or draws costly marks. The field and the sources that answer from memory paint first.
    */
   defer?: boolean;
+  /** It has something to say only while nothing is typed. */
+  recentOnly?: boolean;
+  /**
+   * While nothing is typed the highlight starts on this source's first item, wherever in the list
+   * that stands, and on no other row before the source has answered.
+   */
+  starts?: boolean;
   use: (query: PaletteQuery) => PaletteSourceResult;
 }
 

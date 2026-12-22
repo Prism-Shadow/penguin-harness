@@ -1423,6 +1423,7 @@ export const zh = {
     tabsLabel: "筛选结果",
     /** Group headings in the result list. */
     headings: {
+      underWay: "进行中",
       recentQueries: "最近搜索",
       conversations: "对话",
       agents: "Agent",

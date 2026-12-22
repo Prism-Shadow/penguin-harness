@@ -28,6 +28,8 @@ export interface PaletteView {
   height: number;
   /** The entries that are rows. */
   rows: readonly number[];
+  /** The row the highlight starts on; -1 in an empty list. */
+  start: number;
 }
 
 export const ROW_REM = 2.25;
@@ -39,7 +41,13 @@ const BEYOND = 2;
 export const heightOf = (entry: PaletteEntry): number =>
   entry.kind === "heading" ? HEADING_REM : ROW_REM;
 
-export function layOut(key: string, text: string, entries: readonly PaletteEntry[]): PaletteView {
+/** `startId` names the item the highlight starts on: the first row's, when it is not listed. */
+export function layOut(
+  key: string,
+  text: string,
+  entries: readonly PaletteEntry[],
+  startId?: string,
+): PaletteView {
   const tops: number[] = [];
   const rows: number[] = [];
   let at = LIST_PAD_REM;
@@ -48,7 +56,16 @@ export function layOut(key: string, text: string, entries: readonly PaletteEntry
     at += heightOf(entry);
     if (entry.kind === "row") rows.push(i);
   });
-  return { key, text, entries, tops, height: entries.length === 0 ? 0 : at + LIST_PAD_REM, rows };
+  const named = entries.findIndex((e) => e.kind === "row" && e.item.id === startId);
+  return {
+    key,
+    text,
+    entries,
+    tops,
+    height: entries.length === 0 ? 0 : at + LIST_PAD_REM,
+    rows,
+    start: named === -1 ? (rows[0] ?? -1) : named,
+  };
 }
 
 /** The entries to draw, [from, to), with the list scrolled to `top` and `room` high. */

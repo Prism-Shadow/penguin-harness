@@ -172,7 +172,23 @@ export function PaletteRows({
     shown.current = { element, item };
   }, [onLit]);
 
-  // Until the reader moves the highlight it stays on the first row, however the rows arrive; once
+  const show = (top: number) => {
+    room.current.top = top;
+    setDrawn((d) => scrolledTo(d, top, room.current.height));
+  };
+
+  /** Scrolls a list too short for the rows before it to the one the highlight starts on. */
+  const reveal = () => {
+    if (moved.current || at.current === -1 || box.current === null) return;
+    const top = scrollFor(view, at.current, room.current.top, room.current.height);
+    if (top === room.current.top) return;
+    show(top);
+    box.current.scrollTop = top * room.current.rem;
+  };
+  const revealed = useRef(reveal);
+  revealed.current = reveal;
+
+  // Until the reader moves the highlight it stays where it starts, however the rows arrive; once
   // moved, it follows its row through the answers that arrive later.
   useLayoutEffect(() => {
     placedRef.current = placed;
@@ -188,8 +204,9 @@ export function PaletteRows({
       const same = view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit);
       // A row that is gone (a search forgotten) leaves the highlight to the one after it.
       const next = view.rows.find((i) => i >= at.current) ?? view.rows.at(-1);
-      const first = unlit ? -1 : view.rows[0];
+      const first = unlit ? -1 : view.start;
       at.current = (!moved.current ? first : same !== -1 ? same : next) ?? -1;
+      reveal();
     }
     light();
   });
@@ -213,15 +230,11 @@ export function PaletteRows({
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       room.current = { ...room.current, rem, height: height / rem };
       setDrawn((d) => resizedTo(d, room.current.top, room.current.height));
+      revealed.current();
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-
-  const show = (top: number) => {
-    room.current.top = top;
-    setDrawn((d) => scrolledTo(d, top, room.current.height));
-  };
 
   useImperativeHandle(ref, () => ({
     move: (move) => {
@@ -243,7 +256,7 @@ export function PaletteRows({
     next: () => rowOf(view, at.current),
     first: () => {
       const first = rowOf(view, at.current);
-      if (first === null || moved.current || at.current !== view.rows[0]) return null;
+      if (first === null || moved.current || at.current !== view.start) return null;
       const row = litRow.current;
       if (row !== null && row.view.key === view.key && row.item.id === first.id) return first;
       return waits || unfinished ? undefined : null;
@@ -436,6 +449,13 @@ const PaletteRow = memo(function PaletteRow({
         >
           <Lit text={detail.text} ranges={detail.ranges} />
         </span>
+      </span>
+      <span
+        data-palette-state=""
+        data-waits={item.state?.waits}
+        className="shrink-0 text-xs text-muted-foreground empty:hidden data-waits:font-medium data-waits:text-foreground"
+      >
+        {item.state?.label}
       </span>
       <kbd className="shrink-0 font-sans text-xs text-muted-foreground empty:hidden">
         {item.shortcut}
