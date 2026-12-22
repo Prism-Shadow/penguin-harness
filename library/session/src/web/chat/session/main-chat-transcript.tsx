@@ -131,6 +131,18 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // sent here and the conversation was left and opened again since, else as the server has it now.
   const [found, setFound] = useState<{ mark: SendingMark; fate: Fate } | null>(null);
   const hereId = selected?.sessionId ?? null;
+  const { pendingSteering, pendingFollowUps, returnedSteering } = stream;
+  /** What the server holds for the run. */
+  const waitingHere = useMemo(
+    () => [...pendingSteering, ...pendingFollowUps, ...returnedSteering],
+    [pendingSteering, pendingFollowUps, returnedSteering],
+  );
+  /** Its words are to be seen here: the server is asked again, whatever it said before. */
+  const seenHere = useMemo(
+    () => unanswered !== null && arrivedHere(unanswered, allItems, waitingHere),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unanswered, stream.version, routeSessionId, waitingHere],
+  );
   useEffect(() => {
     if (unanswered === null) return undefined;
     let current = true;
@@ -142,30 +154,22 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
       current = false;
       release();
     };
-  }, [unanswered, hereId]);
+  }, [unanswered, hereId, seenHere]);
   const fate = found !== null && found.mark === unanswered ? found.fate : null;
   const landed = landedAt(fate);
   // Handed to another Agent or model, it began a conversation of its own, and the person goes on
   // there (main-chat-composer.tsx). Posted here, it leaves the composer (chat-input.tsx).
   const handedOn = unanswered?.body === undefined ? landed : null;
-  const { pendingSteering, pendingFollowUps, returnedSteering } = stream;
-  /** What the server holds for the run. */
-  const waitingHere = useMemo(
-    () => [...pendingSteering, ...pendingFollowUps, ...returnedSteering],
-    [pendingSteering, pendingFollowUps, returnedSteering],
-  );
   const alreadySent = useMemo(
     () =>
       unanswered?.body !== undefined &&
       (landed !== null ||
         // Of the same words sent twice, the server knows which: one of them can be on its way from
         // the waiting messages to the transcript right now, and be counted in both.
-        ((fate === "unknown" || (fate === null && !unanswered.already)) &&
-          arrivedHere(unanswered, allItems, waitingHere)))
+        ((fate === "unknown" || (fate === null && !unanswered.already)) && seenHere))
         ? unanswered
         : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [unanswered, landed, fate, stream.version, routeSessionId, waitingHere],
+    [unanswered, landed, fate, seenHere],
   );
   // Posted here, and the server no longer knows: it can lie above the loaded part of the
   // transcript, which is read back to where it was sent. A read that fails leaves the text in the

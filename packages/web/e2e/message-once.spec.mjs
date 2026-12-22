@@ -10,10 +10,13 @@
  *   message did not arrive; the text stays and goes with the next Enter.
  * - Given the first message of a new chat, the page goes on to the conversation it began when only
  *   the answer was lost; when the message was, it is sent with the next Enter. One conversation.
+ * - Given the server hangs, so that the page gives up waiting, and works again later: the message
+ *   goes once and its box is empty, whether the person stayed, went to another conversation and
+ *   came back, or had sent it so late that the connection was given up first.
  * - Given the same words were sent just before and still wait for the run, a second message that
  *   gets lost is not taken for the first: its text stays, and the next Enter sends it.
- * - Given the server has started since and knows no keys, Send waits for the transcript, which has
- *   the message.
+ * - Given the server has started since and knows no keys, the transcript decides, which has the
+ *   message.
  * - Given a second window that shows the same draft, a message sent from the first leaves its box
  *   too, in a conversation; on the home page it can be sent from there, and goes once.
  */
@@ -149,16 +152,69 @@ test("a server that has started since leaves it to the transcript", async ({ pag
   await page.keyboard.press("Enter");
   await cut;
   await asked.promise;
-  // Nothing goes while nobody knows.
   const tasks = () => frames.calls.filter(isTask).length;
   const before = tasks();
+  // Nothing goes while nobody knows, and the transcript can say it first.
   await page.keyboard.press("Enter");
-  const waiting = page.getByRole("button", { name: "正在确认消息是否送达" });
-  await expect(waiting).toHaveAttribute("aria-busy", "true");
-  read.resolve();
   await expect(box).toHaveValue("");
+  read.resolve();
   await expect(page.getByText(NOT_ARRIVED)).toHaveCount(0);
   expect(tasks()).toBe(before);
+  await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
+});
+
+test("a message a hanging server takes late goes once", async ({ page }) => {
+  const { frames, box } = await conversation(page, "oncehang");
+  await write(page, "alpha once");
+  const wake = frames.hang();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(CHECKING)).toBeVisible({ timeout: 90_000 });
+  await page.keyboard.press("Enter");
+  wake();
+  await expect(box).toHaveValue("");
+  await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
+  await expect(page.getByText(NOT_ARRIVED)).toHaveCount(0);
+});
+
+test("a message sent long after the server's last sign of life goes once", async ({ page }) => {
+  const { frames, box } = await conversation(page, "oncelate");
+  await write(page, "alpha once");
+  await frames.nextBeat();
+  const wake = frames.hang();
+  await page.waitForTimeout(23_700);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(CHECKING)).toBeVisible({ timeout: 90_000 });
+  wake();
+  await expect(box).toHaveValue("");
+  await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
+});
+
+test("a message left with a hanging server is not in the box on return", async ({ page }) => {
+  const { frames, box } = await conversation(page, "oncereturn");
+  const first = page.url();
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await expect(page).toHaveURL(/\/chat\/new/);
+  await expect(box).toBeFocused();
+  await write(page, "another one");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(sentMessages(page)).toHaveText("another one");
+  await page.goBack();
+  await expect(page).toHaveURL(first);
+  await expect(box).toBeFocused();
+  await write(page, "alpha once");
+  const wake = frames.hang();
+  const givenUp = frames.nextGivenUp(isTask);
+  await page.keyboard.press("Enter");
+  await page.goForward();
+  await expect(sentMessages(page)).toHaveText("another one");
+  await givenUp;
+  await page.goBack();
+  await expect(box).toHaveValue("alpha once");
+  await box.click();
+  await page.keyboard.press("Enter");
+  wake();
+  await expect(box).toHaveValue("");
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
 });
 

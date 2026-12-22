@@ -5,7 +5,8 @@
  *
  * - Given the server took it, the page learns where it is by the key it was sent under.
  * - Given the server has been running since before it was sent and has no such key, it was not
- *   taken, whatever the transcript says in the same words.
+ *   taken, whatever the transcript says in the same words. It is asked twice: a server that hung
+ *   can read the question before the message, which came over another connection.
  * - Given a server that started since, or one too old for keys, the transcript is read afresh and
  *   says so, or nobody can say.
  * - Given a server that is out of reach, the page asks until it answers, and stops when it is left.
@@ -68,8 +69,18 @@ describe("a message whose answer never came", () => {
 
   it("was not taken when a server that would know has no such key", async () => {
     transcript.push(said("go on", -5));
-    expect(await whereArrived(mark, HERE)).toBe("not-taken");
-    expect(asked()).toEqual([ASK]);
+    const fate = whereArrived(mark, HERE);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(await fate).toBe("not-taken");
+    expect(asked()).toEqual([ASK, ASK]);
+  });
+
+  it("is where a server says that had read the question before the message", async () => {
+    const fate = whereArrived(mark, HERE);
+    await vi.advanceTimersByTimeAsync(1_000);
+    taken = { sessionId: HERE };
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await fate).toEqual(landed);
   });
 
   it.each<[string, () => void]>([

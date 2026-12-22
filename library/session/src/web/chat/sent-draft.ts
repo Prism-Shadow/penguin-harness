@@ -376,8 +376,17 @@ export function followSend(mark: SendingMark | null): () => void {
 /** What became of a message whose answer never came; `unknown` leaves it to the transcript. */
 export type Fate = Landed | "not-taken" | "unknown";
 
+/**
+ * A server that works again after it hung, or behind a line that was down, can read the question
+ * for a message before the message itself, which came over the old connection: so long (ms) after a
+ * "no", it is asked once more.
+ */
+const OVERTAKEN_MS = 1_500;
+
 /** How much of a transcript is read to find a message sent last: its newest Tasks. */
 const LAST_TASKS = 5;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The answer to a question that changes nothing, however long the server is out of reach; null
@@ -389,7 +398,7 @@ async function untilAnswered<T>(ask: () => Promise<T>, still: () => boolean): Pr
       return await ask();
     } catch (e) {
       if (!answerLost(e)) return null;
-      await new Promise((resolve) => setTimeout(resolve, wait));
+      await pause(wait);
     }
   }
   return null;
@@ -415,9 +424,15 @@ export async function whereArrived(
   // A Session it began can be missing from the lists that say which machine one is on.
   const on = began ? machineId : undefined;
   if (key !== undefined) {
-    const answer = await untilAnswered(() => api.getSentMessage(sessionId, key, on), still);
+    const ask = () => untilAnswered(() => api.getSentMessage(sessionId, key, on), still);
+    const kept = (keptMs: number) => Date.now() - Date.parse(sentAt) < keptMs;
+    let answer = await ask();
+    if (answer && !answer.taken && kept(answer.keptMs)) {
+      await pause(OVERTAKEN_MS);
+      answer = await ask();
+    }
     if (answer?.taken) return { sessionId: answer.taken.sessionId, attachments };
-    if (answer && Date.now() - Date.parse(sentAt) < answer.keptMs) return "not-taken";
+    if (answer && kept(answer.keptMs)) return "not-taken";
   }
   if (began) {
     const session = (await untilAnswered(() => api.getSession(sessionId, on), still))?.session;
