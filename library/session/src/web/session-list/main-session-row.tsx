@@ -394,7 +394,10 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
               data-row-part="title"
               className={cn(
                 "min-w-0 flex-1 truncate",
-                activity === "completedUnread" && "font-semibold",
+                // By ink as well as weight: a theme's font may stop at medium (MiSans does).
+                activity === "completedUnread"
+                  ? "font-semibold"
+                  : !active && "text-sidebar-foreground/80",
               )}
             >
               {title}

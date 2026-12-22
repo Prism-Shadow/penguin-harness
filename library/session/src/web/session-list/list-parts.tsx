@@ -66,11 +66,12 @@ export function ListMoreRow({
       render={<SidebarMenuItem />}
     >
       <SidebarMenuButton
-        size="sm"
+        // The rows' own size, so its words start where their titles do in every theme.
+        size="compact"
         disabled={pending}
         aria-busy={pending || undefined}
         onClick={onClick}
-        className="text-muted-foreground"
+        className="text-xs text-muted-foreground"
       >
         {/* One icon in, under the titles of the rows it reveals. */}
         <span aria-hidden className="shrink-0" style={ICON_BOX} />
