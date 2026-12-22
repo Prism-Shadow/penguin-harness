@@ -34,6 +34,7 @@ import {
   PROJECT_ID,
   agentConfig,
   agentServer,
+  buttonIn,
   mountAgentApp,
   topDialog,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
@@ -294,8 +295,8 @@ describe("the plugin market's install guide", () => {
       machines: [{ ...GPU, library: [CHARTS] }],
     });
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
-    await waitFor(() => hasButton(`${en.plugins.installModel.installAgent} charts`));
-    await click(button(`${en.plugins.installModel.installAgent} charts`));
+    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+    await click(buttonIn(topDialog(), `${en.skills.install} charts`));
     // The install guide's location lists the Agents it can go to (then a new one).
     await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
     const rows = () =>

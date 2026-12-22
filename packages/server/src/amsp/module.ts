@@ -1,7 +1,6 @@
 /**
- * The Agent API's place in the platform tree: one group holding the per-Agent settings and keys
- * (AgentApiRepo, exported as the AgentApi mechanism for the Agent list, the API tab's routes and
- * the deletion cascades) and the public AMSP routes.
+ * The Agent API's place in the platform tree: the host route component holding the public AMSP routes
+ * over the AgentApi plugin's settings and keys store.
  *
  * The public group is contributed `auth: "none"` at order 5, with `/api/auth`, `/api/desktop`
  * and `/api/hmr`: ahead of the `/api/*` cookie gate, which `HttpModule` installs in front of the
@@ -11,12 +10,11 @@
  * runs the public group's handler with the same dependencies. Its order, one below the tab's
  * group, only fixes the mount order: that group has no catch-all to shadow it.
  */
-import { Bind, Component, Module, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { AgentApiRepo } from "@prismshadow/penguin-library-agent-api/agent-api-repo";
 import type { Channels, Clock, Log } from "../hmr/capabilities.js";
-import { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -85,10 +83,3 @@ export class AmspRoutes {
     this.tryRoutes = agentApiTryRoutes({ ...deps, access: this.access });
   }
 }
-
-/** The Agent API: per-Agent settings and keys in web.db, and the public AMSP routes. */
-@Module({
-  children: [AgentApiRepo, AmspRoutes],
-  exports: [AgentApi],
-})
-export class AgentApiModule {}

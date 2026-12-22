@@ -5,6 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
+import {
+  appPluginsContainerManifest,
+  packNpmLibraryPlugins,
+  stageAppPlugins,
+} from "../lib/app-plugins.mjs";
 import { composeManifest, packHarnessRelease } from "../pack-harness-release.mjs";
 
 const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
@@ -92,6 +97,133 @@ it("rejects invalid main or digests and publishes immutable manifest.json", () =
     fs.writeFileSync(releasePath, JSON.stringify(swap(SETTING, { version: "0.2.24" })));
     assert.throws(publish, /conflicting/);
     assert.equal(fs.readFileSync(manifestPath, "utf8"), first);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("packs stock npm library tarballs with original SHA-512 wired into manifest.json", async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-npm-pack-test-"));
+  try {
+    const mkLib = (slug, body) => {
+      const name = `@prismshadow/penguin-library-${slug}`;
+      const dir = path.join(work, "libs", slug);
+      fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "package.json"),
+        `${JSON.stringify(
+          {
+            name,
+            version: "0.2.23",
+            type: "module",
+            main: "./dist/index.js",
+            exports: {
+              ".": { import: "./dist/index.js" },
+              "./plugin": { import: "./dist/plugin.js" },
+            },
+            files: ["dist", "ifaces.json"],
+            dependencies: { "@prismshadow/penguin-core": "^0.2.23" },
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      fs.writeFileSync(path.join(dir, "dist", "index.js"), "export const domain = 1;\n");
+      fs.writeFileSync(path.join(dir, "dist", "plugin.js"), body);
+      fs.writeFileSync(path.join(dir, "ifaces.json"), JSON.stringify({ ifaces: {}, modules: {} }));
+      return {
+        name,
+        version: "0.2.23",
+        dir,
+        entry: "dist/plugin.js",
+        files: ["dist/plugin.js", "ifaces.json"],
+      };
+    };
+    const libs = [
+      mkLib("beta", "export default { modules: [] }; // beta\n"),
+      mkLib("alpha", "export default { modules: [] }; // alpha\n"),
+    ];
+    const outDir = path.join(work, "reg");
+    const packed = await packNpmLibraryPlugins({ outDir, plugins: libs });
+    assert.deepEqual(
+      packed.map((p) => p.name),
+      ["@prismshadow/penguin-library-alpha", "@prismshadow/penguin-library-beta"],
+    );
+    assert.notEqual(packed[0].integrity, packed[1].integrity);
+    for (const p of packed) {
+      const bytes = fs.readFileSync(p.blobPath);
+      assert.equal(p.integrity, `sha512-${createHash("sha512").update(bytes).digest("base64")}`);
+    }
+
+    const container = appPluginsContainerManifest(packed);
+    assert.deepEqual(container, {
+      private: true,
+      dependencies: {
+        "@prismshadow/penguin-library-alpha": "0.2.23",
+        "@prismshadow/penguin-library-beta": "0.2.23",
+      },
+    });
+
+    const basePkgs = PACKAGES.filter((p) => p.role !== "library");
+    const rel = {
+      version: "0.2.23",
+      main: SERVER,
+      packages: [
+        ...basePkgs,
+        ...packed.map(({ role, name, version }) => ({ role, name, version })),
+      ],
+    };
+    const idx = [
+      ...INDEX.filter((e) => !e.name.startsWith("@prismshadow/penguin-library-")),
+      ...packed.map(({ name, version, integrity }) => ({ name, version, integrity })),
+    ];
+    const composed = JSON.parse(composeManifest(rel, idx));
+    assert.deepEqual(
+      composed.packages.filter((p) => p.role === "library"),
+      packed.map(({ role, name, version, integrity }) => ({ role, name, version, integrity })),
+    );
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("stages body-free app-plugins container manifest while wiping prior bodies", async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-app-plugins-container-test-"));
+  try {
+    const mkLib = (slug) => {
+      const name = `@prismshadow/penguin-library-${slug}`;
+      const dir = path.join(work, "libs", slug);
+      fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "dist", "plugin.js"),
+        `export default { slug: "${slug}" };\n`,
+      );
+      fs.writeFileSync(path.join(dir, "ifaces.json"), JSON.stringify({ ifaces: {}, modules: {} }));
+      return {
+        name,
+        version: "0.2.23",
+        dir,
+        entry: "dist/plugin.js",
+        files: ["dist/plugin.js", "ifaces.json"],
+      };
+    };
+    const libs = [mkLib("setting"), mkLib("db")];
+    const dest = path.join(work, "dist", "app-plugins");
+
+    await stageAppPlugins(dest, libs);
+    assert.ok(
+      fs.existsSync(path.join(dest, "@prismshadow", "penguin-library-setting", "dist", "index.js")),
+    );
+
+    await stageAppPlugins(dest, libs, { bodies: false });
+    assert.deepEqual(fs.readdirSync(dest), ["package.json"]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dest, "package.json"), "utf8")), {
+      private: true,
+      dependencies: {
+        "@prismshadow/penguin-library-db": "0.2.23",
+        "@prismshadow/penguin-library-setting": "0.2.23",
+      },
+    });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

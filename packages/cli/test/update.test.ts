@@ -7,14 +7,22 @@
  * No real network and no filesystem mutation — every I/O helper takes its inputs as arguments.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import { parseManifest } from "@prismshadow/penguin-library-bootstrap/manifest";
+import {
+  bootstrap,
+  parseManifest,
+  prepareLocalGeneration,
+} from "@prismshadow/penguin-library-bootstrap";
+import {
+  layCarriedStore,
+  validateCarriedSelection,
+} from "@prismshadow/penguin-library-bootstrap/carried-store";
 import {
   applyManifestUpdate,
   buildInstallerInvocation,
@@ -667,14 +675,17 @@ describe("command registration", () => {
 describe("manifest preflight and hot activation (`--manifest`)", () => {
   const dirs: string[] = [];
   const sri = (seed: string) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
-  const [rtA, rtB, hostA, hostB, webA, pluginA, pluginB] = [
+  const [rtA, rtB, hostA, hostB, webA, webB, pluginA, pluginB, assetA, assetB] = [
     sri("rt-a"),
     sri("rt-b"),
     sri("host-a"),
     sri("host-b"),
     sri("web-a"),
+    sri("web-b"),
     sri("plugin-a"),
     sri("plugin-b"),
+    sri("asset-a"),
+    sri("asset-b"),
   ];
   const makeDoc = (opts?: {
     main?: string;
@@ -781,8 +792,24 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
     await expect(runUpdate(["--check", "--manifest", badPath])).rejects.toThrow();
   });
 
-  it("enforces resident/main preflight boundaries and fails closed on invalid stamps", () => {
+  it("enforces resident/main/web/asset/plugin preflight boundaries and fails closed on invalid or legacy stamps", () => {
     const hostMain = parseManifest(Buffer.from(JSON.stringify(makeDoc())));
+    const assetDoc = parseManifest(
+      Buffer.from(
+        JSON.stringify(
+          makeDoc({
+            extra: [
+              {
+                role: "asset",
+                name: "@prismshadow/penguin-hmr-web",
+                version: "0.2.24",
+                integrity: assetB,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
     const pluginUpdated = parseManifest(
       Buffer.from(
         JSON.stringify(
@@ -800,13 +827,38 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
         ),
       ),
     );
-    const sameName = formatManifestPreflight(pluginUpdated, "ok", {
+    const fullStamp = {
       runtime: rtA,
       host: hostA,
-      main: "@penguinharness/custom-app",
-    });
-    expect(sameName).not.toContain("cold install required");
-    expect(sameName).toContain("main name matches (entry bytes not stamped)");
+      main: "@prismshadow/penguin-server",
+      web: webA,
+      assets: {},
+      plugins: {},
+    };
+    expect(formatManifestPreflight(hostMain, "ok", fullStamp)).toContain("resident pins match");
+    expect(formatManifestPreflight(hostMain, "ok", { ...fullStamp, web: webB })).toContain(
+      "cold install required: resident web pin mismatch",
+    );
+    expect(
+      formatManifestPreflight(assetDoc, "ok", {
+        ...fullStamp,
+        assets: { "@prismshadow/penguin-hmr-web": assetA },
+      }),
+    ).toContain("cold install required: resident asset pin mismatch");
+    expect(
+      formatManifestPreflight(pluginUpdated, "ok", {
+        ...fullStamp,
+        main: "@penguinharness/custom-app",
+        plugins: { "@penguinharness/custom-app": pluginA },
+      }),
+    ).toContain("cold install required: resident plugin pin mismatch");
+    expect(
+      formatManifestPreflight(hostMain, "ok", {
+        runtime: rtA,
+        host: hostA,
+        main: "@prismshadow/penguin-server",
+      }),
+    ).toContain("cold install required: installed web/asset/plugin pins unverified");
     expect(formatManifestPreflight(hostMain, "ok", { runtime: rtB, host: hostA })).toContain(
       "cold install required: resident runtime pin mismatch",
     );
@@ -828,20 +880,18 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
     expect(readResidentStamp(dir)).toBeNull();
     mkdirSync(path.join(dir, "lib"), { recursive: true });
     const stampPath = path.join(dir, "lib", ".install-identity.json");
+    writeFileSync(stampPath, `${JSON.stringify(fullStamp)}\n`);
+    expect(readResidentStamp(dir)).toEqual(fullStamp);
+    writeFileSync(stampPath, `${JSON.stringify({ runtime: "sha512-bad", host: hostA })}\n`);
+    expect(readResidentStamp(dir)).toBeNull();
     writeFileSync(
       stampPath,
-      `${JSON.stringify({ runtime: rtA, host: hostA, main: "@prismshadow/penguin-server" })}\n`,
+      `${JSON.stringify({ ...fullStamp, assets: { bad: "sha512-bad" } })}\n`,
     );
-    expect(readResidentStamp(dir)).toEqual({
-      runtime: rtA,
-      host: hostA,
-      main: "@prismshadow/penguin-server",
-    });
-    writeFileSync(stampPath, `${JSON.stringify({ runtime: "sha512-bad", host: hostA })}\n`);
     expect(readResidentStamp(dir)).toBeNull();
   });
 
-  it("hot-activates Setting-only library update with unchanged host/platform via layCarriedStore and verified cache", async () => {
+  it("hot-activates Setting-only library update from installed host with 1/0/1 blob fetches after cache purges", async () => {
     const tarGz = (
       files: Array<{ name: string; body: string | Buffer; mode?: number }>,
     ): Buffer => {
@@ -936,6 +986,7 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
         name: "penguin/lib/package.json",
         body: JSON.stringify({ name: "penguin-host", version: "0.2.23" }),
       },
+      { name: "penguin/lib/dist/penguin.js", body: "export {};\n" },
       {
         name: "penguin/package-manifest.json",
         body: JSON.stringify({ schemaVersion: 1, target: "linux-x64" }),
@@ -944,7 +995,10 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
         name: `${appPluginsPrefix}/package.json`,
         body: JSON.stringify({
           name: "penguin-app-plugins",
-          dependencies: { "@prismshadow/penguin-library-setting": "0.2.23" },
+          dependencies: {
+            "@prismshadow/penguin-library-setting": "0.2.23",
+            "@prismshadow/penguin-library-other": "0.2.23",
+          },
         }),
       },
       {
@@ -980,57 +1034,160 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
         name: "penguin/lib/dist/hmr/store/assets/seed/plugins/app-plugins/stale-a.js",
         body: 'export const settingMarker = "loose-setting-vA";\n',
       },
+      {
+        name: "penguin/lib/dist/hmr/store/assets/seed/archives/plugins.penguinharness__task-manager.tgz",
+        body: tarGz([
+          {
+            name: "plugins/node_modules/@penguinharness/task-manager/dist/index.js",
+            body: 'export const marker = "stale-hmr-task-manager";\n',
+          },
+        ]),
+      },
+      {
+        name: "penguin/lib/dist/hmr/store/assets/seed/archives/plugins.penguinharness__sandbox-dsh.tgz",
+        body: tarGz([
+          {
+            name: "plugins/node_modules/@penguinharness/sandbox-dsh/dist/index.js",
+            body: 'export const marker = "carried-sandbox-dsh";\n',
+          },
+        ]),
+      },
     ]);
     const webBuf = tarGz([{ name: "penguin/web/index.html", body: "<!doctype html>\n" }]);
-    const settingPkg = (version: string, marker: string) =>
+    const libPkg = (
+      pkgName: string,
+      version: string,
+      exportName: string,
+      marker: string,
+      extra: Array<{ name: string; body: string }> = [],
+    ) =>
       tarGz([
         {
-          name: `${appPluginsPrefix}/@prismshadow/penguin-library-setting/package.json`,
-          body: JSON.stringify({ name: "@prismshadow/penguin-library-setting", version }),
+          name: "package/package.json",
+          body: JSON.stringify({
+            name: pkgName,
+            version,
+            type: "module",
+            exports: { "./plugin": { import: "./dist/plugin.js" } },
+            dependencies: { "@prismshadow/penguin-core": "^0.2.23" },
+          }),
         },
         {
-          name: `${appPluginsPrefix}/@prismshadow/penguin-library-setting/dist/index.js`,
-          body: `export const settingMarker = ${JSON.stringify(marker)};\n`,
+          name: "package/dist/plugin.js",
+          body: `export const ${exportName} = ${JSON.stringify(marker)};\n`,
         },
+        {
+          name: "package/ifaces.json",
+          body: "{}\n",
+        },
+        ...extra.map((e) => ({ name: `package/${e.name}`, body: e.body })),
       ]);
-    const settingB = settingPkg("0.2.24", "setting-vB");
+    const settingPkg = (
+      version: string,
+      marker: string,
+      extra?: Array<{ name: string; body: string }>,
+    ) => libPkg("@prismshadow/penguin-library-setting", version, "settingMarker", marker, extra);
+    const otherPkg = (version: string, marker: string) =>
+      libPkg("@prismshadow/penguin-library-other", version, "otherMarker", marker);
+    const settingA = settingPkg("0.2.23", "setting-vA");
+    // Include *.tmp and nested node_modules to verify canonical file selection matches itself.
+    const settingB = settingPkg("0.2.24", "setting-vB", [
+      { name: "dist/cache.tmp", body: "ignored-tmp\n" },
+      { name: "node_modules/nested/index.js", body: "export {};\n" },
+    ]);
+    const settingBSameVer = settingPkg("0.2.24", "setting-vB-hotfix");
     const settingMismatch = settingPkg("0.2.23", "wrong-version");
     const settingBad = settingPkg("0.2.25", "BAD_SETTING");
+    const settingOutside = tarGz([{ name: "penguin/lib/outside.js", body: "export {};\n" }]);
+    const settingUnbundled = tarGz([
+      {
+        name: "package/package.json",
+        body: JSON.stringify({
+          name: "@prismshadow/penguin-library-setting",
+          version: "0.2.26",
+          type: "module",
+          exports: { "./plugin": { import: "./dist/plugin.js" } },
+        }),
+      },
+      {
+        name: "package/dist/plugin.js",
+        body: 'import "hono";\nexport const settingMarker = "unbundled";\n',
+      },
+    ]);
+    const otherA = otherPkg("0.2.23", "other-vA");
+    const otherB = otherPkg("0.2.24", "other-vB");
+    const taskManagerPkg = tarGz([
+      {
+        name: "package/package.json",
+        body: JSON.stringify({
+          name: "@penguinharness/task-manager",
+          version: "0.2.23",
+          type: "module",
+          main: "./dist/index.js",
+        }),
+      },
+      {
+        name: "package/dist/index.js",
+        body: 'export const marker = "fresh-role-plugin-task-manager";\n',
+      },
+    ]);
 
-    const [rt, host, web, libB, libBadVer, libBad] = [
+    const allBufs = [
       rtBuf,
       hostBuf,
       webBuf,
+      settingA,
       settingB,
+      settingBSameVer,
       settingMismatch,
       settingBad,
-    ].map(digest);
-    const registryBlobs = new Map<string, Buffer>([
-      [rt!.key, rtBuf],
-      [host!.key, hostBuf],
-      [web!.key, webBuf],
-      [libB!.key, settingB],
-      [libBadVer!.key, settingMismatch],
-      [libBad!.key, settingBad],
-    ]);
+      settingOutside,
+      settingUnbundled,
+      otherA,
+      otherB,
+      taskManagerPkg,
+    ];
+    const [
+      rt,
+      host,
+      web,
+      libA,
+      libB,
+      libB2,
+      libBadVer,
+      libBad,
+      libOutside,
+      libUnbundled,
+      othA,
+      othB,
+      tmPkg,
+    ] = allBufs.map(digest);
+    const registryBlobs = new Map<string, Buffer>(allBufs.map((buf) => [digest(buf).key, buf]));
     const fetchedKeys: string[] = [];
     const registry = http.createServer((req, res) => {
       const m = /^\/blob\/v1\/sha512:(.+)$/.exec(req.url ?? "");
+      if (m) fetchedKeys.push(m[1]!);
       const buf = m ? registryBlobs.get(m[1]!) : undefined;
       if (!buf) {
         res.statusCode = 404;
         res.end();
         return;
       }
-      fetchedKeys.push(m![1]!);
       res.statusCode = 200;
       res.end(buf);
     });
 
+    const dir = tmpDir();
+    const dataRoot = path.join(dir, "data");
+    const hmrDir = path.join(dataRoot, "hmr");
+    mkdirSync(dataRoot, { recursive: true });
+
     const token = "local-token";
-    const storedBlobs = new Map<string, Buffer>();
-    let activeArchiveText = "";
-    let sawAssetKeys: string[] = [];
+    let hmrProbeCalls = 0;
+    const uploadedHmrBlobs: string[] = [];
+    let upgradeCalls = 0;
+    let activeGenerationId = "";
+    let activeAppPluginsDir = "";
     let sawContentType = "";
     let sawResident: unknown;
     const hmrServer = http.createServer((req, res) => {
@@ -1044,32 +1201,77 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
       req.on("end", () => {
         const body = Buffer.concat(chunks);
         if (req.method === "POST" && req.url === "/api/hmr/assets/probe") {
-          const { hashes } = JSON.parse(body.toString("utf8")) as { hashes: string[] };
-          res.end(JSON.stringify({ missing: hashes.filter((h) => !storedBlobs.has(h)) }));
+          hmrProbeCalls += 1;
+          res.statusCode = 500;
+          res.end();
           return;
         }
         if (req.method === "PUT" && req.url?.startsWith("/api/hmr/blobs/")) {
-          const sha = req.url.slice("/api/hmr/blobs/".length);
-          storedBlobs.set(sha, body);
-          res.end(JSON.stringify({ sha }));
+          uploadedHmrBlobs.push(req.url.slice("/api/hmr/blobs/".length));
+          res.statusCode = 500;
+          res.end();
           return;
         }
         if (req.method === "POST" && req.url === "/api/hmr/upgrade") {
+          upgradeCalls += 1;
           sawContentType = req.headers["content-type"] ?? "";
           const payload = JSON.parse(zlib.gunzipSync(body).toString("utf8")) as {
-            assets?: { files?: Record<string, { sha: string }> };
+            generation?: string;
             resident?: { runtime: string; host: string };
           };
           sawResident = payload.resident;
-          sawAssetKeys = Object.keys(payload.assets?.files ?? {}).sort();
-          const tgzSha = payload.assets?.files?.["archives/app-plugins.tgz"]?.sha;
-          const tarText = tgzSha ? zlib.gunzipSync(storedBlobs.get(tgzSha)!).toString("utf8") : "";
-          if (tarText.includes("BAD_SETTING")) {
+          if (
+            typeof payload.generation !== "string" ||
+            !/^[0-9a-f]{16,64}$/.test(payload.generation)
+          ) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: { message: "invalid generation id" } }));
+            return;
+          }
+          const genDoc = JSON.parse(
+            readFileSync(
+              path.join(hmrDir, "store", "generations", payload.generation, "generation.json"),
+              "utf8",
+            ),
+          ) as {
+            platform: { bundle: string };
+            cli: { bundle: string };
+            web: { manifest: string };
+            assets?: { dir: string };
+            appPlugins?: { dir: string };
+          };
+          const apDir = path.join(hmrDir, ...genDoc.appPlugins!.dir.split("/"));
+          const settingJs = readFileSync(
+            path.join(apDir, "@prismshadow", "penguin-library-setting", "dist", "plugin.js"),
+            "utf8",
+          );
+          if (settingJs.includes("BAD_SETTING")) {
             res.statusCode = 400;
             res.end(JSON.stringify({ error: { message: "App plugin failed to load" } }));
             return;
           }
-          activeArchiveText = tarText;
+          const cur = JSON.parse(readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as Record<
+            string,
+            unknown
+          >;
+          writeFileSync(
+            path.join(hmrDir, "harness.json"),
+            JSON.stringify(
+              {
+                ...cur,
+                platform: genDoc.platform,
+                cli: genDoc.cli,
+                web: genDoc.web,
+                ...(genDoc.assets ? { assets: genDoc.assets } : {}),
+                ...(genDoc.appPlugins ? { appPlugins: genDoc.appPlugins } : {}),
+                generation: payload.generation,
+              },
+              null,
+              2,
+            ),
+          );
+          activeGenerationId = payload.generation;
+          activeAppPluginsDir = apDir;
           res.end(
             JSON.stringify({
               status: "ok",
@@ -1092,30 +1294,23 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
       );
     const [regPort, hmrPort] = await Promise.all([listen(registry), listen(hmrServer)]);
     try {
-      const dir = tmpDir();
-      const installDir = path.join(dir, "install");
-      const cacheDir = path.join(installDir, ".cache", "blobs");
-      const dataRoot = path.join(dir, "data");
-      mkdirSync(cacheDir, { recursive: true });
-      mkdirSync(dataRoot, { recursive: true });
-      for (const [k, b] of [
-        [rt!.key, rtBuf],
-        [host!.key, hostBuf],
-        [web!.key, webBuf],
-      ] as const) {
-        writeFileSync(path.join(cacheDir, `sha512-${k}.tgz`), b);
-      }
       writeFileSync(
         path.join(dataRoot, "server.lock"),
         JSON.stringify({ pid: process.pid, port: hmrPort }),
       );
       writeFileSync(path.join(dataRoot, "api-token"), `${token}\n`, { mode: 0o600 });
 
-      const manifestBytes = (libVer: string, libSri: string) =>
+      const manifestBytes = (
+        settingVer: string,
+        settingSri: string,
+        otherVer = "0.2.23",
+        otherSri = othA!.sri,
+        overrides?: { releaseVersion?: string; webSri?: string },
+      ) =>
         Buffer.from(
           `${JSON.stringify({
             schemaVersion: 1,
-            version: libVer,
+            version: overrides?.releaseVersion ?? settingVer,
             target: "linux-x64",
             main: "@prismshadow/penguin-server",
             packages: [
@@ -1135,69 +1330,301 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
                 role: "web",
                 name: "@prismshadow/penguin-web",
                 version: "0.2.23",
-                integrity: web!.sri,
+                integrity: overrides?.webSri ?? web!.sri,
               },
               {
                 role: "library",
                 name: "@prismshadow/penguin-library-setting",
-                version: libVer,
-                integrity: libSri,
+                version: settingVer,
+                integrity: settingSri,
+              },
+              {
+                role: "library",
+                name: "@prismshadow/penguin-library-other",
+                version: otherVer,
+                integrity: otherSri,
+              },
+              {
+                role: "plugin",
+                name: "@penguinharness/task-manager",
+                version: "0.2.23",
+                integrity: tmPkg!.sri,
               },
             ],
           })}\n`,
         );
 
-      const installed = { runtime: rt!.sri, host: host!.sri, main: "@prismshadow/penguin-server" };
       const regUrl = `http://127.0.0.1:${regPort}`;
-
-      await expect(
+      const manifestAFile = path.join(dir, "manifest-a.json");
+      writeFileSync(manifestAFile, manifestBytes("0.2.23", libA!.sri));
+      const initialCache = path.join(dir, "initial-cache");
+      const { penguinDir: installDir } = await bootstrap(
+        manifestAFile,
+        regUrl,
+        path.join(dir, "stage-a"),
+        initialCache,
+      );
+      const laidSource = await layCarriedStore(path.join(installDir, "lib", "dist", "hmr"), hmrDir);
+      const laidArchivesDir = path.join(
+        hmrDir,
+        "store",
+        "carried",
+        laidSource.image,
+        "assets",
+        "seed",
+        "archives",
+      );
+      expect(
+        existsSync(path.join(laidArchivesDir, "plugins.penguinharness__task-manager.tgz")),
+      ).toBe(false);
+      expect(
+        existsSync(path.join(laidArchivesDir, "plugins.penguinharness__sandbox-dsh.tgz")),
+      ).toBe(true);
+      expect(
+        readFileSync(
+          path.join(
+            installDir,
+            "lib",
+            "plugins",
+            "node_modules",
+            "@penguinharness",
+            "task-manager",
+            "dist",
+            "index.js",
+          ),
+          "utf8",
+        ),
+      ).toContain("fresh-role-plugin-task-manager");
+      rmSync(initialCache, { recursive: true, force: true });
+      for (const k of [rt!.key, host!.key, web!.key, libA!.key, othA!.key, tmPkg!.key]) {
+        registryBlobs.delete(k);
+      }
+      const installed = readResidentStamp(installDir);
+      expect(installed).toEqual({
+        runtime: rt!.sri,
+        host: host!.sri,
+        main: "@prismshadow/penguin-server",
+        web: web!.sri,
+        assets: {},
+        plugins: { "@penguinharness/task-manager": tmPkg!.sri },
+      });
+      const purge = () => {
+        rmSync(path.join(installDir, ".cache"), { recursive: true, force: true });
+        fetchedKeys.length = 0;
+        uploadedHmrBlobs.length = 0;
+      };
+      const apply = (bytes: Buffer, stamp = installed) =>
         applyManifestUpdate({
-          manifestBytes: manifestBytes("0.2.24", libB!.sri),
+          manifestBytes: bytes,
           registryBase: regUrl,
           dataRoot,
           installDir,
-          installed: null,
-        }),
-      ).rejects.toThrow("resident identity unverified");
+          installed: stamp,
+        });
+
+      purge();
+      await expect(apply(manifestBytes("0.2.24", libB!.sri), null)).rejects.toThrow(
+        "resident identity unverified",
+      );
+      await expect(
+        apply(manifestBytes("0.2.24", libB!.sri), { ...installed!, runtime: host!.sri }),
+      ).rejects.toThrow("cold install required: resident runtime pin mismatch");
       expect(fetchedKeys).toEqual([]);
 
-      const applied = await applyManifestUpdate({
-        manifestBytes: manifestBytes("0.2.24", libB!.sri),
-        registryBase: regUrl,
-        dataRoot,
-        installDir,
-        installed,
-      });
+      const readActive = (pkg: string) =>
+        readFileSync(
+          path.join(activeAppPluginsDir, ...pkg.split("/"), "dist", "plugin.js"),
+          "utf8",
+        );
+
+      // 1. Setting-only A -> B on empty cache: 1 fetch ([libB]), 0 HMR probes/PUTs, Other A reused.
+      const manifestB = manifestBytes("0.2.24", libB!.sri);
+      const applied = await apply(manifestB);
       expect(applied.outcome.status).toBe("ok");
       expect(fetchedKeys).toEqual([libB!.key]);
+      expect(hmrProbeCalls).toBe(0);
+      expect(uploadedHmrBlobs).toEqual([]);
       expect(sawContentType).toBe("application/vnd.penguin.hmr-manifest-upgrade+gzip");
       expect(sawResident).toEqual({ runtime: rt!.sri, host: host!.sri });
-      // Real staged Setting library bytes + manifest-derived app-plugins/package.json beat embedded/flat A.
-      expect(activeArchiveText).toContain('"@prismshadow/penguin-library-setting": "0.2.24"');
-      expect(activeArchiveText).toContain('export const settingMarker = "setting-vB";');
-      expect(activeArchiveText).not.toContain("setting-vA");
-      expect(sawAssetKeys.some((k) => k.startsWith("plugins/app-plugins/"))).toBe(false);
+      expect(activeGenerationId).toMatch(/^[0-9a-f]{32}$/);
+      expect(readFileSync(path.join(activeAppPluginsDir, "package.json"), "utf8")).toContain(
+        '"@prismshadow/penguin-library-setting": "0.2.24"',
+      );
+      expect(readActive("@prismshadow/penguin-library-setting")).toContain(
+        'export const settingMarker = "setting-vB";',
+      );
+      expect(readActive("@prismshadow/penguin-library-other")).toContain(
+        'export const otherMarker = "other-vA";',
+      );
+      expect(
+        existsSync(path.join(laidArchivesDir, "plugins.penguinharness__task-manager.tgz")),
+      ).toBe(false);
+      expect(
+        existsSync(path.join(laidArchivesDir, "plugins.penguinharness__sandbox-dsh.tgz")),
+      ).toBe(true);
 
-      await expect(
-        applyManifestUpdate({
-          manifestBytes: manifestBytes("0.2.24", libBadVer!.sri),
-          registryBase: regUrl,
-          dataRoot,
-          installDir,
-          installed,
-        }),
-      ).rejects.toThrow("version mismatch");
+      // 2. Repeat B and version-label-only bump on empty cache: 0 fetches, reuses same generation.
+      purge();
+      const genIdB = activeGenerationId;
+      const callsBeforeRepeat = upgradeCalls;
+      expect((await apply(manifestB)).outcome.status).toBe("ok");
+      expect(fetchedKeys).toEqual([]);
+      expect(hmrProbeCalls).toBe(0);
+      expect(uploadedHmrBlobs).toEqual([]);
+      expect(upgradeCalls).toBe(callsBeforeRepeat + 1);
+      expect(activeGenerationId).toBe(genIdB);
 
+      purge();
+      const versionOnlyB = manifestBytes("0.2.24", libB!.sri, "0.2.23", othA!.sri, {
+        releaseVersion: "0.9.99-only.version",
+      });
+      expect((await apply(versionOnlyB)).outcome.status).toBe("ok");
+      expect(fetchedKeys).toEqual([]);
+      expect(activeGenerationId).toBe(genIdB);
+
+      // 2b. Genuine Web-only change refuses truthfully before activation (both CLI and direct prepareLocalGeneration).
+      purge();
+      const callsBeforeWeb = upgradeCalls;
+      const webChangedB = manifestBytes("0.2.24", libB!.sri, "0.2.23", othA!.sri, {
+        webSri: webB,
+      });
+      await expect(apply(webChangedB)).rejects.toThrow(
+        "cold install required: resident web pin mismatch",
+      );
       await expect(
-        applyManifestUpdate({
-          manifestBytes: manifestBytes("0.2.25", libBad!.sri),
+        prepareLocalGeneration({
+          manifest: parseManifest(webChangedB),
           registryBase: regUrl,
-          dataRoot,
           installDir,
-          installed,
+          dataRoot,
+          cacheDir: path.join(installDir, ".cache", "blobs"),
         }),
+      ).rejects.toThrow("cold install required: resident web pin mismatch");
+      expect(fetchedKeys).toEqual([]);
+      expect(upgradeCalls).toBe(callsBeforeWeb);
+      expect(activeGenerationId).toBe(genIdB);
+
+      // 2c. Legacy install stamp lacking web/asset/plugin pins fails closed before activation.
+      const stampFile = path.join(installDir, "lib", ".install-identity.json");
+      const savedStamp = readFileSync(stampFile, "utf8");
+      const legacyStamp = {
+        runtime: rt!.sri,
+        host: host!.sri,
+        main: "@prismshadow/penguin-server",
+      };
+      writeFileSync(stampFile, `${JSON.stringify(legacyStamp)}\n`);
+      try {
+        await expect(
+          prepareLocalGeneration({
+            manifest: parseManifest(manifestB),
+            registryBase: regUrl,
+            installDir,
+            dataRoot,
+            cacheDir: path.join(installDir, ".cache", "blobs"),
+          }),
+        ).rejects.toThrow("cold install required: installed web/asset/plugin pins unverified");
+      } finally {
+        writeFileSync(stampFile, savedStamp);
+      }
+
+      // 3. Remove Setting B from registry + purge cache; update Other A -> B: 1 fetch ([othB]), 0 HMR PUTs.
+      registryBlobs.delete(libB!.key);
+      purge();
+      expect(
+        (await apply(manifestBytes("0.2.24", libB!.sri, "0.2.24", othB!.sri))).outcome.status,
+      ).toBe("ok");
+      expect(fetchedKeys).toEqual([othB!.key]);
+      expect(hmrProbeCalls).toBe(0);
+      expect(uploadedHmrBlobs).toEqual([]);
+      expect(readActive("@prismshadow/penguin-library-setting")).toContain(
+        'export const settingMarker = "setting-vB";',
+      );
+      expect(readActive("@prismshadow/penguin-library-other")).toContain(
+        'export const otherMarker = "other-vB";',
+      );
+      expect(
+        existsSync(
+          path.join(
+            activeAppPluginsDir,
+            "@prismshadow",
+            "penguin-library-setting",
+            "dist",
+            "cache.tmp",
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        existsSync(
+          path.join(activeAppPluginsDir, "@prismshadow", "penguin-library-setting", "node_modules"),
+        ),
+      ).toBe(false);
+
+      // 3b. Same version (0.2.24) with different integrity fetches (never trusts version alone).
+      purge();
+      const manifestB2 = manifestBytes("0.2.24", libB2!.sri, "0.2.24", othB!.sri);
+      expect((await apply(manifestB2)).outcome.status).toBe("ok");
+      expect(fetchedKeys).toEqual([libB2!.key]);
+      expect(hmrProbeCalls).toBe(0);
+      expect(uploadedHmrBlobs).toEqual([]);
+      expect(readActive("@prismshadow/penguin-library-setting")).toContain(
+        'export const settingMarker = "setting-vB-hotfix";',
+      );
+
+      // 4. Invalid updates & corrupt active Home fail closed without disturbing Setting B2 + Other B.
+      await expect(
+        apply(manifestBytes("0.2.24", libBadVer!.sri, "0.2.24", othB!.sri)),
+      ).rejects.toThrow("not the @prismshadow/penguin-library-setting@0.2.24 that was asked for");
+      await expect(
+        apply(manifestBytes("0.2.24", libOutside!.sri, "0.2.24", othB!.sri)),
+      ).rejects.toThrow("outside package/");
+      await expect(
+        apply(manifestBytes("0.2.26", libUnbundled!.sri, "0.2.24", othB!.sri)),
+      ).rejects.toThrow("./plugin entry has unresolved dependencies");
+      await expect(
+        apply(manifestBytes("0.2.25", libBad!.sri, "0.2.24", othB!.sri)),
       ).rejects.toThrow("App plugin failed to load");
-      expect(activeArchiveText).toContain('export const settingMarker = "setting-vB";');
+      const committed = JSON.parse(readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as {
+        assets: { dir: string };
+        appPlugins: { dir: string };
+        generation: string;
+      };
+      const committedPkgPath = path.join(
+        hmrDir,
+        ...committed.appPlugins.dir.split("/"),
+        "package.json",
+      );
+      const savedPkgJson = readFileSync(committedPkgPath, "utf8");
+      const tamperedPkg = JSON.parse(savedPkgJson) as {
+        penguinLibraryIntegrity: Record<string, { integrity: string; filesSha256: string }>;
+      };
+      tamperedPkg.penguinLibraryIntegrity["@prismshadow/penguin-library-setting"]!.filesSha256 =
+        "0".repeat(64);
+      writeFileSync(committedPkgPath, JSON.stringify(tamperedPkg, null, 2));
+      purge();
+      await expect(apply(manifestB2)).rejects.toThrow("content digest mismatch");
+      expect(fetchedKeys).toEqual([]);
+      writeFileSync(committedPkgPath, savedPkgJson);
+
+      const savedHarness = readFileSync(path.join(hmrDir, "harness.json"), "utf8");
+      writeFileSync(path.join(hmrDir, "harness.json"), "{corrupt");
+      await expect(apply(manifestB2)).rejects.toThrow("active Home HMR store is invalid");
+      writeFileSync(path.join(hmrDir, "harness.json"), savedHarness);
+
+      // 5. Committed harness.json stays valid for restart and reapplying needs 0 fetches / 0 uploads.
+      expect(await validateCarriedSelection(hmrDir, committed, { checkWebArchive: true })).toEqual({
+        ok: true,
+      });
+      expect(readActive("@prismshadow/penguin-library-setting")).toContain(
+        'export const settingMarker = "setting-vB-hotfix";',
+      );
+      expect(readActive("@prismshadow/penguin-library-other")).toContain(
+        'export const otherMarker = "other-vB";',
+      );
+      purge();
+      await apply(manifestB2);
+      expect(fetchedKeys).toEqual([]);
+      expect(hmrProbeCalls).toBe(0);
+      expect(uploadedHmrBlobs).toEqual([]);
     } finally {
       await Promise.all([
         new Promise<void>((r) => registry.close(() => r())),

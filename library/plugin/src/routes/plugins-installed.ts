@@ -135,7 +135,7 @@ import {
 import { beginInstallTransaction } from "../install-transaction.js";
 import type { RestoreReport } from "../prefix-snapshot.js";
 
-/** How a channel install reports its download as it runs: bytes received, the total when known. */
+/** How a server-side download reports bytes received and the total when known. */
 export type InstallProgress = (received: number, total: number | null) => void;
 
 /** Where an install is getting the package from, as the install stream's `stage` events say. */
@@ -188,23 +188,19 @@ function failureLike(
  *   index had nothing to fall through to either.
  *
  * Everything surfaces as a PluginInstallError that keeps npm's reason, which the route renders as
- * a specific refusal. `onProgress` rides along to the channel install only — npm's own downloads
- * are npm's to report; `onStage` hears each source as it is tried.
+ * a specific refusal. `onProgress` reports registry or release tarballs the server fetches
+ * itself. `onStage` hears each source as it is tried.
  */
 export async function installNamedOrChanneled(
   root: string,
   source: PluginSource,
   io: {
-    install: (root: string, spec: string, registry?: string) => Promise<InstalledPackage>;
+    install: PluginPackages["install"];
     channelOf?: (
       name: string,
       version?: string,
     ) => Promise<{ channel: IndexChannel | null; fault: string | null }>;
-    installChannel: (
-      root: string,
-      channel: IndexChannel,
-      opts?: { onProgress?: InstallProgress },
-    ) => Promise<InstalledPackage>;
+    installChannel: PluginPackages["installChannel"];
     onProgress?: InstallProgress;
     /** The offline archive an install of the name may come from, or null. */
     offline?: (name: string, version?: string) => OfflineArchive | null;
@@ -229,7 +225,7 @@ export async function installNamedOrChanneled(
       }
     }
     io.onStage?.({ stage: "installing", source: source.kind === "name" ? "registry" : "link" });
-    return await io.install(root, source.spec, registry);
+    return await io.install(root, source.spec, registry, { onProgress: io.onProgress });
   } catch (err) {
     if (!(err instanceof PluginInstallError) || source.kind !== "name") throw err;
     const archive =
@@ -668,7 +664,8 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       () =>
         installNamedOrChanneled(deps.root, source, {
           check: (root, spec) => deps.packages.check(root, spec),
-          install: (root, spec, registry) => deps.packages.install(root, spec, registry),
+          install: (root, spec, registry, opts) =>
+            deps.packages.install(root, spec, registry, opts),
           channelOf: deps.channelOf,
           installChannel: (root, channel, opts) =>
             deps.installChannel !== undefined
@@ -1095,7 +1092,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     }
     // The same install, read as it arrives (05 「安装从不卡住」): `npm` at once, `stage` while a
     // name's registry is asked, as each source is tried and before the App re-assembles,
-    // `download` while a channel's bytes come in (npm's own download is npm's to report),
+    // `download` while the server itself fetches a tarball (npm owns its own transfers),
     // `result` the finished list. A `ping` every INSTALL_BEAT_MS keeps a long install's stream
     // from reading as dead: the event-stream socket is cut after 40 s of silence (app.ts), and
     // the page would be told the install failed while it carried on. A failure that the JSON

@@ -444,6 +444,8 @@ export abstract class Hmr {
     NonNullable<ReturnType<HmrHost["resolveWebSource"]>>
   > | null;
   abstract assetsDir(): string | null;
+  /** Older resident hosts predate generation-owned app plugins. */
+  abstract appPluginsDir?(): string | null;
   abstract dispose(): void;
 }
 export type _HmrCheck = HmrHost extends Hmr ? true : never;

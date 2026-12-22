@@ -14,12 +14,16 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/projects/project-create-layer": "./src/web/projects/project-create-layer.tsx",
     "./web/projects/project-dialogs/create-project-dialog": "./src/web/projects/project-dialogs/create-project-dialog.tsx",
@@ -151,7 +155,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

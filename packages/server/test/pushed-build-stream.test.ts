@@ -275,5 +275,99 @@ describe("the upgrade body streamed to a file", () => {
     expect(fs.existsSync(strippedFile)).toBe(false);
     await expect(packHmrState(warmHmr)).rejects.toThrow(/app-plugins/);
     expect(fs.readFileSync(path.join(warmHmr, "harness.json"), "utf8")).toBe(warmHarness);
+
+    // Local generation active alongside other archives/*.tgz: export MUST pack actual B into
+    // archives/app-plugins.tgz so receiver unpackedAssetsDir() extracts B rather than falling back to A.
+    const genId = "0123456789abcdef0123456789abcdef";
+    const genApDir = path.join(homeA, "hmr", "store", "generations", genId, "app-plugins");
+    const genSettingDir = path.join(genApDir, "@prismshadow", "penguin-library-setting", "dist");
+    fs.mkdirSync(genSettingDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(genApDir, "package.json"),
+      JSON.stringify({
+        name: "penguin-app-plugins",
+        private: true,
+        dependencies: { "@prismshadow/penguin-library-setting": "9.9.9" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(genApDir, "@prismshadow", "penguin-library-setting", "package.json"),
+      JSON.stringify({ name: "@prismshadow/penguin-library-setting", version: "9.9.9" }),
+    );
+    fs.writeFileSync(
+      path.join(genSettingDir, "index.js"),
+      'export const settingVersion = "9.9.9";\n',
+    );
+    const genDir = path.join(homeA, "hmr", "store", "generations", genId);
+    fs.writeFileSync(
+      path.join(genDir, "generation.json"),
+      JSON.stringify({ schemaVersion: 1, id: genId }),
+    );
+    const curManifestA = JSON.parse(
+      fs.readFileSync(path.join(homeA, "hmr", "harness.json"), "utf8"),
+    ) as Record<string, unknown>;
+    fs.writeFileSync(
+      path.join(homeA, "hmr", "harness.json"),
+      JSON.stringify(
+        {
+          ...curManifestA,
+          appPlugins: { dir: `store/generations/${genId}/app-plugins` },
+          generation: genId,
+        },
+        null,
+        2,
+      ),
+    );
+    const exportedGenBuf = readPushedBuild(homeA);
+    expect(exportedGenBuf).not.toBeNull();
+    const exportedGenStreamFile = path.join(root, "exported-gen.gz");
+    expect(await writePushedBuildFile(homeA, exportedGenStreamFile)).toBe(true);
+    const exportedGenParsed = JSON.parse(
+      zlib.gunzipSync(fs.readFileSync(exportedGenStreamFile)).toString("utf8"),
+    ) as PushedBuild;
+    expect(exportedGenParsed.assets?.files["archives/app-plugins.tgz"]).toBeDefined();
+    expect(exportedGenParsed.assets?.files["archives/plugins.tgz"]).toBeDefined();
+    expect(
+      Object.keys(exportedGenParsed.assets?.files ?? {}).some((k) =>
+        k.startsWith("plugins/app-plugins/"),
+      ),
+    ).toBe(false);
+    const homeGenRecv = path.join(root, "home-gen-recv");
+    const parsedGenRecv = JSON.parse(
+      await writePushedBuild(path.join(homeGenRecv, "hmr"), exportedGenParsed, new Date(0)),
+    ) as { assets: { dir: string } };
+    const unpackedGenRecv = unpackedAssetsDir(
+      path.join(homeGenRecv, "hmr", parsedGenRecv.assets.dir),
+    );
+    expect(fs.readFileSync(path.join(unpackedGenRecv, ...settingRel), "utf8")).toBe(
+      'export const settingVersion = "9.9.9";\n',
+    );
+
+    // packHmrState must preserve BOTH generation.json AND app-plugins/ so replicas carry the complete generation.
+    const packedGenState = await packHmrState(path.join(homeA, "hmr"));
+    const replicaHmr = path.join(root, "replica-hmr");
+    fs.mkdirSync(replicaHmr, { recursive: true });
+    const packedFile = path.join(root, "replica-state.tgz");
+    fs.writeFileSync(packedFile, packedGenState);
+    await tar.x({ cwd: replicaHmr, file: packedFile });
+    expect(
+      fs.existsSync(path.join(replicaHmr, "store", "generations", genId, "generation.json")),
+    ).toBe(true);
+    expect(
+      fs.readFileSync(
+        path.join(
+          replicaHmr,
+          "store",
+          "generations",
+          genId,
+          "app-plugins",
+          "@prismshadow",
+          "penguin-library-setting",
+          "dist",
+          "index.js",
+        ),
+        "utf8",
+      ),
+    ).toBe('export const settingVersion = "9.9.9";\n');
   });
 });

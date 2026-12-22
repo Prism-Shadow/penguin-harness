@@ -31,14 +31,23 @@
     "./manifest": {
       "types": "./dist/manifest.d.ts",
       "import": "./dist/manifest.js"
+    },
+    "./npm-requirement": {
+      "types": "./dist/npm-requirement.d.ts",
+      "import": "./dist/npm-requirement.js"
+    },
+    "./tarball": {
+      "types": "./dist/tarball.d.ts",
+      "import": "./dist/tarball.js"
     }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsc src/index.ts src/manifest.ts src/stage.ts src/carried-store.ts --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023 --types node --strict --noUncheckedIndexedAccess --esModuleInterop --isolatedModules --skipLibCheck --declaration --sourceMap --rootDir src --outDir dist"
+    "build": "tsc src/index.ts src/manifest.ts src/stage.ts src/carried-store.ts src/tarball.ts src/npm-requirement.ts --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023 --types node --strict --noUncheckedIndexedAccess --esModuleInterop --isolatedModules --skipLibCheck --declaration --sourceMap --rootDir src --outDir dist"
   },
   "dependencies": {
+    "es-module-lexer": "^2.3.2",
     "tar": "^8.1.6"
   },
   "devDependencies": {

@@ -138,7 +138,7 @@ curl -N http://localhost:7364/api/amsp/v1/agents/demo/coder/runs \
 | GET | `/sessions/:sessionId/trace-image` | 历史读取或流上的帧引用的一张图片 |
 | GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`：不占用连接的一次运行 |
-| POST | `/sessions/:sessionId/abort` | 中断了运行时返回 `202`，没有运行时返回 `204` |
+| POST | `/sessions/:sessionId/abort` | 中断了运行时（停止了 Task，或结束了运行对后台回报的等待）返回 `202`，没有运行时返回 `204` |
 | POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny"}`；返回 `204`，已被回答时返回 `404` `approval_not_found` |
 
 每条 `/sessions/:sessionId` 路由只对密钥所属 Agent 的 API 会话作答，其他 id 一律返回 `404` `session_not_found`。
@@ -154,11 +154,14 @@ interface RunRequest {
 }
 type InputItem =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: string }; // a data: URL, or an http(s) URL
+  | { type: "image_url"; image_url: string } // a data: URL, or an http(s) URL
+  | { type: "inline_data"; data: string; mime_type: "audio/wav" | "audio/mpeg" }; // base64 audio
 ```
 
-- `input` 至少要有一段非空文本或一张图片。
+- `input` 至少要有一段非空文本、一张图片或一段音频。
 - 图片可以是图片类型的 `data:` URL，大小不超过 20 MB 的单张图片上限和服务器的附件总量上限；也可以是 `http(s)` URL，原样交给模型。不接受文件。
+- 音频为 base64 编码的 WAV 或 MP3（`audio/x-wav`、`audio/wave`、`audio/vnd.wave` 与 `audio/mp3` 作为别名接受），不超过 20 MB，同样计入附件总量上限。音频存入对话的 scratchpad，并在消息文本中注明；模型不支持音频输入时同样接受，音频只作为文件交给模型。`penguin-file:` 形式的值返回 `400`。
+- 运行的输入按文本、图片、音频的顺序记录。
 - 不带 `session_id` 时，运行开启一个新会话，由流的第一条记录 `session_meta` 给出其 id。带上它，运行就延续那个会话；它必须是同一个 Agent 的 API 会话，其他 id 一律返回 `404` `session_not_found`。
 
 ### 不占用连接的运行
@@ -178,7 +181,8 @@ type InputItem =
 - 新的 API 会话使用 Agent API 标签页中选择的模型、思考等级、工作区和审批模式，以及服务器的新对话沙箱。标题由第一条输入生成，用量和费用计入 Project，与其他会话相同。
 - API 会话按规则归档，所以列在[设置 › 已归档对话](/settings#已归档对话)中，而不在侧边栏。取消归档后就可以阅读它、回答其审批，也可以在其中输入；此后它再运行也会留在侧边栏，并带 API 图标。程序可以延续已归档的会话，会话仍保持已归档。
 - 一个会话同一时间只做一件事：会话仍在工作时发起的运行以 `409` 拒绝，不会排队。所有者可在 API 标签页的**运行设置**中设置**最大并发数**（正整数，默认 4）。正在运行的对话（包括 Web App 中发起的）和正在启动的 API 对话都计入上限。达到上限时，在新对话或空闲对话上发起的 API 运行返回 `429` 和 `Retry-After: 2`，不会额外创建对话。保存后的上限用于后续请求，不中断正在运行的对话。
-- 断开运行流的连接即中止运行。要停止运行、同时仍能收到它的结局，就 `POST /sessions/:sessionId/abort`：流保持打开，记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束。
+- 运行返回 Agent 的最终答案。Agent 结束某个 Task 时，它在后台启动的工作仍在运行、只交代了在等什么，运行就继续等：工作的回报在同一条流上开启对话的下一个 Task，没有要回报的工作时运行才结束。`client.run()` 返回最后一个 Task 的文本。Agent 留着运行、从不回报的工作（例如开发服务器）不会拖住运行。
+- 断开运行流的连接即中止运行。要停止运行、同时仍能收到它的结局，就 `POST /sessions/:sessionId/abort`：流保持打开，记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束。运行等待后台回报期间没有 Task 在运行，此时中止不会停止任何 Task：流立即以 `[DONE]` 结束，结果取最后一个 Task 的（`completed` 及其文本），后台工作继续运行，其回报稍后在会话里开启一个不属于本次运行的 Task。
 
 ### 错误
 
@@ -268,7 +272,7 @@ const result = await client.run({
 ### 中止
 
 - 中止传给 `stream()` 或 `run()` 的 `signal` 会断开连接：服务器中止运行，运行以该 signal 的 reason（缺省为 `AbortError`）拒绝。尚未读取的记录被丢弃。
-- `run.abort()` 请服务器中止运行，并保持连接：记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束，`result()` 以 `status: "aborted"` 兑现。
+- `run.abort()` 请服务器中止运行，并保持连接：记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束，`result()` 以 `status: "aborted"` 兑现。运行等待后台回报期间没有 Task 在运行，此时流立即结束，`result()` 以最后一个 Task 的 `status: "completed"` 及其文本兑现；后台工作继续运行。
 - `client.abort(sessionId)` 按 id 对某个会话做同样的事，并返回是否中断了运行。
 
 ### 运行失败时

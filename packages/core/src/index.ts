@@ -30,7 +30,11 @@ export type * from "./version-info.js";
 
 // Only the default server port leaves internal: the CLI / server default-port source of truth.
 export { DEFAULT_DEV_SERVER_PORT, DEFAULT_SERVER_PORT } from "./internal/ports.js";
-export { SERVER_RESTART_EXIT_CODE } from "./internal/server-lifecycle.js";
+export {
+  SERVER_RESTART_EXIT_CODE,
+  isServerShutdownAbort,
+  serverShutdownAbortReason,
+} from "./internal/server-lifecycle.js";
 // Whether a command-policy pattern compiles here: the server's save check and its read of the
 // policy ask the same question the matcher does.
 export { commandPolicyPatternError } from "./internal/command-policy-pattern.js";
@@ -169,9 +173,9 @@ export type { SessionTitleResult } from "./internal/session-title.js";
 // re-exported, because the server appends `[attached file: …]` lines for the composer's
 // uploads and both producers must place them identically (see the markers module).
 export { appendAttachmentLines } from "./internal/session-support.js";
-// The generated ids: a Session's, and a Workbench page's — the same shape, a different prefix, one
-// clock (`formatPageId`). The server mints a page id when it first reads a workbench folder and
-// records it as the `source` of every Session that page opens, so the two must never drift.
+// `formatSessionId` mints Session ids (`session-YYYY-MM-DD-HH-mm-ss-<8-hex>`).
+// COMPAT(0.3.0): `formatPageId` is deprecated (server Workbench minting now uses `ScopeIds`
+// `page-YYYY-MM-DD-<14-char Base58>` ids) and kept exported during 0.2.x for existing consumers.
 export { formatPageId, formatSessionId } from "./internal/session-support.js";
 // Model-visible path spelling (forward slashes on Windows); the server uses it for its
 // [attached file: ...] lines so every path the model reads has one spelling per platform.
@@ -188,11 +192,22 @@ export type {
 // `metaMaxTokens` is the output cap every out-of-band meta request shares — a small budget,
 // tightened by the entry's pinned per-model cap. Exported so a host running its own one-off
 // requests on a Project's model sizes them the way the SDK sizes its own.
-export { Agent, createAgent, metaMaxTokens } from "./agent.js";
+export {
+  Agent,
+  ProjectConfigReadError,
+  createAgent,
+  createSessionErrorModelId,
+  isModelNotConfiguredError,
+  isNoDefaultModelError,
+  isProjectConfigReadError,
+  metaMaxTokens,
+} from "./agent.js";
 export type {
+  AgentHostIdentity,
   ControlEnvContext,
   CreateAgentOptions,
   CreateSessionOptions,
+  OpenAgentDirectoryOptions,
   ResumeSessionOptions,
 } from "./agent.js";
 

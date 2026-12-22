@@ -594,10 +594,13 @@ async function createInner(
       throw new Error("App plugin manifest declares no required plugins");
     }
     const assetsDir = caps.hmr.assetsDir();
+    const generationDir = caps.hmr.appPluginsDir?.() ?? null;
     const pushedDir =
-      assetsDir !== null
-        ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
-        : null;
+      generationDir !== null
+        ? generationDir
+        : assetsDir !== null
+          ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
+          : null;
     const selectedDir = pushedDir !== null && fs.existsSync(pushedDir) ? pushedDir : installedDir;
     const appBases: PluginBase[] =
       selectedDir !== undefined

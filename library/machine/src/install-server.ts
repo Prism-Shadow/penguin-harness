@@ -62,6 +62,8 @@ function referencedStoreEntries(
     cli?: { bundle?: unknown };
     web?: { manifest?: unknown };
     assets?: { dir?: unknown };
+    appPlugins?: { dir?: unknown };
+    generation?: unknown;
     blobs?: unknown;
   } | null;
   try {
@@ -108,6 +110,22 @@ function referencedStoreEntries(
     manifest.assets === undefined
       ? undefined
       : addArtifact("assets.dir", manifest.assets?.dir, true);
+  if (manifest.appPlugins !== undefined) {
+    const apRel = addArtifact("appPlugins.dir", manifest.appPlugins?.dir, true);
+    const genMatch = /^store\/generations\/([0-9a-f]{16,64})\/app-plugins$/.exec(apRel);
+    if (genMatch !== null) {
+      addArtifact("generation.json", `store/generations/${genMatch[1]}/generation.json`, false);
+    }
+  } else if (
+    typeof manifest.generation === "string" &&
+    /^[0-9a-f]{16,64}$/.test(manifest.generation)
+  ) {
+    addArtifact(
+      "generation.json",
+      `store/generations/${manifest.generation}/generation.json`,
+      false,
+    );
+  }
 
   const addBlob = (sha: unknown) => {
     if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;

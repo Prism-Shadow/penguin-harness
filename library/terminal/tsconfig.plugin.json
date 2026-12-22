@@ -1,0 +1,57 @@
+{
+  "extends": "../../tsconfig.workspace.json",
+  "compilerOptions": {
+    "paths": {
+      "@prismshadow/amsp": ["../../packages/amsp/dist/index"],
+      "@prismshadow/amsp/markers": ["../../packages/amsp/dist/markers"],
+      "@prismshadow/amsp/records": ["../../packages/amsp/dist/records"],
+      "@prismshadow/penguin-core": ["../../packages/core/src/index.ts"],
+      "@prismshadow/penguin-core/*": ["../../packages/core/src/*"],
+      "@prismshadow/penguin-core/atomic-write": ["../../packages/core/src/internal/atomic-write.ts"],
+      "@prismshadow/penguin-core/context-limits": ["../../packages/core/src/llm/context-limits.ts"],
+      "@prismshadow/penguin-core/interfaces": ["../../packages/core/src/interfaces/index.ts"],
+      "@prismshadow/penguin-core/kernel": ["../../packages/core/src/kernel/index.ts"],
+      "@prismshadow/penguin-core/model-connection": [
+        "../../packages/core/src/state/model-connection.ts"
+      ],
+      "@prismshadow/penguin-core/plugin": ["../../packages/core/src/plugin/index.ts"],
+      "@prismshadow/penguin-core/plugin-categories": [
+        "../../packages/core/src/plugin/category-manifest.ts"
+      ],
+      "@prismshadow/penguin-core/plugin-host": ["../../packages/core/src/plugin/host.ts"],
+      "@prismshadow/penguin-core/plugin-index": ["../../packages/core/src/plugin/index-document.ts"],
+      "@prismshadow/penguin-core/pricing-table": ["../../packages/core/src/state/pricing-table.ts"],
+      "@prismshadow/penguin-core/usage-cost": ["../../packages/core/src/state/usage-cost.ts"],
+      "@prismshadow/penguin-core/version": ["../../packages/core/src/internal/version.ts"],
+      "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
+      "@prismshadow/penguin-hmr/*": ["../../packages/hmr/src/*"],
+      "@prismshadow/penguin-library-agent-api": ["../../library/agent-api/src/index.ts"],
+      "@prismshadow/penguin-library-agent-api/*": ["../../library/agent-api/src/*"],
+      "@prismshadow/penguin-library-auth": ["../../library/auth/src/index.ts"],
+      "@prismshadow/penguin-library-auth/*": ["../../library/auth/src/*"],
+      "@prismshadow/penguin-library-cli": ["../../library/cli/src/index.ts"],
+      "@prismshadow/penguin-library-cli/*": ["../../library/cli/src/*"],
+      "@prismshadow/penguin-library-db": ["../../library/db/src/index.ts"],
+      "@prismshadow/penguin-library-db/*": ["../../library/db/src/*"],
+      "@prismshadow/penguin-library-http": ["../../library/http/src/index.ts"],
+      "@prismshadow/penguin-library-http/*": ["../../library/http/src/*"],
+      "@prismshadow/penguin-library-machine": ["../../library/machine/src/index.ts"],
+      "@prismshadow/penguin-library-machine/*": ["../../library/machine/src/*"],
+      "@prismshadow/penguin-library-model": ["../../library/model/src/index.ts"],
+      "@prismshadow/penguin-library-model/*": ["../../library/model/src/*"],
+      "@prismshadow/penguin-library-project": ["../../library/project/src/index.ts"],
+      "@prismshadow/penguin-library-project/*": ["../../library/project/src/*"],
+      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
+      "@prismshadow/penguin-library-session": ["../../library/session/src/index.ts"],
+      "@prismshadow/penguin-library-session/*": ["../../library/session/src/*"],
+      "@prismshadow/penguin-library-setting": ["../../library/setting/src/index.ts"],
+      "@prismshadow/penguin-library-setting/*": ["../../library/setting/src/*"],
+      "@prismshadow/penguin-library-terminal/*": ["../../library/terminal/src/*"],
+      "@prismshadow/penguin-library-trace": ["../../library/trace/src/index.ts"],
+      "@prismshadow/penguin-library-trace/*": ["../../library/trace/src/*"],
+      "@prismshadow/penguin-library-workspace": ["../../library/workspace/src/index.ts"],
+      "@prismshadow/penguin-library-workspace/*": ["../../library/workspace/src/*"]
+    }
+  },
+  "files": ["src/plugin.ts"]
+}

@@ -13,11 +13,15 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
-import { isStrippedCarriedImage } from "@prismshadow/penguin-library-bootstrap/carried-store";
+import {
+  isStrippedCarriedImage,
+  packAppPluginsArchive,
+} from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { MATERIALIZED } from "./manifest.js";
 import { UNPACKED_DIR } from "./asset-archives.js";
 
@@ -51,7 +55,10 @@ export function readPushedBuild(dataRoot: string): Buffer | null {
     const web = JSON.parse(zlib.gunzipSync(fs.readFileSync(parts.web)).toString("utf8")) as {
       files: Record<string, string>;
     };
-    const assets = parts.assets !== null ? readAssets(parts.assets) : undefined;
+    const assets =
+      parts.assets !== null || parts.appPlugins !== null
+        ? readAssets(parts.assets, parts.appPlugins)
+        : undefined;
     return zlib.gzipSync(
       Buffer.from(
         JSON.stringify({
@@ -100,11 +107,11 @@ export async function writePushedBuildFile(dataRoot: string, file: string): Prom
     for await (const chunk of fs.createReadStream(found.web).pipe(zlib.createGunzip())) {
       yield chunk as Buffer;
     }
-    if (found.assets !== null) {
+    if (found.assets !== null || found.appPlugins !== null) {
       const exec: string[] = [];
       let first = true;
       yield `,"assets":{"files":{`;
-      for (const { abs, rel } of assetFiles(found.assets)) {
+      for (const { abs, rel } of combinedAssetFiles(found.assets, found.appPlugins)) {
         yield `${first ? "" : ","}${JSON.stringify(rel)}:"`;
         first = false;
         // Base64 of each chunk joins into the base64 of the whole only when every chunk but
@@ -152,6 +159,7 @@ interface PushedBuildParts {
   cli: string;
   web: string;
   assets: string | null;
+  appPlugins: string | null;
   source: { repo: string; revision: string } | undefined;
 }
 
@@ -163,6 +171,7 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
     cli?: { bundle?: string };
     web?: { manifest?: string };
     assets?: { dir?: string };
+    appPlugins?: { dir?: string };
     source?: { repo?: string; revision?: string };
   };
   if (
@@ -174,6 +183,10 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
   }
   const assets =
     typeof manifest.assets?.dir === "string" ? path.join(hmrDir, manifest.assets.dir) : null;
+  const appPlugins =
+    typeof manifest.appPlugins?.dir === "string"
+      ? path.join(hmrDir, manifest.appPlugins.dir)
+      : null;
   // Refuse pre-M5 stripped carried images rather than silently exporting without required app-plugins.
   if (isStrippedCarriedImage(manifest, assets)) return null;
   return {
@@ -181,6 +194,7 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
     cli: path.join(hmrDir, manifest.cli.bundle),
     web: path.join(hmrDir, manifest.web.manifest),
     assets,
+    appPlugins,
     source:
       typeof manifest.source?.repo === "string" && typeof manifest.source.revision === "string"
         ? { repo: manifest.source.repo, revision: manifest.source.revision }
@@ -188,11 +202,58 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
   };
 }
 
+/**
+ * Yields asset files, replacing any stale `app-plugins` entries when a generation-owned
+ * `appPlugins` dir is active. When other `archives/*.tgz` are present, the receiving machine
+ * unpacks only `archives/*.tgz` into `.unpacked/` (asset-archives.ts), so we pack the active
+ * generation's `appPlugins` into `archives/app-plugins.tgz` to preserve the active version on
+ * receipt instead of emitting flat files that `.unpacked/` would ignore.
+ */
+function* combinedAssetFiles(
+  assetsDir: string | null,
+  appPluginsDir: string | null,
+): Generator<{ abs: string; rel: string }> {
+  let hasOtherArchives = false;
+  if (assetsDir !== null) {
+    for (const item of assetFiles(assetsDir)) {
+      if (
+        appPluginsDir !== null &&
+        (item.rel === "archives/app-plugins.tgz" || item.rel.startsWith("plugins/app-plugins/"))
+      ) {
+        continue;
+      }
+      if (item.rel.startsWith("archives/") && item.rel.endsWith(".tgz")) {
+        hasOtherArchives = true;
+      }
+      yield item;
+    }
+  }
+  if (appPluginsDir !== null) {
+    if (hasOtherArchives) {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-export-ap-"));
+      const tmpArchive = path.join(tmpDir, "app-plugins.tgz");
+      try {
+        packAppPluginsArchive(appPluginsDir, tmpArchive);
+        yield { abs: tmpArchive, rel: "archives/app-plugins.tgz" };
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    } else {
+      for (const item of assetFiles(appPluginsDir)) {
+        yield { abs: item.abs, rel: `plugins/app-plugins/${item.rel}` };
+      }
+    }
+  }
+}
+
 /** A materialized assets directory back into the shape it was pushed as. */
-function readAssets(dir: string): { files: Record<string, string>; exec: string[] } {
+function readAssets(
+  dir: string | null,
+  appPluginsDir: string | null,
+): { files: Record<string, string>; exec: string[] } {
   const files: Record<string, string> = {};
   const exec: string[] = [];
-  for (const { abs, rel } of assetFiles(dir)) {
+  for (const { abs, rel } of combinedAssetFiles(dir, appPluginsDir)) {
     files[rel] = fs.readFileSync(abs).toString("base64");
     if (isExecutable(abs, rel)) exec.push(rel);
   }

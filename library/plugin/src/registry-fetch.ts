@@ -28,6 +28,8 @@ export const DOCUMENT_MAX_BYTES = 32 * 1024 * 1024;
  * by movement, not by a clock (see FetchLimits.stallMs).
  */
 export const TARBALL_STALL_MS = 30_000;
+/** Report the first chunk, then one update per interval and the final byte count. */
+export const TARBALL_PROGRESS_BYTES = 256 * 1024;
 /** One address's answer that is not bytes: its HTTP status when it answered, and why. */
 export class AddressError extends Error {
   constructor(

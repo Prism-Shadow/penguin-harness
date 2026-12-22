@@ -55,18 +55,15 @@
  * Docs: /docs/cli § "penguin update".
  */
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import http from "node:http";
 import { createInterface } from "node:readline";
 import {
   existsSync,
   lstatSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -81,9 +78,13 @@ import type { CliMessages, InstallerSource } from "../messages/index.js";
 import { terminalInput } from "@prismshadow/penguin-server/cli";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
-import { bootstrap } from "@prismshadow/penguin-library-bootstrap";
-import { layCarriedStore } from "@prismshadow/penguin-library-bootstrap/carried-store";
-import { parseManifest, type Manifest } from "@prismshadow/penguin-library-bootstrap/manifest";
+import { prepareLocalGeneration, readResidentStamp } from "@prismshadow/penguin-library-bootstrap";
+import {
+  manifestHotGuardReason,
+  parseManifest,
+  type Manifest,
+  type ResidentStamp,
+} from "@prismshadow/penguin-library-bootstrap/manifest";
 
 // The version helpers live in core (internal/version.ts) so the server's update-check
 // endpoint shares them; re-exported because they are part of this module's public,
@@ -586,11 +587,7 @@ function refusalMessage(plan: Extract<UpdatePlan, { action: "refuse" }>, t: CliM
   }
 }
 
-export interface ResidentStamp {
-  readonly runtime: string;
-  readonly host: string;
-  readonly main?: string;
-}
+export { readResidentStamp, type ResidentStamp };
 
 interface LocalServerConn {
   readonly host: "127.0.0.1" | "::1";
@@ -598,26 +595,7 @@ interface LocalServerConn {
   readonly token: string;
 }
 
-const SRI_RE = /^sha512-[A-Za-z0-9+/]{86}==$/;
 const HMR_MANIFEST_UPGRADE_CONTENT_TYPE = "application/vnd.penguin.hmr-manifest-upgrade+gzip";
-
-/** Reads a non-symlinked `<installDir>/lib/.install-identity.json` stamp; fails closed (`null`). */
-export function readResidentStamp(installDir: string): ResidentStamp | null {
-  try {
-    const libDir = path.join(installDir, "lib");
-    const stamp = path.join(libDir, ".install-identity.json");
-    if (!lstatSync(libDir).isDirectory() || !lstatSync(stamp).isFile()) return null;
-    const doc = JSON.parse(readFileSync(stamp, "utf8")) as Record<string, unknown> | null;
-    if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
-    const { runtime, host, main } = doc;
-    if (typeof runtime !== "string" || !SRI_RE.test(runtime)) return null;
-    if (typeof host !== "string" || !SRI_RE.test(host)) return null;
-    if (main !== undefined && (typeof main !== "string" || !main)) return null;
-    return { runtime, host, ...(main !== undefined ? { main } : {}) };
-  } catch {
-    return null;
-  }
-}
 
 function currentResidentInstall(): { installDir: string; stamp: ResidentStamp } | null {
   try {
@@ -635,31 +613,7 @@ function currentResidentInstall(): { installDir: string; stamp: ResidentStamp } 
   }
 }
 
-function manifestHotGuardReason(
-  manifest: Manifest,
-  installed: ResidentStamp | null,
-): string | null {
-  if (!installed) return "resident identity unverified";
-  const bad: string[] = [];
-  if (installed.runtime !== manifest.runtime.integrity) bad.push("runtime");
-  if (installed.host !== manifest.host.integrity) bad.push("host");
-  if (bad.length > 0) {
-    const mainNote =
-      installed.main && installed.main !== manifest.main
-        ? `; main changed ${installed.main} -> ${manifest.main}`
-        : "";
-    return `cold install required: resident ${bad.join("/")} pin mismatch${mainNote}`;
-  }
-  if (installed.main !== undefined && installed.main !== manifest.main) {
-    return `cold install required: main changed ${installed.main} -> ${manifest.main}`;
-  }
-  if (installed.main === undefined && manifest.main !== manifest.host.name) {
-    return `cold install required: main ${manifest.main} differs from host and installed main is unpinned`;
-  }
-  return null;
-}
-
-/** Formats `--check --manifest` preflight lines without claiming hot activation or entry-byte parity. */
+/** Formats `--check --manifest` preflight lines without claiming hot activation. */
 export function formatManifestPreflight(
   manifest: Manifest,
   summaryLine: string,
@@ -671,10 +625,8 @@ export function formatManifestPreflight(
   const verdict =
     manifestHotGuardReason(manifest, installed) ??
     (installed?.main === undefined
-      ? "resident runtime/host pins match; installed main not stamped"
-      : main.role === "host"
-        ? "resident runtime/host pins match; main name matches"
-        : "resident runtime/host pins match; main name matches (entry bytes not stamped)");
+      ? "resident pins match; installed main not stamped"
+      : "resident pins match");
 
   return [
     summaryLine,
@@ -762,65 +714,10 @@ function loopbackRequest(
   });
 }
 
-function readLaidHmrPayload(laidDir: string): {
-  platform: Buffer;
-  cli: Buffer;
-  webFiles: Record<string, Buffer>;
-  assets?: { files: Record<string, Buffer>; exec: string[] };
-  source?: { repo: string; revision: string };
-} {
-  const hmr = JSON.parse(readFileSync(path.join(laidDir, "harness.json"), "utf8")) as {
-    platform: { bundle: string };
-    cli: { bundle: string };
-    web: { manifest: string };
-    assets?: { dir: string };
-    source?: { repo?: string; revision?: string };
-  };
-  const platform = readFileSync(path.join(laidDir, hmr.platform.bundle));
-  const cli = readFileSync(path.join(laidDir, hmr.cli.bundle));
-  const webRaw = JSON.parse(
-    zlib.gunzipSync(readFileSync(path.join(laidDir, hmr.web.manifest))).toString("utf8"),
-  ) as { files: Record<string, string> };
-  const webFiles = Object.fromEntries(
-    Object.entries(webRaw.files).map(([rel, b64]) => [rel, Buffer.from(b64, "base64")]),
-  );
-  let assets: { files: Record<string, Buffer>; exec: string[] } | undefined;
-  if (hmr.assets?.dir) {
-    const assetsRoot = path.join(laidDir, hmr.assets.dir);
-    const files: Record<string, Buffer> = {};
-    const exec: string[] = [];
-    for (const entry of readdirSync(assetsRoot, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile() || entry.name === ".materialized" || entry.name === ".manifest.json") {
-        continue;
-      }
-      const abs = path.join(entry.parentPath, entry.name);
-      const rel = path.relative(assetsRoot, abs).split(path.sep).join("/");
-      const segs = rel.split("/");
-      if (segs[0] === ".unpacked" || segs.some((s) => s.endsWith(".tmp"))) continue;
-      files[rel] = readFileSync(abs);
-      if (rel.endsWith("/spawn-helper") || (statSync(abs).mode & 0o111) !== 0) exec.push(rel);
-    }
-    assets = { files, exec };
-  }
-  const source =
-    typeof hmr.source?.repo === "string" &&
-    hmr.source.repo.length > 0 &&
-    typeof hmr.source?.revision === "string" &&
-    hmr.source.revision.length > 0
-      ? { repo: hmr.source.repo, revision: hmr.source.revision }
-      : undefined;
-  return {
-    platform,
-    cli,
-    webFiles,
-    ...(assets ? { assets } : {}),
-    ...(source ? { source } : {}),
-  };
-}
-
 /**
- * Stages one frozen JSON manifest snapshot via `bootstrap()` + `layCarriedStore()` (materializing
- * paired `app-plugins/` into the staged image) and requests hot activation on the live local server.
+ * Prepares a verified immutable local generation in `<dataRoot>/hmr/store/generations/<id>/` via
+ * bootstrap (reusing the resident host's carried store and unchanged libraries without re-packing
+ * or retransmitting bundles over localhost), then asks the live server to activate that generation.
  */
 export async function applyManifestUpdate(opts: {
   manifestPath?: string;
@@ -854,129 +751,60 @@ export async function applyManifestUpdate(opts: {
 
   const conn = readLocalServerConn(opts.dataRoot, opts.env ?? process.env);
   const cacheDir = opts.cacheDir ?? path.join(opts.installDir, ".cache", "blobs");
-  const workDir = mkdtempSync(path.join(tmpdir(), "penguin-manifest-apply-"));
+  const prepared = await prepareLocalGeneration({
+    manifest,
+    registryBase: opts.registryBase,
+    installDir: opts.installDir,
+    dataRoot: opts.dataRoot,
+    cacheDir,
+  });
+
+  const body = zlib.gzipSync(
+    Buffer.from(
+      JSON.stringify({
+        generation: prepared.id,
+        resident: prepared.resident,
+      }),
+    ),
+  );
+  const res = await loopbackRequest(
+    conn,
+    "POST",
+    "/api/hmr/upgrade",
+    HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
+    body,
+  );
+  const text = res.body.toString("utf8");
+  let parsed: Record<string, unknown> | null = null;
   try {
-    const frozenManifest = path.join(workDir, "manifest.json");
-    writeFileSync(frozenManifest, manifestBytes, { mode: 0o600, flag: "wx" });
-    const staged = await bootstrap(
-      frozenManifest,
-      opts.registryBase,
-      path.join(workDir, "stage"),
-      cacheDir,
-    );
-    const hmrDir = [
-      path.join(staged.penguinDir, "lib", "dist", "hmr"),
-      path.join(
-        staged.penguinDir,
-        "lib",
-        "node_modules",
-        "@prismshadow",
-        "penguin-server",
-        "dist",
-        "hmr",
-      ),
-    ].find((dir) => existsSync(path.join(dir, "harness.json")));
-    if (!hmrDir) {
-      throw new Error(
-        "staged release is missing carried HMR store (expected lib/dist/hmr/harness.json); cannot hot-activate",
-      );
-    }
-    const laidDir = path.join(workDir, "laid");
-    await layCarriedStore(hmrDir, laidDir);
-    const carried = readLaidHmrPayload(laidDir);
-
-    const blobs = new Map<string, Buffer>();
-    const mapVals = <T, R>(obj: Record<string, T>, fn: (v: T) => R): Record<string, R> =>
-      Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fn(v)]));
-    const buildBody = (part: (bytes: Buffer, enc: "utf8" | "base64") => unknown) => ({
-      platform: part(carried.platform, "utf8"),
-      cli: part(carried.cli, "utf8"),
-      web: { files: mapVals(carried.webFiles, (b) => part(b, "base64")) },
-      ...(carried.assets
-        ? {
-            assets: {
-              files: mapVals(carried.assets.files, (b) => part(b, "base64")),
-              exec: carried.assets.exec,
-            },
-          }
-        : {}),
-      ...(carried.source ? { source: carried.source } : {}),
-      resident: { runtime: manifest.runtime.integrity, host: manifest.host.integrity },
-    });
-
-    let payload: unknown = buildBody((bytes) => {
-      const sha = createHash("sha256").update(bytes).digest("hex");
-      blobs.set(sha, bytes);
-      return { sha };
-    });
-    const probe = await loopbackRequest(
-      conn,
-      "POST",
-      "/api/hmr/assets/probe",
-      "application/json",
-      Buffer.from(JSON.stringify({ hashes: [...blobs.keys()] })),
-    );
-    if (probe.status === 200) {
-      const { missing } = JSON.parse(probe.body.toString("utf8")) as { missing?: string[] };
-      for (const sha of missing ?? []) {
-        const bytes = blobs.get(sha);
-        if (!bytes) continue;
-        const put = await loopbackRequest(
-          conn,
-          "PUT",
-          `/api/hmr/blobs/${sha}`,
-          "application/octet-stream",
-          bytes,
-        );
-        if (put.status !== 200) throw new Error(`HMR blob upload failed (HTTP ${put.status})`);
-      }
-    } else if (probe.status === 404) {
-      payload = buildBody((bytes, enc) => bytes.toString(enc));
-    } else {
-      throw new Error(`HMR blob probe failed (HTTP ${probe.status})`);
-    }
-
-    const res = await loopbackRequest(
-      conn,
-      "POST",
-      "/api/hmr/upgrade",
-      HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
-      zlib.gzipSync(Buffer.from(JSON.stringify(payload))),
-    );
-    const text = res.body.toString("utf8");
-    let parsed: Record<string, unknown> | null = null;
-    try {
-      parsed = JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      parsed = null;
-    }
-    if (res.status < 200 || res.status >= 300) {
-      const detail =
-        (parsed?.error as { message?: string } | undefined)?.message ??
-        (text || `HTTP ${res.status}`);
-      throw new Error(`hot activation refused (HTTP ${res.status}): ${detail}`);
-    }
-    if (parsed?.status === "blocked") {
-      throw new Error(
-        "hot activation blocked by server state check; previous version remains active",
-      );
-    }
-    if (parsed?.status !== "ok") throw new Error(`unexpected HMR upgrade response: ${text}`);
-    return {
-      version: manifest.version,
-      target: manifest.target,
-      main: manifest.main,
-      outcome: parsed as {
-        status: "ok";
-        mode: "silent" | "migrated";
-        impl: string;
-        web: { rev: string };
-        persisted: boolean;
-      },
-    };
-  } finally {
-    rmSync(workDir, { recursive: true, force: true });
+    parsed = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    parsed = null;
   }
+  if (res.status < 200 || res.status >= 300) {
+    const detail =
+      (parsed?.error as { message?: string } | undefined)?.message ??
+      (text || `HTTP ${res.status}`);
+    throw new Error(`hot activation refused (HTTP ${res.status}): ${detail}`);
+  }
+  if (parsed?.status === "blocked") {
+    throw new Error(
+      "hot activation blocked by server state check; previous version remains active",
+    );
+  }
+  if (parsed?.status !== "ok") throw new Error(`unexpected HMR upgrade response: ${text}`);
+  return {
+    version: manifest.version,
+    target: manifest.target,
+    main: manifest.main,
+    outcome: parsed as {
+      status: "ok";
+      mode: "silent" | "migrated";
+      impl: string;
+      web: { rev: string };
+      persisted: boolean;
+    },
+  };
 }
 
 export function registerUpdateCommand(update: Command, t: CliMessages): void {

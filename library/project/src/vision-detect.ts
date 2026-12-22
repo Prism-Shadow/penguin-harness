@@ -10,7 +10,7 @@
  *   - a 1x1 PNG (70 bytes) — the smallest thing that is still a decodable image;
  *   - a prompt asking for one word, with the same anti-thinking hint the connectivity
  *     probe uses, so reasoning models do not burn the budget before answering;
- *   - `maxTokens` in the single digits and no tools, so the completion cannot run long.
+ *   - shared input probe limits and no tools, so the completion cannot run long.
  *
  * Verdict, deliberately three-valued — "it didn't work" and "it works and the answer is
  * no" are different facts, and only the first is worth telling the user to go check their
@@ -46,12 +46,6 @@ export const VISION_PROBE_IMAGE =
  */
 export const VISION_PROBE_PROMPT =
   'Reply with the single word "ok" and nothing else. Do not think or explain.\n<think></think>';
-
-/** Output cap for the probe: enough for one word, nothing more. */
-export const VISION_PROBE_MAX_TOKENS = 8;
-
-/** Request timeout, matching the connectivity test. */
-export const VISION_PROBE_TIMEOUT_MS = 20_000;
 
 /**
  * Error fragments that mean "this model/endpoint will not take an image", as opposed to
