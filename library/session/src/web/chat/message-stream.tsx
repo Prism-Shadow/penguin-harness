@@ -55,7 +55,7 @@ import type {
 
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
-import type { RequestFailure } from "./request-failure-report";
+import type { FailurePress, RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
@@ -270,11 +270,20 @@ export interface StreamRenderContext {
    */
   onEditStopped?: (message: StoppedMessage) => Promise<boolean>;
   /**
-   * Opens a failed or retrying model request's details — 「[详情]」 on its line: a report to copy
-   * or to file as a GitHub issue. On every level (a subagent's request fails the same way). The
-   * action does not render if this isn't wired up.
+   * Opens a failed or retrying model request's details — 「[详情]」 on its line — with the press
+   * that helps, when the line has one. On every level (a subagent's request fails the same way).
+   * The action does not render if this isn't wired up.
    */
-  onShowFailure?: (failure: RequestFailure) => void;
+  onShowFailure?: (failure: RequestFailure, press: FailurePress | null) => void;
+  /**
+   * Opens what helps with a failed request (failure-help.ts): where the model's key is set, the
+   * model's own settings, or the model picker. `model` is the model the request went to, null when
+   * the records do not say. Offered where Retry is; the button does not render if this isn't wired up.
+   */
+  onFixRequest?: (
+    fix: "key" | "settings" | "model",
+    model: { provider: string; modelId: string } | null,
+  ) => void;
   /**
    * Opens the Files panel and navigates to this file (a file-summary card's row, or a link in
    * the stream's Markdown naming a Workspace file; takes a Workspace-relative path). The card
@@ -1207,8 +1216,7 @@ export const MessageStream = memo(function MessageStream({
       const el = scrollRef.current;
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
       // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
-      savedScrollTopRef.current =
-        el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
+      savedScrollTopRef.current = el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
       hiddenRef.current = true;
     };
     // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.
@@ -1323,7 +1331,11 @@ export const MessageStream = memo(function MessageStream({
           contentHeight <= viewportHeight + 0.5 &&
           el.scrollTop === 0
         ) {
-          follow.scrolled({ scrollTop: 0, scrollHeight: contentHeight, clientHeight: viewportHeight });
+          follow.scrolled({
+            scrollTop: 0,
+            scrollHeight: contentHeight,
+            clientHeight: viewportHeight,
+          });
         } else {
           followToBottom(el, follow);
         }

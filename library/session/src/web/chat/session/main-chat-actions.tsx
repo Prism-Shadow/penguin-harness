@@ -15,7 +15,7 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
-import type { RequestFailure } from "../request-failure-report";
+import type { FailurePress, RequestFailure } from "../request-failure-report";
 import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
@@ -30,7 +30,16 @@ const EMPTY_ORIGIN: string[] = [];
 export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>) {
   // The request-failure dialog's subject: set by the stream's ctx.onShowFailure (message-item
   // renders the entry point), cleared on close. Lives here with the other turn controls.
-  const [failureShown, setFailureShown] = useState<RequestFailure | null>(null);
+  const [failureShown, setFailureShown] = useState<{
+    failure: RequestFailure;
+    press: FailurePress | null;
+  } | null>(null);
+  const onShowFailure = useCallback(
+    (failure: RequestFailure, press: FailurePress | null) => setFailureShown({ failure, press }),
+    [],
+  );
+  // The model picker a failed request's "Choose another model" opens (main-chat-body.tsx).
+  const [modelAsked, setModelAsked] = useState(false);
   const {
     navigate,
     user,
@@ -115,7 +124,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
         addSession(created.session);
         navigate(`/chat/${created.session.sessionId}`);
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
       }
     },
     [selected, addSession, navigate],
@@ -137,6 +146,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // items and MessageStream do not re-render unnecessarily.
   const actionRefs = useRef({
     selected,
+    activeModelRef,
     onStop,
     pricingOf,
     modelPricing,
@@ -146,6 +156,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   });
   actionRefs.current = {
     selected,
+    activeModelRef,
     onStop,
     pricingOf,
     modelPricing,
@@ -153,17 +164,27 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     setSubagentFocus,
     setSubagentTaskScope,
   };
-  const taskCost = useCallback<NonNullable<StreamRenderContext["taskCost"]>>(
-    (stats, model) => {
-      const { pricingOf: price, modelPricing: fallback } = actionRefs.current;
-      return bucketCostUsd(stats.tokensByBucket, model ? price(model) : fallback);
-    },
-    [],
-  );
+  const taskCost = useCallback<NonNullable<StreamRenderContext["taskCost"]>>((stats, model) => {
+    const { pricingOf: price, modelPricing: fallback } = actionRefs.current;
+    return bucketCostUsd(stats.tokensByBucket, model ? price(model) : fallback);
+  }, []);
   const onRetryNow = useCallback(() => {
     const sel = actionRefs.current.selected;
     if (sel) void api.postRetryNow(sel.sessionId).catch(() => undefined);
   }, []);
+  const onFixRequest = useCallback<NonNullable<StreamRenderContext["onFixRequest"]>>(
+    (fix, model) => {
+      const ref = model ?? actionRefs.current.activeModelRef;
+      if (fix === "model") setModelAsked(true);
+      else if (ref !== null)
+        requestModelSettings({
+          provider: ref.provider,
+          modelId: ref.modelId,
+          what: fix === "key" ? "key" : "model",
+        });
+    },
+    [],
+  );
   const onGiveUp = useCallback(() => {
     void actionRefs.current.onStop();
   }, []);
@@ -176,19 +197,18 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     openPanel("memory");
     actionRefs.current.setMemoryRequest({ target: null });
   }, []);
-  const onLocateMemoryChange = useCallback<NonNullable<StreamRenderContext["onLocateMemoryChange"]>>(
-    (row) => {
-      openPanel("memory");
-      actionRefs.current.setMemoryRequest({
-        target: {
-          scope: row.scope,
-          ...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {}),
-          file: row.file,
-        },
-      });
-    },
-    [],
-  );
+  const onLocateMemoryChange = useCallback<
+    NonNullable<StreamRenderContext["onLocateMemoryChange"]>
+  >((row) => {
+    openPanel("memory");
+    actionRefs.current.setMemoryRequest({
+      target: {
+        scope: row.scope,
+        ...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {}),
+        file: row.file,
+      },
+    });
+  }, []);
 
   const taskRunning = stream.taskState !== "idle";
   const canRetry = Boolean(selected && !taskRunning);
@@ -205,7 +225,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onRetryNow,
       onGiveUp,
       ...(canRetry ? { onRetry, onEditStopped } : {}),
-      onShowFailure: setFailureShown,
+      onShowFailure,
+      onFixRequest,
       onOpenFile: openWorkspaceFile,
       onOpenSubagent,
       onOpenMemory,
@@ -225,6 +246,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       taskCost,
       onRetryNow,
       onGiveUp,
+      onShowFailure,
+      onFixRequest,
       canRetry,
       onRetry,
       onEditStopped,
@@ -256,5 +279,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     anySubagentPending,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
   };
 }

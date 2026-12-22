@@ -70,6 +70,8 @@ import {
   RetryPresses,
   useCountdown,
 } from "./body/transcript-parts";
+import type { FailureHelp } from "./failure-help";
+import type { FailurePress, RequestFailure } from "./request-failure-report";
 import type { StoppedMessage } from "./stopped-turn";
 
 /**
@@ -196,20 +198,77 @@ function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
 }
 
 /**
+ * What the button that helps with a failed request does (failure-help.ts), or null where the page
+ * cannot do it. `again` is the Retry of the line the run ended on.
+ */
+function helpPress(
+  help: FailureHelp,
+  failure: RequestFailure,
+  ctx: StreamRenderContext,
+  retry: () => Promise<void>,
+): FailurePress | null {
+  const { fix, label, href } = help;
+  const press = (onClick: () => void): FailurePress => ({ label, onClick });
+  if (fix === "again") return press(() => void retry().catch(() => undefined));
+  if (fix === "report") return null; // the details file it
+  if (fix === "account")
+    return href === null ? null : press(() => window.open(href, "_blank", "noopener,noreferrer"));
+  const open = ctx.onFixRequest;
+  return open === undefined ? null : press(() => open(fix, failure.model ?? null));
+}
+
+/**
+ * The presses of the line a failed request ended the run on: what helps comes first, then Retry
+ * where that is something else, then the details, which offer the same help. Only the stream's
+ * last line, with no Task running, has anything to help with (see retryOffer).
+ */
+function failureActions(
+  help: FailureHelp,
+  failure: RequestFailure,
+  ctx: StreamRenderContext,
+  last: boolean,
+): ReactNode {
+  const retry = retryOffer(ctx, last);
+  const press = retry === undefined ? null : helpPress(help, failure, ctx, retry);
+  const show = ctx.onShowFailure;
+  return lineActions(
+    retry === undefined ? null : (
+      <>
+        {press !== null && help.fix !== "again" && (
+          <LineAction data-failure-fix={help.fix} onClick={press.onClick}>
+            {press.label}
+          </LineAction>
+        )}
+        <RetryRunButton onRetry={retry} />
+      </>
+    ),
+    show === undefined ? undefined : () => show(failure, press),
+    help.fix === "report" ? help.label : undefined,
+  );
+}
+
+/**
  * The presses after a line a run ended on, or a retry line: the line's own (the retry's two, a
  * Retry), then 「[详情]」 when the page can show the failure's details. Undefined for none, so a
- * line with nothing to press is plain text.
+ * line with nothing to press is plain text. A fault of ours leads with its report instead, which
+ * is what the details are for then (`reportLabel`).
  */
-function lineActions(own: ReactNode, details: (() => void) | undefined): ReactNode {
+function lineActions(
+  own: ReactNode,
+  details: (() => void) | undefined,
+  reportLabel?: string,
+): ReactNode {
   if (own === null && details === undefined) return undefined;
+  const open = details !== undefined && (
+    <LineAction data-failure-details="" onClick={details}>
+      {reportLabel ?? S.chat.failureReport.open}
+    </LineAction>
+  );
   return (
     <>
+      {reportLabel !== undefined && open}
       {own}
-      {details !== undefined && (
-        <LineAction data-failure-details="" onClick={details}>
-          {S.chat.failureReport.open}
-        </LineAction>
-      )}
+      {reportLabel === undefined && open}
     </>
   );
 }
@@ -231,8 +290,8 @@ function lineActions(own: ReactNode, details: (() => void) | undefined): ReactNo
  * render for replayed items; the presses are additionally main-session-only (a subagent's
  * backoff belongs to the child session, which the retry-now route does not target).
  *
- * A ladder that gave up ended the run, and as the stream's last item it offers the same Retry as
- * the stop marker and the error line (see retryOffer). Every state offers its details.
+ * A ladder that gave up ended the run, and as the stream's last item it offers what a fatal
+ * error's line does (see failureActions). Every state offers its details.
  */
 function ReconnectLine({
   item,
@@ -258,8 +317,8 @@ function ReconnectLine({
     onRetryNow: main ? ctx.onRetryNow : undefined,
     onStop: main ? ctx.onGiveUp : undefined,
   });
-  const retry = notice.phase === "gaveUp" ? retryOffer(ctx, last) : undefined;
   const show = ctx.onShowFailure;
+  const failure = ladderFailure(item, notice.phase);
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
       <RetryPresses
@@ -267,8 +326,6 @@ function ReconnectLine({
         secondary={notice.stop}
         attemptKey={`${item.attempt}:${notice.nextAt ?? ""}`}
       />
-    ) : retry !== undefined ? (
-      <RetryRunButton onRetry={retry} />
     ) : null;
   // A warning (a status) while it retries, an alert once it gave up; the seconds are not announced.
   // Inside a work group (`!item.gaveUp`) the row matches the horizontal inset of the thinking and
@@ -278,10 +335,11 @@ function ReconnectLine({
       <NoticeLine
         tone={notice.phase === "gaveUp" ? "error" : "warning"}
         title={notice.title}
-        actions={lineActions(
-          own,
-          show === undefined ? undefined : () => show(ladderFailure(item, notice.phase)),
-        )}
+        actions={
+          notice.help !== null
+            ? failureActions(notice.help, failure, ctx, last)
+            : lineActions(own, show === undefined ? undefined : () => show(failure, null))
+        }
       >
         {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
           <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
@@ -580,16 +638,11 @@ export const MessageItem = memo(function MessageItem({
       );
     }
     case "llm_error": {
-      const retry = retryOffer(ctx, last);
-      const show = ctx.onShowFailure;
       const notice = llmErrorNotice(item);
       return (
         <NoticeLine
           title={notice.title}
-          actions={lineActions(
-            retry ? <RetryRunButton onRetry={retry} /> : null,
-            show === undefined ? undefined : () => show(fatalFailure(item)),
-          )}
+          actions={failureActions(notice.help, fatalFailure(item), ctx, last)}
         >
           {notice.text}
         </NoticeLine>

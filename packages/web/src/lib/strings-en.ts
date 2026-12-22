@@ -5293,13 +5293,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       retried: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
       titleRetrying: "Retrying",
       titleRetried: "Retried",
-      titleFailed: "Request failed",
-      failed: (attempts: number, why: string) =>
-        attempts > 2
-          ? `All ${attempts} requests failed: ${why}`
-          : attempts === 2
-            ? `Both requests failed: ${why}`
-            : `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
@@ -5332,15 +5325,62 @@ Example: Optimize the current app's interface so complete beginners with no tech
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
-    /** Run-ending LLM failure line (request_end status fatal): why in short when it is known; the provider's own words are in the failure details. */
-    llmErrorTitle: "Model request failed",
-    llmErrorUnknown: "The provider gave no reason. The full record is in Details.",
+    /** What a failed model request means to the person (see the zh dictionary). */
+    failure: {
+      provider: "the model provider",
+      model: "this model",
+      what: {
+        key: (p) => `${p} doesn’t accept this API key`,
+        credit: (p) => `The account at ${p} is out of credit`,
+        model: (p, m) => `${p} has no model called ${m}`,
+        permission: (_p, m) => `This API key isn’t allowed to use ${m}`,
+        busy: (p) => `Too many requests to ${p} right now`,
+        slow: (p) => `${p} took too long to answer`,
+        down: (p) => `${p} is having a problem`,
+        offline: (p) => `Can’t connect to ${p}`,
+        tooLong: (_p, m) => `This is more than ${m} can read at once`,
+        fastMode: (_p, m) => `${m} has no fast mode`,
+        image: (_p, m) => `${m} couldn’t read an image you sent`,
+        cutOff: () => "The answer was too long and got cut off",
+        garbled: (p) => `The answer from ${p} arrived incomplete`,
+        refused: (p) => `${p} refused this request`,
+        ours: () => "PenguinHarness couldn’t send this request",
+        unknown: () => "The request failed without a reason",
+      },
+      todo: {
+        key: "Enter a key that works, then retry.",
+        credit: "Top up the account, or choose another model.",
+        model: "Choose another model to go on.",
+        permission: "Choose another model, or a key that is allowed to use it.",
+        busy: "Wait a moment, then retry.",
+        slow: "Check your internet connection, then retry.",
+        down: "This usually passes. Retry in a few minutes.",
+        offline: "Check your internet connection, then retry.",
+        tooLong: "Choose a model that can read more, or start a new chat with a shorter message.",
+        fastMode: "Turn fast mode off in the model’s settings, then retry.",
+        image: "Choose a model that can read images.",
+        cutOff: "Retry, or ask for a shorter answer.",
+        garbled: "Retrying usually helps.",
+        refused: "Its reason is in Details. Another model may accept it.",
+        ours: "This is a fault in PenguinHarness. Please report it.",
+        unknown: "You can retry. The full record is in Details.",
+      },
+      fix: {
+        key: "Change key",
+        model: "Choose another model",
+        settings: "Model settings",
+        again: "Retry",
+        report: "Report issue",
+      },
+      fixAccount: (p: string) => `Open ${p}`,
+      said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
+      tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
+    },
     failureReport: {
       open: "Details",
       title: "Request failure details",
-      lead: "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       check:
-        "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
+        "The full record is below. Keys are taken out of it; still check it for anything private before you pass it on.",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "Retry",
@@ -7586,6 +7626,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Model ${modelId} has no API key yet — configure it on the Models page first`,
     noDefaultModel:
       "This project has no default model yet — set one under Default model settings on the Models page",
+    enterModelKey: { text: (modelId) => `Model ${modelId} has no API key yet`, label: "Enter key" },
+    chooseDefaultModel: { text: "This project has no default model yet", label: "Choose a model" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
       invalid_credentials: "Incorrect username or password.",

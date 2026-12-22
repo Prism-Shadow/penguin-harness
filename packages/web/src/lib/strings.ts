@@ -5541,13 +5541,6 @@ export const zh = {
       /** The line's title, over its sentence: where the ladder stands, in a word or two. */
       titleRetrying: "正在重试",
       titleRetried: "已重试",
-      titleFailed: "请求失败",
-      /**
-       * The ladder ended the run — it gave up, or a stop came during a wait — said as the line a
-       * run ended on is, beside 「[已中断]」 and 「[错误]」: how many attempts failed, and why.
-       */
-      failed: (attempts: number, why: string) =>
-        attempts > 1 ? `${attempts} 次请求均失败：${why}` : why,
       /**
        * Why, in short: the cause in words, and the HTTP status when the provider's message names
        * one. The provider's own words are the failure details' (「[详情]」), never the line's.
@@ -5592,12 +5585,63 @@ export const zh = {
       stop: "放弃重试",
     },
     /**
-     * Run-ending LLM failure line (request_end status fatal): why in short when it is known; the
-     * provider's own words are in the failure details.
+     * What a failed model request means to the person: what happened (`what`, one sentence without
+     * its stop; `p` is the provider, `m` the model), what to do about it (`todo`), and the button
+     * that does it (`fix`). The kinds are failure-help.ts's.
      */
-    llmErrorTitle: "模型请求失败",
-    /** The sentence under the title when neither the code nor the provider's message says why. */
-    llmErrorUnknown: "模型服务没有说明原因，完整记录在详情里。",
+    failure: {
+      /** The provider and the model where the records name neither. */
+      provider: "模型服务",
+      model: "这个模型",
+      what: {
+        key: (p: string, _m: string) => `${p} 不接受这个 API key`,
+        credit: (p: string, _m: string) => `${p} 的账户余额不足`,
+        model: (p: string, m: string) => `${p} 没有 ${m} 这个模型`,
+        permission: (_p: string, m: string) => `这个 API key 无权使用 ${m}`,
+        busy: (p: string, _m: string) => `发给 ${p} 的请求太多了`,
+        slow: (p: string, _m: string) => `${p} 迟迟没有回应`,
+        down: (p: string, _m: string) => `${p} 暂时出了问题`,
+        offline: (p: string, _m: string) => `连不上 ${p}`,
+        tooLong: (_p: string, m: string) => `内容太长，${m} 一次读不完`,
+        fastMode: (_p: string, m: string) => `${m} 不支持快速模式`,
+        image: (_p: string, m: string) => `${m} 读不了你发的图片`,
+        cutOff: (_p: string, _m: string) => "回答太长，被截断了",
+        garbled: (p: string, _m: string) => `${p} 发来的回答不完整`,
+        refused: (p: string, _m: string) => `${p} 拒绝了这次请求`,
+        ours: (_p: string, _m: string) => "PenguinHarness 没能发出这次请求",
+        unknown: (_p: string, _m: string) => "请求失败，没有说明原因",
+      },
+      todo: {
+        key: "换一个可用的 key，再重试。",
+        credit: "请为账户充值，或换一个模型。",
+        model: "换一个模型就能继续。",
+        permission: "换一个模型，或换一个有权限的 key。",
+        busy: "稍等片刻再重试。",
+        slow: "请检查网络连接，再重试。",
+        down: "通常很快会恢复，过几分钟再重试。",
+        offline: "请检查网络连接，再重试。",
+        tooLong: "换一个能读更长内容的模型，或新开对话并把消息改短。",
+        fastMode: "在模型设置里关闭快速模式，再重试。",
+        image: "换一个能读图片的模型。",
+        cutOff: "可以重试，或让它回答得短一些。",
+        garbled: "重试通常就好。",
+        refused: "它给出的原因在详情里。换一个模型也许可以。",
+        ours: "这是 PenguinHarness 的问题，请报告给我们。",
+        unknown: "可以重试。完整记录在详情里。",
+      },
+      fix: {
+        key: "更换 key",
+        model: "换个模型",
+        settings: "模型设置",
+        again: "重试",
+        report: "报告问题",
+      },
+      fixAccount: (p: string) => `打开 ${p}`,
+      /** Both sentences on one line, in the failure's details. */
+      said: (what: string, todo: string) => `${what}。${todo}`,
+      /** Before `todo`, once a ladder of retries gave up. */
+      tried: (n: number) => (n > 1 ? `已尝试 ${n} 次。` : ""),
+    },
     /**
      * The details of a failed or retrying model request: 「[详情]」 on its line opens a dialog
      * with a report to copy or to file as a GitHub issue.
@@ -5605,8 +5649,7 @@ export const zh = {
     failureReport: {
       open: "详情",
       title: "请求失败详情",
-      lead: "这类失败多数来自模型服务或网络。如果问题出在 PenguinHarness，请到 GitHub 提交 issue。",
-      check: "报告已去掉密钥一类的内容，发送前仍请检查有没有不想公开的信息。",
+      check: "下面是完整记录。密钥一类的内容已去掉，转给别人之前仍请检查有没有不想公开的信息。",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "重试",
@@ -7905,6 +7948,12 @@ export const zh = {
     modelCredentialMissing: (modelId: string) =>
       `模型 ${modelId} 还没有可用的 API key，请先在「模型」页为它配置`,
     noDefaultModel: "该 Project 还没有默认模型，请先在模型库的「默认模型设置」中设置",
+    /** The same two on a toast, which brings the press that sets it (toast-api-error.ts). */
+    enterModelKey: {
+      text: (modelId: string) => `模型 ${modelId} 还没有 API key`,
+      label: "填写 key",
+    },
+    chooseDefaultModel: { text: "这个 Project 还没有默认模型", label: "选择模型" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
       invalid_credentials: "用户名或密码错误。",
