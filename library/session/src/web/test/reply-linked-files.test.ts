@@ -39,6 +39,7 @@ describe("a reply linking an audio file", () => {
       onOpenFile,
       files: {
         known: () => null,
+        ended: () => {},
         ask: async (paths) => {
           asked.push([...paths]);
           return new Set(paths);

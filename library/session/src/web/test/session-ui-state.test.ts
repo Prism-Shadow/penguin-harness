@@ -887,7 +887,11 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
         h(MessageFilesCard, {
           text: "Updated `src/a.ts`, `src/b.ts`, `src/c.ts`, `src/d.ts`, `src/e.ts`, `src/f.ts`",
           workspace: "/ws",
-          files: { known: (paths) => new Set(paths), ask: async (paths) => new Set(paths) },
+          files: {
+            known: (paths) => new Set(paths),
+            ask: async (paths) => new Set(paths),
+            ended: () => {},
+          },
           onOpenFile: () => {},
           persistKey: "files-24",
         }),
