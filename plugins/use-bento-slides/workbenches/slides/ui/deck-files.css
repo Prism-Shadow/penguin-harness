@@ -55,6 +55,8 @@
   background: transparent;
   text-align: start;
   font-weight: 550;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 .template-sheet {
   display: grid;
@@ -210,6 +212,7 @@
 }
 @media (max-width: 570px) {
   .file-header {
+    flex-wrap: wrap;
     gap: 8px;
   }
   .file-home h1 {
@@ -217,8 +220,7 @@
     font-size: 1.4375rem;
   }
   #start-import {
-    min-width: 0;
-    max-width: 53%;
+    flex: 0 1 min-content;
   }
   .file-launch {
     grid-template-columns: minmax(0, 1fr);
