@@ -99,7 +99,7 @@ function NoteItem({
           {formatYearMonthDay(note.date, locale)}
         </span>
       </div>
-      <ul className="mt-1.5 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
+      <ul className="mt-1.5 list-disc space-y-1 ps-5 text-sm text-muted-foreground @max-md:text-balance">
         {noteLines(note, locale).map((line) => (
           <li key={line}>{line}</li>
         ))}
