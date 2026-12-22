@@ -12,8 +12,8 @@ import {
   ModelSelectorContent,
   ModelSelectorName,
   ModelSelectorTrigger,
+  PromptInputDetailsHint,
   Tooltip,
-  TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { S, sameModelRef, visibleChatModels } from "@prismshadow/penguin-web/internal";
@@ -193,7 +193,10 @@ export function ModelCatalogSelect({
       {plain ? (
         <Tooltip>
           <TooltipTrigger render={trigger} />
-          <TooltipContent className="whitespace-pre-line">{`${words}\n${title}`}</TooltipContent>
+          <PromptInputDetailsHint>
+            <span className="wrap-anywhere">{words}</span>
+            <span className="shrink-0 text-background/70">{title}</span>
+          </PromptInputDetailsHint>
         </Tooltip>
       ) : (
         trigger

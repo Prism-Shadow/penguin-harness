@@ -21,6 +21,9 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  PromptInputDetailsHint,
+  Tooltip,
+  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import {
   useAgentAvatarSrc,
@@ -63,7 +66,7 @@ export function AgentSelect({
   selected,
   onSelect,
   empty,
-  loading,
+  loading = false,
   machineId = null,
 }: {
   agents: AgentSummary[];
@@ -72,7 +75,7 @@ export function AgentSelect({
   /** Said when there are no Agents: why, with 「[报告问题]」 when they could not be read. */
   empty: ReactNode;
   /** The Agents are still being asked for, so having none picked is no choice of the reader's yet. */
-  loading: boolean;
+  loading?: boolean;
   /** The machine `agents` lives on, for their pictures; null for this server. */
   machineId?: string | null;
 }) {
@@ -94,41 +97,39 @@ export function AgentSelect({
   const row = (agent: AgentSummary) => {
     const held = holdings(agent);
     return (
-    <CommandItem
-      key={agent.agentId}
-      value={agent.agentId}
-      data-checked={agent.agentId === selected?.agentId || undefined}
-      onSelect={() => pick(agent)}
-    >
-      <AgentAvatar
-        id={agent.agentId}
-        src={avatarSrc(agent.agentId, machineId)}
-        size="sm"
-      />
-      {/* The description takes the row's width, two lines at most; hovering shows all of it. */}
-      <Tip label={rowHint(agent)}>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="block truncate">{agentDisplayName(agent)}</span>
-          {agent.description ? (
-            <span className="line-clamp-2 text-xs text-muted-foreground">{agent.description}</span>
-          ) : null}
-          {(agent.employments ?? []).map((job) => (
-            <span key={job.orgId} className="block truncate text-xs text-muted-foreground">
-              {S.agent.employmentLine(job.orgName, job.title)}
-            </span>
-          ))}
-          {held.length > 0 && (
-            <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-              {held.map((words) => (
-                <span key={words} data-agent-holding="">
-                  {words}
-                </span>
-              ))}
-            </span>
-          )}
-        </span>
-      </Tip>
-    </CommandItem>
+      <CommandItem
+        key={agent.agentId}
+        value={agent.agentId}
+        data-checked={agent.agentId === selected?.agentId || undefined}
+        onSelect={() => pick(agent)}
+      >
+        <AgentAvatar id={agent.agentId} src={avatarSrc(agent.agentId, machineId)} size="sm" />
+        {/* The description takes the row's width, two lines at most; hovering shows all of it. */}
+        <Tip label={rowHint(agent)}>
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="block truncate">{agentDisplayName(agent)}</span>
+            {agent.description ? (
+              <span className="line-clamp-2 text-xs text-muted-foreground">
+                {agent.description}
+              </span>
+            ) : null}
+            {(agent.employments ?? []).map((job) => (
+              <span key={job.orgId} className="block truncate text-xs text-muted-foreground">
+                {S.agent.employmentLine(job.orgName, job.title)}
+              </span>
+            ))}
+            {held.length > 0 && (
+              <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                {held.map((words) => (
+                  <span key={words} data-agent-holding="">
+                    {words}
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
+        </Tip>
+      </CommandItem>
     );
   };
   const words = selected
@@ -138,41 +139,42 @@ export function AgentSelect({
       : S.chat.chooseAgent;
   return (
     <>
-      <Tip
-        label={
-          <>
-            {selected && <span className="block">{words}</span>}
-            {S.chat.chooseAgent}
-          </>
-        }
-      >
-        <Button
-          variant="ghost"
-          // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
-          aria-label={
-            selected || loading ? S.chat.agentPillName(words) : S.chat.chooseAgent
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
+              aria-label={selected || loading ? S.chat.agentPillName(words) : S.chat.chooseAgent}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setQuery("");
+                setOpen(true);
+              }}
+            >
+              {/* While none is picked a plain mark holds the place: a narrow row drops the words. */}
+              {selected ? (
+                <AgentAvatar
+                  id={selected.agentId}
+                  src={avatarSrc(selected.agentId, machineId)}
+                  size={16}
+                />
+              ) : (
+                <BotIcon />
+              )}
+              <span data-leave="2" className="max-w-40 truncate">
+                {words}
+              </span>
+            </Button>
           }
-          aria-haspopup="dialog"
-          onClick={() => {
-            setQuery("");
-            setOpen(true);
-          }}
-        >
-          {/* While none is picked a plain mark holds the place: a narrow row drops the words. */}
-          {selected ? (
-            <AgentAvatar
-              id={selected.agentId}
-              src={avatarSrc(selected.agentId, machineId)}
-              size={16}
-            />
-          ) : (
-            <BotIcon />
-          )}
-          <span data-leave="2" className="max-w-40 truncate">
-            {words}
+        />
+        <PromptInputDetailsHint>
+          {selected && <span className="wrap-anywhere">{words}</span>}
+          <span className={selected ? "shrink-0 text-background/70" : undefined}>
+            {S.chat.chooseAgent}
           </span>
-        </Button>
-      </Tip>
+        </PromptInputDetailsHint>
+      </Tooltip>
       <CommandDialog open={open} onOpenChange={setOpen} title={S.chat.chooseAgent}>
         {/* The list is filtered here (name, id and description), not by the command's own match. */}
         <Command shouldFilter={false}>

@@ -56,6 +56,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  PromptInputDetailsHint,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -363,11 +364,10 @@ export function PermissionSelect({
               {levelName}
             </span>
           </TooltipTrigger>
-          <TooltipContent className="whitespace-pre-line">
-            {[`${P.label}${locale === "en" ? ": " : "："}${levelName}`, summary, readOnlyHint]
-              .filter((line) => line !== null)
-              .join("\n")}
-          </TooltipContent>
+          <PromptInputDetailsHint>
+            <span className="shrink-0">{`${P.label}${locale === "en" ? ": " : "："}${levelName}`}</span>
+            {readOnlyHint !== null && <span className="text-background/70">{readOnlyHint}</span>}
+          </PromptInputDetailsHint>
         </Tooltip>
         {/* A row's name does not widen the panel past its widest row; the floor keeps the
             longest built-in row whole in Chinese: its shield, the Workspace Write name, an

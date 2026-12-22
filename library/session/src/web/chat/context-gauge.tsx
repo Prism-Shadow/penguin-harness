@@ -101,6 +101,7 @@ import {
   FieldError,
   FieldLabel,
   Input,
+  PromptInputDetailsHint,
   Segmented,
   SegmentedItem,
   Spinner,
@@ -266,14 +267,10 @@ export function ContextGauge({
     <>
       <Context usedTokens={usedTokens} maxTokens={basis} open={open} onOpenChange={onOpenChange}>
         <Tooltip>
-          <TooltipTrigger
-            render={
-              <ContextTrigger openOnHover={false} aria-label={usageText} />
-            }
-          >
+          <TooltipTrigger render={<ContextTrigger openOnHover={false} aria-label={usageText} />}>
             {null}
           </TooltipTrigger>
-          <TooltipContent>{usageText}</TooltipContent>
+          <PromptInputDetailsHint>{usageText}</PromptInputDetailsHint>
         </Tooltip>
         <ContextContent
           align="start"

@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
+import { PromptInputDetailsHint, Tooltip, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 
 /**
  * The hint of one item in the row under the message box: its whole name, which the row may have
- * shortened or left to its mark, and under it what a press does.
+ * shortened or left to its mark, and after it what a press does.
  */
 export function DetailTip({
   name,
@@ -20,10 +20,10 @@ export function DetailTip({
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent className="max-w-96">
-        <span className={cn("block wrap-anywhere", mono && "font-mono")}>{name}</span>
-        {does}
-      </TooltipContent>
+      <PromptInputDetailsHint>
+        <span className={cn("wrap-anywhere", mono && "font-mono leading-none")}>{name}</span>
+        {does !== undefined && <span className="shrink-0 text-background/70">{does}</span>}
+      </PromptInputDetailsHint>
     </Tooltip>
   );
 }

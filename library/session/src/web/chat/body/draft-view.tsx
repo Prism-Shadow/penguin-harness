@@ -1015,7 +1015,7 @@ export function DraftView({
   const vision = modelInfo?.vision !== false;
 
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
-  // and the composer's top band says so, with the way to the Default model settings dialog for
+  // and a notice over the box says so, with the way to the Default model settings dialog for
   // the owner (a member is told whom to ask).
   const noDefaultBanner = models &&
     chatModels.length > 0 &&

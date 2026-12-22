@@ -44,16 +44,15 @@ describe("permission chip name", () => {
     expect(preset?.name).toBe("Write with ask");
     expect(preset?.nameZh).toBe("仅工作区可写并询问");
   });
-  // Since the composer redesign the level is a quiet icon button, as skills beside it: its shield
-  // (shape and tone) shows the level, its name lives in the tooltip and the accessible name, so
-  // nothing in the row truncates or steps out at a width.
-  it("is a quiet icon button whose name is the tooltip and the accessible name", () => {
+  // In the row under the box the level is its shield (shape and tone) and its name. On a narrow row
+  // the name goes and stays the tooltip and the accessible name, so nothing is cut or steps out.
+  it("is a shield and a word whose name is the tooltip and the accessible name", () => {
     const select = source("../chat/permission-select.tsx");
-    expect(select).toContain('size="icon-sm"');
+    expect(select).toContain('variant="ghost"');
     expect(select).toContain("aria-label={trigger}");
     expect(select).toContain("const trigger = `${P.label}: ${levelName}`");
+    expect(select).toContain('data-leave="3"');
     expect(select).not.toContain("max-w-36");
-    expect(select).not.toContain("45rem");
     expect(select).not.toMatch(/@max-2xl|@2xl:/);
   });
 });
