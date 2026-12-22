@@ -14,7 +14,12 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
+import type {
+  ApprovalDecision,
+  AmspRecord,
+  OutsidePath,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
@@ -33,6 +38,8 @@ interface ServerEventFrame {
   origin?: string[];
   /** A command-policy rule asked (`approval_request`), not the Session's approval mode. */
   reason?: { kind: "policy"; rule: string };
+  /** On an `approval_request`: the call's paths that lead outside the workspace. */
+  outside?: OutsidePath[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
 }
@@ -285,7 +292,7 @@ export async function watchTask(
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
       let decision: ApprovalDecision | null = "deny";
-      renderer?.beginUserPrompt(tc);
+      renderer?.beginUserPrompt(tc, ev.outside);
       try {
         decision = await prompt(tc, ev.reason?.rule);
       } finally {

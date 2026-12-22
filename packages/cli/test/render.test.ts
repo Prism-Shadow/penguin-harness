@@ -990,6 +990,21 @@ describe("StreamRenderer", () => {
     );
   });
 
+  it("prints a command of several lines whole before the approval prompt", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    const args = JSON.stringify({ cmd: "echo hallo\nrm -f note.txt" });
+    const tc = toolCall({ name: "exec_command", arguments: args, toolCallId: "ml1" });
+    r.beginUserPrompt(tc);
+    r.noteApprovalDecision(tc, "deny");
+    r.endUserPrompt();
+    expect(stripAnsi(text())).toBe(
+      "[tool-ml1] exec_command <- $ echo hallo rm -f note.txt\n" +
+        "cmd:\n1 | echo hallo\n2 | rm -f note.txt\n" +
+        "× [denied]\n",
+    );
+  });
+
   it("re-renders a half-streamed call line at approval and suppresses its late tail deltas", () => {
     const { stream, text } = collector();
     const r = new StreamRenderer(stream, t);
