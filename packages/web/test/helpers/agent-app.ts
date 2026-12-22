@@ -358,6 +358,8 @@ export function agentServer(
     appCenterLayout?: AppCenterLayout;
     /** Other Agents' App Center shortcuts, listed after the Agent's own (by default none). */
     apps?: AppCenterShortcut[];
+    /** What the App Center's list could not read; absent as from a server that does not say. */
+    unavailable?: AppCenterResponse["unavailable"];
     /** Other Agents' workbenches taken out of the App Center (GET …/app-center/hidden; by default none). */
     hiddenApps?: AppCenterShortcut[];
     machines?: FakeMachine[];
@@ -1156,6 +1158,7 @@ export function agentServer(
       return json({
         shortcuts: [...shortcuts, ...apps],
         layout: appCenterLayout,
+        ...(options.unavailable !== undefined ? { unavailable: options.unavailable } : {}),
       } satisfies AppCenterResponse);
     }
     if (path === `/api/projects/${PROJECT_ID}/app-center/hidden` && method === "GET") {

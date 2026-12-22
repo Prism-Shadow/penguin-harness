@@ -30,6 +30,7 @@ import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent-app";
 import { button, click, menuItem, settle, unmountAll, waitFor, waitForMotion } from "./helpers/dom";
+import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 
 const workbench = (id: string): WorkbenchInfo => ({
@@ -61,11 +62,13 @@ async function open(layout: AppCenterLayout | null = null) {
   setActiveStrings(en);
   server = agentServer(undefined, {
     workbenches: ["alpha", "beta", "gamma", "delta"].map(workbench),
+    unavailable: { agents: [], apps: [] },
     ...(layout !== null ? { appCenterLayout: layout } : {}),
   });
   await mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
     route: "/apps",
     at: "/apps",
+    pages: SYSTEM_APP_PAGES,
     layers: [h(ThemeProvider, null, h(WorkspaceWindows)), h(Toaster)],
   });
   await waitFor(() => shown().length >= 3);
@@ -106,10 +109,12 @@ const pressOn = async (element: HTMLElement, name: string) => {
 const fromMenu = async (element: HTMLElement, row: string) => {
   act(() => element.focus());
   await act(async () => {
-    element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    const press = { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 60 };
+    element.dispatchEvent(new MouseEvent("contextmenu", press));
   });
   await settle();
-  await click(menuItem(row));
+  const rows = [...document.querySelectorAll('[role="menuitem"]')];
+  await click(rows.find((found) => found.textContent?.trim() === row)!);
   await waitForMotion(() => document.querySelector('[role="menu"]') === null);
   await settle();
 };
