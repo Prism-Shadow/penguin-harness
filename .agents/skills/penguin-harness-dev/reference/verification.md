@@ -60,6 +60,28 @@ exact about the harness's half and only as good as the documentation about the p
 evidence that request assembly did not move; it is not evidence that a live deployment behaves this
 way. When the two disagree, the endpoint wins and the simulator's rule is the bug.
 
+## Is the runtime faster, and does the model still read the same
+
+`packages/core/bench/` measures the harness with a scripted provider in place of the model: no
+network, no key. It imports a checkout's built `dist` by path, so it measures any worktree, and it
+is meant to be given two:
+
+```sh
+node packages/core/bench/run.mjs --tree main=<checkout> --tree branch=<checkout> --scene 'tool-calls|stop'
+node packages/core/bench/same-requests.mjs <checkout of main> <checkout of the branch>
+```
+
+The header of `scenes.mjs` lists what is measured. The two trees run in turn, round by round; `=`
+in the table means no difference was shown, and it takes eight rounds to show one. Trust CPU time
+before wall time on a busy machine. When a number surprises, profile one run (`node --cpu-prof`)
+before believing it: the first two surprises this benchmark produced were its own faults.
+
+`same-requests.mjs` runs one scripted Task through every built-in tool on both checkouts and
+compares the request bodies byte for byte. A change to the runtime that is not meant to change what
+the model reads must leave it at `the same`; there is no recorded copy to update, `main` is the
+reference. What a run may not leave behind (listeners, processes, connections) is counted by
+`test/runtime-footprint.test.ts`, the part of this that CI runs.
+
 ## Reading CI without fooling yourself
 
 **On a conflicting PR, waiting for CI is waiting for nothing.** The workflows run against the

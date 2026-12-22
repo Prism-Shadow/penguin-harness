@@ -33,6 +33,8 @@ export interface MmspServer {
   /** The base URL a model row is configured with (`…/v1`). */
   baseUrl: string;
   requests: MmspRequest[];
+  /** Connections accepted so far. */
+  readonly connections: number;
   close(): Promise<void>;
 }
 
@@ -62,6 +64,7 @@ export async function startMmspServer(
   answer: (request: MmspRequest) => MmspReply,
 ): Promise<MmspServer> {
   const requests: MmspRequest[] = [];
+  let connections = 0;
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -84,6 +87,9 @@ export async function startMmspServer(
       res.end(lines.join(""));
     });
   });
+  server.on("connection", () => {
+    connections += 1;
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -91,6 +97,9 @@ export async function startMmspServer(
   return {
     baseUrl: `http://127.0.0.1:${address.port}/v1`,
     requests,
+    get connections() {
+      return connections;
+    },
     close: async () => {
       server.closeAllConnections();
       server.close();
