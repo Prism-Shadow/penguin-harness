@@ -283,10 +283,10 @@ describe("the message", () => {
     expect(lines[2]).toContain("ui-allow <rule>: <reason>");
   });
 
-  it("stays within 12 lines and 2,000 characters whatever a page does", () => {
+  it("stays within 12 lines and 1,800 characters (some 600 tokens) whatever a page does", () => {
     const lines = formatFindings(plain(...many));
     expect(lines.length).toBeLessThanOrEqual(12);
-    expect(lines.join("\n").length).toBeLessThanOrEqual(2000);
+    expect(lines.join("\n").length).toBeLessThanOrEqual(1800);
     expect(lines[0]).toContain("[fixed-color");
   });
 

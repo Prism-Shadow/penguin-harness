@@ -9,7 +9,7 @@ import type { Finding, ScanResult, Surface } from "./types.js";
 export interface FormatOptions {
   /** Most lines, the one that counts what was left out included. */
   readonly lines?: number;
-  /** Most characters of all lines together; 2000 is under 600 tokens. */
+  /** Most characters of all lines together; 1800 is about 600 tokens. */
   readonly characters?: number;
   /** The command that applies the mechanical fixes, named on a line it settles whole. */
   readonly fix?: string;
@@ -49,7 +49,7 @@ const DETAILS: readonly Detail[] = [
 ];
 
 export function formatFindings(result: ScanResult, options: FormatOptions = {}): string[] {
-  const { lines: most = 12, characters = 2000, fix, all } = options;
+  const { lines: most = 12, characters = 1800, fix, all } = options;
   const small = new Set(
     result.findings.filter((f) => f.rule === "small-text").map((f) => `${f.path}:${f.at}`),
   );
