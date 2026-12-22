@@ -20,9 +20,25 @@ export class CallGivenUp extends Error {
  */
 export const GIVEN_UP_HEADER = "x-given-up";
 
+/**
+ * Set by a server that forwards a write to a machine (library/machine/src/proxy.ts). HTTP has no
+ * word for giving up but to close, so on such a call that is what closing means: a caller that only
+ * went away leaves the forward open.
+ */
+export const CLOSING_GIVES_UP_HEADER = "x-closing-gives-up";
+
+/** Whether a call's signal says that its caller gave it up, and not only that nobody listens. */
+export function isGivenUp(signal: AbortSignal): boolean {
+  return (signal.reason as { name?: unknown } | undefined)?.name === "CallGivenUp";
+}
+
 /** Refuses the call when its caller has given it up; nobody reads the answer. */
 export function assertStillWanted(c: Context): void {
-  const { reason } = c.req.raw.signal as { reason?: { name?: unknown } };
-  if (reason?.name === "CallGivenUp" || c.req.header(GIVEN_UP_HEADER) !== undefined)
+  const { signal } = c.req.raw;
+  if (
+    isGivenUp(signal) ||
+    c.req.header(GIVEN_UP_HEADER) !== undefined ||
+    (signal.aborted && c.req.header(CLOSING_GIVES_UP_HEADER) !== undefined)
+  )
     throw new HttpError(409, "given_up", "The caller gave this request up.");
 }

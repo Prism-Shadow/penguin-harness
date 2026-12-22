@@ -8,10 +8,17 @@
  *   the hook of a switch it carries runs, then no run starts and none is queued.
  * - Given the page only went away (its tab closed right after the message left), then the message
  *   runs.
+ * - Given the conversation is on another machine, to which this server forwards the message, then
+ *   the same holds there: given up, it is not run; its page only gone, it is.
  */
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { createAdaptorServer } from "@hono/node-server";
+import { CallGivenUp } from "@prismshadow/penguin-library-http/given-up";
+import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { WebSocket } from "ws";
 import { assistantText, scratchpadDir, userText } from "@prismshadow/penguin-core";
@@ -42,6 +49,7 @@ class StandInSocket extends EventEmitter {
 
 const PROJECT_ID = "sender-default_project";
 let t: TestApp;
+let cookie: string;
 let sid: string;
 let runs: number;
 let answered: number;
@@ -61,7 +69,7 @@ const hold = () => {
 
 beforeEach(async () => {
   t = await createTestApp();
-  const { cookie } = await provisionUser(t.app, "sender");
+  ({ cookie } = await provisionUser(t.app, "sender"));
   sid = uniqueSessionId();
   runs = 0;
   answered = 0;
@@ -181,4 +189,50 @@ it("runs a message whose page is gone", async () => {
   send(1);
   ws.close();
   await waitFor(() => runs === 1);
+});
+
+it.each([
+  { who: "gives the message up", reason: new CallGivenUp(), ran: 0 },
+  { who: "only goes away", reason: undefined, ran: 1 },
+])("on another machine: a page that $who", async ({ reason, ran }) => {
+  let closed = false;
+  const machine = createAdaptorServer({
+    fetch: (request) => {
+      request.signal.addEventListener("abort", () => (closed = true));
+      return t.app.fetch(request);
+    },
+  }) as http.Server;
+  await new Promise<void>((resolve) => machine.listen(0, "127.0.0.1", resolve));
+  const { port } = machine.address() as AddressInfo;
+  const agent = new http.Agent();
+  try {
+    const target = { agent, port, cookie, adoptedAt: null, session: 1 };
+    const forward = machinesProxy(async () => target);
+    const hook = hold();
+    hookHeld = hook.held;
+    const page = new AbortController();
+    const body = { input: [{ type: "text", text: "look" }], promptHooks: ["plan"] };
+    const answer = forward(
+      new Request(`http://app.local/server/QS7J4YVgSovi-Z2c/api/sessions/${sid}/tasks`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: page.signal,
+      }),
+    );
+    await waitFor(() => hooks === 1);
+    page.abort(reason);
+    if (reason !== undefined) {
+      expect((await answer)?.status).toBe(499);
+      await waitFor(() => closed);
+    }
+    hook.release();
+    if (reason === undefined) expect((await answer)?.status).toBeLessThan(300);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle");
+    expect(runs).toBe(ran);
+  } finally {
+    agent.destroy();
+    machine.closeAllConnections();
+    await new Promise((resolve) => machine.close(resolve));
+  }
 });
