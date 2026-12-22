@@ -553,12 +553,17 @@
   --shimmer-band: tw-shimmer-band;
   --shimmer-text: tw-shimmer-text;
 
-  /* On a dark ground the light is brighter than the text: the text takes the bright ink, and rests
-     at the strength that reads as its own (exact for the muted ink of the stock theme). */
+  /* On a dark ground the light on muted words is brighter than they are: they take the bright ink,
+     and rest at the strength that reads as the muted one. Any other ink has no room above it: it
+     rests as it is and dims under the light, never below 4.5:1. */
   @variant dark {
-    --shimmer-ink: oklch(from currentColor max(0.8, calc(l + 0.4)) c h);
-    --shimmer-rest: 0.625;
-    --shimmer-peak: 1;
+    --shimmer-peak: 0.5;
+
+    &:is(.text-muted-foreground, .text-muted-foreground > :not(.text-foreground), .pk-marker > *) {
+      --shimmer-ink: oklch(from currentColor max(0.8, calc(l + 0.4)) c h);
+      --shimmer-rest: 0.625;
+      --shimmer-peak: 1;
+    }
   }
 
   &:where([dir="rtl"], [dir="rtl"] *) {
