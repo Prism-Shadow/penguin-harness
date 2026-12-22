@@ -70,6 +70,7 @@ import {
   Empty,
   EmptyHeader,
   EmptyTitle,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -770,7 +771,20 @@ export function DockPanel({
             <tab.icon />
           </span>
           <span className="min-w-0 truncate">{tab.label}</span>
-          {tab.badge && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />}
+          {tab.badge && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <StatusIcon
+                    status="pending"
+                    aria-label={S.dock.launcherPending}
+                    className="size-3.5"
+                  />
+                }
+              />
+              <TooltipContent>{S.dock.launcherPending}</TooltipContent>
+            </Tooltip>
+          )}
           {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
         </KitDockTab>
       ))}
