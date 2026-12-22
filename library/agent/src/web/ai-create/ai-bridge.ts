@@ -14,19 +14,15 @@
 import { useCallback } from "react";
 import { useNavigate } from "react-router";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import { rememberProject, useAuth, useProject } from "@prismshadow/penguin-web/internal";
 import {
   DRAFT_SESSION_ID,
-  rememberProject,
-  useAuth,
-  useProject,
-} from "@prismshadow/penguin-web/internal";
-import {
   draftKey,
   loadDraft,
+  parkActiveDraft,
   saveDraft,
-  type DraftCache,
-} from "@prismshadow/penguin-library-session/web/chat/draft-cache";
-import { parkActiveDraft } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
+} from "@prismshadow/penguin-library-session/web";
+import type { DraftCache } from "@prismshadow/penguin-library-session/web";
 
 export interface AiChatRequest {
   /** The agent that does the work (normally pickDefaultAgent's choice). */
