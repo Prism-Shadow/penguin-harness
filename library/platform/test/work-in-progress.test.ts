@@ -54,6 +54,7 @@ const adopt = (over: Parameters<typeof fakeSession>[1] = {}) => {
 };
 
 const text = (value: string): AmspRecord => ({
+  timestamp: "2026-12-22T00:00:00.000Z",
   type: "model_msg",
   payload: { type: "text", role: "user", text: value },
 });
