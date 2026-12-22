@@ -11,11 +11,12 @@
 /** Narrowest the column may be dragged: the menu rows and a conversation title still read. */
 export const NAV_MIN_WIDTH = 240;
 
-/** Leave the page and its controls room as the navigation column grows. */
-const MIN_PAGE_WIDTH = 480;
+/** Reserve space for the page, up to half of a narrow shell. */
+const PAGE_RESERVE = 480;
 
 export function navMaxWidth(shellWidth: number): number {
-  return Math.max(NAV_MIN_WIDTH, shellWidth - MIN_PAGE_WIDTH);
+  const reserved = Math.min(PAGE_RESERVE, Math.ceil(shellWidth / 2));
+  return Math.max(NAV_MIN_WIDTH, shellWidth - reserved);
 }
 
 /** A width brought within the bounds of the shell, in whole pixels. */

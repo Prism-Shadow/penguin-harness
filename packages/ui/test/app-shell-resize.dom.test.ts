@@ -13,7 +13,7 @@
  * - Given a shell inside a wider window, a drag leaves room for the page inside that shell.
  * - Given a window that narrows mid-drag, the column fits the smaller space immediately and
  *   the release keeps the new width.
- * - Given a narrow window, a stored width past its ceiling is drawn at the ceiling without
+ * - Given a narrow window, a stored width past half the window is drawn at half without
  *   being handed back, and comes back whole once the window widens.
  * - Given a press that never moves, nothing is handed back; given a double click, null is: the
  *   theme's width again.
@@ -185,10 +185,10 @@ describe("dragging the navigation column's edge", () => {
   });
 
   it("draws a stored width at a narrow window's ceiling without rewriting it, and widens back", async () => {
-    await setWindowWidth(900);
+    await setWindowWidth(768);
     const { stored } = await setUp(800);
-    expect(drawn()).toBe("420px");
-    expect(handle()!.getAttribute("aria-valuemax")).toBe("420");
+    expect(drawn()).toBe("384px");
+    expect(handle()!.getAttribute("aria-valuemax")).toBe("384");
 
     await setWindowWidth(1440);
     expect(drawn()).toBe("800px");
