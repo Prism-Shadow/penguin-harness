@@ -37,6 +37,11 @@ export interface Workspace {
     source?: SessionLocation,
     options?: { returning?: boolean },
   ): void;
+  /**
+   * A docked page that came back with its conversation (after a reload) is in front: it opens where
+   * its tab is, beside the conversation on screen, without a step in the history.
+   */
+  resumeDockedPage(page: OpenPage): void;
   focus(page: OpenPage): void;
   openPage(page: OpenPage): void;
   canDockRunningApp(session: OpenPage, app: OpenPage): boolean;
