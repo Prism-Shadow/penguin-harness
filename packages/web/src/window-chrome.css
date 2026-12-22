@@ -621,11 +621,31 @@
 }
 
 /* Minimize, maximize and close (Windows, Linux) stand at the end of the row: the page's actions
-   keep clear of them, by the same amount in both states. */
+   keep clear of them, by the same amount in both states, or a right dock's do, while it is open
+   between the two. */
+:root[data-window-controls] .ui-shell {
+  --controls-room: max(0px, var(--window-controls-width) - var(--card-gap, 0px));
+}
 :root[data-window-controls] .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
+  padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
+}
+:root[data-window-controls] .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
   padding-inline-end: calc(
-    max(0px, var(--window-controls-width) - var(--card-gap, 0px)) + var(--spacing) * 4
+    var(--controls-room) + min(var(--controls-room), var(--spacing) * 2.5) + var(--spacing) * 1.5
   );
+}
+:root[data-window-controls] .ui-shell [data-dock-row] [data-top-row] {
+  transition:
+    --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+    padding-inline-end var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+}
+:root[data-window-controls]
+  .ui-shell
+  [data-dock-row]:has(> .pk-dock[data-side="right"][data-state="open"])
+  [data-top-row] {
+  padding-inline-end: calc(var(--spacing) * 4);
+  transition-duration: var(--duration-spring-spatial-default);
+  transition-timing-function: var(--ease-spring-spatial-default);
 }
 
 /* A phone-width window: the drawer's button, the page's title and its actions are the row, after
