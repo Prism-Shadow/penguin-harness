@@ -37,5 +37,10 @@ export function writeWindowAppearance(userDataDir: string, appearance: WindowApp
   const file = path.join(userDataDir, WINDOW_APPEARANCE_FILE);
   const staging = `${file}.tmp`;
   fs.writeFileSync(staging, `${appearance}\n`);
-  fs.renameSync(staging, file);
+  try {
+    fs.renameSync(staging, file);
+  } catch (err) {
+    fs.rmSync(staging, { force: true });
+    throw err;
+  }
 }

@@ -528,7 +528,7 @@
   /* Shell: the chrome is the darkest plane in dark too (Fluent's nav), ΔL 0.074 under the
      canvas; the column stays clear over it, and a dark rule parts it from the canvas */
   --ui-shell-field: #0d0e10;
-  /* The dark material is 41 to 86: lands on 34 to 43, around the native 38, so over the material
+  /* The dark material is 41 to 86: lands on 33 to 43, around the native 38, so over the material
      the column is a step lighter than the canvas, as in a native window. */
   --ui-shell-nav-vibrant: rgb(31 32 34 / 0.8);
   --ui-shell-main-bg: var(--ui-canvas);
