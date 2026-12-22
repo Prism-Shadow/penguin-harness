@@ -32,7 +32,6 @@ import {
   isSettingsCategory,
   parseSettingsPath,
   resolveSettingsCategory,
-  runningModulesKnown,
   settingsPath,
   settingsRequestPath,
   settingsTargetFor,
@@ -50,24 +49,7 @@ import { useEscapeLeaves } from "./settings-escape";
 import { SettingsNavList } from "./settings-sidebar";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsPlace } from "./settings-scroll";
-
-/** How long a category a contribution brings (Backup & move) waits for the running list. */
-const CONTRIBUTIONS_WAIT_MS = 4000;
-
-/**
- * Whether the contributions are known: the server's running list (or the last one seen) is in,
- * or it has been long enough that an answer without one (an older server) is not coming.
- */
-function useContributionsSettled(): boolean {
-  const [waited, setWaited] = useState(false);
-  const known = runningModulesKnown();
-  useEffect(() => {
-    if (known) return;
-    const timer = window.setTimeout(() => setWaited(true), CONTRIBUTIONS_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [known]);
-  return known || waited;
-}
+import { useContributionsSettled } from "./contributions-settled";
 
 /** Whether a contribution could still bring `raw` to this viewer (Backup & move, a member's Plugins). */
 function broughtByContribution(raw: string, model: SettingsModel): boolean {
@@ -163,6 +145,10 @@ function SettingsFrame({
   const navigate = useNavigate();
   const { canBack, canForward } = useSettingsHistory();
   const root = useSettingsPlace();
+  /** The bar's room for a sub-page's trail, which the page fills (settings-trail.tsx). */
+  const [trail, setTrail] = useState<HTMLElement | null>(null);
+  /** The room under the page's scroller (`SettingsPageProps.foot`). */
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   useEscapeLeaves();
 
   // A page's link to another Settings page (a sandbox backend's line to its plugin's page) goes
@@ -176,8 +162,10 @@ function SettingsFrame({
           ? model.contributed.some((s) => s.data.key === key)
           : model.categories.includes(target.category);
       },
+      trail: { category, slot: trail },
+      foot,
     }),
-    [navigate, model],
+    [navigate, model, category, trail, foot],
   );
 
   const historyButton = (direction: "back" | "forward") => {
@@ -211,9 +199,10 @@ function SettingsFrame({
     <SettingsNavigationProvider value={navigation}>
       {/* The pane leans 40% toward the recessed plane (surface), about 251 under 255 cards in
           light, as the reference, so a card lifts off it by more than its ring; in dark the
-          recessed plane is darker still, so the cards stand further above it. */}
+          recessed plane is darker still, so the cards stand further above it. It is a container
+          as a PageFrame is one, so what stands beside the frame keeps the frame's column. */}
       <div
-        className="flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
+        className="@container/page-frame flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
         data-settings-page={category}
       >
         {/* The page's top bar: back and forward through the history. In the desktop window the
@@ -229,11 +218,12 @@ function SettingsFrame({
             {historyButton("back")}
             {historyButton("forward")}
           </ButtonGroup>
+          <div ref={setTrail} className="min-w-0 empty:hidden" />
         </div>
         {fillsPane(category, sub) ? (
           <div
             ref={root}
-            className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pb-4 md:px-6"
+            className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-2 pb-4 @3xl/page-frame:px-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </div>
@@ -242,6 +232,10 @@ function SettingsFrame({
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}
+        <div
+          ref={setFoot}
+          className="mx-auto w-full max-w-3xl px-4 pb-4 empty:hidden @3xl/page-frame:px-6"
+        />
       </div>
     </SettingsNavigationProvider>
   );

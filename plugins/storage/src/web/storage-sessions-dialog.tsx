@@ -1,21 +1,23 @@
 /**
- * Clean up old chats and Manage chats (Settings › Storage): the conversations of the Projects
- * the user can open, by size or by last activity, to delete the ones chosen. Like the temporary
- * files review, it takes the Storage page's place in the pane (storage-review-body.tsx).
+ * Clean up old chats and Manage chats (Settings › Conversations & storage): the conversations of
+ * the Projects the user can open, by size or by last activity, to delete the ones chosen. Like the
+ * temporary files review, each is a page of its own (settings-page.ts) in the reviews' frame
+ * (storage-review-body.tsx).
  *
  * - Filters on top: an Agent (every one, or one "Project › Agent"), archived or not, last active
  *   more than N days ago (blank for any time; applied once typing rests), and the order. Clean up
  *   old chats opens on archived, idle for a month, everything chosen; Manage chats with no filter
- *   and nothing chosen.
+ *   and nothing chosen. The filters, the list and the choice are kept while the reader is on
+ *   another page.
  * - One group of rows (storage-review-list.tsx): the title, an Archived badge, a running mark on a
  *   conversation under way — which cannot be chosen — where it lives, its last activity and its
  *   size (its Trace and its scratchpad). The server lists at most 500; a muted line says so when
  *   more matched.
  * - The foot counts the choice and its size; Delete asks first, then deletes through the archive
- *   page's batch delete (the one way a conversation is deleted), says how many went, lists again,
- *   and the page measures again.
+ *   page's batch delete (the one way a conversation is deleted), says how many went and lists
+ *   again. Deleting a chat does not move the measurement by itself, so a new one is asked for.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Badge,
   Input,
@@ -39,13 +41,14 @@ import type {
 import {
   formatDateTime,
   formatRelativeShort,
-  toastApiError,
+  type SettingsPageProps,
 } from "@prismshadow/penguin-web-plugin";
 import { useStore } from "zustand/react";
 import { CLEANUP_MAX_DAYS, CLEANUP_MIN_DAYS } from "./storage-cleanup-state";
 import { formatSize } from "./storage-format";
+import { useKept, reportFailure, useUsageStore, useKeptState } from "./storage-kept";
 import { DeleteConfirm, ReviewFoot } from "./storage-review-foot";
-import { ReviewEmpty, ReviewFlow, ReviewWaiting } from "./storage-review-body";
+import { ReviewEmpty, ReviewPage, ReviewWaiting } from "./storage-review-body";
 import { ReviewList, type ReviewGroup, type ReviewItem } from "./storage-review-list";
 import {
   ALL_SESSIONS,
@@ -54,7 +57,6 @@ import {
   createSessionsStore,
   sessionBytes,
   type SessionFilters,
-  type SessionsStore,
 } from "./storage-sessions-state";
 import { S } from "./strings";
 
@@ -66,6 +68,9 @@ const SORTS: readonly StorageSessionSort[] = ["size", "age"];
 
 /** The Agent filter's "every Agent" choice (an Agent's value always holds a `/`). */
 const ALL_AGENTS = "all";
+
+/** The usage's Projects before it is read: one array, so waiting for it draws nothing again. */
+const NO_PROJECTS: StorageUsage["projects"] = [];
 
 /** An Agent picked in the filter, as one option value: its Project and its id (neither holds a `/`). */
 const agentValue = (projectId: string, agentId: string) => `${projectId}/${agentId}`;
@@ -118,38 +123,49 @@ function rowOf(row: StorageSessionRow): ReviewItem {
   };
 }
 
-export function StorageSessionsFlow({
-  preset,
-  usage,
-  onClose,
-  onDeleted,
-}: {
-  /** Clean up old chats (`old`) or Manage chats (`all`): what the flow opens on. */
-  preset: "old" | "all";
-  /** The page's usage: the Projects and Agents the Agent filter offers. */
-  usage: StorageUsage;
-  /** Back to the Storage page. */
-  onClose: () => void;
-  /** Conversations were deleted: the page measures again. */
-  onDeleted: () => void;
-}) {
-  const start = preset === "old" ? OLD_SESSIONS : ALL_SESSIONS;
-  const [store] = useState<SessionsStore>(() =>
-    createSessionsStore((reason, err) =>
-      toastApiError(err, { text: S.storage.actionFailed(reason) }),
-    ),
-  );
+/** What a review opens on: its first filters, and whether its first list is all chosen. */
+const PRESETS = {
+  old: { start: OLD_SESSIONS, chooseAll: true, title: () => S.storage.cleanOld },
+  all: { start: ALL_SESSIONS, chooseAll: false, title: () => S.storage.manageSessions },
+} as const;
+
+/** The filters as they stand in their controls. */
+interface FilterForm {
+  agent: string;
+  listing: StorageSessionListing;
+  days: string;
+  sort: StorageSessionSort;
+}
+
+export const StorageOldChatsReview = (props: SettingsPageProps) => (
+  <SessionsReview preset="old" {...props} />
+);
+export const StorageAllChatsReview = (props: SettingsPageProps) => (
+  <SessionsReview preset="all" {...props} />
+);
+
+function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "old" | "all" }) {
+  const { start, chooseAll, title } = PRESETS[preset];
+  const store = useKept(kept, `review:${preset}`, () => createSessionsStore(reportFailure));
   const state = useStore(store);
-  const [agent, setAgent] = useState(ALL_AGENTS);
-  const [listing, setListing] = useState<StorageSessionListing>(start.listing);
-  const [days, setDays] = useState(start.olderThanDays === null ? "" : String(start.olderThanDays));
-  const [sort, setSort] = useState<StorageSessionSort>(start.sort);
+  // The Agent filter offers the usage's Projects and Agents.
+  const usage = useUsageStore(kept);
+  const projects = useStore(usage, (s) => s.usage?.projects ?? NO_PROJECTS);
+  const [form, setForm] = useKeptState<FilterForm>(kept, `review:${preset}:filters`, {
+    agent: ALL_AGENTS,
+    listing: start.listing,
+    days: start.olderThanDays === null ? "" : String(start.olderThanDays),
+    sort: start.sort,
+  });
+  const patch = (part: Partial<FilterForm>) => setForm({ ...form, ...part });
+  const { agent, listing, days, sort } = form;
   const [confirming, setConfirming] = useState(false);
-  // Clean up old chats chooses everything on its first list, and only then: taken when that read
-  // is sent, so a read cancelled before it went (a filter changed at once) leaves it waiting.
-  const chooseAll = useRef(preset === "old");
 
   useEffect(() => () => store.getState().dispose(), [store]);
+  useEffect(() => {
+    void usage.getState().load();
+    return () => usage.getState().dispose();
+  }, [usage]);
 
   useEffect(() => {
     const olderThanDays = parseOlderDays(days);
@@ -159,14 +175,14 @@ export function StorageSessionsFlow({
     const typed = current.list !== null && current.filters.olderThanDays !== olderThanDays;
     const timer = setTimeout(
       () => {
-        const all = chooseAll.current;
-        chooseAll.current = false;
-        void store.getState().load(filters, { chooseAll: all });
+        // Clean up old chats chooses everything on its first list, and only then.
+        const first = store.getState().list === null;
+        void store.getState().load(filters, { chooseAll: chooseAll && first });
       },
       typed ? DAYS_DEBOUNCE_MS : 0,
     );
     return () => clearTimeout(timer);
-  }, [store, agent, listing, days, sort]);
+  }, [store, chooseAll, agent, listing, days, sort]);
 
   const chosen = chosenSessions(state);
   const count = chosen.length;
@@ -177,7 +193,7 @@ export function StorageSessionsFlow({
     setConfirming(false);
     if (deleted === null) return;
     toastSuccess(S.storage.chats.deleted(deleted));
-    onDeleted();
+    void usage.getState().refresh();
   };
 
   const list = state.list;
@@ -191,10 +207,9 @@ export function StorageSessionsFlow({
           items: list.sessions.map((row) => rowOf(row)),
         };
 
-  const title = preset === "old" ? S.storage.cleanOld : S.storage.manageSessions;
   const agentOptions = [
     { value: ALL_AGENTS, label: S.storage.chats.allAgents },
-    ...usage.projects.flatMap((project) =>
+    ...projects.flatMap((project) =>
       project.agents.map((a) => ({
         value: agentValue(project.projectId, a.agentId),
         label: `${project.name} › ${a.name}`,
@@ -203,10 +218,8 @@ export function StorageSessionsFlow({
   ];
   return (
     <>
-      <ReviewFlow
-        title={title}
-        busy={state.busy}
-        onBack={onClose}
+      <ReviewPage
+        label={title()}
         view={
           list === null
             ? state.error !== null
@@ -217,58 +230,50 @@ export function StorageSessionsFlow({
               : "list"
         }
         controls={
-          <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
               <Choice
                 label={S.storage.chats.agentFilter}
                 value={agent}
                 options={agentOptions}
-                onChange={setAgent}
-                className="col-span-2 w-full sm:w-56"
+                onChange={(next) => patch({ agent: next })}
+                className="col-span-2 w-full sm:w-48"
               />
               <Choice
                 label={S.storage.chats.listingFilter}
                 value={listing}
                 options={LISTINGS.map((l) => ({ value: l, label: S.storage.chats.listing[l] }))}
-                onChange={setListing}
-                className="w-full sm:w-32"
+                onChange={(next) => patch({ listing: next })}
+                className="w-full sm:w-28"
               />
               <Choice
                 label={S.storage.chats.sortFilter}
                 value={sort}
                 options={SORTS.map((o) => ({ value: o, label: S.storage.chats.sort[o] }))}
-                onChange={setSort}
-                className="w-full sm:w-36"
+                onChange={(next) => patch({ sort: next })}
+                className="w-full sm:w-32"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span>{S.storage.chats.olderBefore}</span>
+            <div className="flex items-center gap-2 text-sm">
+              <span className="whitespace-nowrap">{S.storage.chats.olderBefore}</span>
               <Input
                 type="number"
                 inputMode="numeric"
                 data-size="sm"
-                className="w-20"
+                className="w-16"
                 min={CLEANUP_MIN_DAYS}
                 max={CLEANUP_MAX_DAYS}
                 placeholder={S.storage.chats.olderAny}
                 aria-label={S.storage.chats.olderDays}
                 value={days}
-                onChange={(e) => setDays(e.target.value)}
+                onChange={(e) => patch({ days: e.target.value })}
               />
-              <span>{S.storage.chats.olderAfter}</span>
+              <span className="whitespace-nowrap">{S.storage.chats.olderAfter}</span>
               {state.loading && list !== null && (
                 <Spinner aria-label={S.storage.loading} className="text-muted-foreground" />
               )}
             </div>
           </div>
-        }
-        foot={
-          <ReviewFoot
-            count={count}
-            bytes={bytes}
-            busy={state.busy}
-            onDelete={() => setConfirming(true)}
-          />
         }
       >
         {list === null ? (
@@ -280,7 +285,7 @@ export function StorageSessionsFlow({
         ) : (
           <>
             {state.error !== null && (
-              <p className="text-sm text-muted-foreground">
+              <p className="px-4 text-sm text-muted-foreground">
                 {S.storage.chats.loadFailed(state.error)}
               </p>
             )}
@@ -294,13 +299,23 @@ export function StorageSessionsFlow({
               />
             )}
             {list.truncated && (
-              <p className="text-sm text-muted-foreground">
+              <p className="px-4 text-sm text-muted-foreground">
                 {S.storage.chats.truncated(list.sessions.length)}
               </p>
             )}
           </>
         )}
-      </ReviewFlow>
+      </ReviewPage>
+      {foot(
+        group === null ? null : (
+          <ReviewFoot
+            count={count}
+            bytes={bytes}
+            busy={state.busy}
+            onDelete={() => setConfirming(true)}
+          />
+        ),
+      )}
       <DeleteConfirm
         open={confirming}
         title={S.storage.chats.confirmTitle(count)}

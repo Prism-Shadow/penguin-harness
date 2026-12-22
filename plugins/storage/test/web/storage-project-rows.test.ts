@@ -17,7 +17,16 @@ import { S } from "../../src/web/strings";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const GB = 1024 ** 3;
-const ZERO = { traces: 0, agentState: 0, workspaces: 0, scratchpads: 0, caches: 0, logs: 0, plugins: 0, other: 0 };
+const ZERO = {
+  traces: 0,
+  agentState: 0,
+  workspaces: 0,
+  scratchpads: 0,
+  caches: 0,
+  logs: 0,
+  plugins: 0,
+  other: 0,
+};
 const project = (projectId: string, bytes: number) => ({
   projectId,
   name: projectId,
@@ -44,7 +53,9 @@ const USAGE: StorageUsage = {
 afterEach(unmountAll);
 
 it("lets the other users' row span the bar column, and keeps one bar track on every other row", async () => {
-  const { container } = await mount(h(LocaleProvider, null, h(ProjectBreakdown, { usage: USAGE })));
+  const { container } = await mount(
+    h(LocaleProvider, null, h(ProjectBreakdown, { usage: USAGE, kept: new Map() })),
+  );
   const rows = [...container.querySelectorAll<HTMLElement>("div.grid")];
   const others = rows.find((r) => r.textContent?.includes(S.storage.otherProjects(2)))!;
   expect(others.children).toHaveLength(2);

@@ -5,7 +5,7 @@
  * not run and the build does not ship; a built-in module, or one the administrator installed,
  * is recorded here as enabled the moment it is.
  *
- * A row is one line: the plugin's tile and name — the plugin library's, else the plugin index's
+ * A row is one line: the plugin's drawing (lib/plugin-drawings.ts) and its name — the plugin library's, else the plugin index's
  * (a package of server modules alone, which the library does not list: a sandbox backend, the
  * backup plugin), else its package's name; the list waits for both reads, so a name is drawn
  * once and never changes — then how it stands — waiting, or enabled and
@@ -69,8 +69,14 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { PluginImage, StateMark } from "./plugin-config-parts";
+import { contributedSections } from "./contributed-sections";
+import { pluginDrawing } from "./lib/plugin-drawings";
+import { StateMark } from "./plugin-config-parts";
 import { ConfirmDialog, PageIconMark } from "./settings-kit";
+
+/** The drawing the plugin's own Settings page names, as its row in the list of plugins wears it. */
+const glyphOf = (pkg: string) =>
+  contributedSections().find(({ data }) => data.plugin === pkg)?.data.icon;
 
 /** Waiting rows first, newest first; then decided ones, the latest decision first. */
 function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[] {
@@ -287,9 +293,7 @@ export function PluginModuleRequests({
               </Item>
             ) : (
               rows.map((row) => {
-                const plugin = displayOf(row);
                 const state = stateOf(row);
-                const puzzle = <PageIconMark name="puzzle" box={16} />;
                 const actions = actionsOf(row);
                 return (
                   <Item
@@ -299,11 +303,7 @@ export function PluginModuleRequests({
                     className="flex-wrap sm:flex-nowrap"
                   >
                     <ItemMedia variant="icon">
-                      {plugin?.icon !== undefined && plugin.icon !== null ? (
-                        <PluginImage icon={plugin.icon} size={16} fallback={puzzle} />
-                      ) : (
-                        puzzle
-                      )}
+                      <PageIconMark name={pluginDrawing(row.package, glyphOf(row.package))} />
                     </ItemMedia>
                     <ItemContent className="min-w-0">
                       <ItemTitle className="flex-wrap font-normal">
@@ -312,11 +312,7 @@ export function PluginModuleRequests({
                       </ItemTitle>
                       <ItemDescription>{metaOf(row)}</ItemDescription>
                     </ItemContent>
-                    {actions !== null && (
-                      <ItemActions className="max-sm:basis-full max-sm:ps-12">
-                        {actions}
-                      </ItemActions>
-                    )}
+                    {actions !== null && <ItemActions>{actions}</ItemActions>}
                   </Item>
                 );
               })

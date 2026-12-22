@@ -9,19 +9,16 @@
  *   the figure the kit's UsageBar by category with its legend of sizes. Why the last measurement failed, when it did, is one
  *   muted line.
  * - By Project and By folder (storage-breakdown.tsx).
- * - Clean up: an Item per action, its title, the line that says its scope or its consequence,
- *   and its button — Clean up
- *   temporary files (the review, storage-cleanup-dialog.tsx), Clean up old chats and
- *   Manage chats (the chats list, storage-sessions-dialog.tsx, opened archived, idle for a month
- *   and all chosen, or with no filter and nothing chosen), and Archived chats, which switches the
- *   Settings dialog to that page (`openPage`, which the dialog hands its contributed pages).
+ * - Clean up: a row per review, its name and the line that says its scope or its consequence, each
+ *   opening a page of its own (settings-page.ts): Clean up temporary files
+ *   (storage-cleanup-dialog.tsx), Clean up old chats and Manage chats (the chats list,
+ *   storage-sessions-dialog.tsx, opened archived, idle for a month and all chosen, or with no
+ *   filter and nothing chosen).
  *
- * A review takes the page's place in the pane and its trail leads back: the page comes back
- * scrolled where it was left, with focus on the button that opened the review.
- *
- * The usage and its polling live in storage-state.ts; this renders it.
+ * The usage and its polling live in storage-state.ts; this renders it. The last usage and what was
+ * opened on the page are kept while the reader is elsewhere (storage-kept.ts).
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   Button,
   Empty,
@@ -45,78 +42,31 @@ import {
   UsageBar,
   UsageBarLegend,
   UsageBarTrack,
+  buttonVariants,
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 import { RefreshCwIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import {
-  ArchiveIcon,
-  BroomSparklesIcon,
-  HistoryIcon,
-  MessageSquareTextIcon,
-} from "kubai-icons-react/line";
+import { BroomSparklesIcon, HistoryIcon, MessageSquareTextIcon } from "kubai-icons-react/line";
 import {
   formatDateTime,
   formatRelativeLong,
-  toastApiError,
   type SettingsPageProps,
 } from "@prismshadow/penguin-web-plugin";
 import { useStore } from "zustand/react";
 import type { StorageUsage } from "../types";
 import { FolderBreakdown, ProjectBreakdown } from "./storage-breakdown";
-import { StorageCleanupFlow } from "./storage-cleanup-dialog";
 import { categorySegments, formatSize } from "./storage-format";
-import { StorageSessionsFlow } from "./storage-sessions-dialog";
-import { createStorageStore, type StorageStore } from "./storage-state";
+import { useUsageStore } from "./storage-kept";
 import { S } from "./strings";
 import { useSwapFade } from "./swap-fade";
 
-/** The review that has the pane: the cleanup review, or the chats list in one of its two presets. */
-type StorageFlow = "temp" | "old" | "all";
+/** The reviews: their pages' names in the address, and their rows' anchors. */
+export type StorageReview = "temporary-files" | "old-chats" | "all-chats";
 
-/** The nearest box that scrolls an element: the Settings dialog's pane, where the page is in one. */
-function scrollerOf(el: HTMLElement | null): HTMLElement | null {
-  for (let node = el?.parentElement ?? null; node !== null; node = node.parentElement) {
-    const overflow = getComputedStyle(node).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return node;
-  }
-  return null;
-}
-
-export function StorageSection({ openPage }: SettingsPageProps) {
-  const [store] = useState<StorageStore>(() =>
-    createStorageStore((reason, err) =>
-      toastApiError(err, { text: S.storage.actionFailed(reason) }),
-    ),
-  );
+export function StorageSection({ openSubPage, kept }: SettingsPageProps) {
+  const store = useUsageStore(kept);
   const state = useStore(store);
-  const [flow, setFlow] = useState<StorageFlow | null>(null);
-  /** The page's root, hidden while a review has the pane. */
-  const root = useRef<HTMLDivElement>(null);
-  /** Where the page was left for a review: its scroll offset, and the review it opened. */
-  const left = useRef<{ top: number; flow: StorageFlow } | null>(null);
-
-  /** Opens a review; the page's offset is read now, while the page is still what is laid out. */
-  const openFlow = (next: StorageFlow) => {
-    left.current = { top: scrollerOf(root.current)?.scrollTop ?? 0, flow: next };
-    setFlow(next);
-  };
-
-  // A review starts at its top; the page comes back where it was, focus on the button that left it.
-  useLayoutEffect(() => {
-    const scroller = scrollerOf(root.current);
-    if (flow !== null) {
-      if (scroller !== null) scroller.scrollTop = 0;
-      return;
-    }
-    const from = left.current;
-    left.current = null;
-    if (from === null) return;
-    if (scroller !== null) scroller.scrollTop = from.top;
-    root.current
-      ?.querySelector<HTMLElement>(`[data-storage-action="${from.flow}"]`)
-      ?.focus({ preventScroll: true });
-  }, [flow]);
 
   useEffect(() => {
     void store.getState().load();
@@ -128,8 +78,8 @@ export function StorageSection({ openPage }: SettingsPageProps) {
   const load = () => void store.getState().load();
   const refresh = () => void store.getState().refresh();
 
-  // DESIGN.md §Motion, presence: what replaces the first measurement, and a review taking the pane
-  // or giving it back, fades in where the old view was. One box holds every view, so it stays.
+  // DESIGN.md §Motion, presence: what replaces the first measurement fades in where it was. One box
+  // holds every view, so it stays.
   const view = useRef<HTMLDivElement>(null);
   useSwapFade(
     [view],
@@ -137,7 +87,9 @@ export function StorageSection({ openPage }: SettingsPageProps) {
       ? state.loadError
         ? "load-failed"
         : "loading"
-      : (flow ?? (usage.measuredAt === null ? "measuring" : "page")),
+      : usage.measuredAt === null
+        ? "measuring"
+        : "page",
   );
   if (usage === null) {
     return (
@@ -150,128 +102,93 @@ export function StorageSection({ openPage }: SettingsPageProps) {
     );
   }
 
-  const actions: ReadonlyArray<{
-    key: string;
+  const reviews: ReadonlyArray<{
+    page: StorageReview;
     icon: KubaiIconComponent;
     title: string;
-    hint?: string;
-    label: string;
-    run: () => void;
+    hint: string;
   }> = [
     {
-      key: "temp",
+      page: "temporary-files",
       icon: BroomSparklesIcon,
       title: S.storage.cleanTemp,
       hint: S.storage.cleanTempHint,
-      label: S.storage.review,
-      run: () => openFlow("temp"),
     },
     {
-      key: "old",
+      page: "old-chats",
       icon: HistoryIcon,
       title: S.storage.cleanOld,
       hint: S.storage.cleanOldHint,
-      label: S.storage.review,
-      run: () => openFlow("old"),
     },
     {
-      key: "all",
+      page: "all-chats",
       icon: MessageSquareTextIcon,
       title: S.storage.manageSessions,
       hint: S.storage.manageSessionsHint,
-      label: S.storage.review,
-      run: () => openFlow("all"),
-    },
-    {
-      key: "archived",
-      icon: ArchiveIcon,
-      title: S.storage.archived,
-      label: S.storage.open,
-      run: () => openPage("archived"),
     },
   ];
 
   return (
-    // While a review has the pane it fills the pane's height; the page itself runs its own length.
-    <div ref={view} className={flow !== null ? "h-full min-h-0" : undefined}>
-      {flow !== null && (
-        <div className="h-full min-h-0">
-          {flow === "temp" ? (
-            <StorageCleanupFlow
-              onClose={() => setFlow(null)}
-              // The server measures again what the cleanup touched: read it, and follow the measuring.
-              onDone={() => void store.getState().load()}
-            />
-          ) : (
-            <StorageSessionsFlow
-              preset={flow}
-              usage={usage}
-              onClose={() => setFlow(null)}
-              // Deleting a chat does not move the measurement by itself: ask for a new one.
-              onDeleted={() => void store.getState().refresh()}
-            />
-          )}
-        </div>
-      )}
-      {/* The page stays mounted under a review, hidden, so what was opened on it is still open. */}
-      <div ref={root} hidden={flow !== null} className="flex flex-col gap-6">
-        {usage.measuredAt === null ? (
-          <FirstMeasurement
-            error={
-              state.loadError
-                ? S.storage.loadFailed(state.loadError)
-                : usage.measuring || state.refreshing
-                  ? null
-                  : usage.error
-                    ? S.storage.measureFailed(usage.error)
-                    : S.storage.unavailable
-            }
-            onRetry={usage.measuring ? load : refresh}
+    <div ref={view} className="flex flex-col gap-6">
+      {usage.measuredAt === null ? (
+        <FirstMeasurement
+          error={
+            state.loadError
+              ? S.storage.loadFailed(state.loadError)
+              : usage.measuring || state.refreshing
+                ? null
+                : usage.error
+                  ? S.storage.measureFailed(usage.error)
+                  : S.storage.unavailable
+          }
+          onRetry={usage.measuring ? load : refresh}
+        />
+      ) : (
+        <>
+          <UsageOverview usage={usage} refreshing={state.refreshing} onRefresh={refresh} />
+          <ProjectBreakdown usage={usage} kept={kept} />
+          <FolderBreakdown
+            usage={usage}
+            kept={kept}
+            canReveal={state.canReveal}
+            onReveal={(body) => void store.getState().reveal(body)}
           />
-        ) : (
-          <>
-            <UsageOverview usage={usage} refreshing={state.refreshing} onRefresh={refresh} />
-            <ProjectBreakdown usage={usage} />
-            <FolderBreakdown
-              usage={usage}
-              canReveal={state.canReveal}
-              onReveal={(body) => void store.getState().reveal(body)}
-            />
-          </>
-        )}
-        <InsetGroup>
-          <InsetGroupLabel>{S.storage.cleanup}</InsetGroupLabel>
-          <InsetGroupContent>
-            {actions.map((action) => (
-              <Item key={action.key} size="sm">
-                <ItemMedia variant="icon">
-                  <action.icon
-                    aria-hidden
-                    size={18}
-                    strokeWidth={1.75 / (18 / 16)}
-                    style={{ margin: -1 }}
-                    trigger="none"
-                  />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle className="font-normal">{action.title}</ItemTitle>
-                  {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    data-storage-action={action.key}
-                    onClick={action.run}
-                  >
-                    {action.label}
-                  </Button>
-                </ItemActions>
-              </Item>
-            ))}
-          </InsetGroupContent>
-        </InsetGroup>
-      </div>
+        </>
+      )}
+      <InsetGroup>
+        <InsetGroupLabel>{S.storage.cleanup}</InsetGroupLabel>
+        <InsetGroupContent>
+          {reviews.map(({ page, title, hint, ...row }) => (
+            <Item
+              key={page}
+              size="sm"
+              data-settings-anchor={page}
+              className="w-full scroll-mt-6 text-start"
+              render={<button type="button" onClick={() => openSubPage(page)} />}
+            >
+              <ItemMedia variant="icon">
+                <row.icon
+                  aria-hidden
+                  size={18}
+                  strokeWidth={1.75 / (18 / 16)}
+                  style={{ margin: -1 }}
+                  trigger="none"
+                />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle className="font-normal">{title}</ItemTitle>
+                <ItemDescription>{hint}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                {/* The whole row is the button; this is where it says so. */}
+                <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                  {S.storage.review}
+                </span>
+              </ItemActions>
+            </Item>
+          ))}
+        </InsetGroupContent>
+      </InsetGroup>
     </div>
   );
 }

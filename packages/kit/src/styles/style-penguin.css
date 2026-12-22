@@ -5069,13 +5069,18 @@
     column-gap: calc(var(--spacing) * 3);
   }
 
-  /* The icon spans the title and its line and is centred on them; laid out at no height, it never
-     stretches the rows it spans, so a title alone stays on its centre line. */
+  /* The icon is centred on the title, whatever is under it: laid out at no height, it never
+     stretches the title's row, so every page's title stands at the same height, with or without a
+     line under it. */
   .pk-settings-hero-media {
-    grid-row: span 2;
+    grid-row: 1;
     height: 0;
     display: flex;
     align-items: center;
+  }
+
+  .pk-settings-hero > :not(.pk-settings-hero-media) {
+    grid-column: 2;
   }
 
   /* MARK: Section */
