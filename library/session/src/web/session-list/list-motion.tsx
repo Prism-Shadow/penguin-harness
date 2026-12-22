@@ -26,6 +26,7 @@ import {
   prefersReducedMotion,
   timingOf,
 } from "@prismshadow/penguin-kit";
+import { layer } from "@prismshadow/penguin-ui";
 
 function fade(el: HTMLElement, out: boolean): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
@@ -226,7 +227,7 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
     const tops = new Map(rows.map(([id, li]) => [id, li.getBoundingClientRect().top]));
     for (const [, li] of rows) {
       glides.get(li)?.cancel();
-      li.style.zIndex = "";
+      li.style.removeProperty("z-index");
     }
     return tops;
   }
@@ -250,7 +251,8 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
     }
     // The row that travels furthest (the one that jumped places) crosses its neighbours: it is
     // drawn over them while it glides, so its fill covers the rows it passes and their text never
-    // shows through it.
+    // shows through it. The list is a stacking context of its own, so the row stays under the
+    // sidebar's stuck heads.
     const furthest = Math.max(0, ...moves.map(([, dy]) => Math.abs(dy)));
     for (const [li, dy] of moves) {
       const glide = li.animate(
@@ -259,9 +261,9 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
       );
       glides.set(li, glide);
       if (reduce || Math.abs(dy) < furthest) continue;
-      li.style.zIndex = "1";
+      li.style.zIndex = layer("raised");
       const lower = () => {
-        if (glides.get(li) === glide) li.style.zIndex = "";
+        if (glides.get(li) === glide) li.style.removeProperty("z-index");
       };
       glide.finished.then(lower, lower);
     }
@@ -269,7 +271,7 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
 
   override render() {
     return (
-      <SidebarMenu ref={this.list} compact className="relative">
+      <SidebarMenu ref={this.list} compact className="relative isolate">
         {this.props.children}
       </SidebarMenu>
     );

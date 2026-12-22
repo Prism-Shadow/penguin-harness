@@ -107,6 +107,7 @@ import { fade, useSwapFade } from "./dock-motion";
 import {
   DockPanelArea,
   NativePanelSlot,
+  rightDockWidth,
   useNativePanelSlots,
   useDockAreaWidth,
   type PanelBodyProps,
@@ -121,7 +122,7 @@ import {
   useDockPanels,
   type PanelId,
 } from "./panel-registry";
-import { composerHeight, useComposerHeight } from "./composer-height";
+import { useComposerHeight } from "./composer-height";
 
 import {
   activateTab,
@@ -148,7 +149,6 @@ import {
 } from "./dock-state";
 import { ShortcutKeys, useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
-  dockWidthFor,
   maxWidthFor,
   persistPanelWidth,
   resetPanelWidth,
@@ -408,10 +408,8 @@ export function DockPanel({
   });
 
   // ------------------------------------------------------------------------ boundary resize
-  const [resizing, setResizing] = useState(false);
   const preferredWidth = usePanelWidthValue();
-  const hostWidth = useDockAreaWidth();
-  const sideWidth = hostWidth === null ? preferredWidth : dockWidthFor(preferredWidth, hostWidth);
+  const sideWidth = useDockAreaWidth(rightDockWidth(preferredWidth));
   const coveredElement = () =>
     rootRef.current?.closest<HTMLElement>(
       horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
@@ -434,27 +432,14 @@ export function DockPanel({
     return () => observer.disconnect();
   }, [horizontal]);
 
-  // The kit's handle measures the size the pointer asks for (px from the dock's outer edge); the
-  // store keeps it — the bottom dock as its share of the column, the right one as the shared
-  // side-panel width — and the frame draws the store's size.
-  const resizeTo = (asked: number): void => {
-    if (fullscreen) return;
-    setResizing(true);
-    if (horizontal) {
-      if (column.host === 0) return;
-      const max = bottomDockMaxHeight({ ...column, composer: composerHeight() });
-      setBottomRatio(Math.min(asked, max) / column.host);
-    } else {
-      setPanelWidth(hostWidth === null ? asked : dockWidthFor(asked, hostWidth));
-    }
-  };
-  const resizeEnd = (): void => {
-    setResizing(false);
-    if (!horizontal) persistPanelWidth();
-  };
-  // A drag that ends where it began commits nothing, so the gesture's own release ends it.
-  const resizeStart = (): void => {
-    window.addEventListener("pointerup", () => setResizing(false), { once: true, capture: true });
+  // While the edge is dragged the kit's handle draws the dock itself, within the bounds it is given
+  // (DockEdge), and nothing here renders. The store takes the size once, when the gesture ends:
+  // the bottom dock as its share of the column, the right one as the shared side-panel width.
+  const resizeEnd = (size: number): void => {
+    if (!horizontal) {
+      setPanelWidth(size);
+      persistPanelWidth();
+    } else if (column.host > 0) setBottomRatio(size / column.host);
   };
 
   const composer = useComposerHeight();
@@ -747,13 +732,8 @@ export function DockPanel({
   );
 
   const handle = (
-    <DockResizeHandle
-      data-testid="dock-resizer"
-      aria-label={S.dock.resize}
-      min={horizontal ? DOCK_MIN_HEIGHT_PX : 320}
-      max={horizontal ? bottomMax : maxWidthFor(window.innerWidth)}
-      onPointerDown={resizeStart}
-      onValueChange={resizeTo}
+    <DockEdge
+      bottomMax={horizontal ? bottomMax : null}
       onValueCommitted={resizeEnd}
       onDoubleClick={onResizerDoubleClick}
     />
@@ -800,7 +780,7 @@ export function DockPanel({
       open={open}
       size={open ? settledSize : 0}
       contentSize={settledSize}
-      animate={!resizing && !snap}
+      animate={!snap}
       animateEntrance={animateEntrance}
       value={tabs.length > 0 ? activeKey : null}
       onHide={hide}
@@ -883,6 +863,31 @@ export function DockPanel({
     >
       {bodies}
     </DockFrame>
+  );
+}
+
+/**
+ * The dock's edge to drag, within what the dock may take: its own component, as a right dock's
+ * bound follows the area's width while the sidebar is dragged.
+ */
+function DockEdge({
+  bottomMax,
+  ...props
+}: {
+  /** The tallest a bottom dock may be; null for a dock at the right. */
+  bottomMax: number | null;
+} & Pick<ComponentProps<typeof DockResizeHandle>, "onValueCommitted" | "onDoubleClick">) {
+  const rightMax = useDockAreaWidth((width) =>
+    rightDockWidth(maxWidthFor(window.innerWidth))(width),
+  );
+  return (
+    <DockResizeHandle
+      data-testid="dock-resizer"
+      aria-label={S.dock.resize}
+      min={bottomMax === null ? 320 : DOCK_MIN_HEIGHT_PX}
+      max={bottomMax ?? rightMax}
+      {...props}
+    />
   );
 }
 

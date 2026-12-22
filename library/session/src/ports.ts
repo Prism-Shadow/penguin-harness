@@ -7,6 +7,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ModelRef } from "@prismshadow/penguin-core";
 import type { SessionSource } from "@prismshadow/amsp";
 import type {
+  ApprovalMode,
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
@@ -40,6 +41,16 @@ export abstract class SessionRuntimes {
 export abstract class SessionDefaultModel {
   /** The Project's current default model reference; undefined when it has none (400 `no_default_model`). */
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
+}
+
+/**
+ * What a Project pins for its new chats, as far as creating a Session needs it. The server's
+ * `ProjectConfigStore` satisfies this structurally, like the default model above.
+ */
+@Interface()
+export abstract class SessionChatDefaults {
+  /** The Project's `[default_chat]` block; rejects when the Project's config cannot be read. */
+  abstract getChatDefaults(projectId: string): Promise<{ approvalMode?: ApprovalMode }>;
 }
 
 /**
