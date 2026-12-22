@@ -23,6 +23,17 @@ import { isCompleteModelMessage, isEventMessage, isSessionMeta } from "@prismsha
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { formatLocalDate } from "../internal/dates.js";
 import { formatTraceFileName } from "./file-name.js";
+import { unsavedReasonOf, type UnsavedTrace } from "./unsaved.js";
+
+/** How long a writer that holds unwritten records waits before it tries again on its own. */
+const RETRY_MS = 3000;
+
+/** A record on its way to a file: the shard it belongs to, and how much of its line is there. */
+interface HeldRecord {
+  index: number;
+  line: Buffer;
+  written: number;
+}
 
 export interface WriterOptions {
   /** Trace root directory, typically `<agent>/traces`. */
@@ -67,17 +78,15 @@ function isRecordable(msg: AmspRecord): boolean {
  * tool_call's arguments, a base64 image Data URL) on disk — and every record appended after
  * it glues onto that torn line, turning one crash into an unparseable line that swallows
  * later records too. A single-write append can only be cut short by the OS itself (power
- * loss, ENOSPC short write), which the tail-heal below and the readers' torn-tail tolerance
- * (parseTraceLines) are built for.
+ * loss), which the tail-heal below and the readers' torn-tail tolerance (parseTraceLines) are
+ * built for.
  *
  * Tail healing: before the first append this instance makes to a **pre-existing** shard file
  * (Session resumption continues the original file), the last byte is probed — a file not
  * ending in `\n` carries a crash-torn tail, and the next record is prefixed with `\n` so it
  * starts on a fresh line instead of merging into the torn one (the torn line itself is
- * skipped by the tolerant readers; the records after it stay readable). A mid-record append
- * failure inside this process (ENOSPC, forced short write) marks the tail torn and heals the
- * same way on the next append. A spurious heal costs one blank line, which every reader
- * ignores.
+ * skipped by the tolerant readers; the records after it stay readable). A spurious heal costs
+ * one blank line, which every reader ignores.
  *
  * Concurrency: one live Session has exactly one Writer instance, but that instance receives
  * appends from **multiple async producers in the same process** — the engine's LLM stream
@@ -91,13 +100,14 @@ function isRecordable(msg: AmspRecord): boolean {
  * supported usage), though the single-write append keeps even that case tear-free on local
  * filesystems that make O_APPEND writes atomic.
  *
- * Error semantics: a failed operation rejects **that caller's** returned promise only; the
- * chain itself absorbs the failure so subsequent operations still run (a transient disk error
- * must not wedge Trace recording for the rest of the session). A **hung** append is different:
- * it blocks this instance's chain until it settles — deliberate head-of-line blocking, because
- * ordering cannot be preserved around an append whose outcome is still unknown. Callers
- * (context_engine, Session) already treat Trace writes as best-effort and log the surfaced
- * error.
+ * Error semantics: a record the disk does not take (no space, no permission, …) is not lost and
+ * not an error to its caller. The writer holds it, and everything after it, in memory, and tries
+ * again in order: with the next write, and every few seconds on its own. A record that was cut
+ * short continues where it stopped, so its line ends up whole. `unsaved()` says that records are
+ * waiting, and why, and `onUnsavedChange` when that begins, changes and ends; they are gone only
+ * with the process. A record that cannot be serialized rejects its caller and is not held. A
+ * **hung** append blocks this instance's chain until it settles — deliberate head-of-line
+ * blocking, because ordering cannot be preserved around an append whose outcome is still unknown.
  */
 export class Writer {
   private readonly tracesDir: string;
@@ -107,8 +117,15 @@ export class Writer {
   private index = 1;
   /** Index whose file is prepared (date directory created, pre-existing tail probed); avoids redoing either per append. */
   private preparedIndex = -1;
-  /** True while the current shard may end mid-record — assigned per shard by the tail probe, set by a mid-record append failure, cleared once a record fully lands. The next record then starts on a fresh line. */
+  /** True while the prepared shard ends mid-record, by the tail probe; the next record then starts on a fresh line. */
   private tornTail = false;
+  /** Records not wholly in their file yet, in order. Empty except while the disk refuses them. */
+  private readonly held: HeldRecord[] = [];
+  /** What `unsaved()` answers, but for the count; null while nothing waits after a failure. */
+  private failing: Omit<UnsavedTrace, "records"> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private unsavedListener: (() => void) | null = null;
+  private closed = false;
   /** Serialization chain: mutating operations run strictly in submission order (see class docs). */
   private chain: Promise<void> = Promise.resolve();
 
@@ -121,7 +138,11 @@ export class Writer {
 
   /** Absolute path of the current Trace file. */
   currentPath(): string {
-    return join(this.tracesDir, this.dateDir, formatTraceFileName(this.sessionId, this.index));
+    return this.pathOf(this.index);
+  }
+
+  private pathOf(index: number): string {
+    return join(this.tracesDir, this.dateDir, formatTraceFileName(this.sessionId, index));
   }
 
   /**
@@ -145,31 +166,106 @@ export class Writer {
    *
    * The append is serialized on the instance chain, so the record lands as one uninterrupted
    * JSONL line even when other writes (or a rotation) are submitted concurrently; the target
-   * path is resolved when the operation runs, so a write submitted after `rotate()` goes to
-   * the new file. The returned promise resolves only after this record has been appended
-   * (callers may rely on write-then-send ordering), and rejects if this append failed.
+   * shard is resolved when the operation runs, so a write submitted after `rotate()` goes to
+   * the new file. The returned promise resolves once this record is in the file, or held in
+   * memory because the disk refused it (see the class docs, "Error semantics").
    */
   async write(msg: AmspRecord): Promise<void> {
     if (!isRecordable(msg)) return;
     return this.enqueue(async () => {
-      const path = this.currentPath();
-      if (this.preparedIndex !== this.index) {
-        await mkdir(dirname(path), { recursive: true });
-        this.tornTail = await this.probeTornTail(path);
-        this.preparedIndex = this.index;
-      }
-      const record = `${JSON.stringify(msg)}\n`;
-      await this.appendRecord(path, this.tornTail ? `\n${record}` : record);
-      this.tornTail = false; // the record (and any heal prefix) fully reached the file
+      const line = Buffer.from(`${JSON.stringify(msg)}\n`, "utf8");
+      this.held.push({ index: this.index, line, written: 0 });
+      await this.writeHeld();
     });
+  }
+
+  /** What waits in memory because the disk refused it; null when every record is in its file. */
+  unsaved(): UnsavedTrace | null {
+    return this.failing === null ? null : { ...this.failing, records: this.held.length };
+  }
+
+  /** Attaches the single listener for the moments `unsaved()` begins, changes its reason and ends. */
+  onUnsavedChange(listener: () => void): void {
+    this.unsavedListener = listener;
+  }
+
+  /** Tries the waiting records now; true when none is left. */
+  async saveUnsaved(): Promise<boolean> {
+    await this.enqueue(() => this.writeHeld());
+    return this.held.length === 0;
+  }
+
+  /**
+   * Ends the retries, after a last one: the Session is being let go, and a retry later on could
+   * bring back the file of a Session deleted meanwhile. True when nothing was left waiting.
+   */
+  async close(): Promise<boolean> {
+    this.closed = true;
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    return this.saveUnsaved();
+  }
+
+  /** Writes what is held, in order, until it is empty or the disk refuses one. Never throws. */
+  private async writeHeld(): Promise<void> {
+    const recovered = this.held.length;
+    try {
+      while (this.held.length > 0) {
+        await this.appendHeld(this.held[0]!);
+        this.held.shift();
+      }
+    } catch (err) {
+      this.refused(err);
+      return;
+    }
+    if (this.failing === null) return;
+    this.failing = null;
+    process.stderr.write(
+      `[trace] ${this.sessionId}: saved again, ${recovered} records caught up\n`,
+    );
+    this.unsavedListener?.();
+  }
+
+  /** The disk took no more: says so once per reason, and arranges the next attempt. */
+  private refused(err: unknown): void {
+    const reason = unsavedReasonOf(err);
+    if (!this.closed && this.retryTimer === null) {
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        void this.saveUnsaved();
+      }, RETRY_MS);
+      // Waiting for a disk must not keep a process alive that has nothing else to do.
+      this.retryTimer.unref?.();
+    }
+    if (this.failing?.reason === reason) return;
+    this.failing = { reason, since: this.failing?.since ?? new Date().toISOString() };
+    process.stderr.write(
+      `[trace] ${this.sessionId}: write failed, records are held and tried again: ${err instanceof Error ? err.message : String(err)}\n`,
+    );
+    this.unsavedListener?.();
+  }
+
+  /** Brings one held record into its shard, whose directory and tail are prepared first. */
+  private async appendHeld(record: HeldRecord): Promise<void> {
+    const path = this.pathOf(record.index);
+    if (this.preparedIndex !== record.index) {
+      await mkdir(dirname(path), { recursive: true });
+      this.tornTail = await this.probeTornTail(path);
+      this.preparedIndex = record.index;
+    }
+    if (this.tornTail && record.written === 0) {
+      record.line = Buffer.concat([Buffer.from("\n"), record.line]);
+      this.tornTail = false; // from here on the fresh line is part of the record
+    }
+    await this.appendRecord(path, record);
   }
 
   /**
    * Whether a pre-existing shard file ends mid-record (resumption continues the original
    * file): a non-empty file whose last byte is not `\n` carries a crash-torn tail, and the
    * next append must not merge into that line. A missing or empty file is simply fresh; any
-   * other probe error surfaces to the caller like an append failure (and is retried with the
-   * next write, since the index stays unprepared).
+   * other probe error counts like an append failure (and is probed again with the next attempt,
+   * since the index stays unprepared).
    */
   private async probeTornTail(path: string): Promise<boolean> {
     let fh;
@@ -192,29 +288,24 @@ export class Writer {
   /**
    * Appends one record through a single `write(2)` on an O_APPEND handle (see the class docs
    * for why `appendFile`'s 512 KiB chunking is unacceptable here). The short-write loop is a
-   * safety net only — one iteration is the norm; if a retry is ever needed and then fails,
-   * part of the record is on disk, so the tail is marked torn for the next append to heal.
+   * safety net only — one iteration is the norm; a disk that fills up mid-record leaves the
+   * record with the bytes it has written, and the next attempt goes on from there.
    */
-  private async appendRecord(path: string, data: string): Promise<void> {
-    const buf = Buffer.from(data, "utf8");
+  private async appendRecord(path: string, record: HeldRecord): Promise<void> {
+    const { line } = record;
     const fh = await open(path, "a");
     try {
-      let written = 0;
-      while (written < buf.length) {
-        let bytesWritten: number;
-        try {
-          ({ bytesWritten } = await fh.write(buf, written, buf.length - written));
-        } catch (err) {
-          if (written > 0) this.tornTail = true;
-          throw err;
-        }
+      while (record.written < line.length) {
+        const { bytesWritten } = await fh.write(line, record.written, line.length - record.written);
         if (bytesWritten <= 0) {
           // A zero-progress write (out-of-space filesystems can report this instead of
           // throwing): bail out rather than loop forever.
-          if (written > 0) this.tornTail = true;
-          throw new Error(`Trace append made no progress at byte ${written} of ${buf.length}`);
+          throw Object.assign(
+            new Error(`Trace append made no progress at byte ${record.written} of ${line.length}`),
+            { code: "ENOSPC" },
+          );
         }
-        written += bytesWritten;
+        record.written += bytesWritten;
       }
     } finally {
       await fh.close();

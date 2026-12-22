@@ -73,6 +73,7 @@ import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
+import type { UnsavedTrace } from "./trace/unsaved.js";
 import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
@@ -1680,6 +1681,20 @@ export class Session {
     this.backgroundStateListener = listener;
   }
 
+  /**
+   * The Trace records the disk refused so far, held in memory and tried again until it takes them;
+   * null when all of the Session is saved. They are gone if the Session is disposed or the process
+   * ends before that, so a host keeps the Session loaded and tells whoever is about to quit.
+   */
+  unsavedTrace(): UnsavedTrace | null {
+    return this.trace?.unsaved?.() ?? null;
+  }
+
+  /** Attaches the single listener for the moments {@link unsavedTrace} begins, changes its reason and ends. */
+  onUnsavedTrace(listener: () => void): void {
+    this.trace?.onUnsavedChange?.(listener);
+  }
+
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
   private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
     this.pendingNotices.push(event);
@@ -1770,7 +1785,12 @@ export class Session {
    * Idempotent. Await the result before deleting the Session's files: background children
    * may still be writing their cancellation records after receiving the abort signal.
    */
-  dispose(): void | Promise<void> {
-    return this.environment.dispose?.();
+  async dispose(): Promise<void> {
+    try {
+      await this.environment.dispose?.();
+    } finally {
+      // Last, so that what the environment's end still recorded is tried once more too.
+      await this.trace?.close?.();
+    }
   }
 }

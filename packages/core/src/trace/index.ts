@@ -2,6 +2,7 @@ export { formatTraceFileName, parseTraceFileName } from "./file-name.js";
 export type { ParsedTraceFileName } from "./file-name.js";
 export { Writer, readTrace } from "./writer.js";
 export type { WriterOptions } from "./writer.js";
+export type { UnsavedReason, UnsavedTrace } from "./unsaved.js";
 export {
   findLatestTraceFile,
   latestSessionId,

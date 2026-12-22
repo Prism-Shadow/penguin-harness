@@ -255,7 +255,7 @@ describe("Writer", () => {
       expect(await readTrace(writer.currentPath())).toEqual([head, big]);
     });
 
-    it("a failed write rejects its own caller without wedging subsequent writes", async () => {
+    it("a write into a folder that cannot be made is held, and lands in order once it can", async () => {
       const writer = new Writer({
         tracesDir,
         sessionId: SESSION_ID,
@@ -264,26 +264,23 @@ describe("Writer", () => {
       // Occupy the date-dir path with a regular file so mkdir (and the append) must fail.
       const dateDirPath = join(tracesDir, "2026-01-09");
       await writeFile(dateDirPath, "blocker", "utf8");
-      const results = await Promise.allSettled([
-        writer.write(meta()),
-        writer.write(assistantText("also blocked")),
-      ]);
-      // Each failure surfaces to its own caller (callers log it as best-effort)...
-      expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+      const [head, blocked] = [meta(), assistantText("also blocked")];
+      await Promise.all([writer.write(head), writer.write(blocked)]);
+      expect(writer.unsaved()).toMatchObject({ reason: "other", records: 2 });
 
-      // ...and the chain is not wedged: once the cause clears, later writes land normally.
+      // Once the cause clears, the next write brings the held ones in ahead of itself.
       await rm(dateDirPath);
       const recovered = assistantText("after recovery");
       await writer.write(recovered);
-      const rows = await readTrace(writer.currentPath());
-      expect(rows).toEqual([recovered]);
+      expect(writer.unsaved()).toBeNull();
+      expect(await readTrace(writer.currentPath())).toEqual([head, blocked, recovered]);
     });
   });
 
-  // The failure branches of the single-write append: a partial write leaves a torn tail that
-  // the next append must heal; a zero-progress write must bail out instead of looping.
+  // The failure branches of the single-write append: a record cut short goes on where it stopped,
+  // so its line ends up whole; a zero-progress write must bail out instead of looping.
   describe("append failure semantics", () => {
-    it("marks the tail torn after a partial append failure and heals on the next write", async () => {
+    it("goes on from where a partial append stopped", async () => {
       const writer = new Writer({
         tracesDir,
         sessionId: SESSION_ID,
@@ -312,22 +309,22 @@ describe("Writer", () => {
               }),
             );
           });
-        await expect(writer.write(torn)).rejects.toThrow(/ENOSPC/);
+        await writer.write(torn);
+        expect(writer.unsaved()).toMatchObject({ reason: "disk_full", records: 1 });
       } finally {
         writeSpy.mockRestore();
       }
 
-      const healed = assistantText("after the failure");
-      await writer.write(healed);
-
-      const raw = await readFile(writer.currentPath(), "utf8");
-      expect(raw).toBe(
-        `${JSON.stringify(first)}\n` +
-          `${tornData.subarray(0, half).toString("utf8")}\n` +
-          `${JSON.stringify(healed)}\n`,
+      // Half of the line is in the file, which a reader skips until the rest of it follows.
+      expect(await readFile(writer.currentPath(), "utf8")).toBe(
+        `${JSON.stringify(first)}\n${tornData.subarray(0, half).toString("utf8")}`,
       );
-      // The torn half-record is skipped as malformed; both intact records survive.
-      expect(parseTraceLines(raw)).toEqual([first, healed]);
+      const next = assistantText("after the failure");
+      await writer.write(next);
+      expect(writer.unsaved()).toBeNull();
+      expect(await readFile(writer.currentPath(), "utf8")).toBe(
+        [first, torn, next].map((record) => `${JSON.stringify(record)}\n`).join(""),
+      );
     });
 
     it("bails out of a zero-progress write and appends cleanly afterwards (nothing reached the file)", async () => {
@@ -336,20 +333,106 @@ describe("Writer", () => {
         sessionId: SESSION_ID,
         date: new Date(2026, 0, 9),
       });
+      const stuck = assistantText("stuck");
       const writeSpy = vi.spyOn(await fileHandleProto(tracesDir), "write");
       try {
         writeSpy.mockImplementationOnce((...args: unknown[]) =>
           Promise.resolve({ bytesWritten: 0, buffer: args[0] }),
         );
-        await expect(writer.write(assistantText("stuck"))).rejects.toThrow(/made no progress/);
+        await writer.write(stuck);
+        expect(writer.unsaved()).toMatchObject({ reason: "disk_full", records: 1 });
       } finally {
         writeSpy.mockRestore();
       }
 
-      // Zero bytes landed, so the tail is intact: the next append gets no heal prefix.
+      // Zero bytes landed, so both records follow as clean lines, with no blank one between.
       const next = assistantText("clean append");
       await writer.write(next);
-      expect(await readFile(writer.currentPath(), "utf8")).toBe(`${JSON.stringify(next)}\n`);
+      expect(await readFile(writer.currentPath(), "utf8")).toBe(
+        `${JSON.stringify(stuck)}\n${JSON.stringify(next)}\n`,
+      );
+    });
+  });
+
+  // A disk that takes nothing for a while: the Session goes on, and once the disk takes writes
+  // again its Trace is the one it would have been.
+  describe("while the disk refuses writes", () => {
+    /** Every write fails with `code` until `free` is called. */
+    async function refusingDisk(code: string): Promise<{ free: () => void }> {
+      const spy = vi
+        .spyOn(await fileHandleProto(tracesDir), "write")
+        .mockImplementation(() =>
+          Promise.reject(Object.assign(new Error(`${code}: refused`), { code })),
+        );
+      return { free: () => spy.mockRestore() };
+    }
+    const newWriter = () =>
+      new Writer({ tracesDir, sessionId: SESSION_ID, date: new Date(2026, 0, 9) });
+
+    beforeEach(() => {
+      vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("keeps the order over a file split, each record in the file it belongs to", async () => {
+      const writer = newWriter();
+      const [a, b, c, d] = ["a", "b", "c", "d"].map((text) => assistantText(text));
+      await writer.write(a!);
+      const firstPath = writer.currentPath();
+      const disk = await refusingDisk("ENOSPC");
+      await writer.write(b!);
+      await writer.rotate();
+      await writer.write(c!);
+      expect(writer.unsaved()).toMatchObject({ reason: "disk_full", records: 2 });
+      disk.free();
+      await writer.write(d!);
+      expect(await readTrace(firstPath)).toEqual([a, b]);
+      expect(await readTrace(writer.currentPath())).toEqual([c, d]);
+    });
+
+    it("tries again on its own, with no further write", async () => {
+      const writer = newWriter();
+      const disk = await refusingDisk("ENOSPC");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const answer = assistantText("the last words of a turn");
+      await writer.write(answer);
+      expect(writer.unsaved()).not.toBeNull();
+      disk.free();
+      vi.advanceTimersByTime(3000);
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(writer.unsaved()).toBeNull());
+      expect(await readTrace(writer.currentPath())).toEqual([answer]);
+    });
+
+    it("says when it begins, when the reason changes and when it ends, not with every record", async () => {
+      const writer = newWriter();
+      const said: (string | null)[] = [];
+      writer.onUnsavedChange(() => said.push(writer.unsaved()?.reason ?? null));
+      const full = await refusingDisk("ENOSPC");
+      await writer.write(assistantText("one"));
+      await writer.write(assistantText("two"));
+      const since = writer.unsaved()?.since;
+      full.free();
+      const locked = await refusingDisk("EACCES");
+      await writer.write(assistantText("three"));
+      expect(writer.unsaved()).toEqual({ reason: "no_permission", since, records: 3 });
+      locked.free();
+      expect(await writer.saveUnsaved()).toBe(true);
+      expect(said).toEqual(["disk_full", "no_permission", null]);
+    });
+
+    it("stops trying once closed, after one last attempt", async () => {
+      const writer = newWriter();
+      const disk = await refusingDisk("ENOSPC");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await writer.write(assistantText("kept"));
+      expect(await writer.close()).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+      disk.free();
+      expect(await writer.close()).toBe(true);
     });
   });
 
