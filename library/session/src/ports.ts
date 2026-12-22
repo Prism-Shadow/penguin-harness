@@ -4,13 +4,17 @@
  * the package defines the shapes so it never imports the server.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { ModelRef } from "@prismshadow/penguin-core";
+import type { AmspRecord, ModelRef, ToolCallPayload } from "@prismshadow/penguin-core";
 import type { SessionSource } from "@prismshadow/amsp";
 import type {
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
   SessionStatus,
+  ApprovalReason,
+  PendingSteeringInfo,
+  PendingFollowUpInfo,
+  SubagentRuntimeInfo,
 } from "./session.js";
 import type { SessionRow } from "./repos/sessions.js";
 
@@ -54,12 +58,72 @@ export abstract class SessionProjects {
   abstract findById(projectId: string): { ownerUserId: string } | null;
 }
 
-/**
- * The Session lifecycle events the services publish: the session domain's members of the
- * server's `ServerEvent` union (the project domain's `ServerEvent` reuses these same members,
- * so the two cannot drift; the notifier the assembly passes accepts the full union, so it
- * satisfies this narrower callback type).
- */
+/** Goal-mode progress on the session channel (the chat page drives its goal banner from these). */
+export type GoalServerEvent =
+  /** A goal run began (published before the first round). */
+  | { type: "goal_started"; sessionId: string; objective: string; budget: number }
+  /** A round is starting; `used` is the runner's accounting up to this point. */
+  | { type: "goal_round"; sessionId: string; round: number; used: number; budget: number }
+  /** The goal reached a terminal state. */
+  | {
+      type: "goal_finished";
+      sessionId: string;
+      outcome: "complete" | "blocked" | "budget_limited" | "aborted";
+      rounds: number;
+      used: number;
+    };
+
+export type SessionServerEvent =
+  /**
+   * Approval request escalated to a human: every call under always-ask, plus rw/unknown-permission
+   * calls under read-only, plus — under every mode but deny-all — a call a command-policy `ask`
+   * rule matched, which carries `reason` (see runtime/approvals.ts); pending approvals are
+   * resent on reconnect.
+   */
+  | {
+      type: "approval_request";
+      toolCall: AmspRecord<ToolCallPayload>;
+      origin?: string[];
+      reason?: ApprovalReason;
+    }
+  /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
+  | {
+      type: "task_state";
+      state: SessionStatus;
+      /** The active context's configured model window when known to this runtime. */
+      contextWindow?: number | string;
+      queued?: number;
+      /** Steering messages queued but not yet delivered (absent = none): lets the composer's hint and its content survive reloads. */
+      pendingSteering?: PendingSteeringInfo[];
+      /**
+       * Steering the run ended without delivering (absent = none) — an interrupt while a tool
+       * was running is the ordinary way to produce one. Handed back rather than discarded: the
+       * composer recalls each by the same handle and restores it into the draft, so the typed
+       * message returns to the input box instead of being lost.
+       */
+      returnedSteering?: PendingSteeringInfo[];
+      /** Queued follow-up tasks awaiting auto-start (absent = none): per-entry content + recall handle, alongside the `queued` count. */
+      pendingFollowUps?: PendingFollowUpInfo[];
+      /**
+       * On an `idle` state only: whether the Session is quiescent — it owes no background
+       * report (no completion notice queued, no reporting command or subagent round still
+       * running). `false` means a report will start another Task. A fresh idle `task_state`
+       * with `true` follows once the last owed report has settled without one. A one-shot
+       * caller (`penguin run`) ends at an idle with `true`; when the field is absent (an older
+       * server or a subagent child's state), the first idle ends it.
+       */
+      quiescent?: boolean;
+      /**
+       * Live subagent children of this session's runtime (absent = none): the panel renders
+       * child running marks from this structural liveness instead of parsing tool-output
+       * text. Refreshed on every child run start/settle.
+       */
+      subagents?: SubagentRuntimeInfo[];
+    }
+  | SessionServiceEvent
+  | GoalServerEvent;
+
+/** The Session lifecycle events the services publish. */
 export type SessionServiceEvent =
   | SessionCreatedEvent
   | SessionArchivedEvent

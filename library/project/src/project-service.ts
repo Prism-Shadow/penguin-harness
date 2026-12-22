@@ -48,6 +48,7 @@ import type {
   ProjectPreinstall,
   ProjectAppSeeds,
   ProjectDataMigrationLedger,
+  ProjectOrgCache,
 } from "./ports.js";
 import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
 import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
@@ -55,7 +56,6 @@ import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
-import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 
 /** Fallback timeout for waiting on runs to settle before deleting a Project. */
@@ -88,7 +88,7 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly errorRecorder!: Errors;
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
-  @Use() private readonly orgCache!: OrgCache;
+  @Use() private readonly orgCache!: ProjectOrgCache;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** What destroying a Project needs of the session runtime — declared at the consumer. */
   @Use() private readonly manager!: ProjectRuns;

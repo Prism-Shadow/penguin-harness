@@ -30,11 +30,11 @@ import {
   usePushedPluginLibrary,
   type PluginTables,
 } from "@prismshadow/penguin-core";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import type {
   AgentPluginsInstallResponse,
   InstalledPluginsResponse,
   PluginModuleRequestsResponse,
+  ServerEvent,
 } from "../src/api/types.js";
 import type { Reassembly } from "../src/hmr/capabilities.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";

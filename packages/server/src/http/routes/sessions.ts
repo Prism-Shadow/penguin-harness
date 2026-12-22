@@ -16,12 +16,12 @@ import type {
   ApprovalMode,
   SessionSandbox,
   Schedules,
+  SessionServiceEvent,
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session";
 import type {
-  ServerEvent,
   Access,
   ProjectConfigStore,
   ProjectEvents,
@@ -64,6 +64,7 @@ import type {
   SubagentMessageResponse,
   RetryNowResponse,
   TaskCreateResponse,
+  ServerEvent,
 } from "../../api/types.js";
 import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
 import {
@@ -1012,7 +1013,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         type: "session_title",
         sessionId: row.sessionId,
         title,
-      });
+      } satisfies SessionServiceEvent);
     }
     if (approvalMode !== undefined) {
       // Takes effect immediately: a running approve callback re-reads the DB on every decision.
@@ -1048,7 +1049,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         projectId: row.projectId,
         agentId: row.agentId,
         archived,
-      });
+      } satisfies SessionServiceEvent);
     }
     const hasTrace = await deps.sessionService.hasTrace(updated);
     // Re-read after the writes (and after the awaits above): a run finishing anywhere in
@@ -1145,7 +1146,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         type: "session_deleted",
         sessionId,
         projectId: row.projectId,
-      }),
+      } satisfies SessionServiceEvent),
     );
     if (skipped.length > 0) return c.json(skippedPaths(skipped) satisfies SessionDeleteResponse);
     return c.body(null, 204);
@@ -2302,7 +2303,7 @@ export class SessionApiRoutes {
               type: "session_deleted",
               sessionId,
               projectId: row.projectId,
-            }),
+            } satisfies SessionServiceEvent),
           ),
         statusOf: (sessionId) => manager.statusOf(sessionId),
         notifyProjectUsers: (projectId, event) =>
