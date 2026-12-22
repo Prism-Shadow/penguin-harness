@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { S } from "../src/lib/i18n";
+import { S } from "../src/lib/strings";
 import { KeyboardPage } from "@prismshadow/penguin-library-setting/web/keyboard-page";
 import { configureKeybindingsStoreForTests, setBinding } from "../src/lib/shortcuts/store";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
