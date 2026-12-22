@@ -1,0 +1,157 @@
+# Tag publishing for the independently versioned agent-state plugins.
+#
+# Pushing an `agent-state-gix/v*` or `agent-state-gitcl/v*` tag publishes that plugin to the
+# monthly rolling pre-release (plugins/YYYY-MM). The Rust build never runs here: agent-state-gix.yml
+# builds the 8-target native matrix, and this workflow calls it with `contents: read` and then
+# republishes the collected tarballs with `contents: write`.
+#
+# The jobs live in this separate file because GitHub validates a called workflow's job
+# `permissions` against what its caller grants: one write-requiring job inside agent-state-gix.yml
+# made every `workflow_call` of it — Desktop packages and Release included — start-fail with no
+# jobs at all.
+name: Agent State Release
+
+on:
+  push:
+    tags:
+      - "agent-state-gix/v*"
+      - "agent-state-gitcl/v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build gix backing packages
+    uses: ./.github/workflows/agent-state-gix.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.ref }}
+
+  release-gix:
+    name: Release agent-state-gix (monthly pre-release)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gix/v')
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: monthly-plugin-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Verify tag matches package.json, native/Cargo.toml, and CHANGELOG.md
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          PKG_V="$(node -p 'require("./plugins/agent-state-gix/package.json").version')"
+          CRATE_V="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' plugins/agent-state-gix/native/Cargo.toml | head -n 1)"
+          if [ "$PKG_V" != "$V" ] || [ "$CRATE_V" != "$V" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V, Cargo.toml=$CRATE_V"
+            exit 1
+          fi
+          node scripts/plugin-changelog.mjs extract plugins/agent-state-gix "$V" --out "${{ runner.temp }}/release-notes.md"
+      - name: Build and pack facade package
+        shell: bash
+        run: |
+          pnpm --filter @penguinharness/agent-state-gix... build
+          mkdir -p release-assets
+          pnpm --dir plugins/agent-state-gix pack --pack-destination "$PWD/release-assets"
+      - name: Download all 8 native backing tarballs
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-state-gix-targets
+          path: release-assets
+      - name: Generate per-package SHA256SUMS
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          cd release-assets
+          sha256sum -- *.tgz > "SHA256SUMS.agent-state-gix-${V}"
+          ls -la
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-state-gix-release
+          path: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS.*
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish to monthly rolling pre-release (plugins/YYYY-MM)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          YM="$(date -u +%Y-%m)"
+          MONTHLY_TAG="plugins/${YM}"
+          if ! gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$MONTHLY_TAG"               --repo "$GITHUB_REPOSITORY"               --prerelease               --latest=false               --title "Plugin Releases (${YM})"               --notes "Rolling monthly pre-release collecting independently versioned plugin packages published in **${YM}**."               --target "$GITHUB_SHA"
+          fi
+          gh release upload "$MONTHLY_TAG" release-assets/*.tgz release-assets/SHA256SUMS.*             --repo "$GITHUB_REPOSITORY"             --clobber
+          gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "${{ runner.temp }}/existing-body.md"
+          node scripts/plugin-changelog.mjs merge-monthly             --pkg agent-state-gix             --version "$V"             --tag "$GITHUB_REF_NAME"             --month "$YM"             --notes "${{ runner.temp }}/release-notes.md"             --existing "${{ runner.temp }}/existing-body.md"             --repo "$GITHUB_REPOSITORY"             --out "${{ runner.temp }}/merged-body.md"
+          gh release edit "$MONTHLY_TAG"             --repo "$GITHUB_REPOSITORY"             --prerelease             --latest=false             --notes-file "${{ runner.temp }}/merged-body.md"
+
+  release-gitcl:
+    name: Release agent-state-gitcl (monthly pre-release)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gitcl/v')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: monthly-plugin-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Verify tag matches package.json and CHANGELOG.md
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          PKG_V="$(node -p 'require("./plugins/agent-state-gitcl/package.json").version')"
+          if [ "$PKG_V" != "$V" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V"
+            exit 1
+          fi
+          node scripts/plugin-changelog.mjs extract plugins/agent-state-gitcl "$V" --out "${{ runner.temp }}/release-notes.md"
+      - name: Build, test, and pack agent-state-gitcl
+        shell: bash
+        env:
+          PENGUIN_MUST_RUN: agent-state-gitcl
+        run: |
+          pnpm --filter @penguinharness/agent-state-gitcl... build
+          pnpm --filter @penguinharness/agent-state-gitcl test
+          mkdir -p release-assets
+          pnpm --dir plugins/agent-state-gitcl pack --pack-destination "$PWD/release-assets"
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          cd release-assets
+          sha256sum -- *.tgz > "SHA256SUMS.agent-state-gitcl-${V}"
+          ls -la
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-state-gitcl-release
+          path: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS.*
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish to monthly rolling pre-release (plugins/YYYY-MM)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          YM="$(date -u +%Y-%m)"
+          MONTHLY_TAG="plugins/${YM}"
+          if ! gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$MONTHLY_TAG"               --repo "$GITHUB_REPOSITORY"               --prerelease               --latest=false               --title "Plugin Releases (${YM})"               --notes "Rolling monthly pre-release collecting independently versioned plugin packages published in **${YM}**."               --target "$GITHUB_SHA"
+          fi
+          gh release upload "$MONTHLY_TAG" release-assets/*.tgz release-assets/SHA256SUMS.*             --repo "$GITHUB_REPOSITORY"             --clobber
+          gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "${{ runner.temp }}/existing-body.md"
+          node scripts/plugin-changelog.mjs merge-monthly             --pkg agent-state-gitcl             --version "$V"             --tag "$GITHUB_REF_NAME"             --month "$YM"             --notes "${{ runner.temp }}/release-notes.md"             --existing "${{ runner.temp }}/existing-body.md"             --repo "$GITHUB_REPOSITORY"             --out "${{ runner.temp }}/merged-body.md"
+          gh release edit "$MONTHLY_TAG"             --repo "$GITHUB_REPOSITORY"             --prerelease             --latest=false             --notes-file "${{ runner.temp }}/merged-body.md"
