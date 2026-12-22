@@ -54,7 +54,8 @@ function inView(card: HTMLElement): boolean {
   const seen = (el: Element | null) => {
     if (!el) return false;
     const { left, top, width, height } = el.getBoundingClientRect();
-    return card.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    const hit = document.elementFromPoint?.(left + width / 2, top + height / 2) ?? null;
+    return card.contains(hit);
   };
   const tall = card.getBoundingClientRect().height > window.innerHeight / 2;
   return seen(action(card)) && (tall || seen(card.querySelector('[data-slot="confirmation-title"]')));
@@ -103,10 +104,14 @@ function add(card: HTMLElement): () => void {
     release = () => listening.abort();
   }
   cards.add(card);
-  const seen = new IntersectionObserver(refreshApprovalKeys, { threshold: [0, 0.25, 0.5, 0.75, 1] });
-  seen.observe(card);
+  // Without a layout (a test's document) no card is in view and none takes the keys.
+  const seen =
+    typeof IntersectionObserver === "undefined"
+      ? null
+      : new IntersectionObserver(refreshApprovalKeys, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+  seen?.observe(card);
   return () => {
-    seen.disconnect();
+    seen?.disconnect();
     cards.delete(card);
     if (!cards.size) release?.();
     refreshApprovalKeys();
