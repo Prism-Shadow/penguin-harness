@@ -10,10 +10,10 @@ import {
 import { loadGroupOrder } from "./group-order";
 import { useDraftSessions, type DraftSessionEntry } from "../chat";
 
-import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
+import type { useMainSidebarSearch } from "./main-sidebar-search";
 
 /** Consecutive live main statements 58..76, called once in original hook order. */
-export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSearchOpen>) {
+export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSearch>) {
   const {
     user,
     currentProjectId,

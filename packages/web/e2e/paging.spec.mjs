@@ -122,5 +122,36 @@ test("grouped by time, the whole list has one reveal row, and one click shows th
 
   await sidebar.getByRole("button", { name: "收起", exact: true }).click();
   await expect(rows).toHaveCount(PAGE);
-  await expect(pagingRows).toHaveCount(1);
+  await expect(revealRows).toHaveCount(1);
+});
+
+test("a search finds a conversation no page has loaded", async ({ page }) => {
+  const projectId = await seedSessions(page, "pagesearchuser");
+  const list = await (
+    await page.request.get(
+      `${BASE}/api/projects/${projectId}/agents/default_agent/sessions?limit=100&order=activity`,
+    )
+  ).json();
+  // The least recently active one: far below the sidebar's first page.
+  const buried = list.sessions.at(-1);
+  const renamed = await page.request.patch(`${BASE}/api/sessions/${buried.sessionId}`, {
+    data: { title: "Harbour lights" },
+  });
+  expect(renamed.ok(), await renamed.text()).toBeTruthy();
+
+  await page.goto(`${BASE}/chat`);
+  const sidebar = page.getByRole("complementary");
+  const rows = sidebar.locator('[data-testid="session-row"]');
+  await expect(rows).toHaveCount(PAGE);
+  await expect(sidebar.getByText("Harbour lights")).toHaveCount(0);
+
+  await sidebar.getByRole("button", { name: "列表选项" }).click();
+  await page.getByRole("menuitem", { name: "搜索对话" }).click();
+  await sidebar.getByRole("searchbox", { name: "搜索对话" }).fill("harbour");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Harbour lights");
+
+  await sidebar.getByRole("searchbox", { name: "搜索对话" }).fill("no such words");
+  await expect(rows).toHaveCount(0);
+  await expect(sidebar.getByText("没有匹配的对话")).toBeVisible();
 });

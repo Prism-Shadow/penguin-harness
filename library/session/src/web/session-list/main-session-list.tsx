@@ -1,14 +1,78 @@
-import { Empty, EmptyDescription } from "@prismshadow/penguin-kit";
+import { useEffect, useState } from "react";
+import {
+  Empty,
+  EmptyDescription,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { SectionHeading, renderMainListHeader } from "./main-list-header";
 import { CrossFade } from "./list-motion";
+import { ListNote } from "./list-parts";
 import { StickyHeads } from "./sticky-heads";
 import { renderMainListDrafts } from "./main-list-drafts";
 import { renderMainGroupByAgent } from "./main-group-by-agent";
 import { renderMainGroupByWorkspace, type ListSection } from "./main-group-by-workspace";
 import { renderMainGroupByTime } from "./main-group-by-time";
+
+/** Whether `on` has held for `ms`. */
+function useElapsed(on: boolean, ms: number): boolean {
+  const [elapsed, setElapsed] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setTimeout(() => setElapsed(true), ms);
+    return () => {
+      clearTimeout(timer);
+      setElapsed(false);
+    };
+  }, [on, ms]);
+  return on && elapsed;
+}
+
+/**
+ * The line under a search's matches: that the servers are still being asked, that one of them gave
+ * no answer (so a match may be missing), or that nothing — drafts included — matched. "Nothing
+ * matched" waits until every server has answered.
+ */
+function SearchStatus({ scope, hasMatches }: { scope: MainSidebarState; hasMatches: boolean }) {
+  const { searchAsking, searchMissing, retrySearch, machineNameOf } = scope;
+  // An answer mostly comes within this, and a line that flashed by at each key would only distract.
+  const slow = useElapsed(searchAsking, 300);
+  if (searchAsking)
+    return slow ? (
+      <p
+        role="status"
+        className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground"
+      >
+        <Spinner aria-hidden />
+        <span className="min-w-0 truncate">{S.chat.searchAsking}</span>
+      </p>
+    ) : null;
+  const away = searchMissing.flatMap((id) => machineNameOf(id) ?? []);
+  return (
+    <div role="status">
+      {!hasMatches && (
+        <Empty className="p-4">
+          <EmptyDescription>{S.chat.searchNoMatches}</EmptyDescription>
+        </Empty>
+      )}
+      {searchMissing.includes(null) && (
+        <SidebarMenu compact className="pt-0.5">
+          <SidebarMenuItem>
+            <SidebarMenuButton size="sm" onClick={retrySearch} className="text-muted-foreground">
+              <span className="truncate">{S.chat.searchFailed}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      )}
+      {away.length > 0 && <ListNote>{S.chat.searchMachinesAway(S.chat.nameList(away))}</ListNote>}
+    </div>
+  );
+}
 
 /**
  * The session list under quiet headings. The first heading carries the list's controls
@@ -62,12 +126,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
         </div>
       ))}
 
-      {/* Quiet no-match line: the search is live and nothing — drafts included — hit. */}
-      {searching && !hasSearchMatches && (
-        <Empty className="p-4">
-          <EmptyDescription>{S.chat.searchNoMatches}</EmptyDescription>
-        </Empty>
-      )}
+      {searching && <SearchStatus scope={scope} hasMatches={hasSearchMatches} />}
     </div>
   );
 }

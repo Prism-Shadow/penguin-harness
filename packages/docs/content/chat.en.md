@@ -351,7 +351,7 @@ A value above the model's window is accepted, with a note that the window's size
 
 ## Organize the conversation list
 
-The sidebar lists the Project's active conversations. Archived ones, including the conversations a program opens, are listed under [Settings › Archived chats](/settings#archived-chats) instead; see [Archived conversations](#archived-conversations). **Search chats** filters the titles of the conversations already loaded.
+The sidebar lists the Project's active conversations. Archived ones, including the conversations a program opens, are listed under [Settings › Archived chats](/settings#archived-chats) instead; see [Archived conversations](#archived-conversations). **Search chats** searches the titles of all of them, on this server and on connected machines: the loaded matches show at once, and the rest join as each server answers. If one does not answer, the list says which.
 
 In **List options** (the sliders icon at the top of the list):
 

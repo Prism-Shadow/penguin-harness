@@ -5200,8 +5200,14 @@ export const zh = {
     searchSessions: "搜索对话",
     searchSessionsPlaceholder: "搜索对话…",
     searchClear: "清除搜索",
-    /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "已加载的对话中无匹配",
+    /** Zero hits, said only once every server has answered. */
+    searchNoMatches: "没有匹配的对话",
+    /** Under the matches found so far, while the servers are asked for the conversations no page has loaded. */
+    searchAsking: "正在搜索全部对话…",
+    /** A button: this server did not answer the search. */
+    searchFailed: "没能搜索全部对话，重试",
+    /** names = the machines that gave the search no answer. */
+    searchMachinesAway: (names: string) => `${names} 没有回应，只搜索了那里已加载的对话`,
     listSettings: "列表选项",
     groupModeSection: "分组方式",
     sortModeSection: "排序方式",
@@ -6209,14 +6215,14 @@ export const zh = {
     loadMore: "更多",
     /** A list's one reveal row (a sidebar group, time mode's whole list): n = conversations that list still hides; a click shows all of them. */
     expandRestSessions: (n: number) => `展开其余 ${n} 个对话`,
+    /** The same row when a server did not answer for the rest; a click asks again. */
+    expandRestFailed: (n: number) => `其余 ${n} 个对话没能加载，重试`,
     /**
      * Who opened a Session: a person (`user`), or the program behind it — the mark a row of one
      * a program opened carries, as its tooltip and hidden text, and the archive page's source
      * filter.
      */
     sessionSource: {
-    /** The same row when a server did not answer for the rest; a click asks again. */
-    expandRestFailed: (n: number) => `其余 ${n} 个对话没能加载，重试`,
       user: "用户",
       api: "API",
       schedule: "定时任务",

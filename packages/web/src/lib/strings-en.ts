@@ -4961,7 +4961,11 @@ export const en: Strings = {
     searchSessionsPlaceholder: "Search chats…",
     searchClear: "Clear search",
     /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "No matches among loaded chats",
+    searchNoMatches: "No matching chats",
+    searchAsking: "Searching all chats…",
+    searchFailed: "Couldn’t search all chats. Retry",
+    searchMachinesAway: (names: string) =>
+      `No answer from ${names}, so only its loaded chats were searched`,
     listSettings: "List options",
     groupModeSection: "Group by",
     sortModeSection: "Sort by",
@@ -5873,11 +5877,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     loadMore: "More",
     /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
     expandRestSessions: (n: number) => `Show ${n} more ${n === 1 ? "chat" : "chats"}`,
+    expandRestFailed: (n: number) => `Couldn’t load ${n} more ${n === 1 ? "chat" : "chats"}. Retry`,
     sessionSource: {
       user: "User",
       api: "API",
       schedule: "Scheduled",
-    expandRestFailed: (n: number) => `Couldn’t load ${n} more ${n === 1 ? "chat" : "chats"}. Retry`,
       cli: "CLI",
       workbench: "Workbench",
     },
