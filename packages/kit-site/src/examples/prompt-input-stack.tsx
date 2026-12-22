@@ -30,7 +30,6 @@ import {
   PromptInputTools,
   Segmented,
   SegmentedItem,
-  StatusDot,
 } from "@prismshadow/penguin-kit"
 
 const permissions = [
@@ -68,11 +67,10 @@ export function PromptInputStackDemo() {
               <span className="min-w-0 truncate">docs-site</span>
               <ChevronDownIcon />
             </Button>
-            {/* A plain span is a read-only capsule. */}
-            <span>
+            {/* A plain span is the same capsule, only read. It says a state in words. */}
+            <span className="min-w-0 shrink">
               <MonitorIcon aria-hidden />
-              <span className="@max-[26rem]/pills:sr-only">This machine</span>
-              <StatusDot status="success" className="size-1.5" />
+              <span className="min-w-0 truncate">build-server, connected</span>
             </span>
             {/* The context gauge closes the row at its far end. */}
             <Context usedTokens={41_000} maxTokens={128_000}>

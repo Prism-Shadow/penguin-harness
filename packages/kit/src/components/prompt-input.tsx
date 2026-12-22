@@ -490,7 +490,7 @@ function PromptInputDock({ className, children, ...props }: React.ComponentProps
   )
 }
 
-/** The line over the card: capsules of where the message goes; folds away while collapsed. */
+/** The capsules over the card: where the message goes, and what it depends on; folds away while collapsed. */
 function PromptInputPills({ className, ref, children, ...props }: React.ComponentProps<"div">) {
   const fadeRef = useScrollFade<HTMLDivElement>("x")
   const composedRef = useComposedRefs(ref, fadeRef)

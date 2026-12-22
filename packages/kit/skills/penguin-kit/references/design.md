@@ -118,7 +118,7 @@ Rules:
 | Agent avatar, app icon (`AppIcon`), provider logo tile | a rounded square, never a disc where it stands for the thing: the shape tells an Agent or an app from a person. An app icon's corner is a fixed 22% in every pack, an identity like an avatar; the one disc is `AppIcon shape="disc"`, the small round mark beside a row's name where main draws one (the sidebar's app rows) |
 | Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
 | The floating composer's card and its resting bar (`PromptInputStack`) | half the bar's height (5.5 units and its 1px edge, 23px), capped at `radius` × 2.3: the bar is a stadium, the card that grows out of it keeps the same corners, concentric with the 32px toolbar pills 1.5 units in. A square pack squares both |
-| The floating composer's capsules (what can be pressed in the line over the card) | full (pill), 32px, 14px/400 muted, padded 0 12px; one showing a mark alone is a circle. A fact in that line is not a capsule: muted text with its mark |
+| The floating composer's capsules (everything in the row over the card, pressed or only read) | full (pill), 32px, 14px/400 muted, padded 0 12px; one showing a mark alone is a circle |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
@@ -153,8 +153,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Destination card (a grid of places to open: the App Center) | `muted`; hover and press lay the `accent` washes over it | none | none |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
 | The floating composer's card (`PromptInputStack`), open or resting as a bar | `card` | `shadow-4` | the ring |
-| Its capsules: Files, the context gauge, the home page's pickers | `card` | `shadow-2` (a pill's level, one under the card) | `ring-edge-soft` + transparent border; hover and open take the opaque `muted` fill |
-| Its facts (an open conversation's Agent, workspace, machine) | none | none | none: muted text with its mark |
+| Its capsules: the Agent, the workspace, another machine, the context gauge | `card` | `shadow-2` (a pill's level, one under the card) | `ring-edge-soft` + transparent border; one that can be pressed takes the opaque `muted` fill on hover and while open or on, one that is only read never does |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
 | Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
@@ -341,7 +340,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 | Sidebar, Dock | Open and close | Width (dock: height) on `spatial.default`; the dock closes on `spatial.fast`; dragging the edge does not animate |
 | Tree | A branch's children grow in as they fade in, and fold and fade out before they unmount | `usePresence` with height: height on `spatial.default`, opacity on `effects.default`; closing on the `fast` pair; the chevron turns with them |
 | Command palette, model selector dialog | Open and close | Opacity only, on `effects.fast` both ways, the scrim with it; no scale, no travel |
-| Floating composer card (`PromptInputStack collapsed`) | The bar opens into the card and rests again | Height from the drawn frame on the pack's layout lane, resting on its exit lane; the text carried by `translate` (FLIP), never rewrapped |
+| Floating composer card (`PromptInputStack collapsed`) | The bar opens into the card and rests again | By transforms alone, from the drawn frame, on the pack's layout lane, resting on its exit lane: the card is two pieces, a top edge that travels and a foot that stands still, and the text is carried by `translate`, never rewrapped. Nothing on the page is laid out again: the open card stands over the foot of the page (`PromptInputDock`), whose scroller keeps that room free at its end |
 | Its line and toolbar extras | Fold with the card | The line on its height and fade (`usePresence`); the extras fade back half an exit late, only after a change that moved |
 | A restored state, reduced motion | | At once (`animate={false}`) |
 

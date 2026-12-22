@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:9c0bdca280e2 */}
+{/* en: sha256:d590ee5df5f1 */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -72,20 +72,21 @@ PromptInput
     └── PromptInputSubmit
 ```
 
-对话里的输入框把浮动胶囊叠在卡片上方：
+对话里的输入框把浮动胶囊叠在卡片上方，放在页面底部：
 
 ```text
-PromptInputStack
-├── PromptInputPills
-│   ├── span（只读信息：安静的文字）
-│   ├── Button 或 Toggle（胶囊）
-│   └── Context
-└── PromptInput variant="raised"
-    └── PromptInputFooter
-        ├── PromptInputTools
-        │   ├── PromptInputActionMenu
-        │   └── PromptInputExtras
-        └── PromptInputSubmit
+PromptInputDock
+└── PromptInputStack
+    ├── PromptInputPills
+    │   ├── Button 或 Toggle
+    │   ├── span（只读）
+    │   └── Context
+    └── PromptInput variant="raised"
+        └── PromptInputFooter
+            ├── PromptInputTools
+            │   ├── PromptInputActionMenu
+            │   └── PromptInputExtras
+            └── PromptInputSubmit
 ```
 
 ## 从 AI SDK Elements 迁移 \{#coming-from-ai-sdk-elements\}
@@ -128,16 +129,18 @@ PromptInputStack
 
 ### 浮动输入框 \{#floating-stack\}
 
-对话用的输入框。卡片上方一行安静的文字说明消息发往哪里；其中可以点的东西（文件浏览、上下文用量）浮成胶囊。卡片里放文字、“+”、运行设置和发送。
+对话用的输入框。卡片上方的胶囊说明消息发往哪里：Agent、工作区、另一台机器、剩余的上下文。卡片里放文字、“+”、运行设置和发送。这一行只放下一条消息依赖的东西；状态写成文字，不用彩色圆点。
 
-`collapsed` 让它收成一条低矮的横条：工具栏起头（“+”）、一行文字、工具栏末尾（模型标签、麦克风、发送）。读者往上翻看历史、输入框为空时收起，光标留在里面也一样。那一行和 `PromptInputExtras` 随之折叠，展开时回来。
+`collapsed` 让它收成一条低矮的横条：工具栏起头（“+”）、一行文字、工具栏末尾（模型标签、麦克风、发送）。读者往上翻看历史、输入框为空时收起，光标留在里面也一样。胶囊和 `PromptInputExtras` 随之折叠，展开时回来。
 
 <ComponentPreview
   name="prompt-input-stack"
   previewClassName="h-auto"
 />
 
-卡片的底边和圆角不动，只有顶边和文字沿布局弹簧移动。开启减弱动态效果，或对加载时恢复的状态传 `animate={false}`，就直接切换。
+卡片的底边和圆角不动，只有顶边和文字用 transform 移动，所以每一帧都不重新布局。开启减弱动态效果，或对加载时恢复的状态传 `animate={false}`，就直接切换。
+
+在会滚动的页面底部，把它放进 `PromptInputDock`，并在同时包含滚动容器和它的那一列上设置 `data-prompt-input-room`。展开的卡片浮在滚动容器的末尾之上，不会把内容往上推。那里的[消息滚动容器](/docs/components/message-scroller)会自己在末尾留出空间；自己写的滚动容器，用 `--prompt-input-rise` 给末尾加内边距。
 
 ### 听写 \{#dictation\}
 
@@ -191,9 +194,13 @@ PromptInputStack
 | `collapsed` | `boolean` | `false` | 收成一条低矮的横条，胶囊和 `PromptInputExtras` 折叠。 |
 | `animate` | `boolean` | `true` | 传 `false` 时，下一次切换直接完成。 |
 
+### PromptInputDock
+
+会滚动的页面的底部，放输入框和叠在它上方的东西。接受 `div` 的 props。
+
 ### PromptInputPills
 
-其中的普通 `span` 是只读信息，画成安静的文字；`Button`、`Toggle`、`Context` 触发器浮成胶囊，`Context` 触发器排在行尾。输入框较窄时这一行横向滚动。接受 `div` 的 props。
+每个子元素都浮成同样的胶囊：可以点的 `Button`、`Toggle` 或链接，只读的普通 `span`，以及排在行尾的 `Context` 触发器。输入框较窄时这一行横向滚动。接受 `div` 的 props。
 
 ### PromptInputExtras
 

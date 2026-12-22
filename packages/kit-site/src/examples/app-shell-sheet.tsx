@@ -28,7 +28,6 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
-  StatusDot,
 } from "@prismshadow/penguin-kit"
 
 const recent = ["Fix the flaky upload test", "Bump Vite and fix the build", "Write the 0.3 release notes"]
@@ -103,10 +102,9 @@ export default function AppShellSheet() {
                     docs-site
                     <ChevronDownIcon />
                   </Button>
-                  <Button variant="ghost" size="sm" aria-label="This machine, connected">
+                  <Button variant="ghost" size="sm">
                     <MonitorIcon />
-                    This machine
-                    <StatusDot status="success" className="size-1.5" />
+                    build-server
                     <ChevronDownIcon />
                   </Button>
                 </PromptInputPills>
