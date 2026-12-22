@@ -431,8 +431,9 @@ function DockClose({
 
 /**
  * The edge between the dock and the page: drag it, or focus it and use the arrow keys, to size the
- * dock. It writes `--dock-size` on the dock while it moves; `onValueCommitted` gets the size in px
- * once per gesture, to store and hand back as `style={{ "--dock-size": "320px" }}`.
+ * dock. Escape ends a drag at the size it started from. It writes `--dock-size` on the dock while it
+ * moves; `onValueCommitted` gets the size in px once per gesture, to store and hand back as
+ * `style={{ "--dock-size": "320px" }}`.
  */
 function DockResizeHandle({
   className,

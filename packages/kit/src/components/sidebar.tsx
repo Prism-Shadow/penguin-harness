@@ -926,6 +926,7 @@ function SidebarMenuSubButton({
 /**
  * Lets the reader size the open sidebar by dragging its end edge (or with the arrow keys while it
  * has focus; Home and End go to the bounds, a double click back to the width it started with).
+ * Escape ends a drag at the width it started from.
  * Put it inside `Sidebar`, in place of `SidebarRail`. It writes `--sidebar-width` on the provider
  * while it moves, so nothing re-renders per frame, and reports the width in px: `onValueChange`
  * on every move, `onValueCommitted` once per gesture, which is when to store it. Hand the stored

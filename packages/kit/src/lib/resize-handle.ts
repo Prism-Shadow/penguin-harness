@@ -24,7 +24,7 @@ interface ResizeHandleOptions {
  * value it reports to the DOM and renders nothing; React hears of the size at the end.
  *
  * A drag ends with the button, and also when the pointer is lost or the edge goes (its box closed
- * or folded): the size it reached is kept.
+ * or folded): the size it reached is kept. Escape ends it at the size it started from.
  */
 export function useResizeHandle({
   ref,
@@ -88,6 +88,7 @@ export function useResizeHandle({
     // At rest a box may be drawn a pixel off its size (a part of a pixel, a margin around it).
     const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
     const grab = start - at(event)
+    const before = { size: box.style.getPropertyValue(property), value: handle.getAttribute("aria-valuenow") }
     let last = start
     let next = start
     let frame = 0
@@ -111,9 +112,24 @@ export function useResizeHandle({
       handle.removeEventListener("pointerup", stop)
       handle.removeEventListener("pointercancel", stop)
       handle.removeEventListener("lostpointercapture", stop)
+      window.removeEventListener("keydown", escape, true)
       if (last === start) return
       setSize(last)
       onValueCommitted?.(last)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      // The key is the drag's: it closes and stops nothing behind it.
+      e.preventDefault()
+      e.stopPropagation()
+      next = last
+      if (last !== start) {
+        onValueChange?.(Math.round(start))
+        box.style.setProperty(property, before.size)
+        handle.setAttribute("aria-valuenow", before.value ?? String(Math.round(start)))
+        next = last = start
+      }
+      stop()
     }
     end.current = stop
     handle.setPointerCapture(event.pointerId)
@@ -122,6 +138,7 @@ export function useResizeHandle({
     handle.addEventListener("pointerup", stop)
     handle.addEventListener("pointercancel", stop)
     handle.addEventListener("lostpointercapture", stop)
+    window.addEventListener("keydown", escape, true)
   }
 
   return { size, apply, drag }

@@ -132,6 +132,25 @@ for (const edge of ["sidebar", "panel"]) {
       expect(await reported(handle(page))).toBeCloseTo(before + grown(-40), 0);
     });
 
+    test("goes back where it was on Escape, and the drag is over", async ({ page }) => {
+      await open(page);
+      const before = await widthOf(box(page));
+      await composer(page).focus();
+      const drag = await press(page, handle(page));
+      await drag.by(-60);
+      await page.keyboard.press("Escape");
+      await expect(resizing(page)).toHaveCount(0);
+      await drag.by(-90);
+      await drag.release();
+      await settled(box(page));
+      expect(await widthOf(box(page))).toBeCloseTo(before, 0);
+      expect(await reported(handle(page))).toBeCloseTo(before, 0);
+      await page.reload();
+      await expect(handle(page)).toBeVisible();
+      await settled(box(page));
+      expect(await widthOf(box(page))).toBeCloseTo(before, 0);
+    });
+
     test("reports its width before it has the focus", async ({ page }) => {
       for (const width of [1600, 1100]) {
         await open(page, { width });

@@ -279,5 +279,32 @@ describe("dragging an edge", () => {
       expect(root.hasAttribute("data-resizing")).toBe(false)
       expect(committed.mock.calls).toEqual([[440]])
     })
+
+    it("goes back to the size it started from on Escape, and the page does not hear the key", () => {
+      const moved = vi.fn()
+      const committed = vi.fn()
+      const { handle, root, size, at } = edge(which, { onValueChange: moved, onValueCommitted: committed })
+      const before = size()
+      const heard = vi.fn()
+      document.addEventListener("keydown", heard)
+      try {
+        pointer(handle, "pointerdown", at(400))
+        pointer(handle, "pointermove", at(440))
+        expect(press(document.body, "Escape").defaultPrevented).toBe(true)
+        expect(heard).not.toHaveBeenCalled()
+        expect(root.hasAttribute("data-resizing")).toBe(false)
+        expect(size()).toBe(before)
+        expect(handle.getAttribute("aria-valuenow")).toBe("400")
+        expect(moved.mock.calls).toEqual([[440], [400]])
+        pointer(handle, "pointermove", at(500))
+        pointer(handle, "pointerup", at(500))
+        expect(committed).not.toHaveBeenCalled()
+        // Over, the drag has no more use for the key.
+        press(document.body, "Escape")
+        expect(heard).toHaveBeenCalledOnce()
+      } finally {
+        document.removeEventListener("keydown", heard)
+      }
+    })
   })
 })
