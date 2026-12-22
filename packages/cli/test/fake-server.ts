@@ -52,6 +52,8 @@ export interface FakeSessionState {
   archived: boolean;
   /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
   source?: string;
+  /** Which client opened it (`SessionInfo.client`); absent reads as the Web App's. */
+  client?: string;
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
@@ -278,6 +280,8 @@ export class FakeServer {
   failSessionCreates = 0;
   /** While set, reading one Session fails with a 500: the server knows it but cannot answer for it. */
   failSessionReads = false;
+  /** While set, deleting a Session fails with a 500. */
+  failSessionDeletes = false;
   /** The Project's own approval mode: what a Session created without naming one starts with. */
   pinnedApprovalMode: string | null = null;
   /** Codes the next task POSTs are refused with, one per request, oldest first: a 409 each, the way a goal without its plugin is refused. */
@@ -618,11 +622,12 @@ export class FakeServer {
       createdAt: s.createdAt,
       lastActiveAt: s.lastActiveAt,
       status: s.status,
-      pendingApprovalCount: 0,
+      pendingApprovalCount: s.status === "idle" ? 0 : this.pendingApprovals.length,
       pendingFollowUpCount: 0,
       hasTrace: s.tasks.length > 0,
       archived: s.archived,
       ...(s.source !== undefined ? { source: s.source } : {}),
+      ...(s.client !== undefined ? { client: s.client } : {}),
     };
   }
 
@@ -2365,6 +2370,7 @@ export class FakeServer {
         return this.json({ session: this.sessionInfo(session) });
       }
       if (rest === "" && method === "DELETE") {
+        if (this.failSessionDeletes) return this.error(500, "internal", "Something went wrong.");
         this.sessions.delete(sessionId);
         return new Response(null, { status: 204 });
       }

@@ -18,7 +18,12 @@
  * - Given a row written before rows named the parent (`allow-all`, no parent), the Session reads the
  *   mode of the parent whose Trace names it, and the stored mode stays as it was.
  * - Given such a row whose parent is gone, the Session asks, until a person gives it a mode.
+ * - Given a row that names a parent which is no longer there, or parents that lead back to it, or
+ *   more of them than any real chain has, the Session asks, whatever its own row says.
  * - Given a Session a person opened, a parent is never looked for: it stays on its own mode.
+ * - Given an allow-all Session that sends another Session's subagent a Task, the subagent asks on
+ *   its own Session, which no list shows: the sender is told so at once, and where, and so again
+ *   when it looks at the subagent later.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -36,8 +41,8 @@ const PROJECT = "kin-modes";
 const AGENT_URL = `/api/projects/${PROJECT}/agents/default_agent`;
 
 /**
- * "spawn" makes the model start a subagent, "continue <id>" send one to look, "look" run a
- * command; anything else it answers.
+ * "spawn" makes the model start a subagent, "continue <id>" send one to look, "poll <id>" see what
+ * one said, "look" run a command; anything else it answers.
  */
 function script(request: { messages?: unknown[] } | undefined, n: number) {
   const last = JSON.stringify(request?.messages?.at(-1) ?? "");
@@ -48,6 +53,8 @@ function script(request: { messages?: unknown[] } | undefined, n: number) {
   if (last.includes("spawn")) return call("run_subagent", { description: "d", prompt: "Answer." });
   const [, child] = /continue (session-[\w-]+)/.exec(last) ?? [];
   if (child) return call("input_subagent", { subagent_id: child, prompt: "look" });
+  const [, polled] = /poll (session-[\w-]+)/.exec(last) ?? [];
+  if (polled) return call("input_subagent", { subagent_id: polled });
   if (last.includes("look")) return call("exec_command", { description: "d", cmd: "true" });
   return "Done.";
 }
@@ -218,6 +225,52 @@ describe("a subagent's Session's approval mode", { timeout: 30_000 }, () => {
     expect(stored(child).approval_mode).toBe("allow-all");
     expect((await pick(child, "allow-all")).status).toBe(200);
     expect(await mode(child)).toBe("allow-all");
+  });
+
+  /** Names a Session's parent in its row, as spawning it does. */
+  const setParent = (id: string, above: string) =>
+    t.deps.db
+      .prepare("UPDATE sessions SET parent_session_id = ? WHERE session_id = ?")
+      .run(above, id);
+
+  it("asks when the parent its row names is gone", async () => {
+    await pick(parent, "allow-all");
+    expect(await mode(child)).toBe("allow-all");
+    await t.deps.traceService.deleteSessionTraces(PROJECT, "default_agent", parent);
+    t.deps.db.prepare("DELETE FROM sessions WHERE session_id = ?").run(parent);
+    expect(stored(child)).toMatchObject({ approval_mode: "allow-all", parent_session_id: parent });
+    expect(await mode(child)).toBe("always-ask");
+  });
+
+  it("asks when its parents lead back to it, or are too many to be real", async () => {
+    await pick(parent, "allow-all");
+    setParent(parent, child);
+    expect(await mode(child)).toBe("always-ask");
+    expect(await mode(parent)).toBe("always-ask");
+
+    const chain: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const res = await api.post(`${AGENT_URL}/sessions`, { approvalMode: "allow-all" });
+      chain.push(((await res.json()) as SessionCreateResponse).session.sessionId);
+      if (i > 0) setParent(chain[i]!, chain[i - 1]!);
+    }
+    expect(await mode(chain[8]!)).toBe("allow-all");
+    expect(await mode(chain[9]!)).toBe("always-ask");
+  });
+
+  it("tells another Session that sends it a Task that it waits for a person", async () => {
+    const res = await api.post(`${AGENT_URL}/sessions`, { approvalMode: "allow-all" });
+    const sender = ((await res.json()) as SessionCreateResponse).session.sessionId;
+    for (const text of [`continue ${child}`, `poll ${child}`]) {
+      await run(sender, text);
+      const told = JSON.stringify(mock.requests.at(-1)?.messages?.at(-1));
+      expect(told).toContain(child);
+      expect(told).toContain("approve");
+      expect(pending(child)).toHaveLength(1);
+      expect(pending(sender)).toEqual([]);
+    }
+    await api.post(`/api/sessions/${child}/abort`);
+    await waitFor(() => t.deps.manager.statusOf(child) === "idle", 20_000);
   });
 
   it("leaves a Session a person opened on its own mode", async () => {

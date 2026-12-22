@@ -76,7 +76,7 @@ function FloatingBall({
   const ballRef = React.useRef<HTMLDivElement>(null)
   const handleRef = React.useRef<HTMLButtonElement>(null)
   const [drag, setDrag] = React.useState<{ x: number; y: number } | null>(null)
-  const [areaSize, setAreaSize] = React.useState({ width: 0, height: 0 })
+  const [width, setWidth] = React.useState(0)
 
   const commit = React.useCallback(
     (next: FloatingBallValue) => {
@@ -86,36 +86,52 @@ function FloatingBall({
     [onValueChange]
   )
 
-  // The rest position depends on the area's size: follow it post-layout via ResizeObserver.
+  // Only whether there is room for the ball is measured. Where it rests is in the area's own units,
+  // so that it stands there in the frame that gives the area another size.
   React.useLayoutEffect(() => {
     const area = areaRef.current
     if (!area || typeof ResizeObserver === "undefined") return
-    const update = (w: number, h: number) => {
-      setAreaSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }))
-    }
     const hasNativeRO = String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) update(area.clientWidth, area.clientHeight)
+    if (!hasNativeRO) setWidth(area.clientWidth)
     const observer = new ResizeObserver((entries) => {
-      const entry = entries?.[0]
-      const box = entry?.contentBoxSize?.[0]
-      const w = box ? Math.round(box.inlineSize) : entry?.contentRect ? Math.round(entry.contentRect.width) : area.clientWidth
-      const h = box ? Math.round(box.blockSize) : entry?.contentRect ? Math.round(entry.contentRect.height) : area.clientHeight
-      update(w, h)
+      const rect = entries?.[0]?.contentRect
+      setWidth(rect ? Math.round(rect.width) : area.clientWidth)
     })
     observer.observe(area)
     return () => observer.disconnect()
   }, [])
 
-  const { width, height } = areaSize
-  const topFor = (size: string) => `calc(${INSET}px + ${value.y} * max(0px, ${height - INSET * 2}px - ${size}))`
+  // It travels only to another place it is given (a drop, a tuck). When its area changes size it is
+  // at its place in the same frame, so a page that is still being laid out never sets it sliding.
+  const place = drag ? null : `${value.side} ${value.y} ${value.tucked}`
+  const [stands, setStands] = React.useState(place)
+  if (drag && stands !== null) setStands(null)
+  const moving = place !== null && place !== stands
+  React.useEffect(() => {
+    if (!moving) return
+    let current = true
+    // By the next frame its transitions have begun, or there is nothing to travel.
+    const frame = requestAnimationFrame(async () => {
+      const running = ballRef.current?.getAnimations?.() ?? []
+      await Promise.allSettled(running.map((animation) => animation.finished))
+      if (current) setStands(place)
+    })
+    return () => {
+      current = false
+      cancelAnimationFrame(frame)
+    }
+  }, [moving, place])
+
+  // Without a limit it needs no width: it is there in the first frame.
+  const shown = hideBelow == null || width >= hideBelow
   // Whole inside the area at every width: the usual inset where it fits, else centred between the
-  // minimum insets, never past an edge.
-  const inset = `clamp(${MIN_INSET}px, (${width}px - 100%) / 2, ${INSET}px)`
-  const left = value.side === "left" ? inset : `max(${inset}, ${width}px - 100% - ${inset})`
-  const shown = width > 0 && (hideBelow == null || width >= hideBelow)
+  // minimum insets, never past an edge. In a translate, 100% is the ball's own box.
+  const inset = `clamp(${MIN_INSET}px, (100cqw - 100%) / 2, ${INSET}px)`
+  const left = value.side === "left" ? inset : `max(${inset}, 100cqw - 100% - ${inset})`
+  const topFor = (size: string) =>
+    `calc(${INSET}px + ${value.y} * max(0px, 100cqh - ${INSET * 2}px - ${size}))`
   // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
-  const away = value.side === "left" ? `calc(-100% - ${INSET}px)` : `${width + INSET}px`
-  // In a translate, a percentage is of the ball's own box.
+  const away = value.side === "left" ? `calc(-100% - ${INSET}px)` : `calc(100cqw + ${INSET}px)`
   const position = drag
     ? { x: `${drag.x}px`, y: `${drag.y}px` }
     : { x: value.tucked ? away : left, y: topFor("100%") }
@@ -137,7 +153,7 @@ function FloatingBall({
       <div
         ref={areaRef}
         data-slot="floating-ball"
-        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 overflow-hidden", className)}
+        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 @container-[size] overflow-hidden", className)}
         {...props}
       >
         {shown && (
@@ -145,6 +161,7 @@ function FloatingBall({
             ref={ballRef}
             data-slot="floating-ball-wrapper"
             data-dragging={drag ? "" : undefined}
+            data-moving={moving ? "" : undefined}
             data-tucked={value.tucked ? "" : undefined}
             inert={value.tucked}
             aria-hidden={value.tucked || undefined}

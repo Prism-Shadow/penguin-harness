@@ -1,7 +1,7 @@
 /**
  * The chat page's top bar over an open conversation, on the kit's ChatHeader: the Session title
- * (the page's h1) and its run state on the start side; the dock toggles, the outline's menu
- * fallback and the live statistics that open the details card on the end. An archived row shows
+ * (the page's h1) and its run state on the start side; the live statistics that open the
+ * details card, the outline's menu fallback and the dock toggles on the end. An archived row shows
  * its title alone.
  *
  * The bar is a size container (`@container/session-toolbar`): the run state's word and the stat
@@ -13,6 +13,7 @@ import { FindSlot, S, Truncated } from "@prismshadow/penguin-web/internal";
 
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
+import { useArrival } from "../arrival";
 import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
 import type { MainChatView } from "../body/main-chat-view";
@@ -35,6 +36,7 @@ const phoneBarPendingFlush = new WeakSet<HTMLElement>();
 /** Mirrors this header's phone-bar presence onto the enclosing SidebarInset so CSS avoids :has(). */
 function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
   const ref = useRef<HTMLDivElement>(null);
+  useArrival(ref);
   useLayoutEffect(() => {
     const inset = ref.current?.closest<HTMLElement>('[data-slot="sidebar-inset"]');
     if (!inset) return;
@@ -65,7 +67,7 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
       }
     };
   }, []);
-  return <ChatHeader ref={ref} data-phone-bar {...props} />;
+  return <ChatHeader ref={ref} data-phone-bar data-arriving="" {...props} />;
 }
 
 // The kit's bar as it is: the pane-header height and the canvas fill, so its rule is one line
@@ -115,9 +117,9 @@ export function renderMainChatToolbar(scope: MainChatView) {
           </ChatHeaderContent>
           <FindSlot className={FIND_SLOT} />
           <ChatHeaderActions>
-            {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
-                feeds the pending-approval dot. */}
-            <DockToggles agentsPending={anySubagentPending} />
+            {/* Details entry: the stats are the trigger (main-session-details). First, so that they
+                grow towards the title: a figure that arrives or gains a digit moves no button. */}
+            {renderMainSessionDetails(scope)}
             {/* Conversation index fallback: exactly when the gutter tick rail can't show
                 (phones without a hover pointer; a desktop window whose gutter a docked panel
                 ate) the index moves up here as a menu, so navigation stays reachable. */}
@@ -129,8 +131,9 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 running={stream.taskState !== "idle"}
               />
             )}
-            {/* Details entry, at the far end: the stats are the trigger (main-session-details). */}
-            {renderMainSessionDetails(scope)}
+            {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
+                feeds the pending-approval dot. */}
+            <DockToggles agentsPending={anySubagentPending} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

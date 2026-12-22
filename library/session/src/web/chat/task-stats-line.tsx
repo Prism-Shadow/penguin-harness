@@ -199,7 +199,7 @@ export function TaskStatsLine({
           [S.chat.statOutput, humanizeTokens(b.output)],
           [S.chat.statTps, formatTps(stats.outputTps)],
           ...(cost != null
-            ? [[`${S.common.cost}（${currency}）`, formatMoney(cost, currency)] as [string, string]]
+            ? [[S.common.costIn(currency), formatMoney(cost, currency)] as [string, string]]
             : []),
           [S.chat.statElapsed, humanizeDuration(stats.elapsedDeltaMs)],
         ]
@@ -305,7 +305,7 @@ export function TaskStatsLine({
               <Stat
                 icon={<CircleDollarSignIcon aria-hidden />}
                 value={formatMoney(cost, currency)}
-                label={`${S.common.cost}（${currency}）`}
+                label={S.common.costIn(currency)}
                 from="lg"
               />
             )}

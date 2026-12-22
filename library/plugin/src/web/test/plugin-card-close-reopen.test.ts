@@ -10,7 +10,10 @@ import {
   setActiveStrings,
   setNativeBrowserForTest,
 } from "@prismshadow/penguin-web/internal";
-import { PluginCard, type PluginCardProps } from "@prismshadow/penguin-library-plugin/web/plugin-card";
+import {
+  PluginCard,
+  type PluginCardProps,
+} from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
@@ -96,11 +99,7 @@ describe("PluginCard deferred detail close", () => {
         return h(
           LocaleProvider,
           null,
-          h(
-            TooltipProvider,
-            null,
-            h(MemoryRouter, null, h(PluginCard, props)),
-          ),
+          h(TooltipProvider, null, h(MemoryRouter, null, h(PluginCard, props))),
         );
       }
 

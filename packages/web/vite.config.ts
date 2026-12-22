@@ -240,13 +240,19 @@ export const libraryWebAliases = [
   ...kitAliases,
 ];
 
-function findEnclosingPackageJson(fileId: string, expectedName: string): { name: string; version: string } {
+function findEnclosingPackageJson(
+  fileId: string,
+  expectedName: string,
+): { name: string; version: string } {
   const cleanId = fileId.split("?")[0]!;
   let dir = path.dirname(cleanId);
   for (let i = 0; i < 12; i++) {
     const candidate = path.join(dir, "package.json");
     try {
-      const pkg = JSON.parse(readFileSync(candidate, "utf8")) as { name?: string; version?: string };
+      const pkg = JSON.parse(readFileSync(candidate, "utf8")) as {
+        name?: string;
+        version?: string;
+      };
       if (pkg.name === expectedName && typeof pkg.version === "string") {
         return { name: pkg.name, version: pkg.version };
       }
@@ -262,7 +268,11 @@ function findEnclosingPackageJson(fileId: string, expectedName: string): { name:
   );
 }
 
-function assertPatchedPackageVersion(fileId: string, expectedName: string, expectedVersion: string): void {
+function assertPatchedPackageVersion(
+  fileId: string,
+  expectedName: string,
+  expectedVersion: string,
+): void {
   const pkg = findEnclosingPackageJson(fileId, expectedName);
   if (pkg.version !== expectedVersion) {
     throw new Error(
@@ -340,10 +350,7 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
 `;
         return { code: next, map: null };
       }
-      if (
-        id.includes("@base-ui/utils") &&
-        id.endsWith("/store/ReactStore.mjs")
-      ) {
+      if (id.includes("@base-ui/utils") && id.endsWith("/store/ReactStore.mjs")) {
         ensureVersion(id, "@base-ui/utils", "0.5.0");
         const needle = `  useContextCallback(key, fn) {
     React.useDebugValue(key);
@@ -438,10 +445,7 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
         );
         return { code: next, map: null };
       }
-      if (
-        id.includes("@base-ui/utils") &&
-        id.endsWith("/useScrollLock.mjs")
-      ) {
+      if (id.includes("@base-ui/utils") && id.endsWith("/useScrollLock.mjs")) {
         ensureVersion(id, "@base-ui/utils", "0.5.0");
         const needle = `    // The page is already locked, either by the site author or by a non-Base UI overlay that`;
         const next = replaceExact(
@@ -465,10 +469,7 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
         );
         return { code: next, map: null };
       }
-      if (
-        id.includes("@base-ui/react") &&
-        id.endsWith("/floating-ui-react/hooks/useClick.mjs")
-      ) {
+      if (id.includes("@base-ui/react") && id.endsWith("/floating-ui-react/hooks/useClick.mjs")) {
         ensureVersion(id, "@base-ui/react", "1.9.0");
         let next = replaceExact(
           code,
@@ -790,10 +791,7 @@ if (process.env.NODE_ENV !== "production") FloatingPortal.displayName = "Floatin
 `;
         return { code: next, map: null };
       }
-      if (
-        id.includes("@base-ui/react") &&
-        id.endsWith("/utils/FloatingPortalLite.mjs")
-      ) {
+      if (id.includes("@base-ui/react") && id.endsWith("/utils/FloatingPortalLite.mjs")) {
         ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `export const FloatingPortalLite = /*#__PURE__*/React.forwardRef(function FloatingPortalLite(componentProps, forwardedRef) {`;
         if (!code.includes(needle)) {
@@ -839,10 +837,7 @@ if (process.env.NODE_ENV !== "production") FloatingPortalLite.displayName = "Flo
 `;
         return { code: next, map: null };
       }
-      if (
-        id.includes("@base-ui/react") &&
-        id.endsWith("/floating-ui-react/hooks/useFocus.mjs")
-      ) {
+      if (id.includes("@base-ui/react") && id.endsWith("/floating-ui-react/hooks/useFocus.mjs")) {
         ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `return mergeCleanups(addEventListener(win, 'blur', onBlur),`;
         const helper = `const __sharedWinBlur = new WeakMap();
@@ -893,10 +888,7 @@ function __addSharedWinBlur(win, fn) {
         );
         return { code: next, map: null };
       }
-      if (
-        id.includes("@base-ui/react") &&
-        id.endsWith("/tabs/indicator/TabsIndicator.mjs")
-      ) {
+      if (id.includes("@base-ui/react") && id.endsWith("/tabs/indicator/TabsIndicator.mjs")) {
         ensureVersion(id, "@base-ui/react", "1.9.0");
         const startNeedle = `  const rerender = useForcedRerendering();`;
         const endNeedle = `  const activeTabPosition = isTabSelected ? {`;

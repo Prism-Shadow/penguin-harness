@@ -49,6 +49,8 @@ export abstract class SnapshotPaths {
 @Interface()
 export abstract class AgentPluginLibrary {
   abstract list(): LibraryPlugin[];
+  /** `list` without holding the event loop for the whole of it (the server's `PluginLibrary.current`). */
+  abstract current(): Promise<LibraryPlugin[]>;
   abstract get(name: string): LibraryPlugin | undefined;
   abstract defaultInstalled(): LibraryPlugin[];
   /** Resolves plugin names to their entries, in the order given; 404 `unknown_plugin` on the first name the library does not carry (the server's `resolveLibraryPlugins`). */

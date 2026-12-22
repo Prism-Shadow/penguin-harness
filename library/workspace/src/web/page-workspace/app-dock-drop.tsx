@@ -2,7 +2,7 @@ import { useEffect, useState, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   PAGE_DRAG_TYPE,
-  sessionAppPair,
+  panelHost,
   slotDomId,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
@@ -49,13 +49,9 @@ export function useAppDockDrop() {
       return;
     const slot = (event.target as Element).closest<HTMLElement>("[data-workspace-page][data-pane]");
     const hovered = workspace.layout.pages.find((item) => item.id === slot?.dataset.workspacePage);
-    const pair = sessionAppPair(workspace.layout);
+    // Over a page in one of the conversation's panels, the drop is the conversation's too.
     const session =
-      hovered?.kind === "session"
-        ? hovered
-        : pair && hovered?.id === pair.app.id
-          ? pair.session
-          : null;
+      hovered?.kind === "session" ? hovered : hovered ? panelHost(workspace.layout) : null;
     if (!session) {
       setPreview(null);
       return;

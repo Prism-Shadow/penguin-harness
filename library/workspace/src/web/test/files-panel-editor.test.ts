@@ -162,7 +162,9 @@ const editor = (): HTMLTextAreaElement | null =>
 
 /** The text the source view (or the editor's code layer) shows. */
 const preview = (): string =>
-  [...document.querySelectorAll('[data-slot="source-code"] .line')].map((l) => l.textContent).join("\n");
+  [...document.querySelectorAll('[data-slot="source-code"] .line')]
+    .map((l) => l.textContent)
+    .join("\n");
 
 /** Whether `dialog` offers a button named `name`. */
 const hasButton = (dialog: HTMLElement, name: string): boolean =>
