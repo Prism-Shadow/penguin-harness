@@ -1669,11 +1669,19 @@ export class SessionManager {
        */
       driver?: string;
     },
+    /**
+     * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
+     * right before the input is taken: waiting for the lock, loading the Session and the
+     * switches' hooks can each take longer than the sender waited. Not one of `opts`: those are
+     * data, which the interfaces that read this method compare.
+     */
+    assertWanted?: () => void,
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
+      assertWanted?.();
       const hostedOwner = !this.entries.has(sessionId)
         ? this.runningChildOwner(sessionId)
         : undefined;
@@ -1700,6 +1708,7 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       // Neither started nor queued on a runtime stranded on a model it cannot reach.
       assertNotStranded(entry);
+      assertWanted?.();
       if (
         opts?.steerIfBusy &&
         entry.status === "running" &&
@@ -1713,6 +1722,10 @@ export class SessionManager {
       // Each branch below adds the switches' contexts once it is known to take the input;
       // without a switch nothing is awaited, so a plain Task starts exactly as it always did.
       const hooks = opts?.promptHooks ?? [];
+      const stillWanted = (full: AmspRecord[]): AmspRecord[] => {
+        assertWanted?.();
+        return full;
+      };
       const hostedRunning = this.isHostedChildRunning(entry.sessionId);
       if (
         opts?.interrupt &&
@@ -1721,7 +1734,9 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         this.enqueueInterrupt(entry, {
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: stillWanted(
+            hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          ),
           recall: opts.recall ?? recallStoreOf(input),
           ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
         });
@@ -1734,7 +1749,9 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         entry.followUps.push({
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: stillWanted(
+            hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          ),
           // The original content rides the queue so a recall can hand it back, and so the
           // queued line shows what is waiting (see recallFollowUp). Callers that know more
           // than the input carries pass their own; the rest get it read off the input.
@@ -1751,7 +1768,7 @@ export class SessionManager {
       this.assertIdle(entry);
       this.launchTask(
         entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+        stillWanted(hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input),
         opts?.driver ?? null,
       );
       return { sessionId: entry.sessionId, queued: false };
@@ -1812,6 +1829,13 @@ export class SessionManager {
       objective: string;
       budget: number;
     },
+    /** As startTask's; asked before the start hook runs and after it. */
+    assertWanted?: () => void,
+    /**
+     * Removes the goal file of a start hook that ran for nothing: the stop hook would take the
+     * Session's next Task for a round of that goal.
+     */
+    takeBack?: () => Promise<void>,
   ): Promise<{ sessionId: string }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
@@ -1821,6 +1845,7 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       assertNotStranded(entry);
       this.assertIdle(entry);
+      assertWanted?.();
       const objective = args.objective;
       // A start hook that fails (its script errs or times out, or the sandbox refuses to run
       // it) is a refusal naming its reason, with no Task submitted — not an internal error.
@@ -1842,6 +1867,12 @@ export class SessionManager {
           "goal_start_failed",
           "The goal plugin's user_prompt hook gave no round-1 context.",
         );
+      }
+      try {
+        assertWanted?.();
+      } catch (err) {
+        await takeBack?.();
+        throw err;
       }
       // Round 1 is the user's own message(s) followed by the hook's expansion context stamped
       // as harness-injected (the protocol text points back at the user message as the
@@ -4096,6 +4127,13 @@ export abstract class Sessions {
        */
       driver?: string;
     },
+    /**
+     * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
+     * right before the input is taken: waiting for the lock, loading the Session and the
+     * switches' hooks can each take longer than the sender waited. Not one of `opts`: those are
+     * data, which the interfaces that read this method compare.
+     */
+    assertWanted?: () => void,
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }>;
   /**
    * Retry a failed or stopped run (`POST /retry`): a Task started with EMPTY input, so core
@@ -4133,6 +4171,13 @@ export abstract class Sessions {
       objective: string;
       budget: number;
     },
+    /** As startTask's; asked before the start hook runs and after it. */
+    assertWanted?: () => void,
+    /**
+     * Removes the goal file of a start hook that ran for nothing: the stop hook would take the
+     * Session's next Task for a round of that goal.
+     */
+    takeBack?: () => Promise<void>,
   ): Promise<{ sessionId: string }>;
   /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
   abstract startCompact(sessionId: string): Promise<{ sessionId: string }>;
