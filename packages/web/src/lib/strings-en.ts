@@ -5344,6 +5344,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         ours: () => "PenguinHarness couldn’t send this request",
         unknown: () => "The request failed without a reason",
       },
+      noSuchModel: (p) => `${p} doesn’t have this model`,
       todo: {
         key: "Enter a key that works, then retry.",
         credit: "Top up the account, or choose another model.",

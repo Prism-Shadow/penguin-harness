@@ -163,5 +163,13 @@ describe("a failed request", () => {
     expect(
       failureHelp({ ...nobody, model: { provider: "custom", modelId: "qwen-local" } }).what,
     ).toBe("The model provider doesn’t accept this API key");
+    const noModel = { errorCode: "denied", message: "404 no such model" };
+    expect(failureHelp(noModel).what).toBe("The model provider doesn’t have this model");
+    setActiveStrings(zh);
+    expect(failureHelp(noModel).what).toBe("模型服务没有这个模型");
+    expect(failureHelp({ ...nobody, errorCode: "rate_limited" }).what).toBe(
+      "发给模型服务的请求太多了",
+    );
+    expect(failureHelp({ ...nobody, model }).what).toBe("DeepSeek 不接受这个 API key");
   });
 });

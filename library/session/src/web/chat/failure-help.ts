@@ -99,11 +99,17 @@ export function failureWhat(
   kind: FailureKind = failureKind(failed),
 ): string {
   const { provider, model } = named(failed.model);
-  const said = S.chat.failure.what[kind](provider, model);
-  // The stand-in for a provider nobody named may open the sentence.
-  return said.startsWith(S.chat.failure.provider)
-    ? `${said.charAt(0).toUpperCase()}${said.slice(1)}`
-    : said;
+  const said =
+    kind === "model" && failed.model === undefined
+      ? S.chat.failure.noSuchModel(provider)
+      : S.chat.failure.what[kind](provider, model);
+  // The stand-in for a provider nobody named may open the sentence, and in Chinese stands among
+  // Chinese words, without the spaces a Latin name has.
+  return (
+    said.startsWith(S.chat.failure.provider)
+      ? `${said.charAt(0).toUpperCase()}${said.slice(1)}`
+      : said
+  ).replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, "");
 }
 
 export interface FailureHelp {

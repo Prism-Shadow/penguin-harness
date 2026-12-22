@@ -405,7 +405,7 @@ describe("MessageStream error banner", () => {
       createElement(RouterStream, {
         items: [{ ...gaveUp, model: { provider: "custom", modelId: "claude-4-8" } } as ChatItem],
         version: 1,
-        ctx: { ...ctx, onShowFailure },
+        ctx: { ...ctx, onRetry: async () => {}, onShowFailure },
         onAddExcerpt: () => {},
       }),
     );

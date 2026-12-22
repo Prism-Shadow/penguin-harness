@@ -5611,6 +5611,8 @@ export const zh = {
         ours: (_p: string, _m: string) => "PenguinHarness 没能发出这次请求",
         unknown: (_p: string, _m: string) => "请求失败，没有说明原因",
       },
+      /** `what.model` where the records don't name the model. */
+      noSuchModel: (p: string) => `${p} 没有这个模型`,
       todo: {
         key: "换一个可用的 key，再重试。",
         credit: "请为账户充值，或换一个模型。",
