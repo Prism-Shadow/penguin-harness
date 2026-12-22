@@ -880,7 +880,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   };
 
   app.get("/:sessionId", async (c) => {
-    const row = resolveSession(c);
+    const row = await deps.manager.withParent(resolveSession(c));
     const hasTrace = await deps.sessionService.hasTrace(row);
     const info = await deps.sessionService.toInfo(
       row,

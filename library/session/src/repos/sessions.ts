@@ -149,16 +149,23 @@ export class SessionsRepo implements SessionIndex {
    */
   private read(rows: Record<string, unknown>[]): SessionRow[] {
     type Above = { approval_mode: ApprovalMode; parent_session_id: string | null };
-    let above: ReturnType<Db["prepare"]> | undefined;
+    // The Sessions above, each looked up once: most are among the rows themselves.
+    const known = new Map(rows.map((r) => [r.session_id as string, r as Above | undefined]));
+    const above = (id: string): Above | undefined => {
+      if (!known.has(id)) {
+        const up = this.db
+          .prepare("SELECT approval_mode, parent_session_id FROM sessions WHERE session_id = ?")
+          .get(id);
+        known.set(id, up as Above | undefined);
+      }
+      return known.get(id);
+    };
     return rows.map((r) => {
       let mode = r.approval_mode as ApprovalMode;
       let id = r.session_id as string;
       let parent = (r.parent_session_id as string | null) ?? null;
       for (let hops = 0; parent !== null && parent !== id; hops++) {
-        above ??= this.db.prepare(
-          "SELECT approval_mode, parent_session_id FROM sessions WHERE session_id = ?",
-        );
-        const up = hops < MAX_PARENTS ? (above.get(parent) as Above | undefined) : undefined;
+        const up = hops < MAX_PARENTS ? above(parent) : undefined;
         // Nobody is left to say what this Session may do unasked.
         if (up === undefined) return mapRow(r, stricterMode(mode, "always-ask"));
         mode = stricterMode(mode, up.approval_mode);
@@ -319,6 +326,41 @@ export class SessionsRepo implements SessionIndex {
       .prepare("SELECT * FROM sessions WHERE project_id = ? AND substr(session_id, -length(?)) = ?")
       .all(projectId, suffix, suffix);
     return this.read(rows);
+  }
+
+  /**
+   * The Sessions that may have spawned `child`, the likeliest first: of its Project and Workspace,
+   * and there when it was created. A run stamps its start and its end, so a Session that was in one
+   * then was last active later; those lead, the newest first. A run cut off by a crash left only
+   * its start, hence the day's slack, and a Session whose runs are not stamped (a subagent's, or
+   * one adopted from its Trace) has only its creation; those follow.
+   */
+  possibleParents(
+    child: SessionRow,
+  ): Pick<SessionRow, "projectId" | "agentId" | "sessionId" | "createdAt">[] {
+    const rows = this.db
+      .prepare(
+        `SELECT session_id, agent_id, created_at FROM sessions
+         WHERE project_id = ? AND workspace = ? AND session_id <> ?
+           AND julianday(created_at) <= julianday(?)
+           AND (last_active_at IS NULL OR last_active_at = created_at
+                OR julianday(last_active_at) >= julianday(?) - 1)
+         ORDER BY julianday(last_active_at) >= julianday(?) DESC, created_at DESC`,
+      )
+      .all(
+        child.projectId,
+        child.workspace,
+        child.sessionId,
+        child.createdAt,
+        child.createdAt,
+        child.createdAt,
+      ) as { session_id: string; agent_id: string; created_at: string }[];
+    return rows.map((r) => ({
+      projectId: child.projectId,
+      agentId: r.agent_id,
+      sessionId: r.session_id,
+      createdAt: r.created_at,
+    }));
   }
 
   /** Records a subagent's parent (see SessionRow.parentSessionId for the empty id and its own). */

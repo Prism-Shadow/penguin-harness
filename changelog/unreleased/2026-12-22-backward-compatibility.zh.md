@@ -10,7 +10,7 @@
 
 ## 没有记录父 Session 的子 Agent Session
 
-在 0.2.23 及更早版本中，`web.db` 把子 Agent 的 Session 存为 `allow-all`，也不记录是哪个 Session 派生了它。现在这张表多了一个可为空的 `parent_session_id` 列，已存的审批模式一概不改写。这样的 Session 第一次被打开、读取、复制或设定模式时，`SessionManager.withParent` 会在同一 Project、同一 Workspace 的 Session 中，找到 Trace 里记有这次派生的那一个，并存下它的 id。此后子 Agent 的 Session 不会比这个父 Session 更宽松。
+在 0.2.23 及更早版本中，`web.db` 把子 Agent 的 Session 存为 `allow-all`，也不记录是哪个 Session 派生了它。现在这张表多了一个可为空的 `parent_session_id` 列，已存的审批模式一概不改写。这样的 Session 第一次被打开、收到任务、被复制或设定模式时，`SessionManager.withParent` 会在同一 Project、同一 Workspace 的 Session 中，找到 Trace 里记有这次派生的那一个，并存下它的 id。此后子 Agent 的 Session 不会比这个父 Session 更宽松。在此之前不会去找：列出 Session 时不读取任何 Trace，这样的 Session 在列表里先显示为每次询问。
 
 如果没有 Session 记录这次派生（例如父 Session 已随其 Agent 删除），父 Session 存为空值，该 Session 在每次工具调用前询问。为它设定模式后，就按该模式运行。
 
@@ -26,4 +26,4 @@
 
 ## 保留期限
 
-保留到 1.0。准备 1.0 的人从 `library/platform/src/session-manager.ts` 删除 `withParent` 与 `findParent`，以及 Session 路由和 `SessionService.toInfo` 中的调用，并写一个迁移，把仍没有父 Session 的子 Agent 行设为空值。这一列保留。
+保留到 1.0。准备 1.0 的人从 `library/platform/src/session-manager.ts` 删除 `withParent` 及其在 Session 路由中的调用，删除 `Traces.spawnerOf`、`SessionsRepo.possibleParents`，以及 `SessionService.toInfo` 为父 Session 未知的行显示的模式，并写一个迁移，把仍没有父 Session 的子 Agent 行设为空值。这一列保留。

@@ -452,7 +452,7 @@ export interface UsageRecorderLike {
 }
 
 export interface SessionManagerDeps {
-  traces?: Pick<Traces, "ownedSubagents"> & Partial<Pick<Traces, "readMessagesPage">>;
+  traces?: Pick<Traces, "ownedSubagents"> & Partial<Pick<Traces, "readMessagesPage" | "spawnerOf">>;
   access?: Pick<Access, "canAccess">;
   /** Read a child origin from its actual registered Trace when this process has not seen it. */
   recordedChild?: (row: SessionRow) => Promise<boolean>;
@@ -526,7 +526,6 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
 
 /**
@@ -746,6 +745,8 @@ export class SessionManager {
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
+  /** The last lookup of a subagent's parent; the next one waits for it (withParent). */
+  private parentLookup: Promise<void> = Promise.resolve();
   /** Runtimes the table let go of without a deletion, still being disposed (see release). */
   private readonly releasing = new Set<ReleasingRuntime>();
   /** Open streaming fragments and the current run's records (fed by drive, served to GET /messages; see live-tail.ts). */
@@ -1225,38 +1226,31 @@ export class SessionManager {
   /**
    * `row`, once it is known whose subagent it is. compat(1.0): a subagent's row from before
    * `parentSessionId` stores `allow-all`, which nobody chose, and no parent. The parent is the
-   * Session whose Trace records the spawn, looked up once, when something first opens, copies or
-   * reads the subagent's Session, and written down; the stored mode is left as it is. With no such
-   * Session left it stores an empty parent, and the Session asks. Remove it, and the callers' use
-   * of it, once no supported data root can hold a subagent's row without a parent.
+   * Session whose Trace records the spawn, looked up once, when something opens, copies or changes
+   * this one Session, and written down; the stored mode is left as it is. With no such Session left
+   * it stores an empty parent, and the Session asks, as it is listed until then
+   * (SessionService.toInfo). Remove it, and the callers' use of it, once no supported data root can
+   * hold a subagent's row without a parent.
+   *
+   * One lookup at a time: many Sessions opened at once still read one Trace at a time, and the
+   * second to ask about a Session finds the answer written.
    */
   async withParent(row: SessionRow): Promise<SessionRow> {
+    const { sessions, sources, traces } = this.deps;
     if ((row.parentSessionId ?? null) !== null) return row;
-    const source = this.deps.sources.get(row.sessionId);
+    const source = sources.get(row.sessionId);
     if (source !== "subagent" && (source !== undefined || !(await this.deps.recordedChild?.(row))))
       return row;
-    this.deps.sessions.updateParent(row.sessionId, (await this.findParent(row)) ?? "");
-    return this.deps.sessions.findById(row.sessionId) ?? row;
-  }
-
-  /** The Session whose Trace says it spawned `row`: one of its Project, in the same Workspace. */
-  private async findParent(row: SessionRow): Promise<string | null> {
-    const spawned = Date.parse(row.createdAt);
-    for (const parent of this.deps.sessions.listByProject(row.projectId)) {
-      if (parent.workspace !== row.workspace || parent.sessionId === row.sessionId) continue;
-      // It was there, and in the middle of a run, when it spawned the subagent. A run stamps its
-      // start and its end; one cut off by a crash left only its start, hence the day's slack. A
-      // Session adopted from its Trace carries no stamp but its creation, which says nothing.
-      if (Date.parse(parent.createdAt) > spawned) continue;
-      if (
-        parent.lastActiveAt !== parent.createdAt &&
-        Date.parse(parent.lastActiveAt) < spawned - DAY_MS
-      )
-        continue;
-      const children = await this.deps.traces?.ownedSubagents(parent);
-      if (children?.some((child) => child.sessionId === row.sessionId)) return parent.sessionId;
-    }
-    return null;
+    const unknown = () => (sessions.findById(row.sessionId)?.parentSessionId ?? null) === null;
+    const lookup = this.parentLookup.then(async () => {
+      if (!unknown()) return;
+      const parent = await traces?.spawnerOf?.(row, sessions.possibleParents(row));
+      // Its parent may have run it meanwhile, and said so.
+      if (unknown()) sessions.updateParent(row.sessionId, parent ?? "");
+    });
+    this.parentLookup = lookup.catch(() => {});
+    await lookup;
+    return sessions.findById(row.sessionId) ?? row;
   }
 
   private async resolveSubagent(callerId: string, address: string) {
