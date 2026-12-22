@@ -4,6 +4,8 @@
  * scroll position of every animation frame:
  * - Given a transcript scrolled up, when a message is sent and appears, the view goes down to the
  *   end without ever moving back, and then keeps up with the reply.
+ * - Given a transcript of many tall messages, no row joins above the screen on the way down, where
+ *   it would push back what glides past.
  * - Given steering or a queued message, which appears later, the view goes to the end once the
  *   server has taken it.
  * - Given a send that is refused, or a message sent from somewhere else, the view stays.
@@ -136,6 +138,32 @@ describe("a message sent while scrolled up", () => {
     await pass(100);
     expect(top).toBe(end());
     expect(steady()).toBe(true);
+  });
+
+  it("passes a long transcript without rows joining above the screen on the way", async () => {
+    const long = Array.from(
+      { length: 30 },
+      (_, i): ChatItem => ({ kind: "user_text", id: 100 + i, text: `${i} `.padEnd(680, "word ") }),
+    );
+    const firstRow = () =>
+      Number(
+        scroller.current!.querySelector<HTMLElement>("[data-outline-anchor]")!.dataset
+          .outlineAnchor,
+      );
+    await grow(long, 30 * 276);
+    await pass(64);
+    await act(async () => {
+      await ownSend(scroller, async () => true)();
+    });
+    await grow([...long, { ...MINE, id: 200 }], 30 * 276 + 78);
+    const first: number[] = [];
+    for (let i = 0; i < 100 && top < end(); i++) {
+      first.push(firstRow());
+      await pass(16);
+    }
+    expect(top).toBe(end());
+    expect(first).toEqual([...first].sort((a, b) => a - b));
+    expect(first.at(-1)).toBeGreaterThan(first[0]!);
   });
 
   it("goes to the end also for steering, whose message appears after the running turn", async () => {

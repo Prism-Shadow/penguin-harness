@@ -795,7 +795,12 @@ export const MessageStream = memo(function MessageStream({
     () => pendingRestoreAnchorRef.current !== null && !anchorMissingRef.current,
     [],
   );
-  const isFollowing = useCallback(() => followRef.current?.snaps === true, []);
+  // Not on the way down to the latest message either: rows mounted above the screen would push
+  // back what glides past. They come in once the view has landed and holds its end.
+  const isFollowing = useCallback(
+    () => followRef.current?.snaps === true && !returningRef.current,
+    [],
+  );
   const preparePrependAnchor = useCallback(() => {
     const el = scrollRef.current;
     if (!el || followRef.current?.snaps) return;
