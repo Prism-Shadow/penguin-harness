@@ -40,8 +40,8 @@ export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRe
     layoutDependency: string,
   ) => (
     // Always there, so "Show less" fading in under the revealed rows (and the reveal row
-    // fading out) animates in a list that stays.
-    <SidebarMenu compact className="relative pt-0.5 empty:hidden">
+    // fading out) animates in a list that stays, and keeps its place on screen (hold-place.ts).
+    <SidebarMenu compact data-list-more="" className="relative pt-0.5 empty:hidden">
       <MotionList>
         {plan.hidden > 0 && (
           <ListMoreRow

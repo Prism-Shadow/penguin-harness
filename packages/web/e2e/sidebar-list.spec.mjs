@@ -12,9 +12,14 @@
  *   largest, and every icon grows with the text; what opens a folder starts where titles start.
  * - A folder's path is read beside the sidebar, over no row, and breaks at its separators.
  * - One click shows a long folder whole, each row in its place from the first frame.
+ * - What is clicked to close a folder, or to put its rows away again, stays under the pointer, on every
+ *   frame, wherever the list is scrolled to; a second click there opens the folder again.
+ * - A conversation that rises past what is on screen moves none of it, on any frame.
  * - The search finds a conversation the list never loaded, and says so when there is none.
  * - A conversation that finishes while the reader is elsewhere goes from the turning ring to a
  *   check with a name and a heavier title, both gone once it is opened; its row never moves.
+ * - No row changes its place for a start, and none moves at all while the pointer is on the list: with
+ *   the folders or the Agents as groups, during a drag, and with a modifier key pressed.
  * - The phone's drawer opens without a hint over the rows.
  * - A conversation keeps its place while it runs, and no row changes place under the pointer: what
  *   has risen or come meanwhile shows once the pointer has left the sidebar, and what was archived
@@ -48,13 +53,11 @@ let create = null;
 let ctx = null;
 const LONG = "a-folder-with-a-rather-long-name-that-the-column-cannot-show-whole";
 
-test.beforeAll(async () => {
-  test.setTimeout(240_000);
-  ctx = await request.newContext();
-  await provisionAndLogin(ctx, U, P);
-  const projects = await (await ctx.get(`${BASE}/api/projects`)).json();
-  const projectId = projects.projects[0].projectId;
-  const put = await ctx.put(`${BASE}/api/projects/${projectId}/models`, {
+/** The user's Project, able to run on the mock. */
+async function projectOf(who) {
+  const { projects } = await (await who.get(`${BASE}/api/projects`)).json();
+  const projectId = projects[0].projectId;
+  const put = await who.put(`${BASE}/api/projects/${projectId}/models`, {
     data: {
       defaultModel: { provider: "custom", modelId: "claude-4-8" },
       models: [
@@ -69,6 +72,14 @@ test.beforeAll(async () => {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
+  return projectId;
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(240_000);
+  ctx = await request.newContext();
+  await provisionAndLogin(ctx, U, P);
+  const projectId = await projectOf(ctx);
   // Real directories: a Workspace is validated by realpath and must exist.
   const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
   const folder = async (name) => {
@@ -254,6 +265,64 @@ test("one click shows a long folder whole", async ({ page }) => {
   await expect(sidebarOf(page).getByText(OLDEST)).toHaveCount(1);
 });
 
+/** How far something moved. Rows stand on fractions of a pixel, and are made up for in whole ones. */
+const spread = (tops) => Math.max(...tops) - Math.min(...tops);
+
+/** Clicks the middle of `target`, and returns how far `follow` moved in the frames painted after. */
+async function clickAndFollow(page, target, follow) {
+  const box = await target.boundingBox();
+  await follow.evaluate((el) => {
+    const seen = (window.__seen = []);
+    const channel = new MessageChannel();
+    // After the frame: what a change of size puts right before the paint is right by then.
+    channel.port1.onmessage = () => {
+      seen.push(Math.round(el.getBoundingClientRect().top));
+      requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    channel.port2.postMessage(0);
+  });
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(900);
+  return spread(await page.evaluate(() => window.__seen));
+}
+
+test("what is clicked stays where it is as its folder closes or gets shorter", async ({ page }) => {
+  // Low enough for the list to scroll even with its folders closed to their first page.
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await openList(page);
+  const folder = sidebarOf(page)
+    .locator("[data-group-key]")
+    .filter({ has: page.locator("[data-session-group-head]", { hasText: "many" }) });
+  const head = folder.locator("[data-session-group-head]");
+  await folder.getByRole("button", { name: /展开其余/ }).click();
+  await expect(rowsOf(page)).toHaveCount(MANY + 6);
+  const less = folder.getByRole("button", { name: "收起" });
+  // The list of that one row, in which the other takes its place.
+  const last = folder.locator("ul").last();
+  await less.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  const y = (await less.boundingBox()).y;
+  expect(await clickAndFollow(page, less, last)).toBeLessThanOrEqual(1);
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE + 6);
+  expect(
+    Math.abs((await folder.getByRole("button", { name: /展开其余/ }).boundingBox()).y - y),
+  ).toBeLessThanOrEqual(1);
+
+  // Scrolled into the folder, so that its row is pinned over its conversations.
+  const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+  const group = await folder.boundingBox();
+  await list.evaluate(
+    (el, by) => (el.scrollTop += by),
+    group.y - (await list.boundingBox()).y + 120,
+  );
+  await page.waitForTimeout(400);
+  const button = head.locator('[data-sidebar="menu-button"]');
+  expect(await clickAndFollow(page, button, head)).toBeLessThanOrEqual(1);
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  expect(await clickAndFollow(page, button, head)).toBeLessThanOrEqual(1);
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+});
+
 test("the search reaches what the list has not loaded", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openList(page);
@@ -408,6 +477,67 @@ test("a folder keeps its place while something starts in it", async ({ page }) =
   await expect.poll(async () => (await names())[0]?.trim()).toBe("many");
 });
 
+/** Where the rows of the list stand, on every painted frame until `stop` says to. */
+const watchRows = (list) =>
+  list.evaluate((box) => {
+    const frames = (window.__frames = []);
+    const channel = new MessageChannel();
+    const view = box.getBoundingClientRect();
+    channel.port1.onmessage = () => {
+      frames.push(
+        [...box.querySelectorAll("[data-session-id]")].flatMap((row) => {
+          const { top, bottom } = row.getBoundingClientRect();
+          // Under the pinned headings and above the edge: what the reader sees.
+          return top > view.top + 70 && bottom < view.bottom
+            ? [[row.getAttribute("data-session-id"), Math.round(top)]]
+            : [];
+        }),
+      );
+      if (window.__frames === frames) requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    channel.port2.postMessage(0);
+  });
+
+test("a row that rises past the view, from below it to above, moves nothing on screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await openList(page);
+  await page.mouse.move(900, 400);
+  const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+  // Three rows into the long folder; the one that will run is under the list's lower edge.
+  const rises = await list.evaluate((box) => {
+    const head = [...box.querySelectorAll("[data-session-group-head]")].find((el) =>
+      el.textContent.includes("many"),
+    );
+    const rows = [...head.closest("[data-group-key]").querySelectorAll("[data-session-id]")];
+    box.style.maxHeight = "12rem";
+    box.scrollTop += rows[2].getBoundingClientRect().top - box.getBoundingClientRect().top - 64;
+    return rows.at(-1).dataset.sessionId;
+  });
+  await page.waitForTimeout(400);
+  await watchRows(list);
+  const task = await page.request.post(`${BASE}/api/sessions/${rises}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  const first = list.locator("[data-group-key]", { hasText: "many" }).locator("[data-session-id]");
+  await expect(first.first()).toHaveAttribute("data-session-id", rises, { timeout: 60_000 });
+  await page.waitForTimeout(600);
+  const frames = await page.evaluate(() => {
+    const { __frames } = window;
+    window.__frames = null;
+    return __frames;
+  });
+  const seen = new Map();
+  for (const frame of frames)
+    for (const [id, top] of frame) seen.set(id, (seen.get(id) ?? new Set()).add(top));
+  expect(seen.size).toBeGreaterThan(1);
+  // It glides past them itself.
+  seen.delete(rises);
+  for (const [id, tops] of seen) expect(spread([...tops]), id).toBeLessThanOrEqual(1);
+});
+
 test("a row that rises out of a scrolled list leaves the others in their places", async ({
   page,
 }) => {
@@ -511,4 +641,68 @@ test("no row leaves its place for a start, nor under the pointer", async ({ page
   await page.keyboard.press("ControlOrMeta+Alt+KeyS");
   await page.keyboard.type("Waiting for");
   await expect(rowsOf(page).filter({ hasText: "Waiting for the hand" })).toHaveCount(1);
+});
+
+test("no row moves by Agent, while one is dragged, or for a modifier key", async ({ page }) => {
+  await provisionAndLogin(page.request, `${U}b`, P);
+  await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
+  const api = `${BASE}/api/projects/${await projectOf(page.request)}/agents`;
+  const second = await page.request.post(api, { data: { agentId: "second", name: "Second" } });
+  expect(second.ok(), await second.text()).toBeTruthy();
+  const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
+  const add = async (agent) => {
+    const made = await page.request.post(`${api}/${agent}/sessions`, { data: { workspace: root } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    return (await made.json()).session.sessionId;
+  };
+  // More than one page of them for the first Agent, whose rows stand over the other's.
+  for (let i = 0; i < 3; i++) await add("second");
+  for (let i = 0; i < 14; i++) await add("default_agent");
+  await page.addInitScript(() => {
+    localStorage.setItem("penguin.sidebarGroupMode", "agent");
+    localStorage.setItem("penguin.sidebarSortMode", "manual");
+  });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(`${BASE}/chat`);
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE + 3);
+  const group = sidebarOf(page)
+    .locator("[data-group-key]")
+    .filter({ has: page.locator("[data-session-group-head]", { hasText: "Second" }) });
+  const row = group.locator("[data-session-id]").nth(1);
+  const tops = () =>
+    rowsOf(page).evaluateAll((rows) =>
+      rows.map((el) => {
+        const id = el.closest("[data-session-id]")?.getAttribute("data-session-id");
+        return `${id} ${Math.round(el.getBoundingClientRect().top)}`;
+      }),
+    );
+  /** A chat comes elsewhere: nothing moves until the pointer is gone, then it is there. */
+  const comes = async (agent, during = async () => {}, after = async () => {}) => {
+    await row.hover();
+    await page.waitForTimeout(1200);
+    await during();
+    const before = await tops();
+    const id = await add(agent);
+    await page.waitForTimeout(2500);
+    expect(await tops()).toEqual(before);
+    await after();
+    await page.mouse.move(900, 500);
+    await expect(sidebarOf(page).locator(`[data-session-id="${id}"]`)).toHaveCount(1);
+    await page.waitForTimeout(600);
+  };
+  await comes("default_agent");
+  await comes("second", async () => {
+    await page.keyboard.press("Shift");
+    await page.keyboard.press("Meta");
+  });
+  await comes(
+    "second",
+    async () => {
+      const { x, y, width } = await row.boundingBox();
+      await page.mouse.down();
+      await page.mouse.move(x + width / 2 + 12, y + 8, { steps: 4 });
+      await page.waitForTimeout(400);
+    },
+    () => page.mouse.up(),
+  );
 });

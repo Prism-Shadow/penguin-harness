@@ -1,15 +1,29 @@
 /**
- * Keeps the conversations being read where they are while the list changes above them: a new one
- * arriving, a folder folding or moving up. Browsers do this themselves (scroll anchoring), but not
- * for a row inside a box that a scroll-driven transform moves, and over the macOS material every
- * row is in one (`HeadCut`, sticky-heads.tsx). There this stands in for the browser's own
- * anchoring, which is off for the list meanwhile: the two would correct each other.
+ * Keeps what the reader looks at in its place while the list changes. The row they clicked stays
+ * under the pointer as its folder closes or gives its rows back, so that a second click undoes the
+ * first. Otherwise the conversations on screen stay: a folder that closes or moves above them, or
+ * one that gains a conversation, is made up for by scrolling. Where any of them is still in its
+ * place, nothing is made up for: a conversation that rises from the middle of the view only passes
+ * the ones above it.
+ *
+ * The browser's own scroll anchoring is off for the list: the two would correct each other. It
+ * does not know what was clicked, passes over pinned heads, and cannot follow a row inside a box
+ * that a scroll-driven transform moves, as every row is over the macOS material (`HeadCut`,
+ * sticky-heads.tsx).
  *
  * The cut has to hold without script because scrolling runs without it. A change to the list
  * cannot: it is made by script, so this one is never late.
  */
-const PANELS = '[data-session-group] > [data-slot="collapsible-content"]';
+const GROUPS = "[data-session-group]";
+const PANELS = `${GROUPS} > [data-slot="collapsible-content"]`;
 const ROWS = '[data-sidebar="menu-item"]';
+
+/** What a click can make the list shorter from: a group's row, the "show less" under its rows. */
+const PRESSED = "[data-session-group-head], [data-list-more]";
+/** The change a click makes starts within this; one that comes later is not the click's. */
+const ANSWER_MS = 1000;
+
+type Places = [HTMLElement, number][];
 
 /** Where a row stands in the list's length: no scrolling, and no motion on its way, counted in. */
 function placeOf(row: HTMLElement, scroller: HTMLElement): number {
@@ -22,65 +36,121 @@ function placeOf(row: HTMLElement, scroller: HTMLElement): number {
   return place;
 }
 
-/** The rows on screen or a scroll away, in order: a closing folder's leave as its panel shrinks. */
-function rowPlaces(list: HTMLElement, scroller: HTMLElement): [HTMLElement, number][] {
-  return Array.from(list.querySelectorAll<HTMLElement>(PANELS)).flatMap((panel) => {
+/** The groups, and the rows that show: a closing folder's leave as its panel shrinks. */
+function placesIn(list: HTMLElement, scroller: HTMLElement): Places {
+  const at = (box: HTMLElement): Places[number] => [box, placeOf(box, scroller)];
+  const rows = Array.from(list.querySelectorAll<HTMLElement>(PANELS)).flatMap((panel) => {
     const end = placeOf(panel, scroller) + panel.offsetHeight;
-    return Array.from(panel.querySelectorAll<HTMLElement>(ROWS))
-      .map((row): [HTMLElement, number] => [row, placeOf(row, scroller)])
-      .filter(([, place]) => place < end);
+    return Array.from(panel.querySelectorAll<HTMLElement>(ROWS), at).filter(
+      ([, place]) => place < end,
+    );
   });
+  return [...Array.from(list.querySelectorAll<HTMLElement>(GROUPS), at), ...rows];
 }
 
-/** A row that changes place by itself turns its scroll anchoring off, as it would for a browser. */
-function mayHold(row: HTMLElement): boolean {
-  return row.isConnected && row.style.overflowAnchor !== "none";
+/** The way most of what is on screen went: the least that any of it moved. */
+export function leastMove(moves: readonly number[]): number {
+  return moves.reduce((least, by) => (Math.abs(by) < Math.abs(least) ? by : least), moves[0] ?? 0);
 }
 
-/** Holds the first row under the pinned heads in its place; returns how to stop. */
+export interface HeldPlace {
+  /** Makes up for a change to the list now, before anything measures where the rows went. */
+  settle: () => void;
+  stop: () => void;
+}
+
 export function holdPlace(
   scroller: HTMLElement,
   list: HTMLElement,
   /** How far the pinned heads reach below the scroller's top edge. */
   headsEnd: () => number,
-): () => void {
+): HeldPlace {
   let top = scroller.scrollTop;
-  let places: [HTMLElement, number][] = [];
+  let places: Places = [];
+  let clicked: { row: HTMLElement; y: number; at: number } | null = null;
+
+  const answering = () => clicked !== null && performance.now() - clicked.at <= ANSWER_MS;
+  const onScreen = (row: HTMLElement) =>
+    row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+
+  /**
+   * Keeps the list as long as the view needs, or its end would pull a clicked row down as the rows
+   * under it go. The room goes as the reader scrolls away from it.
+   */
+  const keepRoom = () => {
+    const around = scroller.scrollHeight - list.offsetHeight;
+    const needed = scroller.scrollTop > 0 ? scroller.scrollTop + scroller.clientHeight - around : 0;
+    const end = list.lastElementChild?.getBoundingClientRect().bottom ?? 0;
+    const filled = !answering() && end - list.getBoundingClientRect().top >= needed;
+    list.style.minHeight = needed === 0 || filled ? "" : `${needed}px`;
+  };
+
+  const click = (event: MouseEvent) => {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>(PRESSED) : null;
+    const y = row === null ? -1 : onScreen(row);
+    // Clicked by script it may be out of sight, and then it is not what the reader looks at.
+    const seen = row !== null && y >= 0 && y < scroller.clientHeight;
+    clicked = seen ? { row, y, at: performance.now() } : null;
+    if (seen) keepRoom();
+  };
+  /** Whether the clicked row says where the list is to be: not once more came in above it. */
+  const holdClicked = (): boolean => {
+    if (clicked === null || !answering() || !clicked.row.isConnected) return false;
+    const by = onScreen(clicked.row) - clicked.y;
+    if (by > 0.5) return false;
+    if (by < -0.5) scroller.scrollTop += by;
+    // A folder closes over many frames.
+    clicked.at = performance.now();
+    return true;
+  };
+
+  const watched = new WeakSet<Element>();
+  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => hold());
   const hold = () => {
-    const needed = document.documentElement.hasAttribute("data-vibrancy");
-    scroller.style.overflowAnchor = needed ? "none" : "";
-    if (!needed) {
-      places = [];
-      return;
-    }
-    // By the places before the change, and the scrolling before it: a list that got shorter has
-    // been moved to its new end by now. At its top a list shows what arrives.
-    if (top > 0) {
+    // By the scrolling before the change: a list that got shorter has been moved to its new end.
+    if (scroller.scrollTop !== top) scroller.scrollTop = top;
+    // At its top a list shows what arrives.
+    if (!holdClicked() && top > 0) {
       const from = top + headsEnd();
-      const held = places.find(([row, place]) => place >= from && mayHold(row));
-      const by = held === undefined ? 0 : placeOf(held[0], scroller) - held[1];
-      if (by !== 0 || scroller.scrollTop !== top) scroller.scrollTop = top + by;
+      const to = top + scroller.clientHeight;
+      const seen = places.filter(([box, at]) => at >= from && at < to && box.isConnected);
+      const by = leastMove(seen.map(([box, at]) => placeOf(box, scroller) - at));
+      if (by !== 0) scroller.scrollTop = top + by;
     }
     top = scroller.scrollTop;
-    places = rowPlaces(list, scroller);
+    places = placesIn(list, scroller);
+    // The sections and not the list: the room kept at its end would hide their getting shorter.
+    for (const section of Array.from(list.children)) {
+      if (watched.has(section)) continue;
+      watched.add(section);
+      sizes?.observe(section);
+    }
   };
   const scrolled = () => {
+    // By the reader, not by the lines above.
+    if (scroller.scrollTop !== top) clicked = null;
     top = scroller.scrollTop;
+    if (list.style.minHeight !== "") keepRoom();
   };
+
+  scroller.style.overflowAnchor = "none";
   hold();
+  list.addEventListener("click", click, { capture: true });
   scroller.addEventListener("scroll", scrolled, { passive: true });
   // Before the frame is drawn: rows added, removed or moved, then heights changing over frames.
   const changes = new MutationObserver(hold);
   changes.observe(list, { childList: true, subtree: true });
-  const material = new MutationObserver(hold);
-  material.observe(document.documentElement, { attributeFilter: ["data-vibrancy"] });
-  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(hold);
-  sizes?.observe(list);
-  return () => {
-    scroller.removeEventListener("scroll", scrolled);
-    changes.disconnect();
-    material.disconnect();
-    sizes?.disconnect();
-    scroller.style.overflowAnchor = "";
+  return {
+    settle: () => {
+      if (changes.takeRecords().length > 0) hold();
+    },
+    stop: () => {
+      list.removeEventListener("click", click, { capture: true });
+      scroller.removeEventListener("scroll", scrolled);
+      changes.disconnect();
+      sizes?.disconnect();
+      scroller.style.overflowAnchor = "";
+      list.style.minHeight = "";
+    },
   };
 }

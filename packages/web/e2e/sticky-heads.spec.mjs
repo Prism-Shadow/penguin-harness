@@ -255,7 +255,7 @@ test("a conversation that rises does not take the list up with it", async ({ pag
   await open(page);
   const list = page.locator(SCROLLER);
   await standIn(list, 1);
-  // In one step, as the list does it: the row is marked, then stands at the top of its folder.
+  // In one step, as the list does it.
   const moved = await list.evaluate(async (el) => {
     const frames = () =>
       new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -267,7 +267,6 @@ test("a conversation that rises does not take the list up with it", async ({ pag
       throw new Error("the folder ends at the first row");
     if (riser === riser.parentElement.firstElementChild) throw new Error("the row is at the top");
     const before = { scrollTop: el.scrollTop, next: next.getBoundingClientRect().top };
-    riser.style.overflowAnchor = "none";
     riser.parentElement.prepend(riser);
     await frames();
     return {

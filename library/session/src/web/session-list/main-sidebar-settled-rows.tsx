@@ -14,8 +14,7 @@ import { NOTHING_SETTLED, settleRows } from "./settle-rows";
  * delete, a conversation they start, each letter of a search. It catches up when the hand is gone.
  *
  * From here on the scope has that list. `placeOf` is the last use it orders conversations by
- * (settle-rows.ts), `moving` the rows that are to change place or just did, `gone` the ones that
- * were archived or deleted meanwhile.
+ * (settle-rows.ts), `gone` the ones that were archived or deleted meanwhile.
  */
 export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSidebarSearchOpen>) {
   const { allSessions, isDeleted, activeSessionId, rootRef, searchQuery } = scope;
@@ -51,7 +50,7 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
   /** The conversations the reader archived, deleted or brought back here. */
   const mineRef = useRef(new Set<string>());
   /** The list on screen. */
-  const shown = useRef({ projectId, query: searchQuery, list: now, rows: NOTHING_SETTLED });
+  const shown = useRef({ projectId, query: searchQuery, list: now, places: NOTHING_SETTLED });
   const behind = useRef(false);
   const [, catchUp] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -78,10 +77,10 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
     () => (list === now ? { ...now, gone: NONE_GONE } : heldRows(list, allSessions, isDeleted)),
     [list, now, allSessions, isDeleted],
   );
-  const before = last.projectId === projectId ? last.rows : NOTHING_SETTLED;
-  const rows = settleRows(current.sessions, before, held);
+  const before = last.projectId === projectId ? last.places : NOTHING_SETTLED;
+  const places = settleRows(current.sessions, before, held);
   useLayoutEffect(() => {
-    shown.current = { projectId, query: searchQuery, list, rows };
+    shown.current = { projectId, query: searchQuery, list, places };
     behind.current = held && list !== now;
   });
   useEffect(() => {
@@ -89,7 +88,6 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
     if (behind.current && hand.current?.on !== true) catchUp();
   });
 
-  const { places, moving } = rows;
   const placeOf = (s: SessionInfo) => places.get(s.sessionId) ?? s.lastActiveAt;
-  return { ...scope, ...list, ...current, placeOf, moving, askedRef, mineRef };
+  return { ...scope, ...list, ...current, placeOf, askedRef, mineRef };
 }

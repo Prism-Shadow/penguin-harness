@@ -2,14 +2,10 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
 type Row = Pick<SessionInfo, "sessionId" | "lastActiveAt" | "status">;
 
-export interface SettledRows {
-  /** The last use each conversation is ordered by, which may be behind its own. */
-  places: ReadonlyMap<string, string>;
-  /** The conversations that are to change place, or did in the last change. */
-  moving: ReadonlySet<string>;
-}
+/** The last use each conversation is ordered by, which may be behind its own. */
+export type Places = ReadonlyMap<string, string>;
 
-export const NOTHING_SETTLED: SettledRows = { places: new Map(), moving: new Set() };
+export const NOTHING_SETTLED: Places = new Map();
 
 /**
  * Where the conversations stand in the list: by last use, but nobody moves for having started.
@@ -19,19 +15,13 @@ export const NOTHING_SETTLED: SettledRows = { places: new Map(), moving: new Set
  *
  * Returns what it was given while nothing changes.
  */
-export function settleRows(rows: readonly Row[], settled: SettledRows, held: boolean): SettledRows {
-  const before = settled.places;
+export function settleRows(rows: readonly Row[], before: Places, held: boolean): Places {
   const places = new Map<string, string>();
-  const moving = new Set<string>();
   for (const { sessionId, lastActiveAt, status } of rows) {
     const place = before.get(sessionId) ?? lastActiveAt;
-    if (before.has(sessionId) && (status !== "idle" || place !== lastActiveAt))
-      moving.add(sessionId);
     places.set(sessionId, held || status !== "idle" ? place : lastActiveAt);
   }
   const same =
-    places.size === before.size &&
-    [...places].every(([id, at]) => before.get(id) === at) &&
-    [...moving].every((id) => settled.moving.has(id));
-  return same ? settled : { places, moving };
+    places.size === before.size && [...places].every(([id, at]) => before.get(id) === at);
+  return same ? before : places;
 }
