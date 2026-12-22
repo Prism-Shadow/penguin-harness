@@ -7,7 +7,7 @@ export type * from "./types.js";
 export { FLOE_NAMES, isFloeName } from "./catalog.js";
 export { checkFloe, formatIssues, type FloeReport } from "./check.js";
 export { evaluate, type Evaluated } from "./evaluate.js";
-export { evolutionSentence, evolutionTotal } from "./evolution.js";
+export { evolutionSentence, evolutionTotal, evolutionVersions } from "./evolution.js";
 export { elementFallback, hasFloe, toFallback, type FallbackOptions } from "./fallback.js";
 export { formText, missingAnswers, readAnswers } from "./form.js";
 export { formatChange, formatFigure } from "./format.js";

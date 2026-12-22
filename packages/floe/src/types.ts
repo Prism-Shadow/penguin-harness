@@ -310,6 +310,12 @@ export interface FloeButtonProps {
   set?: Readonly<Record<string, FloeValue>>;
   /** Text for the composer. It is put there and never sent. */
   send?: string;
+  /**
+   * What it asks for is not an answer to this reply, and its text says by itself what it means, so
+   * it still works once the conversation has moved on (undoing one named upgrade). Absent = the
+   * button closes with the question, as answers do. Written by scripts; the guide leaves it out.
+   */
+  anytime?: true;
 }
 
 // ------------------------------------------------------------------ Evolution
@@ -345,6 +351,15 @@ export interface FloeEvolutionLesson {
   summary?: string;
 }
 
+/** A scored version as the reader knows it. */
+export interface FloeEvolutionVersion {
+  /** The Agent's version (`v5`), or `Attempt 1` for one that never became a version. */
+  name: string;
+  adopted: boolean;
+  /** Scored and turned down; false as well while the run is still deciding. */
+  rejected: boolean;
+}
+
 /** A run of Self-Evolution Mode. A value that is not known is absent, never zero. */
 export interface FloeEvolutionProps {
   phase: FloeEvolutionPhase;
@@ -352,6 +367,7 @@ export interface FloeEvolutionProps {
   outcome?: FloeEvolutionOutcome;
   /** The Agent's version before and after; equal when it did not change. */
   agent?: { from: number; to: number };
+  /** One key per scored version. What to call each is `evolutionVersions`' to say. */
   versions: readonly string[];
   scores: readonly FloeEvolutionScore[];
   /** Versions that were scored and not adopted, by index in `versions`. */
