@@ -82,6 +82,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  screen,
   session,
   shell,
 } from "electron";
@@ -152,6 +153,13 @@ import { readWindowAppearance, writeWindowAppearance } from "./window-appearance
 import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
+import {
+  followWindowPlace,
+  readWindowPlace,
+  windowOpening,
+  writeWindowPlace,
+} from "./window-place.js";
+import type { WindowPlace } from "./window-place.js";
 import { installShellDownloads } from "./shell-downloads.js";
 import type { TrayLocale } from "./tray-menu.js";
 import { installTray } from "./tray.js";
@@ -347,13 +355,28 @@ function toggleDevTools(): void {
   else win.webContents.openDevTools({ mode: "detach" });
 }
 
+/** Keeps the main window's place in the data root, for the next time it opens. */
+function rememberPlace(place: WindowPlace): void {
+  if (shellDataRoot === null) return;
+  try {
+    writeWindowPlace(shellDataRoot, place);
+  } catch (err) {
+    logLine(`[shell] the window's place could not be saved: ${String(err)}`);
+  }
+}
+
 function createWindow(url: string): void {
   // Linux window/taskbar icon (and Windows dev runs); packaged Windows uses the exe
   // resources and macOS its bundle icns, so those ignore it (see app-icon.ts).
   const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
+  // Where it was when it last closed (window-place.ts).
+  const opening = windowOpening(
+    shellDataRoot === null ? null : readWindowPlace(shellDataRoot),
+    screen.getAllDisplays(),
+    screen.getPrimaryDisplay(),
+  );
   win = new BrowserWindow({
-    width: 1280,
-    height: 860,
+    ...opening.bounds,
     show: false,
     autoHideMenuBar: true,
     // No system title bar: the Web App's top row takes its place (see title-bar.ts).
@@ -375,8 +398,14 @@ function createWindow(url: string): void {
   });
   builtinBrowser.host(win);
   reportMaximized(win);
+  followWindowPlace(win, {
+    displayOf: (bounds) => screen.getDisplayMatching(bounds),
+    write: rememberPlace,
+  });
   win.once("ready-to-show", () => {
+    if (opening.maximized) win?.maximize();
     win?.show();
+    if (opening.fullScreen) win?.setFullScreen(true);
     closeStartWindow();
   });
   // The automatic update schedule reaches the network: it starts once a window is on screen.
