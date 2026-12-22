@@ -5,6 +5,9 @@
  * again draws its file cards in the first frame, at their height, and asks the server behind it.
  * On the first visit the answer comes with the messages: they are shown once the files their
  * replies name are known, or after `FILES_WAIT_MS`.
+ *
+ * An answer holds for the replies that had ended when it was given. A Task may write or delete a
+ * file that was named before, so the reply of one that ends later asks anew (`ended`).
  */
 import { useEffect, useMemo, useState } from "react";
 import { api, isFilePathLike, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
@@ -16,6 +19,8 @@ export const FILES_WAIT_MS = 600;
 const PATHS_PER_REQUEST = 100;
 
 export interface NamedFiles {
+  /** Forgets what was said before the newest of these replies ended about the files they name. */
+  ended: (items: readonly ChatItem[], workspace: string | null) => void;
   /** Which of these exist, as last answered; null while one of them never was. */
   known: (paths: readonly string[]) => ReadonlySet<string> | null;
   /**
@@ -53,37 +58,57 @@ export function createNamedFiles(scopeKey: string | null, sessionId: string | nu
   /** Being asked, or answered with yes since the page opened. */
   const asked = new Map<string, Promise<void>>();
   let next: { paths: string[]; done: Promise<void> } | null = null;
+  let ownUntil = -Infinity;
 
   const known: NamedFiles["known"] = (paths) => {
     const held = answers(false);
     return paths.every((p) => held.has(p)) ? new Set(paths.filter((p) => held.get(p))) : null;
   };
-  /** Keeps what the server said of these; says whether it did. */
-  const read = async (paths: string[]): Promise<boolean> => {
+  /** Keeps what the server said of these, unless they are being asked anew; says whether it did. */
+  const read = async (paths: string[], done: Promise<void>): Promise<boolean> => {
     if (sessionId === null) return false;
     try {
       const existing = new Set((await api.statSessionFiles(sessionId, paths)).existing);
       const held = answers(true);
-      for (const p of paths) held.set(p, existing.has(p));
+      for (const p of paths) if (asked.get(p) === done) held.set(p, existing.has(p));
       return true;
     } catch {
       return false;
     }
   };
-  const flush = async (paths: string[]) => {
+  const flush = async ({ paths, done }: { paths: string[]; done: Promise<void> }) => {
     const chunks: string[][] = [];
     for (let i = 0; i < paths.length; i += PATHS_PER_REQUEST)
       chunks.push(paths.slice(i, i + PATHS_PER_REQUEST));
     await Promise.all(
       chunks.map(async (chunk) => {
-        const said = await read(chunk);
+        const said = await read(chunk, done);
         const held = answers(false);
-        for (const p of chunk) if (!said || !held.get(p)) asked.delete(p);
+        for (const p of chunk)
+          if (asked.get(p) === done && (!said || !held.get(p))) asked.delete(p);
       }),
     );
   };
   return {
     known,
+    ended: (items, workspace) => {
+      const until = readSessionUiSnapshot(scopeKey, sessionId)?.filesUntil ?? ownUntil;
+      let newest = until;
+      for (let i = items.length - 1; i >= 0; i -= 1) {
+        const item = items[i]!;
+        if (item.kind !== "task_stats" || item.atMs === undefined) continue;
+        if (item.atMs <= until) break;
+        newest = Math.max(newest, item.atMs);
+        for (const p of filesNamedIn(item.assistantText, workspace)) {
+          answers(false).delete(p);
+          asked.delete(p);
+        }
+      }
+      if (newest === until) return;
+      const snapshot = ensureSessionUiSnapshot(scopeKey, sessionId);
+      if (snapshot) snapshot.filesUntil = newest;
+      else ownUntil = newest;
+    },
     ask: async (paths) => {
       for (const p of paths) {
         if (asked.has(p)) continue;
@@ -91,14 +116,19 @@ export function createNamedFiles(scopeKey: string | null, sessionId: string | nu
           const batch = { paths: [] as string[], done: Promise.resolve() };
           batch.done = Promise.resolve().then(() => {
             next = null;
-            return flush(batch.paths);
+            return flush(batch);
           });
           next = batch;
         }
         next.paths.push(p);
         asked.set(p, next.done);
       }
-      await Promise.all(paths.map((p) => asked.get(p)));
+      // Asked anew meanwhile, as a Task ended: the newer answer is the one to wait for.
+      let waited: (Promise<void> | undefined)[];
+      do {
+        waited = paths.map((p) => asked.get(p));
+        await Promise.all(waited);
+      } while (paths.some((p, i) => asked.has(p) && asked.get(p) !== waited[i]));
       return known(paths);
     },
   };
@@ -137,6 +167,9 @@ export function useNamedFiles({
   older: readonly ChatItem[];
 }): { files: NamedFiles; settled: boolean } {
   const files = useMemo(() => createNamedFiles(scopeKey, sessionId), [scopeKey, sessionId]);
+  // While rendering, and on every render: the items grow in place, and the card of a reply that
+  // just ended is drawn in this commit.
+  if (arrived) files.ended(items, workspace);
   const [settledFor, setSettledFor] = useState<NamedFiles | null>(null);
   const opening = arrived && settledFor !== files;
   // Read once for an opening: later replies ask for their own files as they finish.
