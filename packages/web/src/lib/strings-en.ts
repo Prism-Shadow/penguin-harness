@@ -86,7 +86,7 @@ export const en: Strings = {
     /** What stands in place of a route that crashed outside its page's own boundary. */
     routeCrashed: "This page could not be shown",
     waiting: (title: string, count: number) =>
-      `${title} · Waiting for you${count > 1 ? ` · ${count}` : ""}`,
+      `${title}, waiting for you${count > 1 ? `, ${count} in all` : ""}`,
     chat: "Chat",
     newChat: "New chat",
     agents: "Agents",

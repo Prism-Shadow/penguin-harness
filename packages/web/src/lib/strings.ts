@@ -102,7 +102,7 @@ export const zh = {
     routeCrashed: "这个页面没能显示",
     /** The sidebar's line about a conversation waiting for an approval, `count` of them in all. */
     waiting: (title: string, count: number) =>
-      `${title} · 等你确认${count > 1 ? ` · ${count}` : ""}`,
+      `${title}，等你确认${count > 1 ? `，共 ${count} 个` : ""}`,
     chat: "对话",
     newChat: "新建对话",
     agents: "Agent",

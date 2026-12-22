@@ -55,15 +55,10 @@ export function WaitingLine({ onNavigate }: { onNavigate?: (() => void) | undefi
           past the empty first item), and the count alone then says it. */}
       <span className="flex h-lh min-w-0 flex-1 flex-wrap justify-end overflow-hidden text-xs text-sidebar-foreground/75">
         <span className="h-lh" />
-        <span className="ps-2 whitespace-nowrap">
-          {S.chat.start.waiting}
-          {waiting.length > 1 && " ·"}
-        </span>
+        <span className="ps-2 whitespace-nowrap">{S.chat.start.waiting}</span>
       </span>
       {waiting.length > 1 && (
-        <span className="-ms-1 shrink-0 text-xs text-sidebar-foreground/75 tabular-nums">
-          {waiting.length}
-        </span>
+        <span className="shrink-0 text-xs font-medium tabular-nums">{waiting.length}</span>
       )}
     </SidebarMenuButton>
   );
