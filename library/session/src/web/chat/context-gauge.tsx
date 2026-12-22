@@ -3,9 +3,9 @@
  * the UI package's `ContextRing`; this module decides what it fills against, names it, and opens
  * the panel from it.
  *
- * The resting state is the ring alone: a **single-colour** indicator of total occupancy (no
- * bucketing), turning amber past 80% and red past 95%. The exact `used/basis` figures are not
- * printed beside it — the panel a click away leads with them, and hovering the ring names them
+ * The resting state is the ring, the word "Context" where the row has room for it and the share:
+ * a **single-colour** indicator of total occupancy (no bucketing), turning amber past 80% and red
+ * past 95%. The exact `used/basis` figures are not printed beside it — the panel a click away leads with them, and hovering the ring names them
  * too.
  *
  * What it fills against is the **effective compaction threshold**, not the model window: the
@@ -101,6 +101,7 @@ import {
   FieldError,
   FieldLabel,
   Input,
+  PromptInputDetailsHint,
   Segmented,
   SegmentedItem,
   Spinner,
@@ -250,16 +251,12 @@ export function ContextGauge({
         <Tooltip>
           <TooltipTrigger
             render={
-              <span
-                role="img"
-                aria-label={usageText}
-                // A capsule at the end of the composer's pills row (the subagent composer's
-                // readout, which opens no panel).
-                className="ms-auto flex items-center justify-center"
-              />
+              // The subagent composer's readout, which opens no panel.
+              <span role="img" aria-label={usageText} className="tabular-nums" />
             }
           >
             <ContextRing className="size-4" />
+            <span>{unknown ? "–" : `${Math.round(pct * 100)}%`}</span>
           </TooltipTrigger>
           <TooltipContent>{usageText}</TooltipContent>
         </Tooltip>
@@ -270,14 +267,10 @@ export function ContextGauge({
     <>
       <Context usedTokens={usedTokens} maxTokens={basis} open={open} onOpenChange={onOpenChange}>
         <Tooltip>
-          <TooltipTrigger
-            render={
-              <ContextTrigger openOnHover={false} aria-label={usageText} />
-            }
-          >
+          <TooltipTrigger render={<ContextTrigger openOnHover={false} aria-label={usageText} />}>
             {null}
           </TooltipTrigger>
-          <TooltipContent>{usageText}</TooltipContent>
+          <PromptInputDetailsHint>{usageText}</PromptInputDetailsHint>
         </Tooltip>
         <ContextContent
           align="start"

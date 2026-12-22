@@ -362,8 +362,8 @@ const subject = (selector: string) =>
     .replace(/:focus(-visible|-within)?(?![\w-])/g, "")
     .trim();
 
-/** `/workbench-ui.css`, first in a plain page's head, rings these when the keyboard is on them, and weighs one class. */
-const PLAIN_RING = 100;
+/** `/workbench-ui.css`, first in a plain page's head, rings these when the keyboard is on them: `button:focus-visible`. */
+const PLAIN_RING = 101;
 const RINGED = /^(button|input|select|textarea)$/;
 /** What Tab passes by unless it is given a `tabindex`. */
 const STILL = /^(div|span|p|li|ul|ol|img|svg|section|article|main|header|footer|h[1-6])$/;

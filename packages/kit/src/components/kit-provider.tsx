@@ -241,6 +241,9 @@ interface KitStrings {
   /** ClampedText's toggle. */
   expandText: string
   collapseText: string
+  /** PromptInputExpand: the message box fills its room, and back. */
+  expandInput: string
+  collapseInput: string
   /** Image's fallback when its source fails to load. */
   imageError: string
   /** Name of the button that opens an image larger, and of the lightbox dialog. */
@@ -485,6 +488,8 @@ const en: KitStrings = {
   statusIdle: "Not started",
   expandText: "Show more",
   collapseText: "Show less",
+  expandInput: "Expand message box",
+  collapseInput: "Shrink message box",
   imageError: "Image failed to load",
   viewImage: "View image",
   actualSize: "Actual size",
@@ -700,6 +705,8 @@ const zh: KitStrings = {
   statusIdle: "未开始",
   expandText: "展开",
   collapseText: "收起",
+  expandInput: "展开输入框",
+  collapseInput: "收起输入框",
   imageError: "图片加载失败",
   viewImage: "查看图片",
   actualSize: "实际大小",

@@ -135,9 +135,12 @@ jobs:
             scripts/test/ci-plan.test.mjs
             scripts/test/ci-build.test.mjs
             scripts/test/ci-gate.test.mjs
+            scripts/test/install-playwright-browsers.test.mjs
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
             scripts/test/declarations.test.mjs
+            scripts/test/table-runs.test.mjs
+            scripts/test/plugin-packs.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs

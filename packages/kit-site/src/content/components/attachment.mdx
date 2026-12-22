@@ -229,10 +229,11 @@ A container for one or more actions, aligned to the end of the attachment.
 
 An action button. Renders a [`Button`](/docs/components/button) and accepts all of its props.
 
-| Prop       | Type                                  | Default     | Description                              |
-| ---------- | ------------------------------------- | ----------- | ---------------------------------------- |
-| `size`     | `Button["size"]`                      | `"icon-xs"` | The button size.                         |
-| `...props` | `React.ComponentProps<typeof Button>` | -           | Props spread to the underlying `Button`. |
+| Prop       | Type                                  | Default     | Description                                                                                       |
+| ---------- | ------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| `corner`   | `boolean`                             | `false`     | Makes it a small round button on the card's top end corner, clear of the picture and of the name. |
+| `size`     | `Button["size"]`                      | `"icon-xs"` | The button size.                                                                                  |
+| `...props` | `React.ComponentProps<typeof Button>` | -           | Props spread to the underlying `Button`.                                                          |
 
 ### AttachmentTrigger
 

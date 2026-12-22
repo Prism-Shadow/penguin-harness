@@ -50,5 +50,3 @@ export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderSt
     }),
   };
 }
-
-export const STAT_PATHS_PER_REQUEST = 100;

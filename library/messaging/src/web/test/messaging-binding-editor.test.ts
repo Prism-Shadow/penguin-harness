@@ -201,7 +201,9 @@ describe("MessagingBindingBody", () => {
     );
     // An alert of its own, carrying the message whole.
     const all = elementsOf(readMarkup(html));
-    const error = all.find((el) => el.attrs["data-slot"] === "clamped-text-content" && seenText(el) === lastError);
+    const error = all.find(
+      (el) => el.attrs["data-slot"] === "clamped-text-content" && seenText(el) === lastError,
+    );
     expect(error).toBeDefined();
     // Outside the toggle row: the row holding the switch does not hold the message.
     let row = all.find((el) => el.attrs.role === "switch")?.parent ?? null;

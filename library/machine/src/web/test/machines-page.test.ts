@@ -278,13 +278,13 @@ function drawn(node: ReactNode, seen = false): AnyElement[] {
       const element = el as AnyElement;
       if (seen && srOnly(element)) return [];
       const own =
-        typeof element.type === "function" &&
-        !KIT.has(element.type) &&
-        !STATEFUL.has(element.type);
+        typeof element.type === "function" && !KIT.has(element.type) && !STATEFUL.has(element.type);
       const inside = own
         ? (element.type as (props: unknown) => ReactNode)(element.props)
         : element.props.children;
-      const rendered = isValidElement(element.props.render) ? drawn(element.props.render, seen) : [];
+      const rendered = isValidElement(element.props.render)
+        ? drawn(element.props.render, seen)
+        : [];
       return [element, ...rendered, ...drawn(inside as ReactNode, seen)];
     });
 }
@@ -863,8 +863,11 @@ describe("every state", () => {
       expect(seenText(markup)).toContain(mark.word);
       // The reason is said in words on the row, under the state: no hover holds it — unless the
       // row's footer says where things stand instead (a job's progress, the retry status).
-      const footer = card(machine, job).tree.some((el) => el.type === JobBar || el.type === RetryRow);
-      if (mark.reason !== null && !footer) expect(seenText(markup), "reason").toContain(mark.reason);
+      const footer = card(machine, job).tree.some(
+        (el) => el.type === JobBar || el.type === RetryRow,
+      );
+      if (mark.reason !== null && !footer)
+        expect(seenText(markup), "reason").toContain(mark.reason);
       const body = renderToStaticMarkup(
         createElement(MachineDetailBody, dialog(machine, job).props),
       );

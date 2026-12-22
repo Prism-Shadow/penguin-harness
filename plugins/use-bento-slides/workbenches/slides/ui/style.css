@@ -105,6 +105,11 @@ body {
   gap: 6px;
   margin-inline-start: auto;
 }
+/* A button without a fill takes one under the pointer, and keeps it while it is on. */
+.bar .back-link:hover:not(:disabled),
+.bar .quiet-command:hover:not(:disabled),
+.file-menu button:hover:not(:disabled),
+.preview-paging button:hover:not(:disabled),
 .quiet-command[aria-expanded="true"],
 .quiet-command[aria-pressed="true"] {
   background: var(--wb-hover);
@@ -211,7 +216,6 @@ body {
   background: none;
   color: var(--wb-muted);
   font-size: 0.75rem;
-  cursor: pointer;
 }
 .link:hover {
   color: var(--wb-fg);
