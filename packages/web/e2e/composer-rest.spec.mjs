@@ -1,6 +1,6 @@
 /**
  * The conversation's composer rests as one low bar while the reader reads history, and opens
- * again when they come back (chat-input.tsx, transcript-away.ts, the kit's PromptInputStack).
+ * again when they come back (resting-stack.tsx, transcript-away.ts, the kit's PromptInputStack).
  *
  * - Given a conversation just sent from (the composer holds the keyboard), when the reader wheels
  *   up into history, the composer folds to the bar and keeps the keyboard; Escape, Shift and ⌘F
