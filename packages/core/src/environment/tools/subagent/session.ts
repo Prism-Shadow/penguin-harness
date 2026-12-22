@@ -46,7 +46,7 @@ import type {
   ToolDetachResult,
 } from "../../../interfaces/index.js";
 import type { ToolResult } from "../types.js";
-import { CappedTextBuffer, WakeSignal } from "../background/index.js";
+import { CappedTextBuffer, reportLabel, WakeSignal } from "../background/index.js";
 
 /** Message buffer count cap: overflow drops the oldest (only frontend replay is affected — the child Session has its own Trace). */
 const MESSAGE_BUFFER_CAP = 4096;
@@ -218,6 +218,8 @@ export class ManagedSubagentSession {
    * opens (MCP servers connect), or its Task ended an instant ago. The pump hands them on.
    */
   private undelivered: AmspRecord[][] = [];
+  /** Held messages the child has taken since, and has not sent its model yet. */
+  private handedOn: AmspRecord[][] = [];
 
   /**
    * Queues a steering message for the current run (the same channel a user steers the main
@@ -227,15 +229,17 @@ export class ManagedSubagentSession {
    */
   steer(messages: AmspRecord[]): boolean {
     if (this.killed || !this.isRunning || !this.handle.steer) return false;
-    this.undelivered.push(messages);
     this.deliverSteering();
+    if (this.undelivered.length > 0 || !this.handle.steer(messages)) {
+      this.undelivered.push(messages);
+    }
     return true;
   }
 
   /** Hands the held messages to the child in the order they were sent, as far as it takes them. */
   private deliverSteering(): void {
     while (this.undelivered.length > 0 && this.handle.steer?.(this.undelivered[0]!)) {
-      this.undelivered.shift();
+      this.handedOn.push(this.undelivered.shift()!);
     }
   }
 
@@ -472,6 +476,11 @@ export class ManagedSubagentSession {
   /**
    * Drives one round: buffers messages and text, settling the terminal state when it ends. The
    * round is one `handle.run`, and one more for a message that came as its Task ended.
+   *
+   * A round can fail before a held message got to the child's model. The round's note then
+   * names it, and with the note the report or tool result that carries it. A round a person
+   * started reports to nobody: there the message opens the next round, as it would have a moment
+   * later. A stop drops it.
    */
   private async pump(messages: AmspRecord[], runCtrl: AbortController): Promise<void> {
     let wroteAny = false;
@@ -524,6 +533,13 @@ export class ManagedSubagentSession {
             // snapshot rather than an incremental delta drain.
             wroteAny = true;
             this.lastAnswer = p.text;
+          } else if (
+            p.type === "text" &&
+            this.handedOn.length > 0 &&
+            p.text?.includes(firstLine(this.handedOn[0]!))
+          ) {
+            // The child's input on its way to the model, with the oldest message handed on in it.
+            this.handedOn.shift();
           }
         }
         this.wakeSignal.notify();
@@ -550,9 +566,23 @@ export class ManagedSubagentSession {
     }
     // The round is over only once the killed child's own release (its children's) is.
     if (this.killed) await this.release();
-    this.undelivered = [];
+    const stopped = this.killed || runCtrl.signal.aborted || cut?.kind === "abort";
+    const held = [...this.handedOn.splice(0), ...this.undelivered.splice(0)];
+    const failure = this.exitInfo;
+    const lost = stopped || failure?.status !== "failed" ? [] : held;
     this.isRunning = false;
     this.lastUsed = Date.now();
+    if (lost.length > 0 && !this.reportCurrentRun) {
+      this.startRun(lost.flat(), { suppressDoneReport: true });
+      return;
+    }
+    if (lost.length > 0) {
+      const named = lost.map((input) => `"${reportLabel(roundInputText(input))}"`).join(", ");
+      this.exitInfo = {
+        status: "failed",
+        note: `${failure?.note} [not delivered to the subagent: ${named}]`,
+      };
+    }
     this.wakeSignal.notify();
     this.notifyState();
     this.fireSettleWatcher();
@@ -650,6 +680,11 @@ function roundInputText(messages: readonly AmspRecord[]): string {
     if (p.type === "text" && typeof p.text === "string") parts.push(p.text);
   }
   return parts.join("\n");
+}
+
+/** What a message is recognized by in the child's input, whichever way that wraps and joins it. */
+function firstLine(messages: readonly AmspRecord[]): string {
+  return roundInputText(messages).split("\n", 1)[0]!;
 }
 
 /** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */

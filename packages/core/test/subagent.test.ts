@@ -28,6 +28,7 @@ import { collectWindow } from "../src/environment/tools/subagent/collect.js";
 import type { MessageOrigin, AmspRecord } from "@prismshadow/amsp/records";
 import type {
   ApproveFn,
+  BackgroundTaskDoneEvent,
   RunCutoff,
   EnvironmentServices,
   SubagentHandle,
@@ -713,6 +714,111 @@ describe("run_subagent backgrounding + input_subagent", () => {
       session.startRun([userText("a new round")]);
       await session.whenSettled();
       expect(rounds.slice(1)).toEqual([["a new round"]]);
+    });
+  });
+
+  describe("a message for a child that fails while it is still starting", () => {
+    /** A child that takes no message yet: each of its rounds opens, or fails to, when the test says so. */
+    function startingChild() {
+      const rounds: string[][] = [];
+      let open!: () => void;
+      let fail!: (err: Error) => void;
+      const handle: SubagentHandle = {
+        sessionId: HOP,
+        steer: () => false,
+        // eslint-disable-next-line require-yield
+        async *run({ messages }) {
+          rounds.push(messages.map((m) => (m.payload as { text: string }).text));
+          await new Promise<void>((resolve, reject) => {
+            open = resolve;
+            fail = reject;
+          });
+          return null;
+        },
+        dispose() {},
+      };
+      return {
+        handle,
+        rounds,
+        open: () => open(),
+        fail: () => fail(new Error("the toolset is gone")),
+      };
+    }
+
+    it("is named in the round's report and to whoever polls it", async () => {
+      const child = startingChild();
+      const { services, manager } = makeServices({ spawn: async () => child.handle });
+      const reports: BackgroundTaskDoneEvent[] = [];
+      services.backgroundDone = (event) => void reports.push(event);
+      const { result: started } = await collectWithReturn(
+        createSubagentTool(DEF, services).execute({ prompt: "work", run_in_background: true }, CTX),
+      );
+      const input = createInputSubagentTool(INPUT_DEF, services);
+      const subagent_id = extractSubagentId(started);
+      await collectWithReturn(input.execute({ subagent_id, prompt: "go left" }, CTX));
+      expect(manager.bySessionId(HOP)!.steer([userText("a person's line")])).toBe(true);
+
+      child.fail();
+      await until(() => reports.length === 1);
+      const { result: polled } = await collectWithReturn(input.execute({ subagent_id }, CTX));
+      expect(reports[0]!.status).toBe("failed");
+      for (const told of [reports[0]!.detail, polled?.note]) {
+        expect(told).toContain("the toolset is gone");
+        expect(told).toContain("go left");
+        expect(told).toContain("a person's line");
+      }
+      expect(child.rounds).toEqual([["work"]]);
+    });
+
+    it("opens the next round when a person started this one, which reports to nobody", async () => {
+      const child = startingChild();
+      const reports: BackgroundTaskDoneEvent[] = [];
+      const env = new Environment({
+        workspaceDir: "/tmp/ws",
+        toolConfig: { customTools: [DEF], mcpServers: [] },
+        services: { subagentRunner: { spawn: async () => child.handle } },
+      });
+      env.setBackgroundTaskListener((event) => void reports.push(event));
+      const idle = () => until(() => env.listBackgroundSubagents()[0]?.running === false);
+      try {
+        for await (const _ of env.executeTool({
+          toolCall: toolCall({
+            name: "run_subagent",
+            arguments: JSON.stringify({ prompt: "work", run_in_background: true }),
+            toolCallId: "c_env",
+          }),
+        }));
+        child.open();
+        await until(() => reports.length === 1);
+
+        expect(await env.sendToBackgroundSubagent(HOP, [userText("first")])).toBe("started");
+        expect(await env.sendToBackgroundSubagent(HOP, [userText("second")])).toBe("steered");
+        child.fail();
+        await until(() => child.rounds.length === 3);
+        expect(child.rounds).toEqual([["work"], ["first"], ["second"]]);
+        child.fail();
+        await idle();
+        expect(child.rounds).toHaveLength(3);
+        expect(reports).toHaveLength(1);
+      } finally {
+        env.dispose();
+      }
+    });
+
+    it.each([
+      ["the model", false],
+      ["a person", true],
+    ])("is dropped when a round %s started is stopped", async (_who, suppressDoneReport) => {
+      const child = startingChild();
+      const session = new ManagedSubagentSession(child.handle);
+      session.startRun([userText("work")], { suppressDoneReport });
+      session.steer([userText("go left")]);
+      session.abortRun();
+      child.fail();
+      await session.whenSettled();
+      expect(session.running).toBe(false);
+      expect(child.rounds).toEqual([["work"]]);
+      expect(session.exit?.note).not.toContain("go left");
     });
   });
 

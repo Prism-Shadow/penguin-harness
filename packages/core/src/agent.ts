@@ -1080,26 +1080,7 @@ export class Agent {
       startIndex: located.index,
     });
 
-    // A compaction the user quit out of (a compaction_begin with no end — the process died
-    // mid-request) is simply an abandoned compaction: close the span with a `retryable`
-    // compaction_end before any new record lands, and discard whatever half-summary it had
-    // written — nothing is reconstructed from it (the original context is intact and the
-    // standing threshold makes the compaction up at the next trigger). Closing the span is
-    // what keeps the rest of the conversation visible: readers treat messages between the
-    // paired events as compaction-internal, so an unclosed span would hide everything the
-    // user sends afterwards, and tool outputs whose calls it swallowed would render as
-    // "unknown tool" cards (issue #288). Best-effort like every Trace write: a failure here
-    // must not block the resume itself.
-    if (resumed.danglingCompaction) {
-      try {
-        await trace.write(compactionEnd({ ...resumed.danglingCompaction, status: "retryable" }));
-      } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`[trace] interrupted-compaction closure failed: ${detail}\n`);
-      }
-    }
-
-    return this.openSession({
+    const session = await this.openSession({
       spec,
       modelEntry,
       trace,
@@ -1128,6 +1109,27 @@ export class Agent {
         },
       },
     });
+
+    // A compaction the user quit out of (a compaction_begin with no end — the process died
+    // mid-request) is simply an abandoned compaction: close the span with a `retryable`
+    // compaction_end before any new record lands, and discard whatever half-summary it had
+    // written — nothing is reconstructed from it (the original context is intact and the
+    // standing threshold makes the compaction up at the next trigger). Closing the span is
+    // what keeps the rest of the conversation visible: readers treat messages between the
+    // paired events as compaction-internal, so an unclosed span would hide everything the
+    // user sends afterwards, and tool outputs whose calls it swallowed would render as
+    // "unknown tool" cards (issue #288). Written once the Session is open, so a resume that fails
+    // leaves the Trace as it was. Best-effort like every Trace write: a failure here must not
+    // block the resume itself.
+    if (resumed.danglingCompaction) {
+      try {
+        await trace.write(compactionEnd({ ...resumed.danglingCompaction, status: "retryable" }));
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[trace] interrupted-compaction closure failed: ${detail}\n`);
+      }
+    }
+    return session;
   }
 
   /**
