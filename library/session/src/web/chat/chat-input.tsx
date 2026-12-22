@@ -245,6 +245,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
+import { useNarrowComposer } from "./use-narrow-composer";
 import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
@@ -1481,8 +1482,9 @@ export function ChatInput({
   useComposerAutoFocus(textareaRef, autoFocus === true);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
-  // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
-  const [narrow] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  // Short placeholders where the composer itself is narrow (a phone, a chat beside a wide dock): a
+  // long hint would wrap in the open card and be cut off in the resting bar.
+  const narrow = useNarrowComposer(stackRef);
 
   const running = status === "running";
   const compacting = status === "compacting";
@@ -2961,21 +2963,6 @@ export function ChatInput({
     references.length > 0 ||
     goalOn ||
     switchesOn.length > 0;
-  const placeholder =
-    running && interruptMode
-      ? narrow
-        ? S.chat.interruptPlaceholderShort
-        : S.chat.interruptPlaceholder
-      : running && followUpMode
-        ? narrow
-          ? S.chat.followUpPlaceholderShort
-          : S.chat.followUpPlaceholder
-        : running && onSteer
-          ? narrow
-            ? S.chat.steerPlaceholderShort
-            : S.chat.steerPlaceholder
-          : // Short at every width: the keys (Enter, Shift+Enter) are the Send button's tooltip.
-            S.chat.inputPlaceholderShort;
   const actionLabel = stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send;
 
   // The slash list or the Agent switch list, inline in a band of the composer over the text
@@ -3038,6 +3025,26 @@ export function ChatInput({
   // commit drew, so a render that brings a new position knows it is the one changing.
   const committedAway = useRef(transcript.away);
   const collapseAnimates = transcript.away === committedAway.current || transcript.byUser;
+
+  // The bar keeps the model's name beside the text, so it takes the short hint at any width.
+  const brief = narrow || collapsed;
+  const placeholder =
+    running && interruptMode
+      ? brief
+        ? S.chat.interruptPlaceholderShort
+        : S.chat.interruptPlaceholder
+      : running && followUpMode
+        ? brief
+          ? S.chat.followUpPlaceholderShort
+          : S.chat.followUpPlaceholder
+        : running && onSteer
+          ? brief
+            ? S.chat.steerPlaceholderShort
+            : S.chat.steerPlaceholder
+          : // Without the keys (Enter, Shift+Enter): they are the Send button's tooltip.
+            narrow
+            ? S.chat.inputPlaceholderShort
+            : S.chat.inputPlaceholder;
   useLayoutEffect(() => {
     committedAway.current = transcript.away;
   }, [transcript.away]);
@@ -3510,7 +3517,10 @@ export function ChatInput({
   const footerNode = useMemo(
     () => (
       <PromptInputFooter>
-        <PromptInputTools className="shrink-0 overflow-x-visible">
+        {/* The buttons keep their room and the model's name gives way; dictation's strip fills. */}
+        <PromptInputTools
+          className={cn("overflow-x-visible", dictation.strip ? "shrink-0" : "flex-none")}
+        >
           {dictation.strip ?? (
             <>
               {variant === "session" && (
@@ -3585,8 +3595,10 @@ export function ChatInput({
                   direction={direction}
                 />
               )}
-              {/* Folded away while the composer rests as a bar; the "+" and send stay. */}
-              <PromptInputExtras>
+              {/* Folded away while the composer rests as a bar; the "+" and send stay. Closer
+                  together on a phone, for the model's name beside them (a margin, which holds
+                  where they fade out too). */}
+              <PromptInputExtras className="@max-[26rem]/prompt-input:-ms-2 @max-[26rem]/prompt-input:gap-0">
                 <PermissionSelect
                   approvalMode={approvalMode}
                   approvalModes={approvalModes}
@@ -3610,13 +3622,14 @@ export function ChatInput({
         {/* One quiet label for how the reply is made, "‹model› ‹effort›" with the effort muted,
             opening one menu that holds both; then the mic and send. All three stay in the
             resting bar, so a reader in history sees who will answer. */}
-        <div className="ms-auto flex min-w-0 items-center gap-1">
+        <div className="relative ms-auto flex min-w-0 items-center gap-1">
           <FadeSwap
             swapKey={Boolean(
               models && (hasChangeModel || (hasPickSessionModel && variant === "session")),
             )}
-            // A phone's resting bar keeps its line for the text: the label waits in the card.
-            className="flex min-w-0 shrink items-center @max-[26rem]/prompt-input:in-data-collapsed:hidden"
+            // A narrow resting bar keeps its line for the text: the label waits in the card, and
+            // fades where it stood as the card folds (`data-moved`: only in a change that moves).
+            className="flex min-w-0 shrink items-center in-data-moved:transition-[opacity,visibility] in-data-moved:duration-(--duration-spring-effects-fast) in-data-moved:ease-(--ease-spring-effects-fast) @max-[34rem]/prompt-input:in-data-collapsed:invisible @max-[34rem]/prompt-input:in-data-collapsed:absolute @max-[34rem]/prompt-input:in-data-collapsed:end-full @max-[34rem]/prompt-input:in-data-collapsed:me-1 @max-[34rem]/prompt-input:in-data-collapsed:opacity-0"
           >
             {models && (hasChangeModel || (hasPickSessionModel && variant === "session")) ? (
               <ModelCatalogSelect

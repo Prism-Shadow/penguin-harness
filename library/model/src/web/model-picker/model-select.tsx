@@ -6,6 +6,7 @@
  * dialog and the organization dialogs all pick a model through it.
  */
 import { useState, type ReactNode } from "react";
+import { BoxIcon } from "lucide-react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   ModelSelector,
@@ -14,7 +15,7 @@ import {
   ModelSelectorTrigger,
 } from "@prismshadow/penguin-kit";
 import { S, sameModelRef, visibleChatModels } from "@prismshadow/penguin-web/internal";
-import { ProviderMark } from "../brand-mark";
+import { ProviderMark, brandMark } from "../brand-mark";
 import { providerInfo } from "../../model-catalog/index";
 import { modelLabel } from "./model-picker-logic";
 import { ModelPickerBody, modelKey, useModelPicker } from "./model-picker-modal";
@@ -133,15 +134,29 @@ export function ModelCatalogSelect({
                 // percentage would cap it at a share of its own width and the name would always
                 // lose. Past the cap the name truncates and the level stays; on a narrow composer
                 // the level leaves too. The name is whole in the menu it opens.
-                "max-w-56 gap-1 @max-[30rem]/prompt-input:max-w-28 [&_[data-slot=model-selector-caret]]:hidden"
+                "max-w-56 gap-1 @max-[30rem]/prompt-input:max-w-28 @max-[26rem]/prompt-input:px-1 [&_[data-slot=model-selector-caret]]:hidden"
               : undefined
         }
       >
         {!unset && !plain && (
           <ProviderMark id={provider} label={providerInfo(provider)?.label ?? provider} />
         )}
+        {/* The smallest composer (a small phone at a large text size) has room for a letter or two
+            of the name: the group's mark stands for it there. Not the kit's logo slot, whose
+            trigger drops the name on every phone. */}
+        {plain && !unset && (
+          <span aria-hidden className="mx-2 hidden @max-[16rem]/prompt-input:flex">
+            {brandMark(provider) ?? <BoxIcon />}
+          </span>
+        )}
         <ModelSelectorName
-          className={unset ? "text-muted-foreground" : plain ? "text-foreground" : undefined}
+          className={
+            unset
+              ? "text-muted-foreground"
+              : plain
+                ? "text-foreground @max-[16rem]/prompt-input:sr-only"
+                : undefined
+          }
         >
           {label}
         </ModelSelectorName>

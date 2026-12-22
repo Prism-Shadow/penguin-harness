@@ -5176,7 +5176,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
-    inputPlaceholderShort: "Type a message, / for commands",
+    inputPlaceholder: "Type a message, / for commands",
+    inputPlaceholderShort: "Type a message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",

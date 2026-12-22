@@ -3980,7 +3980,7 @@
       /* The width alone: the inset's colour stays transparent, or it would fade in from the ink as
          a dark band across the opening card. */
       border-top-width: 0;
-      padding: 0 calc(var(--spacing) * 2);
+      padding: 0 var(--spacing);
       text-wrap: nowrap;
 
       /* The placeholder stops at the text box's edge (an ellipsis would not draw on a textarea). */
