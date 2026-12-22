@@ -11,7 +11,7 @@
  *   words and nothing is staged.
  */
 import { act, createElement as h, type ComponentProps } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { Toaster } from "@prismshadow/penguin-ui";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
@@ -35,6 +35,12 @@ let uploads: string[] = [];
 
 beforeEach(() => {
   stubLocalStorage();
+  // jsdom has no `matchMedia`; the box asks it for the window's width: a wide one.
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   uploads = [];
   stubFetch(async ({ path, method }) => {
     if (path === "/api/me") return json(ADMIN_ME);
