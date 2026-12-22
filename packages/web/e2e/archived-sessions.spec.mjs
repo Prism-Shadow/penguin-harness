@@ -1,6 +1,6 @@
 /**
- * Archived chats: the sidebar lists the user's active conversations only, and the Settings
- * dialog's archive page lists the rest — the conversations archived by hand, and the Sessions a
+ * Archived chats: the sidebar lists the user's active conversations only, and Settings' Archived
+ * chats page lists the rest — the conversations archived by hand, and the Sessions a
  * program opened (`penguin run`, here) that nobody kept.
  *
  * Seeded through the API: eleven older `penguin run` Sessions ("Backfill 01" to "Backfill 11"),
@@ -12,8 +12,8 @@
  * - The archive page lists the archived conversations and the program's Sessions, each program's
  *   with a CLI pill and each conversation with a User pill; the search and the source filter
  *   narrow the list.
- * - A row's box shows while the row is hovered, and only then: one ticked and unticked again does
- *   not stay painted beside the hovered row's.
+ * - Every row's box shows at all times, and a group's head stands on the page's own colour, with
+ *   no band of another shade, light and dark.
  * - Unarchiving a program's Session from its row puts it in the sidebar, wearing its CLI glyph.
  * - Select all chooses the whole group, its second page included; unticking one row keeps the
  *   rest; Deselect all clears it.
@@ -134,26 +134,52 @@ test("archived chats live on the Settings page, and an archived URL shows its st
       .getByText("用户", { exact: true }),
   ).toBeVisible();
 
-  // A row's box shows while its row is hovered, and only then — not after it was ticked and
-  // unticked, beside the next hovered row's.
-  const paintedBoxes = () =>
+  // Every row's box shows, hovered or not.
+  const hiddenBoxes = () =>
     dialog.evaluate(
       (root) =>
         [...root.querySelectorAll('input[type="checkbox"]')].filter((box) => {
           for (let el = box; el && el !== root; el = el.parentElement) {
-            if (Number(getComputedStyle(el).opacity) < 0.5) return false;
+            if (Number(getComputedStyle(el).opacity) < 0.5) return true;
           }
-          return true;
+          return false;
         }).length,
     );
-  const nightlyBox = dialog.getByRole("checkbox", { name: "选择「Nightly batch」" });
-  await dialog.locator('[data-slot="item"]', { hasText: "Nightly batch" }).hover();
-  await nightlyBox.check();
-  await nightlyBox.uncheck();
-  await dialog.locator('[data-slot="item"]', { hasText: "Weekly digest" }).hover();
-  await expect.poll(paintedBoxes).toBe(1);
   await page.mouse.move(0, 0);
-  await expect.poll(paintedBoxes).toBe(0);
+  await expect.poll(hiddenBoxes).toBe(0);
+
+  // A group's head, solid so the rows pass under it, is the colour of the page beside it (a
+  // channel may round one step apart).
+  const head = dialog.locator('[data-slot="archived-group-head"]').first();
+  const colourAt = async (x, y) => {
+    const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const context = document.createElement("canvas").getContext("2d");
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    }, shot.toString("base64"));
+  };
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    const box = await head.boundingBox();
+    const y = Math.round(box.y + box.height / 2);
+    await expect
+      .poll(
+        async () => {
+          const [on, beside] = [
+            await colourAt(Math.ceil(box.x) + 1, y),
+            await colourAt(Math.floor(box.x) - 8, y),
+          ];
+          return Math.max(...on.map((channel, i) => Math.abs(channel - beside[i])));
+        },
+        { message: `how far the head's colour is from the page's, ${colorScheme}` },
+      )
+      .toBeLessThanOrEqual(1);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
 
   // The search narrows by title; the source filter by who opened it.
   const search = dialog.getByPlaceholder("搜索已归档对话");
