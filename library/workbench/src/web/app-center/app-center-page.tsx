@@ -420,7 +420,9 @@ export function AppCenterPage() {
   useGridGlide(
     gridRoot,
     (grid ?? [])
-      .map((item) => (item.type === "app" ? item.id : `${item.id}[${item.apps.map((app) => app.id).join()}]`))
+      .map((item) =>
+        item.type === "app" ? item.id : `${item.id}[${item.apps.map((app) => app.id).join()}]`,
+      )
       .join(),
   );
   const lastPrune = useRef<{ attempt: string; removed: string[] } | null>(null);
