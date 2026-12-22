@@ -9,8 +9,8 @@
  * the condition is the handler's own (`onCommand`'s `when`).
  *
  * Those conditions read the page as it is and announce no change, so the page looks again when one
- * may have changed: handlers coming and going, the panels, the focus, the window's size, and the
- * pointer leaving the page, which it does on its way to the menu bar.
+ * may have changed: handlers coming and going, a dialog or menu opening and closing, the panels, the
+ * focus, the window's size, and the pointer leaving the page, which it does on its way to the menu bar.
  *
  * The shell's windows of the App carry the bridge (`window.penguinMenu`,
  * packages/desktop/src/menu-bridge.ts). A browser has none, nor has an older desktop app, and there

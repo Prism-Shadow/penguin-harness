@@ -51,11 +51,16 @@ export function onCommand(
   };
 }
 
-/** Calls `watcher` as handlers come and go; returns its unsubscribe. */
+/**
+ * Calls `watcher` as handlers come and go, and as a layer that holds commands back opens or closes;
+ * returns its unsubscribe.
+ */
 export function watchCommands(watcher: () => void): () => void {
   watchers.add(watcher);
+  const stopWatchingLayers = watchBlocker?.(watcher);
   return () => {
     watchers.delete(watcher);
+    stopWatchingLayers?.();
   };
 }
 
@@ -81,6 +86,7 @@ export function runCommand(id: CommandId): boolean {
 }
 
 let blocker: (() => boolean) | null = null;
+let watchBlocker: ((changed: () => void) => () => void) | null = null;
 
 /**
  * Installs the predicate that suspends global commands: while a dialog or a menu is open (the
@@ -88,9 +94,16 @@ let blocker: (() => boolean) | null = null;
  * open the sidebar search under the overlay and pull focus out of the dialog. The store stays free
  * of React and the package cannot import the app, so the entry (main.tsx) installs the predicate
  * at module scope, before the mount.
+ *
+ * `watch` calls its listener whenever the predicate's answer may have changed, and returns how to
+ * stop: a dialog that closes may give the focus back to nothing, and then no other event says so.
  */
-export function setShortcutBlocker(fn: (() => boolean) | null): void {
+export function setShortcutBlocker(
+  fn: (() => boolean) | null,
+  watch: ((changed: () => void) => () => void) | null = null,
+): void {
   blocker = fn;
+  watchBlocker = watch;
 }
 
 /**

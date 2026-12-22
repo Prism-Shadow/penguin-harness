@@ -19,3 +19,18 @@ export function kitLayerOpen(
 ): boolean {
   return doc !== undefined && doc.querySelector(OPEN_KIT_LAYER) !== null;
 }
+
+/**
+ * Calls `watcher` whenever one of them may have opened or closed; returns how to stop. A popup hangs
+ * in the body while it is open, and one that stays there closed loses its mark.
+ */
+export function watchKitLayers(watcher: () => void): () => void {
+  const popups = new MutationObserver(watcher);
+  popups.observe(document.body, { childList: true });
+  const marks = new MutationObserver(watcher);
+  marks.observe(document.body, { subtree: true, attributeFilter: ["data-open"] });
+  return () => {
+    popups.disconnect();
+    marks.disconnect();
+  };
+}
