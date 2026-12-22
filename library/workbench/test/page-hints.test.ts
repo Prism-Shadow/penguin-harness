@@ -8,6 +8,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PageHints } from "../src/page-hints.js";
 
+// Every rule told, whichever of them library/ui-rules/src/rules/switches.ts holds back for now.
+vi.mock("@prismshadow/penguin-library-ui-rules", async (original) => {
+  const rules = await original<typeof import("@prismshadow/penguin-library-ui-rules")>();
+  const switches = { "*": "on" } as const;
+  return {
+    ...rules,
+    hintsAside: (files: Parameters<typeof rules.hintsAside>[0], options = {}) =>
+      rules.hintsAside(files, { ...options, switches }),
+  };
+});
+
 interface File {
   rel: string;
   body: Uint8Array;

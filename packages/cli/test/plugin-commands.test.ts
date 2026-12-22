@@ -44,6 +44,16 @@ import { penguinKitScript } from "../src/commands/plugin.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
+// Every rule told, whichever of them library/ui-rules/src/rules/switches.ts holds back for now.
+vi.mock("@prismshadow/penguin-library-ui-rules", async (original) => {
+  const rules = await original<typeof import("@prismshadow/penguin-library-ui-rules")>();
+  const switches = { "*": "on" } as const;
+  return {
+    ...rules,
+    hints: (apps: Parameters<typeof rules.hints>[0]) => rules.hints(apps, switches),
+  };
+});
+
 const t = getMessages("en");
 
 /** The ifaces.json gen-ifaces writes for a package of content: one empty component contributing `contributes`. */

@@ -1,13 +1,16 @@
 /**
- * The one place where a rule is taken back. A hint costs an Agent a turn and can talk it out of
- * code that was right, so a rule whose answers turn out doubtful is switched here, in one line:
+ * Which rules an Agent hears of. A hint costs an Agent a turn and can talk it out of code that was
+ * right, so a rule's answers are first applied to real apps, and looked at, before it is told.
  *
- * - `report`: it still runs for a person, in `ui-rules` and in this repository's own check, and
- *   no hint and no rule text ever names it to an Agent.
+ * - `on`: tried; hints name it.
+ * - `report`: it runs for a person, in `ui-rules` and in this repository's own check, and no hint
+ *   ever names it to an Agent.
  * - `off`: it does not run at all, and the exceptions that name it are left in peace.
  *
- * A rule that is not listed is on.
+ * `*` stands for every rule that is not listed.
  */
-export type Switch = "report" | "off";
+export type Switch = "on" | "report" | "off";
 
-export const SWITCHES: Readonly<Partial<Record<string, Switch>>> = {};
+export const SWITCHES: Readonly<Partial<Record<string, Switch>>> = {
+  "*": "report",
+};

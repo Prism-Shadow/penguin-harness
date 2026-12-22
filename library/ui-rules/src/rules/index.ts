@@ -41,13 +41,16 @@ export const ruleOf = (id: string): Rule | undefined => BY_ID.get(id);
 
 export type Switches = Readonly<Partial<Record<string, Switch>>>;
 
+const stateOf = (rule: Rule, switches: Switches): Switch =>
+  switches[rule.id] ?? switches["*"] ?? "on";
+
 /** The rules a scan of this surface runs. */
 export const rulesFor = (surface: Surface, switches: Switches = SWITCHES): readonly Rule[] =>
-  RULES.filter((rule) => rule.surfaces.includes(surface) && switches[rule.id] !== "off");
+  RULES.filter((rule) => rule.surfaces.includes(surface) && stateOf(rule, switches) !== "off");
 
 /** The rules an Agent hears of: a doubtful answer never reaches one (./switches.ts). */
 export const rulesTold = (surface: Surface, switches: Switches = SWITCHES): readonly Rule[] =>
-  rulesFor(surface, switches).filter((rule) => switches[rule.id] !== "report");
+  rulesFor(surface, switches).filter((rule) => stateOf(rule, switches) === "on");
 
 export { SWITCHES, type Switch } from "./switches.js";
 export { WB_VARIABLES } from "./color.js";

@@ -11,11 +11,12 @@ import type { ScanFile, ScanResult, Surface } from "./types.js";
 /** All lines together: about 600 tokens, however much is wrong. */
 const CHARACTERS = 1800;
 
-/** How one app's pages are scanned for an Agent, or null when it has nothing the scan reads. */
+/** How one app's pages are scanned for an Agent, or null when there is nothing to read or to tell. */
 function hintScan(files: readonly ScanFile[], switches?: Switches): ScanOptions | null {
   if (!files.some((file) => readable(file.path))) return null;
   const surface = pageSurface(files);
-  return { surface, rules: rulesTold(surface, switches).map((rule) => rule.id), switches };
+  const rules = rulesTold(surface, switches).map((rule) => rule.id);
+  return rules.length === 0 ? null : { surface, rules, switches };
 }
 
 /** One list for all apps of a kind, so that a fault they share is one line and the cap holds. */

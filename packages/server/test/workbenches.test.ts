@@ -121,6 +121,17 @@ import {
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, requestText, startMockLLM } from "./live-session.js";
 
+// Every rule told, whichever of them library/ui-rules/src/rules/switches.ts holds back for now.
+vi.mock("@prismshadow/penguin-library-ui-rules", async (original) => {
+  const rules = await original<typeof import("@prismshadow/penguin-library-ui-rules")>();
+  const switches = { "*": "on" } as const;
+  return {
+    ...rules,
+    hintsAside: (files: Parameters<typeof rules.hintsAside>[0], options = {}) =>
+      rules.hintsAside(files, { ...options, switches }),
+  };
+});
+
 const PROJECT = "owner-wf";
 const AGENT = "default_agent";
 const BASE = `/api/projects/${PROJECT}/agents/${AGENT}/workbenches`;

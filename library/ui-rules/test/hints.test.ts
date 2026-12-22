@@ -1,8 +1,7 @@
 /** What an Agent is told without asking: the hints of a load status and of a build. */
 import { describe, expect, it } from "vitest";
 import {
-  describeRules,
-  hints,
+  hints as hintsFor,
   hintsAside,
   RULES,
   scan,
@@ -11,6 +10,11 @@ import {
   type ScanFile,
 } from "../src/index.js";
 import { rulesFor, rulesTold } from "../src/rules/index.js";
+
+/** Every rule told, whatever `SWITCHES` holds back for now. */
+const ALL = { "*": "on" } as const;
+const hints = (apps: Parameters<typeof hintsFor>[0], switches = {}) =>
+  hintsFor(apps, { ...ALL, ...switches });
 
 const css = (text: string, path = "ui/style.css"): ScanFile => ({ path, text });
 const FAULTY = css(".a { color: #a13f38; font-size: 11px; }");
@@ -81,17 +85,24 @@ describe("what an Agent is told", () => {
 describe("a rule that is taken back", () => {
   it("names only rules there are", () => {
     const ids = RULES.map((rule) => rule.id);
-    expect(Object.keys(SWITCHES).filter((id) => !ids.includes(id))).toEqual([]);
+    expect(Object.keys(SWITCHES).filter((id) => id !== "*" && !ids.includes(id))).toEqual([]);
   });
 
   it("set to report, is found for a person and never said to an Agent", () => {
-    const switches = { "fixed-color": "report" } as const;
+    const switches = { ...ALL, "fixed-color": "report" } as const;
     const { findings } = scan([FAULTY], { surface: "app-plain", switches });
     expect(findings.map((f) => f.rule)).toContain("fixed-color");
     expect(hints([[FAULTY]], switches).join("\n")).not.toContain("fixed-color");
     expect(hints([[FAULTY]], switches).join("\n")).toContain("small-text");
     expect(rulesTold("app-plain", switches).map((r) => r.id)).not.toContain("fixed-color");
-    expect(describeRules("app-plain").split("\n")).toHaveLength(rulesTold("app-plain").length);
+  });
+
+  it("holds for every rule nobody has listed, until it is tried", async () => {
+    const switches = { "*": "report", "small-text": "on" } as const;
+    expect(rulesTold("app-plain", switches).map((r) => r.id)).toEqual(["small-text"]);
+    expect(rulesFor("app-plain", switches)).toEqual(rulesFor("app-plain", ALL));
+    expect(hints([[FAULTY]], { "*": "report" })).toEqual([]);
+    expect(await hintsAside([FAULTY], { switches: { "*": "report" } })).toEqual([]);
   });
 
   it("set to off, is not run, and an exception that names it is not called useless", () => {
@@ -129,9 +140,9 @@ describe("a scan between other work", () => {
 
   it("stops when it is no longer wanted", async () => {
     const stop = new AbortController();
-    const found = hintsAside(many, { signal: stop.signal });
+    const found = hintsAside(many, { signal: stop.signal, switches: ALL });
     stop.abort();
     expect(await found).toBeNull();
-    expect(await hintsAside([FAULTY])).toEqual(hints([[FAULTY]]));
+    expect(await hintsAside([FAULTY], { switches: ALL })).toEqual(hints([[FAULTY]]));
   });
 });
