@@ -84,7 +84,6 @@ export function PromptInputDemo() {
             <ModelSelector value={model} onValueChange={setModel}>
               <ModelSelectorTrigger>
                 <ModelSelectorLogo provider={current.provider}>{brandMark(current.provider)}</ModelSelectorLogo>
-                {/* The short name, which the chip keeps down to a 30.5rem composer. */}
                 <ModelSelectorName>{current.short}</ModelSelectorName>
               </ModelSelectorTrigger>
               <ModelSelectorContent>

@@ -135,10 +135,7 @@ describe("optimize-web-css flattenNestedIsAncestors", () => {
     const out = flattenNestedIsAncestors(
       '.row-child:is(:is(.group[data-open], .group[data-state="open"]) *)',
     );
-    expect(out).toEqual([
-      ".group[data-open] .row-child",
-      '.group[data-state="open"] .row-child',
-    ]);
+    expect(out).toEqual([".group[data-open] .row-child", '.group[data-state="open"] .row-child']);
   });
 
   it("skips :is(:is(...)) inside :not() or other functional pseudo-classes", () => {

@@ -56,6 +56,8 @@ export function useMainChatInputs() {
   // marks the session whose usage fetch has applied ("initial fetch done"); usageStamp only
   // forces a repaint when a fetch resolves outside the stream's own version bumps.
   const costHoldRef = useRef(createCostStatHold());
+  /** The Session whose history this page has read: from then on its header shows its figures. */
+  const historyReadRef = useRef<string | null>(null);
   const usageAppliedRef = useRef<string | null>(null);
   const [, bumpUsageStamp] = useState(0);
   const [credentialGuide, setCredentialGuide] = useState(false);
@@ -137,6 +139,7 @@ export function useMainChatInputs() {
     setStatus,
     setTitle,
     costHoldRef,
+    historyReadRef,
     usageAppliedRef,
     bumpUsageStamp,
     credentialGuide,
