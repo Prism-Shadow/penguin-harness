@@ -23,23 +23,27 @@ import * as terminal from "@prismshadow/penguin-library-session/web/dock/dock-te
 import { releaseSessionCache } from "@prismshadow/penguin-library-session/web/lib/session-cache-release";
 import { DockPanelProvider } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import type { DockPanelHandle } from "@prismshadow/penguin-library-session/web/dock/panel-context";
+import { AuthProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import {
-  TerminalDockRuntime,
-  TerminalPanel,
-  killTerminal,
-  refreshTerminals,
-} from "@prismshadow/penguin-library-terminal/web";
+  click,
+  mount,
+  run,
+  settle,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 import {
-  TerminalOpcode,
-  encodeFrame,
-} from "@prismshadow/penguin-library-terminal/web/terminal-frames";
-import { setTerminalStreamOpener } from "@prismshadow/penguin-library-terminal/web/terminal-stream";
-import { KEPT_VIEWS } from "@prismshadow/penguin-library-terminal/web/terminal-view-pool";
-import { S } from "../src/lib/strings";
-import { AuthProvider } from "../src/state/auth";
-import { ThemeProvider } from "../src/state/theme";
-import { click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
-import { apiError, json, stubFetch, type FakeFetch, type FetchRequest } from "./helpers/fetch";
+  apiError,
+  json,
+  stubFetch,
+  type FakeFetch,
+  type FetchRequest,
+} from "@prismshadow/penguin-web/test-helpers/fetch";
+import { TerminalOpcode, encodeFrame } from "../terminal-frames";
+import { killTerminal, refreshTerminals } from "../terminal-list";
+import { TerminalPanel } from "../terminal-panel";
+import { setTerminalStreamOpener } from "../terminal-stream";
+import { KEPT_VIEWS, TerminalDockRuntime } from "../terminal-view-pool";
 
 interface Stream {
   id: string;
