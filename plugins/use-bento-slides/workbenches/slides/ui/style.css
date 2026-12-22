@@ -429,6 +429,7 @@ dialog::backdrop {
 }
 #history-dialog {
   box-sizing: border-box;
+  margin: auto;
   width: min(380px, calc(100% - 24px));
   max-height: 80%;
   padding: 16px;

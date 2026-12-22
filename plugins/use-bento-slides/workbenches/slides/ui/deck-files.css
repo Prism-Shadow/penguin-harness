@@ -44,6 +44,8 @@
   border-block-end: 1px solid var(--wb-border);
 }
 .file-templates {
+  /* The pictures stay in one row when a name below takes two lines. */
+  align-items: start;
   gap: 10px;
   margin-block-start: 12px;
 }
@@ -114,7 +116,9 @@
   gap: 10px;
 }
 .file-home .start-ask textarea {
-  min-height: 65px;
+  /* As tall as the longest hint at the largest text size, and then as what is typed. */
+  field-sizing: content;
+  min-height: calc(2lh + 22px);
   padding: 10px 12px;
   resize: vertical;
 }
@@ -220,7 +224,7 @@
     font-size: 1.4375rem;
   }
   #start-import {
-    flex: 0 1 min-content;
+    white-space: nowrap;
   }
   .file-launch {
     grid-template-columns: minmax(0, 1fr);
@@ -274,6 +278,7 @@
   gap: 4px;
 }
 #deck-action {
+  margin: auto;
   color: var(--wb-fg);
   background: var(--wb-canvas);
   border: 1px solid var(--wb-border);
