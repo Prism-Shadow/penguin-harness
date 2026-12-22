@@ -24,7 +24,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assistantText, partialText } from "@prismshadow/penguin-core";
-import { compilePushBundle, pushBundleOptions } from "../../../scripts/push-bundle.mjs";
+import { pushBundleOptions } from "../../../scripts/push-bundle.mjs";
 import { serviceNodeArgs } from "../src/commands/serve.js";
 import { FakeServer } from "./fake-server.js";
 
@@ -200,7 +200,8 @@ describe("what a start of the CLI loads", () => {
 
   it("the CLI a hot push compiles evaluates as little before a command runs", async () => {
     const pushed = path.join(cliDir, "src", "index.ts");
-    const { metafile } = await compilePushBundle({
+    const esbuild = await import("esbuild");
+    const { metafile } = await esbuild.build({
       ...pushBundleOptions(pushed, path.join(dir, "cli.mjs")),
       write: false,
       metafile: true,
@@ -209,7 +210,7 @@ describe("what a start of the CLI loads", () => {
     const evaluate = (input: string): void => {
       if (evaluated.has(input)) return;
       evaluated.add(input);
-      for (const { path: imported, kind, external } of metafile!.inputs[input]!.imports) {
+      for (const { path: imported, kind, external } of metafile.inputs[input]!.imports) {
         if (kind !== "dynamic-import" && external !== true) evaluate(imported);
       }
     };

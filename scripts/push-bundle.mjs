@@ -61,8 +61,8 @@ export function pushBundleOptions(entry, outfile) {
   };
 }
 
-/** Compiles with `options` (pushBundleOptions, or a variation of them in a test); esbuild's result. */
+/** Compiles with `options` (pushBundleOptions, or a variation of them in a test). */
 export async function compilePushBundle(options) {
   const esbuild = await import("esbuild");
-  return await esbuild.build(options);
+  await esbuild.build(options);
 }
