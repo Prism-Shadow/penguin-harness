@@ -99,7 +99,15 @@ async function overChat(role: ProjectSummary["role"], credential?: ModelInfo["cr
   return fake;
 }
 
-beforeEach(() => setActiveStrings(en));
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: false,
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  setActiveStrings(en);
+});
 afterEach(async () => {
   await unmountAll();
   setActiveStrings(zh);
