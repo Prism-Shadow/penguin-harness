@@ -295,7 +295,7 @@
 .map-place {
   /* How much larger the map is than when this place came into view. */
   --k: calc(var(--z) / var(--u));
-  --pad: clamp(8px, calc(var(--k) * 11px), 22px);
+  --pad: clamp(8px, calc(var(--k) * 11px), 18px);
   top: calc(var(--y) * var(--z) * 1px);
   left: calc(var(--x) * var(--z) * 1px);
   /* No fill mode: a place at rest is no layer of its own, so its heading can lie over the lines. */
@@ -334,7 +334,7 @@
   display: flex;
   align-items: center;
   gap: 0.5em;
-  font-size: clamp(13px, calc(var(--k) * 13px), 22px);
+  font-size: clamp(13px, calc(var(--k) * 13px), 18px);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -356,7 +356,7 @@
   margin-top: 0.25em;
   overflow: hidden;
   color: var(--map-muted);
-  font-size: clamp(12px, calc(var(--k) * 12px), 15px);
+  font-size: clamp(12px, calc(var(--k) * 12px), 14px);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
@@ -365,7 +365,7 @@
   top: var(--pad);
   right: var(--pad);
   color: var(--map-muted);
-  font-size: clamp(12px, calc(var(--k) * 12px), 15px);
+  font-size: clamp(12px, calc(var(--k) * 12px), 14px);
   text-align: right;
   white-space: nowrap;
 }
@@ -376,7 +376,7 @@
 }
 /* What a closed place holds, by name, while its places have no room of their own. */
 .map-holds {
-  --chip: clamp(12px, calc(var(--k) * 5px), 15px);
+  --chip: clamp(12px, calc(var(--k) * 5px), 13px);
   display: flex;
   overflow: hidden;
   flex-wrap: wrap;
@@ -445,6 +445,11 @@
 .map-place[data-face="open"]:is([data-role="tile"], [data-role="cell"]) .map-name {
   font-size: clamp(16px, calc(var(--z) / var(--o) * 18px), 26px);
 }
+/* A place on a phone is wider than the screen once open: its sentence is not. */
+.map-stage[data-tall] .map-place[data-face="open"][data-role="region"] .map-line {
+  max-width: 20rem;
+  -webkit-line-clamp: 2;
+}
 /* A flat place keeps its heading in a column, left of what it holds. */
 .map-place[data-face="open"][data-beside] > .map-face {
   bottom: 0;
@@ -465,13 +470,6 @@
   right: auto;
   bottom: var(--pad);
   left: var(--pad);
-}
-.map-axis {
-  position: absolute;
-  top: calc(var(--pad) + 1.7rem);
-  right: var(--pad);
-  color: var(--map-muted);
-  font-size: clamp(12px, calc(var(--z) / var(--o) * 12px), 15px);
 }
 .map-place[data-role="main"] {
   --pad: clamp(10px, calc(var(--z) * 18px), 26px);
@@ -694,9 +692,6 @@ a.map-chip:hover {
   bottom: auto;
   left: auto;
 }
-.map-place[data-face="open"]:has(> .map-axis) > .map-meters {
-  top: var(--pad);
-}
 .map-meter {
   display: block;
   white-space: nowrap;
@@ -747,7 +742,6 @@ a.map-chip:hover {
   z-index: 4;
   bottom: 11px;
   display: flex;
-  flex-direction: column;
   align-items: flex-end;
   gap: 8px;
 }

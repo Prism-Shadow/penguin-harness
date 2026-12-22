@@ -6,7 +6,7 @@ import { contains, cover, flight, frame, hold, toScreen, zoomAt } from "../src/l
 import { insideScale, layOut } from "../src/lib/map/layout";
 import { neighbour } from "../src/lib/map/neighbour";
 import { placeAt, sceneAt } from "../src/lib/map/scene";
-import { litInside, threadLines, threadOf } from "../src/lib/map/thread";
+import { litInside, shownAt, threadLines, threadOf } from "../src/lib/map/thread";
 import { cardText, lineCount, namesThatFit } from "../src/lib/map/words";
 
 const { index } = splitAtlas(fixtureAtlas);
@@ -126,9 +126,34 @@ describe("the thread of a capability", () => {
     expect(ends.sort()).toEqual(touched);
   });
 
+  it("runs down the margin of a phone's map, beside every region's text", () => {
+    const phone = { x: 0, y: 0, w: 360, h: 595 };
+    const narrow = layOut(index.nodes, "narrow", phone);
+    const scene = sceneAt(narrow, { x: 0, y: 0, z: 1 }, { ...phone, h: 2000 }, { planned: false });
+    const lines = threadLines(thread, scene, nodes, narrow, 1);
+    expect(lines).toHaveLength(4);
+    for (const { end } of lines) expect(Math.min(end.x, narrow.size.w - end.x)).toBeLessThan(12);
+  });
+
   it("does not exist for a place that connects to nothing", () => {
     expect(threadOf("capabilities", nodes, index.edges)).toBeNull();
     expect(threadOf("capabilities/chat", nodes, [])).toBeNull();
+  });
+});
+
+describe("the way an example takes", () => {
+  const step = "capabilities/chat/steering";
+  const { opensAt } = layout.places.get("capabilities/chat")!;
+
+  it("leads to the place itself once that shows, and to what holds it before", () => {
+    expect(shownAt(layout, nodes, step, opensAt * 0.9)).toBe("capabilities/chat");
+    expect(shownAt(layout, nodes, step, opensAt * 1.1)).toBe(step);
+  });
+
+  it("stops at the place whose panel tells of a detail the map does not draw", () => {
+    const detail = { ...nodes.get(step)!, id: "capabilities/chat/steering/keys", parent: step };
+    const all = new Map(nodes).set(detail.id, detail);
+    expect(shownAt(layout, all, detail.id, opensAt * 1.1)).toBe(step);
   });
 });
 

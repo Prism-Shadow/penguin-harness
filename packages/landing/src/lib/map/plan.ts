@@ -35,9 +35,9 @@ export const PLANS: Record<PlanName, Plan> = {
   wide: {
     size: { w: 1392, h: 640 },
     regions: {
-      scenarios: rect(0, 0, 792, 102),
-      entrances: rect(792, 0, 600, 102),
-      capabilities: rect(0, 102, 1392, 294),
+      scenarios: rect(0, 0, 792, 112),
+      entrances: rect(792, 0, 600, 112),
+      capabilities: rect(0, 112, 1392, 284),
       libraries: rect(0, 396, 464, 146),
       engine: rect(464, 396, 464, 146),
       extensions: rect(928, 396, 464, 146),
@@ -67,7 +67,7 @@ export const PLANS: Record<PlanName, Plan> = {
       repositories: rect(488, 472, 488, 92),
     },
     capabilities: {
-      head: 48,
+      head: 55,
       pad: 18,
       groupColumns: 4,
       groupGap: 16,

@@ -59,6 +59,19 @@ export function standIn(scene: Scene, nodes: NodeIndex, id: string): string | nu
   return null;
 }
 
+/**
+ * The place standing for `id` at scale `z`, on screen or off it: itself, or the closed one that
+ * holds it. null where the map has no place for it.
+ */
+export function shownAt(layout: MapLayout, nodes: NodeIndex, id: string, z: number): string | null {
+  let shown: string | null = null;
+  for (let at: string | null | undefined = id; at != null; at = nodes.get(at)?.parent) {
+    const place = layout.places.get(at);
+    if (place && (shown === null || z < place.opensAt)) shown = at;
+  }
+  return shown;
+}
+
 /** The lit places each closed place on screen holds, shown by name inside it. */
 export function litInside(scene: Scene, nodes: NodeIndex, thread: Thread): Map<string, string[]> {
   const inside = new Map<string, string[]>();
@@ -107,10 +120,8 @@ export function threadLines(
     const [start, end] = whole ? [root!, b] : to === thread.id ? [b, a] : [a, b];
     const key = `${start} ${end}`;
     if (lines.has(key)) continue;
-    const a0 = layout.places.get(start)!.rect;
-    const b0 = layout.places.get(end)!.rect;
-    if (hidden(start, b0, layout)) continue;
-    const line = route(a0, b0, z, gutterFor(start, b0, layout));
+    if (hidden(start, layout.places.get(end)!.rect, layout)) continue;
+    const line = lineBetween(start, end, layout, z);
     if (line) lines.set(key, { key, ...line });
   }
   // A line to an open place means one inside it is off screen: said once is enough where another
@@ -123,6 +134,24 @@ export function threadLines(
     const end = key.split(" ")[1]!;
     return !open.has(end) || !further(end);
   });
+}
+
+/** A line from place `start` to place `end` that keeps to the gaps. */
+export function lineBetween(
+  start: string,
+  end: string,
+  layout: MapLayout,
+  z: number,
+): Omit<ThreadLine, "key"> | null {
+  const { rect: a } = layout.places.get(start)!;
+  const { rect: b } = layout.places.get(end)!;
+  // On a phone the regions lie one under the other: the way past them is the map's own margin,
+  // on the side the place is nearer to.
+  if (layout.size.h > layout.size.w && start.split("/")[0] !== end.split("/")[0]) {
+    const left = a.x + a.w / 2 < layout.size.w / 2;
+    return route(a, b, z, left ? 8 / z : layout.size.w - 8 / z, 0);
+  }
+  return route(a, b, z, gutterFor(start, b, layout));
 }
 
 /** True when a level line from `start` to `goal` would run behind its own siblings. */
@@ -184,18 +213,19 @@ function besideRow(id: string, layout: MapLayout): number | undefined {
 /**
  * One line between two boxes, with corners rounded on screen at scale `z`. It leaves `a` from its
  * top or bottom, or with a `gutter` from its side into that gap, and enters `b` from the edge
- * that faces it.
+ * that faces it, at least `corner` px from its corners.
  */
 export function route(
   a: Rect,
   b: Rect,
   z: number,
   gutter?: number,
+  corner = 28,
 ): Omit<ThreadLine, "key"> | null {
   const px = (value: number) => value / z;
   const down = b.y >= a.y + a.h - px(1);
   const up = b.y + b.h <= a.y + px(1);
-  const inset = Math.min(px(28), b.w / 2);
+  const inset = Math.min(px(corner), b.w / 2);
   if (down || up) {
     const x0 = gutter ?? a.x + a.w / 2;
     const x1 = Math.min(Math.max(x0, b.x + inset), b.x + b.w - inset);

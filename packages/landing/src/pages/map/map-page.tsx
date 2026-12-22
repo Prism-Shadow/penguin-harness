@@ -149,7 +149,12 @@ export function MapPage() {
   }, [layout, address.id, address.inside, node, nodes]);
 
   const arrived = useRef<string | null>(null);
-  const ready = target !== null && area !== null && viewMode === "map";
+  // How near a place opens is known once what it holds is: only the whole map can show before.
+  const ready =
+    target !== null &&
+    area !== null &&
+    viewMode === "map" &&
+    (atlas !== null || address.id === null);
   useEffect(() => {
     if (!ready || arrived.current === location.key) return;
     const map = canvas.current!;

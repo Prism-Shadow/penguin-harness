@@ -188,6 +188,14 @@ describe("the Harness Map's layout", () => {
     }
   });
 
+  it("sets four places side by side, not three and one", () => {
+    for (const view of CANVASES.slice(0, 3)) {
+      const { places } = layOut(crowded("rules", 4), planFor(view.w), view);
+      const tops = places.get("rules")!.children.map((id) => places.get(id)!.rect.y);
+      expect(tops.filter((top) => top === tops[0]).length).not.toBe(3);
+    }
+  });
+
   it("puts planned places after what is there today", () => {
     const nodes = [
       ...crowded("rules", 0),

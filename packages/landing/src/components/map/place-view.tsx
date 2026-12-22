@@ -140,7 +140,12 @@ export const PlaceView = memo(function PlaceView({
             </span>
           )}
         </span>
-        {sentence && <span className="map-line">{node.line[locale]}</span>}
+        {sentence && (
+          <span className="map-line">
+            {node.line[locale]}
+            {axis && (locale === "zh" ? axis : ` ${axis}`)}
+          </span>
+        )}
         {holds.length > 0 && (
           <span className="map-holds">
             {holds.map(({ name, lit }) => (
@@ -160,7 +165,6 @@ export const PlaceView = memo(function PlaceView({
           </span>
         )}
       </a>
-      {axis && <span className="map-axis">{axis}</span>}
       {meters.length > 0 && (
         <span className="map-meters">
           {meters.map((meter) => (

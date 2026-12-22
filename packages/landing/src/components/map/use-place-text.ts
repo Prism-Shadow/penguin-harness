@@ -8,10 +8,11 @@ import type { NodeSummary } from "../../../../docs/map/src/types";
 import { siteHref, writeAddress } from "../../lib/map/address";
 import { clamp } from "../../lib/map/geometry";
 import type { MapLayout } from "../../lib/map/layout";
+import { faceOf } from "../../lib/map/scene";
 import type { Face, Scene } from "../../lib/map/scene";
 import { within } from "../../lib/map/thread";
 import type { NodeIndex } from "../../lib/map/thread";
-import { cardText, namesThatFit, textWidth } from "../../lib/map/words";
+import { cardText, namesThatFit, nameSizeOf, textWidth } from "../../lib/map/words";
 import { roleOf } from "./place-view";
 import type { PlaceViewProps } from "./place-view";
 
@@ -81,6 +82,46 @@ export function usePlaceText({
   // their sentence: only the capabilities are named there.
   const texts = useMemo(() => {
     const at = new Map<string, PlaceText>();
+    const fits = (id: string, names: readonly string[]) => {
+      const place = layout.places.get(id)!;
+      const node = nodes.get(id)!;
+      const role = roleOf(place);
+      const kind = role === "tile" ? "capability" : role === "region" ? "region" : "other";
+      const k = scale / place.seenAt;
+      const box = { w: place.rect.w * scale * 0.97, h: place.rect.h * scale * 0.97 };
+      const words = { title: node.title[locale], sentence: node.line[locale], names };
+      const stat = node.stat ? `${node.stat.value[locale]} ${node.stat.label[locale]}` : "";
+      const row =
+        textWidth(words.title, nameSizeOf(kind, k)) + textWidth(stat, clamp(k * 12, 12, 14));
+      return {
+        ...(role !== "region" && faceOf(place, scale) === "name"
+          ? { sentence: false, names: 0 }
+          : cardText(words, box, k, kind)),
+        stat: stat === "" || row + clamp(k * 30, 30, 64) < box.w,
+      };
+    };
+    // Places side by side say as much as one another: what one of them has no room for, none says.
+    const asOne = new Map<string, { sentence: boolean; stat: boolean }>();
+    const together = (id: string) => {
+      const { parent } = layout.places.get(id)!;
+      if (parent === null) return fits(id, NONE);
+      const tile = roleOf(layout.places.get(id)!) === "tile";
+      const key = tile ? "tiles" : parent;
+      const known = asOne.get(key);
+      if (known) return known;
+      const group = tile
+        ? layout.places.get("capabilities")!.children.flatMap((g) => layout.places.get(g)!.children)
+        : layout.places.get(parent)!.children;
+      const all = group
+        .filter((one) => planned || !layout.places.get(one)!.planned)
+        .map((one) => fits(one, NONE));
+      const text = {
+        sentence: all.every(({ sentence }) => sentence),
+        stat: all.every(({ stat }) => stat),
+      };
+      asOne.set(key, text);
+      return text;
+    };
     for (const { id, face } of scene.seen) {
       const place = layout.places.get(id)!;
       const role = roleOf(place);
@@ -91,11 +132,10 @@ export function usePlaceText({
         const need =
           textWidth(title[locale], clamp(scale * 13, 12, 22)) +
           textWidth(line[locale], clamp(scale * 12, 12, 15));
-        at.set(id, { stat: true, sentence: near && need + 12 < room, holds: NONE, more: 0 });
+        at.set(id, { stat: true, sentence: near && need * 1.06 + 12 < room, holds: NONE, more: 0 });
         continue;
       }
       if (face === "open") continue;
-      const node = nodes.get(id)!;
       const inside = role === "region" ? undefined : chips.get(id);
       const names = (role === "region" && !near ? [] : (childrenOf.get(id) ?? []))
         .filter((child) => planned || child.status !== "planned")
@@ -105,27 +145,18 @@ export function usePlaceText({
           lit: inside?.some((one) => within(nodes, one, child.id)) ?? false,
         }))
         .sort((a, b) => Number(b.lit) - Number(a.lit));
-      const box = { w: place.rect.w * scale * 0.97, h: place.rect.h * scale * 0.97 };
-      const kind = role === "tile" ? "capability" : role === "region" ? "region" : "other";
-      const words = {
-        title: node.title[locale],
-        sentence: node.line[locale],
-        names: names.map(({ name }) => name),
-      };
-      const k = scale / place.seenAt;
-      const fit =
-        face === "name" && role !== "region"
-          ? { sentence: false, names: 0 }
-          : cardText(words, box, k, kind);
-      const stat = node.stat && `${node.stat.value[locale]} ${node.stat.label[locale]}`;
-      const beside =
-        textWidth(node.title[locale], clamp(k * (kind === "region" ? 16 : 13), 13, 30)) +
-        textWidth(stat ?? "", clamp(k * 12, 12, 15));
+      const { sentence, stat } = together(id);
+      const shown = sentence
+        ? fits(
+            id,
+            names.map(({ name }) => name),
+          ).names
+        : 0;
       at.set(id, {
-        stat: beside + clamp(k * 30, 30, 64) < box.w,
-        sentence: fit.sentence,
-        holds: names.slice(0, fit.names),
-        more: fit.names === 0 ? 0 : names.length - fit.names,
+        stat,
+        sentence,
+        holds: names.slice(0, shown),
+        more: shown === 0 ? 0 : names.length - shown,
       });
     }
     return at;

@@ -27,6 +27,7 @@ const FRAME = {
 /** The heading's column in a place this many times wider than high. */
 const FLAT = 4.4;
 const BESIDE = 208;
+const FLAT_PAD = 14;
 /** The shape of a card (width by height) that only has text, and of one that holds more places. */
 const CARD = 2.6;
 const DEEP_CARD = 1.5;
@@ -37,6 +38,8 @@ const MIN_LAYER: Size = { w: 90, h: 30 };
 const LAYER_GAP = 6;
 /** A place opens once it takes up this much of the canvas: until then it lists what it holds. */
 const OPENS_AT = 0.62;
+/** Up to this much, where its last row would otherwise be left with holes. */
+const OPENS_BY = 0.92;
 
 export interface Place {
   id: string;
@@ -69,7 +72,7 @@ export interface MapLayout {
 
 /**
  * Equal cells for `count` places in `area`: of the shapes that give each name its least room, the
- * one nearest to `aspect`; null when none does.
+ * one nearest to `aspect`, with few holes in its last row; null when none does.
  */
 export function gridCells(
   count: number,
@@ -84,7 +87,8 @@ export function gridCells(
     const w = (area.w - gap * (columns - 1)) / columns;
     const h = (area.h - gap * (rows - 1)) / rows;
     if (w < least.w * 0.999 || h < least.h * 0.999) continue;
-    const off = Math.abs(Math.log(w / h / aspect));
+    const holes = (columns * rows - count) / columns;
+    const off = Math.abs(Math.log(w / h / aspect)) + holes;
     if (best === null || off < best.off) best = { columns, w, h, off };
   }
   if (best === null) return null;
@@ -117,6 +121,8 @@ function roomForNames(children: readonly NodeSummary[], lines: 1 | 2): number {
 
 interface Filled {
   boxes: Map<string, Rect>;
+  /** False when the last row is not full. */
+  even: boolean;
   layers?: "across" | "down";
 }
 
@@ -159,7 +165,7 @@ function stack(area: Rect, layers: NodeSummary[][], gap: number, least: Size): F
       }),
     ),
   );
-  return { boxes, layers: across ? "across" : "down" };
+  return { boxes, even: true, layers: across ? "across" : "down" };
 }
 
 /**
@@ -202,7 +208,7 @@ function fill(
       },
     ]),
   );
-  return { boxes };
+  return { boxes, even: children.length % cell.columns === 0 };
 }
 
 function capabilityRects(plan: Plan, groups: NodeSummary[]) {
@@ -289,12 +295,13 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
       return;
     }
 
-    const { head: top, pad } =
+    const frame =
       depth === 0 ? FRAME.region : node.kind === "capability" ? FRAME.capability : FRAME.other;
     // Text reads best on a wide card; a place that holds others needs height for them.
     const aspect = children.some((child) => byParent.has(child.id)) ? DEEP_CARD : CARD;
     const beside = rect.w / rect.h > FLAT;
-    const head = beside ? BESIDE : top;
+    const head = beside ? BESIDE : frame.head;
+    const pad = beside ? FLAT_PAD : frame.pad;
     const fillAt = (scale: number) =>
       fill(rect, children, scale, head / scale, pad / scale, beside, aspect);
     let scale = Math.max(seenAt * 1.15, OPENS_AT * fitScale(rect, view));
@@ -302,6 +309,11 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
     while (filled === null) {
       scale *= 1.03;
       filled = fillAt(scale);
+    }
+    for (let later = scale * 1.03; !filled.even && later <= OPENS_BY * fitScale(rect, view);) {
+      const even = fillAt(later);
+      if (even?.even) [filled, scale] = [even, later];
+      later *= 1.03;
     }
     place.opensAt = scale;
     place.head = head / scale;

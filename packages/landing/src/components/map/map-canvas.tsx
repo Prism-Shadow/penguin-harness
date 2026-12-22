@@ -25,7 +25,7 @@ import { neighbour } from "../../lib/map/neighbour";
 import type { Direction } from "../../lib/map/neighbour";
 import { placeAt, sceneAt } from "../../lib/map/scene";
 import type { Scene } from "../../lib/map/scene";
-import { gutterFor, litInside, route, standIn, threadLines, within } from "../../lib/map/thread";
+import { lineBetween, litInside, shownAt, threadLines, within } from "../../lib/map/thread";
 import type { NodeIndex, Thread } from "../../lib/map/thread";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
@@ -99,16 +99,17 @@ function bring(camera: Camera, rect: Rect, room: Rect): boolean {
   return Math.hypot(dx, dy) > 1;
 }
 
-/** Kept free along the foot for the zoom buttons and the hint. */
+/** Kept free along the foot: for the zoom buttons and the hint, and inside the map for the minimap. */
 const FOOT = 52;
+const MINIMAP_FOOT = 108;
 
-/** The room the world is framed in: the free area less a margin. */
-function inset(area: Rect, margin: number): Rect {
+/** The room a place is framed in: the free area less a margin and the foot. */
+function inset(area: Rect, margin: number, foot: number): Rect {
   return {
     x: area.x + margin,
     y: area.y + margin,
     w: Math.max(80, area.w - 2 * margin),
-    h: Math.max(80, area.h - margin - FOOT),
+    h: Math.max(80, area.h - margin - foot),
   };
 }
 
@@ -154,8 +155,14 @@ export function MapCanvas({
   const home = useRef(true);
   const watchers = useRef(new Set<(camera: Camera) => void>());
 
-  const room = useMemo(() => inset(area, view.w < 640 ? 10 : MARGIN), [area, view.w]);
-  const minScale = homeScale(layout, room);
+  const phone = view.w < 640;
+  const margin = phone ? 10 : MARGIN;
+  const whole = useMemo(() => inset(area, margin, FOOT), [area, margin]);
+  const room = useMemo(
+    () => inset(area, margin, phone ? FOOT : MINIMAP_FOOT),
+    [area, margin, phone],
+  );
+  const minScale = homeScale(layout, whole);
   const maxScale = useMemo(() => {
     let max = 4;
     for (const { rect, opensAt } of layout.places.values())
@@ -177,6 +184,8 @@ export function MapCanvas({
     return placeAt(latest.current.layout, camera, latest.current.room);
   }, []);
 
+  const settling = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settling.current), []);
   const look = useCallback(
     (camera: Camera) => {
       const now = latest.current;
@@ -184,7 +193,11 @@ export function MapCanvas({
       setScene((shown) => (shown.key === next.key ? shown : next));
       setWhere(whereAt(camera));
       // Lines keep their corners' size on screen: redrawn when the scale has changed by a twentieth.
+      // Once the map is at rest, for its exact scale: what a place says depends on where the
+      // reader stopped, not on how they came.
       setScale((shown) => (Math.abs(Math.log(camera.z / shown)) < 0.05 ? shown : camera.z));
+      clearTimeout(settling.current);
+      settling.current = setTimeout(() => setScale(camera.z), 100);
       for (const watch of watchers.current) watch(camera);
     },
     [whereAt],
@@ -206,7 +219,7 @@ export function MapCanvas({
   useLayoutEffect(() => {
     driverRef.current!.configure({
       world: layout.size,
-      area: room,
+      area: whole,
       minScale,
       maxScale,
       reducedMotion,
@@ -216,11 +229,11 @@ export function MapCanvas({
       },
       onRest: () => latest.current.onWandered(whereAt(driverRef.current!.camera)),
     });
-  }, [layout, room, minScale, maxScale, reducedMotion, look, whereAt]);
+  }, [layout, whole, minScale, maxScale, reducedMotion, look, whereAt]);
 
   const homeCamera = useCallback(
-    () => frame({ x: 0, y: 0, ...layout.size }, room, minScale),
-    [layout, room, minScale],
+    () => frame({ x: 0, y: 0, ...layout.size }, whole, minScale),
+    [layout, whole, minScale],
   );
 
   /** The camera that shows a target. */
@@ -258,7 +271,7 @@ export function MapCanvas({
         const driver = driverRef.current!;
         const place = layout.places.get(id);
         if (!place) return;
-        if (home.current && layout.size.h * minScale <= room.h + 1) return go(homeCamera());
+        if (home.current && layout.size.h * minScale <= whole.h + 1) return go(homeCamera());
         const camera = { ...driver.camera };
         if (bring(camera, place.rect, room)) driver.fly(camera);
       },
@@ -269,7 +282,7 @@ export function MapCanvas({
       },
       focus: (id) => setFocused(id),
     }),
-    [cameraFor, go, homeCamera, layout, minScale, room],
+    [cameraFor, go, homeCamera, layout, minScale, room, whole],
   );
 
   // The first frame, and a stage or a panel that changes size: the world stays framed; elsewhere
@@ -404,24 +417,23 @@ export function MapCanvas({
   const stops = useMemo(() => {
     const at = new Map<string, { number: number; current: boolean }>();
     journey?.nodes.forEach((id, index) => {
-      const shown = standIn(scene, nodes, id);
+      const shown = shownAt(layout, nodes, id, scale);
       if (shown === null) return;
       const current = index === journey.current;
       if (!at.has(shown) || current) at.set(shown, { number: index + 1, current });
     });
     return at;
-  }, [journey, scene, nodes]);
+  }, [journey, layout, nodes, scale]);
   const legs = useMemo(() => {
     if (!journey) return [];
     return journey.nodes.slice(1).flatMap((to, index) => {
-      const a = standIn(scene, nodes, journey.nodes[index]!);
-      const b = standIn(scene, nodes, to);
+      const a = shownAt(layout, nodes, journey.nodes[index]!, scale);
+      const b = shownAt(layout, nodes, to, scale);
       if (a === null || b === null || a === b) return [];
-      const goal = layout.places.get(b)!.rect;
-      const line = route(layout.places.get(a)!.rect, goal, scale, gutterFor(a, goal, layout));
+      const line = lineBetween(a, b, layout, scale);
       return line ? [{ key: `${index}`, done: index < journey.current, ...line }] : [];
     });
-  }, [journey, scene, nodes, layout, scale]);
+  }, [journey, layout, nodes, scale]);
 
   const metersOf = (id: string): readonly Meter[] =>
     size && id in METER_REGION
@@ -490,7 +502,7 @@ export function MapCanvas({
               step={stops.get(id) ?? null}
               meters={metersOf(id)}
               stat={text.stat}
-              axis={face === "open" && place.layers ? S.map.layers[place.layers] : null}
+              axis={!phone && face === "open" && place.layers ? S.map.layers[place.layers] : null}
               sentence={text.sentence && !(inside && place.depth === 0)}
               holds={text.holds}
               more={text.more}
@@ -521,7 +533,7 @@ export function MapCanvas({
         ))}
       </div>
       <div className="map-corner" style={{ right: view.w - area.x - area.w + 20 }}>
-        {where !== null && view.w >= 640 && (
+        {where !== null && !phone && (
           <Minimap
             layout={layout}
             view={view}

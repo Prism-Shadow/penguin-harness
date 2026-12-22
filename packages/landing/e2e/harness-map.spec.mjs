@@ -65,6 +65,10 @@ test("an address opens the map where it points", async ({ page }) => {
   await page.goto("/map/libraries/session/");
   await expect(place(page, "libraries/session")).toHaveAttribute("aria-current", "true");
   await expect(place(page, "libraries/session")).toBeInViewport();
+  // A region too, where it takes some scale to open.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/map/libraries/");
+  await expect(place(page, "libraries/session")).toBeInViewport();
   // A place that has gone leads to the nearest one that has not.
   await page.goto("/map/capabilities/chat/no-such-place/");
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
