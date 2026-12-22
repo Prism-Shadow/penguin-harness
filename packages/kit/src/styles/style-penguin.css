@@ -4162,13 +4162,14 @@
   }
 
   /* The share updates while it is read. From the warning tone on, the number takes the tone as
-     ink (70% of the hue, as a changes stat), so the level is a figure and not only a colour. */
+     ink, so the level is a figure and not only a colour: half the hue for the warning, whose
+     yellow a light card swallows, 70% for the danger red. */
   .pk-context-trigger-percent {
     @apply font-normal tabular-nums;
   }
 
-  .pk-context-trigger[data-tone=warning] .pk-context-trigger-percent {
-    @apply text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))];
+  .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
+    @apply text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))];
   }
 
   .pk-context-trigger[data-tone=destructive] .pk-context-trigger-percent {
