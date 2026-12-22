@@ -18,7 +18,7 @@
  * - With a panel open beside it (the files, the start page) the same holds, and the transcript is
  *   as wide as it stays.
  * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
- *   first frame.
+ *   first frame, also when a panel opened beside the page before had taken its room.
  * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
@@ -408,6 +408,26 @@ test("the round button stays where the reader put it, in every conversation", as
   await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toHaveAttribute(
     "data-tucked",
   );
+});
+
+test("the round button is at rest at once on a page opened from beside a panel", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await setUp(page);
+  const one = await conversation(page, projectId, "One", 1, 5);
+  const two = await conversation(page, projectId, "Two", 1, 5);
+  await page.goto(`${BASE}/chat/${two}`);
+  await expect(row(page, one)).toBeVisible();
+  await open(page, one);
+  // Opened in this sitting, the panel takes the room of the button on its way in.
+  await page.locator("[data-pane]").getByTestId("dock-toggle-right").click();
+  await expect(page.locator("[data-pane]").getByTestId("dock-picker")).toBeVisible();
+  await page.waitForTimeout(1000);
+  const { moved, last } = await open(page, two);
+  expect(last.launcher).toMatch(/^ball at .* half way down.*; no handle$/);
+  expect(moved.filter((line) => /ball|handle/.test(line))).toEqual([]);
 });
 
 // The wide bar draws the figures, the narrow one only the icon that opens them.

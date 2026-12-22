@@ -5443,10 +5443,10 @@
   /* A released ball settles on the overlay's enter timing; tucking slides it past its edge and fades
      it on the exit timing, and restoring slides it back in. A drag follows the pointer at once. */
   .pk-floating-ball-wrapper {
-    /* Given another place (`data-moving`) the ball travels there on the spatial spring; its fades
-       keep the tap curve. With its area (a sidebar folding, a dock opening) it moves in the
-       area's own frames, without a motion of its own. */
-    @apply [transition:opacity_var(--duration-enter)_var(--ease-out)] data-dragging:transition-none data-moving:[transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-moving:data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
+    /* Sent to another place by the reader (`data-moving`) the ball travels there on the spatial
+       spring; its fades keep the tap curve. With its area (a sidebar folding, a dock opening) it
+       moves in the area's own frames, without a motion of its own. */
+    @apply data-moving:[transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-moving:data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
   }
 
   .pk-floating-ball-trigger {
@@ -5459,13 +5459,13 @@
     @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 min-h-[24px] min-w-[24px] rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
-  /* The handle appears once the ball has left (it fades in after the exit). It is a tab of the
+  /* The handle appears once the ball the reader tucked has left (it fades in after the exit). It is a tab of the
      ball's own surface with a chevron that points back into the page, so it reads as something to
      pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge, and
-     never narrower than a click needs. In a page that is itself arriving (`data-arriving`) it
-     stands there at once. */
+     never narrower than a click needs. Tucked for want of
+     room, it stands there at once. */
   .pk-floating-ball-handle {
-    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] [&:not([data-arriving]_*)]:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
+    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 }
 
