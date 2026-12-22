@@ -94,11 +94,32 @@ export function PageSlot({
   const focused = shown && layout.focus === id;
   // A page leaving stays drawn (its Activity visible) until its fade has run.
   const slotRef = useRef<HTMLDivElement>(null);
+  // A page left for one that folds the sidebar, or brings it back, keeps its place and its width
+  // while it fades: it stays laid out beside the sidebar as it was (`data-left-beside`, styles.css).
+  // As it was in the last frame painted: the sidebar may be a render ahead of the change of page.
+  const sidebar = useContext(SidebarBeside);
+  const stoodBeside = useRef({ collapsed: sidebar.collapsed, now: sidebar });
+  stoodBeside.current.now = sidebar;
+  const leftBeside = () => {
+    const { collapsed, now } = stoodBeside.current;
+    return now.atOnce && collapsed !== now.collapsed ? (collapsed ? "rail" : "sidebar") : undefined;
+  };
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const frame = requestAnimationFrame(() => {
+      stoodBeside.current.collapsed = sidebar.collapsed;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shown, sidebar.collapsed]);
   // A slot its parent drops while it is on screen (an app's window closed, a stand-in replaced)
   // fades out where it stood rather than vanishing.
   useLayoutEffect(() => {
     const slot = slotRef.current;
-    return () => leaveInPlace(slot);
+    return () => {
+      const beside = leftBeside();
+      if (beside !== undefined) slot?.setAttribute("data-left-beside", beside);
+      leaveInPlace(slot);
+    };
   }, []);
   const [lingering, setLingering] = useState(false);
   const [wasShown, setWasShown] = useState(shown);
@@ -109,13 +130,7 @@ export function PageSlot({
     setLingering(!shown);
     if (shown) setArrival((n) => n + 1);
   }
-  // A page left for one that folds the sidebar, or brings it back, keeps its place and its width
-  // while it fades: it stays laid out beside the sidebar as it was (`data-left-beside`, styles.css).
-  const sidebar = useContext(SidebarBeside);
-  const [collapsed, setCollapsed] = useState(sidebar.collapsed);
   const leaving = !shown && (wasShown || lingering);
-  if (collapsed !== sidebar.collapsed && !(leaving && sidebar.atOnce))
-    setCollapsed(sidebar.collapsed);
   useLayoutEffect(() => {
     if (!lingering) return;
     const slot = slotRef.current;
@@ -174,9 +189,7 @@ export function PageSlot({
       id={slotDomId(id)}
       data-workspace-page={id}
       data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
-      data-left-beside={
-        collapsed === sidebar.collapsed ? undefined : collapsed ? "rail" : "sidebar"
-      }
+      data-left-beside={leaving ? leftBeside() : undefined}
       ref={slotRef}
       className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : hidden ? "pointer-events-none invisible opacity-0" : "pointer-events-none opacity-0"}`}
       inert={!shown}

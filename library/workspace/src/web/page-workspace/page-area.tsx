@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
@@ -203,7 +204,12 @@ export function PageArea({
           cleanups.delete(id);
           stop();
         }
-        setLingeringSessionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur));
+        // At once: were it still waiting when the next change of page renders, that render's own
+        // update of this list (above) would be lost with it, and the page being left then would be
+        // dropped at full strength instead of fading.
+        flushSync(() =>
+          setLingeringSessionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur)),
+        );
       };
       const slot = mainRef.current?.querySelector<HTMLElement>(
         `[data-workspace-page="${CSS.escape(id)}"]`,
