@@ -58,6 +58,7 @@ const WORDS = {
     skill: "Saved as the Skill",
     agentsMd: "Saved in AGENTS.md",
     judged: "judged",
+    unverified: "not verified",
     untested: (n: number) =>
       `${n} ${n === 1 ? "file was" : "files were"} changed without a test since then.`,
   },
@@ -84,6 +85,7 @@ const WORDS = {
     skill: "已保存为 Skill",
     agentsMd: "已写入 AGENTS.md",
     judged: "评委判断",
+    unverified: "未核实",
     untested: (n: number) => `此后有 ${n} 个文件未经测试就改过。`,
   },
 } as const;
@@ -386,14 +388,16 @@ class Writer {
               ),
               ...(last > 0 ? [words.change] : []),
             ],
-            scores.map(({ name, max, values, total, judged }) => {
+            scores.map(({ name, max, values, total, judged, unverified }) => {
               const [first, final] = [values[0] ?? null, values[last] ?? null];
               const change =
                 first === null || final === null
                   ? UNKNOWN
                   : formatChange(first, final, {}, this.lang).text;
               return [
-                (total ? `**${name}**` : name) + (judged ? words.note(words.judged) : ""),
+                (total ? `**${name}**` : name) +
+                  (judged ? words.note(words.judged) : "") +
+                  (unverified ? words.note(words.unverified) : ""),
                 ...versions.map(
                   (_, i) => `${this.figure(values[i] ?? null, {})} / ${this.figure(max, {})}`,
                 ),

@@ -101,6 +101,7 @@ function scoreOf(item: FloeValue, versions: number): FloeEvolutionScore[] {
       ),
       total: row.total === true,
       judged: row.judged === true,
+      unverified: row.unverified === true,
     },
   ];
 }

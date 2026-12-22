@@ -326,6 +326,8 @@ export interface FloeEvolutionScore {
   total: boolean;
   /** The judge's opinion; false when it can be checked against a fact. */
   judged: boolean;
+  /** Rests on something nobody could look up or run, so it has no points; false when it was checked. */
+  unverified: boolean;
 }
 
 export interface FloeEvolutionCheck {
