@@ -1021,12 +1021,6 @@ export function isPanelOpen(id: PanelId): boolean {
   return panelTabKey(id) !== null;
 }
 
-/** Whether a panel is the one on screen in its dock: what its toggle shows as pressed. */
-export function isPanelShown(id: PanelId): boolean {
-  const key = panelTabKey(id);
-  return key !== null && isTabShown(key);
-}
-
 let sessionPanelOpener: ((id: PanelId) => boolean) | null = null;
 export function setSessionPanelOpener(opener: typeof sessionPanelOpener): void {
   sessionPanelOpener = opener;

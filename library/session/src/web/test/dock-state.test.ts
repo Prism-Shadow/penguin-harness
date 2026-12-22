@@ -801,17 +801,17 @@ it("counts a Session tool standing in for a panel as that panel open, in its con
 
 it("shows and puts away a panel by its toggle when a Session tool stands in for it", () => {
   const key = ":app:session-tool/workspace/toggled";
-  expect(dock.isPanelShown("workspace")).toBe(false);
+  expect(dock.isTabShown(key)).toBe(false);
   expect(dock.togglePanelShown("workspace")).toBe(false);
   dock.openDockPage(key, "workspace");
   dock.activateTab(key);
-  expect(dock.isPanelShown("workspace")).toBe(true);
+  expect(dock.isTabShown(key)).toBe(true);
   expect(dock.togglePanelShown("workspace")).toBe(true);
-  expect(dock.isPanelShown("workspace")).toBe(false);
+  expect(dock.isTabShown(key)).toBe(false);
   expect(dock.isPanelOpen("workspace")).toBe(true);
   // Pressed again, the same tab comes back; no second one is opened.
   expect(dock.togglePanelShown("workspace")).toBe(true);
-  expect(dock.isPanelShown("workspace")).toBe(true);
+  expect(dock.isTabShown(key)).toBe(true);
   expect(dock.dockViews()[0]?.tabs.map(dock.tabKey)).toEqual([key]);
 });
 
