@@ -3,7 +3,7 @@
  * (unit-tested); main.ts shows it.
  *
  * Quitting stops the server the shell started, and with it every answer in progress, every message
- * waiting behind one and every command left running. So a quit first asks the server what is in
+ * waiting behind one, every command left running and every program in a terminal. So a quit first asks the server what is in
  * progress (GET /api/desktop/work): nothing, and it goes on without a word; something, and the box
  * says exactly what stops and lets the person stay. A server that gives no answer in time may be
  * the busiest of all, so the box comes then too, and says that much. The same question comes before
@@ -24,6 +24,7 @@ export interface WorkInProgress {
   chats: number;
   messages: number;
   commands: number;
+  terminals: number;
 }
 
 /** What is in progress: null for nothing, "unknown" when the server did not say. */
@@ -39,8 +40,14 @@ export function workInProgress(value: unknown): WorkInProgress | null {
     const n = fields[key];
     return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
   };
-  const work = { chats: count("chats"), messages: count("messages"), commands: count("commands") };
-  return work.chats + work.messages + work.commands > 0 ? work : null;
+  const work = {
+    chats: count("chats"),
+    messages: count("messages"),
+    commands: count("commands"),
+    // An older server does not count them.
+    terminals: count("terminals"),
+  };
+  return Object.values(work).some((n) => n > 0) ? work : null;
 }
 
 /** What the shell is about to do: quit, or restart into an update. */
@@ -56,6 +63,7 @@ interface QuitWords {
   chats: (n: number) => string;
   messages: (n: number) => string;
   commands: (n: number) => string;
+  terminals: (n: number) => string;
 }
 
 const WORDS: Record<TrayLocale, QuitWords> = {
@@ -83,6 +91,10 @@ const WORDS: Record<TrayLocale, QuitWords> = {
       n === 1
         ? "1 command is running in the background. It will be stopped."
         : `${n} commands are running in the background. They will be stopped.`,
+    terminals: (n) =>
+      n === 1
+        ? "A program is running in a terminal. It will be stopped."
+        : `Programs are running in ${n} terminals. They will be stopped.`,
   },
   zh: {
     question: {
@@ -99,6 +111,7 @@ const WORDS: Record<TrayLocale, QuitWords> = {
     chats: (n) => `${n} 个对话仍在运行，会停在当前位置。`,
     messages: (n) => `${n} 条消息还在等待，不会发出。`,
     commands: (n) => `${n} 个后台命令仍在运行，会被终止。`,
+    terminals: (n) => `${n} 个终端里还有程序在运行，程序会被终止。`,
   },
 };
 
@@ -121,7 +134,7 @@ export function quitQuestion(
     message: words[unsure ? "unsure" : "question"][leaving],
     detail: unsure
       ? words.noAnswer(appName)
-      : (["chats", "messages", "commands"] as const)
+      : (["chats", "messages", "commands", "terminals"] as const)
           .filter((kind) => work[kind] > 0)
           .map((kind) => words[kind](work[kind]))
           .join("\n"),

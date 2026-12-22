@@ -32,7 +32,7 @@ import { asUser, userRow } from "./helpers.js";
 const errorCode = async (res: Response): Promise<string> =>
   ((await res.json()) as { error: { code: string } }).error.code;
 
-const WORK = { chats: 2, messages: 1, commands: 0 };
+const WORK = { chats: 2, messages: 1, commands: 0, terminals: 1 };
 
 /** The routes over one real service, as the given caller. */
 function mountAs(
@@ -44,7 +44,7 @@ function mountAs(
   app.onError(handleError);
   app.use("*", asUser(userRow(isAdmin ? "admin" : "norm", isAdmin), via));
   app.route("/api/desktop/window", desktopWindowRoutes({ desktop }));
-  app.route("/api/desktop", desktopRoutes({ desktop, work: () => WORK }));
+  app.route("/api/desktop", desktopRoutes({ desktop, work: async () => WORK }));
   return app;
 }
 
