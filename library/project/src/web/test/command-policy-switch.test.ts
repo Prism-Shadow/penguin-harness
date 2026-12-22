@@ -8,9 +8,18 @@
  *   still waiting for Save.
  * - A refused write puts the switch back as it was.
  * - The rule list's Save waits until the list differs from what is stored.
+ *
+ * The policy can change behind the page: in the file, which a note on it points at, or on another
+ * page. What was added there is never dropped without a word.
+ *
+ * - Flipping the switch then writes the rules as they are now.
+ * - With an unsaved edit neither the switch nor Save writes: the page says so and keeps the edit,
+ *   and the next Save replaces the policy.
+ * - Coming back to the window shows the policy as it is now, unless something is being edited.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
+import { toastStore } from "@prismshadow/penguin-ui";
 import {
   setActiveStrings,
   zh,
@@ -30,6 +39,8 @@ import {
   field,
   hasButton,
   mount,
+  run,
+  settle,
   switchNamed,
   type,
   unmountAll,
@@ -63,6 +74,7 @@ const listShows = (text: string) =>
 describe("the command policy's master switch", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
+  beforeEach(() => toastStore.setState({ items: [] }));
   afterEach(async () => {
     await unmountAll();
   });
@@ -82,6 +94,63 @@ describe("the command policy's master switch", () => {
     expect(masterSwitch().getAttribute("aria-checked")).toBe("false");
     expect(listShows("no-curl")).toBe(true);
     expect(button(en.common.save).disabled).toBe(false);
+  });
+
+  const CORRECTED = { name: "no-push", pattern: "git push", enabled: true };
+  /** The rule is corrected in the file while the page is open. */
+  const correctInFile = (server: Awaited<ReturnType<typeof openSecurityPage>>) =>
+    server.changePolicy({ rules: [FACTORY_RULE, CORRECTED] });
+  const addRule = async () => {
+    await click(button(en.project.commandPolicyAddRule));
+    await type(field(en.project.commandPolicyRuleName), "no-curl");
+    await type(field(en.project.commandPolicyRulePattern), "curl ");
+    await click(button(en.project.commandPolicyApplyRule));
+  };
+  const names = (rules: { name: string }[]) => rules.map((r) => r.name);
+  const toasts = () => toastStore.getState().items.map((item) => item.text);
+
+  it("keeps a rule that appeared since the page read the list", async () => {
+    const server = await openSecurityPage();
+    correctInFile(server);
+    await click(masterSwitch());
+    await waitFor(() => server.policy().enabled === false);
+    expect(names(server.policy().rules)).toEqual([FACTORY_RULE.name, "no-push"]);
+    await waitFor(() => listShows("no-push"));
+    expect(toasts()).toEqual([]);
+  });
+
+  it.each(["Save", "the switch"])(
+    "writes nothing over such a rule with an edit unsaved, whether by %s, until Save is pressed again",
+    async (by) => {
+      const server = await openSecurityPage();
+      await addRule();
+      correctInFile(server);
+      await click(by === "Save" ? button(en.common.save) : masterSwitch());
+      await waitFor(() => toasts().includes(en.project.commandPolicyChanged));
+      expect(names(server.policy().rules)).toEqual([FACTORY_RULE.name, "no-push"]);
+      expect(server.policy().enabled).toBe(true);
+      expect(listShows("no-curl")).toBe(true);
+
+      await waitFor(() => !button(en.common.save).disabled);
+      await click(button(en.common.save));
+      await waitFor(() => server.policy().rules[0]?.name === "no-curl");
+      expect(names(server.policy().rules)).toEqual(["no-curl", FACTORY_RULE.name]);
+    },
+  );
+
+  it("shows the policy as it is now when the window comes back, but never under an edit", async () => {
+    const server = await openSecurityPage();
+    correctInFile(server);
+    await run(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => listShows("no-push"));
+    expect(button(en.common.save).disabled).toBe(true);
+
+    await addRule();
+    server.changePolicy({ rules: [FACTORY_RULE] });
+    await run(() => window.dispatchEvent(new Event("focus")));
+    await settle();
+    expect(listShows("no-push")).toBe(true);
+    expect(listShows("no-curl")).toBe(true);
   });
 
   it("goes back to the stored state when the write is refused", async () => {

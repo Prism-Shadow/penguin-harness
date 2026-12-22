@@ -1962,6 +1962,9 @@ export const en: Strings = {
       `The rules in the Project's config file are not a list (${setting}), so the default rules apply. Saving writes the rules shown here in their place.`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
       `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}. Saving leaves them in the file; correct or delete them there.`,
+    /** A Save refused because the policy is no longer the one this page read. */
+    commandPolicyChanged:
+      "The policy was changed somewhere else in the meantime, so nothing was saved. Your edits are still here: Save again puts them in its place, closing the settings drops them.",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */

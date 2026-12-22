@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   CommandPolicyActionDto,
   CommandPolicyDto,
@@ -45,6 +45,10 @@ function refusedPattern(
   if (!Number.isInteger(index) || sent[index]?.name !== err.details?.rule) return null;
   return { index, reason: err.details?.reason ?? "" };
 }
+
+/** The server kept a policy that is no longer the one this page read. */
+const changedElsewhere = (err: unknown): boolean =>
+  err instanceof ApiError && err.code === "command_policy_changed";
 
 /** Field-level equality for the security page's dirty check (description "" ≡ absent, action deny ≡ absent). */
 export function sameRule(a: CommandPolicyRuleDto, b: CommandPolicyRuleDto): boolean {
@@ -210,14 +214,39 @@ export function SecurityPolicySection({
   });
   const rules = form.draft;
   const setRules = form.setDraft;
-  /** The master switch: written alone, with the stored rules, and adopted as the new stored policy. */
-  const policySwitch = useInstantSetting(saved?.enabled ?? false, async (next) => {
-    if (saved === null) return;
-    setSaved(await api.putCommandPolicy(projectId, { enabled: next, rules: saved.rules }));
-  });
-  const enabled = policySwitch.value;
   /** Index being edited inline, "new" for the add form, null when idle. */
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  /** A list edit is unsaved, or a rule's editor is open on its place in the list. */
+  const touched = form.dirty || editing !== null;
+  /**
+   * The policy is no longer the one this page read, so nothing was written. The edits stay, over the
+   * policy as it is now: the next Save replaces it knowingly. Under an open editor the list keeps
+   * still, and that Save is refused once more.
+   */
+  const refuseStale = async () => {
+    toastError(S.project.commandPolicyChanged);
+    if (editing === null) await api.getCommandPolicy(projectId).then(setSaved, () => undefined);
+  };
+  /**
+   * The master switch: written alone, with the stored rules, and adopted as the new stored policy.
+   * The click is about the switch only, so with no edit in the way, rules changed since are read
+   * again and written back.
+   */
+  const policySwitch = useInstantSetting(saved?.enabled ?? false, async (next) => {
+    if (saved === null) return;
+    const put = ({ rules, revision }: CommandPolicyDto) =>
+      api.putCommandPolicy(projectId, { enabled: next, rules, revision });
+    try {
+      setSaved(await put(saved));
+    } catch (e) {
+      if (!changedElsewhere(e)) throw e;
+      if (touched) await refuseStale();
+      else setSaved(await put(await api.getCommandPolicy(projectId)));
+    }
+  });
+  const enabled = policySwitch.value;
+  /** A write is in flight: an edit begun now would be made from a list the answer may replace. */
+  const writing = busy || policySwitch.busy;
   /** "Restore defaults" awaiting confirmation: it replaces every rule in the list. */
   const [confirmRestore, setConfirmRestore] = useState(false);
   /** The table's page; held past the last page only until the next render clamps it. */
@@ -251,6 +280,31 @@ export function SecurityPolicySection({
     };
   }, [projectId]);
 
+  // The page may point at the config file, which is edited beside it: whoever comes back sees it as
+  // it is now. Never under an edit: a list made from the old rules would be saved as if it held the
+  // new ones.
+  const resting = useRef(false);
+  resting.current = saved !== null && !touched && !confirmRestore && !writing;
+  useEffect(() => {
+    let cancelled = false;
+    const back = () => {
+      if (document.visibilityState !== "visible" || !resting.current) return;
+      api.getCommandPolicy(projectId).then(
+        (res) => {
+          if (!cancelled && resting.current) setSaved(res);
+        },
+        () => undefined,
+      );
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [projectId]);
+
   const restoreDefaults = () => {
     if (saved === null) return;
     setRules(saved.defaultRules.map((r) => ({ ...r })));
@@ -275,12 +329,17 @@ export function SecurityPolicySection({
     if (busy || !savable || saved === null) return;
     setBusy(true);
     try {
-      const stored = await api.putCommandPolicy(projectId, { enabled: saved.enabled, rules });
+      const { enabled, revision } = saved;
+      const stored = await api.putCommandPolicy(projectId, { enabled, rules, revision });
       setSaved(stored);
       form.adopt(stored.rules);
       setRejected(null);
       toastSuccess(S.common.saved);
     } catch (e) {
+      if (changedElsewhere(e)) {
+        await refuseStale();
+        return;
+      }
       // A pattern the server cannot compile may sit on a page the person is not looking at:
       // turn to it and mark its row, so the toast's rule name has somewhere to point.
       const refused = refusedPattern(e, rules);
@@ -322,7 +381,7 @@ export function SecurityPolicySection({
                   checked={enabled}
                   aria-label={S.project.commandPolicyEnable}
                   onChange={(next) => void policySwitch.set(next)}
-                  disabled={busy || policySwitch.busy}
+                  disabled={writing}
                 />
               ) : (
                 <span className="text-xs text-gray-400">
@@ -345,7 +404,7 @@ export function SecurityPolicySection({
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={busy || !enabled || editing !== null || atDefaults}
+                    disabled={writing || !enabled || editing !== null || atDefaults}
                     onClick={() => setConfirmRestore(true)}
                   >
                     {S.project.commandPolicyRestore}
@@ -353,7 +412,7 @@ export function SecurityPolicySection({
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={busy || !enabled || editing !== null}
+                    disabled={writing || !enabled || editing !== null}
                     onClick={() => setEditing("new")}
                   >
                     {S.project.commandPolicyAddRule}
@@ -395,7 +454,7 @@ export function SecurityPolicySection({
                   rules={rules}
                   page={shownPage}
                   isOwner={isOwner}
-                  locked={busy || !enabled}
+                  locked={writing || !enabled}
                   editing={editing}
                   rejected={rejected}
                   editor={(i) => (
@@ -443,7 +502,7 @@ export function SecurityPolicySection({
                 // would leave a stale draft that Apply then writes over the wrong rule.
                 <Button
                   size="sm"
-                  disabled={busy || !savable || editing !== null || policySwitch.busy}
+                  disabled={writing || !savable || editing !== null}
                   onClick={() => void save()}
                 >
                   {S.common.save}

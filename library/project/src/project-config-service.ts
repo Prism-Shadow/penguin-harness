@@ -73,6 +73,7 @@ import type {
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
 import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -294,6 +295,21 @@ function optStr(v: unknown): string | undefined {
 }
 
 /** Command-policy rules as DTOs: per-rule `enabled` made explicit (stored absence = on); `action` only where it departs from `deny`, as it is stored. */
+/**
+ * What a stored value is known by: another as soon as anything in it changes. Keys are sorted
+ * first, because writing a table back moves its sub-tables behind its other keys.
+ */
+function revisionOf(stored: unknown): string {
+  const sorted = (_key: string, value: unknown): unknown =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value;
+  return createHash("sha256")
+    .update(JSON.stringify(stored ?? null, sorted))
+    .digest("hex")
+    .slice(0, 16);
+}
+
 function toCommandPolicyRuleDtos(rules: readonly CommandPolicyRule[]): CommandPolicyRuleDto[] {
   return rules.map((r) => {
     // A stored pattern this engine cannot compile is skipped at match time; say so here, so
@@ -1423,6 +1439,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      revision: revisionOf(raw.command_policy),
       ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
@@ -1435,8 +1452,11 @@ export class ProjectConfigService implements ProjectConfigStore {
    * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
    * `enabled = false`, a non-empty description, a rule's `action = "ask"`). A stored rule
    * without a pattern is not in the list a client was served, so it stays in the file
-   * (withRulesLackingPattern) until a rule of its name is written. Read-modify-write
+   * (withRulesLackingPattern) until a rule of its name is brought in. Read-modify-write
    * like setChatDefaults, preserving every other key. Returns the block as re-read.
+   *
+   * With `revision`, a block changed since it was served is refused (409): the list is made from
+   * what the client read, so a rule written into the file meanwhile would go without a word.
    */
   async setCommandPolicy(
     projectId: string,
@@ -1449,9 +1469,17 @@ export class ProjectConfigService implements ProjectConfigStore {
         enabled?: boolean;
         action?: "deny" | "ask";
       }[];
+      revision?: string;
     },
   ): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
+    if (req.revision !== undefined && req.revision !== revisionOf(raw.command_policy)) {
+      throw new HttpError(
+        409,
+        "command_policy_changed",
+        "The command policy has changed since it was read. Nothing was written: read it again.",
+      );
+    }
     const block: RawTable = { enabled: req.enabled === true };
     const rules = req.rules.map((r) => ({
       name: r.name,
