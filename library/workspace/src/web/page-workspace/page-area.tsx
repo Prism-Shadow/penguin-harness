@@ -18,7 +18,7 @@ import {
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
-import { fadeIn, leaveInPlace, reducedMotion, timing, usePresence, useSwapFade } from "../motion";
+import { fadeIn, fadeThroughDelay, leaveInPlace, timing, usePresence } from "../motion";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
@@ -119,35 +119,36 @@ export function PageArea({
     return () => window.removeEventListener("blur", onBlur);
   }, []);
   const here = location.pathname + location.search + location.hash;
-  // A page that is not a workspace page renders through the Outlet: a change of route fades the
-  // new page in on its box (DESIGN.md §Motion, ML5), unless a view transition is already playing.
+  // A page that is not a workspace page renders through the Outlet. A change of page fades
+  // through (DESIGN.md §Motion): the box (or slot) leaving fades out on effects.fast where it stood
+  // (the route box's ref cleanup, a slot's own SLOT_FADE), and the route box arriving waits for it
+  // (`fadeThroughDelay`) before it fades in on effects.default, so two pages are never drawn over
+  // each other. The page area's first render does not fade: nothing animates on load.
   const routeBox = useRef<HTMLDivElement>(null);
+  const areaMounted = useRef(false);
+  useLayoutEffect(() => {
+    areaMounted.current = true;
+  }, []);
   const routeBoxRef = useCallback((el: HTMLDivElement | null) => {
     routeBox.current = el;
     if (el === null) return;
+    if (areaMounted.current) fadeIn(el, fadeThroughDelay(el));
     return () => {
       routeBox.current = null;
       leaveInPlace(el);
     };
   }, []);
-  useSwapFade(routeBox, current ? null : location.pathname);
-  // Between a workspace page and an Outlet route: the leaving PageSlot fades out via SLOT_FADE
-  // while the arriving route box fades in via fadeIn, producing a cross-fade matching
-  // startViewTransition without fading the shared <main> container (which would hide the leaving
-  // slot at opacity 0).
+  // A switch from one conversation to another, which the slots time as the frequent case it is
+  // (PageSlot's SLOT_FADE): marked on the area until the next change of page.
+  const [shownPage, setShownPage] = useState(() => current && { id: current.id, kind: current.kind });
+  const [pageSwitch, setPageSwitch] = useState<"conversation" | undefined>(undefined);
+  if ((shownPage?.id ?? null) !== (current?.id ?? null)) {
+    setShownPage(current && { id: current.id, kind: current.kind });
+    setPageSwitch(
+      shownPage?.kind === "session" && current?.kind === "session" ? "conversation" : undefined,
+    );
+  }
   const mainRef = useRef<HTMLElement>(null);
-  const routeShown = useRef(current === null);
-  useLayoutEffect(() => {
-    const route = current === null;
-    if (route === routeShown.current) return;
-    routeShown.current = route;
-    // Towards a workspace page the route's page fades out where it stood (the route box's ref
-    // cleanup) while the slot fades itself in: a cross-fade.
-    if (!route) return;
-    const el = routeBox.current;
-    if (el === null) return;
-    fadeIn(el);
-  }, [current]);
   // The full-page exit fades in with the full page and out when it ends; it keeps its last way
   // out while it leaves.
   const ballBox = useRef<HTMLDivElement>(null);
@@ -160,7 +161,7 @@ export function PageArea({
       page.kind !== "window" ||
       (current?.id === page.id && !apps.some((app) => "app:" + app.key === page.id)),
   );
-  // Retain outgoing sessions only until each slot's SLOT_FADE exit transition completes so
+  // Retain outgoing sessions only until each slot's SLOT_LEAVE transition completes so
   // even rapid A -> B -> C switches finish fading smoothly while resting heap stays capped at 1.
   const activeSessionId =
     current?.kind === "session"
@@ -194,7 +195,8 @@ export function PageArea({
         cleanups.delete(id);
       }
     }
-    const dur = Number(timing(reducedMotion() ? "effects-fast" : "effects-default").duration) || 0;
+    // A slot leaves on effects.fast (PageSlot's SLOT_LEAVE).
+    const dur = Number(timing("effects-fast").duration) || 0;
     for (const id of lingeringSessionIds) {
       if (id === activeSessionId || cleanups.has(id)) continue;
       const clear = () => {
@@ -247,6 +249,7 @@ export function PageArea({
       // The shell's skip link lands here; a container that holds focus, not a stop in the Tab order.
       tabIndex={-1}
       data-page-viewport
+      data-page-switch={pageSwitch}
       {...appDrop.events}
       className={`relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >

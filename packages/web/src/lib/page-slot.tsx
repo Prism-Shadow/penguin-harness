@@ -49,14 +49,21 @@ export function useNarrow() {
 }
 
 /**
- * The slot's cross-fade: a page coming on screen fades in, and the one it replaces fades out
- * where it stands before it hides, both on the kit's effects.default spring (effects.fast under
- * reduced motion, `!` so it outranks the kit's reduced-motion jump: ML5 keeps a plain fade). A
- * view transition, when the router plays one, photographs the change instead (styles.css turns
- * this off meanwhile), so the two never fade the same page twice.
+ * The slot's fade-through (DESIGN.md §Motion): the page leaving fades out where it stands on the
+ * kit's effects.fast spring, and the page coming on screen waits `--delay-fade-through` (half of
+ * that, where the old one is all but gone) before it fades in on effects.default, so two pages'
+ * texts are never drawn over each other. Under reduced motion both fades stay, on effects.fast,
+ * and so does the wait (`!` so they outrank the kit's reduced-motion jump: ML5 keeps a plain fade). A switch from one conversation to another (the page area marks it
+ * `data-page-switch="conversation"`) is the frequent case, often from the keyboard: the old one
+ * goes at once and the new one fades in on effects.fast with no wait, so the switch reads as
+ * instant without a cut. A view transition, when the router plays one, photographs the change
+ * instead (styles.css turns this off meanwhile), so the two never fade the same page twice.
  */
-const SLOT_FADE =
-  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! starting:opacity-0";
+const SLOT_FADE = "transition-opacity starting:opacity-0";
+const SLOT_ENTER =
+  "duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) delay-(--delay-fade-through) in-data-[page-switch=conversation]:duration-(--duration-spring-effects-fast) in-data-[page-switch=conversation]:ease-(--ease-spring-effects-fast) in-data-[page-switch=conversation]:delay-0 motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)!";
+const SLOT_LEAVE =
+  "duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)!";
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
@@ -85,6 +92,8 @@ export function PageSlot({
         ? !!bounds && bounds.width > 0 && bounds.height > 0 && !contextualDockPage(pair.app.path)
         : side >= 0 && (!!pair || id === layout.focus));
   const focused = shown && layout.focus === id;
+  // A conversation giving way to another conversation goes at once (see SLOT_FADE).
+  const cut = !shown && page?.kind === "session" && current?.kind === "session";
   // A page leaving stays drawn (its Activity visible) until its fade has run.
   const slotRef = useRef<HTMLDivElement>(null);
   // A slot its parent drops while it is on screen (an app's window closed, a stand-in replaced)
@@ -105,6 +114,13 @@ export function PageSlot({
   useLayoutEffect(() => {
     if (!lingering) return;
     const slot = slotRef.current;
+    // A conversation cut away is already transparent, but hiding it (its Activity's effects torn
+    // down across a whole transcript) waits as long as a fade would have, so that work does not
+    // land in the frames that bring the next conversation up.
+    if (cut && slot) {
+      const timer = setTimeout(() => setLingering(false), springMs(slot, "effects-default"));
+      return () => clearTimeout(timer);
+    }
     if (typeof CSSTransition !== "function" || typeof slot?.getAnimations !== "function") {
       setLingering(false);
       return;
@@ -121,7 +137,7 @@ export function PageSlot({
       if (!fading) setLingering(false);
     });
     return () => cancelAnimationFrame(raf);
-  }, [lingering]);
+  }, [lingering, cut]);
   // An app's window drawn by the page area rather than by the running app is its stand-in while
   // the app starts: the running app's own slot replaces it a moment later. It stays clear for one
   // effects.default beat before it fades in, so a quick start goes straight to the app (no
@@ -161,7 +177,7 @@ export function PageSlot({
       data-workspace-page={id}
       data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
       ref={slotRef}
-      className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : hidden ? "pointer-events-none invisible opacity-0" : "pointer-events-none opacity-0"}`}
+      className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? SLOT_ENTER : `${cut ? "duration-0" : SLOT_LEAVE} pointer-events-none opacity-0 ${hidden ? "invisible" : ""}`}`}
       inert={!shown}
       style={style}
       onTransitionEnd={(event) => {

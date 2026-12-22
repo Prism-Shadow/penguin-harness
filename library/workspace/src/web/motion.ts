@@ -15,70 +15,28 @@
  * never animates: nothing animates on load.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  fadeIn as kitFadeIn,
+  fadeOut,
+  fadeThroughDelay,
+  prefersReducedMotion,
+  timingOf,
+} from "@prismshadow/penguin-kit";
 import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 
 type Spring = "effects-fast" | "effects-default" | "spatial-default";
 type Box = HTMLElement | SVGElement;
 
-const tokenCache = new Map<string, string>();
-let tokenWatching = false;
-let reducedQuery: MediaQueryList | null = null;
-let reducedMatchMedia: typeof window.matchMedia | null = null;
-
-function watchTokens(): void {
-  if (tokenWatching || typeof document === "undefined" || typeof MutationObserver === "undefined") {
-    return;
-  }
-  tokenWatching = true;
-  const clear = () => tokenCache.clear();
-  new MutationObserver(clear).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme", "data-motion", "class", "style"],
-  });
-  new MutationObserver((records) => {
-    for (const r of records) {
-      for (const n of [...r.addedNodes, ...r.removedNodes]) {
-        if (
-          n instanceof HTMLStyleElement ||
-          (n instanceof HTMLLinkElement && n.rel === "stylesheet")
-        ) {
-          clear();
-          return;
-        }
-      }
-    }
-  }).observe(document.head, { childList: true });
-}
-
-function readToken(name: string): string {
-  if (typeof document === "undefined") return "";
-  watchTokens();
-  const cached = tokenCache.get(name);
-  if (cached !== undefined) return cached;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  if (tokenWatching) tokenCache.set(name, value);
-  return value;
-}
-
 /** A spring token's duration and easing, read from the live theme (0ms when the theme has none). */
 export function timing(spring: Spring): KeyframeAnimationOptions {
-  const raw = readToken(`--duration-spring-${spring}`);
-  const value = parseFloat(raw);
-  const duration = Number.isFinite(value) ? (raw.endsWith("ms") ? value : value * 1000) : 0;
-  return {
-    duration,
-    easing: readToken(`--ease-spring-${spring}`) || "ease-out",
-  };
+  return timingOf(document.documentElement, spring);
 }
 
 export function reducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  if (reducedMatchMedia !== window.matchMedia) {
-    reducedMatchMedia = window.matchMedia;
-    reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  }
-  return reducedQuery?.matches === true;
+  return typeof document !== "undefined" && prefersReducedMotion(document.documentElement);
 }
+
+export { fadeThroughDelay };
 
 /** A view transition already moves the whole page: a second fade under it would double it. */
 export function inViewTransition(): boolean {
@@ -91,22 +49,20 @@ export function inViewTransition(): boolean {
 
 function fade(el: Box, into: boolean): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  const t = timing(into && !reducedMotion() ? "effects-default" : "effects-fast");
-  if (!t.duration) return undefined;
-  return el.animate(
-    { opacity: into ? [0, 1] : [1, 0] },
-    { ...t, fill: into ? "none" : "forwards" },
-  );
-}
-
-/** Fades `el` in once, now (on effects.default; effects.fast under reduced motion). */
-export function fadeIn(el: Box): Animation | undefined {
-  return inViewTransition() ? undefined : fade(el, true);
+  return into ? kitFadeIn(el) : fadeOut(el);
 }
 
 /**
- * Fades a box React has just removed out where it stood (on effects.default; effects.fast under
- * reduced motion): it is put back, fixed over its old place, inert and hidden from assistive
+ * Fades `el` in once, now (on effects.default; effects.fast under reduced motion), after `delay`
+ * ms: `fadeThroughDelay(el)` when it takes the place of something fading out.
+ */
+export function fadeIn(el: Box, delay = 0): Animation | undefined {
+  if (inViewTransition() || typeof el.animate !== "function") return undefined;
+  return kitFadeIn(el, "effects-default", delay);
+}
+
+/**
+ * Fades a box React has just removed out where it stood, on effects.fast (an exit): it is put back, fixed over its old place, inert and hidden from assistive
  * technology, and removed when its fade ends. Call it from the box's ref cleanup. Under a view
  * transition the photograph already fades it, so it leaves transparent and is not put back. A box
  * still in place when the cleanup's microtask runs (its ref only re-attached) is left as it was.
@@ -116,7 +72,7 @@ export function leaveInPlace(el: HTMLElement): void {
   if (parent === null || typeof el.animate !== "function") return;
   const box = el.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return;
-  const t = timing(reducedMotion() ? "effects-fast" : "effects-default");
+  const t = timing("effects-fast");
   if (!t.duration) return;
   const photographed = inViewTransition();
   // It leaves the tree transparent and, unless a view transition fades it, comes back at once,
