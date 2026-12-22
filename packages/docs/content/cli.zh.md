@@ -57,7 +57,7 @@ penguin run -m <message> [options]
 | `--thinking <level>` | 在 Task 开始前固定 Session 的思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）。从 Session 的下一次 LLM 请求起生效。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--session <sessionId>` | 复用已有的 Session（完整 id 或唯一片段），而不是新建。不能与 `--workspace` 或模型对同时使用。 | — |
 | `--title <title>` | 为 Session 命名（手动重命名；自动生成的标题不会覆盖它）。配合 `--session` 时重命名被复用的 Session。标题规则同 [penguin session rename](#penguin-session-rename)。 | — |
-| `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。 | — |
+| `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。新 Session 会询问审批时不会启动，见下文。 | — |
 | `--timeout <duration>` | 软让出的等待预算；见[全局约定](#全局约定)。不能与 `--background` 同时使用。 | 无限等待 |
 | `--goal [budget]` | 目标模式：消息就是目标，服务器循环执行，直到目标达到终态。可选值是 Token 预算，例如 `500k`。 | — |
 | `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`status` 取 `completed`、`aborted` 或 `failed`；失败的 Task 另附 `error: {code, message}`，取自结束它的那条记录。`text` 拼接主 Session 的 助手文本消息，压缩摘要不计在内。 | — |
@@ -70,6 +70,8 @@ penguin run -m <message> [options]
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用；其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 
 审批在终端里询问。输入不是终端（脚本、CI 任务）又没有给出 `--approve` 时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve` 时，回答从输入中读取；输入已经结束则拒绝该次调用。
+
+留在服务器上的 Task 没有人跟着看。所以带 `--background` 或 `--timeout 0` 时，如果新 Session 的模式会询问（`always-ask` 或 `read-only`），`run` 不会启动它，而是打印一条提到 `--approve` 的错误并退出 1；模式来自 Project 还是来自调用方 Session 都一样。用 `--approve` 指定的模式照常使用，需要审批的调用请在 Web App 中作答。
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"

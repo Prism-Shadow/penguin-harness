@@ -23,6 +23,8 @@ export interface RunText {
     timeoutWithBackground(): string;
     /** A call needs an approval, --approve was not given and the input is no terminal: the run is stopped. */
     approvalNoTerminal(tool: string, mode: string): string;
+    /** --background (or --timeout 0) without --approve, and the new Session's mode asks: nothing is started. */
+    approvalUnseen(mode: string): string;
     /** run's --title: name the Session being run (manual rename; the auto-title never overwrites it; with --session it renames the reused Session). */
     title: string;
   };
@@ -51,6 +53,8 @@ export const runEn: RunText = {
       "--timeout bounds the wait, and --background does not wait: drop one of them.",
     approvalNoTerminal: (tool, mode) =>
       `The run was stopped: ${tool} needs approval (approval mode ${mode}), and there is no terminal to ask on. Run it in a terminal, or name a mode with --approve.`,
+    approvalUnseen: (mode) =>
+      `Nothing was started: the run would ask before tool calls (approval mode ${mode}), and nobody would see the question. Name a mode with --approve, or run it in a terminal without --background.`,
   },
 
   goalObjectiveEmpty: () => "Goal mode requires a non-empty objective: pass it via -m.",
@@ -75,6 +79,8 @@ export const runZh: RunText = {
     timeoutWithBackground: () => "--timeout 限定等待，而 --background 不等待：二者去其一。",
     approvalNoTerminal: (tool, mode) =>
       `运行已停止：${tool} 需要审批（审批模式 ${mode}），而这里没有终端可以询问。请在终端里运行，或用 --approve 指定模式。`,
+    approvalUnseen: (mode) =>
+      `没有启动：这次运行会在工具调用前询问（审批模式 ${mode}），而没有人会看到。请用 --approve 指定模式，或不带 --background 在终端里运行。`,
   },
 
   goalObjectiveEmpty: () => "目标模式需要非空的目标文本：请通过 -m 传入。",

@@ -57,7 +57,7 @@ penguin run -m <message> [options]
 | `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
-| `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
+| `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. Not started if the new Session would ask, see below. | — |
 | `--timeout <duration>` | Soft-yield wait budget; see [Global conventions](#global-conventions). Cannot be combined with `--background`. | Wait indefinitely |
 | `--goal [budget]` | Goal mode: the message is the objective, and the server loops until the goal reaches a terminal state. The optional value is a token budget, such as `500k`. | — |
 | `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded. | — |
@@ -70,6 +70,8 @@ When `--timeout` expires, `run` prints what has rendered so far and a dim still-
 Ctrl-C at an approval prompt denies that tool call. At any other time it aborts the Task on the server.
 
 Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve` given, the answer is read from the input, and an input that has ended denies the call.
+
+Nobody follows a Task left on the server, so with `--background` or `--timeout 0` a new Session whose mode asks (`always-ask` or `read-only`) is not started: `run` prints an error naming `--approve` and exits 1. This holds whether the mode comes from the Project or from the calling Session. A mode named with `--approve` is used as given; answer its calls in the Web App.
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"

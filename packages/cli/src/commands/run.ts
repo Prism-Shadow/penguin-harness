@@ -24,7 +24,9 @@
  *   the auto-title generator never overwrites it); with `--session` it renames the
  *   reused Session instead. Checked client-side (checkSessionTitle) before any request.
  * - `--background`: POST the task and exit immediately, printing the session id
- *   (`{"sessionId"}` under `--json`) — the task keeps running on the server.
+ *   (`{"sessionId"}` under `--json`) — the task keeps running on the server. A new Session on a
+ *   mode that asks, which nobody named with `--approve`, is not started: its question would wait
+ *   where nobody looks. The same goes for `--timeout 0`.
  * - `--json` (non-background): suppress rendering; print `{sessionId, status, text}`
  *   where `text` joins the main session's assistant text messages of this task.
  * - An approval is asked on the terminal. Without one, and without `--approve`, nobody here
@@ -68,7 +70,7 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
-import { hasTerminal, UnaskedApproval } from "../unasked-approval.js";
+import { hasTerminal, modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -198,6 +200,17 @@ export function registerRunCommand(run: Command, t: Messages): void {
               : {}),
           source: "cli",
         });
+        // Nobody follows a run left on the server, and its Session is archived: a call it asked
+        // about would wait unseen. A mode named here is the caller's own choice, and stands.
+        const left = opts.background === true || timeoutMs === 0;
+        if (left && opts.approve === undefined && modeAsks(session.approvalMode)) {
+          await client
+            .request("DELETE", `/api/sessions/${session.sessionId}`)
+            .catch(() => undefined);
+          process.stderr.write(`${t.error(t.run.approvalUnseen(session.approvalMode))}\n`);
+          process.exitCode = 1;
+          return;
+        }
         if (thinking === undefined && caller?.thinkingLevel !== undefined) {
           callerThinking = caller.thinkingLevel;
         }

@@ -945,6 +945,44 @@ describe("an approval nobody here can give", () => {
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
   });
 
+  describe("in a run left on the server", () => {
+    const LEFT = [["--background"], ["--timeout", "0"]];
+    const creates = () =>
+      server.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sessions"));
+
+    it.each(LEFT)("starts nothing with %s, and names --approve", async (...flags) => {
+      for (const mode of ["always-ask", "read-only"]) {
+        server.pinnedApprovalMode = mode;
+        expect(await cli([...run, ...flags])).toBe(1);
+        expect(err()).toContain(t.run.approvalUnseen(mode));
+        expect(t.run.approvalUnseen(mode)).toContain("--approve");
+      }
+      expect(out()).toBe("");
+      expect(server.sessions.size).toBe(0);
+      expect(server.requests.filter((r) => r.path.endsWith("/tasks"))).toEqual([]);
+    });
+
+    it("starts nothing on a mode the calling Session handed down either", async () => {
+      server.pinnedApprovalMode = null;
+      const caller = server.addSession({
+        sessionId: "session-2026-08-25-10-00-00-ca11e009",
+        approvalMode: "always-ask",
+      });
+      process.env.PENGUIN_SESSION_ID = caller.sessionId;
+      expect(await cli([...run, "--background"])).toBe(1);
+      expect(err()).toContain(t.run.approvalUnseen("always-ask"));
+      expect([...server.sessions.keys()]).toEqual([caller.sessionId]);
+    });
+
+    it("starts on a mode that never asks, or that --approve named", async () => {
+      expect(await cli([...run, "--background", "--approve", "always-ask"])).toBe(0);
+      server.pinnedApprovalMode = "deny-all";
+      expect(await cli([...run, "--background"])).toBe(0);
+      expect(creates()).toHaveLength(2);
+      expect(server.sessions.size).toBe(2);
+    });
+  });
+
   describe("in `penguin session input`", () => {
     const input = ["session", "input", "a99a0001", "-m", "clean up"];
     const session = (status?: "running") =>
@@ -1056,10 +1094,10 @@ describe("caller-context defaults (PENGUIN_SESSION_ID inheritance)", () => {
       server.requests
         .filter((r) => r.method === "POST" && r.path.endsWith("/sessions"))
         .map((r) => r.body?.approvalMode);
-    expect(await cli(["run", "-m", "x", "--background"])).toBe(0);
+    expect(await cli(["run", "-m", "x"])).toBe(0);
     expect(createdModes()).toEqual(["always-ask"]);
     expect(stderr.join("")).toContain(caller.sessionId);
-    expect(await cli(["run", "-m", "x", "--background", "--approve", "allow-all"])).toBe(0);
+    expect(await cli(["run", "-m", "x", "--approve", "allow-all"])).toBe(0);
     expect(createdModes()).toEqual(["always-ask", "allow-all"]);
   });
 
