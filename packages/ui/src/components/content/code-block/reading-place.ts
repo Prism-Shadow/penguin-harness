@@ -118,14 +118,14 @@ export function keepReadingPlace(
     settling = far.revealSome() ? setTimeout(settle, 16) : undefined;
     if (place !== null && resting === undefined) restore(place);
   };
+  // Where the text above changed its height the browser scrolls too, to hold what is in view: still
+  // the same place, and reading it again at another width would round it.
+  const atPlace = () =>
+    place?.block !== undefined && Math.abs(offsetOf(box, place) - box.scrollTop) < SAME_PX;
   const read = () => {
     clearTimeout(resting);
     resting = undefined;
-    // Where the text above changed its height the browser scrolls too, to hold what is in view:
-    // still the same place, and reading it again at another width would round it.
-    const held =
-      place?.block !== undefined && Math.abs(offsetOf(box, place) - box.scrollTop) < SAME_PX;
-    if (!held) place = readReadingPlace(box);
+    if (!atPlace()) place = readReadingPlace(box);
     if (place !== null) onRest?.(place);
   };
   const onScroll = () => {
@@ -133,6 +133,8 @@ export function keepReadingPlace(
     // At another width than it was placed at, the box has just been laid out anew: the observer
     // places it before this frame is painted.
     if (Math.abs(box.scrollTop - put) < 1 || (width > 0 && box.clientWidth !== width)) return;
+    // Nor is it a scroll of the person's: taken for one, the next width would be read, not kept.
+    if (resting === undefined && atPlace()) return;
     put = Number.NaN;
     clearTimeout(resting);
     resting = setTimeout(read, REST_MS);

@@ -136,6 +136,21 @@ describe("a kept place", () => {
     expect(box.scrollTop).toBe(160);
   });
 
+  it("keeps the place when the next width comes before the browser's own scroll has rested", () => {
+    const { box, widen } = build();
+    kept.push(keepReadingPlace(box));
+    widen(401);
+    scrollTo(box, 160);
+    vi.advanceTimersByTime(200);
+    widen(200);
+    // A row more above the text in view, at the same width: the browser moves along with it.
+    scrollTo(box, 324);
+    widen(100);
+    expect(box.scrollTop).toBe(640);
+    widen(401);
+    expect(box.scrollTop).toBe(160);
+  });
+
   it("starts at the place another box was left at", () => {
     const left = build();
     left.box.scrollTop = 160;

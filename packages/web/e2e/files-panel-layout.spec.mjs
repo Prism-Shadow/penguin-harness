@@ -11,6 +11,7 @@
  *   in the composer, in the file being edited at its caret, in the document's find field.
  * - What is being read in the open file stays at its top edge while the window gets narrower, past
  *   the width where the panel moves to the bottom, and wide again.
+ * - The same holds when the window crosses that width eight times in a row, however fast.
  * - The panel is the same one there: the file is on screen in every frame, nothing is read again,
  *   and the keyboard stays in the field it was in.
  */
@@ -25,8 +26,15 @@ const README = `# Guide\n\n${["Install", "Configure", "Run", "Extend"]
   .map((name) => `## ${name}\n\n${"A paragraph of the guide. ".repeat(40)}\n`)
   .join("\n")}`;
 
+/** A long text in which each word is another one. */
+const LONG = Array.from(
+  { length: 60 },
+  (_, i) =>
+    `${i % 9 === 0 ? `## Part ${i}\n\n` : ""}${Array.from({ length: 60 }, (_, k) => `p${i}w${k}`).join(" ")}`,
+).join("\n\n");
+
 /** Opens a new conversation whose Workspace holds `guide.md`, with that file in the Files panel. */
-async function openGuide(page) {
+async function openGuide(page, guide = README) {
   await page.setViewportSize({ width: 1600, height: 900 });
   await provisionAndLogin(page.request, U, P);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -54,7 +62,7 @@ async function openGuide(page) {
   const { sessionId } = (await created.json()).session;
   const up = await page.request.put(
     `${BASE}/api/sessions/${sessionId}/files/content?path=guide.md`,
-    { data: { dataBase64: Buffer.from(README).toString("base64") } },
+    { data: { dataBase64: Buffer.from(guide).toString("base64") } },
   );
   expect(up.ok(), "upload guide.md").toBeTruthy();
   await page.goto(`${BASE}/chat/${sessionId}`);
@@ -223,6 +231,28 @@ test("the open file stays at what is being read as the window gets narrow and wi
   }
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect.poll(async () => Math.abs((await read()) - start), "wide again").toBeLessThan(3);
+});
+
+test("the open file keeps its place when the window crosses that width again and again", async ({
+  page,
+}) => {
+  await openGuide(page, LONG);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await settled(panel(page));
+  const text = page.locator('[data-testid="dock"] [data-slot="document-reader-body"]:visible');
+  const offset = () => text.evaluate((box) => box.scrollTop);
+  // Slower than a frame and faster than the sidebar slides away and back.
+  for (const gap of [400, 150, 25]) {
+    await text.evaluate((box) => (box.scrollTop = 1500));
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 8; i += 1) {
+      await page.setViewportSize({ width: i % 2 ? 1100 : 1010, height: 900 });
+      await page.waitForTimeout(gap);
+    }
+    await expect
+      .poll(async () => Math.abs((await offset()) - 1500), `${gap} ms apart`)
+      .toBeLessThan(3);
+  }
 });
 
 test("the panel moves to the bottom of a narrow window and back as it is", async ({ page }) => {
