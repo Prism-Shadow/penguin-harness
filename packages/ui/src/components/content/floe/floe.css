@@ -398,7 +398,7 @@
 }
 
 /* A name is not a figure: where three do not fit side by side it takes a line of its own. */
-@container (max-width: 32rem) {
+@container (max-width: 36rem) {
   .floe-stats > .floe-stat[data-wide] {
     grid-column: 1 / -1;
   }
