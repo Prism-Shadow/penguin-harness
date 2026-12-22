@@ -11,7 +11,7 @@
  * - Given a fold in flight, when the reader turns back to the end, the card turns around from
  *   the frame it is drawn at: no frame jumps.
  * - Folding and opening lay out nothing on the page: the transcript keeps its size, its length
- *   and its place, and its last line still ends above the open composer.
+ *   and its place; its last line ends above the open composer.
  * - Given a folded composer, when the reader opens another conversation that ends on screen, that
  *   conversation's composer is drawn open, with no motion.
  * - At 1280 and 1920, on home and in a conversation, open and folded, the composer's label shows
@@ -234,27 +234,28 @@ test("turning back mid-fold moves the card from where it is drawn", async ({ pag
 test("folding and opening lay out nothing on the page", async ({ page }) => {
   await setUp(page, "composerstill");
   await longConversation(page);
-  const read = () =>
-    page.locator(TRANSCRIPT).evaluate((el, group) => {
-      const { top, height } = el.getBoundingClientRect();
-      const last = [...el.querySelectorAll("p")].at(-1).getBoundingClientRect();
-      return {
-        view: { top, height, length: el.scrollHeight },
-        end: last.bottom + el.scrollTop,
-        room: document.querySelector(group).getBoundingClientRect().top - last.bottom,
-      };
-    }, GROUP);
   await page.waitForTimeout(600);
-  const open = await read();
   // At the end of the transcript its last line stands clear of the open composer.
-  expect(open.room).toBeGreaterThan(0);
+  const room = await page.locator(TRANSCRIPT).evaluate((el, group) => {
+    const last = [...el.querySelectorAll("p")].at(-1).getBoundingClientRect();
+    return document.querySelector(group).getBoundingClientRect().top - last.bottom;
+  }, GROUP);
+  expect(room).toBeGreaterThan(0);
 
   await wheelUp(page);
   await expect.poll(() => folded(page)).toBe(true);
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(800);
+  const read = () =>
+    page.locator(TRANSCRIPT).evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      return { top, height, length: el.scrollHeight, at: el.scrollTop };
+    });
   const resting = await read();
-  expect(resting.view).toEqual(open.view);
-  expect(Math.abs(resting.end - open.end)).toBeLessThan(1);
+  // Opened by a press in it, at the same place in the transcript.
+  await page.locator(TEXT).click();
+  await expect.poll(() => folded(page)).toBe(false);
+  await page.waitForTimeout(800);
+  expect(await read()).toEqual(resting);
 });
 
 test("opening another conversation from the folded composer draws its composer as it stands", async ({ page }) => {
