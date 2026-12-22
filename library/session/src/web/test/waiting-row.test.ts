@@ -9,6 +9,8 @@
  * - Given the answer is still lower than the row was, the transcript keeps the height it had with
  *   the row, and lets go of it once the answer is taller, or the window gets another width.
  * - Given a conversation opened in the middle of a long wait, the row says the whole wait.
+ * - Given a compaction or a change of model after a finished reply, no such row: nothing is owed.
+ *   After a compaction in the middle of a run the answer still is.
  * - Given the run is over, still prepares (connects its tools, compacts), or works on a tool while
  *   a steer waits, no such row: what is on screen says so already.
  */
@@ -192,6 +194,20 @@ describe("what says so already", () => {
   ];
   it.each(cases)("no row while %s", (_, items, running) => {
     expect(awaitedAnswer(items, running)).toBeNull();
+  });
+
+  const compacted: ChatItem = {
+    kind: "compaction",
+    id: 9,
+    running: false,
+    beginTsMs: NOW,
+    durationMs: 2_000,
+  } as ChatItem;
+  it.each([
+    ["a finished reply", { kind: "task_stats", id: 3 } as ChatItem, null],
+    ["a finished step", tool(true), { id: 9, sinceMs: NOW + 2_000 }],
+  ])("after a compaction that follows %s", (_, before, expected) => {
+    expect(awaitedAnswer([message, before, compacted], true)).toEqual(expected);
   });
 
   it("waits again once the tools are connected, from then on", () => {

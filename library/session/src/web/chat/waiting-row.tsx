@@ -16,6 +16,13 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 /** How long an answer may take before the row says for how long it has been waiting. */
 const SAY_HOW_LONG_MS = 5_000;
 
+/** What happens between a message and its answer, or after a finished one. */
+const HOUSEKEEPING: ReadonlySet<ChatItem["kind"]> = new Set([
+  "compaction",
+  "mcp_connect",
+  "model_change",
+]);
+
 /** What a silent model is waited on for: the item it has to answer, and since when. */
 export interface Awaited {
   id: number;
@@ -36,6 +43,9 @@ function endOf(item: { beginTsMs?: number; durationMs?: number }): number | unde
 export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awaited | null {
   const last = items.at(-1);
   if (!running || last === undefined) return null;
+  // A compaction or a change of model right after a reply is housekeeping: nothing is owed.
+  const before = items.findLast((item) => !HOUSEKEEPING.has(item.kind));
+  if (before?.kind === "task_stats" || before?.kind === "assistant_text") return null;
   let sinceMs: number | undefined;
   switch (last.kind) {
     case "user_text":
