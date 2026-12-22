@@ -5,6 +5,7 @@ import {
   S,
   SIDEBAR_PAGE_SIZE,
   cutAtWatermark,
+  firstRows,
   orderSessionRows,
   revealPlan,
 } from "@prismshadow/penguin-web/internal";
@@ -19,7 +20,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     isLoadedFor,
     groupMode,
     loading,
-    activeSessionId,
+    keepsRow,
     pinnedSessions,
     sessionOrder,
     pendingLoads,
@@ -63,7 +64,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
       searching || activeAgents.length === 0
         ? null
         : activityWatermarkFor(activeAgents, fetchScope(groupKey)),
-      activeSessionId,
+      keepsRow,
     );
     const orderedActive = orderRows(visibleActive);
     /** Manual sort only (never on a search-filtered view): drag scope + the group's full ordered list, so a drop commits the whole partition. */
@@ -85,8 +86,8 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
       total: total ?? 0,
       fullyLoaded: activeAgents.length > 0 && !canFetch,
     });
-    const shownActive = searching ? orderedActive : orderedActive.slice(0, plan.shown);
-    const hiddenActive = searching ? 0 : plan.hidden;
+    const shownActive = searching ? orderedActive : firstRows(orderedActive, plan.shown, keepsRow);
+    const hiddenActive = searching ? 0 : plan.hidden - (shownActive.length - plan.shown);
     const empty = visibleActive.length === 0;
     // On their way, or about to be asked for: a folder's own stream is asked for right after it is
     // first drawn (useMainSidebarFetchScope), and one that failed counts as read.
@@ -143,7 +144,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
         {!searching &&
           renderRevealRows(
             groupKey,
-            held > 0 ? { ...plan, hidden: plan.hidden - held } : plan,
+            { ...plan, hidden: hiddenActive - held },
             activeAgents,
             canFetch,
             `${bodyKey}\n${rowSet(shownActive.map((s) => s.sessionId))}`,

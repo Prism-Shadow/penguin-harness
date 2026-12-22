@@ -34,13 +34,18 @@ const MANY = 70;
 const FIRST_PAGE = 10;
 const OLDEST = "Harbour lights";
 const FINISHES = "The one that finishes";
-/** The conversation the run belongs to, set as the data is made. */
+/** Set as the data is made: the conversation the run belongs to, the oldest one and its folder. */
 let run = null;
+let oldest = null;
+let many = null;
+/** Makes one conversation in a folder. */
+let create = null;
+let ctx = null;
 const LONG = "a-folder-with-a-rather-long-name-that-the-column-cannot-show-whole";
 
 test.beforeAll(async () => {
   test.setTimeout(240_000);
-  const ctx = await request.newContext();
+  ctx = await request.newContext();
   await provisionAndLogin(ctx, U, P);
   const projects = await (await ctx.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -66,15 +71,15 @@ test.beforeAll(async () => {
     await mkdir(dir);
     return dir;
   };
-  const create = async (workspace, data = {}) => {
+  create = async (workspace, data = {}) => {
     const res = await ctx.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
       data: { workspace, ...data },
     });
     expect(res.ok(), await res.text()).toBeTruthy();
     return (await res.json()).session.sessionId;
   };
-  const many = await folder("many");
-  const oldest = await create(many);
+  many = await folder("many");
+  oldest = await create(many);
   const renamed = await ctx.patch(`${BASE}/api/sessions/${oldest}`, { data: { title: OLDEST } });
   expect(renamed.ok(), "rename").toBeTruthy();
   // Only the oldest has to come first.
@@ -90,8 +95,8 @@ test.beforeAll(async () => {
     expect(changed.ok(), "keep or rename").toBeTruthy();
     if (name === "few") run = third;
   }
-  await ctx.dispose();
 });
+test.afterAll(() => ctx?.dispose());
 
 const sidebarOf = (page) => page.getByRole("complementary");
 const rowsOf = (page) => sidebarOf(page).locator('[data-testid="session-row"]');
@@ -308,4 +313,93 @@ test("the phone's drawer opens without a hint over its rows", async ({ page }) =
   // Past a hint's own delay.
   await page.waitForTimeout(900);
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
+});
+
+/** Opens a conversation the way a link or another part of the app does: not from the list. */
+const openElsewhere = (page, sessionId) =>
+  page.evaluate((id) => {
+    history.pushState({}, "", `/chat/${id}`);
+    dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+  }, sessionId);
+
+/** Where the open conversation's row stands in the part of the list one can read. */
+const openRow = (page) =>
+  page.evaluate(() => {
+    const list = document.querySelector('[data-sidebar="content"]');
+    const row = list.querySelector('[data-testid="session-row"][aria-current="page"]');
+    if (row === null) return { row: null, scrolled: list.scrollTop };
+    const box = row.getBoundingClientRect();
+    const heads = [...list.querySelectorAll("[data-session-list-head], [data-session-group-head]")]
+      .map((head) => head.getBoundingClientRect())
+      .filter((head) => head.top <= box.top);
+    const view = list.getBoundingClientRect();
+    return {
+      row: row.textContent,
+      above: Math.round(box.top - Math.max(...heads.map((head) => head.bottom))),
+      below: Math.round(view.bottom - box.bottom),
+      scrolled: list.scrollTop,
+    };
+  });
+
+test("a conversation opened from elsewhere shows its row, and a click moves nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await openList(page);
+  const folder = sidebarOf(page).getByRole("button", { name: "many", exact: true });
+  await folder.click();
+  await expect(rowsOf(page)).toHaveCount(6);
+
+  // Far past its folder's first page, in a folder that is closed.
+  await openElsewhere(page, oldest);
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE + 1 + 6);
+  await expect.poll(async () => (await openRow(page)).below).toBeGreaterThan(20);
+  const shown = await openRow(page);
+  expect(shown.row).toContain(OLDEST);
+  expect(shown.above).toBeGreaterThanOrEqual(0);
+
+  // Another conversation, clicked in the list: every row stays, this one too.
+  await page.waitForTimeout(500);
+  const before = await places(page);
+  await rowsOf(page).filter({ hasNotText: OLDEST }).last().click();
+  await expect(rowsOf(page).filter({ hasText: OLDEST })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.waitForTimeout(700);
+  expect(await places(page)).toEqual(before);
+});
+
+test("the list stays where the reader is scrolling it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await openList(page);
+  const list = page.locator('[data-sidebar="content"]');
+  await list.hover();
+  await page.mouse.wheel(0, 2000);
+  await openElsewhere(page, run);
+  await expect(rowsOf(page).filter({ hasText: FINISHES })).toHaveAttribute("aria-current", "page");
+  await page.waitForTimeout(700);
+  const end = await list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  expect(end).toBeLessThan(2);
+});
+
+test("a folder keeps its place while something starts in it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await openList(page);
+  const names = () => sidebarOf(page).locator("[data-session-group-head]").allInnerTexts();
+  const before = await names();
+  expect(before.at(-1)?.trim()).toBe("many");
+  const started = await create(many);
+  const task = await page.request.post(`${BASE}/api/sessions/${started}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  await expect(rowsOf(page).locator('[data-glyph="running"]')).toHaveCount(1);
+  await page.waitForTimeout(800);
+  expect(await names()).toEqual(before);
+
+  // The next start puts them in order of last use again.
+  await page.reload();
+  await expect.poll(async () => (await names())[0]?.trim()).toBe("many");
 });

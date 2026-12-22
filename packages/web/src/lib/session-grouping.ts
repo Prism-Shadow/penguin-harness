@@ -166,6 +166,15 @@ export function revealPlan({
 }
 
 /**
+ * A list's first `count` rows and, past them, the ones it keeps: the open conversation has its row
+ * however far down its list it stands, or the sidebar would not say where the reader is.
+ */
+export function firstRows<T>(rows: readonly T[], count: number, keep?: (row: T) => boolean): T[] {
+  const first = rows.slice(0, count);
+  return keep === undefined ? first : [...first, ...rows.slice(count).filter(keep)];
+}
+
+/**
  * The display window of one list drawn as consecutive sections that fold — time mode's
  * buckets, which are stretches of a single activity-ordered list rather than lists of their
  * own, so the window, the count and the reveal row belong to the list: revealPlan's rule, spread
@@ -176,7 +185,8 @@ export function revealPlan({
  * not behind the reveal row, so folding a bucket lets the next rows into view instead of
  * leaving the window spent on rows nobody can see. A section is drawn only while some of the
  * window is left when the walk reaches it; every section after that is past the window's edge and
- * not drawn at all — which also means a drawn folded section, once opened, always gets a row.
+ * not drawn at all — which also means a drawn folded section, once opened, always gets a row. A
+ * row the list keeps (firstRows) is drawn past the edge too, under its own section.
  *
  * Per section, `rows` is null when it is not drawn, otherwise the rows it shows open; a folded
  * one gets the rows it would show if opened, which is what its fold opens onto and closes
@@ -188,11 +198,13 @@ export function sectionWindow<T>({
   open,
   total,
   fullyLoaded,
+  keep,
 }: {
   sections: readonly { rows: readonly T[]; folded: boolean }[];
   open: boolean;
   total: number;
   fullyLoaded: boolean;
+  keep?: (row: T) => boolean;
 }): {
   rows: (T[] | null)[];
   shown: number;
@@ -205,11 +217,11 @@ export function sectionWindow<T>({
   let loaded = 0;
   const rows = sections.map((section) => {
     loaded += section.rows.length;
-    if (left === 0) return null;
-    const taken = section.rows.slice(0, left);
+    const taken = firstRows(section.rows, left, keep);
+    if (left === 0 && taken.length === 0) return null;
     if (section.folded) folded += section.rows.length;
     else {
-      left -= taken.length;
+      left -= Math.min(left, section.rows.length);
       shown += taken.length;
     }
     return taken;
@@ -282,9 +294,9 @@ export function activityWatermark(streams: readonly StreamPosition[]): ActivityK
 }
 
 /**
- * The rows a merged list shows: those at or above `watermark`, in activity order. `keep` (the
- * open conversation) stays wherever it falls — a reader is never left looking at a chat its
- * own list does not show. A null watermark keeps every row.
+ * The rows a merged list shows: those at or above `watermark`, in activity order. What `keep`
+ * names (the open conversation) stays wherever it falls — a reader is never left looking at a
+ * chat its own list does not show. A null watermark keeps every row.
  *
  * The rows below are fetched but held back: showing them now would let a later page insert
  * rows above them, and a list that grows anywhere but at its bottom reads as rows jumping.
@@ -292,12 +304,12 @@ export function activityWatermark(streams: readonly StreamPosition[]): ActivityK
 export function cutAtWatermark<T extends ActivityKey>(
   rows: readonly T[],
   watermark: ActivityKey | null,
-  keep?: string | null,
+  keep?: (row: T) => boolean,
 ): T[] {
   const kept =
     watermark === null
       ? [...rows]
-      : rows.filter((r) => r.sessionId === keep || compareActivityDesc(r, watermark) <= 0);
+      : rows.filter((r) => compareActivityDesc(r, watermark) <= 0 || keep?.(r) === true);
   return kept.sort(compareActivityDesc);
 }
 

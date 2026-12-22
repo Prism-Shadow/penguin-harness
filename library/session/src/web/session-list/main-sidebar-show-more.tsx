@@ -6,7 +6,16 @@ import type { useMainSidebarRenderRows } from "./main-sidebar-render-rows";
 
 /** The rows under a list: "Show the other N chats", which opens it to its end, and "Show less". */
 export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRenderRows>) {
-  const { setOpenLists, unreadLists, loadRest, releaseRest, fetchScope, pendingLoads } = scope;
+  const {
+    activeSessionId,
+    setBroughtIn,
+    setOpenLists,
+    unreadLists,
+    loadRest,
+    releaseRest,
+    fetchScope,
+    pendingLoads,
+  } = scope;
   const showRest = (listKey: string, agents: string[], canFetch: boolean) => {
     setOpenLists((prev) => new Set(prev).add(listKey));
     loadRest(listKey, agents, canFetch);
@@ -17,6 +26,8 @@ export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRe
       next.delete(listKey);
       return next;
     });
+    // Opened from the rows this folds away, it keeps its own while the next ones are opened.
+    setBroughtIn(activeSessionId);
     releaseRest(agents, fetchScope(listKey));
   };
   const renderRevealRows = (

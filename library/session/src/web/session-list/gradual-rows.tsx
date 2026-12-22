@@ -9,8 +9,10 @@
  * Folding it back is the same the other way: more than a few rows leave at once, without a fade.
  *
  * And a list out of view costs a frame nothing: the browser skips its rows (`content-visibility`)
- * and keeps the height they would have, which is known, every row being one line. The group's own
- * row stays outside: it sticks, and sticky-heads.tsx measures it on every scroll.
+ * and keeps the height they would have, which is known, every row being one line. Its rows change
+ * without motion, or a list that changed out of view would still be moving when a jump brings it
+ * into view. The group's own row stays outside: it sticks, and sticky-heads.tsx measures it on
+ * every scroll.
  */
 import {
   createContext,
@@ -84,17 +86,31 @@ export function GradualRows({
   useEffect(() => {
     before.current = order.length;
   }, [order.length]);
+  const box = useRef<HTMLDivElement>(null);
+  const skipped = useRef(false);
+  useEffect(() => {
+    const list = box.current!;
+    const note = (e: Event) => {
+      skipped.current = (e as ContentVisibilityAutoStateChangeEvent).skipped;
+    };
+    list.addEventListener("contentvisibilityautostatechange", note);
+    return () => list.removeEventListener("contentvisibilityautostatechange", note);
+  }, []);
+  const still = instant || skipped.current;
   return (
     <div
+      ref={box}
       data-session-rows
-      // A compact row's 6.5 units and the half unit between two of them.
-      style={{ containIntrinsicBlockSize: `calc(var(--spacing) * ${order.length * 7 - 0.5})` }}
+      // A compact row's 6.5 units and the half unit between two of them. Not an intrinsic size:
+      // Chromium does not lay a skipped box out again when only that changes, so a list that grew
+      // out of view would push the ones below it on the way back into view.
+      style={{ minBlockSize: `calc(var(--spacing) * ${order.length * 7 - 0.5})` }}
       // The margin leaves room for a focused row's ring.
       className="[content-visibility:auto] [overflow-clip-margin:--spacing(1)]"
     >
       <Allowance.Provider value={allowance.current}>
-        <GlidingRows order={instant ? NO_ORDER : order}>
-          <MotionList animate={!instant && !manyLeave}>{children}</MotionList>
+        <GlidingRows order={still ? NO_ORDER : order}>
+          <MotionList animate={!still && !manyLeave}>{children}</MotionList>
         </GlidingRows>
       </Allowance.Provider>
     </div>

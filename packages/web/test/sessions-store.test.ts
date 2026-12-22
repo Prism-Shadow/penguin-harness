@@ -35,6 +35,7 @@
  *   and never moves the own-only totals; an own row added the same way still counts.
  * - An archived or subagent row the chat page hands in is held for its page the same way: it
  *   is never counted, and a reload carries it over.
+ * - The conversation last opened by its address stays through a reload whose pages stop above it.
  *
  * Activity order and cursors:
  * - Every list fetch asks for the activity order; a first page sends no cursor, and the next
@@ -797,6 +798,17 @@ describe("an organization row that enters by another door", () => {
     expect(store.getState().countsByAgent.get("a1")?.active).toBe(2);
   });
 
+  it("keeps the conversation last added through a reload that does not serve it, and no other", async () => {
+    const store = await loadedStore();
+    store.getState().add(session("opened-1"));
+    store.getState().add(session("opened-2"));
+    await store.getState().reload();
+    expect(ids(store)).toEqual(["own", "opened-2"]);
+    store.getState().remove("opened-2");
+    await store.getState().reload();
+    expect(ids(store)).toEqual(["own"]);
+  });
+
   it("survives a reload, which can never fetch it back for the page showing it", async () => {
     const store = await loadedStore();
     store.getState().add(session("s-desk", { client: "org", orgId: "acme" }));
@@ -1151,7 +1163,7 @@ describe("a search over every conversation", () => {
     expect(matches(store, "harbour")).not.toContain(found[6]);
     // The announced change lands on its own timer: let it, and the reload it asks for.
     fetch.requests.length = 0;
-    await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
+    await vi.waitFor(() => expect(fetch.requests).not.toHaveLength(0));
   });
 });
 

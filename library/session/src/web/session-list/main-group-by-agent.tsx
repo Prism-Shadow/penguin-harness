@@ -47,6 +47,7 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
         return (
           <GroupBlock
             key={agent.agentId}
+            groupKey={agent.agentId}
             open={!collapsed}
             onToggle={() => toggleGroup(agent.agentId)}
             icon={

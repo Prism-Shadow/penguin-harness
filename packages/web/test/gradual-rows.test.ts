@@ -112,29 +112,40 @@ describe("a list drawn a few rows per frame", () => {
     expect(frames).toHaveLength(0);
   });
 
+  // motion gives a row it lifts out of the flow, to fade over its neighbours, a style sheet.
+  const lifted = async (from: number, to: number, skipped?: boolean): Promise<number> => {
+    const view = await mount(list(from));
+    while (frames.length > 0) await frame();
+    if (skipped !== undefined) {
+      const seen = new Event("contentvisibilityautostatechange");
+      Object.assign(seen, { skipped });
+      document.querySelector("[data-session-rows]")!.dispatchEvent(seen);
+    }
+    const added = vi.spyOn(document.head, "appendChild");
+    await view.rerender(list(to));
+    await settle();
+    expect(places()).toBe(to);
+    const sheets = added.mock.calls.filter(([node]) => node.nodeName === "STYLE").length;
+    added.mockRestore();
+    await view.unmount();
+    return sheets;
+  };
+
   it("folds a long list back without restyling the page for each row that leaves", async () => {
-    // motion gives a row it lifts out of the flow, to fade over its neighbours, a style sheet.
-    const lifted = async (from: number, to: number): Promise<number> => {
-      const view = await mount(list(from));
-      while (frames.length > 0) await frame();
-      const added = vi.spyOn(document.head, "appendChild");
-      await view.rerender(list(to));
-      await settle();
-      expect(places()).toBe(to);
-      const sheets = added.mock.calls.filter(([node]) => node.nodeName === "STYLE").length;
-      added.mockRestore();
-      await view.unmount();
-      return sheets;
-    };
     expect(await lifted(8, 5)).toBe(3);
     expect(await lifted(235, 8)).toBe(0);
+  });
+
+  it("changes without motion while the browser skips it, being out of view", async () => {
+    expect(await lifted(8, 5, true)).toBe(0);
+    expect(await lifted(8, 5, false)).toBe(3);
   });
 
   it("reserves the rows' own height for when the browser skips them", async () => {
     await mount(list(3));
     const rows = document.querySelector<HTMLElement>("[data-session-rows]")!;
     // Three rows of 6.5 units, two gaps of a half.
-    expect(rows.style.getPropertyValue("contain-intrinsic-block-size")).toContain("* 20.5)");
+    expect(rows.style.getPropertyValue("min-block-size")).toContain("* 20.5)");
   });
 
   it("keeps a waiting row out of what a screen reader reads", async () => {

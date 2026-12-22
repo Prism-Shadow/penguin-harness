@@ -19,7 +19,7 @@ export function useMainSidebarToggleGroup(
     countsByAgent,
     hasMoreFor,
     activityWatermarkFor,
-    activeSessionId,
+    keepsRow,
     sessions,
     currentProjectId,
     collapseStoreKey,
@@ -112,7 +112,7 @@ export function useMainSidebarToggleGroup(
       : cutAtWatermark(
           timeRows,
           searching ? null : activityWatermarkFor(projectActiveAgents),
-          activeSessionId,
+          keepsRow,
         );
   const timeGroups = timeRows === null ? [] : groupSessionsByTime(timeVisible, Date.now());
 

@@ -21,6 +21,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
     renderGroupBody,
     orderRows,
     openLists,
+    keepsRow,
     projectActiveAgents,
     countsByAgent,
     renderRows,
@@ -36,6 +37,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
       open: openLists.has(TIME_LIST_KEY),
       total: projectActiveAgents.reduce((sum, id) => sum + (countsByAgent.get(id)?.active ?? 0), 0),
       fullyLoaded: projectActiveAgents.length > 0 && timeMoreAgents.length === 0,
+      keep: keepsRow,
     });
     const shown = searching ? ordered : timeWindow.rows;
     return (
@@ -54,6 +56,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
             // A time bucket is a plain label ("Today"), as the kit's session-list block groups by time.
             <GroupBlock
               key={group.key}
+              groupKey={group.key}
               open={!collapsed}
               onToggle={() => toggleGroup(group.key)}
               label={S.chat.timeGroups[group.bucket]}
