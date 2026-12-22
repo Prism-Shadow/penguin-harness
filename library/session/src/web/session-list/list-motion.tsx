@@ -251,7 +251,7 @@ const glides = new WeakMap<Element, Animation>();
 function settle(li: HTMLElement): void {
   li.style.removeProperty("z-index");
   li.style.removeProperty("background-color");
-  li.style.removeProperty("transition");
+  li.style.transition = "";
 }
 
 /**

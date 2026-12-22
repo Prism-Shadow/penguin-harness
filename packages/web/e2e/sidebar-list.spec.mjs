@@ -17,7 +17,7 @@
  * - A conversation that rises past what is on screen moves none of it, on any frame.
  * - The search finds a conversation the list never loaded, and says so when there is none.
  * - A conversation that finishes while the reader is elsewhere goes from the turning ring to a
- *   check with a name and a heavier title, both gone once it is opened; its row never moves.
+ *   message mark with a name and a heavier title, both gone once it is opened; its row never moves.
  * - No row changes its place for a start, and none moves at all while the pointer is on the list: with
  *   the folders or the Agents as groups, during a drag, and with a modifier key pressed.
  * - The phone's drawer opens without a hint over the rows.
