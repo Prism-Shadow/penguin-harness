@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1334fc96fc64 */}
+{/* en: sha256:2c832f32de87 */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -175,4 +175,4 @@ export function Workbench() {
 | `onValueChange` | `(size: number) => void` | - |
 | `onValueCommitted` | `(size: number) => void` | - |
 
-拖动它，或聚焦后用方向键，调整 Dock 的尺寸。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。
+拖动它，或聚焦后用方向键，调整 Dock 的尺寸；拖动时按 Esc 可以撤回。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。

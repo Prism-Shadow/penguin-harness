@@ -65,7 +65,10 @@ type PromptInputStatus = "ready" | "submitted" | "streaming" | "error"
 
 type PromptInputContextValue = {
   files: PromptInputFile[]
-  addFiles: (files: FileList | File[]) => void
+  /** Whether a file is of a type the composer takes. */
+  accepts: (file: File) => boolean
+  /** Stages the files the composer accepts; answers whether it took any. */
+  addFiles: (files: FileList | File[]) => boolean
   removeFile: (id: string) => void
   clearFiles: () => void
   openFileDialog: () => void
@@ -202,6 +205,7 @@ function PromptInput({
     }
   }, [])
 
+  const accepts = React.useCallback((file: File) => matchesAccept(file, accept), [accept])
   const addFiles = React.useCallback(
     (incoming: FileList | File[]) => {
       const list = Array.from(incoming)
@@ -209,7 +213,7 @@ function PromptInput({
       const rejected: File[] = []
       const room = maxFiles === undefined ? Infinity : maxFiles - filesRef.current.length
       for (const file of list) {
-        if (!matchesAccept(file, accept) || accepted.length >= room || (!multiple && accepted.length > 0)) {
+        if (!accepts(file) || accepted.length >= room || (!multiple && accepted.length > 0)) {
           rejected.push(file)
           continue
         }
@@ -227,8 +231,9 @@ function PromptInput({
         })
       }
       if (rejected.length) onFilesRejected?.(rejected)
+      return accepted.length > 0
     },
-    [accept, maxFiles, multiple, onFilesRejected]
+    [accepts, maxFiles, multiple, onFilesRejected]
   )
 
   const removeFile = React.useCallback((id: string) => {
@@ -287,6 +292,7 @@ function PromptInput({
   const context = React.useMemo<PromptInputContextValue>(
     () => ({
       files,
+      accepts,
       addFiles,
       removeFile,
       clearFiles,
@@ -300,7 +306,7 @@ function PromptInput({
       expanded,
       setExpanded,
     }),
-    [files, addFiles, removeFile, clearFiles, openFileDialog, hasText, layOut, expanded, setExpanded]
+    [files, accepts, addFiles, removeFile, clearFiles, openFileDialog, hasText, layOut, expanded, setExpanded]
   )
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -513,7 +519,7 @@ function PromptInputTextarea({
 }) {
   const t = useKitStrings()
   const context = usePromptInput()
-  const { setHasText, textareaRef, controlledText, addFiles, layOut } = context
+  const { setHasText, textareaRef, controlledText, accepts, addFiles, layOut } = context
   controlledText.current = props.value !== undefined
   context.hints.current = hints ?? []
   const localRef = React.useRef<HTMLTextAreaElement | null>(null)
@@ -555,11 +561,11 @@ function PromptInputTextarea({
       onPaste={(event) => {
         onPaste?.(event)
         if (event.defaultPrevented) return
+        // Files this composer takes stand for the paste. Beside text, ones it does not take are
+        // no loss and no matter to report: cells copied in a spreadsheet bring their picture along.
         const pasted = Array.from(event.clipboardData.files)
-        if (pasted.length) {
-          event.preventDefault()
-          addFiles(pasted)
-        }
+        if (!pasted.some(accepts) && event.clipboardData.getData("text/plain")) return
+        if (pasted.length && addFiles(pasted)) event.preventDefault()
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
@@ -841,30 +847,15 @@ const PromptInputSelect: typeof Select = Select
 function PromptInputSelectTrigger({
   size = "sm",
   className,
-  children,
-  ref,
   ...props
 }: React.ComponentProps<typeof SelectTrigger>) {
-  const localRef = React.useRef<HTMLButtonElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  React.useLayoutEffect(() => {
-    const el = localRef.current
-    if (!el) return
-    el.toggleAttribute(
-      "data-has-icon-value",
-      el.querySelector(':scope > svg + [data-slot="prompt-input-select-value"]') !== null,
-    )
-  }, [children])
   return (
     <SelectTrigger
-      ref={composedRef}
       data-slot="prompt-input-select-trigger"
       size={size}
       className={cn("pk-prompt-input-select-trigger shrink-0", className)}
       {...props}
-    >
-      {children}
-    </SelectTrigger>
+    />
   )
 }
 

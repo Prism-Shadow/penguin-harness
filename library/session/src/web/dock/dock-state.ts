@@ -538,11 +538,21 @@ function switchScope(target: string, mayHandOver: boolean): void {
   notify();
 }
 
-/** The scope on screen (tests and diagnostics; components never need it). */
-export function matchesDockOwner(sessionId: string, pageId?: string): boolean {
-  return scope === (pageId?.startsWith("scoped-chat:") ? pageId : sessionId);
+/**
+ * The scope of the conversation a route names (`/chat/:sessionId`): a Session's id, or a draft's,
+ * qualified by its Project. A route without one has none.
+ */
+export function dockScopeOf(routeId: string | null, projectId: string | null): string | null {
+  const provisional = routeId === "new" || routeId?.startsWith("draft-");
+  return provisional ? `${projectId ?? "~none"}:${routeId}` : routeId;
 }
 
+/** Whether the docks on screen are those of this scope, or of this page where it has its own. */
+export function matchesDockOwner(owner: string | null, pageId?: string): boolean {
+  return scope === (pageId?.startsWith("scoped-chat:") ? pageId : (owner ?? NO_SCOPE));
+}
+
+/** The scope on screen (tests and diagnostics; components never need it). */
 export function currentDockScope(): string {
   return windowScopes.get(scope) ?? scope;
 }

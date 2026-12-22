@@ -217,8 +217,10 @@ import {
   localizedShortText,
   longPasteFileName,
   onCommand,
+  readPaste,
   skillSlashItems,
   splitDroppedFiles,
+  TEXT_ONLY_BOX,
   useAgentAvatarSrc,
   useAuth,
   useKeepCornerClear,
@@ -252,6 +254,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
+import { useKeptFiles } from "./use-kept-files";
 
 import { PermissionSelect } from "./permission-select";
 import { DetailTip } from "./body/detail-tip";
@@ -811,6 +814,7 @@ function trayStatus(
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
       if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
+      if (reason === "lost") return { state: "error", label: S.chat.attachmentLost };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }
@@ -1417,6 +1421,8 @@ export function ChatInput({
       tray.dispose();
     };
   }, [tray, draftUploads]);
+  // A draft's files are kept by the store its tray comes from (draft-uploads.ts).
+  useKeptFiles(tray, variant === "session" && !draftUploads ? sessionId : undefined);
   const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Preserved across in-session eviction in the in-memory
@@ -2616,22 +2622,22 @@ export function ChatInput({
     if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
+  // Copied files go the way dropped ones do (addDroppedFiles); which of the clipboard's forms is
+  // the copy, and what is only its icon or its picture, is lib/paste-files.ts.
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    // The subagent variant takes text only: a pasted file/image falls through to the
-    // browser's default handling (which drops the binary and keeps any text).
-    if (variant !== "session") return;
-    const files: File[] = [];
-    for (const item of e.clipboardData.items) {
-      if (item.kind === "file") {
-        const file = item.getAsFile();
-        if (file) files.push(file);
-      }
-    }
-    if (files.length > 0) {
+    const paste = readPaste(e.clipboardData);
+    if (paste.kind === "files") {
       e.preventDefault();
-      addFiles(files);
+      if (variant !== "session") {
+        TEXT_ONLY_BOX.onFilesRejected();
+        return;
+      }
+      if (paste.refused.length > 0) toastError(S.chat.pasteRefused([...paste.refused]));
+      if (paste.files.length > 0) addDroppedFiles([...paste.files]);
       return;
     }
+    // The subagent variant has nowhere to attach a long text: it goes in as it is.
+    if (variant !== "session") return;
     // A paste too long for the text box (a whole log) is attached as a text file instead:
     // inserted, it makes every later keystroke re-render the whole text and the tab hangs.
     // Goal mode takes no file attachments, so there the text goes in as it always did.
@@ -3046,11 +3052,24 @@ export function ChatInput({
                   S.chat.contextWindowUnderThreshold(
                     humanizeTokens(attention.window),
                     humanizeTokens(attention.threshold),
+                    humanizeTokens(attention.startsAt),
                   )
                 )}
               </AlertDescription>
               <AlertAction>
-                {hasOpenAgentSettings && (
+                {attention.kind === "window" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    // A failure says so itself, and the notice stays.
+                    onClick={() =>
+                      liveRef.current.onChangeCompactionLimit?.(attention.startsAt).catch(() => {})
+                    }
+                  >
+                    {S.chat.contextWindowUnderThresholdFix(humanizeTokens(attention.startsAt))}
+                  </Button>
+                )}
+                {attention.kind === "refused" && hasOpenAgentSettings && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -3635,6 +3654,78 @@ export function ChatInput({
     ],
   );
 
+  // What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the machine's
+  // word, the Agent's, the permission's, the thinking level, the model's family; the folder is then
+  // cut to some eight letters and after that left to its icon. The model's own name goes after
+  // that, then the word for a machine out of reach; the gauge never does.
+  const detailsNode = useMemo(
+    () => (
+      <PromptInputDetails>
+        {details}
+        <PermissionSelect
+          approvalMode={approvalMode}
+          approvalModes={approvalModes}
+          sandbox={sandbox}
+          onChange={(mode) => liveRef.current.onChangePermission(mode)}
+          disabled={modeSaving}
+          direction={direction}
+          machineId={machineId}
+          {...(onReadPermission ? { onReadAgain: onReadPermission } : {})}
+        />
+        {answersNode}
+        {gaugeNode}
+      </PromptInputDetails>
+    ),
+    [
+      details,
+      approvalMode,
+      approvalModes,
+      sandbox,
+      modeSaving,
+      direction,
+      machineId,
+      onReadPermission,
+      answersNode,
+      gaugeNode,
+    ],
+  );
+
+  const skillPickerNode = useMemo(
+    () => (
+      <SkillPicker
+        open={skillsOpen}
+        onOpenChange={(open, details) => {
+          // A press on the subagent's own button closes the list by itself, not once more here: as
+          // a press outside it, or as the focus going there.
+          const { event } = details;
+          const to = event instanceof FocusEvent ? event.relatedTarget : event.target;
+          if (!open && variant !== "session" && plusRef.current?.contains(to as Node | null))
+            return;
+          setSkillsOpen(open);
+        }}
+        anchor={plusRef}
+        returnFocus={textareaRef}
+        skills={skills}
+        selected={selectedSkills}
+        onToggle={(name) => liveRef.current.toggleSkill(name)}
+        direction={direction}
+      />
+    ),
+    [skillsOpen, variant, skills, selectedSkills, direction],
+  );
+
+  const expandNode = useMemo(
+    () => (
+      <ToolbarTip
+        label={expanded ? kitStrings.collapseInput : kitStrings.expandInput}
+        {...(expanded ? { keys: "Esc" } : {})}
+      >
+        <PromptInputExpand />
+      </ToolbarTip>
+    ),
+    [expanded, kitStrings],
+  );
+
   const pendingFillDialog = useMemo(
     () => (
       <AlertDialog
@@ -3711,8 +3802,10 @@ export function ChatInput({
           >
             <PromptInput
               // Files are this composer's own (images and attachments above); the kit's staging
-              // takes none, so a paste or drop it sees adds nothing twice.
-              accept="application/x-penguin-none"
+              // takes none, so a paste or drop it sees adds nothing twice. A subagent's box, which
+              // takes text only, says so when a file is dropped on it.
+              accept={TEXT_ONLY_BOX.accept}
+              onFilesRejected={variant === "session" ? undefined : TEXT_ONLY_BOX.onFilesRejected}
               onSubmit={() => {}}
               variant="raised"
               // Dictation needs the row under the text for its meter and its words.
@@ -3774,14 +3867,7 @@ export function ChatInput({
                 />
               </PromptInputBody>
               {/* A list over the text takes the corner's room, and closes before the box does. */}
-              {!commandLists && (
-                <ToolbarTip
-                  label={expanded ? kitStrings.collapseInput : kitStrings.expandInput}
-                  {...(expanded ? { keys: "Esc" } : {})}
-                >
-                  <PromptInputExpand />
-                </ToolbarTip>
-              )}
+              {!commandLists && expandNode}
               {footerNode}
             </PromptInput>
           </div>
@@ -3800,44 +3886,9 @@ export function ChatInput({
             {covered && coverNode}
           </div>
         </div>
-        {/* What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the
-            machine's word, the Agent's, the permission's, the thinking level, the model's family;
-            the folder is then cut to some eight letters and after that left to its icon. The model's
-            own name goes after that, then the word for a machine out of reach; the gauge never does. */}
-        <PromptInputDetails>
-          {details}
-          <PermissionSelect
-            approvalMode={approvalMode}
-            approvalModes={approvalModes}
-            sandbox={sandbox}
-            onChange={(mode) => liveRef.current.onChangePermission(mode)}
-            disabled={modeSaving}
-            direction={direction}
-            machineId={machineId}
-            {...(onReadPermission ? { onReadAgain: onReadPermission } : {})}
-          />
-          {answersNode}
-          {gaugeNode}
-        </PromptInputDetails>
+        {detailsNode}
       </div>
-      <SkillPicker
-        open={skillsOpen}
-        onOpenChange={(open, details) => {
-          // A press on the subagent's own button closes the list by itself, not once more here: as
-          // a press outside it, or as the focus going there.
-          const { event } = details;
-          const to = event instanceof FocusEvent ? event.relatedTarget : event.target;
-          if (!open && variant !== "session" && plusRef.current?.contains(to as Node | null))
-            return;
-          setSkillsOpen(open);
-        }}
-        anchor={plusRef}
-        returnFocus={textareaRef}
-        skills={skills}
-        selected={selectedSkills}
-        onToggle={toggleSkill}
-        direction={direction}
-      />
+      {skillPickerNode}
       {pendingFillDialog}
     </div>
   );
