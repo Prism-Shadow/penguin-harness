@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** docs
 - **Scope:** `docs`, `library/session`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2361](https://github.com/Prism-Shadow/penguin-harness/pull/2361)
 
 [中文版](2026-12-22-harness-map-rules.zh.md)
 
