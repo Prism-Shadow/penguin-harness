@@ -82,12 +82,18 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  Notification,
   powerMonitor,
   screen,
   session,
   shell,
 } from "electron";
-import type { MenuItemConstructorOptions, WindowOpenHandlerResponse } from "electron";
+import type {
+  IpcMainEvent,
+  MenuItemConstructorOptions,
+  WebContents,
+  WindowOpenHandlerResponse,
+} from "electron";
 import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-core";
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
@@ -137,6 +143,8 @@ import { installMenuCommands } from "./menu-commands.js";
 import type { MenuCommands } from "./menu-commands.js";
 import { installAppMenu } from "./menu.js";
 import type { AppMenuHandle } from "./menu.js";
+import { NOTICE_CHANNEL } from "./notice-bridge.js";
+import { installNotices } from "./notices.js";
 import { QUIT_LEAVE, leaveQuestion, quitGate, quitQuestion } from "./quit-question.js";
 import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
@@ -750,6 +758,53 @@ function navigateMainWindow(target: string): void {
   }
   showMainWindow();
   void win.loadURL(url);
+}
+
+/** The page behind a message, when it is the App's own page in a window of the App. */
+function ownAppPage(event: IpcMainEvent, what: string): WebContents | null {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  if (
+    owner !== null &&
+    appWindows.has(owner) &&
+    event.senderFrame === event.sender.mainFrame &&
+    isAppUrl(event.sender.getURL(), appOrigin)
+  )
+    return event.sender;
+  logLine(`[shell] refused a ${what} from a page other than the App's`);
+  return null;
+}
+
+// --- notifications -------------------------------------------------------
+
+/** Shows a system notification; returns what takes it away. */
+function raiseNotification(text: { title: string; body: string }, clicked: () => void): () => void {
+  // macOS shows the app's own icon, and would add this one as a picture.
+  const icon =
+    process.platform === "darwin" ? null : resolveWindowIcon(app.getAppPath(), process.platform);
+  const notification = new Notification({ ...text, ...(icon !== null ? { icon } : {}) });
+  notification.on("click", () => {
+    notification.close();
+    clicked();
+  });
+  notification.show();
+  return () => notification.close();
+}
+
+/** Brings the main window forward and has its page go to a conversation. */
+function openConversationInMain(sessionId: string): void {
+  // A page that is still loading would miss the message: it loads the conversation instead.
+  if (win === null || win.webContents.isLoadingMainFrame()) {
+    navigateMainWindow(`/chat/${sessionId}`);
+    return;
+  }
+  showMainWindow();
+  win.webContents.send(NOTICE_CHANNEL.open, sessionId);
+}
+
+/** The path of the App's page a window shows; empty while it shows none. */
+function appPathOf(target: BrowserWindow): string {
+  const url = target.webContents.getURL();
+  return isAppUrl(url, appOrigin) ? new URL(url).pathname : "";
 }
 
 // --- the menu bar's commands ----------------------------------------------
@@ -1636,12 +1691,18 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       if (process.platform !== "win32") powerMonitor.on("shutdown", () => leave.systemLeaves());
       // The window bridge's handlers: the one IPC channel an app window has, open to its own
       // page alone (window-controls.ts).
-      installWindowControls(
-        ipcMain,
-        () => appWindows,
-        (target) => (target === win ? showMainWindow() : bringToFront(target)),
-        logLine,
-      );
+      installWindowControls(ipcMain, () => appWindows, logLine);
+      // A conversation has finished: one notification, whichever windows' pages report it.
+      installNotices(ipcMain, {
+        ownPage: (event) => ownAppPage(event, "notice"),
+        watched: () => frontAppWindow() !== null,
+        windows: () => [...appWindows].sort((a, b) => +b.isVisible() - +a.isVisible()),
+        pathOf: appPathOf,
+        raise: raiseNotification,
+        bringForward: (target) => (target === win ? showMainWindow() : bringToFront(target)),
+        openInMain: openConversationInMain,
+        now: Date.now,
+      });
       // The page's say over the macOS material and where the traffic lights sit (window-material.ts).
       materialPage = installWindowMaterial(
         ipcMain,
@@ -1680,18 +1741,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // What the App's pages answer of the menu bar's entries, and with which keys: from the App's
       // own page in a window of the App, and from nothing else such a window may come to show.
       menuCommands = installMenuCommands(ipcMain, {
-        ownPage: (event) => {
-          const owner = BrowserWindow.fromWebContents(event.sender);
-          if (
-            owner !== null &&
-            appWindows.has(owner) &&
-            event.senderFrame === event.sender.mainFrame &&
-            isAppUrl(event.sender.getURL(), appOrigin)
-          )
-            return event.sender;
-          logLine("[shell] refused a menu message from a page other than the App's");
-          return null;
-        },
+        ownPage: (event) => ownAppPage(event, "menu message"),
         changed: () => {
           appMenuBar?.refresh();
         },

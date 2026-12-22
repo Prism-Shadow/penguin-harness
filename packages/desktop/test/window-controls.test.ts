@@ -3,8 +3,7 @@
  * does to the window, and that no other page can do it.
  *
  * - Given the window's own page, minimize minimizes, close closes, and the maximize button
- *   maximizes a restored window and restores a maximized one; a page that asks for it has its own
- *   window brought forward.
+ *   maximizes a restored window and restores a maximized one.
  * - Given the window's own page, asking whether the window is maximized answers its state.
  * - Given a message from any other page (another window's, a guest's), nothing happens to the
  *   window, the refusal is logged, and the maximized question is answered `false`.
@@ -76,7 +75,6 @@ function setup(...windows: Array<ReturnType<typeof fakeWindow>>) {
   installWindowControls(
     wire.ipc,
     () => windows,
-    (target) => target.calls.push("bring forward"),
     (line) => log.push(line),
   );
   return { ...wire, log };
@@ -99,13 +97,6 @@ describe("installWindowControls", () => {
     send(WINDOW_CONTROL_CHANNEL.minimize, window.webContents);
     send(WINDOW_CONTROL_CHANNEL.close, window.webContents);
     expect(window.calls).toEqual(["minimize", "close"]);
-  });
-
-  it("brings the window forward for its own page, as after a notification's click", () => {
-    const [main, second] = [fakeWindow(), fakeWindow()];
-    const { send } = setup(main, second);
-    send(WINDOW_CONTROL_CHANNEL.bringForward, second.webContents);
-    expect([main.calls, second.calls]).toEqual([[], ["bring forward"]]);
   });
 
   it("maximizes a restored window and restores a maximized one", () => {
@@ -132,13 +123,12 @@ describe("installWindowControls", () => {
       WINDOW_CONTROL_CHANNEL.minimize,
       WINDOW_CONTROL_CHANNEL.toggleMaximize,
       WINDOW_CONTROL_CHANNEL.close,
-      WINDOW_CONTROL_CHANNEL.bringForward,
     ]) {
       send(channel, guest);
     }
     expect(invoke(WINDOW_CONTROL_CHANNEL.isMaximized, guest)).toBe(false);
     expect(window.calls).toEqual([]);
-    expect(log).toHaveLength(5);
+    expect(log).toHaveLength(4);
   });
 
   it("does nothing with no main window, or a destroyed one", () => {

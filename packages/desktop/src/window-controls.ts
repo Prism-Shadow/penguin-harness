@@ -11,21 +11,14 @@
  */
 import type { WindowControlAction } from "./title-bar.js";
 
-/**
- * The channels: one per control, one for a page that calls its window to the front, and the
- * maximized state's question and its change.
- */
+/** The channels, one per control, plus the maximized state's question and its change. */
 export const WINDOW_CONTROL_CHANNEL = {
   minimize: "penguin-window:minimize",
   toggleMaximize: "penguin-window:toggle-maximize",
   close: "penguin-window:close",
-  bringForward: "penguin-window:bring-forward",
   isMaximized: "penguin-window:is-maximized",
   maximizedChanged: "penguin-window:maximized-changed",
-} as const satisfies Record<
-  WindowControlAction | "bringForward" | "isMaximized" | "maximizedChanged",
-  string
->;
+} as const satisfies Record<WindowControlAction | "isMaximized" | "maximizedChanged", string>;
 
 /** The part of a BrowserWindow the bridge drives. */
 export interface ControlledWindow {
@@ -70,16 +63,14 @@ export function senderWindow<W extends { readonly webContents: unknown; isDestro
 
 /**
  * Registers the bridge's handlers, once for the app's life: `windows` gives the app's windows at
- * the moment a message arrives, and `bringForward` shows one of them whatever state it is in, the
- * tray included, where a page's own `window.focus()` does nothing.
+ * the moment a message arrives.
  */
-export function installWindowControls<W extends ControlledWindow>(
+export function installWindowControls(
   ipc: WindowControlIpc,
-  windows: () => Iterable<W>,
-  bringForward: (target: W) => void,
+  windows: () => Iterable<ControlledWindow>,
   log: (line: string) => void,
 ): void {
-  const ownWindow = (event: WindowControlEvent): W | null =>
+  const ownWindow = (event: WindowControlEvent): ControlledWindow | null =>
     senderWindow(windows(), event.sender, "window control", log);
   const actions: Record<WindowControlAction, (target: ControlledWindow) => void> = {
     minimize: (target) => target.minimize(),
@@ -92,10 +83,6 @@ export function installWindowControls<W extends ControlledWindow>(
       if (target !== null) actions[action](target);
     });
   }
-  ipc.on(WINDOW_CONTROL_CHANNEL.bringForward, (event) => {
-    const target = ownWindow(event);
-    if (target !== null) bringForward(target);
-  });
   ipc.handle(
     WINDOW_CONTROL_CHANNEL.isMaximized,
     (event) => ownWindow(event)?.isMaximized() ?? false,

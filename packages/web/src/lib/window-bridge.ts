@@ -23,8 +23,6 @@ export interface WindowBridge {
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
-  /** Shows the window and puts it in front, also from the tray, where `window.focus()` does nothing. */
-  bringForward?(): void;
   /** macOS: centres the traffic lights on a top row centred `centerY` px from the window's top. */
   placeWindowButtons?(centerY: number): void;
   /** Asks for the macOS material behind the page's clear parts, or for none. */
@@ -51,12 +49,6 @@ export function windowBridge(): WindowBridge | null {
   return bridge !== undefined && typeof bridge.toggleMaximize === "function"
     ? (bridge as WindowBridge)
     : null;
-}
-
-/** Puts the window this page is in before the user, who has just asked for it. */
-export function bringWindowForward(): void {
-  windowBridge()?.bringForward?.();
-  window.focus();
 }
 
 /** Whether the window is maximized, following every change the bridge reports. */

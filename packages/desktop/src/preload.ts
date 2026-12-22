@@ -1,11 +1,11 @@
 /**
  * The preload of the app's own windows, the main one and those New Window opens: the
- * window-controls bridge, the downloads bridge and the application menu's (`window.penguinMenu`,
- * menu-bridge.ts), and nothing else. It runs sandboxed with context isolation, and the page sees
+ * window-controls bridge, the downloads bridge, the application menu's (`window.penguinMenu`,
+ * menu-bridge.ts) and the notifications' (`window.penguinNotices`, notice-bridge.ts), and nothing
+ * else. It runs sandboxed with context isolation, and the page sees
  * only what `contextBridge` hands it. As `window.penguinWindow`:
  *
- * - `minimize()`, `toggleMaximize()` and `close()`, and `bringForward()`, for a notification that
- *   was clicked while the window is hidden;
+ * - `minimize()`, `toggleMaximize()` and `close()`;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
  * - `platform` and `bandHeight`, the fallback band's height in CSS pixels;
  * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
@@ -45,6 +45,7 @@ import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
 import { menuBridge } from "./menu-bridge.js";
+import { noticeBridge } from "./notice-bridge.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -108,6 +109,7 @@ const downloads = {
 };
 
 contextBridge.exposeInMainWorld("penguinMenu", menuBridge(ipcRenderer));
+contextBridge.exposeInMainWorld("penguinNotices", noticeBridge(ipcRenderer));
 contextBridge.exposeInMainWorld("penguinWindow", {
   platform: process.platform,
   bandHeight: TITLE_BAR_HEIGHT,
@@ -121,7 +123,6 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
-  bringForward: (): void => ipcRenderer.send(WINDOW_CONTROL_CHANNEL.bringForward),
   placeWindowButtons: (centerY: number): void => {
     if (typeof centerY === "number")
       ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.placeButtons, centerY);
