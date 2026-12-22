@@ -1,7 +1,7 @@
 # 站点上以 Harness Map 取代 API 参考
 
 - **Date:** 2026-12-22
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `docs`, `landing`, `ui`, `ci`
 - **PR:** [#2347](https://github.com/Prism-Shadow/penguin-harness/pull/2347)
 
@@ -15,3 +15,4 @@
 - 每一处都有自己的地址 `/map/<位置>/`。生成的代码页从 `/docs/reference/` 移到 `/map/code/`，沿用站点的明暗设置，并链回它在地图上的位置。旧地址全部转发到新地址，锚点保留。
 - CI 在每个 PR 上检查：每个库、包、插件、CLI 命令与带标题的 Web App 页面都在地图上有位置；库、包、命令与外部依赖的数量不超过 `packages/docs/map/budgets.json` 的上限。超过上限时，并入已有的一项，或在该文件里提高上限并写明理由。
 - 安装后位于 `$PENGUIN_HOME/docs` 的文档包不变。
+- 主题包页面的主导航栏随所选语言显示；此前选英文时仍是中文。

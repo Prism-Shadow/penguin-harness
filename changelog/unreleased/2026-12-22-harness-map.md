@@ -1,7 +1,7 @@
 # The Harness Map replaces the API reference on the site
 
 - **Date:** 2026-12-22
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `docs`, `landing`, `ui`, `ci`
 - **PR:** [#2347](https://github.com/Prism-Shadow/penguin-harness/pull/2347)
 
@@ -15,3 +15,4 @@ The site has a new first-level page, [Harness Map](https://penguin.ooo/map/): th
 - Every place has its own address, `/map/<place>/`. The generated code pages moved from `/docs/reference/` to `/map/code/`, follow the site's light and dark setting, and link back to their place on the map. Every old address forwards to the new one, anchors included.
 - CI checks on every pull request that each library, package, plugin, CLI command and titled Web App page has a place on the map, and that the number of libraries, packages, commands and outside dependencies stays within `packages/docs/map/budgets.json`. Over a limit, fold the new thing into an existing one or raise the limit there with the reason.
 - The docs bundle an installation keeps under `$PENGUIN_HOME/docs` is unchanged.
+- The gallery's main bar follows the chosen language; it stayed Chinese in English.
