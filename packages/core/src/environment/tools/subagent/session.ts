@@ -39,6 +39,7 @@ import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
+  BackgroundTaskDoneEvent,
   RunCutoff,
   SubagentHandle,
   ThinkingLevelName,
@@ -178,6 +179,8 @@ export class ManagedSubagentSession {
     if (this.isRunning) throw new Error("subagent is still running");
     this.isRunning = true;
     this.exitInfo = null;
+    // The last round's report is on its own from here: what a call returns is this round's.
+    this.report = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
     this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
@@ -387,6 +390,8 @@ export class ManagedSubagentSession {
   /** Whether the round in flight (or the last one) should fire the settle watcher: false for host-initiated rounds (see startRun). */
   private reportCurrentRun = true;
 
+  /** The completion report sent for the last round, if one was (see armSubagentDoneReport): a call that returns the round's end itself withdraws it. */
+  report: BackgroundTaskDoneEvent | null = null;
   /** Callers waiting on the round itself (see holdSettleReport); while there is one, a settle is due, not fired. */
   private reportHolds = 0;
   private reportDue = false;

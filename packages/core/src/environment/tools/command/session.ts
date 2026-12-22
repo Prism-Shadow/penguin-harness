@@ -27,7 +27,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { ToolResult } from "../types.js";
-import type { ConfinedSpawn } from "../../../interfaces/index.js";
+import type { BackgroundTaskDoneEvent, ConfinedSpawn } from "../../../interfaces/index.js";
 import { runnerLineFilter } from "./runner-lines.js";
 import { CappedTextBuffer, WakeSignal } from "../background/index.js";
 import { sessionShell } from "./shell.js";
@@ -274,6 +274,8 @@ export class ManagedSession {
   private exitWatchers: Array<() => void> = [];
   /** Persistent exit listener (see setExitListener); null until the registry subscribes. */
   private exitListener: (() => void) | null = null;
+  /** The completion report sent for the exit, if one was (see armCommandDoneReport): a call that returns the exit itself withdraws it. */
+  report: BackgroundTaskDoneEvent | null = null;
   /** Callers waiting on the process itself (see holdExitWatchers): while there is one, an exit leaves the one-shot watchers armed. */
   private exitHolds = 0;
   private fireExitWatchers(): void {

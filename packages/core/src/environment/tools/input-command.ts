@@ -38,6 +38,7 @@ import {
   isStopSignal,
   resultForExit,
 } from "./command/index.js";
+import type { ManagedSession } from "./command/index.js";
 import { clampYield, collectUntil } from "./background/index.js";
 import { armCommandDoneReport } from "./exec-command.js";
 import { describeArgumentError } from "./tool-arguments.js";
@@ -88,7 +89,7 @@ export function createInputCommandTool(
       // Termination path (kill: true): disarm the report, drain, kill the group, drop the row.
       if (args["kill"] === true) {
         session.clearExitWatchers();
-        const pending = session.drainPending();
+        const pending = withdrawnOutput(session, services) + session.drainPending();
         if (pending) yield delta(pending);
         const wasRunning = session.running;
         const exit = session.exit;
@@ -172,6 +173,8 @@ export function createInputCommandTool(
         };
       }
       // Already exited: clean up the registry and report the exit status.
+      const reported = withdrawnOutput(session, services);
+      if (reported) yield delta(reported);
       manager.remove(processId);
       if (session.error) {
         return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
@@ -179,4 +182,13 @@ export function createInputCommandTool(
       return resultForExit(session.exit);
     },
   };
+}
+
+/**
+ * The output a process's completion report took with it, when the process ended just before this
+ * call and the report still waits to be delivered: the call returns the outcome in its place.
+ * Empty when no report was sent, or when it has reached the model.
+ */
+function withdrawnOutput(session: ManagedSession, services?: EnvironmentServices): string {
+  return session.report && services?.withdrawReport?.(session.report) ? session.report.output : "";
 }

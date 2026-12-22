@@ -224,13 +224,14 @@ export function armCommandDoneReport(
       : exit?.signal != null
         ? `${stopped ? "stopped by" : "terminated by signal"} ${exit.signal}`
         : `exit code ${exit?.code ?? "unknown"}`;
-    notify({
+    session.report = {
       kind: "command",
       id: processId,
       label: reportLabel(session.cmd),
       status: stopped ? "stopped" : failed ? "failed" : "completed",
       detail,
       output: tailForReport(session.drainPending()),
-    });
+    };
+    notify(session.report);
   });
 }

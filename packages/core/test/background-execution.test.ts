@@ -1112,14 +1112,20 @@ const IMAGES = { imagesDir: "/tmp/scratchpad/session-bg-1", modelHasVision: true
 function listenerEnvironment(): {
   environment: EnvironmentInterface;
   fire: (e: BackgroundTaskDoneEvent) => void;
+  withdraw: (e: BackgroundTaskDoneEvent) => boolean;
 } {
   let listener: ((e: BackgroundTaskDoneEvent) => void) | null = null;
+  let withdraw: ((e: BackgroundTaskDoneEvent) => boolean) | undefined;
   return {
     environment: {
       ...idleEnvironment,
-      setBackgroundTaskListener: (cb) => (listener = cb),
+      setBackgroundTaskListener: (cb, takeBack) => {
+        listener = cb;
+        withdraw = takeBack;
+      },
     },
     fire: (e) => listener?.(e),
+    withdraw: (e) => withdraw?.(e) ?? false,
   };
 }
 
@@ -1219,6 +1225,24 @@ describe("Session background notices", () => {
     fire(DONE_EVENT);
     const command = (session.takeBackgroundNotices()[0]!.payload as TextPayload).text;
     expect(command).not.toContain("input_subagent");
+  });
+
+  it("a queued notice can be withdrawn until it is delivered, and only that one goes", () => {
+    const { environment, fire, withdraw } = listenerEnvironment();
+    const session = new Session({
+      meta: META,
+      ...IMAGES,
+      bootstrap: async () => ({ llm: new ReplyLLM() }),
+      environment,
+    });
+    const other = { ...DONE_EVENT, id: "proc-33cc44dd" };
+    fire(DONE_EVENT);
+    fire(other);
+    expect(withdraw(DONE_EVENT)).toBe(true);
+    const texts = session.takeBackgroundNotices().map((m) => (m.payload as TextPayload).text);
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain(other.id);
+    expect(withdraw(other)).toBe(false);
   });
 
   it("delivers a queued notice on the next run without a host signal for running tasks", async () => {
@@ -1666,7 +1690,12 @@ describe("moving an input_subagent wait to the background", () => {
  * - Given two polls of the same work at once, one with a short window and one that waits until
  *   the end, the longer call returns the outcome and no report arrives.
  * - Given a caller that stops waiting after the end happened inside its wait (an interrupted
- *   poll), the report is delivered once, when the caller lets go.
+ *   poll), the report is delivered once, when the caller lets go. Given several such callers,
+ *   it is delivered when the last one lets go, and not at all if one of them saw the end.
+ * - Given work that ended just before the poll, with its report still waiting to be delivered,
+ *   the call returns the outcome, a command's output included, and the report is withdrawn;
+ *   a subagent's earlier round keeps its report when a later round is what the poll returns.
+ * - Given a report that was delivered already, a poll withdraws nothing.
  */
 describe("a poll that sees the end is the only delivery", () => {
   it("a background command that exits during an input_command poll is not reported again", async () => {
@@ -1705,7 +1734,7 @@ describe("a poll that sees the end is the only delivery", () => {
     expect(events[0]!.output).toContain("late");
   });
 
-  function backgroundSubagent() {
+  function backgroundSubagent(sink?: Partial<ReturnType<typeof reportQueue>>) {
     const manager = new SubagentSessionManager();
     cleanups.push(() => manager.dispose());
     const gates = new Map<string, () => void>();
@@ -1717,7 +1746,8 @@ describe("a poll that sees the end is the only delivery", () => {
     const services = {
       subagentRunner: runner,
       subagentSessions: manager,
-      backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e),
+      backgroundDone: (e: BackgroundTaskDoneEvent) => void events.push(e),
+      ...sink,
     };
     return {
       events,
@@ -1823,5 +1853,94 @@ describe("a poll that sees the end is the only delivery", () => {
     expect(events[1]).toMatchObject({ kind: "subagent", id: "abcd1234", status: "completed" });
     releaseChild(false);
     expect(events).toHaveLength(2);
+  });
+
+  it.each([
+    ["nobody saw the end: once, when the last lets go", [false, false], [0, 1]],
+    ["the first saw it: never", [true, false], [0, 0]],
+    ["the last saw it: never", [false, true], [0, 0]],
+  ])("two callers waiting past the end, %s", async (_case, [first, second], reported) => {
+    const { dir } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    const sink = { backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e) };
+    const command = new ManagedSession({ cmd: "printf done", cwd: dir, env: process.env });
+    cleanups.push(() => command.killHard());
+    armCommandDoneReport(command, "proc-two", sink);
+    const child = new ManagedSubagentSession({
+      sessionId: HOP,
+      async *run() {
+        yield withHop(assistantText("child answer"));
+        return null;
+      },
+      dispose() {},
+    });
+    cleanups.push(() => child.kill());
+    armSubagentDoneReport(child, "abcd1234", "evaluate", sink);
+    child.startRun([userText("evaluate", "parent_agent")]);
+    const holds = [
+      [command.holdExitWatchers(), command.holdExitWatchers()],
+      [child.holdSettleReport(), child.holdSettleReport()],
+    ];
+    await waitFor(() => !command.running && !child.running);
+    await new Promise((r) => setTimeout(r, 20));
+    for (const releases of holds) {
+      const before = events.length;
+      const seen = [first, second].map((sawEnd, i) => {
+        releases[i]!(sawEnd!);
+        return events.length - before;
+      });
+      expect(seen).toEqual(reported);
+    }
+  });
+
+  /** The Session's side of the reports: a queue the test delivers from, which a call can withdraw from. */
+  function reportQueue() {
+    const queue: BackgroundTaskDoneEvent[] = [];
+    return {
+      queue,
+      backgroundDone: (e: BackgroundTaskDoneEvent) => void queue.push(e),
+      withdrawReport: (e: BackgroundTaskDoneEvent) =>
+        queue.includes(e) && queue.splice(queue.indexOf(e), 1).length > 0,
+    };
+  }
+
+  it("a poll of a command that has just ended returns its output and withdraws the waiting report", async () => {
+    const { env } = await makeEnv();
+    const { queue, backgroundDone, withdrawReport } = reportQueue();
+    env.setBackgroundTaskListener(backgroundDone, withdrawReport);
+    const poll = async (deliver: boolean) => {
+      const launched = await runTool(env, "exec_command", {
+        cmd: "printf finished; exit 3",
+        run_in_background: true,
+      });
+      await waitFor(() => queue.length === 1);
+      if (deliver) queue.splice(0);
+      return runTool(env, "input_command", { process_id: extractProcessId(launched.output) });
+    };
+    const polled = await poll(false);
+    expect(polled.output).toContain("finished");
+    expect(polled.output).toContain("[exit code: 3]");
+    expect(queue).toEqual([]);
+    // Delivered already: the poll says how it ended, and nothing is repeated.
+    const later = await poll(true);
+    expect(later.output).not.toContain("finished");
+    expect(later.output).toContain("[exit code: 3]");
+  });
+
+  it("a poll of a subagent that has just ended withdraws the report of the round it returns, and no other", async () => {
+    const { queue, ...sink } = reportQueue();
+    const { gates, run, input } = backgroundSubagent(sink);
+    const launched = await drive(run, { prompt: "first", run_in_background: true });
+    const id = extractSubagentId(launched.note);
+    await waitFor(() => gates.has("first"));
+    gates.get("first")!();
+    await waitFor(() => queue.length === 1);
+    await drive(input, { subagent_id: id, prompt: "second" });
+    await waitFor(() => gates.has("second"));
+    gates.get("second")!();
+    await waitFor(() => queue.length === 2);
+    const polled = await drive(input, { subagent_id: id, prompt: "" });
+    expect(polled.output).toContain("answer to: second");
+    expect(queue.map((e) => e.output)).toEqual(["answer to: first"]);
   });
 });
