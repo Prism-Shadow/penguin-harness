@@ -9,8 +9,7 @@
  * - `?section=<key>` is a page only the contributions can place (a plugin's page): it is resolved
  *   here, where they are known, and replaced by its place.
  * - A category this viewer does not have resolves like an unknown one, to their first.
- * - Esc leaves Settings for the address it was opened from, unless something above the page
- *   (a dialog, a menu, a field) takes the key.
+ * - Esc leaves Settings for the address it was opened from (settings-escape.ts).
  *
  * Every way off a page with unsaved edits — a category, a search result, back and forward,
  * leaving — is a route change, which the app's NavigationGuard asks about first.
@@ -27,7 +26,6 @@ import {
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   S,
   categoryVisible,
@@ -48,7 +46,8 @@ import {
   rememberSettingsCategory,
   useSettingsHistory,
 } from "./settings-runtime";
-import { SettingsNavList, useLeaveSettings } from "./settings-sidebar";
+import { useEscapeLeaves } from "./settings-escape";
+import { SettingsNavList } from "./settings-sidebar";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsAnchor } from "./settings-anchor";
 
@@ -148,32 +147,6 @@ function SettingsIndex() {
       <SettingsNavList current={null} />
     </PageFrame>
   );
-}
-
-/** Whether a key press belongs to something above the page: a dialog, a menu, a field. */
-function takenAbove(event: KeyboardEvent): boolean {
-  if (event.defaultPrevented || hasEscLayers()) return true;
-  const target = event.target;
-  if (!(target instanceof Element)) return false;
-  return (
-    target.closest(
-      'input, textarea, select, [contenteditable="true"], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-slot$="-content"]',
-    ) !== null
-  );
-}
-
-/** Esc leaves Settings, on the category list and on every page, unless something above takes it. */
-function useEscapeLeaves(): void {
-  const leave = useLeaveSettings();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || takenAbove(event)) return;
-      event.preventDefault();
-      leave();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [leave]);
 }
 
 function SettingsFrame({
