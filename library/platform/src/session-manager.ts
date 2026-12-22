@@ -111,6 +111,7 @@ import {
   modelCredentialMissing,
 } from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
+import { stricterMode } from "@prismshadow/penguin-library-session/approval-order";
 import {
   ApprovalRegistry,
   makeApprove,
@@ -525,6 +526,7 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
 
 /**
@@ -1220,6 +1222,43 @@ export class SessionManager {
     }
   }
 
+  /**
+   * `row`, once it is known whose subagent it is. compat(1.0): a subagent's row from before
+   * `parentSessionId` stores `allow-all`, which nobody chose, and no parent. The parent is the
+   * Session whose Trace records the spawn, looked up once, when something first opens, copies or
+   * reads the subagent's Session, and written down; the stored mode is left as it is. With no such
+   * Session left it stores an empty parent, and the Session asks. Remove it, and the callers' use
+   * of it, once no supported data root can hold a subagent's row without a parent.
+   */
+  async withParent(row: SessionRow): Promise<SessionRow> {
+    if ((row.parentSessionId ?? null) !== null) return row;
+    const source = this.deps.sources.get(row.sessionId);
+    if (source !== "subagent" && (source !== undefined || !(await this.deps.recordedChild?.(row))))
+      return row;
+    this.deps.sessions.updateParent(row.sessionId, (await this.findParent(row)) ?? "");
+    return this.deps.sessions.findById(row.sessionId) ?? row;
+  }
+
+  /** The Session whose Trace says it spawned `row`: one of its Project, in the same Workspace. */
+  private async findParent(row: SessionRow): Promise<string | null> {
+    const spawned = Date.parse(row.createdAt);
+    for (const parent of this.deps.sessions.listByProject(row.projectId)) {
+      if (parent.workspace !== row.workspace || parent.sessionId === row.sessionId) continue;
+      // It was there, and in the middle of a run, when it spawned the subagent. A run stamps its
+      // start and its end; one cut off by a crash left only its start, hence the day's slack. A
+      // Session adopted from its Trace carries no stamp but its creation, which says nothing.
+      if (Date.parse(parent.createdAt) > spawned) continue;
+      if (
+        parent.lastActiveAt !== parent.createdAt &&
+        Date.parse(parent.lastActiveAt) < spawned - DAY_MS
+      )
+        continue;
+      const children = await this.deps.traces?.ownedSubagents(parent);
+      if (children?.some((child) => child.sessionId === row.sessionId)) return parent.sessionId;
+    }
+    return null;
+  }
+
   private async resolveSubagent(callerId: string, address: string) {
     const caller = this.deps.sessions.findById(callerId);
     if (!caller) throw new Error("The calling Session is no longer available.");
@@ -1416,7 +1455,12 @@ export class SessionManager {
   private entryApprove(entry: RuntimeEntry): ApproveFn {
     return makeApprove({
       // Re-reads approval_mode from the DB on every decision (a PATCH takes effect immediately).
-      getMode: () => this.deps.sessions.findById(entry.sessionId)?.approvalMode ?? "always-ask",
+      getMode: ({ origin }) => {
+        const mode = this.deps.sessions.findById(entry.sessionId)?.approvalMode ?? "always-ask";
+        // A subagent made stricter than the Session it works for is that inside its run too.
+        const child = origin?.length ? this.deps.sessions.findById(origin.at(-1)!) : null;
+        return child === null ? mode : stricterMode(mode, child.approvalMode);
+      },
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
@@ -3072,6 +3116,7 @@ export class SessionManager {
       new HttpError(404, "session_not_found", "Session does not exist or you do not have access.");
     const row = this.deps.sessions.findById(sessionId);
     if (!row) throw notFound();
+    await this.withParent(row);
     await this.refreshProviderCredentialIfNeeded(row);
     // Captured before the (awaited) load: an invalidation racing with the load leaves
     // this entry stale, so the access after next rebuilds it with the new values.
@@ -3519,6 +3564,10 @@ export class SessionManager {
     // leaves the marker blank (read as web): the child was spawned by this server's run, not
     // opened through the CLI, whatever opened its parent.
     const parentClient = this.deps.sessions.findById(entry.sessionId)?.client;
+    const parentSessionId = msg.origin!.at(-2) ?? entry.sessionId;
+    // One its parent resumed, from before rows named the parent: known without a search.
+    const known = this.deps.sessions.findById(childSid);
+    if (known && !known.parentSessionId) this.deps.sessions.updateParent(childSid, parentSessionId);
     this.deps.sessions.insertOrIgnore({
       sessionId: childSid,
       projectId: entry.projectId,
@@ -3526,9 +3575,10 @@ export class SessionManager {
       provider: p.provider,
       modelId: p.model_id,
       workspace: p.workspace,
-      // A subagent's approvals are inherited from the parent Session; the index row is
-      // inserted with defaults (matches the convention for Sessions discovered by the CLI).
+      // No mode of its own: it runs under its parent's (SessionRow.approvalMode), also when it
+      // is resumed directly, copied, or asked what a Session it starts should run under.
       approvalMode: "allow-all",
+      parentSessionId,
       // The root's policy at registration, so the child row stands on its own if it is ever
       // resumed directly; while registered it follows the root (see rootSessionOf).
       sandbox: this.deps.sessions.findById(root)?.sandbox ?? null,
@@ -3892,6 +3942,8 @@ export class SessionManager {
 @Interface()
 export abstract class Sessions {
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
+  /** The row, with the parent of a subagent's row from before rows named it looked up. */
+  abstract withParent(row: SessionRow): Promise<SessionRow>;
   abstract statusOf(sessionId: string): SessionStatus;
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingApprovals(sessionId: string): PendingApproval[];

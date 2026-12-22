@@ -25,6 +25,8 @@ import type { SessionRow } from "./repos/sessions.js";
 @Interface()
 export abstract class SessionRuntimes {
   abstract adopt(row: SessionRow, session: RuntimeSession): void;
+  /** The row, with the parent of a subagent's row from before rows named it looked up. */
+  abstract withParent(row: SessionRow): Promise<SessionRow>;
   abstract statusOf(sessionId: string): SessionStatus;
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingFollowUpCount(sessionId: string): number;

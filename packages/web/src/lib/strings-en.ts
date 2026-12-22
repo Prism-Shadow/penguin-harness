@@ -7694,6 +7694,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       wechat_send_failed: "Sending the WeChat message failed.",
       wechat_needs_recent_message:
         "WeChat is not accepting messages from the bot right now — message the bot in WeChat first, then send the test message.",
+      approval_follows_parent:
+        "A subagent's conversation cannot be looser than the one that started it: change the approval mode there.",
       another_channel_enabled:
         "Another channel's connection is enabled on this conversation: disable it first.",
       // Deliberately names nothing about the other conversation: it may live in a Project

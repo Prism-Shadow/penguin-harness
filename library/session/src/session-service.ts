@@ -418,6 +418,8 @@ export class SessionService {
     view?: ListingView,
   ): Promise<SessionInfo> {
     const source = await this.sourceOf(row, hasTrace, view);
+    // The mode a subagent's Session shows is its parent's, known by now to be one or not.
+    const { approvalMode } = source === "subagent" ? await this.deps.manager.withParent(row) : row;
     const messagingChannel = this.deps.messagingChannel?.(row.sessionId) ?? null;
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
@@ -430,7 +432,7 @@ export class SessionService {
       modelId: row.modelId,
       ...(pendingModel ? { pendingModel } : {}),
       workspace: row.workspace,
-      approvalMode: row.approvalMode,
+      approvalMode,
       sandbox: this.sandboxView(this.sandboxOf(row)),
       ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
       ...(row.title !== null ? { title: row.title } : {}),
