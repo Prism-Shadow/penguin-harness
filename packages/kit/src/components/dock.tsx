@@ -7,6 +7,7 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
 import { useIndicator } from "../lib/indicator"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
+import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -455,7 +456,6 @@ function DockResizeHandle({
   const t = useKitStrings()
   const { side, open } = useDock()
   const ref = React.useRef<HTMLDivElement>(null)
-  const [size, setSize] = React.useState<number | null>(null)
   const dock = () => ref.current?.closest<HTMLElement>('[data-slot="dock"]') ?? null
   // The inner part is laid out at the open size from the first frame; the dock's own box may still
   // be growing (just reopened), and reading it then would size the dock to the box in flight.
@@ -463,22 +463,17 @@ function DockResizeHandle({
     const box = dock()?.querySelector('[data-slot="dock-inner"]')?.getBoundingClientRect()
     return box ? Math.round(side === "bottom" ? box.height : box.width) : min
   }
-  const bound = (px: number) => {
-    const limit = (side === "bottom" ? window.innerHeight : window.innerWidth) * 0.7
-    return Math.round(Math.min(Math.min(max, limit), Math.max(min, px)))
-  }
-  // Per move, on the DOM alone: the size, and the value the handle reports.
-  const show = (px: number) => {
-    dock()?.style.setProperty("--dock-size", `${px}px`)
-    ref.current?.setAttribute("aria-valuenow", String(px))
-    onValueChange?.(px)
-    return px
-  }
-  const apply = (px: number) => {
-    show(px)
-    setSize(px)
-    return px
-  }
+  const { size, setSize, apply, drag } = useResizeHandle({
+    ref,
+    root: dock,
+    property: "--dock-size",
+    bound: (px) => {
+      const limit = (side === "bottom" ? window.innerHeight : window.innerWidth) * 0.7
+      return Math.round(Math.min(Math.min(max, limit), Math.max(min, px)))
+    },
+    onValueChange,
+    onValueCommitted,
+  })
   React.useLayoutEffect(() => {
     if (!open) return
     const root = dock()
@@ -517,30 +512,10 @@ function DockResizeHandle({
       )}
       onPointerDown={(event) => {
         onPointerDown?.(event)
-        const root = dock()
-        if (event.defaultPrevented || event.button !== 0 || !root) return
-        event.preventDefault()
-        const handle = event.currentTarget
-        handle.setPointerCapture(event.pointerId)
-        root.setAttribute("data-resizing", "")
-        const box = root.getBoundingClientRect()
-        const start = side === "bottom" ? box.height : box.width
-        let last = start
-        const move = (e: PointerEvent) => {
-          const next = bound(side === "bottom" ? box.bottom - e.clientY : box.right - e.clientX)
-          if (next !== last) last = show(next)
-        }
-        const up = () => {
-          setSize(Math.round(last))
-          root.removeAttribute("data-resizing")
-          handle.removeEventListener("pointermove", move)
-          handle.removeEventListener("pointerup", up)
-          handle.removeEventListener("pointercancel", up)
-          if (last !== start) onValueCommitted?.(last)
-        }
-        handle.addEventListener("pointermove", move)
-        handle.addEventListener("pointerup", up)
-        handle.addEventListener("pointercancel", up)
+        const box = dock()?.getBoundingClientRect()
+        if (event.defaultPrevented || event.button !== 0 || !box) return
+        if (side === "bottom") drag(event, box.height, (pointer) => box.bottom - pointer.clientY)
+        else drag(event, box.width, (pointer) => box.right - pointer.clientX)
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
@@ -560,7 +535,7 @@ function DockResizeHandle({
                   : null
         if (next === null) return
         event.preventDefault()
-        const committed = apply(bound(next))
+        const committed = apply(next)
         onValueCommitted?.(committed)
       }}
       {...props}

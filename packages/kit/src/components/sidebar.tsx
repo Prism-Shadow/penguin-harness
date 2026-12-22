@@ -6,6 +6,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
+import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -968,7 +969,6 @@ function SidebarResizeHandle({
   const { isMobile, state } = useSidebar()
   const ref = React.useRef<HTMLDivElement>(null)
   const initial = React.useRef<number | null>(null)
-  const [width, setWidth] = React.useState<number | null>(null)
 
   const parts = () => {
     const handle = ref.current
@@ -977,22 +977,14 @@ function SidebarResizeHandle({
     const side = container?.getAttribute("data-side") === "right" ? "right" : "left"
     return { wrapper, container, side }
   }
-  const bound = (px: number) =>
-    Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px)))
-  // Per move, on the DOM alone: the width, and the value the handle reports.
-  const show = (px: number) => {
-    const { wrapper } = parts()
-    if (!wrapper) return px
-    wrapper.style.setProperty("--sidebar-width", `${px}px`)
-    ref.current?.setAttribute("aria-valuenow", String(px))
-    onValueChange?.(px)
-    return px
-  }
-  const apply = (px: number) => {
-    show(px)
-    setWidth(px)
-    return px
-  }
+  const { size: width, setSize: setWidth, apply, drag } = useResizeHandle({
+    ref,
+    root: () => parts().wrapper,
+    property: "--sidebar-width",
+    bound: (px) => Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px))),
+    onValueChange,
+    onValueCommitted,
+  })
   const current = () => width ?? initial.current ?? min
   const ensureInitial = () => {
     if (initial.current !== null) return initial.current
@@ -1031,30 +1023,12 @@ function SidebarResizeHandle({
       onPointerDown={(event) => {
         onPointerDown?.(event)
         if (event.defaultPrevented || event.button !== 0) return
-        const { wrapper, container, side } = parts()
-        if (!wrapper || !container) return
-        event.preventDefault()
-        const handle = event.currentTarget
-        handle.setPointerCapture(event.pointerId)
-        wrapper.setAttribute("data-resizing", "")
+        const { container, side } = parts()
+        if (!container) return
         const edge = container.getBoundingClientRect()
         if (initial.current === null && edge.width) initial.current = Math.round(edge.width)
-        let last = edge.width
-        const move = (e: PointerEvent) => {
-          const next = bound(side === "left" ? e.clientX - edge.left : edge.right - e.clientX)
-          if (next !== last) last = show(next)
-        }
-        const up = () => {
-          setWidth(Math.round(last))
-          wrapper.removeAttribute("data-resizing")
-          handle.removeEventListener("pointermove", move)
-          handle.removeEventListener("pointerup", up)
-          handle.removeEventListener("pointercancel", up)
-          if (last !== edge.width) onValueCommitted?.(last)
-        }
-        handle.addEventListener("pointermove", move)
-        handle.addEventListener("pointerup", up)
-        handle.addEventListener("pointercancel", up)
+        if (side === "left") drag(event, edge.width, (pointer) => pointer.clientX - edge.left)
+        else drag(event, edge.width, (pointer) => edge.right - pointer.clientX)
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
@@ -1073,14 +1047,14 @@ function SidebarResizeHandle({
                   : null
         if (next === null) return
         event.preventDefault()
-        const committed = apply(bound(next))
+        const committed = apply(next)
         onValueCommitted?.(committed)
       }}
       onDoubleClick={(event) => {
         onDoubleClick?.(event)
         if (event.defaultPrevented) return
         if (defaultWidth !== undefined) {
-          const reset = apply(bound(defaultWidth))
+          const reset = apply(defaultWidth)
           if (onReset) onReset()
           else onValueCommitted?.(reset)
           return

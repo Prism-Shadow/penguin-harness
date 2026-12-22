@@ -50,6 +50,43 @@ const box = (el: Element, width: number, right = width) =>
     value: () => ({ x: right - width, y: 0, top: 0, left: right - width, right, bottom: 800, width, height: 800, toJSON() {} }),
   })
 
+/** Each edge and what it sizes. */
+const edges = {
+  sidebar: (props: EdgeProps) => (
+    <SidebarProvider>
+      <Sidebar>
+        <SidebarContent />
+        <SidebarResizeHandle {...props} />
+      </Sidebar>
+    </SidebarProvider>
+  ),
+  dock: (props: EdgeProps) => (
+    <Dock side="right">
+      <DockResizeHandle {...props} />
+    </Dock>
+  ),
+}
+type EdgeProps = {
+  onValueChange?: (px: number) => void
+  onValueCommitted?: (px: number) => void
+}
+
+/** Renders one of them 400 px wide and gives what a drag of its edge touches. */
+function edge(which: keyof typeof edges, props: EdgeProps = {}) {
+  const Edge = edges[which]
+  render(<Edge {...props} />)
+  const left = which === "sidebar"
+  const sized = host!.querySelector<HTMLElement>(left ? '[data-slot="sidebar-wrapper"]' : '[data-slot="dock"]')!
+  box(left ? host!.querySelector('[data-slot="sidebar-container"]')! : sized, 400, left ? 400 : 1600)
+  return {
+    handle: host!.querySelector<HTMLElement>(left ? '[data-slot="sidebar-resize-handle"]' : '[data-slot="dock-resize-handle"]')!,
+    root: sized,
+    size: () => sized.style.getPropertyValue(left ? "--sidebar-width" : "--dock-size"),
+    /** Where the pointer is for a box `px` wide. */
+    at: (px: number) => (left ? px : 1600 - px),
+  }
+}
+
 const pointer = (el: Element, type: string, clientX: number) => {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX })
   Object.defineProperty(event, "pointerId", { value: 1 })
@@ -105,5 +142,29 @@ describe("dragging an edge", () => {
     pointer(handle, "pointerup", 1100)
     expect(committed.mock.calls).toEqual([[500]])
     expect(handle.getAttribute("aria-valuenow")).toBe("500")
+  })
+
+  describe.each(["sidebar", "dock"] as const)("of the %s", (which) => {
+    it("ends when the pointer is lost without a release, at the size it reached", () => {
+      const committed = vi.fn()
+      const { handle, root, size, at } = edge(which, { onValueCommitted: committed })
+      pointer(handle, "pointerdown", at(400))
+      pointer(handle, "pointermove", at(440))
+      pointer(handle, "lostpointercapture", at(440))
+      expect(root.hasAttribute("data-resizing")).toBe(false)
+      pointer(handle, "pointermove", at(300))
+      expect(size()).toBe("440px")
+      expect(committed.mock.calls).toEqual([[440]])
+    })
+
+    it("commits once when the capture is lost with the release", () => {
+      const committed = vi.fn()
+      const { handle, at } = edge(which, { onValueCommitted: committed })
+      pointer(handle, "pointerdown", at(400))
+      pointer(handle, "pointermove", at(440))
+      pointer(handle, "pointerup", at(440))
+      pointer(handle, "lostpointercapture", at(440))
+      expect(committed.mock.calls).toEqual([[440]])
+    })
   })
 })
