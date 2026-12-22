@@ -802,6 +802,12 @@ export interface TaskCreateRequest {
    */
   noLooserThan?: ShownPermission;
   /**
+   * Names the message, by its sender's choice (up to 128 letters, digits, `.`, `_`, `-`). Sent
+   * again under the same key, to this Session or another and as a Task or as steering, it is not
+   * taken a second time: the answer is the first one's. A refused message frees its key.
+   */
+  messageKey?: string;
+  /**
    * Queue instead of 409 when a Task/compaction is already in progress: the input is held
    * server-side and auto-starts as an ordinary next task once the session returns to idle
    * (in queue order, one at a time). The response then carries `queued: true`.

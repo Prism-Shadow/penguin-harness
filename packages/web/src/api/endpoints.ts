@@ -212,6 +212,7 @@ import type {
   SessionsBatchRequest,
   SessionsBatchResponse,
   SessionTracesResponse,
+  SentMessageResponse,
   ShownPermission,
   SkillArchiveInstallRequest,
   SteerRequest,
@@ -1489,6 +1490,13 @@ export const postTask = (sessionId: string, body: TaskCreateRequest) =>
     body,
   });
 
+/** Whether a message whose answer never came was taken, by the key it was sent under (TaskCreateRequest.messageKey). */
+export const getSentMessage = (sessionId: string, messageKey: string, machineId?: string | null) =>
+  apiFetch<SentMessageResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/sent/${encodeURIComponent(messageKey)}`,
+    machineId === undefined ? {} : { server: machineId },
+  );
+
 export const getGoal = (sessionId: string) =>
   apiFetch<GoalResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/goal`);
 
@@ -1580,7 +1588,7 @@ export const getChildSessions = (sessionId: string, before?: string, machineId?:
 export const messageSubagent = (
   sessionId: string,
   childSessionId: string,
-  body: { text: string; noLooserThan?: ShownPermission },
+  body: { text: string; noLooserThan?: ShownPermission; messageKey?: string },
 ) =>
   apiFetch<SubagentMessageResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/subagents/${encodeURIComponent(childSessionId)}/message`,

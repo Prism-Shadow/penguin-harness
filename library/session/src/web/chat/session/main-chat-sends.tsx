@@ -3,6 +3,7 @@ import type {
   AgentSummary,
   InterruptRequest,
   ModelRefDto,
+  SessionInfo,
   SteerRequest,
   TaskCreateRequest,
 } from "@prismshadow/penguin-server/api";
@@ -24,6 +25,7 @@ import {
   answerLost,
   newestSent,
   passOn,
+  postedText,
   sendUnderWay,
   sendingMark,
   sentBody,
@@ -49,6 +51,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     markDraftSending,
     refuseDraft,
     loseDraftAnswer,
+    messageKeyFor,
+    unanswered,
     isDraftOpen,
     allItems,
     turnThinkingLevel,
@@ -90,11 +94,20 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
    * transcript says whether the message arrived.
    */
   const sendHere = useCallback(
-    async <T,>(id: string, sent: SentDraft, posted: string, request: () => Promise<T>) => {
-      const after = newestSent(itemsRef.current);
-      const sending = startSend(sent, { body: sentBody(posted), after });
+    async <T,>(
+      id: string,
+      sent: SentDraft,
+      posted: string,
+      request: (messageKey: string) => Promise<T>,
+    ) => {
+      const body = sentBody(posted);
+      const key = messageKeyFor(id, body, sent);
+      // The first try may have arrived all the same: then it is as old as that one.
+      const after =
+        (unanswered?.key === key ? unanswered.after : undefined) ?? newestSent(itemsRef.current);
+      const sending = startSend(sent, { key, body, after });
       try {
-        const res = await request();
+        const res = await request(key);
         discardSessionDraft(sent);
         sending.end({ sessionId: id, attachments: sent.attachments });
         return res;
@@ -103,7 +116,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         throw e;
       }
     },
-    [startSend, notSent, discardSessionDraft],
+    [startSend, notSent, discardSessionDraft, messageKeyFor, unanswered],
   );
 
   /**
@@ -124,6 +137,23 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     [userId, uiScopeKey, isDraftOpen, discardSessionDraft, navigate],
   );
 
+  /**
+   * Lists the Session made for a message, once that is in it. When another window had sent the
+   * same message by then, it is in the Session made there, and this one goes.
+   */
+  const keepCreated = useCallback(
+    (session: SessionInfo, tookId: string) => {
+      if (session.sessionId === tookId) addSession(session);
+      else {
+        void discardUnstartedSession(session.sessionId, {
+          remove: removeSession,
+          deleteSession: api.deleteSession,
+        });
+      }
+    },
+    [addSession, removeSession],
+  );
+
   /** A Task from the composer; false leaves the message in the box, to be fixed and sent again. */
   const postTask = useCallback(
     async (
@@ -132,13 +162,13 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       how: Omit<TaskCreateRequest, "input">,
     ): Promise<boolean> => {
       if (!selected) return false;
-      const posted = input.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
       try {
         // No thinking level rides a task: the level belongs to the model context (pinned on
         // the Session through PATCH, see applyTurnThinkingLevel).
-        const res = await sendHere(selected.sessionId, sent, posted, () =>
+        const res = await sendHere(selected.sessionId, sent, postedText(input), (messageKey) =>
           api.postTask(selected.sessionId, {
             input,
+            messageKey,
             ...how,
             noLooserThan: shownPermission(selected),
           }),
@@ -174,6 +204,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     async (ref: ModelRefDto, input: TaskInputPart[], sent: SentDraft): Promise<boolean> => {
       if (!projectId || !selected) return false;
       const sending = startSend(sent);
+      const messageKey = messageKeyFor(
+        `model:${ref.provider}/${ref.modelId}`,
+        sentBody(postedText(input)),
+        sent,
+      );
       // The source's latest trace file path comes from the single-session GET (list rows
       // don't carry it); best-effort — a brand-new source has no trace, the block then
       // simply omits the line.
@@ -209,8 +244,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             ref,
           );
           if (deskId !== null) {
-            markDraftSending(sendingMark(sent, { to: deskId }));
-            const res = await api.postTask(deskId, { input: [origin, ...input] });
+            markDraftSending(sendingMark(sent, { to: deskId, key: messageKey }));
+            const res = await api.postTask(deskId, { input: [origin, ...input], messageKey });
             void company.reloadOrgChart();
             void company.reloadOrgSessions();
             await goOnTo(res.sessionId, sent, sending);
@@ -246,10 +281,14 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         createdId = created.session.sessionId;
         const machineId = machineForSession(selected.sessionId);
         markDraftSending(
-          sendingMark(sent, { to: createdId, ...(machineId === null ? {} : { machineId }) }),
+          sendingMark(sent, {
+            to: createdId,
+            key: messageKey,
+            ...(machineId === null ? {} : { machineId }),
+          }),
         );
-        const res = await api.postTask(createdId, { input: [origin, ...input] });
-        addSession(created.session);
+        const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
+        keepCreated(created.session, res.sessionId);
         await goOnTo(res.sessionId, sent, sending);
         return true;
       } catch (e) {
@@ -268,8 +307,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     [
       projectId,
       selected,
-      addSession,
+      keepCreated,
       removeSession,
+      messageKeyFor,
       markDraftSending,
       startSend,
       notSent,
@@ -299,6 +339,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       };
       let createdId: string | null = null;
       const sending = startSend(sent);
+      const messageKey = messageKeyFor(
+        `agent:${target.agentId}`,
+        sentBody(postedText(input)),
+        sent,
+      );
       try {
         // This server's Agent list is what the /agent picker offers, so the new chat is created
         // here, whichever machine the conversation handed off from is on.
@@ -309,9 +354,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           null,
         );
         createdId = created.session.sessionId;
-        markDraftSending(sendingMark(sent, { to: createdId }));
-        const res = await api.postTask(createdId, { input: [origin, ...input] });
-        addSession(created.session);
+        markDraftSending(sendingMark(sent, { to: createdId, key: messageKey }));
+        const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
+        keepCreated(created.session, res.sessionId);
         await goOnTo(res.sessionId, sent, sending);
         return true;
       } catch (e) {
@@ -332,8 +377,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       projectId,
       currentAgent,
       selected,
-      addSession,
+      keepCreated,
       removeSession,
+      messageKeyFor,
       markDraftSending,
       startSend,
       notSent,
@@ -399,9 +445,10 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     ): Promise<"queued" | "not_running" | "failed"> => {
       if (!selected) return "failed";
       try {
-        await sendHere(selected.sessionId, sent, text, () =>
+        await sendHere(selected.sessionId, sent, text, (messageKey) =>
           api.postSteer(selected.sessionId, {
             text,
+            messageKey,
             ...(images.length > 0 ? { images } : {}),
             ...(files.length > 0 ? { files } : {}),
             noLooserThan: shownPermission(selected),

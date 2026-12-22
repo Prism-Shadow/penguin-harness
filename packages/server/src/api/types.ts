@@ -1091,6 +1091,7 @@ export type {
   InterruptRequest,
   RecalledMessageResponse,
   RetryNowResponse,
+  SentMessageResponse,
   SessionBatchPageRequest,
   SessionBatchResult,
   SessionContextResponse,

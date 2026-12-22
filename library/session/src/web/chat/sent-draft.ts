@@ -4,12 +4,22 @@
  * meanwhile belongs to the next one: once it is accepted, only this leaves the draft.
  *
  * Until then the draft it leaves is marked (`DraftCache.sending`). The page can be loaded again
- * in between, and would show the text of a message the server already has: the mark says which
- * message to look for, in the conversation it was written in (`arrivedHere`) or in the one it
- * began (`whereArrived`).
+ * in between, or lose its connection, and would offer the text of a message the server already
+ * has. Two things keep it from going twice. Each message has a key (`messageKey`), under which
+ * the server takes it once. And the mark says which message to ask for before the text can be
+ * sent again (`whereArrived`): the server by that key, or, when it has started since and no
+ * longer knows, the transcript of the conversation it was written in or began.
  */
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
-import { ApiError, api, forgetSentFiles } from "@prismshadow/penguin-web/internal";
+import {
+  ApiError,
+  api,
+  createStreamModel,
+  forgetSentFiles,
+  pushMessages,
+  randomHex,
+} from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
   draftKey,
@@ -94,10 +104,11 @@ export function passOn(
   uiScopeKey: string | null,
 ): void {
   const { text, skills, references } = sent.handOver();
+  const id = randomHex(16);
   const keep = (text: string) => {
     if (userId === null) return;
     const picked = skills.length > 0 ? { skills } : {};
-    saveDraft(sessionDraftKey(userId, sessionId), { text, ...picked });
+    saveDraft(sessionDraftKey(userId, sessionId), { id, text, ...picked });
   };
   // In the same step as `handOver`, so that no key falls between the two boxes.
   holdTyping(sent.box, sessionId, text, keep);
@@ -110,7 +121,7 @@ export function passOn(
 /** The mark a sent message leaves on its draft; `at` says where it was posted, once it was. */
 export const sendingMark = (
   { sentAt, text, skills, attachments, goal }: Omit<SentDraft, "box" | "left" | "handOver">,
-  at: Pick<SendingMark, "to" | "machineId" | "body" | "after"> = {},
+  at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after"> = {},
 ): SendingMark => ({
   sentAt,
   text,
@@ -119,6 +130,33 @@ export const sendingMark = (
   ...(goal ? { goal } : {}),
   ...at,
 });
+
+/** A short stand-in for a text (cyrb53): enough to tell the messages of one draft apart. */
+function digest(text: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
+/**
+ * The key a message goes out under (TaskCreateRequest.messageKey): the same for the same message
+ * out of the same draft, at every try and in every window. `to` is where it goes: a conversation,
+ * or the Agent or model it is handed to.
+ */
+export const messageKey = (
+  draftId: string,
+  to: string,
+  words: string,
+  { skills, attachments, goal }: Pick<SentDraft, "skills" | "attachments" | "goal">,
+): string =>
+  `${draftId}-${digest(JSON.stringify([to, words, skills, attachments, goal === true]))}`;
 
 /** A stored draft with a message on its way: the new-chat slot, or an entry in the sidebar. */
 type StoredSent = { id: string | null; draft: DraftCache };
@@ -200,7 +238,7 @@ export function takeSentFromDraft(
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
-  const { sending: _sent, skills, ...draft } = stored.draft;
+  const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
   const text = all ? "" : textAfterSend(draft.text ?? "", sent.text);
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
@@ -213,6 +251,10 @@ export function takeSentFromDraft(
   else clearDraft(key, storage);
   return true;
 }
+
+/** The words of a Task's input. */
+export const postedText = (input: readonly TaskInputPart[]): string =>
+  input.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 
 /** What a message reads as once the server has it: its own words, as the box held them. */
 export const sentBody = (posted: string): string =>
@@ -309,21 +351,68 @@ export function followSend(mark: SendingMark | null): () => void {
   return () => void (sending.followers -= 1);
 }
 
+/** What became of a message whose answer never came; `unknown` leaves it to the transcript. */
+export type Fate = Landed | "not-taken" | "unknown";
+
+/** How much of a transcript is read to find a message sent last: its newest Tasks. */
+const LAST_TASKS = 5;
+
 /**
- * The new Session that has the message `mark` stands for: as the send under way here ends, else
- * as the server has it now. Null when it did not arrive, and while nobody can say: the text then
- * stays where it is.
+ * The answer to a question that changes nothing, however long the server is out of reach; null
+ * when it has none to give, and once nobody waits for it (`still`).
  */
-export async function whereArrived(mark: SendingMark): Promise<Landed | null> {
+async function untilAnswered<T>(ask: () => Promise<T>, still: () => boolean): Promise<T | null> {
+  for (let wait = 500; still(); wait = Math.min(wait * 2, 8_000)) {
+    try {
+      return await ask();
+    } catch (e) {
+      if (!answerLost(e)) return null;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return null;
+}
+
+/**
+ * What became of the message `mark` stands for: as the send under way here ends, else as the
+ * server says. `here` is the conversation it was written in. The server knows a message by its
+ * key while it runs; for one from before it started, the conversation the message was posted to
+ * is read.
+ */
+export async function whereArrived(
+  mark: SendingMark,
+  here: string | null = null,
+  still: () => boolean = () => true,
+): Promise<Fate> {
   const landed = await underWay.get(mark.sentAt)?.ended;
   if (landed) return landed;
-  const { to, machineId } = latestMark(mark);
-  if (to === undefined) return null;
-  try {
-    const { session } = await api.getSession(to, machineId ?? null);
-    const started = session.hasTrace || session.title !== undefined || session.status !== "idle";
-    return started ? { sessionId: session.sessionId, attachments: mark.attachments ?? [] } : null;
-  } catch {
-    return null;
+  const { to, machineId = null, key, body, sentAt, attachments = [] } = latestMark(mark);
+  const began = body === undefined;
+  const sessionId = began ? to : here;
+  if (sessionId == null) return "not-taken";
+  // A Session it began can be missing from the lists that say which machine one is on.
+  const on = began ? machineId : undefined;
+  if (key !== undefined) {
+    const answer = await untilAnswered(() => api.getSentMessage(sessionId, key, on), still);
+    if (answer?.taken) return { sessionId: answer.taken.sessionId, attachments };
+    if (answer && Date.now() - Date.parse(sentAt) < answer.keptMs) return "not-taken";
   }
+  if (began) {
+    const session = (await untilAnswered(() => api.getSession(sessionId, on), still))?.session;
+    const started =
+      session && (session.hasTrace || session.title !== undefined || session.status !== "idle");
+    return started ? { sessionId: session.sessionId, attachments } : "unknown";
+  }
+  const last = await untilAnswered(
+    () => api.getMessages(sessionId, { kind: "tail", limit: LAST_TASKS }),
+    still,
+  );
+  if (last === null) return "unknown";
+  const model = createStreamModel();
+  pushMessages(model, last.messages, Date.now(), last.serverNowMs);
+  return arrivedHere(mark, model.items, []) ? { sessionId, attachments } : "unknown";
 }
+
+/** Where it is by that; null when it is nowhere, or nobody can say. */
+export const landedAt = (fate: Fate | null): Landed | null =>
+  typeof fate === "string" ? null : fate;

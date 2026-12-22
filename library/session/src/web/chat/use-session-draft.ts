@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { forgetSentFiles, useAuth } from "@prismshadow/penguin-web/internal";
+import { forgetSentFiles, randomHex, useAuth } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
   loadDraft,
@@ -35,13 +35,15 @@ import {
   type DraftCache,
   type SendingMark,
 } from "./draft-cache";
-import { isUnderWay, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
+import { isUnderWay, messageKey, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
 
 const SAVE_DEBOUNCE_MS = 300;
 
+const newDraftId = (): string => randomHex(16);
+
 /** Writes a Session's draft; an empty one leaves no entry behind. */
 function writeDraft(key: string, draft: DraftCache): void {
-  const { text, handoffAgentId, switchModelRef, skills, steeringSkills, sending } = draft;
+  const { id, text, handoffAgentId, switchModelRef, skills, steeringSkills, sending } = draft;
   const kept = {
     text: text ?? "",
     ...(handoffAgentId ? { handoffAgentId } : {}),
@@ -51,13 +53,13 @@ function writeDraft(key: string, draft: DraftCache): void {
     ...(sending ? { sending } : {}),
   };
   if (kept.text === "" && Object.keys(kept).length === 1) clearDraft(key);
-  else saveDraft(key, kept);
+  else saveDraft(key, { ...(id ? { id } : {}), ...kept });
 }
 
 /** The mark a stored draft was left with. With nothing to send again beside it, it is over. */
 function markOf({ sending, ...draft }: DraftCache): SendingMark | null {
   if (sending === undefined) return null;
-  const empty = !draft.text && Object.keys(draft).every((name) => name === "text");
+  const empty = !draft.text && Object.keys(draft).every((name) => name === "text" || name === "id");
   return empty && !sending.attachments?.length && !isUnderWay(sending) ? null : sending;
 }
 
@@ -78,6 +80,8 @@ export function useSessionDraft(sessionId: string | null): {
   refuse: (sent: Pick<SentDraft, "sentAt">) => void;
   /** The message on its way lost its connection: whether it arrived is for the transcript to say. */
   loseAnswer: () => void;
+  /** The key a message to `to` goes out under, with these words (sent-draft.ts `messageKey`). */
+  keyFor: (to: string, words: string, sent: SentDraft) => string;
   unanswered: SendingMark | null;
   /** Whether the conversation is on screen here: a page can live on without. */
   isOpen: () => boolean;
@@ -88,7 +92,10 @@ export function useSessionDraft(sessionId: string | null): {
   const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
   const initialMark = useMemo(() => markOf(initial), [initial]);
 
+  const initialId = useMemo(() => initial.id ?? newDraftId(), [initial]);
+
   const seededKey = useRef(key);
+  const idRef = useRef(initialId);
   const textRef = useRef(initial.text ?? "");
   const handoffRef = useRef<string | null>(initial.handoffAgentId ?? null);
   const switchModelRef = useRef<ModelRefDto | null>(initial.switchModelRef ?? null);
@@ -113,6 +120,7 @@ export function useSessionDraft(sessionId: string | null): {
     cancelPending();
     if (!key) return;
     writeDraft(key, {
+      id: idRef.current,
       text: textRef.current,
       handoffAgentId: handoffRef.current ?? undefined,
       switchModelRef: switchModelRef.current ?? undefined,
@@ -128,6 +136,7 @@ export function useSessionDraft(sessionId: string | null): {
   useEffect(() => {
     if (seededKey.current !== key) {
       seededKey.current = key;
+      idRef.current = initialId;
       textRef.current = initial.text ?? "";
       handoffRef.current = initial.handoffAgentId ?? null;
       switchModelRef.current = initial.switchModelRef ?? null;
@@ -144,11 +153,13 @@ export function useSessionDraft(sessionId: string | null): {
       }
       openKey.current = null;
     };
-  }, [key, initial, initialMark, persistNow]);
+  }, [key, initial, initialId, initialMark, persistNow]);
 
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
+      // What is written from here on is another draft than the one other windows may show.
+      if (text === "") idRef.current = newDraftId();
       cancelPending();
       timer.current = window.setTimeout(() => {
         timer.current = null;
@@ -213,6 +224,7 @@ export function useSessionDraft(sessionId: string | null): {
           // Both staged switch chips too: ChatInput's clear after a successful send doesn't fire a
           // callback, and a later flush by any discrete action would bring them back.
           const { text, skills } = sent.left();
+          idRef.current = newDraftId();
           textRef.current = text;
           skillsRef.current = skills;
           steeringSkillsRef.current = [];
@@ -248,6 +260,10 @@ export function useSessionDraft(sessionId: string | null): {
   const loseAnswer = useCallback(() => {
     if (seededKey.current === key) setLearnt({ key, mark: sendingRef.current });
   }, [key]);
+  const keyFor = useCallback(
+    (to: string, words: string, sent: SentDraft) => messageKey(idRef.current, to, words, sent),
+    [],
+  );
   const isOpen = useCallback(() => openKey.current === key, [key]);
 
   return {
@@ -260,6 +276,7 @@ export function useSessionDraft(sessionId: string | null): {
     markSending,
     refuse,
     loseAnswer,
+    keyFor,
     unanswered,
     isOpen,
   };

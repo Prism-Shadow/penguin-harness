@@ -51,6 +51,7 @@ import {
   machineLink,
   onPluginConfigSaved,
   passOnDraftUploads,
+  randomHex,
   rememberMachineAgents,
   rememberSessionMachine,
   remoteAgentsEmpty,
@@ -150,11 +151,15 @@ import {
   answerLost,
   followSend,
   isUnderWay,
+  landedAt,
   latestMark,
+  messageKey,
   notePosted,
   passOn,
-  sendUnderWay,
+  postedText,
   sendingMark,
+  sendUnderWay,
+  sentBody,
   takeSentFromDraft,
   whereArrived,
   whereUnsent,
@@ -362,6 +367,9 @@ export function DraftView({
   const composerRef = pageComposerRef ?? ownComposerRef;
   /** The message on its way out of this draft: written with it until it is answered. */
   const markRef = useRef(cached.sending ?? null);
+  /** Names this draft until it is sent, in every window that shows it (DraftCache.id). */
+  const idRef = useRef("");
+  idRef.current ||= cached.id ?? randomHex(16);
 
   // —— Project new-chat defaults ([default_chat]) ——
   // Read on every mount. They prefill the seams below with the precedence
@@ -687,7 +695,7 @@ export function DraftView({
   const persistNow = useCallback(() => {
     cancelPendingSave();
     if (!userId) return;
-    const data: DraftCache = { text: textRef.current };
+    const data: DraftCache = { id: idRef.current, text: textRef.current };
     // Not known yet, it is not written either: the next visit would take the "" for a choice.
     if (workspaceKnown) data.workspace = workspace;
     // Only a pick is kept: a default written here would come back as a choice next visit.
@@ -733,6 +741,8 @@ export function DraftView({
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
+      // What is written from here on is another draft than the one other windows may show.
+      if (text === "") idRef.current = randomHex(16);
       const acceptedExample = text === requestedExample.current;
       setExampleText((previous) => (acceptedExample || text === previous ? text : null));
       // Editing an AI-composed prefill makes it the user's own text — an ordinary draft, kept
@@ -817,6 +827,7 @@ export function DraftView({
       // The pending save would write the message back.
       cancelPendingSave();
       markRef.current = null;
+      idRef.current = randomHex(16);
       // A sent prefill has done its job; the unmount that follows has nothing left to drop.
       aiPrefillRef.current = false;
       uploads?.tray.clearSent(sent.attachments, workspaceMachine);
@@ -954,7 +965,8 @@ export function DraftView({
   const arrived = useCallback((): Promise<boolean> => {
     const ask = async (): Promise<boolean> => {
       const mark = markRef.current;
-      const landed = mark === null ? null : await whereArrived(mark);
+      const landed =
+        mark === null ? null : landedAt(await whereArrived(mark, null, () => openRef.current));
       if (mark === null || landed === null || !userId) return false;
       const sent = openRef.current ? composerRef.current?.sentBefore(mark) : undefined;
       if (sent === undefined) {
@@ -1008,6 +1020,7 @@ export function DraftView({
       // another conversation by the time it has a Session to hand them to. It is also the scope
       // whatever other modules keep for the draft hands over from (`ChatModule.sessionHandovers`).
       const dockScope = currentDockScope();
+      const key = messageKey(idRef.current, "", sentBody(postedText(input)), sent);
       let createdId: string | null = null;
       try {
         const body: SessionCreateRequest = await requestedPermission(
@@ -1025,12 +1038,14 @@ export function DraftView({
         // The first task can use what the draft holds (its browser pages) as soon as it starts.
         await handOverSession(dockScope, createdId);
         if (userId) {
-          const at = { to: createdId, ...(workspaceMachine ? { machineId: workspaceMachine } : {}) };
+          const machine = workspaceMachine ? { machineId: workspaceMachine } : {};
+          const at = { to: createdId, key, ...machine };
           markRef.current = sendingMark(sent, at);
           notePosted(userId, projectId, draftId, markRef.current);
         }
         const res = await api.postTask(createdId, {
           input,
+          messageKey: key,
           ...(goal ? { goal } : promptHooksField(switches.on)),
         });
         await handOverSession(createdId, res.sessionId);
@@ -1042,7 +1057,11 @@ export function DraftView({
         // the routing map is the half that fails silently — a remote Session left mapped
         // under the old id would be asked of THIS server, which does not have it. Re-recorded
         // BEFORE the lookup below, which is itself one of those calls.
-        if (res.sessionId !== createdId) rememberSessionMachine(res.sessionId, workspaceMachine);
+        if (res.sessionId !== createdId) {
+          rememberSessionMachine(res.sessionId, workspaceMachine);
+          // Or another window sent this draft first, and the message is in the Session made there.
+          void discardUnstartedSession(createdId, { remove, deleteSession: api.deleteSession });
+        }
         // Re-fetch the row before listing it: the server persisted the fallback title at
         // Task start (inside the postTask call), and its session_title push may have gone
         // out before this row existed in the list, where it patched nothing. The fresh row

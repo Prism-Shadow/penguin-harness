@@ -19,9 +19,10 @@ import {
   arrivedHere,
   followSend,
   isUnderWay,
+  landedAt,
   reachesBack,
   whereArrived,
-  type Landed,
+  type Fate,
 } from "../sent-draft";
 import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
 import { useSessionStream } from "../use-session-stream";
@@ -86,6 +87,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     markSending: markDraftSending,
     refuse: refuseDraft,
     loseAnswer: loseDraftAnswer,
+    keyFor: messageKeyFor,
     unanswered,
     isOpen: isDraftOpen,
   } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
@@ -127,21 +129,22 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   );
   // What became of a message whose answer this page has not heard: as its send ends, when it was
   // sent here and the conversation was left and opened again since, else as the server has it now.
-  const [found, setFound] = useState<{ mark: SendingMark; landed: Landed | null } | null>(null);
+  const [found, setFound] = useState<{ mark: SendingMark; fate: Fate } | null>(null);
+  const hereId = selected?.sessionId ?? null;
   useEffect(() => {
     if (unanswered === null) return undefined;
     let current = true;
     const release = followSend(unanswered);
-    void whereArrived(unanswered).then((landed) => {
-      if (current) setFound({ mark: unanswered, landed });
+    void whereArrived(unanswered, hereId, () => current).then((fate) => {
+      if (current) setFound({ mark: unanswered, fate });
     });
     return () => {
       current = false;
       release();
     };
-  }, [unanswered]);
-  const asked = found !== null && found.mark === unanswered;
-  const landed = asked ? found.landed : null;
+  }, [unanswered, hereId]);
+  const fate = found !== null && found.mark === unanswered ? found.fate : null;
+  const landed = landedAt(fate);
   // Handed to another Agent or model, it began a conversation of its own, and the person goes on
   // there (main-chat-composer.tsx). Posted here, it leaves the composer (chat-input.tsx).
   const handedOn = unanswered?.body === undefined ? landed : null;
@@ -150,17 +153,19 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     () =>
       unanswered?.body !== undefined &&
       (landed !== null ||
-        arrivedHere(unanswered, allItems, [
-          ...pendingSteering,
-          ...pendingFollowUps,
-          ...returnedSteering,
-        ]))
+        (fate !== "not-taken" &&
+          arrivedHere(unanswered, allItems, [
+            ...pendingSteering,
+            ...pendingFollowUps,
+            ...returnedSteering,
+          ])))
         ? unanswered
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       unanswered,
       landed,
+      fate,
       stream.version,
       routeSessionId,
       pendingSteering,
@@ -168,11 +173,13 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
       returnedSteering,
     ],
   );
-  // Posted here, it can lie above the loaded part of the transcript: that is read back to where it
-  // was sent. A read that fails leaves the text in the box.
+  // Posted here, and the server no longer knows: it can lie above the loaded part of the
+  // transcript, which is read back to where it was sent. A read that fails leaves the text in the
+  // box.
   const { older, loadOlder } = stream;
   const lookingBack =
     unanswered?.body !== undefined &&
+    fate === "unknown" &&
     alreadySent === null &&
     !stream.loading &&
     older.hasMore &&
@@ -182,7 +189,10 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     if (lookingBack && !older.loading) loadOlder();
   }, [lookingBack, older.loading, loadOlder, stream.version]);
   // Until somebody can say, it is not sent again.
-  const asking = !asked && (unanswered?.to !== undefined || isUnderWay(unanswered));
+  const asking =
+    unanswered !== null &&
+    fate === null &&
+    (unanswered.to !== undefined || unanswered.body !== undefined || isUnderWay(unanswered));
   const sendWaiting = asking || lookingBack;
   const outline = useMemo(
     () => buildOutline(allItems),
@@ -273,6 +283,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     markDraftSending,
     refuseDraft,
     loseDraftAnswer,
+    messageKeyFor,
     isDraftOpen,
     unanswered,
     alreadySent,

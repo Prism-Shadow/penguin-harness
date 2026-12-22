@@ -9,6 +9,8 @@
  *   that stays; a refusal takes away the mark and nothing else.
  * - Given a newer message is on its way from the draft by then, the older one's answer changes
  *   nothing.
+ * - Given two pages with the same draft, a message from either goes out under one key, until it was
+ *   sent or the box was emptied: what is written then is another draft.
  * - Given a draft with nothing in it but the mark of a message, the mark is over unless the message
  *   is still being sent from here.
  */
@@ -74,7 +76,7 @@ describe("a message on its way out of a conversation's draft", () => {
     expect(stored()).toMatchObject({ text: "fix", sending: { sentAt: sent.sentAt, body: "fix" } });
     draft().onTextChange("fix and more");
     draft().discard(sent);
-    expect(stored()).toEqual({ text: "and more" });
+    expect(stored()).toEqual({ id: expect.any(String), text: "and more" });
   });
 
   it.each<[string, (draft: Draft) => void, DraftCache]>([
@@ -87,7 +89,8 @@ describe("a message on its way out of a conversation's draft", () => {
     await unmountAll();
     saveDraft(KEY, { ...stored(), text: "fix and more, from the next page" });
     answer(draft());
-    expect(stored()).toEqual(left);
+    expect(stored()).toMatchObject(left);
+    expect(stored().sending).toBeUndefined();
   });
 
   it("changes nothing once a newer message is on its way", async () => {
@@ -102,6 +105,25 @@ describe("a message on its way out of a conversation's draft", () => {
     draft().discard(sent);
     draft().refuse(sent);
     expect(stored()).toEqual(newer);
+  });
+});
+
+describe("the key of a message", () => {
+  const key = (draft: Draft) => draft.keyFor("session-a", "fix", sent);
+
+  it("is the same from every page that shows its draft, until it was sent", async () => {
+    const one = await page("fix");
+    one().markSending(sendingMark(sent, { body: "fix" }));
+    one().refuse(sent);
+    const first = key(one());
+    const other = await page();
+    expect(other().initial.text).toBe("fix");
+    expect(key(other())).toBe(first);
+    one().discard(sent);
+    expect(key(one())).not.toBe(first);
+    expect(key(other())).toBe(first);
+    other().onTextChange("");
+    expect(key(other())).not.toBe(first);
   });
 });
 

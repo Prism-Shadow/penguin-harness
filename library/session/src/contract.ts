@@ -294,6 +294,17 @@ export interface TaskCreateResponse {
 }
 
 /**
+ * GET /api/sessions/:id/sent/:messageKey: whether a message whose answer never came was taken
+ * (TaskCreateRequest.messageKey). One that is still being taken in is waited for.
+ */
+export interface SentMessageResponse {
+  /** What it was answered with; absent when no message was taken under this key. */
+  taken?: TaskCreateResponse;
+  /** For how long (ms) this server has kept every key: it cannot speak for an older message. */
+  keptMs: number;
+}
+
+/**
  * POST /api/sessions/:id/interrupt: send one waiting message now — the queued follow-up
  * `followUpId` names, or the undelivered steering message `steerId` names (exactly one; 400
  * otherwise). It goes to the head of the follow-up queue and the run is aborted (see
@@ -329,6 +340,8 @@ export interface SteerRequest {
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
   /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
   noLooserThan?: ShownPermission;
+  /** Names the message, as TaskCreateRequest.messageKey. */
+  messageKey?: string;
 }
 
 /**

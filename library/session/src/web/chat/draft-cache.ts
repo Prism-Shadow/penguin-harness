@@ -21,6 +21,11 @@ import { syncedStorage } from "@prismshadow/penguin-web/internal";
 const APPROVAL_MODES: ApprovalMode[] = ["always-ask", "read-only", "allow-all", "deny-all"];
 
 export interface DraftCache {
+  /**
+   * Names the draft until it is sent: what goes out of it carries the same key from every window
+   * that shows it (sent-draft.ts `messageKey`).
+   */
+  id?: string;
   text?: string;
   agentId?: string;
   workspace?: string;
@@ -94,6 +99,8 @@ export interface SendingMark {
   /** The new Session it was posted to, and the machine that one is on; absent before it was. */
   to?: string;
   machineId?: string;
+  /** The key it was posted under, by which the server can say whether it has it. */
+  key?: string;
   /** Posted to the conversation it was written in: its words as the transcript will show them. */
   body?: string;
   /** The time (ms) of the newest message that conversation held when it was sent. */
@@ -130,7 +137,7 @@ function parseModelRef(value: unknown): { provider: string; modelId: string } | 
 function parseSending(value: unknown): SendingMark | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const o = value as Record<string, unknown>;
-  const { sentAt, text, skills, attachments, goal, to, machineId, body, after } = o;
+  const { sentAt, text, skills, attachments, goal, to, machineId, key, body, after } = o;
   if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
   return {
     sentAt,
@@ -142,6 +149,7 @@ function parseSending(value: unknown): SendingMark | undefined {
     ...(goal === true ? { goal } : {}),
     ...(typeof to === "string" ? { to } : {}),
     ...(typeof machineId === "string" ? { machineId } : {}),
+    ...(typeof key === "string" ? { key } : {}),
     ...(typeof body === "string" ? { body } : {}),
     ...(typeof after === "number" ? { after } : {}),
   };
@@ -162,6 +170,7 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   if (typeof parsed !== "object" || parsed === null) return {};
   const o = parsed as Record<string, unknown>;
   const out: DraftCache = {};
+  if (typeof o.id === "string") out.id = o.id;
   if (typeof o.text === "string") out.text = o.text;
   if (typeof o.agentId === "string") out.agentId = o.agentId;
   if (typeof o.workspace === "string") out.workspace = o.workspace;

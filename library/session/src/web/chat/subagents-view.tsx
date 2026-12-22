@@ -51,6 +51,7 @@ import {
   messageSubagent,
   noteSessionSeen,
   patchSession,
+  randomHex,
   rememberSessionMachine,
   shownPermission,
   toastApiError,
@@ -660,11 +661,16 @@ function SubagentComposer({
         ?.contextWindow
     : undefined;
 
-  const send = (text: string) =>
-    messageSubagent(sessionId, childSessionId, {
-      text,
+  // The same words again, after a try that failed, are the same message: it goes once.
+  const tried = useRef<{ text: string; messageKey: string } | null>(null);
+  const send = async (text: string) => {
+    if (tried.current?.text !== text) tried.current = { text, messageKey: randomHex(32) };
+    await messageSubagent(sessionId, childSessionId, {
+      ...tried.current,
       noLooserThan: shownPermission({ approvalMode, sandbox }),
     });
+    tried.current = null;
+  };
   const sendFailure = (err: unknown): void => {
     toastApiError(err, {
       text:

@@ -175,6 +175,6 @@ describe("New chat opened again while its message is on its way", () => {
     const sending = sendUnderWay(never);
     const where = whereArrived(sendingMark(never));
     sending.end(null);
-    expect(await where).toBeNull();
+    expect(await where).toBe("not-taken");
   });
 });
