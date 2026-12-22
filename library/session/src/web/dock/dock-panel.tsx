@@ -108,7 +108,9 @@ import { CoveredPane, useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
+import { DockTabIcon } from "./dock-tab-icon";
 import { dockTabMenu } from "./dock-tab-menu";
+import { ToolIcon } from "./tool-icon";
 import { usePointerDrag } from "./gesture";
 import { fade, useSwapFade } from "./dock-motion";
 
@@ -522,7 +524,7 @@ export function DockPanel({
           key: definition.id,
           label: definition.label(),
           name: definition.label(),
-          icon: <definition.icon />,
+          icon: definition.icon,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
           choose: () => openNativePanel(definition.id, position),
         }));
@@ -545,7 +547,7 @@ export function DockPanel({
             data-testid={`dock-add-${entry.key}`}
             onClick={entry.choose}
           >
-            {entry.icon}
+            <ToolIcon id={entry.key} icon={entry.icon} />
             {entry.label}
             {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
           </DropdownMenuItem>
@@ -610,8 +612,8 @@ export function DockPanel({
   const overlayActive = headerDrag.active || tabDrag.active;
   const overlayCandidate = headerDrag.active ? headerDrag.candidate : tabDrag.candidate;
 
-  // The strip's items: panel tabs by their panel's name and mark (the registry's, or the id and
-  // the puzzle piece while no definition is registered). A docked app's tab wears its speaker
+  // The strip's items: panel tabs by their panel's name and icon (DockTabIcon; the id and the
+  // default app icon while no definition is registered). A docked app's tab wears its speaker
   // while the app sounds or is muted, as its sidebar row does (lib/app-audio.ts).
   const stripTabs = tabs.map((tab) => {
     const page = pageOf(tab.panel);
@@ -621,7 +623,7 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      icon: panelIcon(panel),
+      icon: { tool: panel, glyph: panelIcon(panel), appKey, page: page?.kind },
       badge: badgeOf(tabKey(tab)),
       ...(appKey !== null &&
         audio !== null &&
@@ -864,9 +866,9 @@ export function DockPanel({
           >
             {/* The mark of what waits stands over the icon's place, which the icon keeps: no tab
                 moves as it comes and goes. */}
-            <span aria-hidden className="relative flex shrink-0 [&_svg]:size-3.5">
+            <span aria-hidden className="relative -mx-px flex shrink-0">
               <span className={cn("flex", tab.badge && "invisible")}>
-                <tab.icon />
+                <DockTabIcon {...tab.icon} />
               </span>
               {tab.badge && (
                 <Tooltip>
@@ -874,7 +876,7 @@ export function DockPanel({
                     render={
                       <span
                         data-slot="waiting"
-                        className="absolute inset-0 flex items-center justify-center"
+                        className="absolute inset-0 flex items-center justify-center [&_svg]:size-3.5"
                       />
                     }
                   >
