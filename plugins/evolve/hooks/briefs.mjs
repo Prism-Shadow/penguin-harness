@@ -62,7 +62,7 @@ ${addition}${taskSection(task)}
 - Write the complete answer, exactly what the user should read, to ${dir}/answer.md. ${languageRule(lang)}
 - Files the task asks for go under ${dir}/files/, at the path they would have in the Workspace. Name them in the answer by that path.
 - The user's Workspace is ${workspace}. Read it if the task needs it. To change a file, copy it to ${dir}/files/ and change the copy.
-- Before you finish, check your result as a careful person would: work out figures again with a command, run the code, look up a rule at its primary source.
+- Before you finish, check your result as a careful person would: work out figures again with a command, run the code, look up a rule at its primary source. When a source stays out of reach after several tries, say in the answer what you could not verify, and finish.
 - In answer.md, do not mention this file, your folder, or any Skill or instruction you followed.
 ${RULES}
 
