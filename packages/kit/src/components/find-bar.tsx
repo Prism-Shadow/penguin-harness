@@ -89,6 +89,26 @@ function makeHighlight(ranges: Range[]) {
   return Ctor ? new Ctor(...ranges) : undefined
 }
 
+let reachChecked = false
+/**
+ * Before the first paint: the styles colour the styled root's highlights, and an engine that does
+ * not hand them down (css-pseudo's highlight inheritance) would paint nothing on `text`, the
+ * element of a hit. There the same colours go on every element. Asking for a name nobody styles
+ * tells an answer from no answer.
+ */
+function reachEveryElement(text: Element) {
+  if (reachChecked || !("adoptedStyleSheets" in document)) return
+  reachChecked = true
+  const wash = (name: string) => getComputedStyle(text, `::highlight(${name})`).backgroundColor
+  if (wash("pk-find") !== wash("pk-find-unstyled")) return
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(
+    `::highlight(pk-find) { background-color: var(--find-hit); color: inherit; }
+     ::highlight(pk-find-current) { background-color: var(--find-current); color: inherit; }`
+  )
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+}
+
 /** Scrolls the hit into the middle of its nearest scroll box, without moving anything around it. */
 function reveal(range: Range) {
   const element = range.startContainer.parentElement
@@ -138,6 +158,8 @@ function useFind(root: React.RefObject<HTMLElement | null>, { open = true }: { o
   React.useEffect(() => {
     const registry = highlights()
     if (!registry || !open) return
+    const text = hits[0]?.startContainer.parentElement
+    if (text) reachEveryElement(text)
     const all = makeHighlight(hits)
     const current = makeHighlight(index >= 0 ? [hits[index]!] : [])
     if (all) registry.set("pk-find", all)
