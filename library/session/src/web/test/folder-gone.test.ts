@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 /**
- * A conversation whose folder was deleted (session/use-folder-gone.ts, body/folder-gone-line.tsx).
+ * A conversation whose folder can't be used (session/use-folder-gone.ts, body/folder-gone-line.tsx).
  *
  * - Given the folder is there, or nobody can say whether it is, no line.
  * - Given it is gone, a line names it as soon as the conversation is open, before anything is
  *   sent, and its one button leads to another folder.
+ * - Given it may not be read, or its drive isn't connected, the line says that and not that it is
+ *   gone, and turns to what is true when that changes.
  * - Given a run deleted it, the line is there when the run ends.
  * - Given it comes back, the line goes by itself.
  * - Given a message was refused for the folder, no toast says it a second time: the focus moves
- *   to the button. Any other refusal is not the line's to say.
+ *   to the button, also when the line came with that refusal. Any other refusal is not the line's to say.
  * - Given another conversation, what was known of the first is not said of it.
  * - Given the box hands over what is in it, its files outlive the box and it keeps none of it.
  */
@@ -29,6 +31,7 @@ import {
   type ComposerControl,
 } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { useFolderGone } from "@prismshadow/penguin-library-session/web/chat/session/use-folder-gone";
+import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";
 import {
   ApiError,
   AuthProvider,
@@ -44,14 +47,14 @@ import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
-/** The folders that are gone, by the conversation working in them; `null`: no answer at all. */
-let gone: Set<string> | null;
+/** What is wrong with a conversation's folder, by the conversation; `null`: no answer at all. */
+let wrong: Record<string, WorkspaceTrouble> | null;
 let refuse: (err: unknown) => boolean;
 
 beforeEach(() => {
   vi.useFakeTimers();
   stubLocalStorage(memoryStorage({ "penguin.lang": "en" }));
-  gone = new Set();
+  wrong = {};
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -67,14 +70,14 @@ beforeEach(() => {
     },
   );
   stubFetch(({ path }) => {
-    if (gone === null) throw new TypeError("fetch failed");
+    if (wrong === null) throw new TypeError("fetch failed");
     if (path === "/api/me") return json(ADMIN_ME);
     if (path === "/api/me/prefs") return json({ prefs: {} });
     if (path === "/api/projects")
       return json({ projects: [{ projectId: "p", role: "owner", ownerUserId: "admin" }] });
     if (!path.endsWith("/files/stat")) return apiError(404, "not_found");
     const id = /\/sessions\/([^/]+)\/files\/stat$/.exec(path)?.[1] ?? "";
-    return json({ existing: [], ...(gone.has(id) ? { workspaceMissing: true } : {}) });
+    return json({ existing: [], ...(wrong[id] ? { workspaceTrouble: wrong[id] } : {}) });
   });
 });
 
@@ -87,11 +90,12 @@ afterEach(async () => {
 function Chat({ id, running }: { id: string; running: boolean }) {
   const { folder, refusedForFolder } = useFolderGone(id, running);
   refuse = refusedForFolder;
-  return folder.gone
+  return folder.trouble !== null
     ? h(FolderGoneLine, {
         projectId: "p",
         agentId: "a",
         workspace: "/Users/someone/work/old-prototype",
+        trouble: folder.trouble,
         machineId: null,
         refusals: folder.refusals,
         onMove: () => {},
@@ -120,14 +124,14 @@ describe("the line over the message box", () => {
     await mount(chat());
     await wait(100);
     expect(line()).toBeNull();
-    gone = null;
+    wrong = null;
     await act(async () => window.dispatchEvent(new Event("focus")));
     await wait(100);
     expect(line()).toBeNull();
   });
 
   it("names the folder that is gone, says so for as long as it is, and goes by itself", async () => {
-    gone = new Set(["s-1"]);
+    wrong = { "s-1": "missing" };
     await mount(chat());
     await wait(100);
     expect(line()!.textContent).toContain("“old-prototype”");
@@ -135,15 +139,26 @@ describe("the line over the message box", () => {
     expect(line()!.querySelector("button")!.textContent).toBe(S.chat.folderGone.move);
     await wait(60_000);
     expect(line()).not.toBeNull();
-    gone = new Set();
+    wrong = {};
     await wait(6_000);
     expect(line()).toBeNull();
+  });
+
+  it("says that it may not be read, or that its drive isn't connected, instead of gone", async () => {
+    wrong = { "s-1": "locked" };
+    await mount(chat());
+    await wait(100);
+    expect(line()!.textContent).toContain("no permission to read the folder");
+    wrong = { "s-1": "unplugged" };
+    await wait(6_000);
+    expect(line()!.textContent).toContain("on a drive that isn’t connected");
+    expect(line()!.textContent).not.toContain("exist");
   });
 
   it("is there when the run that deleted the folder ends", async () => {
     const view = await mount(chat("s-1", true));
     await wait(100);
-    gone = new Set(["s-1"]);
+    wrong = { "s-1": "missing" };
     await wait(60_000);
     expect(line()).toBeNull();
     await view.rerender(chat("s-1", false));
@@ -154,7 +169,7 @@ describe("the line over the message box", () => {
   it("points at the way on when a message is refused for the folder, and for nothing else", async () => {
     await mount(chat());
     await wait(100);
-    gone = new Set(["s-1"]);
+    wrong = { "s-1": "missing" };
     let taken = false;
     await act(async () => {
       taken = refuse(new ApiError(409, "session_unrecoverable", "The model is gone."));
@@ -166,7 +181,10 @@ describe("the line over the message box", () => {
       taken = missing();
     });
     expect(taken).toBe(true);
-    expect(line()).not.toBeNull();
+    await wait(50);
+    // The line came with the refusal, and points at the way on from the first one.
+    const way = line()!.querySelector("button");
+    expect(document.activeElement).toBe(way);
     const box = document.body.appendChild(document.createElement("textarea"));
     await act(async () => {
       missing();
@@ -175,11 +193,11 @@ describe("the line over the message box", () => {
     });
     await wait(50);
     box.remove();
-    expect(document.activeElement).toBe(line()!.querySelector("button"));
+    expect(document.activeElement).toBe(way);
   });
 
   it("is said of the conversation it is true of", async () => {
-    gone = new Set(["s-1"]);
+    wrong = { "s-1": "missing" };
     const view = await mount(chat("s-1"));
     await wait(100);
     expect(line()).not.toBeNull();

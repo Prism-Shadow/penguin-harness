@@ -208,13 +208,14 @@ export function createMainChatView(
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
-      {...(folder.gone
+      {...(folder.trouble !== null
         ? {
             banner: (
               <FolderGoneLine
                 projectId={projectId}
                 agentId={selected.agentId}
                 workspace={selected.workspace}
+                trouble={folder.trouble}
                 machineId={machineForSession(selected.sessionId)}
                 refusals={folder.refusals}
                 // A window that holds this one conversation has no new chat to go to, and an

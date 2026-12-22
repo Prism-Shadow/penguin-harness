@@ -1,8 +1,8 @@
 /**
- * Whether the folder a conversation works in is still there. Nothing creates it again and a
- * Session keeps its folder for good, so a conversation whose folder was deleted cannot go on:
- * the line over its message box says so (body/folder-gone-line.tsx) before anything is sent, and
- * for as long as it is true.
+ * Whether the folder a conversation works in can still be used. A Session keeps its folder for
+ * good, so a conversation whose folder was deleted, may not be read or is on a drive that isn't
+ * connected cannot go on: the line over its message box says which (body/folder-gone-line.tsx)
+ * before anything is sent, and for as long as it is true.
  *
  * It is asked for when the conversation opens, when a run starts or ends (a run may be what
  * deleted it) and when the window comes back to the front, which is where somebody who moved the
@@ -10,18 +10,22 @@
  * An answer that never came (the server or its machine out of reach) says nothing about the folder.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";
 import { ApiError, api } from "@prismshadow/penguin-web/internal";
 
 /** How often a folder that is gone is looked for again. */
 const LOOK_AGAIN_MS = 5_000;
 
 export interface FolderGone {
-  gone: boolean;
-  /** How many messages the server refused for it: each one points at the way on. */
+  /** What is wrong with it; null while nothing is, or nobody can say. */
+  trouble: WorkspaceTrouble | null;
+  /** How many messages went nowhere for it: each one points at the way on. */
   refusals: number;
 }
 
-const THERE: FolderGone = { gone: false, refusals: 0 };
+const THERE: FolderGone = { trouble: null, refusals: 0 };
+/** The refusals that are the folder's, `workspace_missing` and its like. */
+const REFUSAL = /^workspace_(missing|locked|unplugged)$/;
 
 export function useFolderGone(
   /** The Session to ask about; null for none, or while its machine is known to be away. */
@@ -46,7 +50,7 @@ export function useFolderGone(
     setAnswer((prev) => {
       const now = prev.of === of ? prev.folder : THERE;
       const then = next(now);
-      return prev.of === of && then.gone === now.gone && then.refusals === now.refusals
+      return prev.of === of && then.trouble === now.trouble && then.refusals === now.refusals
         ? prev
         : { of, folder: then };
     });
@@ -56,8 +60,8 @@ export function useFolderGone(
     const of = current.current;
     if (of === null) return;
     try {
-      const { workspaceMissing } = await api.statSessionFiles(of, []);
-      settle(of, (now) => (workspaceMissing === true ? { ...now, gone: true } : THERE));
+      const { workspaceTrouble: trouble } = await api.statSessionFiles(of, []);
+      settle(of, (now) => (trouble === undefined ? THERE : { ...now, trouble }));
     } catch {
       // Not an answer: what was known stands.
     }
@@ -76,7 +80,7 @@ export function useFolderGone(
     return () => window.removeEventListener("focus", onFront);
   }, [sessionId, look]);
 
-  const { gone } = folder;
+  const gone = folder.trouble !== null;
   useEffect(() => {
     if (!gone) return;
     const id = setInterval(() => {
@@ -88,10 +92,12 @@ export function useFolderGone(
   const refusedForFolder = useCallback(
     (err: unknown) => {
       const of = current.current;
-      if (of === null || !(err instanceof ApiError) || err.code !== "workspace_missing") {
-        return false;
-      }
-      settle(of, (now) => ({ gone: true, refusals: now.refusals + 1 }));
+      const trouble = err instanceof ApiError ? REFUSAL.exec(err.code)?.[1] : undefined;
+      if (of === null || trouble === undefined) return false;
+      settle(of, (now) => ({
+        trouble: trouble as WorkspaceTrouble,
+        refusals: now.refusals + 1,
+      }));
       return true;
     },
     [settle],

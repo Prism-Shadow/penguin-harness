@@ -1931,10 +1931,10 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       );
     }
     const existing = await deps.workspaceFiles.statExisting(row.workspace, paths as string[]);
-    const there = existing.length > 0 || (await deps.workspaceFiles.exists(row.workspace));
+    const trouble = existing.length > 0 ? null : await deps.workspaceFiles.trouble(row.workspace);
     return c.json({
       existing,
-      ...(there ? {} : { workspaceMissing: true as const }),
+      ...(trouble !== null ? { workspaceTrouble: trouble } : {}),
     } satisfies FilesStatResponse);
   });
 
