@@ -53,7 +53,12 @@ function follow(row: HTMLElement, list: HTMLElement): boolean {
     bottom: box.bottom - FADE_REM * rem,
     gap: UNDER_HEAD_REM * rem,
   });
-  if (by !== 0) list.scrollTop += by;
+  if (by !== 0) {
+    list.scrollTop += by;
+    // The browser says so only with the next frame. What keeps the list's view in place as the
+    // folder grows would take the scroll for one it has to undo.
+    list.dispatchEvent(new Event("scroll"));
+  }
   return (
     group
       ?.getAnimations?.({ subtree: true })

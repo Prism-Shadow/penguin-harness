@@ -1,7 +1,12 @@
-/** How far the sidebar scrolls to show the open conversation: no further than it must. */
-import { describe, expect, it } from "vitest";
+/**
+ * @vitest-environment jsdom
+ *
+ * How far the sidebar scrolls to show the open conversation: no further than it must. And the
+ * scroll is known at once to what holds the list's view in place.
+ */
+import { describe, expect, it, vi } from "vitest";
 
-import { leastScroll } from "../session-list/bring-into-view";
+import { bringIntoView, leastScroll } from "../session-list/bring-into-view";
 
 const view = { top: 80, bottom: 560, gap: 4 };
 const row = (top: number) => ({ top, bottom: top + 26 });
@@ -21,5 +26,24 @@ describe("leastScroll", () => {
 
   it("shows the top of a row that is taller than the list", () => {
     expect(leastScroll({ top: 700, bottom: 1400 }, view)).toBe(700 - 80 - 4);
+  });
+});
+
+describe("bringIntoView", () => {
+  it("says that it scrolled in the same frame, not with the browser's next one", async () => {
+    const list = document.createElement("div");
+    list.dataset.slot = "sidebar-content";
+    const item = list.appendChild(document.createElement("div"));
+    list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 600);
+    item.getBoundingClientRect = () => new DOMRect(0, 900 - list.scrollTop, 240, 26);
+    item.getClientRects = () => [item.getBoundingClientRect()] as unknown as DOMRectList;
+    const heard: number[] = [];
+    list.addEventListener("scroll", () => heard.push(list.scrollTop));
+    bringIntoView(
+      () => item,
+      () => false,
+    );
+    await vi.waitFor(() => expect(list.scrollTop).toBeGreaterThan(0));
+    expect(heard).toEqual([list.scrollTop]);
   });
 });
