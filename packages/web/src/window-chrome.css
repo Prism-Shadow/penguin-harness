@@ -24,6 +24,20 @@
   inherits: false;
   initial-value: 0px;
 }
+/* Where the page's header starts while the sidebar is open. Set on the parts that read it and not
+   inherited: it follows the sidebar's width, which changes on every move of a drag. */
+@property --shell-bar-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* How much of a list's rows the card's edge has passed over: none while the sidebar is open,
+   whatever its width, so the rows are not restyled as it is dragged. */
+@property --row-cut {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 /* The left edge of a dock grown over the page (dock-frame.tsx), animated with it. */
 @property --dock-left {
   syntax: "<length>";
@@ -59,8 +73,6 @@
   /* The row's buttons: the sidebar's own on the icon column, and where the last one ends. */
   --shell-nav-start: calc(var(--sidebar-width-icon) / 2 - var(--spacing) * 3.5);
   --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 7);
-  /* Where the page's header starts while the sidebar is open. */
-  --shell-bar-start: max(var(--sidebar-width), var(--shell-nav-end));
   --card-radius: var(--radius-xl);
 }
 :root[data-window-controls] .ui-shell {
@@ -170,16 +182,14 @@
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
     width: calc(100% + 1px);
-    clip-path: inset(0 1px);
     background-color: transparent;
   }
-  .ui-shell [data-slot="sidebar-inner"] > * {
-    min-width: 0;
-  }
   /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. The
-     drag handle on the column's edge is outside it. */
-  .ui-shell [data-slot="sidebar-inner"] {
+     drag handle on the column's edge, half of it over the page, is beside this. */
+  .ui-shell [data-slot="sidebar-inner"] > [data-sidebar-layout] {
+    min-width: 0;
     overflow: clip;
+    clip-path: inset(0 1px);
   }
   /* The page, over the card and clear, so what it stands on is the card or the chrome. */
   .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"] {
@@ -385,6 +395,15 @@
   /* The page's header is laid out once, at the open sidebar's width, in both states: so its
      actions never move, nor find another arrangement when the page gets wider. Only its title
      follows the card's edge, and stops at the row's buttons. */
+  .ui-shell
+    :is(
+      [data-slot="page-bar-row"],
+      [data-top-row],
+      [data-top-row] > :first-child,
+      [data-slot="page-bar-row"] > [data-slot="page-header"] > *
+    ) {
+    --shell-bar-start: max(var(--sidebar-width), var(--shell-nav-end));
+  }
   .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
     position: relative;
     width: auto;
@@ -420,6 +439,7 @@
     )::before {
     --fold: inherit;
     --fold-x: inherit;
+    --shell-bar-start: inherit;
     content: "";
     position: absolute;
     pointer-events: none;
@@ -459,11 +479,11 @@
   /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
      so its fill and its focus ring are the rail's when folded. */
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
-    --row-end: var(--fold-x);
+    --row-cut: calc((var(--sidebar-width) - var(--sidebar-width-icon)) * (1 - var(--fold)));
     width: var(--sidebar-width);
   }
   .ui-shell [data-fold-rows] .sidebar-row {
-    width: calc(var(--row-end) - var(--spacing) * 4);
+    width: calc(100% - var(--row-cut));
   }
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-fold="open"] {
     width: auto;
@@ -486,7 +506,10 @@
     border-radius: var(--radius-md);
   }
   .ui-shell[data-folding] [data-fold="open"] [data-active] {
-    clip-path: inset(0 calc(var(--sidebar-width) - var(--fold-x)) 0 0 round var(--radius-md));
+    clip-path: inset(
+      0 calc((100% + var(--spacing) * 4 - var(--sidebar-width-icon)) * (1 - var(--fold))) 0 0 round
+        var(--radius-md)
+    );
   }
   .ui-shell [data-slot="sidebar-container"] [data-fold="rail"] {
     opacity: calc(1 - var(--fold) * 1.8);
@@ -543,6 +566,9 @@
 }
 .ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
   flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
+.ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
+  flex-basis: calc(100% + var(--row-cut));
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
