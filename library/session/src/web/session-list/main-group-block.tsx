@@ -50,7 +50,7 @@ import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 
 import { MainRowExtensions } from "./index";
 import type { RowExtensions } from "./row-actions";
-import { GROUP_HEAD_STICKY } from "./sticky-heads";
+import { GROUP_HEAD_STICKY, HeadCut } from "./sticky-heads";
 import { FadeMark } from "./list-motion";
 
 /** The drag wiring `groupDragProps` hands a group's header. */
@@ -217,7 +217,7 @@ export function GroupBlock({
       // Clear of the list's heading, which sticks over the top of the scroller.
       className="scroll-mt-8"
     >
-      <SidebarGroup className="relative p-0 pt-0.5">
+      <SidebarGroup data-session-group="" className="relative p-0 pt-0.5">
         {dropEdge !== null && (
           <span
             aria-hidden
@@ -234,22 +234,26 @@ export function GroupBlock({
           className={cn(GROUP_HEAD_STICKY, draggable && "cursor-grab")}
           {...(draggable ? header : {})}
         >
-          <SidebarMenu>
-            <SidebarMenuItem>
-              {menu === undefined ? (
-                head
-              ) : (
-                <GroupHeadMenu menu={menu} label={menuLabel}>
-                  {head}
-                </GroupHeadMenu>
-              )}
-            </SidebarMenuItem>
-          </SidebarMenu>
+          <HeadCut of="head">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                {menu === undefined ? (
+                  head
+                ) : (
+                  <GroupHeadMenu menu={menu} label={menuLabel}>
+                    {head}
+                  </GroupHeadMenu>
+                )}
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </HeadCut>
         </div>
         <CollapsibleContent>
-          <SidebarGroupContent className="pt-0.5">
-            <GroupRows>{children}</GroupRows>
-          </SidebarGroupContent>
+          <HeadCut of="rows">
+            <SidebarGroupContent className="pt-0.5">
+              <GroupRows>{children}</GroupRows>
+            </SidebarGroupContent>
+          </HeadCut>
         </CollapsibleContent>
       </SidebarGroup>
     </Collapsible>

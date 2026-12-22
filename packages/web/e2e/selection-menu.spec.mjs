@@ -42,6 +42,17 @@ async function selectReply(page, runOut = false) {
   );
 }
 
+/**
+ * A secondary click on `target`, scrolled into view beforehand: a scroll that is still on its way
+ * when the menu opens moves what it hangs from, and closes it.
+ */
+async function rightClick(page, target) {
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r))));
+  const box = await target.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+}
+
 const selectedText = (page) => page.evaluate(() => window.getSelection()?.toString() ?? "");
 
 test("selected conversation text offers Copy and Quote", async ({ page }) => {
@@ -84,7 +95,7 @@ test("selected conversation text offers Copy and Quote", async ({ page }) => {
   // selects on a Mac is not taken for the reader's selection.
   const forkRow = page.getByRole("menuitem", { name: "从这里分叉对话" });
   await page.evaluate(() => window.getSelection()?.removeAllRanges());
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await expect(forkRow).toBeVisible();
   expect(await selectedText(page)).toBe("");
   await page.keyboard.press("Escape");
@@ -92,27 +103,32 @@ test("selected conversation text offers Copy and Quote", async ({ page }) => {
 
   // A selection that runs out of the stream: still the browser's menu.
   await selectReply(page, true);
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await expect(quoteRow).toHaveCount(0);
 
   // A selection inside the reply: the app's menu, Copy first.
   await selectReply(page);
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await expect(copyRow).toBeVisible();
   await expect(quoteRow).toBeVisible();
   await expect(forkRow).toHaveCount(0);
   await quoteRow.click();
 
-  // Staged as a chip that names the excerpt. The draft stays empty, nothing was sent, the menu
-  // has closed, and the text is still selected.
-  const chip = page.getByRole("button", { name: `移除引用 ${SENTENCE}` });
+  // Staged as a chip whose tooltip is the whole excerpt. The draft stays empty, nothing was
+  // sent, the menu has closed, and the text is still selected.
+  const chip = page.locator('[data-slot="attachment"]').filter({ hasText: "Command finished;" });
   await expect(chip).toBeVisible();
+  await chip.getByText("Command finished;").hover();
+  const tooltip = page.locator('[data-slot="tooltip-content"]');
+  await expect(tooltip).toHaveText(SENTENCE);
+  await composer.hover();
+  await expect(tooltip).toHaveCount(0);
   await expect(composer).toHaveValue("");
   await expect(quoteRow).toHaveCount(0);
   await expect.poll(() => selectedText(page)).toBe(SENTENCE);
 
   // Copy: the selection reaches the clipboard, confirmed with a toast.
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await copyRow.click();
   await expect(page.getByText("已复制")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SENTENCE);
@@ -221,8 +237,15 @@ test("an open selection menu holds a live reply's auto-follow, and closing it ca
     await page.mouse.click(at.x, at.y, { button: "right" });
     await expect(quoteRow).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
-  /** Where the menu stands. */
-  const pinnedAt = () => quoteRow.boundingBox();
+  /** Where the menu stands in the window. */
+  const pinnedAt = () => page.getByRole("menu").boundingBox();
+  await expect
+    .poll(async () => {
+      const before = await pinnedAt();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+      return (await pinnedAt()).height - before.height;
+    })
+    .toBe(0);
   const menuAt = await pinnedAt();
   const held = await metrics();
   const chunksAtOpen = await chunks();

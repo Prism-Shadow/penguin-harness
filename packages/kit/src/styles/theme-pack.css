@@ -71,7 +71,7 @@
   /* Code and selection */
   --code-highlight: var(--ui-accent-muted);
   --code-string: var(--ui-tone-info-fg);
-  --code-comment: var(--ui-fg-muted);
+  --code-comment: var(--muted-foreground);
   --code-tag: var(--ui-tone-info-fg);
   --code-constant: var(--ui-tone-done-fg);
   --code-inserted: var(--ui-tone-success-fg);
@@ -123,6 +123,25 @@
   --font-sans-latin: var(--ui-font-sans);
   --font-heading: var(--ui-font-display, var(--font-sans));
   --font-mono: var(--ui-font-mono);
+}
+
+/* Over a desktop window's own material (`data-vibrancy`, AppShell) secondary text sits on a colour
+   the desktop decides, so the pack gives it an ink of its own there. The sidebar's rules are its
+   own ink, thinned: an opaque grey can match the column. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme][data-vibrancy] {
+    --muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
+    --sidebar-border: color-mix(in srgb, var(--sidebar-foreground) 8%, transparent);
+  }
+
+  /* The current row's fill takes from the contrast of what is secondary on it. */
+  :root[data-theme][data-vibrancy] [data-sidebar="menu-button"][data-active] {
+    --muted-foreground: color-mix(
+      in srgb,
+      var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted)) 75%,
+      var(--ui-fg)
+    );
+  }
 }
 
 :root[data-theme]:lang(zh) {
