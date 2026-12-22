@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/postbuild.mjs",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p references/tsconfig.json && tsc --noEmit -p references/tsconfig.client.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p references/tsconfig.json && tsc --noEmit -p references/tsconfig.client.json && tsc --noEmit -p map/tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "references:verify-samples": "tsx references/src/doc-samples.ts",
     "references:build": "tsx references/src/build.ts",

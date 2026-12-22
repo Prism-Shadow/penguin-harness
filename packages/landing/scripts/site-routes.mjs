@@ -61,12 +61,24 @@ const AMSP_META = {
   imageAlt: "AMSP: Agent Message Stream Protocol",
 };
 
+/** The Harness Map's own name in its shell, as above. */
+const MAP_META = {
+  title: en.map.title,
+  description: en.map.description,
+  image: "/og-cover.png",
+  imageAlt: en.siteName,
+};
+
 /**
- * Non-blog landing SPA pages: the desktop download page and the AMSP page. A page with `meta`
+ * Non-blog landing SPA pages: the desktop download page, the Harness Map and the AMSP page. A page with `meta`
  * gets its own title, description and share card in its shell (route-shell.mjs).
  */
 export function pageRoutes() {
-  return [{ route: "/download/" }, { route: "/amsp/", meta: AMSP_META }];
+  return [
+    { route: "/download/" },
+    { route: "/map/", meta: MAP_META },
+    { route: "/amsp/", meta: AMSP_META },
+  ];
 }
 
 /**

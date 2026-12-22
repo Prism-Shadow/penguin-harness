@@ -806,6 +806,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     },
   },
 
+  map: {
+    title: "Harness Map",
+    description:
+      "All of PenguinHarness on one map: what it can do, where each ability lives in the code, and which defaults deserve your attention.",
+  },
+
   amsp: {
     title: "AMSP: Agent Message Stream Protocol",
     description:
