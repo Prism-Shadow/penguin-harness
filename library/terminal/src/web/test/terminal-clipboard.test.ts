@@ -1,0 +1,57 @@
+/**
+ * What a program in the terminal may do with the clipboard (terminal-clipboard.ts), with xterm and
+ * its addon as they ship.
+ * - Given a program copies a text, that text is on the clipboard, whatever its script.
+ * - Given a copy holds nothing that can be read, the clipboard keeps what it had.
+ * - Given a program asks for the clipboard, it is never read, and the answer is empty.
+ */
+import type { Terminal } from "@xterm/xterm";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { programCopies } from "../terminal-clipboard";
+
+let terminal: Terminal;
+let copied: string[];
+const readText = vi.fn(async () => "a password");
+const writeText = vi.fn(async () => {});
+
+beforeEach(async () => {
+  vi.stubGlobal("self", globalThis);
+  vi.stubGlobal("navigator", { clipboard: { readText, writeText } });
+  const { Terminal } = await import("@xterm/xterm");
+  const { ClipboardAddon } = await import("@xterm/addon-clipboard");
+  copied = [];
+  terminal = new Terminal({ allowProposedApi: true });
+  terminal.loadAddon(programCopies(ClipboardAddon, async (text) => copied.push(text)));
+});
+
+afterEach(() => {
+  terminal.dispose();
+  vi.clearAllMocks();
+});
+
+const print = (output: string) => new Promise<void>((done) => terminal.write(output, done));
+const osc52 = (data: string) => print(`\x1b]52;c;${data}\x07`);
+
+it("puts a program's copy on the clipboard", async () => {
+  await osc52(Buffer.from("three words, 三个词").toString("base64"));
+
+  expect(copied).toEqual(["three words, 三个词"]);
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+it("keeps the clipboard when a copy holds nothing", async () => {
+  await osc52("not base64!");
+  await osc52("");
+
+  expect(copied).toEqual([]);
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+it("never tells a program what the clipboard holds", async () => {
+  const sent: string[] = [];
+  terminal.onData((data) => sent.push(data));
+  await osc52("?");
+
+  expect(sent).toEqual(["\x1b]52;c;\x07"]);
+  expect(readText).not.toHaveBeenCalled();
+});
