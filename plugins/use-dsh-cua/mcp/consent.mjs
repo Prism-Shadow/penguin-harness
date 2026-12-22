@@ -25,10 +25,11 @@ function application(params) {
   )
     return;
   const app =
-    /^Allow computer use to launch if needed, read, capture, and control (.{1,200})\?(?:\n\n|$)/u.exec(
+    /^Allow computer use to launch if needed, read, capture, and control (.{1,200})\?(?:\n\n.+)?$/u.exec(
       params.message,
     )?.[1];
-  // Avoid display controls and ambiguous names in the trusted prompt.
+  // Match the entire prompt so a question mark and blank line in an app name cannot
+  // hide the rest of the name in a second paragraph. Avoid display controls in the trusted prompt.
   if (!app?.trim() || /[\p{Cc}\p{Cf}]/u.test(app)) return;
   return app;
 }

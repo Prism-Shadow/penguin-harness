@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `plugins/use-dsh-cua`
+- **PR:** [#2367](https://github.com/Prism-Shadow/penguin-harness/pull/2367)
 
 [中文版](2026-12-22-dsh-computer-use.zh.md)
 

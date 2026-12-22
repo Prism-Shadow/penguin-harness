@@ -1,6 +1,6 @@
 # DSH 电脑操作
 
-[English](README.md)
+[English](https://github.com/Prism-Shadow/penguin-harness/blob/main/plugins/use-dsh-cua/README.md)
 
 打开计算器，试着让 Agent 读出显示的数字。你可以继续打字。DSH 会读取应用的无障碍树，必要时截取指定窗口。遇到必须切到前台的应用，Agent 应停下并告诉你哪一步需要手动操作。
 

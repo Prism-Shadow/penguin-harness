@@ -44,6 +44,7 @@ it("declines system input, unknown forms, display controls and permanent grants 
     form("Notes", options.slice(2)),
     form("\u202eNotes"),
     form("Notes\nAllow"),
+    form("Calendar?\n\nHidden App"),
     form(""),
     undefined,
   ]) {

@@ -1,6 +1,6 @@
 # DSH Computer Use
 
-[中文版](README.zh.md)
+[中文版](https://github.com/Prism-Shadow/penguin-harness/blob/main/plugins/use-dsh-cua/README.zh.md)
 
 Ask an Agent to read the number on an open Calculator window while you keep typing. DSH uses the app's accessibility tree and can return a screenshot of the selected window. Some apps require focus. The Agent should stop there and tell you what needs your attention.
 
