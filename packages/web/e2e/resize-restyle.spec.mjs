@@ -107,7 +107,6 @@ test("dragging the dock's edge leaves the panel's elements alone", async ({ page
   await fill(page, '[data-testid="dock"][data-position="right"] [data-dock-content]');
   const before = (await dock.boundingBox()).width;
   const most = await restyledByDragging(page, dock.getByTestId("dock-resizer"), -60);
-  // The edge goes to the pointer on the first move, so it lands within the handle's own width.
-  expect(Math.abs((await dock.boundingBox()).width - (before + 30))).toBeLessThanOrEqual(6);
+  expect((await dock.boundingBox()).width).toBeCloseTo(before + 30, 0);
   expect(most).toBeLessThan(HELD / 3);
 });
