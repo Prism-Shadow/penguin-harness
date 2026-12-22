@@ -85,7 +85,8 @@ const fieldAvatar = () => drawnBy(avatarField()?.querySelector("[data-agent-avat
 /** What the page's header draws: the one avatar outside the field, at the head of the page. */
 const headerAvatar = () =>
   drawnBy(
-    [...document.querySelectorAll("[data-agent-avatar]")].find((el) => !el.closest("fieldset")) ?? null,
+    [...document.querySelectorAll("[data-agent-avatar]")].find((el) => !el.closest("fieldset")) ??
+      null,
   );
 
 const fileInput = () => avatarField()!.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -308,8 +309,7 @@ describe("which picture an Agent is drawn with", () => {
   }
 
   /** What each avatar in `root` draws, in order. */
-  const drawn = (root: Element) =>
-    [...root.querySelectorAll("[data-agent-avatar]")].map(drawnBy);
+  const drawn = (root: Element) => [...root.querySelectorAll("[data-agent-avatar]")].map(drawnBy);
 
   it("is the Agent's own picture outside an organization, else its default", async () => {
     await inProject(

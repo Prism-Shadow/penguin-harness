@@ -111,7 +111,11 @@ const given = (node: ReactNode): boolean => node !== undefined && node !== null 
 function TruncatedNote({ note, source }: { note: string | undefined; source: boolean }) {
   if (note === undefined) return null;
   return (
-    <p className={source ? "px-3 pb-2 text-xs text-muted-foreground" : "mt-1 text-xs text-muted-foreground"}>
+    <p
+      className={
+        source ? "px-3 pb-2 text-xs text-muted-foreground" : "mt-1 text-xs text-muted-foreground"
+      }
+    >
       … {note}
     </p>
   );
@@ -121,10 +125,13 @@ function TruncatedNote({ note, source }: { note: string | undefined; source: boo
 function ZoomableImage({ src, alt }: { src: string; alt: string }) {
   return (
     <ImageLightbox>
-      <ImageLightboxTrigger
-        render={<Button variant="ghost" className="h-auto max-w-full p-0" />}
-      >
-        <Image src={src} alt={alt} variant="outline" className="inline-block max-w-full align-top" />
+      <ImageLightboxTrigger render={<Button variant="ghost" className="h-auto max-w-full p-0" />}>
+        <Image
+          src={src}
+          alt={alt}
+          variant="outline"
+          className="inline-block max-w-full align-top"
+        />
       </ImageLightboxTrigger>
       <ImageLightboxContent src={src} alt={alt} />
     </ImageLightbox>
@@ -187,7 +194,11 @@ export function PreviewPane({
   const box = useRef<HTMLDivElement>(null);
   useSwapFade(
     box,
-    given(editor) ? "editor" : view.kind === "markdown" ? `markdown:${String(view.docKey)}` : view.kind,
+    given(editor)
+      ? "editor"
+      : view.kind === "markdown"
+        ? `markdown:${String(view.docKey)}`
+        : view.kind,
   );
   // The file's text is a code block filling the pane flat (the kit's file-browser block).
   const codeFrame = "min-h-0 flex-1 rounded-none bg-transparent ring-0";

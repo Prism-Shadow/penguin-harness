@@ -645,6 +645,7 @@ export type {
   ThemeInvalidDetails,
   DesktopUpdateStatus,
   DesktopUpdateStatusResponse,
+  DesktopWorkResponse,
   DesktopUpdaterStatusMessage,
   DesktopUpdaterCommandMessage,
   DesktopTrayLocale,
