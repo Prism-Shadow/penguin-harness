@@ -7,10 +7,13 @@ export {
   closeDockPage,
   detachDockPage,
   dockActiveKey,
+  keptDockPage,
   offerPanel,
   openPanel,
   revealDockPage,
   setSessionPanelOpener,
+  showDockPage,
+  tabHome,
 } from "./dock-state";
 
 export { dockWorkspace } from "./dock-terminal";
@@ -96,6 +99,7 @@ export {
   createShell,
   ownTerminals,
   selectTerminal,
+  shellEndedAway,
   shownTerminalId,
   terminalMachineOf,
   useDockSessionId,
