@@ -8,9 +8,12 @@
  *   only thing painted over a line is the button.
  * - When the button comes, no line moves; at the end it is gone, and the last line stands clear
  *   above the foot.
+ * - Given a company channel longer than the window, when the reader stands above its end, every
+ *   line keeps its full ink as well; and when messages arrive meanwhile, the button that counts
+ *   them is as wide as its label, not as the column.
  */
-import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { test, expect, request } from "@playwright/test";
+import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -20,22 +23,27 @@ const PANE = "[data-pane]";
 const TEXT = `${PANE} [data-slot="composer"] textarea`;
 const BUTTON = `${PANE} [data-slot="message-scroller-floating-button"]:not([inert])`;
 
-/** A conversation whose reply is several windows long, read to its end. */
-async function longConversation(page) {
-  await provisionAndLogin(page.request, "latestbutton", "password123");
+const model = { provider: "custom", modelId: "claude-4-8" };
+
+/** Signs `userId` in, with a project whose model is the mock; returns the project's API address. */
+async function signIn(page, userId) {
+  await provisionAndLogin(page.request, userId, "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const model = { provider: "custom", modelId: "claude-4-8" };
-  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+  const api = `${BASE}/api/projects/${projects[0].projectId}`;
+  const put = await page.request.put(`${api}/models`, {
     data: {
       defaultModel: model,
       models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
-  const created = await page.request.post(
-    `${BASE}/api/projects/${projects[0].projectId}/agents/default_agent/sessions`,
-    { data: model },
-  );
+  return api;
+}
+
+/** A conversation whose reply is several windows long, read to its end. */
+async function longConversation(page) {
+  const api = await signIn(page, "latestbutton");
+  const created = await page.request.post(`${api}/agents/default_agent/sessions`, { data: model });
   expect(created.ok(), await created.text()).toBeTruthy();
   const { sessionId } = (await created.json()).session;
   const task = await page.request.post(`${BASE}/api/sessions/${sessionId}/tasks`, {
@@ -148,4 +156,52 @@ test("the button moves no line as it comes, and is gone at the end", async ({ pa
   await expect
     .poll(() => view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
     .toBeLessThanOrEqual(1);
+});
+
+test("in a channel too, only the button covers the messages, and it is as wide as its label", async ({ page }) => {
+  const admin = await request.newContext();
+  await login(admin, ADMIN_ID, ADMIN_PASSWORD);
+  const on = await admin.put(`${BASE}/api/admin/settings`, { data: { companyMode: true } });
+  expect(on.ok(), "company mode").toBeTruthy();
+  await admin.dispose();
+  const api = await signIn(page, "latestchannel");
+  // Its own organization per run, so the spec can be repeated on one data root.
+  const orgId = `latest_${Date.now().toString(36)}`;
+  const org = await page.request.post(`${api}/organizations`, { data: { orgId, mission: "Read to the end." } });
+  expect(org.ok(), await org.text()).toBeTruthy();
+  const post = async (text) => {
+    const sent = await page.request.post(`${api}/organizations/${orgId}/channels/default_channel/messages`, { data: { text } });
+    expect(sent.ok(), await sent.text()).toBeTruthy();
+  };
+  for (let i = 1; i <= 30; i++) await post(`Message ${i}. ${"Long enough to wrap onto a second line. ".repeat(4)}`);
+  await page.goto(`/org/${api.split("/").pop()}/${orgId}/channels/default_channel`);
+  const stream = page.locator('[data-slot="message-scroller-viewport"]');
+  await expect(stream.getByText(/^Message 30\./)).toBeVisible({ timeout: 30_000 });
+  await stream.hover();
+  await page.mouse.wheel(0, -700);
+  const button = page.locator('[data-slot="message-scroller-button"][data-active="true"]');
+  await expect(button).toBeVisible();
+
+  const faded = await stream.evaluate((view) => {
+    const found = [];
+    for (const el of [...view.querySelectorAll("*"), view]) {
+      if (getComputedStyle(el).maskImage !== "none") found.push(el.dataset.slot ?? el.className);
+    }
+    return found;
+  });
+  expect(faded, "every message at full ink").toEqual([]);
+  expect((await button.boundingBox()).width, "the arrow").toBeLessThanOrEqual(32);
+
+  await post("One more.");
+  await post("And another.");
+  await expect(button).toContainText("2");
+  await page.waitForTimeout(500);
+  const [bar, column] = [await button.boundingBox(), await stream.boundingBox()];
+  const label = await button.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().width;
+  });
+  expect(bar.width - label, "as wide as its label").toBeLessThanOrEqual(32);
+  expect(Math.abs(bar.x + bar.width / 2 - column.x - column.width / 2), "centred").toBeLessThanOrEqual(1);
 });

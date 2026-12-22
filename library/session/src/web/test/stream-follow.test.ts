@@ -19,6 +19,8 @@
  * - The header takes a line for the find bar and gives it back: the viewport's top edge and the
  *   offset move together, so a reader just above the end is not taken for one who came back to it,
  *   and one at the end goes on following.
+ * - A transcript whose width changed is another layout of the same text: a position lower than the
+ *   last one is that layout's doing, and following goes on. A move up at the new width exits.
  * - While held (the selection menu is open) the view does not snap, the user's own scrolling
  *   still decides the intent, and the release catches a following view up.
  */
@@ -126,6 +128,46 @@ describe("createStreamFollow", () => {
       f.scrolled({ scrollHeight: 2289, clientHeight: 540, scrollTop: wheel ? 1658 : 1650 });
       expect(f.stick).toBe(false);
     }
+  });
+
+  describe("a transcript whose width changes", () => {
+    // Dragged wider and back narrower before the page heard of either: the wide layout is shorter
+    // and pulls the offset down to its own end, and the narrow one stands taller below it.
+    const before = { scrollHeight: 5191, clientHeight: 760, clientWidth: 850, scrollTop: 4431 };
+    const after = { scrollHeight: 5522, clientHeight: 760, clientWidth: 740, scrollTop: 4143 };
+
+    it("keeps following, whether a scroll event or a snap reads it first", () => {
+      for (const read of ["scrolled", "observed"] as const) {
+        const f = createStreamFollow();
+        f.scrolled(before);
+        f[read](after);
+        expect(f.stick, read).toBe(true);
+      }
+    });
+
+    it("comes to its end at the new width", () => {
+      const f = createStreamFollow();
+      f.scrolled(before);
+      const el = Object.assign(fakeContainer(after.scrollHeight, 760), { clientWidth: 740 });
+      el.scrollTop = after.scrollTop;
+      followToBottom(el, f);
+      expect(el.scrollTop).toBe(5522 - 760);
+      expect(f.stick).toBe(true);
+    });
+
+    it("exits on a move up at the new width, and stays out where the reader had left", () => {
+      const moved = createStreamFollow();
+      moved.scrolled(before);
+      moved.scrolled(after);
+      moved.scrolled({ ...after, scrollTop: 4000 });
+      expect(moved.stick).toBe(false);
+
+      const left = createStreamFollow();
+      left.scrolled(before);
+      left.wheel(-3);
+      left.scrolled(after);
+      expect(left.stick).toBe(false);
+    });
   });
 
   it("follows through multiple initial layout passes before the first user input", () => {

@@ -12,11 +12,15 @@
  * - Opened for a Session from its tool entry (a scoped panel), the panel with no shell left shows
  *   the same centred New terminal button, with no empty strip above it, and the button starts a
  *   shell for that Session.
+ * - Given a conversation with a terminal open is left for one without a shell, its panel keeps its
+ *   own shell's tab and screen while it is still drawn, and sends nothing: no list is read, and no
+ *   shell is started for the other conversation, also when the answer it waited for comes late.
  */
-import { createElement as h } from "react";
+import { createElement as h, useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import * as terminal from "@prismshadow/penguin-library-session/web/dock/dock-terminal";
+import { DockOwnerProvider } from "@prismshadow/penguin-library-session/web/dock";
 import { DockPanelProvider } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import type { DockPanelHandle } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
@@ -308,5 +312,86 @@ describe("the terminal panel opened for a Session from its tool entry", () => {
 
     expect(fake.requests.find((r) => r.method === "POST")?.body).toMatchObject({ sessionId });
     expect(tabs().map((tab) => tab.getAttribute("data-tab-id"))).toEqual(["created-1"]);
+  });
+});
+
+describe("the terminal panel of a conversation being left", () => {
+  /** The panel as its conversation's page draws it: at rest once another one is on screen. */
+  function Page({ session }: { session: SessionWorkbenchScope }) {
+    useSyncExternalStore(dock.subscribeDock, dock.dockVersion);
+    const live = dock.currentDockScope() === session.sessionId;
+    const handle: DockPanelHandle = {
+      id: terminal.TERMINAL_PANEL,
+      position: "bottom",
+      merged: false,
+      active: live,
+      fullscreen: false,
+      setFullscreen: () => {},
+      close: () => {},
+    };
+    return h(DockOwnerProvider, {
+      value: { live, session },
+      children: h(DockPanelProvider, { handle, children: h(TerminalPanel, { active: live }) }),
+    });
+  }
+  const sessionOf = (sessionId: string): SessionWorkbenchScope => ({
+    projectId: "project-panel",
+    machineId: null,
+    agentId: "agent-panel",
+    sessionId,
+    workspace: "/work",
+  });
+  /** Another conversation, without a shell of its own, comes on screen. */
+  const leave = () =>
+    run(() => {
+      dock.setDockScope("session-next");
+      terminal.setDockConversation({
+        projectId: "project-panel",
+        sessionId: "session-next",
+        workspace: "/work",
+        machineId: null,
+      });
+    });
+  const draw = async (session: SessionWorkbenchScope) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await mount(h(ThemeProvider, null, h(Page, { session })));
+  };
+
+  it("keeps its own shell and sends nothing", async () => {
+    const fake = stubFetch(answer);
+    const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
+    await draw(sessionOf(sessionId));
+    await waitFor(() => screenId() === "a");
+    await settle();
+    const sent = fake.requests.length;
+
+    await leave();
+    await settle();
+
+    expect(tabs().map((tab) => tab.getAttribute("data-tab-id"))).toEqual(["a"]);
+    expect(screenId()).toBe("a");
+    expect(fake.requests).toHaveLength(sent);
+  });
+
+  it("starts no shell when the list it asked for arrives after it was left", async () => {
+    let release = () => {};
+    const late = new Promise<void>((resolve) => (release = resolve));
+    stubFetch(answer);
+    const sessionId = await conversationWith([]);
+    const fake = stubFetch(async (request) => {
+      await late;
+      return answer(request);
+    });
+    await draw(sessionOf(sessionId));
+
+    await leave();
+    await run(() => release());
+    await settle();
+
+    expect(writes(fake)).toEqual([]);
   });
 });
