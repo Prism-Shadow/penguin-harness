@@ -461,7 +461,6 @@ function adoptAppWindow(host: BrowserWindow): void {
   host.once("closed", () => appWindows.delete(host));
   // A window can be on screen some frames before its page is: only then can a pixel of the page be
   // copied, and only then may the desktop come behind it. A copy that fails must not keep it out.
-  // A page loaded into a window on screen (a reload, a server that came back) starts over.
   const whenPainted = () => {
     if (host.isDestroyed() || !host.isVisible()) return;
     const painted = () => materialPage?.painted(host);
@@ -469,12 +468,17 @@ function adoptAppWindow(host: BrowserWindow): void {
   };
   host.on("show", whenPainted);
   host.on("restore", whenPainted);
-  host.webContents.on("did-navigate", () => materialPage?.replaced(host));
-  // A load that fails ends on the browser's own error page, and no navigation is reported for it.
+  // A load that fails ends on the browser's own error page, which paints no ground, and no
+  // navigation is reported for it.
   host.webContents.on("did-fail-load", (_event, code, _reason, _url, isMainFrame) => {
-    if (isMainFrame && code !== LOAD_ABORTED) materialPage?.replaced(host);
+    if (isMainFrame && code !== LOAD_ABORTED) materialPage?.failed(host);
   });
-  host.webContents.on("dom-ready", whenPainted);
+  // A page loaded into a window on screen has nothing on it yet, not even once it asks.
+  host.webContents.on("did-navigate", () => materialPage?.replaced(host));
+  host.webContents.on("dom-ready", () => {
+    if (!host.isVisible()) return;
+    host.webContents.executeJavaScript(PAGE_PAINTED).then(whenPainted, () => undefined);
+  });
   reportMaximized(host);
   const stayOnApp = (event: {
     readonly url: string;
@@ -490,6 +494,15 @@ function adoptAppWindow(host: BrowserWindow): void {
   host.webContents.on("will-navigate", stayOnApp);
   host.webContents.on("will-redirect", stayOnApp);
 }
+
+/** Run in a page: resolves once something of it has been on screen. */
+const PAGE_PAINTED = `new Promise((painted) => {
+  new PerformanceObserver((list, observer) => {
+    if (list.getEntriesByName("first-contentful-paint").length === 0) return;
+    observer.disconnect();
+    painted();
+  }).observe({ type: "paint", buffered: true });
+})`;
 
 /** Chromium's ERR_ABORTED: a load that another one replaced, or that was called off. */
 const LOAD_ABORTED = -3;

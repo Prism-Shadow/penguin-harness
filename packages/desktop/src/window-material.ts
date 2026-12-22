@@ -10,8 +10,8 @@
  *   and lays its sidebar clear only once the shell says the material is on (`vibrancyChanged`).
  *   It is off whatever the page asks on any platform but macOS, and while macOS's "Reduce
  *   transparency" is set; the shell follows that setting as it changes and tells the page.
- *   A page that takes the window over (a reload, a server that came back) starts from the fill
- *   again (`replaced`), and one that never asks keeps it.
+ *   A reload keeps it. When a load fails (`failed`) the window is filled again, until another page
+ *   (`replaced`) is on screen and asks.
  * - The appearance: macOS draws the material (and the window's menus and scroll bars) in the app's
  *   appearance, which by default is the system's. The page reports its light/dark choice
  *   (`setAppearance`: light, dark or system) and the shell sets `nativeTheme.themeSource` from
@@ -126,7 +126,9 @@ export const APPEARANCE_REPORT_GRACE_MS = 5_000;
 export interface WindowMaterialPage {
   /** A window is on screen with its page: the material may come behind it. */
   painted(window: MaterialWindow): void;
-  /** Another page took a window and has painted nothing yet: filled again until it is `painted`. */
+  /** A load failed and left the browser's error page: the window is filled again. */
+  failed(window: MaterialWindow): void;
+  /** Another page took a window. A filled one stays so until that page asks and is `painted`. */
   replaced(window: MaterialWindow): void;
   /** Another page took the main window: it has reported no mode yet. */
   navigated(): void;
@@ -245,13 +247,19 @@ export function installWindowMaterial(
       stateOf(target).painted = true;
       apply(target);
     },
-    replaced(target) {
+    failed(target) {
       const state = stateOf(target);
       if (state.shown === true) target.setVibrancy(null);
       state.wanted = null;
       state.painted = false;
       state.shown = null;
       apply(target);
+    },
+    replaced(target) {
+      const state = stateOf(target);
+      if (state.shown === true) return;
+      state.wanted = null;
+      state.painted = false;
     },
     navigated() {
       reported = false;

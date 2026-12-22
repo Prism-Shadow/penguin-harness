@@ -7,8 +7,9 @@
  *   asked for before that counts, and it is told the material is there, so its first frame is the
  *   one it keeps; a mode it chose by then changes the fill. A page that asks for nothing (the one
  *   that says the app did not load) gets no material.
- * - Given another page takes a window that shows the material (a reload), the window is filled again
- *   until that page is on screen and has asked for the material, and stays filled if it never asks.
+ * - Given a load fails in a window that shows the material, the window is filled again until a page
+ *   is on screen that asks for the material; the error page never does. A page that reloads and asks
+ *   for what it had changes nothing.
  * - Given the page asks for the material off, the window drops it, gets an opaque fill and the
  *   page is told; asked on again, it comes back and the page is told. Asking again for what the
  *   shell last set changes nothing and tells nothing.
@@ -190,8 +191,11 @@ describe("installWindowMaterial: the material", () => {
     ]);
   });
 
-  it("goes while another page loads, and comes back once that one is on screen and asks", () => {
+  it("goes when a load fails, and comes back once a page is on screen that asks", () => {
     const { window, second, lifecycle, send, invoke, page } = setup("darwin");
+    lifecycle.failed(window);
+    // The error page is on screen, and another page takes its place.
+    lifecycle.painted(window);
     lifecycle.replaced(window);
     expect(window.calls).toEqual([
       ["setVibrancy", null],
@@ -210,9 +214,19 @@ describe("installWindowMaterial: the material", () => {
     expect(second.calls).toEqual([]);
   });
 
-  it("stays away when the page that came instead asks for nothing", () => {
-    const { window, lifecycle } = setup("darwin");
+  it("stays through a reload that works", () => {
+    const { window, lifecycle, send, page } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    window.calls.length = 0;
     lifecycle.replaced(window);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    lifecycle.painted(window);
+    expect(window.calls).toEqual([]);
+  });
+
+  it("stays away from the error page, which asks for nothing", () => {
+    const { window, lifecycle } = setup("darwin");
+    lifecycle.failed(window);
     lifecycle.painted(window);
     expect(window.calls).toEqual([
       ["setVibrancy", null],
