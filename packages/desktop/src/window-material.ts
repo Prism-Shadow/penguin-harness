@@ -9,18 +9,39 @@
  *   says the material is on (`vibrancyChanged`). It is off whatever the page asks on any platform
  *   but macOS, and while macOS's "Reduce transparency" is set; the shell follows that setting as
  *   it changes and tells the page.
+ * - The appearance: macOS draws the material (and the window's menus and scroll bars) in the app's
+ *   appearance, which by default is the system's. The page reports its light/dark choice
+ *   (`setAppearance`: light, dark or system) and the shell sets `nativeTheme.themeSource` from
+ *   it, so a light page on a dark system gets a light material under its sidebar, not a dark one
+ *   showing through its light fill. The shell keeps the choice for the next launch
+ *   (window-appearance.ts).
+ *   A page that never reports (an older server's) is not held to a choice another page saved:
+ *   shortly after it loads the shell goes back to the system's appearance.
  * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
  *   the page says where the row's centre is (`placeButtons`) and the lights are moved there.
  *
  * Only the main window's own page may drive it, as with the window controls (window-controls.ts).
+ *
+ * The preload takes its channel names from here and runs sandboxed, so nothing this imports may
+ * reach a Node module (preload-bundle.test.ts).
  */
 import { trafficLightPosition } from "./title-bar.js";
+
+/** The page's light/dark choice: Electron's `nativeTheme.themeSource`. */
+export type WindowAppearance = "light" | "dark" | "system";
+
+/** The value as reported or stored, or null when it is not one. */
+export function windowAppearanceValue(value: unknown): WindowAppearance | null {
+  return value === "light" || value === "dark" || value === "system" ? value : null;
+}
 
 export const WINDOW_MATERIAL_CHANNEL = {
   placeButtons: "penguin-window:place-buttons",
   setVibrancy: "penguin-window:set-vibrancy",
   isVibrant: "penguin-window:is-vibrant",
   vibrancyChanged: "penguin-window:vibrancy-changed",
+  /** The page's light/dark choice, which the window's appearance follows. */
+  setAppearance: "penguin-window:set-appearance",
   /** Whether Chromium composites on the GPU; the page drops its backdrop blurs when it does not. */
   gpuCompositing: "penguin-window:gpu-compositing",
   gpuCompositingChanged: "penguin-window:gpu-compositing-changed",
@@ -62,10 +83,12 @@ export interface MaterialWindow {
   setWindowButtonPosition(position: { x: number; y: number } | null): void;
 }
 
-/** The system's appearance, as far as this reads it: Electron's `nativeTheme`. */
+/** The app's appearance, as far as this reads and sets it: Electron's `nativeTheme`. */
 export interface MaterialAppearance {
   readonly prefersReducedTransparency: boolean;
+  /** Whether the app is dark now: the system's mode, unless `themeSource` pins one. */
   readonly shouldUseDarkColors: boolean;
+  themeSource: WindowAppearance;
   on(event: "updated", listener: () => void): unknown;
 }
 
@@ -76,6 +99,20 @@ export interface MaterialEvent {
 export interface MaterialIpc {
   on(channel: string, listener: (event: MaterialEvent, ...args: unknown[]) => void): unknown;
   handle(channel: string, listener: (event: MaterialEvent) => unknown): unknown;
+}
+
+/**
+ * How long a loaded page may say nothing about its mode before the shell lets go of the saved
+ * one. A page that reports does it as it first renders; an older server's page never does.
+ */
+export const APPEARANCE_REPORT_GRACE_MS = 5_000;
+
+/** What the shell says about the main window's page, for the appearance it may not report. */
+export interface WindowMaterialPage {
+  /** Another page took the window: it has reported nothing yet. */
+  navigated(): void;
+  /** The page has loaded: past the grace, a silent one gets the system's appearance back. */
+  loaded(): void;
 }
 
 /** The tallest top row the lights follow; a centre past it is a page's mistake, not a row. */
@@ -94,7 +131,9 @@ export function installWindowMaterial(
   log: (line: string) => void,
   /** Whether the GPU composites now (gpuCompositingOn of the app's feature status). */
   gpuCompositing: () => boolean = () => true,
-): void {
+  /** Keeps the page's light/dark choice for the next launch. */
+  rememberAppearance: (appearance: WindowAppearance) => void = () => undefined,
+): WindowMaterialPage {
   const ownWindow = (event: MaterialEvent): MaterialWindow | null => {
     const target = currentWindow();
     if (target === null || target.isDestroyed()) return null;
@@ -111,11 +150,14 @@ export function installWindowMaterial(
    * nothing yet; until the shell sets the material itself it does not assume what the window has,
    * so the first answer is always applied.
    */
-  const states = new WeakMap<MaterialWindow, { wanted: boolean; shown: boolean | null }>();
+  const states = new WeakMap<
+    MaterialWindow,
+    { wanted: boolean; shown: boolean | null; fill: string | null }
+  >();
   const stateOf = (target: MaterialWindow) => {
     let state = states.get(target);
     if (state === undefined) {
-      state = { wanted: true, shown: null };
+      state = { wanted: true, shown: null, fill: null };
       states.set(target, state);
     }
     return state;
@@ -125,14 +167,14 @@ export function installWindowMaterial(
     if (platform !== "darwin" || target === null || target.isDestroyed()) return;
     const state = stateOf(target);
     const next = state.wanted && possible();
+    // Clear only under the material: without it, a page that has not painted yet (a reload)
+    // shows the window's own fill, not the desktop; that fill follows the app's mode.
+    const fill = next ? "#00000000" : appearance.shouldUseDarkColors ? "#151b23" : "#ffffff";
+    if (next !== state.shown) target.setVibrancy(next ? MATERIAL : null);
+    if (fill !== state.fill) target.setBackgroundColor(fill);
+    state.fill = fill;
     if (next === state.shown) return;
     state.shown = next;
-    target.setVibrancy(next ? MATERIAL : null);
-    // Clear only under the material: without it, a page that has not painted yet (a reload)
-    // shows the window's own fill, not the desktop.
-    target.setBackgroundColor(
-      next ? "#00000000" : appearance.shouldUseDarkColors ? "#151b23" : "#ffffff",
-    );
     target.webContents.send(WINDOW_MATERIAL_CHANNEL.vibrancyChanged, next);
   };
   ipc.on(WINDOW_MATERIAL_CHANNEL.setVibrancy, (event, on) => {
@@ -140,6 +182,25 @@ export function installWindowMaterial(
     if (target === null) return;
     stateOf(target).wanted = on === true;
     apply(target);
+  });
+  let reported = false;
+  let letGo = false;
+  let waiting: ReturnType<typeof setTimeout> | null = null;
+  const stopWaiting = () => {
+    if (waiting !== null) clearTimeout(waiting);
+    waiting = null;
+  };
+  ipc.on(WINDOW_MATERIAL_CHANNEL.setAppearance, (event, value) => {
+    const next = windowAppearanceValue(value);
+    if (next === null || ownWindow(event) === null) return;
+    reported = true;
+    stopWaiting();
+    // After a silent page the saved choice may differ from the appearance in force.
+    if (next === appearance.themeSource && !letGo) return;
+    letGo = false;
+    // `updated` follows, and re-applies the window's fill in the new mode.
+    appearance.themeSource = next;
+    rememberAppearance(next);
   });
   ipc.handle(WINDOW_MATERIAL_CHANNEL.gpuCompositing, (event) => {
     // Another page is told nothing it could use: the hardware answer, which changes nothing.
@@ -158,4 +219,22 @@ export function installWindowMaterial(
     if (centerY <= 0 || centerY > MAX_ROW_CENTER) return;
     target.setWindowButtonPosition(trafficLightPosition(centerY));
   });
+  return {
+    navigated() {
+      reported = false;
+      stopWaiting();
+    },
+    loaded() {
+      if (reported) return;
+      stopWaiting();
+      waiting = setTimeout(() => {
+        waiting = null;
+        // The saved choice was another page's: left in place it would pin this one's
+        // `prefers-color-scheme` with no way to change it. It stays saved for the page that made it.
+        if (appearance.themeSource === "system") return;
+        letGo = true;
+        appearance.themeSource = "system";
+      }, APPEARANCE_REPORT_GRACE_MS);
+    },
+  };
 }

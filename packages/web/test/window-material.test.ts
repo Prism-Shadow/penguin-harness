@@ -10,8 +10,12 @@
  * - Given the shell then drops the material (the system's "Reduce transparency"), the mark goes.
  * - Given a theme whose sidebar stays opaque (`none`), the page asks for no material and nothing is
  *   marked, even if the shell reports it on.
- * - Given the app turns dark while the system is light, or "Reduce transparency" is set, the page
- *   withdraws its request.
+ * - Given a shell that takes the app's mode as the window's appearance, the page reports its mode,
+ *   and keeps the material when the app is dark while the system is light (the material is dark
+ *   too then).
+ * - Given another window of the app changes the mode, this page follows and reports it.
+ * - Given a shell without that call, the app turning dark while the system is light withdraws the
+ *   request; so does "Reduce transparency" with either shell.
  * - Given an older shell without the material calls, or no shell, nothing is marked.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -23,8 +27,12 @@ import { run, unmountAll, waitFor } from "./helpers/dom";
 const root = () => document.documentElement;
 
 /** The shell's bridge with the material calls; `report` plays the shell's answer. */
-function fakeShell({ material = true }: { material?: boolean } = {}) {
+function fakeShell({
+  material = true,
+  appearance = false,
+}: { material?: boolean; appearance?: boolean } = {}) {
   const asked: boolean[] = [];
+  const modes: string[] = [];
   let vibrant = false;
   const listeners = new Set<(on: boolean) => void>();
   vi.stubGlobal("penguinWindow", {
@@ -45,9 +53,11 @@ function fakeShell({ material = true }: { material?: boolean } = {}) {
           },
         }
       : {}),
+    ...(appearance ? { setAppearance: (mode: string) => modes.push(mode) } : {}),
   });
   return {
     asked,
+    modes,
     report: (on: boolean) =>
       run(() => {
         vibrant = on;
@@ -107,7 +117,35 @@ describe("the sidebar's material", () => {
     expect(root().hasAttribute("data-vibrancy")).toBe(false);
   });
 
-  it("is withdrawn once the app is dark while the system is light", async () => {
+  it("follows the app's mode where the shell takes it as the window's", async () => {
+    themeFill("rgb(13 14 16 / 0.6)");
+    localStorage.setItem("penguin.theme", "dark");
+    fakeSystem({ dark: false });
+    const shell = fakeShell({ appearance: true });
+    await mountAppWindow();
+    await waitFor(() => shell.modes.length > 0);
+    expect(shell.modes.at(-1)).toBe("dark");
+    await run(() => root().classList.add("dark"));
+    await waitFor(() => shell.asked.length > 0);
+    expect(shell.asked).not.toContain(false);
+    expect(shell.asked.at(-1)).toBe(true);
+  });
+
+  it("reports a mode another window of the app chose", async () => {
+    themeFill("rgb(248 249 250 / 0.8)");
+    localStorage.setItem("penguin.theme", "light");
+    fakeSystem({ dark: true });
+    const shell = fakeShell({ appearance: true });
+    await mountAppWindow();
+    await waitFor(() => shell.modes.at(-1) === "light");
+    // Another window writes the shared store; this one hears it as a `storage` event.
+    localStorage.setItem("penguin.theme", "system");
+    await run(() => window.dispatchEvent(new StorageEvent("storage", { key: "penguin.theme" })));
+    await waitFor(() => shell.modes.length > 1);
+    expect(shell.modes.at(-1)).toBe("system");
+  });
+
+  it("is withdrawn once the app is dark while the system is light, with an older shell", async () => {
     themeFill("rgb(13 14 16 / 0.6)");
     const shell = fakeShell();
     await mountAppWindow();

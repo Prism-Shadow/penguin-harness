@@ -58,6 +58,7 @@ import { useThemePackList } from "../lib/account-sync/theme-packs";
 import { syncThemeColor } from "../lib/theme-color";
 import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
+import { windowBridge } from "../lib/window-bridge";
 import type { FontCjk, FontLatin, TextSize } from "./theme-prefs";
 
 export type { FontCjk, FontLatin, TextSize, ThemeEntry, ThemeId, ThemeTarget };
@@ -268,6 +269,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     syncThemeColor(document);
   }, [dark, appliedTheme]);
+
+  // The desktop window takes the mode as its own appearance, so macOS draws the sidebar's
+  // material in it rather than in the system's (lib/window-bridge.ts). A pinned mode pins the
+  // page's prefers-color-scheme too; on the way back to "system" the query below hears the
+  // change once the shell has let go, and until then still reads the mode just left.
+  useEffect(() => {
+    windowBridge()?.setAppearance?.(mode);
+  }, [mode]);
+
+  // Another window of the app changed the mode (New Window). The mode is the app's, not one
+  // window's: the desktop shell has a single appearance and hears it from the main window alone.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MODE_KEY) setModeState(initialMode());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   // system mode: track system preference changes.
   useEffect(() => {

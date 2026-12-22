@@ -208,9 +208,9 @@
      Fluent's content layer (Background1), so it lifts clear of the field. */
   --ui-shell-field: #eceef0;
   --ui-shell-nav-bg: transparent;
-  /* Over the macOS sidebar material: the field at 60%, so the desktop shows through it blurred and
-     tinted, and the muted ink still reads on it. */
-  --ui-shell-nav-vibrant: rgb(236 238 240 / 0.6);
+  /* Over the macOS sidebar material (Electron's `sidebar` vibrancy, 203 to 235 by backdrop and
+     window focus): lands on 240 to 246, around the 243 of a native sidebar. */
+  --ui-shell-nav-vibrant: rgb(248 249 250 / 0.8);
   --ui-shell-main-bg: #ffffff;
   --ui-shell-line: rgb(28 40 72 / 0.08);
   --ui-shell-gap: 0px;
@@ -528,7 +528,9 @@
   /* Shell: the chrome is the darkest plane in dark too (Fluent's nav), ΔL 0.074 under the
      canvas; the column stays clear over it, and a dark rule parts it from the canvas */
   --ui-shell-field: #0d0e10;
-  --ui-shell-nav-vibrant: rgb(13 14 16 / 0.6);
+  /* The dark material is 41 to 86: lands on 33 to 43, around the native 38, so over the material
+     the column is a step lighter than the canvas, as in a native window. */
+  --ui-shell-nav-vibrant: rgb(31 32 34 / 0.8);
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: rgb(0 0 0 / 0.4);
 

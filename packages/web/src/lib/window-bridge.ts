@@ -30,6 +30,11 @@ export interface WindowBridge {
   isVibrant?(): boolean;
   /** Calls `listener` each time the material comes or goes. */
   onVibrancyChange?(listener: (vibrant: boolean) => void): () => void;
+  /**
+   * The app's light/dark choice, which the window's appearance takes: macOS draws the material
+   * in it, and the page's `prefers-color-scheme` follows it too ("system" follows the system's).
+   */
+  setAppearance?(mode: "light" | "dark" | "system"): void;
   /** Whether Chromium composites on the GPU (`app.getGPUFeatureStatus().gpu_compositing`). */
   gpuCompositing?(): Promise<boolean>;
   /** Calls `listener` when that changes (a GPU process that falls back to software). */
