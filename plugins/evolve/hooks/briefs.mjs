@@ -92,7 +92,7 @@ const trialFormat = `\`\`\`json
 - \`expect\`: the values every correct result must print to standard output, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so never a description of it: for a field that stays empty, give the whole line. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
 - \`statement\`, in place of \`expect\`: one yes/no sentence about what is printed, on standard error too, or about the exit status, for behaviour without a fixed value. For at most a third of the trials.
 - \`criterion\`: the number of the criterion it belongs to.
-- Work every expected value out with a command, never in your head. Use only input whose correct result follows from the task's words; where they leave two readings, choose other input.`;
+- Work every expected value out with a command, never in your head. Use only input whose correct result follows from the task's words; where they leave two readings, choose other input. The set is run again on later days and may be on other machines: nothing in it may depend on today's date, the clock, a time zone the task does not name, chance or the order in which things finish.`;
 
 /** What makes a set of trials worth running. */
 const AWKWARD = `A set that a quick first attempt passes in full measures nothing, so at least two thirds of the trials are awkward ones. Never unfair ones: whoever reads the task closely can pass them all. No two trials for the same thing.
@@ -152,7 +152,7 @@ Fill in ${dir}/solved.json, which is already there. For every trial:
 - With \`expect\`: put into each \`value\` what \`what\` asks for, as a plain number where it is one.${dispute ? " `proposed` holds the two proposals." : ""}
 - With \`statement\`: \`holds\` is true when the task demands exactly that of a correct result, false when it demands something else.
 - \`last_line_only\` means that only the answer to the last line of \`stdin\` counts.
-- Set \`undecided\` to true when the task's words leave more than one reading, or when a correct result need not print that value at all. That is an honest answer: such a trial is thrown away.
+- Set \`undecided\` to true when the task's words leave more than one reading, when a correct result need not print that value at all, or when it depends on the day or the machine it is run on. That is an honest answer: such a trial is thrown away.
 Read each rule again for each trial, watch whether a limit is included, and calculate with a command, never in your head. Do not write the program the task asks for and copy what it prints; a mistake in it would become the standard.
 ${languageRule(lang)}
 ${RULES}
