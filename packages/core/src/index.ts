@@ -113,6 +113,7 @@ export {
   workspacePluginRoot,
 } from "./plugin/library-host.js";
 export {
+  currentLibraryPlugins,
   libraryPlugin,
   libraryPluginPackage,
   libraryPluginReadme,
