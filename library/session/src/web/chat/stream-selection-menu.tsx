@@ -196,14 +196,36 @@ function thingAt(
   if (block === null || words === null || node.closest('[data-slot="activity-card"]') !== null)
     return null;
   const sent = block.querySelector('[data-slot="bubble-content"]')?.textContent ?? "";
-  const message =
+  const reply =
     sent.trim() !== ""
-      ? { text: { of: "message" as const, value: sent } }
+      ? null
       : replyOfBlock(items, block.dataset.streamBlock!, ctx.taskRunning === true);
+  const message: StreamTarget | null =
+    sent.trim() !== ""
+      ? { text: { of: "message", value: sent } }
+      : reply?.text === undefined
+        ? reply
+        : { ...reply, text: { ...reply.text, plain: () => shownWords(block) } };
   const code = node
     .closest('[data-slot="code-block"]')
     ?.querySelector('[data-slot="code-block-code"]')?.textContent;
   return code ? { ...message, text: { of: "code", value: code } } : message;
+}
+
+/** A reply's words as the page shows them: what selecting them and pressing ⌘C gives. */
+function shownWords(block: HTMLElement): string {
+  const selection = window.getSelection();
+  if (selection === null) return "";
+  const kept = selectedRange()?.cloneRange() ?? null;
+  const words = [...block.querySelectorAll('[data-slot="markdown"]')]
+    .filter((part) => part.closest('[data-slot="activity-card"]') === null)
+    .map((part) => {
+      selection.selectAllChildren(part);
+      return selection.toString().trim();
+    });
+  selection.removeAllRanges();
+  if (kept !== null) selection.addRange(kept);
+  return words.filter((part) => part !== "").join("\n\n");
 }
 
 /** The name a picture is saved under: its file's, else its words'. */

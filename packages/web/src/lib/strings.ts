@@ -6086,6 +6086,7 @@ export const zh = {
     workGroupSteps: (n: number) => `${n} 步`,
     approvalWaiting: "待审批",
     copyCode: "复制代码",
+    copyPlain: "复制为纯文本",
     copyReply: "复制回复",
     /** The conversation's own menu, on a picture and on a message or the text selected in it. */
     copyImage: "复制图片",

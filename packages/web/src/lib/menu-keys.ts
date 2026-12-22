@@ -26,6 +26,8 @@ export const MENU_KEY = {
   copy: "c",
   /** Beside a plain copy: the link's address. */
   copyLink: "l",
+  /** Beside a copy that keeps the Markdown: the words alone. */
+  copyPlain: "t",
   quote: "q",
   download: "d",
   archive: "a",

@@ -8,7 +8,8 @@
  * - a picture: open it, copy it, download it;
  * - else the text: copy it, quote it in the message box, and on a reply fork the conversation
  *   there. The text is what the reader selected, else the code block's, else the whole message's,
- *   so the same letters do the same on all three.
+ *   so the same letters do the same on all three. A reply is copied as its footer copies it, in
+ *   Markdown; one with marks in it can also be copied as the words the page shows.
  */
 import {
   CopyIcon,
@@ -20,6 +21,7 @@ import {
   LinkIcon,
   MaximizeIcon,
   QuoteIcon,
+  TypeIcon,
 } from "lucide-react";
 import { toast } from "@prismshadow/penguin-kit";
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";
@@ -41,7 +43,12 @@ import type { ForkTarget } from "./task-stats-line";
 export interface StreamText {
   of: "selection" | "code" | "message";
   value: string;
+  /** A reply's words as the page shows them, without the marks its Markdown has. */
+  plain?: () => string;
 }
+
+/** What Markdown writes and the page draws: emphasis, code, a table, a link, a heading, a list. */
+const MARKDOWN = /[*`~|]|\b__|\]\(|^\s*(?:#{1,6}|>|[-+]|\d+[.)])\s/m;
 
 /** The thing a gesture landed on: one of a link, a file and a picture, or the text. */
 export interface StreamTarget {
@@ -201,6 +208,7 @@ function imageEntries({ src, name, open }: NonNullable<StreamTarget["image"]>): 
 
 function textEntries(text: StreamText, acts: StreamActs): RowActionItem[] {
   const { onQuote } = acts;
+  const { plain } = text;
   return [
     {
       id: "copy",
@@ -214,6 +222,18 @@ function textEntries(text: StreamText, acts: StreamActs): RowActionItem[] {
           copied,
         ),
     },
+    ...(plain !== undefined && MARKDOWN.test(text.value)
+      ? [
+          {
+            id: "copy-plain",
+            label: S.chat.copyPlain,
+            icon: <TypeIcon />,
+            group: "copy" as const,
+            hotkey: MENU_KEY.copyPlain,
+            onSelect: () => void writeClipboard(plain()).then(copied),
+          },
+        ]
+      : []),
     ...(onQuote
       ? [
           {

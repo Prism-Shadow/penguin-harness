@@ -5774,6 +5774,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
+    copyPlain: "Copy as plain text",
     copyReply: "Copy reply",
     copyImage: "Copy picture",
     copyImageFailed: "Couldn't copy this picture.",

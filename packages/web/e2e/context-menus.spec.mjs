@@ -336,7 +336,12 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   const read = (texts) => texts.map((text) => text.replace(/\s+/g, " "));
 
   // The reply: a press on a word acts on the whole of it, and leaves no word selected.
-  expect(read(await entries(words))).toEqual(["Copy C", "Quote Q", "Fork chat from here F"]);
+  expect(read(await entries(words))).toEqual([
+    "Copy C",
+    "Copy as plain text T",
+    "Quote Q",
+    "Fork chat from here F",
+  ]);
   expect(await page.evaluate(() => getSelection().toString())).toBe("");
   await page.keyboard.press("c");
   await expect(openMenu(page)).toHaveCount(0);
@@ -344,6 +349,15 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   await expect.poll(clipboard).toContain("Written to `plan.md`.");
   // The letter came from the keyboard, but no focus ring lands around the conversation.
   expect(await page.evaluate(() => document.querySelector(":focus-visible"))).toBeNull();
+  // As plain text it is the words on the page, with no Markdown and no button of the code block.
+  await entries(words);
+  await page.keyboard.press("t");
+  await expect.poll(clipboard).toContain("Written to plan.md.");
+  const plain = await clipboard();
+  expect(plain).toContain("They come from the harbour office, and the plan follows them.");
+  expect(plain).toContain("pnpm run harbour");
+  expect(plain).not.toMatch(/`|\]\(|Copy/);
+  expect(await page.evaluate(() => getSelection().toString())).toBe("");
 
   // Its code block: the same letter copies the code alone.
   const code = reply.locator('[data-slot="code-block-code"]');

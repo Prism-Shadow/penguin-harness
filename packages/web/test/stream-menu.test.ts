@@ -106,6 +106,28 @@ describe("streamMenu", () => {
     });
   });
 
+  it("copies a reply in Markdown, and one with marks in it as its words alone", async () => {
+    clipboard.text.mockResolvedValue(true);
+    const value = "**Written** to `plan.md`.";
+    const marked: StreamTarget = {
+      text: { of: "message", value, plain: () => "Written to plan.md." },
+    };
+    expect(read(marked).slice(0, 2)).toEqual([`c ${S.common.copy}`, `t ${S.chat.copyPlain}`]);
+    press(marked, "c");
+    press(marked, "t");
+    expect(clipboard.text.mock.calls).toEqual([[value], ["Written to plan.md."]]);
+    await vi.waitFor(() => expect(toasts).toHaveLength(2));
+    // Without a mark the two would copy the same.
+    const words = (text: string) =>
+      read({ text: { of: "message", value: text, plain: () => text } }).includes(
+        `t ${S.chat.copyPlain}`,
+      );
+    expect(["Two boats, one tide.", "snake_case - 3.5"].map(words)).toEqual([false, false]);
+    expect(["# Tides", "- one", "1. one", "> one", "[a](b)", "__a__"].map(words)).toEqual(
+      Array(6).fill(true),
+    );
+  });
+
   it("offers what the conversation can do: no message box, no quote; no fork, no entry", () => {
     expect(read(message, { onQuote: undefined, onFork: undefined })).toEqual([
       `c ${S.common.copy}`,
