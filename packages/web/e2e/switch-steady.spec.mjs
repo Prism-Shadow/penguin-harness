@@ -4,10 +4,14 @@
  *
  * Every painted frame after the press is read between its layout and its paint (an observer made
  * in the frame's own callback runs behind the app's), so a place held for a single frame counts.
- * A short and a long conversation, each opened for the first time and again.
+ * Two lengths of conversation, each opened for the first time and again: `short` is filled in
+ * after its first screen (all of its rows end up mounted), `long` reads its older turns behind
+ * its first screen and then mounts only the rows around it.
  *
  * - The message box has its height and its place from the first frame, at the conversation's end
  *   and where the reader left it in the middle (there it rests as the low bar).
+ * - The rows on screen keep their place; none is mounted a second time, none fades or slides in.
+ * - A message sent there still rises in.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -133,6 +137,14 @@ async function open(page, id) {
       moved.push(`frame ${i}: message box ${frame.box} px, then ${last.box}`);
     if (frame.foot !== last.foot)
       moved.push(`frame ${i}: transcript ends at ${frame.foot}, then ${last.foot}`);
+    for (const [key, is] of Object.entries(last.rows)) {
+      const was = frame.rows[key];
+      if (was === undefined) moved.push(`frame ${i}: ${key} is not there`);
+      else if (was.element !== is.element) moved.push(`frame ${i}: ${key} is mounted again later`);
+      else if (Math.abs(was.bottom - is.bottom) > 1) {
+        moved.push(`frame ${i}: ${key} ends at ${was.bottom}, then ${is.bottom}`);
+      } else if (was.opacity !== 1) moved.push(`frame ${i}: ${key} at opacity ${was.opacity}`);
+    }
   }
   return { moved, last };
 }
@@ -181,4 +193,28 @@ test("a conversation opened from the sidebar stands still from its first frame",
   const middle = await open(page, sessions.short);
   expect(middle.moved, "back where the reader left it").toEqual([]);
   expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
+});
+
+test("a message sent into an open conversation still rises in", async ({ page }) => {
+  const id = await conversation(page, await setUp(page), "Sent", 2, 150);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    window.__rose = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this.dataset?.streamBlock) window.__rose.push(this.dataset.streamBlock);
+      return animate.apply(this, args);
+    };
+  });
+  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await text.click();
+  await text.fill("One more");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__rose.filter((key) => key.startsWith("anchor-")).length),
+    )
+    .toBe(1);
 });
