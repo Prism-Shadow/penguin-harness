@@ -54,7 +54,14 @@ import {
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
-import { formatBytes, S, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  TEXT_ONLY_BOX,
+  formatBytes,
+  refusePastedFiles,
+  toastApiError,
+  useAgentLocation,
+} from "@prismshadow/penguin-web/internal";
 import { Tip } from "./kit-parts";
 import { TryApproval, TryCaret } from "./api-try-parts";
 import {
@@ -349,6 +356,7 @@ export function ApiTryView(p: ApiTryViewProps) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <PromptInput
+          {...TEXT_ONLY_BOX}
           onSubmit={() => {
             if (canRun) p.onRun();
           }}
@@ -359,6 +367,7 @@ export function ApiTryView(p: ApiTryViewProps) {
             placeholder={p.sessionId !== null ? S.agent.apiTryFollowUp : S.agent.apiTryExample}
             disabled={p.disabled || p.running}
             onChange={(e) => p.onInput(e.target.value)}
+            onPaste={refusePastedFiles}
           />
           <PromptInputFooter>
             <PromptInputTools />

@@ -7,6 +7,9 @@
  * - Given one of the two sibling `PhraseText` instances unmounts,
  *   when `ResizeObserver` fires again for the shared parent,
  *   then the remaining instance is still observed and updates.
+ * - Given a name of one phrase,
+ *   when it is shown,
+ *   then it may break between its words from the start, and nothing is measured.
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -60,8 +63,8 @@ describe("PhraseText shared ResizeObserver", () => {
         h(
           "div",
           { id: "shared-parent" },
-          h(PhraseText, { text: "人工智能助手应用" }),
-          h(PhraseText, { text: "深度学习模型工具" }),
+          h(PhraseText, { text: "办公 人工智能助手应用" }),
+          h(PhraseText, { text: "研究 深度学习模型工具" }),
         ),
       );
       const parent = document.getElementById("shared-parent")!;
@@ -85,12 +88,22 @@ describe("PhraseText shared ResizeObserver", () => {
 
       // Unmount the second sibling; the parent must stay observed for the first sibling.
       await mounted.rerender(
-        h("div", { id: "shared-parent" }, h(PhraseText, { text: "人工智能助手应用" })),
+        h("div", { id: "shared-parent" }, h(PhraseText, { text: "办公 人工智能助手应用" })),
       );
       expect(observed.has(parent)).toBe(true);
+
+      // A name of one phrase is never measured, and has its breaks from the first frame.
+      await mounted.rerender(
+        h("div", { id: "shared-parent" }, h(PhraseText, { key: "one", text: "深度学习模型工具" })),
+      );
+      expect(parent.querySelectorAll("wbr").length).toBeGreaterThan(0);
+      expect(parent.textContent).toBe("深度学习模型工具");
+      expect(observed.has(parent)).toBe(false);
     } finally {
-      if (origClientWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", origClientWidth);
-      if (origOffsetWidth) Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
+      if (origClientWidth)
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", origClientWidth);
+      if (origOffsetWidth)
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
     }
   });
 });

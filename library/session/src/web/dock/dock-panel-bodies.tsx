@@ -10,14 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { PageIdentity } from "@prismshadow/penguin-web/internal";
-import {
-  borrowedDockPanel,
-  dockTabs,
-  matchesDockOwner,
-  fullscreenDock,
-  type DockPosition,
-} from "./dock-state";
+import { borrowedDockPanel, dockTabs, fullscreenDock, type DockPosition } from "./dock-state";
 import {
   dockWidthFor,
   MIN_CONVERSATION_WIDTH,
@@ -25,6 +18,7 @@ import {
   usePanelWidthValue,
 } from "./use-panel-width";
 import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
+import { DockOwnerProvider, type DockOwner } from "./dock-owner";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
@@ -101,14 +95,15 @@ export function useNativePanelSlots() {
 
 export function DockPanelArea({
   mounts,
-  sessionId,
+  owner = null,
   Body,
   toolbar,
   right,
   children,
 }: {
   mounts: DockMount[] | null;
-  sessionId: string | null;
+  /** Whose docks these are. While they are not on screen, `mounts` are the ones it last had. */
+  owner?: DockOwner | null;
   Body: ComponentType<PanelBodyProps>;
   toolbar: ReactNode;
   right: ReactNode;
@@ -138,13 +133,14 @@ export function DockPanelArea({
     return () => observer.disconnect();
   }, [size]);
   const width = useLiveSize(size, rightDockWidth(preferred));
-  const page = useContext(PageIdentity);
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
   const last = useRef(new Map<string, PanelBodyProps>());
-  // Changing routes briefly detaches the conversation from the foreground dock.
-  // Return its actual editor when it is shown again, even after visiting another page.
-  const owns = mounts !== null && (sessionId === null || matchesDockOwner(sessionId, page?.id));
+  // A page that is not on screen keeps its bodies where they were: on the page being left they stay
+  // drawn until it is gone, and the actual editor is there again when it is come back to, even
+  // after visiting another page. None of them is active: it neither asks for, starts nor writes
+  // anything while another conversation is on screen.
+  const owns = mounts !== null && owner?.live !== false;
   const placements = new Map<string, PanelBodyProps>();
   if (owns) {
     for (const position of ["right", "bottom"] as const) {
@@ -155,7 +151,11 @@ export function DockPanelArea({
     }
   } else {
     for (const [id, body] of last.current)
-      placements.set(id, { ...body, active: false, fullscreen: false });
+      placements.set(id, {
+        ...body,
+        active: false,
+        fullscreen: mounts !== null && body.fullscreen,
+      });
   }
   for (const { view, open } of owns ? mounts : []) {
     if (!view) continue;
@@ -183,32 +183,34 @@ export function DockPanelArea({
   }
   return (
     <Containers.Provider value={pool}>
-      <Area.Provider value={size}>
-        <div
-          ref={area}
-          data-dock-area
-          data-dock-row
-          data-right-dock-width={width}
-          className="flex min-h-0 min-w-0 flex-1"
-        >
-          <div ref={parking} hidden />
+      <DockOwnerProvider value={owner}>
+        <Area.Provider value={size}>
           <div
-            data-session-column
-            className="flex min-h-0 flex-1 flex-col"
-            style={{
-              minWidth: `min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${RESIZE_HANDLE_PX}px))`,
-            }}
+            ref={area}
+            data-dock-area
+            data-dock-row
+            data-right-dock-width={width}
+            className="flex min-h-0 min-w-0 flex-1"
           >
-            {toolbar}
-            {children}
+            <div ref={parking} hidden />
+            <div
+              data-session-column
+              className="flex min-h-0 flex-1 flex-col"
+              style={{
+                minWidth: `min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${RESIZE_HANDLE_PX}px))`,
+              }}
+            >
+              {toolbar}
+              {children}
+            </div>
+            {right}
+            {[...placements.values()].map((props) => {
+              const node = pool.nodes.get(props.id);
+              return node ? createPortal(<Body {...props} />, node, props.id) : null;
+            })}
           </div>
-          {right}
-          {[...placements.values()].map((props) => {
-            const node = pool.nodes.get(props.id);
-            return node ? createPortal(<Body {...props} />, node, props.id) : null;
-          })}
-        </div>
-      </Area.Provider>
+        </Area.Provider>
+      </DockOwnerProvider>
     </Containers.Provider>
   );
 }

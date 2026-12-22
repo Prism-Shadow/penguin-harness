@@ -591,11 +591,24 @@ export const en: Strings = {
     searchSessions: "Search all Sessions",
     searchActiveSessions: "Search Sessions with open terminals",
     searchBrowserSessions: "Search Sessions with open browser pages",
-    noOpenBrowserPages: "No open browser pages",
-    startSessionBrowser: "To open a page, choose Browser from a conversation’s shortcuts.",
-    noOpenTerminals: "No open terminals",
-    startSessionTerminal:
-      "To start a terminal, open a conversation and choose Terminal from its shortcuts.",
+    /** The Terminal and Browser apps with nothing open: what one starts beside, and its button. */
+    nothingOpen: {
+      terminal: {
+        title: "No open terminals",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "A new one starts beside your last conversation."
+            : `A new one starts in ${folder}, beside your last conversation.`,
+        noConversation: "A terminal opens beside a conversation. Start one first.",
+        open: "New terminal",
+      },
+      "builtin-browser": {
+        title: "No open browser pages",
+        beside: () => "A new one opens beside your last conversation.",
+        noConversation: "A browser page opens beside a conversation. Start one first.",
+        open: "Open the browser",
+      },
+    },
     emptySessions: "No matching Sessions.",
     openTerminals: (count: number) => `${count} open ${count === 1 ? "terminal" : "terminals"}`,
     openBrowserPages: (count: number) => `${count} open ${count === 1 ? "page" : "pages"}`,
@@ -631,7 +644,7 @@ export const en: Strings = {
     openAppCenter: "Open App Center",
     launcherShow: "Show launcher",
     launcherHide: "Hide launcher",
-    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › Appearance",
+    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › General",
     fullscreen: "Full screen",
     exitFullscreen: "Exit full screen",
     panelUnavailable: "This panel isn't available",
@@ -694,7 +707,6 @@ export const en: Strings = {
     opensElsewhere: "Opens its own page",
     scopeYou: "Only you",
     scopeServer: "Everyone on this server",
-    scopeDevice: "Only this device",
     /** This device: the `penguin` command. */
     cli: "Command-line tool",
     /** About: the update flow's card. */
@@ -712,6 +724,7 @@ export const en: Strings = {
       "The permission belongs to the browser or desktop app on this device; each device asks once.",
     sections: {
       interface: "Interface",
+      taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
       text: "Text",
@@ -730,6 +743,7 @@ export const en: Strings = {
       language: "The interface's language; Follow system uses your browser's or system's.",
       colorMode: "Follow system switches with your system's light or dark appearance.",
       textSize: "All the interface's text grows or shrinks together.",
+      resetShortcuts: "Every shortcut you changed goes back to its default keys.",
       fontLatin: "The face for Latin letters and digits.",
       fontCjk: "The face for Chinese text.",
       terminalTheme: "Follows the app's light or dark mode unless you pin one.",
@@ -881,7 +895,7 @@ export const en: Strings = {
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = follow system proxy",
+    proxyAddressPlaceholder: "Empty = system proxy",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1122,7 +1136,6 @@ export const en: Strings = {
     themePacks: {
       title: "Theme packs",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id: ${id}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
         root: "Every other pack builds on Frost: a token or recipe a pack leaves out shows Frost's.",
@@ -2114,7 +2127,7 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank shows the username",
+    displayNamePlaceholder: "Blank = username",
   },
 
   account: {
@@ -2731,7 +2744,7 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Conversations & storage › Archived chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",
@@ -5602,10 +5615,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdSaved: (n: string): string =>
       `Compaction threshold changed to ${n}; it applies immediately`,
-    contextWindowUnderThreshold: (n: string, m: string): string =>
-      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the Agent settings; it applies at once.`,
+    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
+      `Compaction shortens older messages when a conversation gets long. You set this Agent to start it at ${set} tokens, but this model can hold only ${window}, so it starts at ${startsAt}.`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
-    contextWindowUnderThresholdTitle: "Compaction waits for the window's edge",
+    contextWindowUnderThresholdTitle: "Compaction starts earlier than you set",
+    contextWindowUnderThresholdFix: (startsAt: string): string => `Change to ${startsAt}`,
     contextWindowUnderThresholdAction: "Open Agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
@@ -5902,6 +5916,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     dropFilesDesc: "Images and files are added to the message draft",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "Goal mode takes images only; the files were not attached.",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "What you copied can't be read as a file, so it was not attached."
+        : `Folders can't be attached: ${named.join(", ")}. Copy the files inside instead.`;
+    },
+    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
+    textOnlyBox: "Only text can go in here; the file was not attached.",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
@@ -5928,6 +5951,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentHeic:
       "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
     attachmentUploadFailed: "Upload failed; click to retry",
+    attachmentLost: "Gone; attach it again",
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
     goalMode: "Goal mode",

@@ -7,7 +7,7 @@
     @apply scroll-fade-y;
   }
 
-  :is(.pk-table-container, .pk-segmented, .pk-page-frame-bleed, .pk-dock-tab-list) {
+  :is(.pk-table-container, .pk-page-frame-bleed, .pk-dock-tab-list) {
     @apply scroll-fade-x;
   }
 
@@ -286,14 +286,16 @@
     grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
   }
 
-  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). */
+  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). The cell
+     is as wide as the item: left to itself it takes the width the card's ratio makes of that height. */
   .pk-destination-item {
     position: relative;
     display: grid;
+    grid-template-columns: 100%;
     min-width: 0;
   }
 
-  .pk-destination-item[data-lifted] {
+  .pk-destination-item[data-lifted=""] {
     opacity: 0.4;
   }
 
@@ -311,18 +313,19 @@
     inset-inline: auto --spacing(-1.75);
   }
 
-  /* A soft raised fill and no edge (muted, a step toward the ink so it reads on a pack whose muted
-     is close to its canvas); hover and press lay the accent washes over it. The card stretches to
-     its row (its item is a one-cell grid) and keeps two lines for its name, so every icon in a
-     grid sits on one line; 3:2 is its least height, and a narrow card grows to its content. */
+  /* A soft raised fill and no edge: muted, a little of the way to the ink, further under the pointer
+     and further still pressed. The fill changes at once and is written out in each state: a fade
+     paints every card a scroll moves under the pointer again and again, and a custom property would
+     restyle the whole drawing in it. The card stretches to its row (its item is a one-cell grid) and
+     keeps two lines for its name, so every icon in a grid sits on one line; 3:2 is its least
+     height, and a narrow card grows to its content. The name and the badge share the first row, so
+     a name never runs under a badge, whatever its width. */
   .pk-destination-card {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: --spacing(3);
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) auto;
+    row-gap: --spacing(3);
     width: 100%;
-    min-width: 0;
     align-self: stretch;
     aspect-ratio: 3 / 2;
     padding: --spacing(4);
@@ -330,15 +333,17 @@
     background: color-mix(in oklab, var(--muted), var(--foreground) 3%);
     text-align: start;
     outline: none;
-    transition: background-color var(--duration-state) var(--ease-out), scale var(--duration-press) var(--ease-out);
+    transition: scale var(--duration-press) var(--ease-out);
   }
 
-  .pk-destination-card:hover {
-    background-image: linear-gradient(var(--accent), var(--accent));
+  /* A folder's card keeps the look while its panel is open. */
+  .pk-destination-card[data-popup-open],
+  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:hover {
+    background: color-mix(in oklab, var(--muted), var(--foreground) 7%);
   }
 
-  .pk-destination-card:active:not(:focus-visible) {
-    background-image: linear-gradient(var(--accent-pressed), var(--accent-pressed));
+  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
+    background: color-mix(in oklab, var(--muted), var(--foreground) 12%);
     scale: 0.98;
   }
 
@@ -351,6 +356,7 @@
     outline-offset: 2px;
   }
 
+  /* `anywhere`: a word wider than the card breaks, and only such a word. */
   .pk-destination-card-title {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -361,25 +367,22 @@
     line-height: var(--leading-snug);
     font-weight: var(--font-weight-medium);
     word-break: keep-all;
-    overflow-wrap: break-word;
-  }
-
-  /* Room for the corner's mark beside the name's first line. */
-  .pk-destination-card:has(> .pk-destination-card-badge:not(:empty)) .pk-destination-card-title {
-    padding-inline-end: --spacing(5);
+    overflow-wrap: anywhere;
   }
 
   .pk-destination-card-icon {
-    position: relative;
     display: flex;
-    margin-top: auto;
+    grid-area: 2 / 1;
+    align-self: end;
   }
 
+  /* On the name's first line. */
   .pk-destination-card-badge {
-    position: absolute;
-    inset-inline-end: --spacing(3);
-    top: --spacing(3);
     display: flex;
+    grid-area: 1 / 2;
+    align-items: center;
+    height: calc(var(--text-base) * var(--leading-snug));
+    margin-inline-start: --spacing(1);
   }
 
   /* MARK: Badge */
@@ -507,9 +510,9 @@
 
   .pk-button-variant-destructive {
     /* Hover deepens the fill, so the label steps 20% toward ink (snow in dark) to stay above 4.5:1.
-       In dark the resting fill is already 20% on a card, so the label starts 15% toward snow (4.35:1
-       before, on the cleanup-review and delete-impact blocks). */
-    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:text-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
+       In dark the resting fill is already 20% on a card, so the label takes that step from the
+       start (4.45:1 at 15%, on a Settings card). */
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
   }
 
   .pk-button-variant-link {
@@ -1534,7 +1537,7 @@
     font-size: var(--text-xs);
     line-height: 1.5;
     color: var(--muted-foreground);
-    text-wrap: pretty;
+    text-wrap: balance;
   }
 
   .pk-inset-group-label {
@@ -1586,33 +1589,49 @@
     @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
-  .pk-inset-group-content .pk-item-media-variant-icon {
-    @apply size-8 rounded-md bg-muted text-muted-foreground;
+  .pk-inset-group-content .pk-item-media {
     align-self: center;
     translate: none;
+  }
+
+  .pk-inset-group-content .pk-item-media-variant-icon {
+    @apply size-8 rounded-md bg-muted text-muted-foreground;
   }
 
   .pk-inset-group-content .pk-item-description {
     -webkit-line-clamp: unset !important;
     font-size: var(--text-xs);
+    text-wrap: balance;
+    overflow-wrap: break-word;
   }
 
   .pk-inset-group-content .pk-item-actions {
     @apply max-w-full flex-wrap justify-end;
   }
 
+  /* A ghost button at a row's end stands on the card's end line by what is seen of it, its glyph
+     or its label. Its box hangs over the line, so it may be wider than the actions by the overhang
+     (a fold's trigger has one on both sides): held to their width, a label that fits would break. */
+  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:last-child {
+    max-width: calc(100% + var(--spacing) * 5) !important;
+    margin-inline-end: calc(var(--spacing) * -2);
+  }
+
   /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
      at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
-     and never runs past the card (the tile's room is taken off its width). A lone switch is not
-     moved: it wraps under the text only when the text needs the whole line. */
+     and never runs past the card (the tile's room is taken off its width). A switch (and the input
+     it hides beside itself) stays while the text has 7rem beside it; icon buttons always do. */
   @container (width < 28rem) {
-    .pk-inset-group-content .pk-item-actions:not(:has(> .pk-switch:only-child)) {
-      flex-basis: 100%;
-      justify-content: flex-start;
-
+    .pk-item-content:has(+ .pk-item-actions > .pk-switch) {
+      flex-basis: 7rem !important;
     }
 
-    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+    .pk-inset-group-content .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
+
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }
@@ -1869,9 +1888,11 @@
   }
 
   /* MARK: InfoPopover */
-  /* A circled "?" in the line of the title it explains: quiet until hovered or open. */
+  /* A circled "?" in the line of the title it explains: quiet until hovered or open. The mark is
+     smaller than a click needs, so a 24px square around its middle takes the click: past the
+     mark by 3 or 4px, inside the gap a label keeps to it. */
   .pk-info-popover-trigger {
-    @apply size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-3.5 [&_svg]:pointer-events-none;
+    @apply relative after:absolute after:inset-[calc(50%-12px)] size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-3.5 [&_svg]:pointer-events-none;
   }
 
   /* As wide as its text up to 18rem; a short breakdown stays narrow. */
@@ -1982,6 +2003,12 @@
     @apply bg-border h-6 w-1 rounded-lg;
   }
 
+  /* Held, the divider lies over its panels: a web page in one of them would take the pointer. */
+  .pk-resizable-handle[data-separator="active"]::before {
+    @apply fixed inset-0 z-[2147483647];
+    content: "";
+  }
+
   /* MARK: Scroll Area */
   .pk-scroll-area-scrollbar {
     @apply data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent;
@@ -2009,9 +2036,10 @@
   }
 
   /* The plain trigger of a settings row: no edge and no fill at rest, the value at the end edge
-     in the row's ink, the hover wash under it as on a ghost button. */
+     in the row's ink, the hover wash under it as on a ghost button. The wash hangs over the row's
+     edges by its padding, so what is seen at rest, the words and the arrows, stands on them. */
   .pk-select-trigger[data-variant=plain] {
-    @apply max-w-full gap-1 pe-1.5 ps-2 font-normal;
+    @apply -ms-2.5 -me-3.25 max-w-[calc(100%+--spacing(5.75))] gap-1 font-normal text-sm;
     border-color: transparent;
     background: transparent;
   }
@@ -2435,20 +2463,20 @@
      the knob travels exactly its own width and never leaves the track at any --spacing. round()
      keeps the knob on whole pixels when a theme pack sets a fractional unit (0.28rem: 16px knob in
      a 36x20 track).
-     The knob is the light element in both states and both modes; the track alone says on or off.
-     Off: the `input` fill inside the `control-edge` edge (the knob dims to muted-foreground in
-     dark, so off never out-shines on). On: a solid track, `primary` in light and a mid-strong
-     neutral mixed from foreground and background in dark (about oklch 0.63: 3.3:1 under the white
-     knob, 5:1 on canvas and card), which holds under a theme pack whose primary is near-white. */
+     On is the stronger of the two in both modes: a solid track far from its plane, dark in light
+     (`primary`) and light in dark (the ink itself, whatever a pack's accent is), with the knob in
+     the opposite tone. Off is quiet: in light the `input` fill inside the `control-edge` edge; in
+     dark an outline and a knob of the ink at half strength, 3:1 on every plane, over no fill. */
   .pk-switch {
     --switch-thumb: calc(var(--spacing) * 3.5);
     --switch-on: var(--primary);
+    --switch-off: var(--control-edge);
 
     width: calc(var(--switch-thumb) * 2 + 4px);
     height: calc(var(--switch-thumb) + 4px);
     padding: 1px;
 
-    @apply data-checked:bg-(--switch-on) data-unchecked:bg-input data-unchecked:border-control-edge focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
+    @apply data-checked:bg-(--switch-on) data-unchecked:bg-input dark:data-unchecked:bg-transparent data-unchecked:border-(--switch-off) focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
 
     &[data-size="sm"] {
       --switch-thumb: calc(var(--spacing) * 2.5);
@@ -2463,12 +2491,14 @@
     }
 
     &:is(.dark *) {
-      --switch-on: color-mix(in oklab, var(--foreground) 58%, var(--background));
+      --switch-on: var(--foreground);
+      --control-thumb: var(--background);
+      --switch-off: color-mix(in oklab, var(--foreground) 50%, transparent);
     }
   }
 
   .pk-switch-thumb {
-    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm dark:data-unchecked:bg-muted-foreground rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
+    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
   }
 
   /* MARK: Table */
@@ -2957,9 +2987,14 @@
   /* The row is the full width of its list: the line takes it, and the chevron ends it, so the
      chevrons (and the figures before them) of a list form one column. The focus ring's offset is
      the surface under the head; a stuck head's fill (a border image) would cover the ring and the
-     scroller clips above it, so there the ring is drawn inset, as an outline over the fill. */
+     scroller clips above it, so there the ring is drawn inset, as an outline over the fill.
+     A line of text is lower than a click needs: the row pads itself to 24px and takes the padding
+     back as margin, so it moves nothing and reaches 2px into the gap on either side, over the open
+     body that starts under it (`relative`). */
   .pk-trace-collapsible-trigger {
-    @apply gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
+    padding-block: max(0px, (24px - 1lh) / 2);
+    margin-block: min(0px, (1lh - 24px) / 2);
+    @apply relative gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
   }
 
   /* A row with nothing to open has no chevron. Where a sibling row does open (in a Trace, a
@@ -3221,6 +3256,12 @@
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
+  /* As wide as its label ("2 new messages"), never the column it is centred on; an icon button's
+     own size outranks this. */
+  :where(.pk-message-scroller-button) {
+    @apply w-fit;
+  }
+
   .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
     @apply bottom-2;
   }
@@ -3270,11 +3311,34 @@
 
   /* MARK: Segmented */
   /* The well is the muted tabs list; the chosen option is the raised chip of the default tabs. */
-  /* An option is never narrower than its longest word (its label never spills over its chip). Where
-     even those minimums do not fit the row, the well scrolls sideways, fading out at the edge where
-     options continue, rather than pushing options out of it. */
+  /* An option keeps its label whole, on one line. Where the row is too narrow for all of them, the
+     component wraps between options (`data-wrap`, even rows of --cols across the full width); only
+     an option wider than that whole width breaks its label, between words. */
   .pk-segmented {
-    @apply inline-grid w-fit max-w-full auto-cols-[minmax(auto,1fr)] grid-flow-col items-stretch bg-muted no-scrollbar relative isolate overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
+    @apply inline-grid w-fit max-w-full min-w-0 whitespace-nowrap auto-cols-[minmax(auto,1fr)] grid-flow-col bg-muted relative isolate rounded-lg p-[3px] gap-[3px];
+  }
+
+  .pk-segmented[data-wrap] {
+    @apply w-full grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))] whitespace-normal;
+  }
+
+  /* Beside a label in a row, the label asks for 12rem. Where that and the options do not fit one
+     line, the control goes under the label and spans the row: in a settings card from the text's
+     start, past the icon tile (the clamp is that indent under the label and 0 beside it). */
+  .pk-field-orientation-horizontal:has(> .pk-segmented) {
+    flex-wrap: wrap;
+  }
+
+  .pk-item-content:has(+ .pk-item-actions > .pk-segmented), .pk-field-orientation-horizontal > :has(+ .pk-segmented) {
+    flex: 9999 1 min(12rem, 100% - var(--spacing) * 11) !important;
+  }
+
+  .pk-item-actions:has(> .pk-segmented), :is(.pk-item-actions, .pk-field-orientation-horizontal) > .pk-segmented {
+    flex-grow: 1;
+  }
+
+  .pk-inset-group-content .pk-item-media ~ * > .pk-segmented {
+    margin-inline-start: clamp(0px, (100% - 100cqi + 14rem) * 999, var(--spacing) * 11);
   }
 
   .pk-segmented-size-sm {
@@ -3290,26 +3354,26 @@
   }
 
   .pk-segmented-item {
-    @apply inline-flex items-center justify-center text-center text-pretty wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
+    @apply inline-flex items-center justify-center text-center break-keep wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* The chosen option is one raised chip that slides to it (lib/indicator.ts), on spatial.fast;
      the labels change ink on the same spring, so the new label darkens as the chip arrives. Until
      the chip is placed (the first frame, a server render), the option carries it itself. */
   .pk-segmented-indicator {
-    @apply motion-indicator rounded-md border border-transparent bg-background shadow-2 dark:border-input dark:bg-input-fill/30;
+    @apply motion-indicator rounded-md border border-transparent;
   }
 
-  .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked] {
+  .pk-segmented-indicator, .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked] {
     @apply bg-background shadow-2 dark:border-input dark:bg-input-fill/30;
   }
 
-  .pk-segmented-size-sm > .pk-segmented-indicator {
+  .pk-segmented-size-sm > * {
     @apply rounded-[min(var(--radius-md),8px)];
   }
 
   .pk-segmented-item[data-size=sm] {
-    @apply rounded-[min(var(--radius-md),8px)] px-2 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5;
+    @apply px-2 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5;
   }
 
   /* MARK: Number Input */
@@ -4826,7 +4890,12 @@
      `px-(--dock-gutter)`. */
   .pk-dock {
     --dock-gutter: --spacing(3);
-    @apply relative flex shrink-0 flex-col overflow-hidden data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
+    @apply relative flex shrink-0 flex-col overflow-clip data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
+
+    /* Cut at its edge but for the 3px the resize handle reaches out over it. */
+    &[data-state="open"] {
+      overflow-clip-margin: 3px;
+    }
   }
 
   /* In a window narrower than 38rem a right dock lies over its parent (dock.tsx), so the parent is
@@ -4944,21 +5013,28 @@
     @apply gap-0.5;
   }
 
+  /* It lies over the edge's line and 2px of the page before it, as well as inside the dock: one
+     grabs the line one sees. */
   .pk-dock-resize-handle {
-    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:top-0 in-data-[side=bottom]:h-1.5 in-data-[side=right]:inset-y-0 in-data-[side=right]:start-0 in-data-[side=right]:w-1.5 outline-none after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-0 in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-0 in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
+    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:-top-[3px] in-data-[side=bottom]:h-[9px] in-data-[side=right]:inset-y-0 in-data-[side=right]:-start-[3px] in-data-[side=right]:w-[9px] outline-none after:absolute after:transition-colors hover:after:bg-ring/60 data-hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-px in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-px in-data-[side=right]:after:w-0.5 in-[.pk-dock[data-resizing]]:after:bg-ring;
   }
 
   /* MARK: PageHeader */
   /* PageFrame: one scroller and one centred column for every top-level page. The scrollbar's room
-     is reserved whether the page scrolls or not, and the padding steps with the frame's own width
-     (not the viewport's: a page beside an open sidebar is narrow sooner). */
+     is reserved whether the page scrolls or not, on its own side only: the column's gutter gives it
+     back below. The padding steps with the frame's own width (not the viewport's: a page beside an
+     open sidebar is narrow sooner). */
   .pk-page-frame {
     scrollbar-gutter: stable;
     @apply @container/page-frame h-full min-h-0 w-full flex-1 overflow-y-auto overscroll-contain;
   }
 
+  /* The scrollbar's room (--frame-scrollbar, which the frame reads off itself) is taken out of the
+     gutter on its side, so the column is in the middle of the frame. */
   .pk-page-frame-content {
-    @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-4 pb-8 @3xl/page-frame:px-6 @3xl/page-frame:pt-6;
+    --gutter: --spacing(4);
+    --gutter-end: calc(var(--gutter) - var(--frame-scrollbar, 0px));
+    @apply mx-auto flex w-full max-w-5xl flex-col gap-6 ps-(--gutter) pe-(--gutter-end) pt-4 pb-8 @3xl/page-frame:pt-6 @3xl/page-frame:[--gutter:--spacing(6)];
   }
 
   .pk-page-frame[data-width="full"] > .pk-page-frame-content {
@@ -4966,13 +5042,12 @@
   }
 
   /* PageFrameBleed: a sideways scroller that runs over the column's gutter to the frame's edge and
-     pads it back (the same steps as .pk-page-frame-content's px), so its content starts on the
-     gutter line and scrolls out to the edge, fading over 1.5rem there instead of being cut at the
-     gutter. scroll-fade-x draws no fade on a side with nothing past it, nor when the content fits.
-     A unit of padding above and below (taken back by the margin) keeps the items' rings and focus
-     rings out of the scroller's clip. */
+     pads it back, so its content starts on the gutter line and scrolls out to the edge, fading over
+     1.5rem there instead of being cut at the gutter. scroll-fade-x draws no fade on a side with
+     nothing past it, nor when the content fits. A unit of padding above and below (taken back by
+     the margin) keeps the items' rings and focus rings out of the scroller's clip. */
   .pk-page-frame-bleed {
-    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -mx-4 px-4 scroll-px-4 @3xl/page-frame:-mx-6 @3xl/page-frame:px-6 @3xl/page-frame:scroll-px-6 [--scroll-fade-size:1.5rem];
+    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -ms-(--gutter) ps-(--gutter) scroll-ps-(--gutter) -me-(--gutter-end) pe-(--gutter-end) scroll-pe-(--gutter-end) [--scroll-fade-size:1.5rem];
   }
 
   .pk-page-header {
@@ -5092,17 +5167,24 @@
   .pk-settings-hero {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
+    align-items: start;
     column-gap: calc(var(--spacing) * 3);
   }
 
-  /* The icon spans the title and its line and is centred on them; laid out at no height, it never
-     stretches the rows it spans, so a title alone stays on its centre line. */
+  /* The icon is centred on the title's first line, whatever is under it: laid out at no height, it
+     never stretches the title's row, so every page's icon and title stand at the same height. */
   .pk-settings-hero-media {
-    grid-row: span 2;
+    /* The title's own type, so `lh` is its line. */
+    @apply text-xl leading-tight;
+    grid-row: 1;
     height: 0;
+    margin-top: 0.5lh;
     display: flex;
     align-items: center;
+  }
+
+  .pk-settings-hero > :not(.pk-settings-hero-media) {
+    grid-column: 2;
   }
 
   /* MARK: Section */
@@ -5198,14 +5280,15 @@
   }
 
   .pk-floating-ball-tuck {
-    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
+    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 min-h-[24px] min-w-[24px] rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
   /* The handle appears once the ball has left (it fades in after the exit). It is a tab of the
      ball's own surface with a chevron that points back into the page, so it reads as something to
-     pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge. */
+     pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge, and
+     never narrower than a click needs. */
   .pk-floating-ball-handle {
-    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
+    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 }
 
@@ -5954,7 +6037,7 @@
   /* MARK: Toc */
   /* No rail and no marker: the current link is ink in the medium weight, the others muted. */
   .pk-toc {
-    @apply gap-2 text-[13px];
+    @apply gap-2 text-[0.8125rem];
   }
 
   .pk-toc-title {
@@ -6016,7 +6099,7 @@
   /* A small numbered chip riding the text; it never changes the line's height. It sits 2px after
      the word it cites and flush against what follows (a space or the sentence's punctuation). */
   .pk-citation-trigger {
-    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring ms-0.5 h-4 min-w-4 rounded-sm px-1 text-[10px] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
+    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring ms-0.5 h-4 min-w-4 rounded-sm px-1 text-[0.625rem] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
   }
 
   .pk-citation-content {
@@ -6071,7 +6154,7 @@
     @apply text-foreground;
 
     &:where(.pk-typography-size-default) {
-      @apply text-[15px] leading-[1.7];
+      @apply text-[0.9375rem] leading-[1.7];
     }
 
     &:where(.pk-typography-size-sm) {

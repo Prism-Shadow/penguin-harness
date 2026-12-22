@@ -11,7 +11,7 @@
  * change. Closing one with anything typed asks first. Each form is mounted
  * only while its dialog is open, so every opening starts empty.
  */
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
 import { EllipsisIcon } from "lucide-react";
 import { UserPlusIcon } from "kubai-icons-react/line";
@@ -69,6 +69,7 @@ import {
   apiErrorText,
   failureNode,
   formatDateTime,
+  useArrived,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
 
@@ -81,7 +82,8 @@ function ErrorNote({ children }: { children: ReactNode }) {
   );
 }
 
-export function AdminUsersSection() {
+/** `children` stand under the list, so they wait for it: it would push them away. */
+export function AdminUsersSection({ children }: { children?: ReactNode }) {
   const { user } = useAuth();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
   const [listError, setListError] = useState<ReactNode>(null);
@@ -89,6 +91,19 @@ export function AdminUsersSection() {
   const createId = useId();
   const [resetting, setResetting] = useState<UserInfo | null>(null);
   const [deleting, setDeleting] = useState<UserInfo | null>(null);
+  // What opened the dialog on screen. Each is mounted only while it is open, with the caret
+  // already in its first field, so it cannot tell where focus came from: the page gives it back.
+  const opener = useRef<HTMLElement | null>(null);
+  const create = useRef<HTMLButtonElement | null>(null);
+  const dialogOpen = createOpen || resetting !== null || deleting !== null;
+  useEffect(() => {
+    if (!dialogOpen) return;
+    return () => {
+      const back = opener.current;
+      // A frame later, once the dialog has let go of focus; a deleted row has nothing to return to.
+      requestAnimationFrame(() => (back?.isConnected === true ? back : create.current)?.focus());
+    };
+  }, [dialogOpen]);
 
   const reload = useCallback(async () => {
     try {
@@ -103,6 +118,9 @@ export function AdminUsersSection() {
     if (user?.isAdmin) void reload();
   }, [user?.isAdmin, reload]);
 
+  const settled = users !== null || listError !== null;
+  const arrived = useArrived(settled);
+
   // Registry guard fallback: the settings dialog never offers this page to non-admins; render
   // nothing rather than half a surface if reached anyway.
   if (user && !user.isAdmin) return null;
@@ -114,88 +132,93 @@ export function AdminUsersSection() {
       <InsetGroup>
         <InsetGroupLabel>{S.admin.users}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="users">
-          {users === null
-            ? [0, 1, 2].map((i) => (
-                <Item key={i} size="sm" aria-busy>
-                  <Skeleton className="h-9 w-full" />
-                </Item>
-              ))
-            : users.map((u) => (
-                <Item key={u.userId} size="sm">
-                  <ItemMedia>
-                    <Avatar aria-hidden className="size-8">
-                      {u.avatar !== undefined && <AvatarImage src={u.avatar} alt="" />}
-                      <AvatarFallback />
-                    </Avatar>
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle className="flex-wrap font-normal">
-                      <span className="min-w-0 wrap-anywhere">{u.userId}</span>
-                      {u.passwordIsInitial && (
-                        <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
-                      )}
-                    </ItemTitle>
-                    {/* The nickname beside the id, not instead of it: every action acts on the
+          {!settled && (
+            <Item size="sm" aria-busy>
+              <Skeleton className="h-9 w-full" />
+            </Item>
+          )}
+          {users?.map((u) => (
+            <Item key={u.userId} size="sm">
+              <ItemMedia>
+                <Avatar aria-hidden className="size-8">
+                  {u.avatar !== undefined && <AvatarImage src={u.avatar} alt="" />}
+                  <AvatarFallback />
+                </Avatar>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle className="flex-wrap font-normal">
+                  <span className="min-w-0 wrap-anywhere">{u.userId}</span>
+                  {u.passwordIsInitial && (
+                    <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
+                  )}
+                </ItemTitle>
+                {/* The nickname beside the id, not instead of it: every action acts on the
                         id. The creation date follows. */}
-                    <ItemDescription className="tabular-nums">
-                      {u.displayName !== undefined ? `${u.displayName} · ` : ""}
-                      {S.common.created} {formatDateTime(u.createdAt)}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Badge variant="secondary">
-                      {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
-                    </Badge>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={S.admin.rowActions(u.userId)}
-                          />
-                        }
-                      >
-                        <EllipsisIcon />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setResetting(u)}>
-                          {S.admin.resetPassword}
-                        </DropdownMenuItem>
-                        {!u.isAdmin && (
-                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
-                            {S.common.delete}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </ItemActions>
-                </Item>
-              ))}
-          <Item size="sm">
-            <ItemMedia variant="icon">
-              <ControlIcon icon={UserPlusIcon} />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle id={createId} className="font-normal">
-                {S.admin.createUser}
-              </ItemTitle>
-              <ItemDescription>{S.settingsPage.hints.createUser}</ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <Button
-                size="sm"
-                variant="outline"
-                aria-labelledby={createId}
-                onClick={() => setCreateOpen(true)}
-              >
-                {S.common.create}
-              </Button>
-            </ItemActions>
-          </Item>
+                <ItemDescription className="tabular-nums">
+                  {u.displayName !== undefined ? `${u.displayName} · ` : ""}
+                  {S.common.created} {formatDateTime(u.createdAt)}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Badge variant="secondary">
+                  {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
+                </Badge>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={S.admin.rowActions(u.userId)}
+                        onFocus={(e) => (opener.current = e.currentTarget)}
+                      />
+                    }
+                  >
+                    <EllipsisIcon />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setResetting(u)}>
+                      {S.admin.resetPassword}
+                    </DropdownMenuItem>
+                    {!u.isAdmin && (
+                      <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
+                        {S.common.delete}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </ItemActions>
+            </Item>
+          ))}
+          {settled && (
+            <Item size="sm">
+              <ItemMedia variant="icon">
+                <ControlIcon icon={UserPlusIcon} />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle id={createId} className="font-normal">
+                  {S.admin.createUser}
+                </ItemTitle>
+                <ItemDescription>{S.settingsPage.hints.createUser}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  ref={create}
+                  size="sm"
+                  variant="outline"
+                  aria-labelledby={createId}
+                  onFocus={(e) => (opener.current = e.currentTarget)}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  {S.common.create}
+                </Button>
+              </ItemActions>
+            </Item>
+          )}
         </InsetGroupContent>
       </InsetGroup>
       {listError && <ErrorNote>{listError}</ErrorNote>}
+      {arrived && children}
 
       <CreateUserDialog
         open={createOpen}

@@ -63,15 +63,22 @@ import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
-  ControlIcon,
   S,
   apiErrorText,
-  useInstantSetting,
   toastApiError,
+  useArrived,
+  useInstantSetting,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { SettingsCard, SettingsFormFooter, SettingsRow, SettingsSwitchRow } from "./settings-kit";
-import { BotIcon, GaugeIcon, GlobeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
+import {
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsRow,
+  SettingsRowSkeleton,
+  SettingsSwitchRow,
+} from "./settings-kit";
+import { ProviderMark } from "@prismshadow/penguin-web/internal-hub";
+import { BotIcon, GaugeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
 
 /** Brand names: identical in every locale, so they are keyed off the server's provider id rather than doubled into both dictionaries. */
 const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
@@ -83,6 +90,16 @@ const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
   // defaults to, and the mainland one a bigmodel.cn key needs.
   zai: "Z.AI",
   bigmodel: "BigModel",
+};
+
+/** The model group whose logo each provider wears, as on the Models page. */
+const MODEL_GROUP: Record<ProxyProbeProvider, string> = {
+  openai: "openai",
+  anthropic: "anthropic",
+  gemini: "google",
+  deepseek: "deepseek",
+  zai: "zai",
+  bigmodel: "bigmodel",
 };
 
 /**
@@ -112,7 +129,8 @@ function breakableUrl(url: string): ReactNode {
   ));
 }
 
-export function ProxySection() {
+/** `children` stand under the probe's list, so they wait for it: it would push them away. */
+export function ProxySection({ children }: { children?: ReactNode }) {
   /** Stored settings as hydrated on mount (null until then): what the switches show, the address's baseline. */
   const [settings, setSettings] = useState<ServerSettings | null>(null);
   /** The address form. Trimmed before comparing: Save sends it trimmed. */
@@ -177,7 +195,9 @@ export function ProxySection() {
       .then((res) => {
         if (!cancelled) setTargets(res.targets);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setTargets([]);
+      });
     return () => {
       cancelled = true;
     };
@@ -243,6 +263,7 @@ export function ProxySection() {
     });
   };
 
+  const arrived = useArrived(targets !== null);
   const hydrated = settings !== null;
   // The switches act on the saved address: with edits pending they wait for Save.
   const switchesHeld = !hydrated || address.dirty || forApp.busy || forAgent.busy;
@@ -269,6 +290,7 @@ export function ProxySection() {
         }
       >
         <SettingsRow
+          anchor="proxy-address"
           icon={LinkIcon}
           label={S.settings.proxyAddress}
           description={S.settingsPage.hints.proxyAddress}
@@ -276,7 +298,7 @@ export function ProxySection() {
           error={addressError ?? undefined}
         >
           {(describedBy) => (
-            <div className="w-72 max-w-full">
+            <div data-field className="w-72 max-w-full @max-lg:w-full">
               <Input
                 id={addressId}
                 aria-label={S.settings.proxyAddress}
@@ -318,7 +340,9 @@ export function ProxySection() {
 
       {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
       <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
-        {(targets ?? []).map((t) => {
+        {targets === null &&
+          Object.keys(PROVIDER_LABEL).map((id) => <SettingsRowSkeleton key={id} />)}
+        {targets?.map((t) => {
           // This row's own answer, shown the moment it exists; the rows still waiting say so.
           const probe = results?.get(t.provider);
           const outcomeText =
@@ -333,7 +357,7 @@ export function ProxySection() {
           return (
             <Item key={t.provider} size="sm">
               <ItemMedia variant="icon">
-                <ControlIcon icon={GlobeIcon} />
+                <ProviderMark id={MODEL_GROUP[t.provider]} label={PROVIDER_LABEL[t.provider]} />
               </ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>
@@ -367,7 +391,7 @@ export function ProxySection() {
           <Button
             size="sm"
             variant="outline"
-            disabled={!hydrated || targets === null || probing}
+            disabled={!hydrated || targets === null || targets.length === 0 || probing}
             aria-busy={probing}
             onClick={runProbe}
           >
@@ -376,6 +400,7 @@ export function ProxySection() {
           </Button>
         </SettingsRow>
       </SettingsCard>
+      {arrived && children}
     </>
   );
 }
