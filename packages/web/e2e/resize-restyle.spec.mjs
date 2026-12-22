@@ -88,6 +88,22 @@ test("dragging the sidebar's edge leaves the page's elements alone", async ({ pa
   expect(most).toBeLessThan(HELD / 3);
 });
 
+test("dragging the sidebar's edge leaves the sidebar's rows alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await provisionAndLogin(page.request, U, P);
+  await page.goto(`${BASE}/agents`);
+  await fill(page, '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]');
+  const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const before = (await sidebar.boundingBox()).width;
+  const most = await restyledByDragging(
+    page,
+    page.locator('[data-slot="sidebar-resize-handle"]'),
+    80,
+  );
+  expect((await sidebar.boundingBox()).width).toBeCloseTo(before + 40, 0);
+  expect(most).toBeLessThan(HELD / 3);
+});
+
 test("dragging the dock's edge leaves the panel's elements alone", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await provisionAndLogin(page.request, U, P);
