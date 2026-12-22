@@ -634,7 +634,7 @@
 @source inline("max-w-max");
 @source inline("max-w-sm");
 @source inline("max-w-xs");
-@source inline("md:after:hidden");
+@source inline("md:after:inset-[calc(50%-12px)]");
 @source inline("md:block");
 @source inline("md:flex");
 @source inline("md:flex-row");
