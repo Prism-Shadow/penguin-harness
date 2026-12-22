@@ -771,7 +771,8 @@ export function TerminalView({
       let sentRows = term.rows;
       const refit = (): void => {
         resizeTimer = null;
-        if (disposed || !shownRef.current) return;
+        // It may have left the screen since: parked, it still has the size it had there.
+        if (disposed || container.clientHeight === 0) return;
         applyTheme(term, darkRef.current, container);
         fit.fit();
         if (term.cols === sentCols && term.rows === sentRows) return;

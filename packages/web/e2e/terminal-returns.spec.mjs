@@ -10,6 +10,7 @@
  * - Printing on meanwhile: nothing of it is drawn while it is away; the return begins with the
  *   screen it was left with, goes over to the present one in one step, and each line is there once.
  * - The panel was dragged taller in the other conversation: the screen fits it from the first frame.
+ * - Left in the moment its own panel was dragged: on the return the screen fits as well.
  * - Typing right after the return: the keys arrive in their order.
  * - Ended meanwhile: the first frame has its last screen with a line saying so, nothing starts in
  *   its place, and it is gone the next time.
@@ -181,13 +182,31 @@ test("a terminal is there as it was left when its conversation comes back", asyn
   await page.mouse.move(x, y - 90, { steps: 6 });
   await page.mouse.up();
   await page.waitForTimeout(500);
+  const fits = (frames) => {
+    for (const { ms, text, room, screen, line } of frames) {
+      expect.soft(text.trim(), `${ms} ms`).not.toBe("");
+      expect.soft(room - screen, `${ms} ms: room under the last line`).toBeLessThan(line * 2);
+      expect.soft(room - screen, `${ms} ms: rows cut off`).toBeGreaterThanOrEqual(0);
+    }
+  };
   const taller = await back();
   expect(taller[0].room, "the panel is taller").toBeGreaterThan(left.room + 60);
-  for (const { ms, text, room, screen, line } of taller) {
-    expect.soft(text.trim(), `${ms} ms`).not.toBe("");
-    expect.soft(room - screen, `${ms} ms: room under the last line`).toBeLessThan(line * 2);
-    expect.soft(room - screen, `${ms} ms: rows cut off`).toBeGreaterThanOrEqual(0);
-  }
+  fits(taller);
+
+  const own = await pane(page, shell)
+    .locator('[data-testid="dock"][data-position="bottom"] [data-testid="dock-resizer"]')
+    .boundingBox();
+  await page.mouse.move(x, own.y + own.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, own.y + own.height / 2 + 90, { steps: 6 });
+  await page.mouse.up();
+  await row(page, plain).evaluate((conversation) => conversation.click());
+  await expect(pane(page, plain)).toBeVisible();
+  await page.waitForTimeout(500);
+  await row(page, shell).hover();
+  const lower = await back();
+  expect(lower[0].room, "the panel is lower").toBeLessThan(taller[0].room - 60);
+  fits(lower);
 
   await away(500);
   await row(page, shell).click();
