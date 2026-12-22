@@ -1551,7 +1551,7 @@
     font-size: var(--text-xs);
     line-height: 1.5;
     color: var(--muted-foreground);
-    text-wrap: pretty;
+    text-wrap: balance;
   }
 
   .pk-inset-group-label {
@@ -1612,6 +1612,7 @@
   .pk-inset-group-content .pk-item-description {
     -webkit-line-clamp: unset !important;
     font-size: var(--text-xs);
+    text-wrap: balance;
   }
 
   .pk-inset-group-content .pk-item-actions {
