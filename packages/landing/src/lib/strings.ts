@@ -828,7 +828,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     zoomIn: "放大",
     zoomOut: "缩小",
     wholeMap: "回到全图",
-    holds: (n: number) => `内有 ${n} 项`,
     status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
     kind: {
       region: "区域",

@@ -2,7 +2,10 @@
 import { memo } from "react";
 import type { CSSProperties } from "react";
 import type { NodeSummary } from "../../../../docs/map/src/types";
+import { AppTileIcon } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
+import { artOf } from "./map-art";
+import type { Rect } from "../../lib/map/geometry";
 import type { Place } from "../../lib/map/layout";
 import type { Face } from "../../lib/map/scene";
 import { MapIcon, iconOf } from "./map-icon";
@@ -25,6 +28,8 @@ export interface PlaceViewProps {
   /** On the thread that is showing. */
   lit: boolean;
   selected: boolean;
+  /** A capability in little room: a smaller icon, so its name keeps to a line. */
+  small: boolean;
   /** The one place Tab stops at; the arrow keys move it. */
   tabStop: boolean;
   /** The names of the lit places inside, when this one is closed. */
@@ -32,10 +37,20 @@ export interface PlaceViewProps {
   /** Its number on the worked example being followed. */
   step: { number: number; current: boolean } | null;
   meters: readonly Meter[];
-  /** "8 parts": what opens on going in. */
-  holds: string | null;
+  /** The boxes of what it holds, outlined without their names while it is closed. */
+  footprint: readonly Rect[] | null;
   plannedLabel: string;
   experimentalLabel: string;
+}
+
+/** A capability's icon grows in steps: its drawing is made for whole sizes. */
+const ART_PX: Record<Face, number> = { name: 36, card: 44, open: 44 };
+
+/** Boxes as one path, in world units from the corner of the place that holds them. */
+function boxes(footprint: readonly Rect[], outer: Rect): string {
+  return footprint
+    .map(({ x, y, w, h }) => `M${x - outer.x} ${y - outer.y}h${w}v${h}h${-w}z`)
+    .join("");
 }
 
 type Role = "main" | "region" | "group" | "tile" | "cell";
@@ -56,16 +71,19 @@ export const PlaceView = memo(function PlaceView({
   dim,
   lit,
   selected,
+  small,
   tabStop,
   chips,
   step,
   meters,
-  holds,
+  footprint,
   plannedLabel,
   experimentalLabel,
 }: PlaceViewProps) {
   const role = roleOf(place);
-  const icon = role === "tile" || role === "cell" ? iconOf(node) : null;
+  const art = role === "tile" || role === "cell" ? artOf(node.id, node.source) : undefined;
+  const icon = role === "cell" && !art ? iconOf(node) : null;
+  const artSize = role === "cell" ? 20 : small && face === "name" ? 28 : ART_PX[face];
   const { rect } = place;
   const style = {
     "--x": rect.x,
@@ -96,6 +114,7 @@ export const PlaceView = memo(function PlaceView({
         aria-current={selected ? "true" : undefined}
       >
         <span className="map-name">
+          {art && <AppTileIcon art={art} size={artSize} />}
           {icon && <MapIcon name={icon} className="map-icon" />}
           <span className="map-title">{node.title[locale]}</span>
           {node.status !== "shipped" && (
@@ -110,8 +129,12 @@ export const PlaceView = memo(function PlaceView({
             <b>{node.stat.value[locale]}</b> {node.stat.label[locale]}
           </span>
         )}
-        {holds && face === "card" && chips.length === 0 && <span className="map-holds">{holds}</span>}
       </a>
+      {footprint && (
+        <svg className="map-footprint" aria-hidden="true">
+          <path d={boxes(footprint, rect)} />
+        </svg>
+      )}
       {meters.length > 0 && (
         <span className="map-meters">
           {meters.map((meter) => (

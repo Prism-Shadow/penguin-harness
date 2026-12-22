@@ -99,35 +99,64 @@ export function threadLines(
     const [start, end] = to === thread.id ? [b, a] : [a, b];
     const key = `${start} ${end}`;
     if (lines.has(key)) continue;
-    const line = route(layout.places.get(start)!.rect, layout.places.get(end)!.rect, z);
+    const a0 = layout.places.get(start)!.rect;
+    const b0 = layout.places.get(end)!.rect;
+    const line = route(a0, b0, z, gutterFor(start, b0, layout));
     if (line) lines.set(key, { key, ...line });
   }
   return [...lines.values()];
 }
 
-/** One line between two boxes, with corners rounded on screen at scale `z`. */
-export function route(a: Rect, b: Rect, z: number): Omit<ThreadLine, "key"> | null {
+/**
+ * Where a line from `start` to `goal` can run past the siblings in its way: the middle of the gap
+ * beside `start`. undefined when nothing lies between, and it may leave straight.
+ */
+export function gutterFor(start: string, goal: Rect, layout: MapLayout): number | undefined {
+  const place = layout.places.get(start)!;
+  const { rect: a } = place;
+  const siblings = place.parent === null ? [] : layout.places.get(place.parent)!.children;
+  const down = goal.y >= a.y + a.h;
+  let beside: number | undefined;
+  let blocked = false;
+  for (const id of siblings) {
+    if (id === start) continue;
+    const { rect: b } = layout.places.get(id)!;
+    const inColumn = b.x < a.x + a.w && a.x < b.x + b.w;
+    if (inColumn && (down ? b.y >= a.y + a.h && b.y < goal.y : b.y < a.y && b.y >= goal.y))
+      blocked = true;
+    const inRow = b.y < a.y + a.h && a.y < b.y + b.h;
+    if (!inRow) continue;
+    const right = b.x >= a.x + a.w;
+    const middle = right ? (a.x + a.w + b.x) / 2 : (b.x + b.w + a.x) / 2;
+    if (beside === undefined || Math.abs(middle - a.x - a.w / 2) < Math.abs(beside - a.x - a.w / 2))
+      beside = middle;
+  }
+  return blocked ? beside : undefined;
+}
+
+/**
+ * One line between two boxes, with corners rounded on screen at scale `z`. It leaves `a` from its
+ * top or bottom, or with a `gutter` from its side into that gap, and enters `b` from the edge
+ * that faces it.
+ */
+export function route(a: Rect, b: Rect, z: number, gutter?: number): Omit<ThreadLine, "key"> | null {
   const px = (value: number) => value / z;
   const down = b.y >= a.y + a.h - px(1);
   const up = b.y + b.h <= a.y + px(1);
   const inset = Math.min(px(28), b.w / 2);
   if (down || up) {
-    const x0 = a.x + a.w / 2;
+    const x0 = gutter ?? a.x + a.w / 2;
     const x1 = Math.min(Math.max(x0, b.x + inset), b.x + b.w - inset);
     const y0 = down ? a.y + a.h : a.y;
     const edge = down ? b.y : b.y + b.h;
     const sign = down ? 1 : -1;
     const y1 = edge + sign * px(7);
     const lane = edge - sign * Math.min(px(11), Math.abs(edge - y0) / 2);
-    if (Math.abs(x1 - x0) < px(1)) return { d: `M${x0} ${y0}V${y1}`, end: { x: x0, y: y1 } };
-    const turn = x1 > x0 ? 1 : -1;
-    const r = Math.min(px(8), Math.abs(x1 - x0) / 2, Math.abs(lane - y0), Math.abs(y1 - lane));
-    return {
-      d:
-        `M${x0} ${y0}V${lane - sign * r}Q${x0} ${lane} ${x0 + turn * r} ${lane}` +
-        `H${x1 - turn * r}Q${x1} ${lane} ${x1} ${lane + sign * r}V${y1}`,
-      end: { x: x1, y: y1 },
-    };
+    const path = new Path(px(8));
+    if (gutter === undefined) path.to(x0, y0);
+    else path.to(gutter > a.x ? a.x + a.w : a.x, a.y + a.h / 2).to(x0, a.y + a.h / 2);
+    if (Math.abs(x1 - x0) >= px(1)) path.to(x0, lane).to(x1, lane);
+    return { d: path.to(x1, y1).toString(), end: { x: x1, y: y1 } };
   }
   const right = b.x >= a.x + a.w - px(1);
   if (!right && b.x + b.w > a.x + px(1)) return null;
@@ -136,4 +165,33 @@ export function route(a: Rect, b: Rect, z: number): Omit<ThreadLine, "key"> | nu
   const x0 = (right ? a.x + a.w : a.x) - sign * px(7);
   const x1 = (right ? b.x : b.x + b.w) + sign * px(7);
   return { d: `M${x0} ${y}H${x1}`, end: { x: x1, y } };
+}
+
+/** A path of straight runs whose corners are rounded by up to `radius`. */
+class Path {
+  private points: [number, number][] = [];
+  constructor(private radius: number) {}
+  to(x: number, y: number): this {
+    this.points.push([x, y]);
+    return this;
+  }
+  toString(): string {
+    const n = (value: number) => Math.round(value * 100) / 100;
+    return this.points
+      .map(([x, y], index, all) => {
+        const before = all[index - 1];
+        const after = all[index + 1];
+        if (!before) return `M${n(x)} ${n(y)}`;
+        if (!after) return `L${n(x)} ${n(y)}`;
+        const near = ([px, py]: [number, number]): [number, number] => {
+          const length = Math.hypot(px - x, py - y);
+          const k = length === 0 ? 0 : Math.min(this.radius, length / 2) / length;
+          return [x + (px - x) * k, y + (py - y) * k];
+        };
+        const [ax, ay] = near(before);
+        const [bx, by] = near(after);
+        return `L${n(ax)} ${n(ay)}Q${n(x)} ${n(y)} ${n(bx)} ${n(by)}`;
+      })
+      .join("");
+  }
 }

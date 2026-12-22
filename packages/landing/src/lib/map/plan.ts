@@ -17,6 +17,10 @@ export type PlanName = "wide" | "compact" | "narrow";
 export interface Plan {
   size: Size;
   regions: Record<RegionId, Rect>;
+  /** The height of a region's heading: its name, its number and one line under them. */
+  regionHead: number;
+  /** The space left and right of what is in a region: its heading's and its places'. */
+  regionPad: number;
   /** The capabilities region: its heading's height, and how its groups and their places stand. */
   capabilities: {
     head: number;
@@ -33,23 +37,25 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 
 export const PLANS: Record<PlanName, Plan> = {
   wide: {
-    size: { w: 1392, h: 712 },
+    size: { w: 1392, h: 690 },
     regions: {
-      scenarios: rect(0, 0, 792, 112),
-      entrances: rect(792, 0, 600, 112),
-      capabilities: rect(0, 112, 1392, 348),
-      libraries: rect(0, 460, 464, 142),
-      engine: rect(464, 460, 464, 142),
-      extensions: rect(928, 460, 464, 142),
-      rules: rect(0, 602, 696, 110),
-      repositories: rect(696, 602, 696, 110),
+      scenarios: rect(0, 0, 792, 110),
+      entrances: rect(792, 0, 600, 110),
+      capabilities: rect(0, 110, 1392, 286),
+      libraries: rect(0, 396, 464, 188),
+      engine: rect(464, 396, 464, 188),
+      extensions: rect(928, 396, 464, 188),
+      rules: rect(0, 584, 696, 106),
+      repositories: rect(696, 584, 696, 106),
     },
+    regionHead: 62,
+    regionPad: 18,
     capabilities: {
-      head: 62,
-      pad: 24,
+      head: 64,
+      pad: 18,
       groupColumns: 4,
       groupGap: 28,
-      groupHead: 32,
+      groupHead: 30,
       tileColumns: 2,
       tileGap: 10,
     },
@@ -59,43 +65,47 @@ export const PLANS: Record<PlanName, Plan> = {
     regions: {
       scenarios: rect(0, 0, 548, 96),
       entrances: rect(548, 0, 428, 96),
-      capabilities: rect(0, 96, 976, 280),
-      libraries: rect(0, 376, 326, 120),
-      engine: rect(326, 376, 324, 120),
-      extensions: rect(650, 376, 326, 120),
-      rules: rect(0, 496, 488, 104),
-      repositories: rect(488, 496, 488, 104),
+      capabilities: rect(0, 96, 976, 252),
+      libraries: rect(0, 348, 326, 156),
+      engine: rect(326, 348, 324, 156),
+      extensions: rect(650, 348, 326, 156),
+      rules: rect(0, 504, 488, 96),
+      repositories: rect(488, 504, 488, 96),
     },
+    regionHead: 58,
+    regionPad: 18,
     capabilities: {
-      head: 50,
+      head: 48,
       pad: 18,
       groupColumns: 4,
       groupGap: 16,
-      groupHead: 28,
+      groupHead: 26,
       tileColumns: 1,
-      tileGap: 4,
+      tileGap: 2,
     },
   },
   narrow: {
     size: { w: 360, h: 1330 },
     regions: {
-      scenarios: rect(0, 0, 360, 96),
-      entrances: rect(0, 96, 360, 96),
-      capabilities: rect(0, 192, 360, 658),
-      libraries: rect(0, 850, 360, 96),
-      engine: rect(0, 946, 360, 96),
-      extensions: rect(0, 1042, 360, 96),
-      rules: rect(0, 1138, 360, 96),
-      repositories: rect(0, 1234, 360, 96),
+      scenarios: rect(0, 0, 360, 104),
+      entrances: rect(0, 104, 360, 104),
+      capabilities: rect(0, 208, 360, 602),
+      libraries: rect(0, 810, 360, 104),
+      engine: rect(0, 914, 360, 104),
+      extensions: rect(0, 1018, 360, 104),
+      rules: rect(0, 1122, 360, 104),
+      repositories: rect(0, 1226, 360, 104),
     },
+    regionHead: 62,
+    regionPad: 16,
     capabilities: {
       head: 74,
       pad: 16,
       groupColumns: 1,
-      groupGap: 14,
+      groupGap: 10,
       groupHead: 28,
       tileColumns: 2,
-      tileGap: 6,
+      tileGap: 4,
     },
   },
 };

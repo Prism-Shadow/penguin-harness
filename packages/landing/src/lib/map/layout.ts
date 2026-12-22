@@ -14,12 +14,16 @@ import type { Rect, Size } from "./geometry";
 import { PLANS } from "./plan";
 import type { Plan, PlanName } from "./plan";
 
-/** In CSS pixels, at the scale a place opens at. */
+/** In CSS pixels, at the scale a place opens at. A capability's heading carries its icon. */
 const HEAD = 60;
+const TILE_HEAD = 112;
 const PAD = 16;
 const GAP = 10;
 /** The least room a child gets: its name on up to two lines. */
-const MIN_CHILD: Size = { w: 140, h: 44 };
+const MIN_CHILD: Size = { w: 130, h: 42 };
+/** In a stack of layers, one line and no more: the shape of the stack matters more. */
+const MIN_LAYER: Size = { w: 116, h: 27 };
+const LAYER_GAP = 5;
 /** From afar only the capabilities show what is in them: other regions open one zoom in. */
 const REGION_OPENS = 1.45;
 /** Children of weight 2 wait until their parent takes up this much of the view. */
@@ -87,16 +91,27 @@ function layerRows(children: NodeSummary[], columns: number): NodeSummary[][] {
     });
 }
 
-/** The children's boxes inside a place that opens at `scale`; null when they lack room there. */
-function fill(rect: Rect, children: NodeSummary[], scale: number): Map<string, Rect> | null {
-  const pad = PAD / scale;
-  const gap = GAP / scale;
-  const least = { w: MIN_CHILD.w / scale, h: MIN_CHILD.h / scale };
+/**
+ * The children's boxes inside a place that opens at `scale`, under a heading of `head` world
+ * units; null when they lack room there.
+ */
+function fill(
+  rect: Rect,
+  children: NodeSummary[],
+  scale: number,
+  head: number,
+  pad: number,
+): Map<string, Rect> | null {
+  const layered = children.length > 1 && children.every((child) => child.layer !== undefined);
+  const gap = (layered ? LAYER_GAP : GAP) / scale;
+  const least = layered
+    ? { w: MIN_LAYER.w / scale, h: MIN_LAYER.h / scale }
+    : { w: MIN_CHILD.w / scale, h: MIN_CHILD.h / scale };
   const area: Rect = {
     x: rect.x + pad,
-    y: rect.y + HEAD / scale,
+    y: rect.y + head,
     w: rect.w - 2 * pad,
-    h: rect.h - HEAD / scale - pad,
+    h: rect.h - head - Math.min(pad, PAD / scale),
   };
   if (area.w < least.w || area.h < least.h) return null;
   const boxes = new Map<string, Rect>();
@@ -107,7 +122,6 @@ function fill(rect: Rect, children: NodeSummary[], scale: number): Map<string, R
       w: cell.w,
       h: cell.h,
     });
-  const layered = children.length > 1 && children.every((child) => child.layer !== undefined);
   if (layered) {
     const columns = Math.max(1, Math.floor((area.w + gap) / (least.w + gap)));
     const rows = layerRows(children, columns);
@@ -212,14 +226,17 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
       return;
     }
 
-    let scale = Math.max(seenAt * (depth === 0 ? REGION_OPENS : 1.2), 0.01);
-    let boxes = fill(rect, children, scale);
+    const headAt = (scale: number) =>
+      depth === 0 ? plan.regionHead : (node.kind === "capability" ? TILE_HEAD : HEAD) / scale;
+    const padAt = (scale: number) => (depth === 0 ? plan.regionPad : PAD / scale);
+    let scale = seenAt * (depth === 0 ? REGION_OPENS : 1.2);
+    let boxes = fill(rect, children, scale, headAt(scale), padAt(scale));
     while (boxes === null) {
-      scale *= 1.06;
-      boxes = fill(rect, children, scale);
+      scale *= 1.04;
+      boxes = fill(rect, children, scale, headAt(scale), padAt(scale));
     }
     place.opensAt = scale;
-    place.head = HEAD / scale;
+    place.head = headAt(scale);
     place.fullAt = Math.max(scale, Math.min(NEAR * fitScale(rect, view), scale * 4));
     for (const child of children) add(child, boxes.get(child.id)!, depth + 1, scale);
   };

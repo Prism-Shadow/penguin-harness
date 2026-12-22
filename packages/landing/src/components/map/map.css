@@ -14,6 +14,7 @@
   --map-land-keep: #f6f7f9;
   --map-cell: #fff;
   --map-tile: #f6f7f9;
+  --map-block: rgb(17 24 39 / 0.028);
   --map-hover: #eef1f5;
   --map-line: #e2e5ea;
   --map-line-strong: #cfd4db;
@@ -24,6 +25,8 @@
   --map-lit-land: var(--color-brand-50);
   --map-raised: #fff;
   --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
+  /* The app icons' corner, as at home-screen size. */
+  --ui-radius-lg: 12px;
   display: flex;
   height: 100%;
   flex-direction: column;
@@ -38,6 +41,7 @@
   --map-land-keep: #161616;
   --map-cell: #212121;
   --map-tile: #242424;
+  --map-block: rgb(255 255 255 / 0.028);
   --map-hover: #2c2c2c;
   --map-line: #2c2c2c;
   --map-line-strong: #434343;
@@ -68,13 +72,13 @@
 .map-crumbs {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  align-items: center;
   gap: 0.75rem;
 }
 .map-crumbs ol {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  align-items: center;
 }
 .map-crumbs li {
   display: flex;
@@ -296,13 +300,10 @@
   --pad: clamp(8px, calc(var(--k) * 11px), 22px);
   top: calc(var(--y) * var(--z) * 1px);
   left: calc(var(--x) * var(--z) * 1px);
-  overflow: hidden;
-  animation: fade-in 160ms ease-out both;
+  /* No fill mode: a place at rest is no layer of its own, so its heading can lie over the lines. */
+  animation: fade-in 160ms ease-out;
 }
-.map-place[data-face="open"] {
-  z-index: 0;
-}
-.map-place:not([data-face="open"]) {
+.map-place:is([data-role="tile"], [data-role="cell"]):not([data-face="open"]) {
   z-index: 2;
 }
 .map-face {
@@ -313,6 +314,14 @@
   padding: var(--pad);
   color: inherit;
   cursor: default;
+}
+/* As on a printed map, a heading keeps the land's colour around it where a line runs behind. */
+.map-place:is([data-role="region"], [data-role="main"], [data-role="group"], [data-face="open"]) > .map-face {
+  z-index: 3;
+}
+.map-place:is([data-role="main"], [data-role="group"]) > .map-face :is(.map-title, .map-line) {
+  background: var(--map-land);
+  box-shadow: 0 0 0 2px var(--map-land);
 }
 .map-place[data-face="open"] > .map-face {
   bottom: auto;
@@ -368,12 +377,23 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.map-holds {
+.map-footprint {
   position: absolute;
-  bottom: var(--pad);
-  left: var(--pad);
-  color: var(--map-muted);
-  font-size: 0.75rem;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.map-footprint path {
+  fill: var(--map-block);
+  transform: scale(var(--z));
+  transition: fill 180ms;
+}
+/* Pointing at a closed place brings out what it is made of. */
+.map-place:hover > .map-footprint path {
+  fill: var(--map-line);
 }
 .map-status {
   flex-shrink: 0;
@@ -403,13 +423,13 @@
   font-size: clamp(14px, calc(var(--z) * 16px), 26px);
 }
 .map-place[data-role="main"] {
-  --pad: clamp(12px, calc(var(--z) * 24px), 32px);
+  --pad: clamp(12px, calc(var(--z) * 18px), 26px);
 }
 .map-place[data-role="main"] .map-face {
   display: flex;
   align-items: baseline;
   gap: 0.75rem;
-  padding-top: calc(var(--pad) * 0.7);
+  padding-top: calc(var(--pad) * 0.9);
 }
 .map-place[data-role="main"] .map-name {
   font-size: clamp(17px, calc(var(--z) * 22px), 32px);
@@ -420,7 +440,7 @@
   -webkit-line-clamp: 1;
 }
 .map-place[data-role="main"] .map-stat {
-  top: calc(var(--pad) * 0.95);
+  top: calc(var(--pad) * 1.15);
 }
 .map-place[data-role="group"] > .map-face {
   display: flex;
@@ -433,18 +453,32 @@
   font-size: clamp(13px, calc(var(--z) * 13px), 22px);
 }
 .map-place[data-role="group"] .map-line {
+  /* Beside its name only once the map is large enough for both. */
+  opacity: calc((var(--z) - 1.3) * 8);
   margin: 0;
   font-size: clamp(12px, calc(var(--z) * 12px), 15px);
   -webkit-line-clamp: 1;
 }
 
-/* A capability: a tile with its mark over its name, until there is room for its sentence. */
+/* A capability: its app's icon and its name, until there is room for its sentence. */
 .map-place[data-role="tile"] {
   border-radius: 8px;
+}
+.map-place[data-role="tile"]:not([data-face="name"]) {
   background: var(--map-tile);
 }
 .map-place[data-role="tile"] .map-name {
-  font-size: clamp(13px, calc(var(--k) * 15px), 24px);
+  gap: clamp(6px, calc(var(--k) * 10px), 12px);
+  font-size: clamp(13px, calc(var(--k) * 15px), 22px);
+}
+.map-place[data-role="tile"] .map-title {
+  overflow-wrap: normal;
+}
+.map-place[data-role="tile"][data-face="name"] .map-name {
+  height: 100%;
+}
+.map-place[data-role="tile"][data-face="name"] .map-face {
+  padding: 0 clamp(3px, calc(var(--k) * 6px), 12px);
 }
 .map-place[data-role="cell"] {
   border: 1px solid var(--map-line);
@@ -453,6 +487,9 @@
 }
 .map-place[data-role="cell"][data-face="name"] .map-name {
   height: 100%;
+}
+.map-place[data-role="cell"][data-face="name"] .map-face {
+  padding: 0 var(--pad);
 }
 .map-place[data-status="planned"] {
   border: 1px dashed var(--map-line-strong);
@@ -469,8 +506,8 @@
 .map-place[data-dim]:not([data-face="open"]) > * {
   opacity: 0.38;
 }
-.map-stage[data-thread] .map-place[data-role="group"] .map-line {
-  opacity: 0;
+.map-place[data-dim] [data-app-tile] {
+  filter: saturate(0.4);
 }
 .map-place[data-lit]:not([data-face="open"]) {
   background: var(--map-lit-land);
@@ -480,20 +517,18 @@
   color: inherit;
 }
 .map-place[data-selected]:not([data-face="open"]) {
-  background: var(--map-lit);
-  color: var(--map-land);
-}
-.map-place[data-selected]:not([data-face="open"]) :is(.map-icon, .map-line, .map-holds) {
-  color: inherit;
+  box-shadow: 0 0 0 2px var(--map-lit);
 }
 .map-chips {
   position: absolute;
+  z-index: 3;
+  top: calc(var(--pad) + clamp(23px, calc(var(--z) * 27px), 42px));
   right: var(--pad);
-  bottom: calc(var(--pad) * 0.8);
+  bottom: 6px;
   left: var(--pad);
   display: flex;
-  max-height: calc(100% - var(--pad) * 1.8 - 1.6em);
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 5px;
   overflow: hidden;
 }
@@ -610,14 +645,14 @@
 .map-corner {
   position: absolute;
   z-index: 4;
-  bottom: 16px;
+  bottom: 11px;
   display: flex;
+  flex-direction: column;
   align-items: flex-end;
   gap: 8px;
 }
 .map-zoom {
   display: flex;
-  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--map-line);
   border-radius: 6px;
@@ -631,7 +666,7 @@
   color: var(--map-muted);
 }
 .map-zoom button + button {
-  border-top: 1px solid var(--map-line);
+  border-left: 1px solid var(--map-line);
 }
 .map-zoom button:hover {
   background: var(--map-hover);
@@ -669,15 +704,14 @@
 .map-hint {
   position: absolute;
   z-index: 4;
-  bottom: 16px;
-  left: 50%;
+  bottom: 17px;
+  left: 1.25rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   color: var(--map-muted);
   font-size: 0.8125rem;
   pointer-events: none;
-  translate: -50% 0;
 }
 .map-hint svg {
   width: 1rem;
@@ -691,7 +725,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 384px;
+  width: 368px;
   overflow-y: auto;
   border-left: 1px solid var(--map-line);
   background: var(--map-raised);
@@ -1005,7 +1039,7 @@
   padding: 1rem 1.25rem 3rem;
 }
 .map-body[data-view="outline"][data-panel] .map-outline {
-  margin-right: 384px;
+  margin-right: 368px;
 }
 .map-outline > ul {
   max-width: 48rem;

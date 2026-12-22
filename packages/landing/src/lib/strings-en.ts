@@ -821,7 +821,6 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     wholeMap: "Show the whole map",
-    holds: (n) => (n === 1 ? "1 inside" : `${n} inside`),
     status: { shipped: "Shipped", experimental: "Experimental", planned: "Planned" },
     kind: {
       region: "Region",

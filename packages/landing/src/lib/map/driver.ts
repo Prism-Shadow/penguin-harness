@@ -26,6 +26,8 @@ const REST_MS = 260;
 
 export class MapDriver {
   camera: Camera = { x: 0, y: 0, z: 1 };
+  /** Where the camera is going: the end of the flight, or where it is. */
+  destination: Camera = this.camera;
   private options!: DriverOptions;
   private frameId = 0;
   private tick: ((now: number) => boolean) | null = null;
@@ -77,12 +79,14 @@ export class MapDriver {
     const from = this.camera;
     const path = flight(from, to, this.options.area);
     if (path.length < 0.002) return this.write(to, false);
+    this.destination = to;
     const duration = clamp(path.length * 420, 260, 1100);
     let start = 0;
     this.run((now) => {
       start ||= now;
       const t = Math.min(1, (now - start) / duration);
       this.write(path.at(ease(t)), false);
+      this.destination = to;
       return t < 1;
     });
   }
@@ -111,7 +115,7 @@ export class MapDriver {
   }
 
   private write(camera: Camera, byHand: boolean): void {
-    this.camera = camera;
+    this.camera = this.destination = camera;
     if (camera.z !== this.scaleWritten) {
       this.scaleWritten = camera.z;
       this.layer.style.setProperty("--z", String(camera.z));

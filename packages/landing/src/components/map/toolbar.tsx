@@ -65,7 +65,7 @@ function Menu({
   children,
 }: {
   label: string;
-  icon: "airplane" | "slidersHorizontal";
+  icon: "play" | "slidersHorizontal";
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -164,7 +164,7 @@ export function Toolbar({
           <kbd>{shortcut}</kbd>
         </button>
         {journeys.length > 0 && (
-          <Menu label={S.map.example.menu} icon="airplane">
+          <Menu label={S.map.example.menu} icon="play">
             {(close) => (
               <ul className="map-choices">
                 {journeys.map((journey) => (

@@ -25,7 +25,7 @@ import { neighbour } from "../../lib/map/neighbour";
 import type { Direction } from "../../lib/map/neighbour";
 import { placeAt, sceneAt } from "../../lib/map/scene";
 import type { Scene } from "../../lib/map/scene";
-import { litInside, route, standIn, threadLines } from "../../lib/map/thread";
+import { gutterFor, litInside, route, standIn, threadLines } from "../../lib/map/thread";
 import type { NodeIndex, Thread } from "../../lib/map/thread";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
@@ -78,13 +78,16 @@ const MARGIN = 20;
 const DOUBLE_MS = 380;
 const NO_CHIPS: readonly never[] = [];
 
+/** Kept free along the foot for the zoom buttons and the hint. */
+const FOOT = 52;
+
 /** The room the world is framed in: the free area less a margin. */
 function inset(area: Rect, margin: number): Rect {
   return {
     x: area.x + margin,
     y: area.y + margin,
     w: Math.max(80, area.w - 2 * margin),
-    h: Math.max(80, area.h - 2 * margin),
+    h: Math.max(80, area.h - margin - FOOT),
   };
 }
 
@@ -92,6 +95,10 @@ function inset(area: Rect, margin: number): Rect {
 function homeScale(layout: MapLayout, room: Rect): number {
   return layout.size.h > layout.size.w ? room.w / layout.size.w : fitScale(layout.size, room);
 }
+
+/** True once a card's heading, its name and its sentence, stands clear of what is under it. */
+const roomy = (place: { opensAt: number; head: number }, z: number) =>
+  place.opensAt < Infinity && place.head * z >= 92;
 
 const METER_REGION: Record<string, readonly string[]> = {
   entrances: ["commands"],
@@ -154,10 +161,17 @@ export function MapCanvas({
     for (const watch of watchers.current) watch(camera);
   }, []);
 
+  // Where a disposed driver was going: one made anew on the same stage goes on from there.
+  const left = useRef<Camera | null>(null);
+  const started = useRef(false);
   useLayoutEffect(() => {
     const driver = new MapDriver(stageRef.current!, layerRef.current!);
     driverRef.current = driver;
-    return () => driver.dispose();
+    return () => {
+      left.current = driver.destination;
+      started.current = false;
+      driver.dispose();
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -226,7 +240,7 @@ export function MapCanvas({
         const { x, y, z } = driver.camera;
         if (Math.hypot(dx, dy) > 1) driver.fly({ x: x + dx, y: y + dy, z });
       },
-      camera: () => driverRef.current!.camera,
+      camera: () => driverRef.current!.destination,
       restore: (camera) => {
         home.current = Math.abs(camera.z / minScale - 1) < 0.01;
         go(home.current ? homeCamera() : camera);
@@ -238,12 +252,11 @@ export function MapCanvas({
 
   // The first frame, and a stage or a panel that changes size: the world stays framed; elsewhere
   // the camera stays where it is and only what is on screen is read again.
-  const started = useRef(false);
   useLayoutEffect(() => {
     const driver = driverRef.current!;
     if (!started.current) {
       started.current = true;
-      driver.jump(homeCamera());
+      driver.jump(left.current ?? homeCamera());
     } else if (home.current) driver.fly(homeCamera());
     else look(driver.camera);
   }, [homeCamera, look]);
@@ -359,7 +372,8 @@ export function MapCanvas({
       const a = standIn(scene, nodes, journey.nodes[index]!);
       const b = standIn(scene, nodes, to);
       if (a === null || b === null || a === b) return [];
-      const line = route(layout.places.get(a)!.rect, layout.places.get(b)!.rect, scale);
+      const goal = layout.places.get(b)!.rect;
+      const line = route(layout.places.get(a)!.rect, goal, scale, gutterFor(a, goal, layout));
       return line ? [{ key: `${index}`, done: index < journey.current, ...line }] : [];
     });
   }, [journey, scene, nodes, layout, scale]);
@@ -396,9 +410,17 @@ export function MapCanvas({
           const place = layout.places.get(id)!;
           const inside = chips.get(id);
           const lit = thread !== null && (thread.id === id || thread.ids.has(id));
-          const count = place.children.filter(
-            (child) => planned || !layout.places.get(child)!.planned,
-          ).length;
+          // From afar a closed place shows how much it holds; a capability only once it is a card.
+          const footprint =
+            face !== "open" &&
+            !inside &&
+            place.children.length > 0 &&
+            (place.depth === 0 || (face === "card" && roomy(place, scale)))
+              ? place.children
+                  .map((child) => layout.places.get(child)!)
+                  .filter((child) => planned || !child.planned)
+                  .map((child) => child.rect)
+              : null;
           return (
             <PlaceView
               key={id}
@@ -410,6 +432,7 @@ export function MapCanvas({
               lit={lit}
               dim={thread !== null && !lit && !inside && !open.has(id)}
               selected={selected === id}
+              small={place.rect.w * scale < 136 || place.rect.h * scale < 44}
               tabStop={tabStop === id}
               chips={
                 inside
@@ -422,7 +445,7 @@ export function MapCanvas({
               }
               step={stops.get(id) ?? null}
               meters={metersOf(id)}
-              holds={count > 0 && place.depth > 0 ? S.map.holds(count) : null}
+              footprint={footprint}
               plannedLabel={S.map.status.planned}
               experimentalLabel={S.map.status.experimental}
             />
@@ -453,7 +476,7 @@ export function MapCanvas({
           />
         ))}
       </div>
-      <div className="map-corner" style={{ right: view.w - area.x - area.w + 16 }}>
+      <div className="map-corner" style={{ right: view.w - area.x - area.w + 20 }}>
         {where !== null && view.w >= 640 && (
           <Minimap
             layout={layout}

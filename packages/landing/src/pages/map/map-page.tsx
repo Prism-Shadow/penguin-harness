@@ -43,7 +43,7 @@ const STAY = { mapStay: true };
 const stays = (state: unknown) => (state as { mapStay?: boolean } | null)?.mapStay === true;
 
 const SHEET_BELOW = 900;
-const PANEL_WIDTH = 384;
+const PANEL_WIDTH = 368;
 
 interface PlaceResult extends SiteSearchResult {
   id: string;
@@ -160,6 +160,13 @@ export function MapPage() {
       if (target!.id !== null) map.reveal(target!.id);
     } else map.show(target!);
   }, [ready, target, location.key, location.state, navigationType]);
+  // Mounted again (another language): the first arrival is restored, not skipped.
+  useEffect(
+    () => () => {
+      arrived.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     const { key } = location;
     const map = canvas;
@@ -271,7 +278,7 @@ export function MapPage() {
   );
 
   return (
-    <div className="map" onKeyDown={onKeyDown}>
+    <div className="map site-ui" onKeyDown={onKeyDown}>
       <Toolbar
         path={path}
         locale={locale}
