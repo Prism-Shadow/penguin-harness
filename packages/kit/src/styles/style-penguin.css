@@ -3861,8 +3861,10 @@
       inset: auto -1px -1px;
       height: calc(var(--spacing) * 11);
       border-radius: 0 0 var(--bar-radius) var(--bar-radius);
-      /* From a pixel above the seam, so no gap can show between the two pieces. */
-      clip-path: inset(calc(50% - 1px) -1rem -1rem);
+      /* The fill starts a pixel above the seam, so no gap can show in it; the edge and the shadow
+         beside it start on the seam, where the upper half's end: overlapping, they would draw a
+         dark tick at each side. */
+      clip-path: polygon(-100% 50%, 0 50%, 0 calc(50% - 1px), 100% calc(50% - 1px), 100% 50%, 200% 50%, 200% 200%, -100% 200%);
       visibility: visible;
     }
 
