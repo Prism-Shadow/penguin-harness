@@ -32,6 +32,7 @@ export function uiStringsOf(dict: Strings): UiStrings {
     collapse: dict.nav.collapseGroup,
     linesBelow: dict.chat.linesBelow,
     showWhole: dict.chat.showWhole,
+    startsAbove: dict.chat.startsAbove,
     more: dict.chat.loadMore,
     fewer: dict.chat.showLess,
     previous: dict.common.previousPage,

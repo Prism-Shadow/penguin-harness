@@ -7,7 +7,7 @@
  * long for the box wraps wherever the edge falls, and a text of several lines numbers them, so a
  * wrapped row, which carries no number, cannot be taken for a line of its own.
  *
- * `ExactText` is the box. It shows sixteen rows and scrolls, and as long as rows are below, the
+ * `ExactText` is the box. It shows as many rows as its caller gives it (sixteen) and scrolls, and as long as rows are below, the
  * line under it says how many, beside the press that opens the text whole. That line stands
  * whenever the text runs past the box, at its end too, so nothing under it moves while the text is
  * scrolled. `ExactInline` is the same text in a line of its caller's.
@@ -16,6 +16,7 @@
  * right-to-left script would otherwise change places with its neighbours.
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { useUiStrings } from "../../../strings";
 import { TextAction } from "../../actions/text-action/text-action";
 
@@ -92,9 +93,11 @@ export interface ExactTextProps {
   label: string;
   /** A command or a path: laid out left to right, character by character. */
   code?: boolean;
+  /** The rows the box shows before it scrolls. */
+  rows?: number;
 }
 
-export function ExactText({ lines, label, code = false }: ExactTextProps) {
+export function ExactText({ lines, label, code = false, rows = 16 }: ExactTextProps) {
   const strings = useUiStrings();
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -133,8 +136,9 @@ export function ExactText({ lines, label, code = false }: ExactTextProps) {
         // A box that scrolls is reached and scrolled from the keyboard.
         tabIndex={runsPast ? 0 : undefined}
         onScroll={measure}
+        style={{ "--rows": rows } as CSSProperties}
         className={`overflow-y-auto rounded-md bg-surface px-2 pt-1.5 font-mono text-xs leading-5 text-fg ${
-          open ? "" : "max-h-[calc(16lh+--spacing(1.5))]"
+          open ? "" : "max-h-[calc(var(--rows)*1lh+--spacing(1.5))]"
         }`}
       >
         {drawn.map((line, i) => (

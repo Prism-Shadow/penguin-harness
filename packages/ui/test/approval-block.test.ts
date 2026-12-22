@@ -8,8 +8,8 @@
  *   wallpaper.css, checked in a browser).
  * - Pressing Allow or Deny hands that decision to the caller once, and both buttons hold still
  *   until the caller has settled it.
- * - Every argument of the call is there, whole and under its own name, and what the reader has to
- *   know about one stands with it; the model's account of the call comes after them.
+ * - Every argument of the call is there, whole and under its own name; the model's account of the
+ *   call comes after them, and what the reader has to know comes last, next to the buttons.
  * - An alias never stands alone: the tool's own name is beside it.
  * - A call a command-policy rule sent to a person says so, with its explanation on hover; a call
  *   the approval mode sent says nothing extra.
@@ -98,16 +98,11 @@ describe("ApprovalBlock", () => {
         toolName: "exec_command",
         fields: [
           { label: "cmd", lines: [["echo hallo"], ["  rm -f note.txt"]], boxed: true, code: true },
-          {
-            label: "workdir",
-            lines: [["../a/long/way/off"]],
-            code: true,
-            note: "Outside the workspace: /srv/off",
-          },
+          { label: "workdir", lines: [["../a/long/way/off"]], code: true },
           { label: "stdin", lines: [[]], empty: "empty" },
         ],
         said: { label: "The agent says:", lines: [["Look at the files"]] },
-        hidden: "1 character here would not be seen.",
+        warnings: ["Outside the workspace: /srv/off", "1 character here would not be seen."],
         onDecide: async () => {},
         labels,
       }),
@@ -121,11 +116,11 @@ describe("ApprovalBlock", () => {
       "  rm -f note.txt",
       "workdir",
       "../a/long/way/off",
-      "Outside the workspace: /srv/off",
       "stdin",
       "empty",
       "The agent says:",
       "Look at the files",
+      "Outside the workspace: /srv/off",
       "1 character here would not be seen.",
       "Allow",
     ];

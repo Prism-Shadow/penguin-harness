@@ -2,7 +2,8 @@
  * What the terminal prints before it asks whether a call may run (src/approval-request.ts).
  *
  * - Given any call, then it is printed, also when its one-line label seems to say it already.
- * - Given an argument name sent twice, then what the tool gets is printed: the last one.
+ * - Given an argument name sent twice, then what the tool gets is printed, the last one, and that
+ *   the name came twice is said next to the question.
  * - Given a command of several lines, then each is there with its number and its blanks.
  * - Given long texts, then all of each is there, however many lines and however long; when that is
  *   more than the window holds, the last line says how long it is.
@@ -46,9 +47,11 @@ describe("approvalRequestLines", () => {
   it("prints what the tool gets of an argument sent twice: the last one", () => {
     expect(lines("exec_command", '{"cmd":"git status","cmd":"rm -rf out"}')).toEqual([
       "cmd: rm -rf out",
+      t.approveRepeated("cmd"),
     ]);
     expect(lines("read_file", '{"file_path":"README.md","file_path":"id_rsa"}')).toEqual([
       "file_path: id_rsa",
+      t.approveRepeated("file_path"),
     ]);
   });
 
@@ -157,5 +160,11 @@ describe("approvalRequestLines", () => {
         { outside: [{ argument: "file_path", path: "/srv/a.md" }] },
       ),
     ).toEqual(["file_path: out/a.md", "content: x", t.approveOutside("/srv/a.md")]);
+    // Only since it was allowed: that is why it is asked again.
+    const outside = [{ argument: "file_path", path: "/srv/a.md", moved: true as const }];
+    expect(lines("read_file", { file_path: "a.md" }, { outside })).toEqual([
+      "file_path: a.md",
+      t.approveMoved("/srv/a.md"),
+    ]);
   });
 });

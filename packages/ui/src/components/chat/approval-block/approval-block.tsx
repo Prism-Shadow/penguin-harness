@@ -5,11 +5,13 @@
  * reader never has to open anything to find what they are approving. What runs leads and is
  * there to the character: every argument the call carries, under its own name, drawn by
  * `ExactText` (nothing joined, shortened or unseen; a long one scrolls in its box and says how many
- * lines are below). A path that leads somewhere the reader would not expect says so in words under
- * it. The model's own account of the call comes after all of that, small, and named as its word:
- * a sentence like "look at the files" can stand over any command.
+ * lines are below). The model's own account of the call comes after all of that, small, and named as
+ * its word: a sentence like "look at the files" can stand over any command.
  *
- * Characters nobody would have seen are drawn as marks, and one line over the buttons counts them.
+ * A conversation stands at its end, so of a tall block the buttons are in sight first. What the
+ * reader has to know about a call of any length therefore stands next to them: that a path leads
+ * out of the workspace, that characters nobody would have seen are drawn as marks (`warnings`), and,
+ * in the buttons' own row, that the call starts further up, with a press that brings its start.
  *
  * The buttons are words at every breakpoint: an action a person presses reads as "Allow" and
  * "Deny", never as a glyph. Both stay disabled while the decision is being submitted.
@@ -22,14 +24,15 @@
  * buttons, a shield glyph leading it and the longer explanation on hover: a person who set the
  * Session to allow everything would otherwise wonder why this one call stopped.
  */
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
 import { ExactInline, ExactText } from "../../content/exact-text/exact-text";
 import type { ExactLine } from "../../content/exact-text/exact-text";
+import { useUiStrings } from "../../../strings";
 
 export type ApprovalChoice = "allow" | "deny";
 
@@ -77,10 +80,10 @@ export interface ApprovalField {
   lines: readonly ExactLine[];
   /** Drawn in a box under its name (a command, a text of several lines), not beside it. */
   boxed?: boolean;
+  /** How many rows its box shows before it scrolls. */
+  rows?: number;
   /** A command or a path: laid out left to right, character by character. */
   code?: boolean;
-  /** What the reader has to know about the value: that a path leads outside the workspace. */
-  note?: string;
   /** What stands for a value with nothing in it. */
   empty?: string;
 }
@@ -93,8 +96,8 @@ export interface ApprovalRequest {
   noFields?: string;
   /** What the model says about the call, under the words that name it as the model's. */
   said?: { label: string; lines: readonly ExactLine[] };
-  /** How many characters are drawn as marks because they cannot be seen; absent for none. */
-  hidden?: string;
+  /** What the reader has to know before deciding, each a line of its own next to the buttons. */
+  warnings?: readonly string[];
   /** Why the call asks when the person's approval mode would not have: the line, and its hover explanation. */
   reason?: { text: string; hint?: string };
   onDecide: (decision: ApprovalChoice) => Promise<void>;
@@ -134,7 +137,7 @@ function NoteLine({
   );
 }
 
-function Field({ label, lines, boxed, code, note, empty }: ApprovalField) {
+function Field({ label, lines, boxed, rows, code, empty }: ApprovalField) {
   const nothing = lines.every((line) => line.length === 0) && lines.length <= 1;
   const name = <dt className="shrink-0 font-mono text-xs leading-5 text-fg-muted">{label}</dt>;
   return (
@@ -146,17 +149,68 @@ function Field({ label, lines, boxed, code, note, empty }: ApprovalField) {
         {nothing ? (
           <span className="text-fg-muted">{empty}</span>
         ) : boxed ? (
-          <ExactText lines={lines} label={label} code={code} />
+          <ExactText lines={lines} label={label} code={code} rows={rows} />
         ) : (
           <ExactInline lines={lines} code={code} className="font-mono" />
         )}
-        {note !== undefined && (
-          <NoteLine icon={ICONS.triangleAlert} strong>
-            {note}
-          </NoteLine>
-        )}
       </dd>
     </div>
+  );
+}
+
+/** What may lie over a conversation's top edge: the heads of a work group and of the call's own row. */
+const HEAD = 72;
+
+/** The box `el` scrolls in; null for the window. */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  let box = el.parentElement;
+  while (box !== null && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+    box = box.parentElement;
+  }
+  return box;
+}
+
+/**
+ * In the buttons' row while the start of `block` is above what is in sight: says so, and brings it.
+ * It stands at the row's far end, so the two buttons never move as it comes and goes.
+ */
+function RequestStart({ block }: { block: RefObject<HTMLElement | null> }) {
+  const strings = useUiStrings();
+  const [above, setAbove] = useState(false);
+  useEffect(() => {
+    const el = block.current;
+    // The call begins under the tool's name: with that in sight nothing of it is missing.
+    const name = el?.firstElementChild;
+    if (!el || !name || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const { isIntersecting, boundingClientRect: at, rootBounds } = entry!;
+        setAbove(!isIntersecting && at.top < (rootBounds?.top ?? 0));
+      },
+      { root: scrollerOf(el), rootMargin: `-${HEAD}px 0px 0px` },
+    );
+    observer.observe(name);
+    return () => observer.disconnect();
+  }, [block]);
+  if (!above) return null;
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="ml-auto"
+      onClick={() => {
+        const el = block.current;
+        if (el === null) return;
+        // The press goes once the start is in sight; the focus goes there with the eye.
+        el.focus({ preventScroll: true });
+        const by = el.getBoundingClientRect().top - HEAD;
+        const box = scrollerOf(el);
+        (box ?? window).scrollBy({ top: by - (box?.getBoundingClientRect().top ?? 0) });
+      }}
+    >
+      <GlyphIcon d={ICONS.arrowUp} size={ICON_SIZE.inlineGlyph} />
+      {strings.startsAbove}
+    </Button>
   );
 }
 
@@ -166,16 +220,20 @@ export function ApprovalBlock({
   fields,
   noFields,
   said,
-  hidden,
+  warnings = [],
   reason,
   onDecide,
   labels,
 }: ApprovalBlockProps) {
+  const block = useRef<HTMLDivElement>(null);
   return (
     <div
+      ref={block}
+      // The press that brings the start puts the focus here.
+      tabIndex={-1}
       data-wallpaper-surface="tone"
       data-tone="warning"
-      className="space-y-2 border-t border-line-muted bg-tone-attention-bg px-3 py-2"
+      className="space-y-2 border-t border-line-muted bg-tone-attention-bg px-3 py-2 outline-none"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 break-all rounded-md bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-fg">
@@ -199,17 +257,20 @@ export function ApprovalBlock({
           {said.label} <ExactInline lines={said.lines} />
         </p>
       )}
-      {hidden !== undefined && (
-        <NoteLine icon={ICONS.eyeOff} strong>
-          {hidden}
+      {warnings.map((warning, i) => (
+        <NoteLine key={i} icon={ICONS.triangleAlert} strong>
+          {warning}
         </NoteLine>
-      )}
+      ))}
       {reason !== undefined && (
         <NoteLine icon={ICONS.shieldAlert} tooltip={reason.hint}>
           {reason.text}
         </NoteLine>
       )}
-      <ApprovalButtons onDecide={onDecide} labels={labels} />
+      <div className="flex flex-wrap items-center gap-2">
+        <ApprovalButtons onDecide={onDecide} labels={labels} />
+        <RequestStart block={block} />
+      </div>
     </div>
   );
 }
