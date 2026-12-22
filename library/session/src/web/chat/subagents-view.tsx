@@ -78,6 +78,7 @@ import {
 import { useChildSessions, useChildTranscript } from "./use-child-sessions";
 import { AgentTopologyView } from "./agent-topology-view";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
+import { ownSend } from "./own-send";
 import { useListedAwayCover } from "./machine-cover";
 import { useAgentSkills } from "./use-agent-skills";
 
@@ -137,6 +138,7 @@ export function SubagentsView({
   // The selected child's composer, for the stream above it: "Add to conversation" in the
   // child's selection menu stages the excerpt there, in the conversation it was selected in.
   const childComposerRef = useRef<ComposerControl | null>(null);
+  const childStreamRef = useRef<HTMLDivElement | null>(null);
   const addChildExcerpt = useCallback((reference: ComposerReference) => {
     childComposerRef.current?.addReference(reference);
   }, []);
@@ -417,6 +419,7 @@ export function SubagentsView({
                 items={activeModel.items}
                 version={embedded ? (embedded.lastActivityLocalMs ?? embedded.items.length) : 0}
                 ctx={childCtx}
+                scrollElRef={childStreamRef}
                 onAddExcerpt={addChildExcerpt}
                 findRegion="subagent"
               />
@@ -429,6 +432,7 @@ export function SubagentsView({
             <SubagentComposer
               key={`composer-${active.sessionId}`}
               controlRef={childComposerRef}
+              streamRef={childStreamRef}
               sessionId={session.sessionId}
               childSessionId={active.sessionId}
               running={activeRunning}
@@ -585,6 +589,7 @@ function countDeliveredInputs(model: StreamModel): number {
  */
 function SubagentComposer({
   controlRef,
+  streamRef,
   sessionId,
   childSessionId,
   running,
@@ -601,6 +606,8 @@ function SubagentComposer({
 }: {
   /** Handed to the ChatInput: the child stream's selection menu stages excerpts through it. */
   controlRef: RefObject<ComposerControl | null>;
+  /** The child's transcript above, which a send takes to the message (own-send.ts). */
+  streamRef: RefObject<HTMLDivElement | null>;
   sessionId: string;
   childSessionId: string;
   running: boolean;
@@ -672,7 +679,7 @@ function SubagentComposer({
           variant="subagent"
           controlRef={controlRef}
           status={running ? "running" : "idle"}
-          onSend={async (input: TaskInputPart[]) => {
+          onSend={ownSend(streamRef, async (input: TaskInputPart[]) => {
             const text = input
               .filter((p): p is { type: "text"; text: string } => p.type === "text")
               .map((p) => p.text)
@@ -686,8 +693,8 @@ function SubagentComposer({
               sendFailure(err);
               return false;
             }
-          }}
-          onSteer={async (text: string) => {
+          })}
+          onSteer={ownSend(streamRef, async (text: string) => {
             try {
               await send(text);
               // steered/started/resumed alike: the message reached the child (the race where
@@ -698,7 +705,7 @@ function SubagentComposer({
               sendFailure(err);
               return "failed";
             }
-          }}
+          })}
           steeringDeliveredCount={deliveredInputs}
           onStop={async () => {
             await abortSubagent(sessionId, childSessionId).catch(() => undefined);

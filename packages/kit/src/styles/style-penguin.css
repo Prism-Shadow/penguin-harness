@@ -1888,9 +1888,11 @@
   }
 
   /* MARK: InfoPopover */
-  /* A circled "?" in the line of the title it explains: quiet until hovered or open. */
+  /* A circled "?" in the line of the title it explains: quiet until hovered or open. The mark is
+     smaller than a click needs, so a 24px square around its middle takes the click: past the
+     mark by 3 or 4px, inside the gap a label keeps to it. */
   .pk-info-popover-trigger {
-    @apply size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-3.5 [&_svg]:pointer-events-none;
+    @apply relative after:absolute after:inset-[calc(50%-12px)] size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-3.5 [&_svg]:pointer-events-none;
   }
 
   /* As wide as its text up to 18rem; a short breakdown stays narrow. */
@@ -1999,6 +2001,12 @@
   /* MARK: Resizable */
   .pk-resizable-handle-icon {
     @apply bg-border h-6 w-1 rounded-lg;
+  }
+
+  /* Held, the divider lies over its panels: a web page in one of them would take the pointer. */
+  .pk-resizable-handle[data-separator="active"]::before {
+    @apply fixed inset-0 z-[2147483647];
+    content: "";
   }
 
   /* MARK: Scroll Area */
@@ -2979,9 +2987,14 @@
   /* The row is the full width of its list: the line takes it, and the chevron ends it, so the
      chevrons (and the figures before them) of a list form one column. The focus ring's offset is
      the surface under the head; a stuck head's fill (a border image) would cover the ring and the
-     scroller clips above it, so there the ring is drawn inset, as an outline over the fill. */
+     scroller clips above it, so there the ring is drawn inset, as an outline over the fill.
+     A line of text is lower than a click needs: the row pads itself to 24px and takes the padding
+     back as margin, so it moves nothing and reaches 2px into the gap on either side, over the open
+     body that starts under it (`relative`). */
   .pk-trace-collapsible-trigger {
-    @apply gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
+    padding-block: max(0px, (24px - 1lh) / 2);
+    margin-block: min(0px, (1lh - 24px) / 2);
+    @apply relative gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
   }
 
   /* A row with nothing to open has no chevron. Where a sibling row does open (in a Trace, a
@@ -3241,6 +3254,12 @@
      outranks any Button variant passed to it. */
   .pk-message-scroller-button.pk-button {
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
+  }
+
+  /* As wide as its label ("2 new messages"), never the column it is centred on; an icon button's
+     own size outranks this. */
+  :where(.pk-message-scroller-button) {
+    @apply w-fit;
   }
 
   .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
@@ -4839,7 +4858,12 @@
      `px-(--dock-gutter)`. */
   .pk-dock {
     --dock-gutter: --spacing(3);
-    @apply relative flex shrink-0 flex-col overflow-hidden data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
+    @apply relative flex shrink-0 flex-col overflow-clip data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
+
+    /* Cut at its edge but for the 3px the resize handle reaches out over it. */
+    &[data-state="open"] {
+      overflow-clip-margin: 3px;
+    }
   }
 
   /* In a window narrower than 38rem a right dock lies over its parent (dock.tsx), so the parent is
@@ -4957,20 +4981,19 @@
     @apply gap-0.5;
   }
 
+  /* It lies over the edge's line and 2px of the page before it, as well as inside the dock: one
+     grabs the line one sees. */
   .pk-dock-resize-handle {
-    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:top-0 in-data-[side=bottom]:h-1.5 in-data-[side=right]:inset-y-0 in-data-[side=right]:start-0 in-data-[side=right]:w-1.5 outline-none after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-0 in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-0 in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
+    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:-top-[3px] in-data-[side=bottom]:h-[9px] in-data-[side=right]:inset-y-0 in-data-[side=right]:-start-[3px] in-data-[side=right]:w-[9px] outline-none after:absolute after:transition-colors hover:after:bg-ring/60 data-hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-px in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-px in-data-[side=right]:after:w-0.5 in-[.pk-dock[data-resizing]]:after:bg-ring;
   }
 
   /* MARK: PageHeader */
   /* PageFrame: one scroller and one centred column for every top-level page. The scrollbar's room
-     is reserved whether the page scrolls or not: on both sides, so the column stays centred, except
-     in a narrow window, which can't spare it twice. The padding steps with the frame's own width
-     (not the viewport's: a page beside an open sidebar is narrow sooner). */
+     is reserved whether the page scrolls or not, on its own side only: the column's gutter gives it
+     back below. The padding steps with the frame's own width (not the viewport's: a page beside an
+     open sidebar is narrow sooner). */
   .pk-page-frame {
     scrollbar-gutter: stable;
-    @variant md {
-      scrollbar-gutter: stable both-edges;
-    }
     @apply @container/page-frame h-full min-h-0 w-full flex-1 overflow-y-auto overscroll-contain;
   }
 
@@ -5225,14 +5248,15 @@
   }
 
   .pk-floating-ball-tuck {
-    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
+    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 min-h-[24px] min-w-[24px] rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
   /* The handle appears once the ball has left (it fades in after the exit). It is a tab of the
      ball's own surface with a chevron that points back into the page, so it reads as something to
-     pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge. */
+     pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge, and
+     never narrower than a click needs. */
   .pk-floating-ball-handle {
-    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
+    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 }
 
@@ -5981,7 +6005,7 @@
   /* MARK: Toc */
   /* No rail and no marker: the current link is ink in the medium weight, the others muted. */
   .pk-toc {
-    @apply gap-2 text-[13px];
+    @apply gap-2 text-[0.8125rem];
   }
 
   .pk-toc-title {
@@ -6099,7 +6123,7 @@
     @apply text-foreground;
 
     &:where(.pk-typography-size-default) {
-      @apply text-[15px] leading-[1.7];
+      @apply text-[0.9375rem] leading-[1.7];
     }
 
     &:where(.pk-typography-size-sm) {

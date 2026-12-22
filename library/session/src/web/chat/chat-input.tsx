@@ -211,8 +211,10 @@ import {
   isPhotoFile,
   localizedShortText,
   longPasteFileName,
+  readPaste,
   skillSlashItems,
   splitDroppedFiles,
+  TEXT_ONLY_BOX,
   useAgentAvatarSrc,
   useAuth,
   useKeepCornerClear,
@@ -245,6 +247,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
+import { useKeptFiles } from "./use-kept-files";
 import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
@@ -799,6 +802,7 @@ function trayStatus(
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
       if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
+      if (reason === "lost") return { state: "error", label: S.chat.attachmentLost };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }
@@ -1381,6 +1385,8 @@ export function ChatInput({
       tray.dispose();
     };
   }, [tray, draftUploads]);
+  // A draft's files are kept by the store its tray comes from (draft-uploads.ts).
+  useKeptFiles(tray, variant === "session" && !draftUploads ? sessionId : undefined);
   const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Preserved across in-session eviction in the in-memory
@@ -2727,22 +2733,22 @@ export function ChatInput({
     if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
+  // Copied files go the way dropped ones do (addDroppedFiles); which of the clipboard's forms is
+  // the copy, and what is only its icon or its picture, is lib/paste-files.ts.
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    // The subagent variant takes text only: a pasted file/image falls through to the
-    // browser's default handling (which drops the binary and keeps any text).
-    if (variant !== "session") return;
-    const files: File[] = [];
-    for (const item of e.clipboardData.items) {
-      if (item.kind === "file") {
-        const file = item.getAsFile();
-        if (file) files.push(file);
-      }
-    }
-    if (files.length > 0) {
+    const paste = readPaste(e.clipboardData);
+    if (paste.kind === "files") {
       e.preventDefault();
-      addFiles(files);
+      if (variant !== "session") {
+        TEXT_ONLY_BOX.onFilesRejected();
+        return;
+      }
+      if (paste.refused.length > 0) toastError(S.chat.pasteRefused([...paste.refused]));
+      if (paste.files.length > 0) addDroppedFiles([...paste.files]);
       return;
     }
+    // The subagent variant has nowhere to attach a long text: it goes in as it is.
+    if (variant !== "session") return;
     // A paste too long for the text box (a whole log) is attached as a text file instead:
     // inserted, it makes every later keystroke re-render the whole text and the tab hangs.
     // Goal mode takes no file attachments, so there the text goes in as it always did.
@@ -3179,11 +3185,24 @@ export function ChatInput({
                   S.chat.contextWindowUnderThreshold(
                     humanizeTokens(attention.window),
                     humanizeTokens(attention.threshold),
+                    humanizeTokens(attention.startsAt),
                   )
                 )}
               </AlertDescription>
               <AlertAction>
-                {hasOpenAgentSettings && (
+                {attention.kind === "window" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    // A failure says so itself, and the notice stays.
+                    onClick={() =>
+                      liveRef.current.onChangeCompactionLimit?.(attention.startsAt).catch(() => {})
+                    }
+                  >
+                    {S.chat.contextWindowUnderThresholdFix(humanizeTokens(attention.startsAt))}
+                  </Button>
+                )}
+                {attention.kind === "refused" && hasOpenAgentSettings && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -3844,8 +3863,10 @@ export function ChatInput({
           >
             <PromptInput
               // Files are this composer's own (images and attachments above); the kit's staging
-              // takes none, so a paste or drop it sees adds nothing twice.
-              accept="application/x-penguin-none"
+              // takes none, so a paste or drop it sees adds nothing twice. A subagent's box, which
+              // takes text only, says so when a file is dropped on it.
+              accept={TEXT_ONLY_BOX.accept}
+              onFilesRejected={variant === "session" ? undefined : TEXT_ONLY_BOX.onFilesRejected}
               onSubmit={() => {}}
               variant="raised"
               className="@container"

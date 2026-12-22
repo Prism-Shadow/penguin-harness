@@ -31,6 +31,8 @@ interface ServerEventFrame {
   contextWindow?: number | string;
   toolCall?: AmspRecord<ToolCallPayload>;
   origin?: string[];
+  /** A command-policy rule asked (`approval_request`), not the Session's approval mode. */
+  reason?: { kind: "policy"; rule: string };
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
 }
@@ -177,9 +179,13 @@ export interface WatchTaskOptions {
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals. Answering null does the
-   * same for one call, and ends the watch: nobody here can decide it.
+   * same for one call, and ends the watch: nobody here can decide it. `rule` names the
+   * command-policy rule that asked, where the Session's approval mode did not.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | null>;
+  approvalPrompt?: (
+    tc: AmspRecord<ToolCallPayload>,
+    rule?: string,
+  ) => Promise<ApprovalDecision | null>;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -281,7 +287,7 @@ export async function watchTask(
       let decision: ApprovalDecision | null = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc);
+        decision = await prompt(tc, ev.reason?.rule);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).

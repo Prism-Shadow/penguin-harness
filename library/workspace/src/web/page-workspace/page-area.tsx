@@ -19,7 +19,7 @@ import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
 import { fadeIn, leaveInPlace, reducedMotion, timing, usePresence, useSwapFade } from "../motion";
-import { MAX_MOUNTED_SESSIONS, selectMountedPages } from "./session-mount-cap";
+import { MAX_MOUNTED_SESSIONS, selectMountedPages, staysOpen } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
  * distinguish an explicit New chat from resuming the already-open draft. */
@@ -58,9 +58,12 @@ let mountedPageViewports = 0;
 export function PageArea({
   renderRoute,
   layers,
+  mended = 0,
 }: {
   renderRoute: (location: string | Location) => ReactNode;
   layers: ReactNode;
+  /** Counts the mendings of the Project's config file: the pages it was refused to start over. */
+  mended?: number;
 }) {
   useLayoutEffect(() => {
     mountedPageViewports += 1;
@@ -251,7 +254,12 @@ export function PageArea({
       className={`relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
-        <div key={location.pathname} ref={routeBoxRef} data-page-route="" className="h-full">
+        <div
+          key={`${mended}:${location.pathname}`}
+          ref={routeBoxRef}
+          data-page-route=""
+          className="h-full"
+        >
           <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
             <Outlet />
           </ErrorBoundary>
@@ -267,7 +275,7 @@ export function PageArea({
         >
           {/* Keyed on its reloads: a reload mounts the page afresh in the slot it keeps. */}
           <ErrorBoundary
-            key={reloads.get(page.id) ?? 0}
+            key={`${reloads.get(page.id) ?? 0}:${staysOpen(page) ? 0 : mended}`}
             fallback={(error) => <RescuePanel error={error} />}
           >
             {page.kind === "workbenches" ? (

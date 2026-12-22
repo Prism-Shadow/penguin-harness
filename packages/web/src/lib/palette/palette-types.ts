@@ -74,12 +74,20 @@ export interface PaletteItem {
   shortcut?: string | null;
   run: () => void;
   secondary?: PaletteSecondary;
+  /** Its actions act on the panel itself, which stays open (a recent search, run again). */
+  staysOpen?: boolean;
 }
 
 export interface PaletteSourceResult {
   items: readonly PaletteItem[];
   /** An answer is on its way; the items shown are the last ones the source had. */
   pending?: boolean;
+  /** Asking for some of it failed: the items are what is known without it. Asks again. */
+  retry?: () => void;
+  /** How many things there are, when `items` holds fewer of them. */
+  total?: number;
+  /** There may be more than the source can tell: the count is what it knows of, and says so. */
+  more?: boolean;
   /**
    * The source has things to find although it shows no rows now (Settings, whose rows appear
    * only once something is typed). Without it, a source is offered only while it has rows.

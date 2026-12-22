@@ -295,6 +295,7 @@
 @source inline("data-[side=right]:right-0");
 @source inline("data-[side=right]:top-1/2!");
 @source inline("data-[side=top]:-bottom-2.5");
+@source inline("data-[size=sm]:after:-inset-x-1");
 @source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:*:data-[slot=trace-icon]:text-destructive");
 @source inline("data-[status=pending]:*:data-[slot=trace-icon]:opacity-60");
@@ -742,7 +743,6 @@
 @source inline("ring-offset-background");
 @source inline("rotate-45");
 @source inline("rotate-90");
-@source inline("rounded");
 @source inline("rounded-(--cell-radius)");
 @source inline("rounded-[2px]");
 @source inline("rounded-[inherit]");
@@ -764,9 +764,9 @@
 @source inline("scale-50");
 @source inline("scroll-fade");
 @source inline("scroll-fade-x");
-@source inline("scroll-fade-y");
 @source inline("scroll-m-20");
 @source inline("scroll-my-1");
+@source inline("scroll-px-8");
 @source inline("scrollbar-gutter-stable");
 @source inline("scrollbar-none");
 @source inline("scrollbar-thin");

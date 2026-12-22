@@ -219,6 +219,8 @@ interface KitStrings {
   moreInfoAbout: string
   /** FieldLabel's `optional` marker, after the label's text. */
   optional: string
+  /** The menu of every tab at the end of a TabsList that is too narrow for them. */
+  allTabs: string
   /** DockTab's close button when the tab has no text (with text it is "Close README.md"). */
   closeTab: string
   /** FloatingPanel's resize grip. */
@@ -468,6 +470,7 @@ const en: KitStrings = {
   moreInfo: "More info",
   moreInfoAbout: "More info: {subject}",
   optional: "(optional)",
+  allTabs: "All tabs",
   closeTab: "Close tab",
   resizePanel: "Resize panel",
   hideToEdge: "Hide to edge",
@@ -682,6 +685,7 @@ const zh: KitStrings = {
   moreInfo: "说明",
   moreInfoAbout: "说明：{subject}",
   optional: "（可选）",
+  allTabs: "全部标签页",
   closeTab: "关闭标签页",
   resizePanel: "调整面板大小",
   hideToEdge: "收到边缘",
