@@ -16,6 +16,14 @@ function restoreStyle(el: HTMLElement, saved: string | null) {
   else el.setAttribute("style", saved)
 }
 
+/** Fixes an element at `height`, so nothing measured inside it changes the layout around it. */
+function holdHeight(el: HTMLElement, height: number): string | null {
+  const saved = el.getAttribute("style")
+  for (const property of ["height", "min-height", "max-height"])
+    el.style.setProperty(property, `${height}px`, "important")
+  return saved
+}
+
 /** The width an element takes on one row: its max-content width, whatever the current layout. */
 function oneRowWidth(actions: HTMLElement) {
   const saved = applyOneRowStyle(actions)
@@ -60,6 +68,7 @@ function runStackBatch(jobs: Iterable<StackJob>) {
   // Phase 1: read container geometry while layout is clean (zero writes yet).
   const active: Array<{
     job: StackJob
+    height: number
     room: number
     gap: number
     iconColumn: number
@@ -83,6 +92,7 @@ function runStackBatch(jobs: Iterable<StackJob>) {
     const iconColumn = icon ? icon.getBoundingClientRect().width + gap : 0
     active.push({
       job,
+      height: container.getBoundingClientRect().height,
       room,
       gap,
       iconColumn,
@@ -93,6 +103,14 @@ function runStackBatch(jobs: Iterable<StackJob>) {
     })
   }
   if (active.length === 0) return
+
+  // While it is measured, a container keeps its height. Actions wrapped over two rows go back to one
+  // for the reading, and the browser would lay the page out around a shorter notice: a transcript
+  // above it, scrolled to its end, is clamped to the taller viewport and left short of its end.
+  const heldStyles = new Map<HTMLElement, string | null>()
+  for (const { job, height } of active) {
+    if (!heldStyles.has(job.container)) heldStyles.set(job.container, holdHeight(job.container, height))
+  }
 
   // Phase 2: measure every actions element's true max-content width in one batched write->read->restore pass.
   for (const item of active) {
@@ -119,6 +137,8 @@ function runStackBatch(jobs: Iterable<StackJob>) {
       restoreStyle(needTitle[i]!.titleEl!, savedTitles[i]!)
     }
   }
+
+  for (const [container, saved] of heldStyles) restoreStyle(container, saved)
 
   // Phase 4: commit all dataset mutations together.
   for (const item of active) {

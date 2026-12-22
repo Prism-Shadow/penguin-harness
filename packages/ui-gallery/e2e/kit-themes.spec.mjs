@@ -7,7 +7,7 @@ for (const pack of ["modern", "github", "geek", "doodle"]) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/app.html?route=/plugins&theme=${pack}&mode=${mode}&lang=en`);
       await page.locator("html[data-gallery-ready]").waitFor();
-      const filter = page.getByRole("combobox", { name: "Group by", exact: true });
+      const filter = page.getByRole("combobox", { name: "Machine", exact: true });
       await expect(filter).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme", pack);
       expect(await page.locator("html").evaluate((el) => el.classList.contains("dark"))).toBe(
@@ -17,7 +17,7 @@ for (const pack of ["modern", "github", "geek", "doodle"]) {
         const css = getComputedStyle(el);
         const mismatches = [];
         for (const [kit, theme] of [
-          ["--background", "--ui-canvas"],
+          ["--background", "--ui-shell-main-bg"],
           ["--foreground", "--ui-fg"],
           ["--primary", "--ui-accent"],
           ["--primary-foreground", "--ui-accent-fg"],
@@ -32,7 +32,7 @@ for (const pack of ["modern", "github", "geek", "doodle"]) {
       });
       expect(mismatches).toEqual([]);
       await filter.click();
-      await expect(page.getByRole("option", { name: "Group by content" })).toBeVisible();
+      await expect(page.getByRole("option", { name: "This machine" })).toBeVisible();
       const menu = page.getByRole("listbox");
       await expect(menu).toBeInViewport();
       expect(await menu.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(
@@ -66,7 +66,7 @@ test("Appearance loads the imported theme, its accent and a font override", asyn
     .last()
     .click();
   await expect.poll(() => token("--primary")).toBe("#2c4f9e");
-  await page.locator("#appearance-font-latin").click();
+  await page.getByRole("combobox", { name: "Fonts · Latin", exact: true }).click();
   await page.getByRole("option", { name: "Mona Sans", exact: true }).click();
   await expect.poll(() => token("--font-sans")).toContain("Mona Sans");
   await expect(trigger).toHaveCSS("font-family", /Mona Sans/);
@@ -118,13 +118,16 @@ for (const width of [390, 1440]) {
 }
 
 test("Host breakpoints override the Kit's default width", async ({ page }) => {
-  await openAppearance(page, 1440);
-  const trigger = page.locator("#appearance-theme-select");
+  // An Agent's author: the select fills its field on a phone (`w-full`) and is held to `sm:w-64`
+  // from there up.
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.goto("/app.html?route=/agents/docs-expert&mode=light&lang=en");
+  await page.locator("html[data-gallery-ready]").waitFor();
+  const trigger = page.locator("#docs-expert-author");
+  await expect(trigger).toBeVisible();
   await expect
     .poll(() =>
       trigger.evaluate((el) => {
-        // The field, not the trigger's parent: a responsive Field wraps its control (and any
-        // control beside it) in a row of their own, as wide as what it holds.
         const host = el.closest('[data-slot="field"]').getBoundingClientRect();
         const width = el.getBoundingClientRect().width;
         return width > 190 && width < host.width - 30;

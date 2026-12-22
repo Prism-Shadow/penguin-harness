@@ -184,7 +184,7 @@ import {
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
 import { isPanelOpen } from "@prismshadow/penguin-library-session/web/dock/dock-state";
-import { useDockAreaWidth } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
+import { useDockArea } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
 import { useOptionalDockPanel } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import { dockBodyWidthFor } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 import type {
@@ -825,14 +825,14 @@ export function WorkspaceBrowser({
   // implementation (`dockBodyWidthFor` over `DockPanelArea`'s live host width + `panelWidth()`)
   // so Render 1 mounts the final layout mode directly without a flushSync narrow/wide remount.
   const dockPanel = useOptionalDockPanel();
-  const dockHostWidth = useDockAreaWidth();
+  const dockArea = useDockArea();
   const [initialDockWidth] = useState(() =>
     inDock && dockPanel !== null
       ? dockBodyWidthFor({
           position: dockPanel.position,
           merged: dockPanel.merged,
           fullscreen: dockPanel.fullscreen,
-          hostWidth: dockHostWidth,
+          hostWidth: dockArea?.width ?? null,
         })
       : 0,
   );

@@ -394,19 +394,15 @@ export function pinArrivals(host: Element): void {
       });
       const ancestorOpts: MutationObserverInit = {
         attributes: true,
-        attributeFilter: [
-          "style",
-          "class",
-          "hidden",
-          "data-reveal",
-          "data-theme",
-          "data-theme-base",
-          "data-motion",
-        ],
+        attributeFilter: ["style", "class", "hidden", "data-reveal"],
         attributeOldValue: true,
       };
+      // The root says how the whole app looks (its mode, motion, accent and more), and any of that
+      // may restart a fade. It changes seldom, so every attribute of it counts, none by name.
+      const rootOpts: MutationObserverInit = { attributes: true, attributeOldValue: true };
+      const root = host.ownerDocument?.documentElement ?? null;
       for (let p: Element | null = host; p !== null; p = p.parentElement) {
-        ext.observe(p, ancestorOpts);
+        ext.observe(p, p === root ? rootOpts : ancestorOpts);
       }
       const head = host.ownerDocument?.head ?? null;
       if (head !== null) {

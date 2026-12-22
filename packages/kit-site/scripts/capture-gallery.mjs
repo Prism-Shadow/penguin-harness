@@ -30,7 +30,10 @@
  *   --quality   WebP quality, 0–100               (default 74)
  *   --port      the --ref server's port           (default 7430)
  *   --commit    with --base, the commit the served app was built from (default: this checkout's HEAD)
- *   --settle    ms to wait after the app is ready (default 1500)
+ *   --settle    ms the page must have stood still before its picture (default 1500)
+ *
+ * Every shot is taken at one moment and in one timezone (`CAPTURE_CLOCK`), as the comparison that
+ * holds the app to the `after` set is (packages/ui-gallery/e2e/kit-snapshots.spec.mjs).
  *
  * Sizes: the desktop window is shot at 1× (1440 × 900): the page shows it at most ~1100 CSS px
  * wide, so 1× is already more pixels than a 1× screen shows, and a 2× set would triple the
@@ -44,7 +47,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 // Pure data, read by Node's type stripping (the module documents that it carries no value import).
-import { SURFACE_IDS, surfaceById } from "../../ui-gallery/src/app/surfaces.ts";
+import { fixDate, settled } from "../../ui-gallery/scripts/still-picture.mjs";
+import { CAPTURE_CLOCK, SURFACE_IDS, surfaceById } from "../../ui-gallery/src/app/surfaces.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const site = path.resolve(here, "..");
@@ -152,6 +156,7 @@ function frameUrl(base, surface, mode, lang) {
   url.searchParams.set("route", surface.route);
   url.searchParams.set("mode", mode);
   url.searchParams.set("lang", lang);
+  url.searchParams.set("still", "1");
   if (surface.signedOut) url.searchParams.set("auth", "out");
   if (surface.open) url.searchParams.set("open", surface.open);
   if (surface.window) url.searchParams.set("window", surface.window);
@@ -208,8 +213,10 @@ try {
     const context = await browser.newContext({
       viewport: { width: frame.width, height: frame.height },
       deviceScaleFactor: frame.scale,
+      timezoneId: CAPTURE_CLOCK.timezoneId,
     });
     const page = await context.newPage();
+    await fixDate(page, CAPTURE_CLOCK.time);
     for (const mode of modes) {
       for (const lang of langs) {
         const dir = path.join(root, view, `${mode}-${lang}`);
@@ -218,9 +225,9 @@ try {
           const surface = surfaceById(id);
           await page.goto(frameUrl(source.base, surface, mode, lang), { waitUntil: "load" });
           await page.waitForSelector("html[data-gallery-ready]", { timeout: 60_000 });
-          // A surface that opens a dialog is not ready until the dialog is on screen.
-          if (surface.open) await page.waitForSelector('[role="dialog"]', { timeout: 30_000 });
-          await page.waitForTimeout(settle);
+          // A surface that opens Settings is not ready until its page is on screen.
+          if (surface.open) await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
+          await settled(page, { quiet: settle });
           const png = await page.screenshot();
           const file = path.join(dir, `${id}.webp`);
           const image = await webp(png, frame.width * frame.scale, frame.height * frame.scale);

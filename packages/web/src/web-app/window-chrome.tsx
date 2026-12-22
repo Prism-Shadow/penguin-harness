@@ -69,15 +69,17 @@ export function WindowChrome() {
 
 /**
  * Minimize, maximize or restore, and close, pinned to the window's corner above every page. Each
- * box runs from the window's top edge down the whole row, its glyph on the content header's line.
+ * box runs from the window's top edge down the whole row, its glyph on the content header's line;
+ * Linux's round buttons sit on that line whole.
  */
 function WindowButtons({ bridge }: { bridge: WindowBridge }) {
   const maximized = useWindowMaximized(bridge);
   const middle = maximized ? "restore" : "maximize";
-  const onHeaderLine = "pt-(--window-top-gap)";
+  const platform = kitPlatform(bridge.platform);
+  const onHeaderLine = platform === "linux" ? "mt-(--window-top-gap)" : "pt-(--window-top-gap)";
   return (
     <TitleBarControls
-      platform={kitPlatform(bridge.platform)}
+      platform={platform}
       className="fixed end-0 top-0 z-window-controls h-(--window-top-row)"
     >
       <TitleBarControl
