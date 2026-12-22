@@ -6,11 +6,15 @@
  * (src/site/gallery.ts). Run by `pnpm build` after the site's own build.
  *
  * The app compiles from the Web App's source but imports the server's browser-safe exports and
- * the plugins' web halves, so their packages are built first, as scripts/build-site.mjs prepares
- * the public gallery: the server's workspace dependencies and the plugin set, then the server's
- * JavaScript, then the app's generated interface table. With KIT_SITE_APP=prebuilt that step is
- * skipped (they are already built in this checkout); with KIT_SITE_APP=off the app is not built at
- * all, and the Gallery's live view finds nothing to frame.
+ * the plugins' web halves, so their packages must be built before it. A build of the workspace
+ * does that, as it does for the gallery, on which this package depends. Nothing is built from here:
+ * a second build of the plugins would empty their `dist/` while the desktop app packs them.
+ * Before a build of this package alone:
+ *
+ *   PENGUIN_BUILD_JS_ONLY=1 pnpm --filter "@prismshadow/penguin-server..." --filter "./plugins/**" build
+ *
+ * With KIT_SITE_APP=off the app is not built at all, and the Gallery's live view finds nothing to
+ * frame.
  *
  *   node packages/kit-site/scripts/build-app.mjs
  */
@@ -22,21 +26,15 @@ import { build } from "vite";
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = path.resolve(site, "../..");
-const mode = process.env.KIT_SITE_APP ?? "full";
-if (mode === "off") {
+if (process.env.KIT_SITE_APP === "off") {
   console.log("build-app: KIT_SITE_APP=off, the framed app is not built");
   process.exit(0);
 }
 
-const pnpm = (argv, env = {}) => {
-  console.log(`\n[build-app] pnpm ${argv.join(" ")}`);
-  execFileSync("pnpm", argv, { cwd: repo, stdio: "inherit", env: { ...process.env, ...env } });
-};
-if (mode !== "prebuilt") {
-  pnpm(["--filter", "@prismshadow/penguin-server^...", "--filter", "./plugins/**", "build"]);
-  pnpm(["--filter", "@prismshadow/penguin-server", "build"], { PENGUIN_BUILD_JS_ONLY: "1" });
-}
-pnpm(["--filter", "@prismshadow/penguin-web", "gen:ifaces"]);
+execFileSync("pnpm", ["--filter", "@prismshadow/penguin-web", "gen:ifaces"], {
+  cwd: repo,
+  stdio: "inherit",
+});
 
 const base = `${process.env.BASE_PATH ?? "/"}app/`;
 await build({
