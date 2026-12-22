@@ -66,10 +66,11 @@ jobs:
       - name: Test Web
         if: matrix.shard != ''
         # `test` also runs the Base UI patches, which need one shard only (the step after this one),
-        # so the shards call vitest themselves.
+        # so the shards call vitest themselves. It takes one worker less than there are processors
+        # unless told, and the main process has little to do once the first files are through.
         run: |
           pnpm --filter @prismshadow/penguin-web exec node scripts/gen-web-table.mjs --tests
-          pnpm --filter @prismshadow/penguin-web exec vitest run --shard=${{ matrix.shard }}
+          pnpm --filter @prismshadow/penguin-web exec vitest run --shard=${{ matrix.shard }} --maxWorkers=4
 
       - name: Test the Base UI patches
         if: matrix.shard == '1/2'
