@@ -390,8 +390,9 @@ function DockContent({ className, keepMounted = true, style, ref, ...props }: Ta
       ref={composedRef}
       data-slot="dock-content"
       keepMounted={keepMounted}
+      // A layer of its own: a page's sticky bar must not lie over the edge one drags.
       className={cn(
-        "pk-dock-content min-h-0 flex-1 overflow-auto outline-none data-hidden:hidden",
+        "pk-dock-content isolate min-h-0 flex-1 overflow-auto outline-none data-hidden:hidden",
         panelFadeThrough,
         className
       )}

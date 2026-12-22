@@ -493,6 +493,10 @@ for (const position of ["right", "bottom"]) {
   }) => {
     test.setTimeout(300_000);
     await openChat(page);
+    // Some pages draw their bars only once the conversation holds something.
+    await composer(page).fill("follow resize test");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("End of the steps.").first()).toBeVisible();
     const dock = page.locator(`[data-testid="dock"][data-position="${position}"]`);
     const edge = dock.getByTestId("dock-resizer");
     await page.getByTestId(`dock-toggle-${position}`).click();
