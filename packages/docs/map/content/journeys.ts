@@ -1,8 +1,9 @@
 import type { Journey, JourneyStep, Text } from "../src/types";
 
 /**
- * Journeys: the home page's three questions, each walked through the product. These steps are
- * taken from the guides; the walked-through ones, with their end-to-end specs, replace them.
+ * Journeys: the home page's three examples, each walked through the product on 2026-12-22 by a
+ * new user with one model key (DeepSeek V4.1 Flash). A step says what was done and what was
+ * seen; the end-to-end spec a journey names walks the same road against a scripted model.
  */
 
 const t = (zh: string, en: string): Text => ({ zh, en });
@@ -13,61 +14,79 @@ export const journeys: Journey[] = [
   {
     id: "many-agents-one-place",
     title: t("多个 Agent 应用，一处管理", "Many Agent apps, one place"),
-    line: t("它们共用模型、文件和账单。", "They share the models, the files and the bill."),
+    line: t(
+      "几个应用同时干活，一个窗口看全。",
+      "Several apps at work at once, all seen from one window.",
+    ),
     steps: [
-      step(
-        "entrances/desktop",
-        t("安装并打开桌面端。", "Install the desktop app and open it."),
-        t("新对话页，默认 Agent 已经在那里。", "A new chat, with a default Agent already there."),
-      ),
       step(
         "capabilities/model/connect",
         t(
-          "在模型库填一个密钥，点「测试连接」，设为默认。",
-          "On Models, paste a key, test the connection and set it as the default.",
+          "在模型库打开一个模型，填入密钥，点「测试连接」，再设为默认。",
+          "On Models, open a model, paste its key, test it and make it the default.",
         ),
         t(
-          "所有 Agent 都能用这个模型，不用再配一遍。",
-          "Every Agent can use that model, with nothing more to set up.",
+          "内置的应用都用上了这个模型，不用再配。",
+          "The apps that come built in use this model, with nothing more to set up.",
         ),
       ),
       step(
-        "capabilities/agent",
+        "capabilities/chat",
         t(
-          "在 Agent 页再建一个，选上它需要的插件。",
-          "On Agents, create another one and pick the plugins it needs.",
+          "新建对话，交给 Agent 一件要做几分钟的事。",
+          "Start a chat with a task that takes minutes.",
         ),
-        t("它有自己的要求、记忆和密钥。", "It has instructions, a memory and secrets of its own."),
+        t("它开始干活，你可以离开这一页。", "It gets to work, and you are free to leave the page."),
       ),
       step(
         "capabilities/plugins/app-center",
-        t("打开应用中心。", "Open the App Center."),
-        t("每个 Agent 的应用排在同一个桌面上。", "The apps of every Agent on one home screen."),
+        t(
+          "打开应用中心，进入「客服工作台」，提一个问题。",
+          "Open the App Center, go into Support and ask a question.",
+        ),
+        t(
+          "问题显示「查阅中」，并给出预计时间。",
+          "The question reads Researching, with an expected time.",
+        ),
+      ),
+      step(
+        "capabilities/plugins/app-center",
+        t("不等它答完，再打开另一个应用。", "Do not wait: open another app."),
+        t(
+          "侧边栏「应用」里两个都在，前一个继续工作。",
+          "Both are under Apps in the sidebar, and the first keeps working.",
+        ),
       ),
       step(
         "capabilities/resources/tree",
+        t("打开任务管理器，切到「树形」。", "Open the Task Manager and switch to Tree."),
         t(
-          "让两个 Agent 同时干活，打开任务管理器。",
-          "Put both Agents to work and open the Task Manager.",
-        ),
-        t(
-          "一棵树：哪段对话在跑，它启动了哪些进程。",
-          "A tree of the chats at work and the processes each one started.",
+          "正在运行的对话，和各自用掉的 Token。",
+          "The conversations that are running, and the Tokens each has used.",
         ),
       ),
       step(
         "capabilities/cost/breakdown",
         t("打开成本中心。", "Open the Cost Center."),
-        t("各个 Agent、各个模型用了多少。", "What each Agent and each model has used."),
+        t(
+          "今天花了多少钱，每个 Agent、每个模型发了多少请求。",
+          "What today cost, and the requests of each Agent and each model.",
+        ),
+      ),
+      step(
+        "capabilities/plugins/workbench",
+        t("从侧边栏回到「客服工作台」。", "Go back to Support from the sidebar."),
+        t("答案已经写好，并附出处。", "The answer is there, with its sources."),
       ),
     ],
+    test: "packages/web/e2e/journey-many-apps.spec.mjs",
   },
   {
     id: "make-an-agent-better",
     title: t("Agent 不够好，让它变好", "Make an Agent better"),
     line: t(
-      "先出题，再打分，最后只留下有效的改动。",
-      "Write the tasks, score it, then keep only the changes that help.",
+      "先出题，再打分，只留下得分更高的版本。",
+      "Write the tasks, score it, and keep a version only when it scores higher.",
     ),
     steps: [
       step(
@@ -76,98 +95,115 @@ export const journeys: Journey[] = [
           "在应用中心打开「自进化工作台」。",
           "In the App Center, open the Self-Evolution Workbench.",
         ),
-        t("步骤卡片：出题、评估、优化。", "Step cards: Create, Evaluate, Optimize."),
+        t("三张卡片：创建、评估、优化。", "Three cards: Create, Evaluate, Optimize."),
       ),
       step(
         "extensions/plugins/rsi-workbench",
         t(
-          "点「用 AI 创建」，选要测的 Agent，说出它该擅长什么。",
-          "Select Create with AI, choose the Agent, and say what it should be good at.",
+          "点「用 AI 创建」，选 Agent，写一句它该做好的事。",
+          "Select Create with AI, choose the Agent, and say what it should do well.",
         ),
         t(
-          "卡片显示正在创建，考题写好后给出第一次得分。",
-          "The card says it is being built; then comes the first score.",
+          "一段对话开始出题，边试边加难。实测约 8 分钟。",
+          "A conversation writes the cases and makes them harder. It took about 8 minutes.",
         ),
       ),
       step(
         "extensions/plugins/rsi-workbench",
+        t("回到工作台，打开新的 Benchmark。", "Back in the workbench, open the new Benchmark."),
+        t("三道题，和第一次得分：56。", "Three cases and the first score: 56."),
+      ),
+      step(
+        "extensions/plugins/rsi-workbench",
         t(
-          "点「使用」，在「优化」页选择方法和轮数，然后开始。",
-          "Select Use, then Optimize. Choose a method and the rounds, and start.",
+          "点「使用」，切到「优化」，保留预设，点「开始」。",
+          "Select Use, then Optimize. Keep the presets and start.",
         ),
         t(
-          "一段新对话开始修改这个 Agent，并逐题重测。",
-          "A new conversation edits the Agent and runs the tasks again.",
+          "一段新对话改写这个 Agent 的要求，再把每道题重做一遍。",
+          "A new conversation edits the Agent's instructions and runs every case again.",
         ),
       ),
       step(
-        "capabilities/session/trace",
-        t("点开一次得分。", "Open one of the scores."),
+        "capabilities/chat",
+        t("任务完成后，点「打开对话」。", "When the task is done, select Open chat."),
         t(
-          "那次运行的完整记录：它做了什么，为什么失分。",
-          "The full record of that run: what it did and where it lost points.",
+          "它写明猜想、改了什么、每道题前后的得分。",
+          "It states its guess, what it changed, and each case's score before and after.",
         ),
       ),
       step(
         "capabilities/agent/snapshots",
-        t("回到分数图。", "Go back to the score chart."),
         t(
-          "只有更高的分数成为新版本，旧版本都有快照。",
-          "Only a higher score became a new version, and the old ones are kept.",
+          "回到列表，重新打开这个 Benchmark。",
+          "Go back to the list and open the Benchmark again.",
+        ),
+        t(
+          "第 2 版得 71 分，留下。实测约 2 分钟，$0.06。",
+          "Version 2 scored 71 and was kept. It took about 2 minutes and $0.06.",
         ),
       ),
     ],
+    test: "packages/web/e2e/journey-rsi.spec.mjs",
   },
   {
     id: "app-from-a-sentence",
     title: t("一句话做出一个应用", "An app from one sentence"),
-    line: t("从一句话，到别人也能安装的插件。", "From a sentence to a plugin others can install."),
+    line: t(
+      "从一句话到能用的应用，再边用边改。",
+      "From a sentence to a working app, changed as you use it.",
+    ),
     steps: [
       step(
         "capabilities/chat",
-        t("对默认 Agent 说出你想要的应用。", "Tell the default Agent which app you want."),
-        t("它开始写代码，不需要你选框架。", "It starts writing, and asks for no framework."),
-      ),
-      step(
-        "capabilities/plugins/workbench",
-        t("等它写完。", "Wait until it is written."),
-        t("应用在对话旁打开，可以直接用。", "The app opens beside the chat, ready to use."),
-      ),
-      step(
-        "capabilities/plugins/workbench",
-        t("用一用，再说哪里要改。", "Use it, then say what to change."),
         t(
-          "页面当场换新，你填过的数据还在。",
-          "The page is replaced on the spot, and your data is still there.",
+          "在新对话页点「构建新应用」，写一句：记账，自动分类。",
+          "On a new chat, select Build New App and write: log expenses and sort them.",
+        ),
+        t(
+          "你的话填进提示里留空的那一行。",
+          "Your line takes the place of the blank in the prompt.",
         ),
       ),
       step(
-        "capabilities/plugins/workbench",
+        "capabilities/chat",
+        t("发送，然后去做别的。", "Send it, then do something else."),
         t(
-          "改坏了就打开版本历史，恢复上一版。",
-          "If a change went wrong, open the version history and restore.",
+          "Agent 写代码并安装。实测约 7 分钟，$0.09。",
+          "The Agent writes, installs and checks it. It took about 7 minutes and $0.09.",
         ),
-        t("代码回到那一版，数据不动。", "The code is back at that version; the data is untouched."),
       ),
       step(
         "capabilities/plugins/app-center",
-        t("回到应用中心。", "Go to the App Center."),
+        t("打开应用中心，点新应用。", "Open the App Center and select the new app."),
         t(
-          "它和其他应用排在一起，Project 里的人都能打开。",
-          "It sits with the other apps, open to everyone in the Project.",
+          "一个能用的页面：输入一句，它记下并归类。",
+          "A working page: type a line, and it is logged and sorted.",
+        ),
+      ),
+      step(
+        "capabilities/plugins/workbench",
+        t(
+          "让应用开着，在对话里说：加一个月度预算。",
+          "Leave the app open and say in the chat: add a monthly budget.",
+        ),
+        t(
+          "约一分钟后，打开着的应用自己更新，记过的账都在。",
+          "A minute later the open app updates itself. What you logged is still there.",
         ),
       ),
       step(
         "extensions/delivery/index",
         t(
-          "让 Agent 把它打包成插件，提交到索引仓库。",
-          "Ask the Agent to pack it as a plugin and submit it to the index.",
+          "回到新对话页，点「发布应用」。需要 GitHub 账号。",
+          "On a new chat, select Publish App and pick it. You need a GitHub account.",
         ),
         t(
-          "审核通过后，别人能在插件市场里找到它。",
-          "Once it is reviewed, others find it on their Plugins page.",
+          "一段提示：提交两个 Pull Request，审核后供人安装。",
+          "A prompt to open two pull requests. Once reviewed, others can install the app.",
         ),
       ),
     ],
+    test: "packages/web/e2e/journey-one-sentence-app.spec.mjs",
   },
 ];

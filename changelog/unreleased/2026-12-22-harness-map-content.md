@@ -15,5 +15,5 @@ The Harness Map has its text, written separately in Chinese and in English.
 - Every library, package, built-in plugin and top-level command, with one line on what it is for.
 - How one Task runs, how the server is updated while it works, and what is in the data folder.
 - What a plugin can carry, and how it reaches a server and an Agent.
-- Four scenarios, each saying what is not possible yet, and three journeys through the product.
+- Four scenarios, each saying what is not possible yet, and three journeys through the product, each walked by a new user and kept by a browser test.
 - The public repositories and what each one holds.
