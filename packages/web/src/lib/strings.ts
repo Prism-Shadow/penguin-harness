@@ -1252,7 +1252,6 @@ export const zh = {
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id：${id}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
       baseHint: {
