@@ -6,6 +6,8 @@
  *   name and a subagent's records are not looked at.
  * - Given a Workspace whose files are slow to say, the window goes out after the limit with what is
  *   known by then, the newest reply's files first; the rest is in neither list.
+ * - Given a computer so busy that the limit passes while the process waits for its turn, the files
+ *   are known all the same.
  * - Given a file that can't be looked at, it is in neither list; given replies that name no file,
  *   the window carries no lists.
  */
@@ -93,6 +95,23 @@ describe("the look at the files", () => {
     expect(await said).toEqual({ existing: ["new.md"], missing: [] });
     // A folder that hangs is not asked about all of them.
     expect(looked).toEqual(["new.md", "old1.md", "old2.md"]);
+  });
+
+  it("knows the files on a busy computer, where the process rarely runs", async () => {
+    /** Another program has the processor. */
+    const held = () => {
+      const until = performance.now() + 60;
+      while (performance.now() < until);
+    };
+    const busy = {
+      statExisting: async (_workspace: string, rels: string[]) => {
+        for (let step = 0; step < 3; step += 1)
+          await new Promise<void>((r) => setImmediate(r)).then(held);
+        return rels;
+      },
+    };
+    const said = await lookAtNamedFiles(busy, "/w", [assistantText("`a.md`")]);
+    expect(said).toEqual({ existing: ["a.md"], missing: [] });
   });
 
   it("leaves a file out that it can't look at", async () => {

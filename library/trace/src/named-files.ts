@@ -6,14 +6,17 @@
  * every inline code that could be one is looked at, under its own spelling; what the page wants to
  * know beyond that it asks.
  *
- * The look never holds the messages up. It takes `LOOK_MS` at most, newest reply first and a few
+ * The look never holds the messages up. It takes `LOOK_TURNS` at most, newest reply first and a few
  * files at a time, so that a Workspace on a folder that hangs keeps no more than those waiting; what
- * is not known by then is left out.
+ * is not known by then is left out. The limit counts turns of this process and not the clock: on a
+ * busy computer the answers come late because the process rarely runs, and so do its turns.
  */
 import path from "node:path";
 import type { HistoryMessage, HistoryNamedFiles } from "./trace.js";
 
-const LOOK_MS = 100;
+/** 100 ms on a computer that is not busy. */
+const LOOK_TURNS = 10;
+const TURN_MS = 10;
 const LOOKS_AT_ONCE = 2;
 /** Names looked at per window. */
 const MOST_NAMES = 100;
@@ -61,12 +64,12 @@ export async function lookAtNamedFiles(
       }
     }
   };
-  let timer: NodeJS.Timeout | undefined;
-  await Promise.race([
-    Promise.all(Array.from({ length: LOOKS_AT_ONCE }, lane)),
-    new Promise((resolve) => (timer = setTimeout(resolve, LOOK_MS))),
-  ]);
-  clearTimeout(timer);
+  const looked = Promise.all(Array.from({ length: LOOKS_AT_ONCE }, lane)).then(() => (over = true));
+  for (let turn = 0; turn < LOOK_TURNS && !over; turn += 1) {
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([looked, new Promise((next) => (timer = setTimeout(next, TURN_MS)))]);
+    clearTimeout(timer);
+  }
   over = true;
   return found;
 }
