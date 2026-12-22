@@ -12,6 +12,7 @@
  * - Given tabs of another Project, nothing opens.
  */
 import { createElement as h } from "react";
+import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
@@ -71,6 +72,8 @@ function Probe() {
   workspace = usePageWorkspace()!;
   return null;
 }
+/** The App Center's page at its address, inside the workspace as the shell has it. */
+const AppCenterRoute = () => (useLocation().pathname === "/apps" ? h(AppCenterPage) : null);
 const beside = () => sessionAppPair(workspace.layout)?.app.id ?? null;
 const running = () => document.querySelector('iframe[title="Board"]') !== null;
 const tabs = () => dock.dockTabs("right").map(dock.tabKey);
@@ -91,11 +94,13 @@ function leftWith(pages: OpenPage[], projectId = PROJECT_ID) {
 async function load() {
   setActiveStrings(en);
   agentServer(undefined, { workbenches: [board], admin: true });
-  return mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
+  return mountAgentApp(h("p"), {
     route: "/apps",
     at: `/chat/${conversation}`,
     pages: SYSTEM_APP_PAGES,
-    layers: [h(ThemeProvider, null, h(WorkspaceWindows, null, h(DockScope), h(Probe)))],
+    layers: [
+      h(ThemeProvider, null, h(WorkspaceWindows, null, h(DockScope), h(Probe), h(AppCenterRoute))),
+    ],
   });
 }
 
