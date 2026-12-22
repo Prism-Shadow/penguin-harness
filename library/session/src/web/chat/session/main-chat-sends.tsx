@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type {
   AgentSummary,
   InterruptRequest,
@@ -16,6 +16,7 @@ import {
   shownPermission,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
+import { toastAttention, toastError, withdrawToast } from "@prismshadow/penguin-ui";
 import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 
 import { discardUnstartedSession } from "../unstarted-session";
@@ -55,6 +56,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     messageKeyFor,
     unanswered,
     waitingHere,
+    alreadySent,
+    handedOn,
+    sendWaiting,
     isDraftOpen,
     allItems,
     turnThinkingLevel,
@@ -84,15 +88,33 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     [markDraftSending],
   );
 
+  /** The message whose answer was lost here, while nobody knows yet whether it arrived. */
+  const askedAfter = useRef<string | null>(null);
   /** It failed: the text is a draft again, unless the server may have it. */
   const notSent = useCallback(
     (e: unknown, sent: SentDraft, sending: Sending) => {
-      if (answerLost(e)) loseDraftAnswer();
-      else refuseDraft(sent);
+      if (answerLost(e)) {
+        if (isDraftOpen()) askedAfter.current = sent.sentAt;
+        loseDraftAnswer();
+      } else refuseDraft(sent);
       sending.end(null);
     },
-    [refuseDraft, loseDraftAnswer],
+    [refuseDraft, loseDraftAnswer, isDraftOpen],
   );
+  /** Says why a message did not go, or that this is being found out (main-chat-transcript.tsx). */
+  const sayNotSent = useCallback((e: unknown, context: Parameters<typeof toastApiError>[1]) => {
+    if (askedAfter.current !== null && answerLost(e)) toastAttention(S.chat.answerLost);
+    else toastApiError(e, context);
+  }, []);
+  // Then what was found: one that arrived shows in the conversation, and leaves the box by itself.
+  useEffect(() => {
+    if (askedAfter.current === null) return;
+    const open = unanswered?.sentAt === askedAfter.current;
+    if (open && sendWaiting) return;
+    askedAfter.current = null;
+    withdrawToast(S.chat.answerLost);
+    if (open && alreadySent === null && handedOn === null) toastError(S.chat.notArrived);
+  }, [unanswered, sendWaiting, alreadySent, handedOn]);
 
   /**
    * Sends to the conversation the message was written in. It leaves the draft once it is accepted:
@@ -188,11 +210,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return true;
       } catch (e) {
         // The error copy includes the session model's upstream id.
-        toastApiError(e, { modelId: selected.modelId });
+        sayNotSent(e, { modelId: selected.modelId });
         return false;
       }
     },
-    [selected, sendHere, syncHealedSessionId],
+    [selected, sendHere, sayNotSent, syncHealedSessionId],
   );
 
   const onSend = useCallback(
@@ -267,7 +289,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           void company.reloadOrgChart();
           void company.reloadOrgSessions();
           notSent(e, sent, sending);
-          toastApiError(e, { modelId: ref.modelId });
+          sayNotSent(e, { modelId: ref.modelId });
           return false;
         }
       }
@@ -311,7 +333,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           });
         }
         notSent(e, sent, sending);
-        toastApiError(e, { modelId: ref.modelId });
+        sayNotSent(e, { modelId: ref.modelId });
         return false;
       }
     },
@@ -324,6 +346,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       markDraftSending,
       startSend,
       notSent,
+      sayNotSent,
       goOnTo,
       company,
     ],
@@ -380,7 +403,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         }
         notSent(e, sent, sending);
         // The new chat uses the project's default model (createSession doesn't specify a model reference), so the error copy's model context follows suit.
-        toastApiError(e, models?.defaultModel ? { modelId: models.defaultModel.modelId } : {});
+        sayNotSent(e, models?.defaultModel ? { modelId: models.defaultModel.modelId } : {});
         return false;
       }
     },
@@ -394,6 +417,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       markDraftSending,
       startSend,
       notSent,
+      sayNotSent,
       goOnTo,
       models,
     ],
@@ -468,11 +492,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return "queued";
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return "not_running";
-        toastApiError(e, { modelId: selected.modelId });
+        sayNotSent(e, { modelId: selected.modelId });
         return "failed";
       }
     },
-    [selected, sendHere],
+    [selected, sendHere, sayNotSent],
   );
   // The Interrupt link on a queued line: the server stops the run and sends that follow-up or
   // steering message first. A 409 (already started, already delivered) is a toast in its own

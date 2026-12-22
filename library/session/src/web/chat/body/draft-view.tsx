@@ -151,7 +151,7 @@ import { useSendWait } from "../use-send-wait";
 
 import { DetailTip } from "./detail-tip";
 import { MachineFact } from "./machine-fact";
-import { toastError, withdrawToast } from "@prismshadow/penguin-ui";
+import { toastAttention, toastError, withdrawToast } from "@prismshadow/penguin-ui";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
 const DRAFT_SAVE_DEBOUNCE_MS = 300;
@@ -963,6 +963,20 @@ export function DraftView({
     });
     return release;
   }, [arrived]);
+  /**
+   * The connection ended before the answer: Send waits until it is known whether the message
+   * arrived. Then the page goes on to its conversation, or says that it did not.
+   */
+  const [checking, setChecking] = useState(false);
+  const askAfterLost = useCallback(async () => {
+    toastAttention(S.chat.answerLost);
+    setChecking(true);
+    const went = await arrived();
+    withdrawToast(S.chat.answerLost);
+    if (went || !openRef.current) return;
+    setChecking(false);
+    toastError(S.chat.notArrived);
+  }, [arrived]);
   /** The create is on its way with the permission it was given: a pick now would be lost. */
   const [creating, setCreating] = useState(false);
 
@@ -1059,9 +1073,12 @@ export function DraftView({
           await handOverSession(createdId, dockScope);
           void discardUnstartedSession(createdId, { remove, deleteSession: api.deleteSession });
         }
-        toastApiError(e, modelRef ? { modelId: modelRef.modelId } : {});
         sending.end(null);
-        if (!lost) draftAgain();
+        if (lost && openRef.current) void askAfterLost();
+        else {
+          toastApiError(e, modelRef ? { modelId: modelRef.modelId } : {});
+          if (!lost) draftAgain();
+        }
         return false;
       } finally {
         sendingRef.current = false;
@@ -1072,6 +1089,7 @@ export function DraftView({
       projectId,
       draftId,
       draftAgain,
+      askAfterLost,
       resolvedAgentId,
       approvalPick,
       sandboxPick,
@@ -1329,7 +1347,8 @@ export function DraftView({
         status="idle"
         controlRef={composerRef}
         onSend={onSend}
-        sendWaiting={sendWaiting || following}
+        sendWaiting={sendWaiting || following || checking}
+        sendChecking={checking}
         modelsPending={models === null}
         onStop={async () => undefined}
         modelRef={modelRef}

@@ -6,13 +6,16 @@
  * - Given the connection ends when the server has the message, and the person presses Enter again
  *   and again, it is in the conversation once and the box is empty: a Task, one with a file, and
  *   one given to a running answer.
- * - Given the connection ends before the server has it, the text stays and goes with the next Enter.
+ * - Given the connection ends before the server has it, the page says that it checks, then that the
+ *   message did not arrive; the text stays and goes with the next Enter.
+ * - Given the first message of a new chat, the page goes on to the conversation it began when only
+ *   the answer was lost; when the message was, it is sent with the next Enter. One conversation.
  * - Given the same words were sent just before and still wait for the run, a second message that
  *   gets lost is not taken for the first: its text stays, and the next Enter sends it.
  * - Given the server has started since and knows no keys, Send waits for the transcript, which has
  *   the message.
- * - Given a second window that shows the same draft, a message sent from the first is not sent
- *   again from there: in a conversation, and on the home page.
+ * - Given a second window that shows the same draft, a message sent from the first leaves its box
+ *   too, in a conversation; on the home page it can be sent from there, and goes once.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -78,6 +81,10 @@ async function insist(page, box) {
   }).toPass();
 }
 
+/** What the app says once an answer was lost, and once it knows that the message was too. */
+const CHECKING = "连接中断，正在确认消息是否送达。";
+const NOT_ARRIVED = "消息没有送达，还在输入框里。";
+
 for (const file of [false, true]) {
   test(`a message ${file ? "with a file " : ""}the server has is not sent again`, async ({
     page,
@@ -112,7 +119,10 @@ test("a message the server never got goes with the next Enter", async ({ page })
   const told = frames.nextAnswer(isQuestion);
   await page.keyboard.press("Enter");
   await cut;
+  await expect(page.getByText(CHECKING)).toBeVisible();
   await told;
+  await expect(page.getByText(NOT_ARRIVED)).toBeVisible();
+  await expect(page.getByText(CHECKING)).toHaveCount(0);
   await expect(box).toHaveValue("alpha once");
   await expect(send(page).filter({ visible: true })).toBeEnabled();
   await page.keyboard.press("Enter");
@@ -143,9 +153,11 @@ test("a server that has started since leaves it to the transcript", async ({ pag
   const tasks = () => frames.calls.filter(isTask).length;
   const before = tasks();
   await page.keyboard.press("Enter");
-  await expect(send(page).filter({ visible: true })).toHaveAttribute("aria-busy", "true");
+  const waiting = page.getByRole("button", { name: "正在确认消息是否送达" });
+  await expect(waiting).toHaveAttribute("aria-busy", "true");
   read.resolve();
   await expect(box).toHaveValue("");
+  await expect(page.getByText(NOT_ARRIVED)).toHaveCount(0);
   expect(tasks()).toBe(before);
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
 });
@@ -188,10 +200,7 @@ test("the same words sent again are a message of their own", async ({ page }) =>
   await expect(saying(page, "go on")).toHaveCount(2);
 });
 
-test("another window that shows the same draft does not send it again", async ({
-  page,
-  context,
-}) => {
+test("a message sent in one window leaves the box of the other", async ({ page, context }) => {
   const { box } = await conversation(page, "oncewindows");
   await write(page, "alpha once");
   const other = await context.newPage();
@@ -204,10 +213,41 @@ test("another window that shows the same draft does not send it again", async ({
   await expect(box).toHaveValue("");
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
 
-  await otherBox.press("Enter");
   await expect(otherBox).toHaveValue("");
   await expect(sentMessages(other)).toHaveText(["the first message", "alpha once"]);
+  // What is written in one by then is not lost to the other, whichever is opened again.
+  await write(page, "beta next");
+  await expect(async () => {
+    const third = await context.newPage();
+    await third.goto(page.url());
+    await expect(composer(third).filter({ visible: true })).toHaveValue("beta next");
+    await third.close();
+  }).toPass();
 });
+
+for (const lost of ["answer", "call"]) {
+  test(`a first message whose ${lost} was lost begins one conversation`, async ({ page }) => {
+    const project = await mockProject(page, `oncefirst${lost}`);
+    const frames = await watchSocket(page);
+    await page.goto("/chat/new");
+    await expect(composer(page)).toBeFocused();
+    await write(page, "alpha once");
+    const cut = frames.cutAt(isTask, lost);
+    await page.keyboard.press("Enter");
+    await cut;
+    if (lost === "call") {
+      await expect(page.getByText(NOT_ARRIVED)).toBeVisible();
+      await expect(composer(page)).toHaveValue("alpha once");
+      await page.keyboard.press("Enter");
+    }
+    // The page goes on by itself once it knows.
+    await page.waitForURL(/\/chat\/session-/);
+    await expect(sentMessages(page)).toHaveText("alpha once");
+    const list = await page.request.get(`${project}/agents/default_agent/sessions`);
+    const begun = (await list.json()).sessions.filter((session) => session.title);
+    expect(begun).toHaveLength(1);
+  });
+}
 
 test("a first message sent from two windows begins one conversation", async ({ page, context }) => {
   const project = await mockProject(page, "oncehome");

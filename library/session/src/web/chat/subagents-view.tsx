@@ -66,7 +66,10 @@ import type {
   StreamModel,
 } from "@prismshadow/penguin-web/internal";
 
+import { toastAttention } from "@prismshadow/penguin-ui";
+
 import { ChatInput, type ComposerControl } from "./chat-input";
+import { answerLost } from "./sent-draft";
 
 import {
   extractTopology,
@@ -672,6 +675,10 @@ function SubagentComposer({
     tried.current = null;
   };
   const sendFailure = (err: unknown): void => {
+    if (answerLost(err)) {
+      toastAttention(S.chat.answerLostSubagent);
+      return;
+    }
     toastApiError(err, {
       text:
         err instanceof ApiError && err.code === "subagent_gone"

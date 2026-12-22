@@ -5978,6 +5978,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sendModelsNotReady:
       "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
     /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "Checking whether your message arrived",
+    answerLost: "Connection lost. Checking whether your message arrived.",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "Your message did not arrive. It is still in the message box.",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent:
+      "Connection lost, so your message may have arrived. You can send it again: it will not go twice.",
     notSentInNewChat: "Your message was not sent. It is still in New chat.",
     notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */

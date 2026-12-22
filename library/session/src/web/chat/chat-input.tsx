@@ -1054,6 +1054,7 @@ export function ChatInput({
   onChangePermission,
   onReadPermission,
   sendWaiting = false,
+  sendChecking = false,
   modelsPending = false,
   modeSaving,
   autoFocus,
@@ -1286,6 +1287,8 @@ export function ChatInput({
    * defaults), or left from another page of this draft. Send says so, and sends nothing more.
    */
   sendWaiting?: boolean;
+  /** Then: what Send waits for is whether the last message arrived, whose answer was lost. */
+  sendChecking?: boolean;
   /** The models are not in yet: a message may be sent all the same, and `onSend` waits for them. */
   modelsPending?: boolean;
   modeSaving: boolean;
@@ -1487,6 +1490,7 @@ export function ChatInput({
     };
   }, [busy]);
   const onItsWay = sendWaiting || slowSend;
+  const waitLabel = sendChecking ? S.chat.sendChecking : S.chat.sendWaiting;
   /** A message is about to leave the box: nothing is put in front of it, or sent, until it has. */
   const leaving = busy || sendWaiting;
   const [slashIndex, setSlashIndex] = useState(0);
@@ -3065,7 +3069,7 @@ export function ChatInput({
     : running
       ? midRunSendLabel
       : onItsWay
-        ? S.chat.sendWaiting
+        ? waitLabel
         : S.chat.send;
 
   // The slash list or the Agent switch list, inline in a band of the composer over the text
@@ -3736,7 +3740,7 @@ export function ChatInput({
         <div className="relative ms-auto flex items-center gap-1">
           {dictation.trigger}
           <span role="status" data-slot="send-wait" className="sr-only">
-            {onItsWay ? S.chat.sendWaiting : ""}
+            {onItsWay ? waitLabel : ""}
           </span>
           <ToolbarTip label={actionLabel} {...(stopAction || onItsWay ? {} : { keys: "Enter" })}>
             <PromptInputSubmit
@@ -3784,6 +3788,7 @@ export function ChatInput({
       uploadOriginal,
       direction,
       onItsWay,
+      waitLabel,
       selectedSkills,
       actionLabel,
       stopAction,

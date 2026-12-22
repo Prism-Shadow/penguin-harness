@@ -188,6 +188,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     fate === null &&
     (unanswered.to !== undefined || unanswered.body !== undefined || isUnderWay(unanswered));
   const sendWaiting = asking || lookingBack;
+  /** What Send waits for then: whether the last message arrived, not for that one to go. */
+  const sendChecking = sendWaiting && !isUnderWay(unanswered);
   // `loading` too: a history just read shows its rows before the version moves on, and the outline's
   // button in the header comes in with them.
   const outline = useMemo(
@@ -286,6 +288,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     waitingHere,
     handedOn,
     sendWaiting,
+    sendChecking,
     allItems,
     inputHistory,
     outline,
