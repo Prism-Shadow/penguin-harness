@@ -219,6 +219,8 @@ app.setName(identity.name);
 if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId);
 
 let win: BrowserWindow | null = null;
+/** The windows that show the App itself: the main one, and those New Window opened. */
+const appWindows = new Set<BrowserWindow>();
 /**
  * The start window (start-window.ts), while a start of the shell's own server is in progress or
  * has failed and waits for Retry; it goes once the main window is on screen.
@@ -393,6 +395,7 @@ function createWindow(url: string): void {
       webviewTag: true,
     },
   });
+  admitAppWindow(win);
   builtinBrowser.host(win);
   reportMaximized(win);
   followWindowPlace(win, {
@@ -850,13 +853,25 @@ function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
 /** The window of the App in front of the person, if one is. */
 function frontAppWindow(): BrowserWindow | null {
   const front = BrowserWindow.getFocusedWindow();
-  return front !== null && isAppUrl(front.webContents.getURL(), appOrigin) ? front : null;
+  return front !== null && appWindows.has(front) ? front : null;
 }
+
+/** Counts a window among those that show the App. */
+function admitAppWindow(target: BrowserWindow): void {
+  appWindows.add(target);
+  target.on("closed", () => {
+    appWindows.delete(target);
+  });
+}
+
+/** The window New Window opened last, which the next one steps on from. */
+let lastOpened: BrowserWindow | null = null;
 
 /** Another window on the App (app-window.ts): on its front page, or on the given one. */
 function newAppWindow(page?: string): void {
   const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
-  const from = frontAppWindow() ?? (win?.isVisible() ? win : null);
+  const last = lastOpened?.isDestroyed() === false ? lastOpened : null;
+  const from = frontAppWindow() ?? (win?.isVisible() ? win : last);
   openAppWindow(
     {
       origin: appOrigin,
@@ -864,14 +879,22 @@ function newAppWindow(page?: string): void {
       create: (options) => new BrowserWindow(options),
       guard: (child) => {
         guardOpenedWindow(child, iconPath);
+        admitAppWindow(child);
         // A window of the full App can hold unsaved edits like the main one can: answer the
         // page's refusal the same way instead of letting Electron cancel the close silently.
         armUnloadPrompt(child);
       },
       place: (child) => {
+        lastOpened = child;
         if (from === null) return;
-        const area = screen.getDisplayMatching(from.getBounds()).workArea;
-        child.setBounds(besideWindow(from.getNormalBounds(), area));
+        const displayOf = (other: BrowserWindow) => screen.getDisplayMatching(other.getBounds());
+        const { id, workArea } = displayOf(from);
+        const there = last !== null && displayOf(last).id === id ? last.getNormalBounds() : null;
+        // The main window put away in the tray leaves its place free.
+        const open = [...appWindows]
+          .filter((other) => other !== child && (other !== win || other.isVisible()))
+          .map((other) => other.getNormalBounds());
+        child.setBounds(besideWindow(from.getNormalBounds(), workArea, there, open));
       },
       painted: (child, show) => child.once("ready-to-show", show),
       show: (child) => {
@@ -887,7 +910,7 @@ function newAppWindow(page?: string): void {
 /** A page of the App in a window of its own, or the one it has already; a new chat is always new. */
 function openAppPage(target: string): void {
   const { origin, pathname, search } = new URL(target);
-  const open = BrowserWindow.getAllWindows().find((other) => {
+  const open = [...appWindows].find((other) => {
     const url = other.webContents.getURL();
     return (
       pathname !== "/chat/new" &&

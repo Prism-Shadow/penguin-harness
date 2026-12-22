@@ -10,4 +10,5 @@ In the desktop app, **New Window** and a chat's **Open in a new window** now ope
 
 ## Details
 
+- Windows opened one after the other each step down and to the right of the last one, and start again at the top when they would leave the screen.
 - The window appears once its page has been drawn. Before, it stood empty and white for a moment, in a dark theme too.
