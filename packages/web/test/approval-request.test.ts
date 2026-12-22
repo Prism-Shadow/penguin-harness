@@ -1,0 +1,99 @@
+/**
+ * What the approval card shows a waiting call will do (src/lib/approval-request.ts).
+ *
+ * - Given a command of several lines, then each of them is there, blanks included, in a box.
+ * - Given any tool, then every argument is there with its whole value: a path is never
+ *   shortened, and neither are a plugin's nested arguments.
+ * - Given the model described the call, then that comes apart from what runs.
+ * - Given characters nobody would see, in a value or in the description, then they are
+ *   counted; given none, the count is zero.
+ * - Given the server says a path leads outside the workspace, then its part says where to.
+ * - Given a file's content, then it is a sample; a command never is.
+ * - Given no arguments, or ones that are no JSON object, then nothing is shown, or they are, as sent.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import type { VisibleLine } from "@prismshadow/penguin-core/interfaces";
+import { shownRequest } from "../src/lib/approval-request";
+import { setActiveStrings } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+
+beforeAll(() => setActiveStrings(en));
+
+/** A value's lines as text, its marks in angle brackets. */
+const text = (lines: readonly VisibleLine[]): string[] =>
+  lines.map((line) => line.map((p) => (typeof p === "string" ? p : `<${p.mark}>`)).join(""));
+
+const shown = (tool: string, args: unknown, outside?: Parameters<typeof shownRequest>[2]) =>
+  shownRequest(tool, JSON.stringify(args), outside);
+
+describe("shownRequest", () => {
+  it("gives every line of a command, whatever the description says", () => {
+    const request = shown("exec_command", {
+      description: "Look at the files",
+      cmd: "echo hallo\n  rm -f note.txt",
+    });
+    expect(request.parts).toHaveLength(1);
+    expect(text(request.parts[0]!.lines)).toEqual(["echo hallo", "  rm -f note.txt"]);
+    expect(request.parts[0]).toMatchObject({
+      label: "cmd",
+      boxed: true,
+      command: true,
+      code: true,
+      sample: false,
+    });
+    expect(text(request.said!)).toEqual(["Look at the files"]);
+    expect(request.hidden).toBe(0);
+  });
+
+  it("gives a path whole and says where it leads when that is outside the workspace", () => {
+    const file_path = "links/deep/down/in/the/tree/notes.md";
+    const request = shown("write_file", { file_path, content: "a\nb" }, [
+      { argument: "file_path", path: "/srv/elsewhere/notes.md" },
+    ]);
+    expect(request.parts.map((p) => [p.label, text(p.lines), p.outside, p.sample])).toEqual([
+      ["file_path", [file_path], "/srv/elsewhere/notes.md", false],
+      ["content", ["a", "b"], undefined, true],
+    ]);
+    const odd = shown("read_file", { file_path: "link" }, [
+      { argument: "file_path", path: "/srv/a\u202etxt" },
+    ]);
+    expect(odd.parts[0]!.outside).toBe("/srv/a<U+202E>txt");
+  });
+
+  it("gives every argument of a tool it does not know", () => {
+    const request = shown("mcp__tracker__create", {
+      title: "Bug",
+      description: "one\n\ntwo",
+      options: { notify: ["a b"] },
+    });
+    expect(request.said).toBeNull();
+    expect(request.parts.map((p) => [p.label, text(p.lines).join("\n")])).toEqual([
+      ["title", "Bug"],
+      ["description", "one\n\ntwo"],
+      ["options", '{\n  "notify": [\n    "a b"\n  ]\n}'],
+    ]);
+  });
+
+  it("counts what would not be seen, in the call and in what is said about it", () => {
+    const request = shown("exec_command", {
+      description: "Show\u200b it",
+      cmd: "cat x\u202egpj.sh\r",
+    });
+    expect(text(request.parts[0]!.lines)).toEqual(["cat x<U+202E>gpj.sh<CR>"]);
+    expect(request.hidden).toBe(3);
+    // In an argument's name, too.
+    const named = shown("mcp__tracker__create", { "ti\u200btle": "Bug" });
+    expect(named.parts[0]!.label).toBe("ti<U+200B>tle");
+    expect(named.hidden).toBe(1);
+    expect(text(shown("lookup", { "a\u202eb": 1 }).parts[0]!.lines)).toEqual(["1"]);
+    expect(shown("lookup", { "a\u202eb": 1 }).parts[0]!.label).toBe("a<U+202E>b");
+  });
+
+  it("says when there are no arguments and shows unreadable ones as sent", () => {
+    expect(shownRequest("list", "{}")).toEqual({ parts: [], said: null, hidden: 0 });
+    const raw = shownRequest("exec_command", '{"cmd":"rm -f');
+    expect(raw.parts.map((p) => [p.label, text(p.lines)])).toEqual([
+      [en.chat.approvalRaw, ['{"cmd":"rm -f']],
+    ]);
+  });
+});

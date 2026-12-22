@@ -47,6 +47,7 @@ import {
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 import type {
   ApprovalReason,
@@ -94,6 +95,8 @@ export interface PendingApproval {
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace. */
+  outside?: OutsidePath[];
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
@@ -743,6 +746,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         const entry: PendingApproval = { toolCall: ev.toolCall };
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
+        if (ev.outside) entry.outside = ev.outside;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
