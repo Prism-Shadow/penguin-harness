@@ -4829,6 +4829,21 @@
     @apply bg-background max-[38rem]:data-[side=right]:bg-sidebar;
   }
 
+  /* --dock-box is for a dock that gives way as its parent shrinks: its size in the parent's own
+     terms, `min(640px, calc(100% - 486px))`. A length that follows the window must not be written
+     as px on each step: every new value starts the opening motion again, and the page beside the
+     dock swings around its place. A percentage follows in the same layout and starts nothing;
+     only a new --dock-box moves. A drag draws --dock-size. */
+  .pk-dock[data-state="open"]:not([data-resizing]) {
+    &[data-side="bottom"] {
+      height: var(--dock-box, var(--dock-size));
+    }
+
+    &[data-side="right"] {
+      width: var(--dock-box, var(--dock-size));
+    }
+  }
+
   /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
   .pk-dock-inner {
     @apply relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size);
@@ -4837,6 +4852,7 @@
        restyled. */
     & > * {
       --dock-size: initial;
+      --dock-box: initial;
     }
   }
 
