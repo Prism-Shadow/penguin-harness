@@ -68,6 +68,9 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
   ],
+  "packages/ui/src/components/content/floe/controls.tsx": [
+    "a control in an Agent's reply: the hint is the Agent's own words to the user",
+  ],
   "packages/ui-gallery/src/library/boards/pickers.tsx": [
     "the Switch board: a bare switch with a name",
     "the Switch board: a bare switch with a name, off",
@@ -90,6 +93,9 @@ const HINTED_CHECKBOXES: Readonly<Record<string, readonly string[]>> = {
   ],
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
+  ],
+  "packages/ui/src/components/content/floe/controls.tsx": [
+    "a control in an Agent's reply: the hint is the Agent's own words to the user",
   ],
   "packages/ui-gallery/src/library/boards/inputs.tsx": [
     "the Checkbox board: the slot a dialog's consequence line uses",
