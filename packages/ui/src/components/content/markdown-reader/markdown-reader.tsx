@@ -332,13 +332,16 @@ export function useMarkdownReader({
     else setFindOpen(true);
   };
 
-  const closeFind = useCallback((): void => {
+  const endFind = useCallback((): void => {
     setFindOpen(false);
     setHits([]);
     setCurrent(-1);
     clearHighlights(owner);
-    body.current?.focus({ preventScroll: true });
   }, [owner]);
+  const closeFind = useCallback((): void => {
+    endFind();
+    body.current?.focus({ preventScroll: true });
+  }, [endFind]);
 
   // The find bar takes the caret as it opens.
   useEffect(() => {
@@ -415,11 +418,14 @@ export function useMarkdownReader({
   };
 
   const attach = useCallback(() => setAttached(true), []);
-  // A reader that goes away takes its find with it.
+  // A reader that goes away takes its find with it. The reader in its place takes the focus only if
+  // it went with this one: someone typing elsewhere on the page goes on typing there.
   const detach = useCallback(() => {
     setAttached(false);
-    closeFind();
-  }, [closeFind]);
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body || focused === input.current) closeFind();
+    else endFind();
+  }, [closeFind, endFind]);
 
   const t = useUiStrings().reader;
   const counter =
