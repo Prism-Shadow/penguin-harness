@@ -334,6 +334,22 @@ describe("the palette panel", () => {
       expect(ran).toEqual([lit]);
     });
 
+    it("lights no row the last list left where the first one is about to be", async () => {
+      told.set("conversations", { items: [], pending: true });
+      await open();
+      expect(rows()[0]).toBe("agents:Code Reviewer");
+      expect(highlighted()).toBeUndefined();
+      await act(async () => {
+        told.delete("conversations");
+        flushSync(() => redraws.get("conversations")!());
+        expect(rows()[0]).toBe("agents:Code Reviewer");
+        expect(highlighted()).toBeUndefined();
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await settle();
+      expect(ran).toEqual(["conversations:Redesign the palette"]);
+    });
+
     it("draws the first find of a new word before an Enter opens it", async () => {
       await open();
       await act(async () => {

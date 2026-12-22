@@ -1739,7 +1739,7 @@ export function ChatInput({
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
   const [, setDismissals] = useState(0);
-  const attention = composerNotice({
+  const raised = composerNotice({
     sessionId,
     model: modelRef,
     refusalHandoff,
@@ -1747,6 +1747,24 @@ export function ChatInput({
     compactionLimit,
     dismissed: dismissedNotices,
   });
+  // The notice about the model's window stands there when the conversation is shown, or follows a
+  // change made on screen. When its facts are first learned behind the conversation's first frame,
+  // opening it would push the text the reader has begun: it waits for the next visit or message.
+  const windowKnown = contextWindow !== undefined && compactionLimit !== undefined;
+  const windowKnownRef = useRef(windowKnown);
+  windowKnownRef.current = windowKnown;
+  const [learnedLate, setLearnedLate] = useState(false);
+  useLayoutEffect(() => {
+    // Runs each time the conversation comes on screen, its page kept alive or not.
+    setLearnedLate(!windowKnownRef.current);
+    return () => setLearnedLate(false);
+  }, []);
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (running) setLearnedLate(false);
+  }
+  const attention = raised?.kind === "window" && learnedLate ? null : raised;
   // The Agent the threshold confirmation is about to name. Its display name where it has one,
   // else the id, which is the same fallback the `/agent` picker draws rows with.
   const currentAgent = agents.find((a) => a.agentId === currentAgentId);

@@ -1,6 +1,6 @@
 /**
- * The Storage page's web half: its page of the Settings dialog (Personal › Storage, after
- * Archived chats), contributed through the app's slot. Its copy is its own (strings.ts).
+ * The Storage page's web half: its part of Settings › Conversations & storage and the reviews under
+ * it (settings-page.ts), contributed through the app's slot. Its copy is its own (strings.ts).
  *
  * It is the storage plugin's, and drawn only while the plugin's server module (`StorageModule`
  * on the server, src/server/module.ts) runs: an administrator can stop it, and a server whose

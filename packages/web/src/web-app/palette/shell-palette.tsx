@@ -230,7 +230,7 @@ interface FoundSessions {
  * Agent's finds once something is typed, and on the source's own tab the latest ones past the
  * loaded pages; the other Projects in the place answer with their recent or matching ones.
  */
-function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
+export function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
   const { sessions, loading, machineIds, workspaceCountsByAgent, activityWatermarkFor } =
     useSessions();
   const { currentProject, agents } = useProject();
@@ -385,9 +385,15 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
     const more = matchItems(joined, text);
     // Right after the app starts its own list is still on its way: an empty one says nothing yet.
     // Another Project is asked once its Agents are known, and not for one letter.
-    const waiting = fetched.pending || (here && loading) || (othersPending && text.length !== 1);
+    const ownWaits = here && loading;
+    const waiting = fetched.pending || ownWaits || (othersPending && text.length !== 1);
     // Only the rows the panel can list become items: a Project of hundreds builds a few dozen.
-    const items = [...local.slice(0, LOCAL_ROWS), ...more].map((n) => sessionItem(n, actions));
+    // With nothing typed this Project's come first, and what is lit keeps its place: none of
+    // another Project's before them, though its answer may be the earlier one.
+    const items =
+      recent && ownWaits
+        ? []
+        : [...local.slice(0, LOCAL_ROWS), ...more].map((n) => sessionItem(n, actions));
     const again = failed ? { retry } : {};
     if (recent) {
       // This Project's total is known without asking; another's is once any answer told it.

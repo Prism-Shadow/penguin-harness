@@ -83,7 +83,7 @@ export const zh = {
     unavailableWindow: "没有可以显示浏览器的应用窗口。",
     /** A Session on a machine: that server has no desktop app, so no browser of its own. */
     /** After the reason, where the server offers Chrome but none is paired: where to pair one. */
-    unavailablePairChrome: "要让 Agent 改用你的 Chrome，先在设置 › 浏览器中配对。",
+    unavailablePairChrome: "连接你的 Chrome 后，Agent 也可以改用它。",
     /** The unavailable built-in panel's way out, where the server offers the user's Chrome. */
     useChrome: "改用系统 Chrome",
     /** A new tab without a homepage: the start page's common sites, and its landmark's name. */
@@ -238,7 +238,7 @@ export const zh = {
      */
     importAppBoundHint: (route: ImportExtensionRoute): string =>
       route === "not_paired"
-        ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：在「设置 › 浏览器」中连接你的 Chrome 后可经扩展导入，或直接在浏览器面板中登录。"
+        ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：在「设置 › 插件 › 浏览器自动化」中连接你的 Chrome 后可经扩展导入，或直接在浏览器面板中登录。"
         : route === "disconnected"
           ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：让你的 Chrome 连上 PenguinHarness Browser 扩展后可经扩展导入，或直接在浏览器面板中登录。"
           : route === "connected"
@@ -249,7 +249,7 @@ export const zh = {
       route === "connected"
         ? "选择「经 Chrome 扩展」再导入一次即可取回它们，也可以直接在浏览器面板中登录。"
         : route === "not_paired"
-          ? "在「设置 › 浏览器」中连接你的 Chrome 后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
+          ? "在「设置 › 插件 › 浏览器自动化」中连接你的 Chrome 后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
           : route === "disconnected"
             ? "让你的 Chrome 连上 PenguinHarness Browser 扩展后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
             : "可以直接在浏览器面板中登录这些网站。",
@@ -456,7 +456,7 @@ export const en: BrowserStrings = {
     unavailableDesktop: "The built-in browser runs in the PenguinHarness desktop app.",
     unavailableShell: "This desktop app is too old for the built-in browser. Update it to use it.",
     unavailableWindow: "No app window is available to show the browser.",
-    unavailablePairChrome: "To have agents use your Chrome instead, pair it in Settings › Browser.",
+    unavailablePairChrome: "Agents can use your Chrome instead, once you connect it.",
     useChrome: "Use System Chrome",
     startPage: {
       label: "Common sites",
@@ -594,7 +594,7 @@ export const en: BrowserStrings = {
     importWaitingChrome: "Waiting for Chrome…",
     importAppBoundHint: (route) =>
       route === "not_paired"
-        ? "On Windows, only Chrome can read most of its cookies: connect your Chrome in Settings › Browser to import them through the extension, or sign in inside the Browser panel."
+        ? "On Windows, only Chrome can read most of its cookies: connect your Chrome in Settings › Plugins › Browser Automation to import them through the extension, or sign in inside the Browser panel."
         : route === "disconnected"
           ? "On Windows, only Chrome can read most of its cookies: once your Chrome's PenguinHarness Browser extension is connected, import them through it, or sign in inside the Browser panel."
           : route === "connected"
@@ -604,7 +604,7 @@ export const en: BrowserStrings = {
       route === "connected"
         ? "Import again through the Chrome extension to bring them over, or sign in inside the Browser panel."
         : route === "not_paired"
-          ? "Connect your Chrome in Settings › Browser to import them through the extension, or sign in inside the Browser panel."
+          ? "Connect your Chrome in Settings › Plugins › Browser Automation to import them through the extension, or sign in inside the Browser panel."
           : route === "disconnected"
             ? "Once your Chrome's PenguinHarness Browser extension is connected, import them through it, or sign in inside the Browser panel."
             : "Sign in to those sites inside the Browser panel instead.",
@@ -733,3 +733,6 @@ export const en: BrowserStrings = {
 
 /** The browser's copy in the language on screen; `zh` and `en` are the two tables themselves. */
 export const S = defineStrings({ zh, en });
+
+/** A name in both languages at once, for the Settings search. */
+export const bilingual = (pick: (d: typeof zh) => string) => ({ en: pick(en), zh: pick(zh) });
