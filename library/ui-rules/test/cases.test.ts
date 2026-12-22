@@ -1312,6 +1312,34 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
     P,
     `const A = () => <InputGroup><textarea data-slot="input-group-control" className="outline-none" /></InputGroup>;`,
   ],
+  // `all: unset` takes the ring with everything else
+  ["focus-hidden", "app-tsx", "ui/a.css", `.list button{all:unset;padding:.5rem}`],
+  [
+    "",
+    "app-tsx",
+    "ui/a.css",
+    `.list button{all:unset;padding:.5rem}.list button:focus-visible{outline:2px solid var(--ui-accent)}`,
+  ],
+  ["", "app-tsx", "ui/a.css", `.list dl{all:unset}`],
+  // a caught error kept in a state of any name
+  [
+    "raw-error",
+    "app-tsx",
+    P,
+    `const A = () => { const [failed, setFailed] = useState<Error | null>(null); const go = async () => { try { await run(); } catch (cause) { setFailed(cause as Error); } }; return <p>{failed.message}</p>; };`,
+  ],
+  [
+    "raw-error",
+    "app-tsx",
+    P,
+    `const A = () => { const [bad, setBad] = useState(null); const go = () => run().catch((e) => setBad(e)); return <p>{bad?.message}</p>; };`,
+  ],
+  [
+    "",
+    "app-tsx",
+    P,
+    `const A = () => { const [picked, setPicked] = useState(null); const go = () => setPicked(row); return <p>{picked.message}</p>; };`,
+  ],
   // the focus shown by a row inside, or by the box around
   [
     "",

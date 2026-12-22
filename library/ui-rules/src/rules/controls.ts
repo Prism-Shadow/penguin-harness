@@ -513,7 +513,15 @@ export const focusHidden: Rule = {
         (d) =>
           (/^outline(-width|-style)?$/.test(d.property) &&
             /^(none|0(px)?)\b(?!.*\d(px|rem))/.test(d.value)) ||
-          (/^outline(-color)?$/.test(d.property) && /^transparent\b/.test(d.value)),
+          (/^outline(-color)?$/.test(d.property) && /^transparent\b/.test(d.value)) ||
+          // It takes the ring along; only where it says what it resets is that a control.
+          (d.property === "all" &&
+            /^(unset|initial)\b/.test(d.value) &&
+            rule.selectors.some((s) =>
+              parseSelector(s).subject.marks.some((m) =>
+                /^(button|input|select|textarea|a|summary)$/.test(m),
+              ),
+            )),
       );
       if (off === undefined || rule.atRules.some((a) => /^@media print\b/.test(a))) continue;
       if (

@@ -45,6 +45,32 @@ function caught(code: string): Bound[] {
   return bound;
 }
 
+/** `const [failed, setFailed] = useState(…)`, with `setFailed(e)` in a catch: the error by another name. */
+const keptIn = new WeakMap<CodePart, readonly Bound[]>();
+function kept(part: CodePart): readonly Bound[] {
+  let found = keptIn.get(part);
+  if (found === undefined) keptIn.set(part, (found = keptNames(part.code, caught(part.code))));
+  return found;
+}
+function keptNames(code: string, bound: readonly Bound[]): Bound[] {
+  if (bound.length === 0) return [];
+  const names: Bound[] = [];
+  for (const m of code.matchAll(
+    /\bconst\s*\[\s*([\w$]+)\s*,\s*([\w$]+)\s*\]\s*=\s*(?:React\.)?useState\b/g,
+  ))
+    for (const call of code.matchAll(
+      new RegExp(
+        `(?<![\\w$.])${m[2]!.replaceAll("$", "\\$")}\\(\\s*([\\w$]+)\\s*(?:as\\s+[\\w.]+\\s*)?\\)`,
+        "g",
+      ),
+    ))
+      if (bound.some((b) => b.name === call[1] && call.index >= b.at && call.index <= b.end)) {
+        names.push({ name: m[1]!, at: 0, end: code.length });
+        break;
+      }
+  return names;
+}
+
 interface Outcome {
   readonly at: number;
   readonly end: number;
@@ -483,7 +509,7 @@ export const rawError: Rule = {
       )!;
       const read = (range: { at: number; end: number }) =>
         raw(part, range.at - part.base, range.end - part.base, {
-          bound: [],
+          bound: kept(part),
           bare: false,
           words: known,
           source,
