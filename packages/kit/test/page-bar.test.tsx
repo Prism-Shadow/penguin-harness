@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A PageBar holds the header of the page under it: drawn on the bar wherever the page renders it,
 // its description left in the page, and the page itself never remounted when the bar is turned off.
-import { act, useEffect } from "react"
+import { Activity, act, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
@@ -61,6 +61,21 @@ describe("PageBar", () => {
     expect(content().querySelector("h1, button")).toBeNull()
     expect(content().textContent).toBe("What each one doesBody")
     expect(row().textContent).not.toContain("What each one does")
+  })
+
+  it("keeps a page that is out of sight, and mounts one that starts there", () => {
+    const at = (mode: "visible" | "hidden") =>
+      draw(<Activity mode={mode}><PageBar><Page /></PageBar></Activity>)
+    at("hidden")
+    const page = document.querySelector("main")
+    expect(page).not.toBeNull()
+    at("visible")
+    expect(row().querySelector("h1")?.textContent).toBe("Agents")
+    expect(content().textContent).toBe("What each one doesBody")
+    at("hidden")
+    at("visible")
+    expect(document.querySelector("main")).toBe(page)
+    expect(row().querySelectorAll("h1")).toHaveLength(1)
   })
 
   it("leaves a small header, a dialog's or a panel's, where it is", () => {

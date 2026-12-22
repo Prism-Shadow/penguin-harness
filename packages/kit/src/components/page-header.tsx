@@ -70,17 +70,25 @@ const PageBarContext = React.createContext<HTMLElement | null>(null)
 /** Undefined outside a bar; null until the description's place is there. */
 const PageIntroContext = React.createContext<HTMLElement | null | undefined>(undefined)
 
+const NEVER = () => () => {}
+
+/** Puts the bar's row in the page: before the page's own effects, which measure what is on it. */
+function PageBarRow({ row, hidden }: { row: HTMLElement; hidden: boolean }) {
+  const place = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    row.hidden = hidden
+    if (row.parentNode !== place.current) place.current!.append(row)
+  }, [row, hidden])
+  return <div ref={place} className="contents" />
+}
+
 /**
- * A page under one fixed top bar: for an app shell that keeps one row across the window's top, the
- * sidebar's controls and then the page's title and actions. The PageHeader inside it, wherever the
- * page renders it, is drawn in the bar: its title (at a ChatHeader's size), its mark and its actions
- * on one line, always. The title keeps a readable width (10rem, or its own when that is less) and
- * ends in an ellipsis with its full text as a hint; the actions that do not fit beside it go into the
- * "…" menu, the least important first (see PageHeaderActions). Its description stays where the
- * header was, the first line of the page. A page with no PageHeader
- * leaves the bar empty and without its rule, so every page's content starts at one height.
- * `disabled` draws no bar and leaves the header in the page (a phone); the page stays mounted when
- * it changes.
+ * A page under one fixed top bar, for an app shell that keeps one row across the window's top. The
+ * PageHeader inside it, wherever the page renders it, is drawn in the bar on one line, always: the
+ * title keeps a readable width (10rem, or its own when that is less) and ends in an ellipsis with
+ * its full text as a hint, and the actions that do not fit go into the "…" menu. Its description
+ * stays where the header was. Without a PageHeader the bar is empty and has no rule. `disabled`
+ * leaves the header in the page (a phone), which stays mounted when it changes.
  */
 function PageBar({
   className,
@@ -88,7 +96,16 @@ function PageBar({
   children,
   ...props
 }: React.ComponentProps<"div"> & { disabled?: boolean }) {
-  const [bar, setBar] = React.useState<HTMLElement | null>(null)
+  // The bar is there before the page is, also for a page that starts out of sight (an Activity that
+  // is hidden, which attaches no ref), and stays the same one as the page goes and comes back.
+  const [row] = React.useState(() => {
+    if (typeof document === "undefined") return null
+    const el = document.createElement("div")
+    el.className = "pk-page-bar-row"
+    el.dataset.slot = "page-bar-row"
+    return el
+  })
+  const bar = React.useSyncExternalStore(NEVER, () => row, () => null)
   return (
     <div
       data-slot="page-bar"
@@ -96,11 +113,9 @@ function PageBar({
       className={cn("pk-page-bar flex size-full min-h-0 min-w-0 flex-col", className)}
       {...props}
     >
-      {/* Kept while disabled, so that turning the bar on never waits for it and remounts the page. */}
-      <div ref={setBar} hidden={disabled} data-slot="page-bar-row" className="pk-page-bar-row" />
+      {bar && <PageBarRow row={bar} hidden={disabled} />}
       {/* `relative`: a page drawn as an absolute sheet (an app's window) fills this, not the bar. */}
       <div data-slot="page-bar-content" className="pk-page-bar-content relative min-h-0 min-w-0 flex-1">
-        {/* The page mounts once its bar is there, in the same paint: its header never moves. */}
         <PageBarContext value={disabled ? null : bar}>{bar && children}</PageBarContext>
       </div>
     </div>
@@ -129,6 +144,10 @@ function PageHeader({
 }) {
   const bar = React.useContext(PageBarContext)
   const [intro, setIntro] = React.useState<HTMLElement | null>(null)
+  // Kept as the page goes out of sight, so that its description comes back with it.
+  const keepIntro = React.useCallback((el: HTMLElement | null) => {
+    if (el) setIntro(el)
+  }, [])
   const inBar = size === "default" ? bar : null
   const header = (
     <header
@@ -146,7 +165,7 @@ function PageHeader({
   if (!inBar) return header
   return (
     <>
-      <div ref={setIntro} data-slot="page-header-intro" className="empty:hidden" />
+      <div ref={keepIntro} data-slot="page-header-intro" className="empty:hidden" />
       <PageIntroContext value={intro}>{createPortal(header, inBar)}</PageIntroContext>
     </>
   )
@@ -260,17 +279,14 @@ const STAYS_OPEN = `[aria-haspopup], [role], ${FIELD} *`
 
 /**
  * The page's own controls (search, filters, create), at the end of the title's row. The ones that
- * do not fit move into a "…" menu, each a row of it, the same controls with their own handlers:
- * first those in `PageHeaderSecondary`, then the others from the last to the first, then a field,
- * and the one solid button last. `PageHeaderMore` holds what is always in that menu. So every
- * action is written once, and a page has no "more" menu of its own. Each is one child, labelled:
- * an icon button's `aria-label` is its name in the menu. The dialog one opens belongs to the page,
- * not inside the action, which is gone once the menu closes.
+ * do not fit move into a "…" menu, a row each: first those in `PageHeaderSecondary`, then the others
+ * from the last to the first, then a field, and the one solid button last. Each is one child,
+ * labelled: an icon button's `aria-label` is its name in the menu. A dialog it opens belongs to
+ * the page, since the action is gone once the menu closes.
  *
- * In a `PageBar` what fits is measured. In the page the menu takes the secondary actions when the
- * PageFrame is narrower than the header's `collapseBelow`, and the actions go under the title,
- * starting at its leading edge: a search field among them (an Input, an InputGroup, a SearchInput,
- * or anything marked `data-grow`) takes a full-width line of its own, first.
+ * In a `PageBar` what fits is measured. In a PageFrame narrower than the header's `collapseBelow`
+ * the secondary ones fold, and the actions go under the title: a field among them (an Input, an
+ * InputGroup, a SearchInput, or anything marked `data-grow`) takes a line of its own, first.
  */
 function PageHeaderActions({ className, children, ref, ...props }: React.ComponentProps<"div">) {
   const inBar = React.useContext(PageIntroContext) !== undefined
