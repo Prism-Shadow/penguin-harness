@@ -70,6 +70,9 @@ export interface FloeStrings {
     checkFailed: string;
     causes: string;
     lesson: string;
+    /** Beside a criterion's full marks: scored by opinion rather than against a fact. */
+    judged: string;
+    untested: (count: number) => string;
   };
 }
 
@@ -140,6 +143,11 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       checkFailed: "Not passed",
       causes: "Why points were lost",
       lesson: "What it learned",
+      judged: "judge’s opinion",
+      untested: (count) =>
+        count === 1
+          ? "1 file of the Agent has changed without a test since its last upgrade"
+          : `${count} files of the Agent have changed without a test since its last upgrade`,
     },
   },
   zh: {
@@ -208,6 +216,8 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       checkFailed: "未通过",
       causes: "丢分原因",
       lesson: "学到的经验",
+      judged: "评审主观判断",
+      untested: (count) => `上次升级后，智能体有 ${count} 个文件改动过但没有经过测试`,
     },
   },
 };

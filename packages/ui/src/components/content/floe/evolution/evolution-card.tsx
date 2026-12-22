@@ -63,7 +63,7 @@ export function EvolutionCard({
     total?.from !== undefined && total.to !== undefined
       ? formatChange(total.from, total.to, {}, lang)
       : undefined;
-  const { agent, lesson, check, causes, versions } = props;
+  const { agent, lesson, check, causes, versions, untested } = props;
   const held = checkHeld(check);
   // A lesson is something the Agent has: a version that was not adopted left nothing behind.
   const learned = state === "improved" ? lesson : undefined;
@@ -200,6 +200,9 @@ export function EvolutionCard({
             ))}
           </ul>
         </Fact>
+      )}
+      {untested !== undefined && untested > 0 && (
+        <div className="floe-note">{e.untested(untested)}</div>
       )}
       {learned?.summary !== undefined && <Fact title={e.lesson}>{learned.summary}</Fact>}
     </Plate>
