@@ -574,7 +574,7 @@
    it, and leaves with the line's last step: the next line's cursor takes over. */
 @keyframes ui-geek-print-1 {
   from {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   12% {
@@ -585,7 +585,7 @@
     animation-timing-function: step-start;
   }
   to {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-1 {
@@ -607,7 +607,7 @@
 @keyframes ui-geek-print-2 {
   from,
   12% {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   24% {
@@ -618,7 +618,7 @@
     animation-timing-function: step-start;
   }
   to {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-2 {
@@ -645,7 +645,7 @@
 @keyframes ui-geek-print-3 {
   from,
   24% {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   36% {
@@ -656,7 +656,7 @@
     animation-timing-function: step-start;
   }
   to {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-3 {
@@ -683,7 +683,7 @@
 @keyframes ui-geek-print-4 {
   from,
   36% {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   48% {
@@ -694,7 +694,7 @@
     animation-timing-function: step-start;
   }
   to {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-4 {
@@ -721,7 +721,7 @@
 @keyframes ui-geek-print-5 {
   from,
   48% {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   60% {
@@ -732,7 +732,7 @@
     animation-timing-function: step-start;
   }
   to {
-    translate: -100% 0;
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-5 {

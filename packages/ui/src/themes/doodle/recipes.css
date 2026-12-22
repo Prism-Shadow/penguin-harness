@@ -654,7 +654,7 @@
      overlaps a little; then it rests and fades with the rest of the page over 84–94%. */
   @keyframes ui-doodle-scribble-1 {
     from {
-      translate: -100% 0;
+      translate: calc(-100% - 1px) 0;
       opacity: 1;
     }
     18% {
@@ -672,7 +672,7 @@
   @keyframes ui-doodle-scribble-2 {
     from,
     14% {
-      translate: -100% 0;
+      translate: calc(-100% - 1px) 0;
       opacity: 1;
     }
     32% {
@@ -690,7 +690,7 @@
   @keyframes ui-doodle-scribble-3 {
     from,
     28% {
-      translate: -100% 0;
+      translate: calc(-100% - 1px) 0;
       opacity: 1;
     }
     46% {
@@ -708,7 +708,7 @@
   @keyframes ui-doodle-scribble-4 {
     from,
     42% {
-      translate: -100% 0;
+      translate: calc(-100% - 1px) 0;
       opacity: 1;
     }
     60% {
@@ -726,7 +726,7 @@
   @keyframes ui-doodle-scribble-5 {
     from,
     56% {
-      translate: -100% 0;
+      translate: calc(-100% - 1px) 0;
       opacity: 1;
     }
     74% {
