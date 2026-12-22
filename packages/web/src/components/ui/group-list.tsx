@@ -44,6 +44,7 @@ import {
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
 import { glyphOf } from "../../lib/nav-icons";
+import { KUBAI_STROKE, kubaiSize } from "../../lib/kubai-size";
 import type { SessionSortMode } from "../../lib/session-order";
 
 /** A Lucide-shaped icon component. */
@@ -85,30 +86,24 @@ export function Icon({ d, size = 16 }: { d: string; size?: number }) {
   return <GlyphPath d={d} size={size} />;
 }
 
-/*
- * The sidebar is PenguinHarness's own, so its controls are Kubai line icons (DESIGN.md
- * §Iconography; the kit site's session-list block). Kubai draws with more inner margin than
- * Lucide, so a line icon renders 18/16 larger with its stroke scaled down by as much, and a
- * negative margin keeps its layout box at `box`.
+/**
+ * A Kubai line icon in the sidebar's lists, sized to sit beside Lucide at `box` (kubai-size.ts).
+ * The sidebar is PenguinHarness's own, so its controls are Kubai (DESIGN.md §Iconography; the kit
+ * site's session-list block).
  */
-const LINE_SCALE = 18 / 16;
-const LINE_STROKE = 1.75 / LINE_SCALE;
-
-/** A Kubai line icon in the sidebar's lists, sized to sit beside Lucide at `box` px. */
 export function LineIcon({
   icon: Kubai,
   box = 16,
   style,
   ...props
 }: { icon: KubaiIconComponent; box?: number } & KubaiIconProps) {
-  const size = box * LINE_SCALE;
-  const inset = (box - size) / 2;
+  const { size, style: sized } = kubaiSize(box);
   return (
     <Kubai
       aria-hidden
       size={size}
-      strokeWidth={LINE_STROKE}
-      style={{ width: size, height: size, margin: inset, flexShrink: 0, ...style }}
+      strokeWidth={KUBAI_STROKE}
+      style={{ ...sized, ...style }}
       {...props}
       // Still: Kubai's hover tween runs far outside the kit's motion tokens (ML6); the icon
       // takes its control's ink, which fades with the control (lib/kubai-runtime.js).

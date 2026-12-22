@@ -50,7 +50,15 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
             key={agent.agentId}
             open={!collapsed}
             onToggle={() => toggleGroup(agent.agentId)}
-            icon={<AgentAvatar id={agent.agentId} src={avatarSrc(agent.agentId)} size={16} />}
+            icon={
+              // As wide as the rows' icon slot (ICON_BOX), whatever the text size.
+              <AgentAvatar
+                id={agent.agentId}
+                src={avatarSrc(agent.agentId)}
+                size={16}
+                className="size-[1rem]!"
+              />
+            }
             label={name}
             foldCue
             pinned={pinned}

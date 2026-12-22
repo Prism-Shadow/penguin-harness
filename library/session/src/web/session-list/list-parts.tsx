@@ -18,10 +18,10 @@ import { CrossFade } from "./list-motion";
 
 /**
  * The leading slot of a row with no icon of its own (a conversation, a draft, "Show more"): the
- * width of a group row's icon, which is a fixed 16px line icon (not a spacing-scaled length), so
- * the row's text starts exactly under its group's name under every theme pack.
+ * width of a group row's icon, which follows the text size and not the theme pack's spacing
+ * (kubai-size.ts), so the row's text starts exactly under its group's name in every pack.
  */
-export const ICON_BOX = { width: 16 } as const;
+export const ICON_BOX = { width: "1rem" } as const;
 
 /** Skeleton rows that hold the list's place while its first page loads. */
 export function ListWaiting({ rows }: { rows: number }) {

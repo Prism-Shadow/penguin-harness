@@ -118,6 +118,7 @@ export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export { restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
+export { KUBAI_STROKE, kubaiSize } from "./lib/kubai-size";
 export { a2uiDrafts } from "./lib/a2ui-drafts";
 export * from "./lib/account-menu";
 export {

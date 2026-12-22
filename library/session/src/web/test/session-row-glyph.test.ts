@@ -82,7 +82,7 @@ describe("the session row", () => {
     expect(title.textContent).toBe("Greeting");
     const slot = title.previousElementSibling!;
     expect(slot.getAttribute("aria-hidden")).toBe("true");
-    expect((slot as HTMLElement).style.width).toBe("16px");
+    expect((slot as HTMLElement).style.width).toBe("1rem");
     expect(row.querySelector('[data-row-part="avatar"]')).toBeNull();
     expect(row.querySelector('[data-row-part="time"]')).toBeNull();
   });
