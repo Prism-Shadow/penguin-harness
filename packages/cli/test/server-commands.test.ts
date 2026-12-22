@@ -11,8 +11,12 @@
  *   and --disable, the command is refused before any request, naming the flags that collide.
  * - A log tail starting inside a compaction hides its draft in text and retains all raw JSON records.
  * - Given session log --timeout without -f, it is refused before any request, naming -f/--follow.
+ * - Given a Project that asks before every tool call and no terminal to ask on, when a call of
+ *   `penguin run` without --approve needs an approval, the run is stopped on the server and exits
+ *   1 naming --approve, under --json too; with --approve given, the input is read for the answer.
  */
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
@@ -26,6 +30,7 @@ import {
   requestEnd,
   taskBegin,
   taskEnd,
+  toolCall,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
@@ -876,6 +881,65 @@ describe("penguin schedule ls", () => {
     expect(out()).toContain("missed");
     expect(out()).toContain("invalid");
     expect(out()).toContain("broken");
+  });
+});
+
+describe("an approval nobody here can give", () => {
+  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
+  async function runPiped(argv: string[], piped = ""): Promise<number> {
+    const stdin = new PassThrough();
+    stdin.write(piped);
+    const realStdin = process.stdin;
+    Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
+    try {
+      return await cli(["run", "-m", "clean up", ...argv]);
+    } finally {
+      Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
+    }
+  }
+  /** What the server was told about the call: aborts of the run, and decisions on the call. */
+  let decisions: unknown[];
+  beforeEach(() => {
+    decisions = [];
+    server.pinnedApprovalMode = "always-ask";
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"rm x"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session, _callId, body) => {
+      decisions.push(body?.decision);
+      server.finishRun(session.sessionId);
+    };
+  });
+
+  it("stops the run and names --approve", async () => {
+    expect(await runPiped([])).toBe(1);
+    expect(err()).toContain(t.run.approvalNoTerminal("exec_command", "always-ask"));
+    expect(t.run.approvalNoTerminal("exec_command", "always-ask")).toContain("--approve");
+    const session = [...server.sessions.values()][0]!;
+    expect(session.aborts).toBe(1);
+    expect(decisions).toEqual(["deny"]);
+  });
+
+  it("says so in the --json object", async () => {
+    expect(await runPiped(["--json"])).toBe(1);
+    expect(JSON.parse(out())).toMatchObject({
+      status: "aborted",
+      error: {
+        code: "approval_no_terminal",
+        message: t.run.approvalNoTerminal("exec_command", "always-ask"),
+      },
+    });
+  });
+
+  it("reads the answer from the input when --approve was given", async () => {
+    expect(await runPiped(["--approve", "always-ask"], "y\n")).toBe(0);
+    expect(decisions).toEqual(["allow"]);
+    expect([...server.sessions.values()][0]!.aborts).toBe(0);
   });
 });
 

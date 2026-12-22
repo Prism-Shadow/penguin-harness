@@ -69,6 +69,8 @@ penguin run -m <message> [options]
 
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用；其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 
+审批在终端里询问。输入不是终端（脚本、CI 任务）又没有给出 `--approve` 时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve` 时，回答从输入中读取；输入已经结束则拒绝该次调用。
+
 ```bash
 penguin run -m "Summarize the code structure of this directory"
 penguin run -m "keep going" --session 402a2e24        # reuse a session by fragment

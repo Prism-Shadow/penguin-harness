@@ -69,6 +69,8 @@ When `--timeout` expires, `run` prints what has rendered so far and a dim still-
 
 Ctrl-C at an approval prompt denies that tool call. At any other time it aborts the Task on the server.
 
+Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve` given, the answer is read from the input, and an input that has ended denies the call.
+
 ```bash
 penguin run -m "Summarize the code structure of this directory"
 penguin run -m "keep going" --session 402a2e24        # reuse a session by fragment
