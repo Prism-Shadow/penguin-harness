@@ -11,17 +11,10 @@ const row = (sessionId: string, minute: number, status: "idle" | "running" = "id
   lastActiveAt: new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString(),
   status,
 });
-const settle = (
-  rows: ReturnType<typeof row>[],
-  from = NOTHING_SETTLED,
-  held = false,
-  open = null,
-) => settleRows(rows, from, held, open);
-/** The rows shown, in their order. */
-const order = ({ places, waiting }: SettledRows) => {
-  expect([...places.keys()].filter((id) => waiting.has(id))).toEqual([]);
-  return [...places].sort(([, a], [, b]) => (a < b ? 1 : -1)).map(([id]) => id);
-};
+const settle = (rows: ReturnType<typeof row>[], from = NOTHING_SETTLED, held = false) =>
+  settleRows(rows, from, held);
+const order = ({ places }: SettledRows) =>
+  [...places].sort(([, a], [, b]) => (a < b ? 1 : -1)).map(([id]) => id);
 
 const LIST = [row("a", 30), row("b", 20), row("c", 10)];
 const listed = settle(LIST);
@@ -39,30 +32,18 @@ describe("settleRows", () => {
     expect(order(over)).toEqual(["c", "a", "b"]);
   });
 
+  it("puts a running one that no page had loaded at the top, as it does a new one", () => {
+    // It had no place on the screen, and this is the only sign that it runs.
+    const came = settle([row("old", 40, "running"), ...LIST], listed);
+    expect(order(came)).toEqual(["old", "a", "b", "c"]);
+  });
+
   it("moves nothing while the reader has a hand on the list, and all of it after", () => {
     const now = [row("a", 30), row("b", 20), row("c", 45)];
     const held = settle(now, listed, true);
     expect(order(held)).toEqual(["a", "b", "c"]);
-    expect(held.due).toBe(true);
     expect(settle(now, held, true)).toBe(held);
-    const after = settle(now, held);
-    expect(order(after)).toEqual(["c", "a", "b"]);
-    expect(after.due).toBe(false);
-  });
-
-  it("lets a new conversation wait for the hand to go, or it would push every row down", () => {
-    const now = [row("new", 50, "running"), ...LIST];
-    const held = settle(now, listed, true);
-    expect(order(held)).toEqual(["a", "b", "c"]);
-    expect([...held.waiting]).toEqual(["new"]);
-    expect(order(settle(now, held))).toEqual(["new", "a", "b", "c"]);
-  });
-
-  it("shows the one the reader made at once, and the older ones the reader asks for", () => {
-    const made = settleRows([row("new", 50, "running"), ...LIST], listed, true, "new");
-    expect(order(made)).toEqual(["new", "a", "b", "c"]);
-    const more = settle([...LIST, row("d", 5)], listed, true);
-    expect(order(more)).toEqual(["a", "b", "c", "d"]);
+    expect(order(settle(now, held))).toEqual(["c", "a", "b"]);
   });
 
   it("says which rows are to change place, and keeps saying it until the next change", () => {
@@ -77,17 +58,9 @@ describe("settleRows", () => {
     expect([...next.moving]).toEqual(["b"]);
   });
 
-  it("shows a list that comes while the pointer rests on it", () => {
-    expect(order(settle(LIST, NOTHING_SETTLED, true))).toEqual(["a", "b", "c"]);
-  });
-
-  it("forgets the place of a conversation that left, archived or deleted, at once", () => {
-    const gone = settle([row("a", 30), row("c", 10)], listed, true);
-    expect(order(gone)).toEqual(["a", "c"]);
-    expect(order(settle([row("b", 60), row("a", 30), row("c", 10)], gone))).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
+  it("forgets the place of one that left: it comes back where its last use puts it", () => {
+    const without = settle([row("a", 30), row("c", 10)], listed);
+    const back = settle([row("b", 60), row("a", 30), row("c", 10)], without);
+    expect(order(back)).toEqual(["b", "a", "c"]);
   });
 });

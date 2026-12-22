@@ -44,6 +44,7 @@ export function useMainSidebarApplyRegistryChange(
     activeSessionId,
     newChat,
     archiveGroup,
+    mineRef,
   } = scope;
 
   /** Persist-if-changed for every registry mutation (register / alias / unregister share the same-reference fast exit). */
@@ -129,6 +130,7 @@ export function useMainSidebarApplyRegistryChange(
           for (const s of sessions) {
             if (workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === key) {
               releaseSessionCache(s.sessionId);
+              mineRef.current.add(s.sessionId);
             }
           }
           const open = sessions.find((s) => s.sessionId === activeSessionId);

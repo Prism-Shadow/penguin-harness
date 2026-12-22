@@ -190,6 +190,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   background,
   pinned,
   moving = false,
+  gone = false,
   agentHint,
   draggable = false,
   dropEdge = null,
@@ -228,6 +229,11 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
    * holds the first row on screen in its place, and would follow this one up the list.
    */
   moving?: boolean;
+  /**
+   * The conversation was archived or deleted elsewhere, and the row only keeps its place until the
+   * reader's hand is off the list (held-list.ts): dimmed, and nothing in it can be pressed.
+   */
+  gone?: boolean;
   /** Agent display name, where the group does not name it (workspace and time modes): the row's accessible name says it after the title. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
@@ -361,12 +367,13 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             <SidebarMenuItem
               data-menu-open={menuShown || actionsMenuOpen || undefined}
               {...(moving ? { style: { overflowAnchor: "none" } } : {})}
+              {...(gone ? { inert: true, "data-gone": true } : {})}
               {...(draggable
                 ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
                 : {})}
             />
           }
-          className={cn(draggable && "cursor-grab")}
+          className={cn(draggable && "cursor-grab", gone && "opacity-50")}
         >
           {/* The drop line: the edge a dragged row would land on. */}
           {dropEdge !== null && (

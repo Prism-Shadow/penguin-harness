@@ -17,7 +17,8 @@
  *   check with a name and a heavier title, both gone once it is opened; its row never moves.
  * - The phone's drawer opens without a hint over the rows.
  * - A conversation keeps its place while it runs, and no row changes place under the pointer: what
- *   has risen or come meanwhile shows once the pointer has left the sidebar.
+ *   has risen or come meanwhile shows once the pointer has left the sidebar, and what was archived
+ *   elsewhere goes then. The search finds a conversation that still waits.
  * - A row that rises from the top of a scrolled list leaves the others where they are.
  */
 import { test, expect, request } from "@playwright/test";
@@ -480,4 +481,34 @@ test("no row leaves its place for a start, nor under the pointer", async ({ page
   await expect.poll(async () => (await order()).slice().sort()).toEqual([came, ...before].sort());
   expect((await order()).indexOf(last)).toBeLessThan(2);
   expect((await order()).slice(2)).toEqual(before.slice(0, 2));
+
+  // One above the pointer is archived elsewhere: it stays, dimmed, and cannot be pressed.
+  const now = await order();
+  await page.waitForTimeout(400);
+  await folder.locator("[data-session-id]").nth(3).hover();
+  const put = await page.request.patch(`${BASE}/api/sessions/${now[1]}`, {
+    data: { archived: true },
+  });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  await expect(folder.locator("[data-gone]")).toHaveCount(1);
+  expect(await order()).toEqual(now);
+  await page.mouse.move(900, 600);
+  await expect.poll(order).toEqual(now.filter((id) => id !== now[1]));
+
+  // One that waits for the pointer to leave is found by the search.
+  await folder.locator("[data-session-id]").first().hover();
+  const waits = await create(few);
+  const named = await page.request.patch(`${BASE}/api/sessions/${waits}`, {
+    data: { title: "Waiting for the hand" },
+  });
+  expect(named.ok(), await named.text()).toBeTruthy();
+  const started = await page.request.post(`${BASE}/api/sessions/${waits}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(started.ok(), await started.text()).toBeTruthy();
+  await page.waitForTimeout(1500);
+  expect(await order()).toHaveLength(3);
+  await page.keyboard.press("ControlOrMeta+Alt+KeyS");
+  await page.keyboard.type("Waiting for");
+  await expect(rowsOf(page).filter({ hasText: "Waiting for the hand" })).toHaveCount(1);
 });

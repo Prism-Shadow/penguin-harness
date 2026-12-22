@@ -52,6 +52,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     setRenameBusy,
     setRenameError,
     onNavigate,
+    mineRef,
   } = scope;
 
   /**
@@ -61,6 +62,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
    * its URL, opened again later, shows the archived stub.
    */
   const archiveSession = async (s: SessionInfo) => {
+    mineRef.current.add(s.sessionId);
     try {
       const res = await api.patchSession(s.sessionId, { archived: true });
       releaseSessionCache(s.sessionId);
@@ -68,6 +70,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       if (activeSessionId === s.sessionId) newChat();
       replace(res.session);
     } catch {
+      mineRef.current.delete(s.sessionId);
       /* Ignore: non-critical operation */
     }
   };
@@ -93,6 +96,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     const target = deletingSession;
     try {
       const answer = await api.deleteSession(target.sessionId);
+      mineRef.current.add(target.sessionId);
       releaseSessionCache(target.sessionId);
       // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
       // chat page from re-fetching the Session it is still routed at during the frames before
