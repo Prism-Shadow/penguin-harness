@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-17
 - **Type:** refactor
-- **Scope:** `server`, `library/project`, `library/workbench`
-- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241)
+- **Scope:** `server`, `library/project`, `library/workbench`, `core`, `amsp`
+- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241), [#2243](https://github.com/Prism-Shadow/penguin-harness/pull/2243)
 
 [English](2026-12-17-backward-compatibility.md)
 
@@ -20,3 +20,11 @@
 ## 旧版 `WorkbenchHost` 与 `WorkbenchMain` 接口键
 
 `library/workbench/src/workbench-compat.ts` 仅在内存中为清单与缓存的 `.harness/` 接口表将 `@prismshadow/penguin-server#WorkbenchHost` 与 `@prismshadow/penguin-server#WorkbenchMain` 映射至 `penguin#WorkbenchHost` 与 `penguin#WorkbenchMain`，由 `library/workbench/src/service.ts` 中的两处调用触发。不改写磁盘上的已安装文件，也不提供通用别名；其他仍使用 `@prismshadow/penguin-server#...` 键的清单须重新构建。待 `@penguinharness/rsi-workbench@0.2.1` 被新版本取代且受支持的既有 Workbench 完成迁移后，Workbench 维护者（`library/workbench`）于 0.3.0 删除该同级文件及 `service.ts` 中的两处调用。
+
+## 已弃用的 `formatPageId` 导出
+
+活跃页面已改用 PRFC-0029 `ScopeIds` ID（`page-YYYY-MM-DD-<14-char Base58>`）且不再回退，但 `packages/core/src/internal/session-support.ts` 中的 `formatPageId()`（经 `packages/core/src/index.ts` 重导出）仍以 `@deprecated`（`COMPAT(0.3.0)`）保留导出。外部调用方应在 0.3.0 前停止导入。L1 与 Scope / Workbench 维护者（`packages/core`、`library/workbench`、`library/scope`）于 0.3.0 单独评审而非自动删除，须先确认已无调用方并通过破坏性 API 评审。
+
+## 历史 Trace 中的旧版 `PageSource` 读取
+
+`packages/amsp/src/records/page-id.ts` 中的 `isPageSource()`（`COMPAT(0.3.0)`）继续接受 PRFC-0029 与旧版 `page-YYYY-MM-DD-HH-mm-ss-<8 hex>` 来源，使历史 Trace 无需改写文件即可继续读取；用户无需操作。该读取逻辑在 0.3.0 不自动删除：L1 与 Scope / Workbench 维护者（`packages/amsp`、`packages/core`、`library/scope`）须在 0.3.0 另行策略评审后再决定是否可选收窄，确保保留的历史 Trace 不被静默误判。

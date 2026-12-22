@@ -13,6 +13,7 @@ import {
 } from "../../scripts/lib/app-plugins.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
+const appPluginsContainerOnly = process.env.PENGUIN_APP_PLUGINS_CONTAINER_ONLY === "1";
 
 /** Guards the built pre-bind static graph of `dist/index.js` and `dist/lock.js`. */
 const FORBIDDEN_STARTUP_IMPORTS = [
@@ -188,11 +189,17 @@ export default defineConfig({
     fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
     // Build and stage library-owned app plugins under `dist/app-plugins/` (ordinary package.json
     // + `<pkg>/`, no nested node_modules) so published npm tarballs ship each package intact.
+    // Manifest release host builds set PENGUIN_APP_PLUGINS_CONTAINER_ONLY=1 so the host carries
+    // only the matching `app-plugins/package.json` container declaration without library bodies.
     const appPlugins = libraryPluginPackages(repo);
-    for (const plugin of appPlugins) {
-      buildLibraryPlugin(plugin.dir, repo);
+    if (!appPluginsContainerOnly) {
+      for (const plugin of appPlugins) {
+        buildLibraryPlugin(plugin.dir, repo);
+      }
     }
-    await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), appPlugins);
+    await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), appPlugins, {
+      bodies: !appPluginsContainerOnly,
+    });
     if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

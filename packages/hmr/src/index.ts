@@ -28,12 +28,13 @@ export {
   blobEndpoint,
 } from "./main.js";
 export type { Hmr, Replace } from "./main.js";
-export { HmrHost } from "./host.js";
+export { HMR_RESIDENT_RESOURCE_ID, HmrHost, isGenerationId, residentIdentityOf } from "./host.js";
 export type {
   PlatformBundle,
   GitSource,
   UpgradeAssets,
   UpgradeAllTarget,
+  ActivateGenerationTarget,
   UpgradeOutcome,
 } from "./host.js";
 export { HotResources } from "./resources.js";

@@ -14,12 +14,16 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/model-picker/model-picker-logic": "./src/web/model-picker/model-picker-logic.ts",
     "./web/model-picker/model-picker-modal": "./src/web/model-picker/model-picker-modal.tsx",
@@ -156,7 +160,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",

@@ -13,8 +13,18 @@
  */
 import http from "node:http";
 import { machineApi } from "./machine-api.js";
-import type { MachineBuildReader } from "./ports.js";
+import type { MachineBuildReader, MachineResidentIdentity } from "./ports.js";
 import { LEAVE_OUT, UNSATISFIED_PLUGINS_HEADER } from "./contract.js";
+
+/**
+ * Media type for manifest-gated hot upgrades on POST /api/hmr/upgrade (matches
+ * `packages/hmr/src/main.ts` `HMR_MANIFEST_UPGRADE_CONTENT_TYPE`), so receivers without
+ * resident-identity enforcement reject with HTTP 400 instead of silently applying.
+ */
+export const HMR_MANIFEST_UPGRADE_CONTENT_TYPE =
+  "application/vnd.penguin.hmr-manifest-upgrade+gzip";
+
+export type { MachineResidentIdentity };
 
 /**
  * How long the request may go without a byte moving (a socket idle timeout, not a deadline on
@@ -32,8 +42,12 @@ export type UpgradeOutcome =
    * as one.
    */
   | { kind: "upgraded"; detail: string; persisted: boolean }
-  /** The machine answered, and said no — a refused body, a runtime that cannot take it. */
-  | { kind: "refused"; detail: string }
+  /**
+   * The machine answered, and said no — a refused body, a runtime that cannot take it.
+   * `residentMismatch` is set only on explicit HTTP 409 `resident_mismatch` from the remote
+   * server's resident-admission gate; generic 4xx refusals (such as HTTP 400) do not set it.
+   */
+  | { kind: "refused"; detail: string; residentMismatch?: true }
   /** Nothing to send: this server has never been pushed to. */
   | { kind: "no-build" }
   /**
@@ -71,16 +85,27 @@ export async function upgradeRemote(opts: {
    * only where there is nothing to read — the packaged build — which answers `no-build`.
    */
   readBuild?: MachineBuildReader;
+  /**
+   * Verified resident runtime/host identity of this server. When present, the request uses the
+   * manifest-gated content type and carries `resident` so a remote server with a different
+   * runtime or host refuses the hot swap instead of applying onto a mismatched resident.
+   */
+  resident?: MachineResidentIdentity | null;
   onProgress?: (line: string) => void;
 }): Promise<UpgradeOutcome> {
-  const payload = opts.readBuild !== undefined ? opts.readBuild(opts.dataRoot) : null;
+  const resident = opts.resident ?? null;
+  const payload =
+    opts.readBuild !== undefined
+      ? opts.readBuild(opts.dataRoot, resident !== null ? { resident } : undefined)
+      : null;
   if (payload === null) return { kind: "no-build" };
+  const contentType = resident !== null ? HMR_MANIFEST_UPGRADE_CONTENT_TYPE : "application/gzip";
   opts.onProgress?.(`Sending this build (${(payload.byteLength / 1048576).toFixed(1)} MB)…`);
   let answer: { status: number; text: string };
   try {
     answer = await machineApi(opts.agent, opts.port, opts.cookie).postBytes(
       "/api/hmr/upgrade",
-      "application/gzip",
+      contentType,
       payload,
       APPLY_TIMEOUT_MS,
       // Whether to run this build was decided on this server; the machine follows it, and
@@ -107,7 +132,19 @@ export async function upgradeRemote(opts: {
  */
 export function classifyUpgradeAnswer(status: number, text: string): UpgradeOutcome {
   if (status < 200 || status >= 300) {
-    return { kind: "refused", detail: refusalDetail(status, text).slice(0, 400) };
+    let errorCode: string | undefined;
+    try {
+      const parsed = JSON.parse(text) as { error?: { code?: unknown } };
+      if (typeof parsed.error?.code === "string") errorCode = parsed.error.code;
+    } catch {
+      // Non-JSON error body.
+    }
+    const residentMismatch = status === 409 && errorCode === "resident_mismatch";
+    return {
+      kind: "refused",
+      detail: refusalDetail(status, text).slice(0, 400),
+      ...(residentMismatch ? { residentMismatch: true as const } : {}),
+    };
   }
   let body: {
     status?: unknown;

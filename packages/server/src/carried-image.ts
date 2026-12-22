@@ -16,6 +16,7 @@ import {
   CarriedStoreInvalidError,
   carriedStore,
   carriedStorePointers,
+  inspectCarriedSelection,
   layCarriedStore,
   readCarriedStore,
   validateCarriedSelection,
@@ -64,40 +65,8 @@ async function assertSafeHomePaths(
   return { ok: true };
 }
 
-type ActiveSelection = { kind: "none" } | { kind: "existing" } | { kind: "broken"; reason: string };
-
-async function inspectActiveSelection(normalizedRoot: string): Promise<ActiveSelection> {
-  const homeSafe = await assertSafeHomePaths(normalizedRoot, false);
-  if (!homeSafe.ok) return { kind: "broken", reason: homeSafe.reason };
-  const hmrDir = path.join(normalizedRoot, "hmr");
-  const file = path.join(hmrDir, "harness.json");
-  let raw: string;
-  try {
-    raw = await fsp.readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "none" };
-    return { kind: "broken", reason: `${file} could not be read: ${errMsg(err)}` };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    return { kind: "broken", reason: `${file} is not readable JSON: ${errMsg(err)}` };
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { kind: "broken", reason: `${file} must be a JSON object` };
-  }
-  const obj = parsed as Record<string, unknown>;
-  if (
-    obj.platform === undefined &&
-    obj.cli === undefined &&
-    obj.web === undefined &&
-    obj.assets === undefined
-  ) {
-    return { kind: "none" };
-  }
-  const valid = await validateCarriedSelection(hmrDir, parsed);
-  return valid.ok ? { kind: "existing" } : { kind: "broken", reason: valid.reason };
+async function inspectActiveSelection(normalizedRoot: string) {
+  return inspectCarriedSelection(normalizedRoot, { checkCarriedDir: true });
 }
 
 /** Ordinary launch reconciliation: keep valid selection, seed empty Home once, fail closed on broken/linked state. */

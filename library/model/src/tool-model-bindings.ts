@@ -186,6 +186,17 @@ function accepts(binding: DeclaredBinding, model: ToolModelCandidate): boolean {
   }
 }
 
+/** Check the proposed connection with the same plugin and MMSP data as the manual picker. */
+export function acceptsConnectTool(
+  binding: DeclaredBinding,
+  { baseUrl, ...model }: ToolModelTestSubject,
+): boolean {
+  return (
+    binding.package === "@penguinharness/multimodal-tools" &&
+    accepts(binding, { ...model, ...modelModalities(model.modelId, model.clientType, baseUrl) })
+  );
+}
+
 /** A binding's test request; a code half that throws declares none for this call. */
 function testRequestOf(
   binding: DeclaredBinding,

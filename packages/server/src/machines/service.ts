@@ -28,6 +28,7 @@ import {
   type Machines,
 } from "@prismshadow/penguin-library-machine/service";
 import { traceCacheAt } from "@prismshadow/penguin-library-machine/trace-cache";
+import { residentIdentityOf } from "@prismshadow/penguin-hmr";
 import type { MachineSessionForward } from "@prismshadow/penguin-library-machine/session-forward";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { machineSessionForward } from "@prismshadow/penguin-library-machine/session-forward";
@@ -142,6 +143,7 @@ export class MachinesModule {
         shippedImage: shippedImage(),
         readBuild: readPushedBuild,
         writeBuild: writePushedBuild,
+        resident: residentIdentityOf(this.hmr.resources),
         socketFact: (machineId) => sockets.fact(machineId),
         announce: () => toAdmins({ type: "machines_changed" }),
         historyCache,

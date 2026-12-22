@@ -24,7 +24,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "../src/machine.js";
 import { MachinesService } from "../src/service.js";
 import type { MachinesEffects, SettleTimeouts } from "../src/service.js";
-import { runningBuild } from "../src/install-server.js";
+import { installOnRemote, runningBuild } from "../src/install-server.js";
 import type { PushPlan, RemoteInstallOutcome } from "../src/install-server.js";
 import type { RemoteIdentity } from "../src/detect.js";
 import { MachineSockets } from "../src/machine-sockets.js";
@@ -250,6 +250,7 @@ describe("the one action a handshake decides", () => {
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
+      if (req.url === "/api/version") return void res.end(JSON.stringify(state.identity));
       res.end(JSON.stringify({ version: "9.9.9" }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -343,6 +344,59 @@ describe("the one action a handshake decides", () => {
       log.push("start");
       return { ok: true as const };
     },
+  });
+
+  it.each([
+    ["a", "b", true],
+    ["b", "b", true],
+    ["b", "a", false],
+  ] as const)("explicit Install: serving A, disk %s, restart loads %s", async (disk, booted, ok) => {
+    const plugins = (id: string) => `store/generations/${id.repeat(32)}/app-plugins`;
+    const loaded = (id: string) => ({
+      ...OURS_IDENTITY, loadedAssets: null, loadedAppPlugins: plugins(id),
+    });
+    const harness = (id: string) => JSON.stringify({
+      ...JSON.parse(PLAN.harness!), generation: id.repeat(32), appPlugins: { dir: plugins(id) },
+    });
+    plan = { ...PLAN, harness: harness("b") };
+    const remote = await machine(loaded("a"));
+    const done: string[] = [];
+    const unexpected = async (): Promise<never> => { throw Error("unexpected real transfer"); };
+    await boot(remote, {
+      ...counted(done),
+      install: async (opts) => {
+        const identity = { ...IDENTITY, installedVersion: PLAN.baseVersion, harness: harness(disk) };
+        if (opts.forceInstaller) {
+          done.push("copy");
+          return { kind: "installed", output: "done", identity: { ...identity, harness: plan.harness } };
+        }
+        return installOnRemote({
+          ...opts, identity,
+          channel: { exec: unexpected, stream: unexpected, oneShot: unexpected, copyTo: unexpected },
+        });
+      },
+      upgrade: async () => {
+        done.push("flatten");
+        return { kind: "upgraded", persisted: true, detail: "" };
+      },
+      startServer: async () => {
+        done.push("start");
+        remote.state.identity = loaded(booted);
+        return { ok: true };
+      },
+    });
+    expect(await service!.startInstall(PROJECT, "ssh:nas")).toEqual({ ok: true });
+    await waitFor(() => service!.job()?.result != null);
+    if (disk === "a") {
+      expect(done).toEqual([]);
+      expect(service!.job()?.result).toMatchObject({ ok: false, canReplaceProgram: true });
+      expect(await service!.startInstall(PROJECT, "ssh:nas", true)).toEqual({ ok: true });
+      await waitFor(() => service!.job()?.result != null);
+    }
+    expect({ done, ok: service!.job()!.result!.ok }).toEqual({
+      done: disk === "a" ? ["copy", "stop", "start"] : ["stop", "start"],
+      ok,
+    });
   });
 
   it("leaves a machine whose process answers this hub's build alone", async () => {

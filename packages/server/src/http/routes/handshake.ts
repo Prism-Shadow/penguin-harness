@@ -35,7 +35,9 @@ export class HandshakeRoutes {
   @Use() private readonly hmr!: Hmr;
   @Bind("HandshakeRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
-    const identity = bootIdentity(this.hmr.resources, this.paths.root, versionReport);
+    const identity = bootIdentity(this.hmr.resources, this.paths.root, (root) =>
+      versionReport(root, this.hmr),
+    );
     this.routes = handshakeRoutes({ identity: () => identity });
   }
 }

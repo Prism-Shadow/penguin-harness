@@ -3,8 +3,8 @@
  * rules for what it holds — kept apart from the page so they are checked without a DOM.
  *
  * Both dialogs fold the fields a model rarely changes after it is set up: the context window and
- * the max output length, the three prices, vision with its Detect, fast mode, and the thinking
- * levels the pickers list. The add dialog
+ * the max output length, pricing, fast mode, and the thinking levels the pickers list.
+ * Only the add dialog offers vision and audio switches with manual detection. It
  * shows by default only what names the model — its id, display name and group — and also folds
  * the connection overrides (API key, base URL with its protocol and Detect) and the connectivity
  * test: a new model follows its group's connection, so those are overrides. The settings dialog
@@ -31,7 +31,7 @@ export type ModelDialogSlot =
   /** Context window and max output length. */
   | "limits"
   | "pricing"
-  /** Vision with its Detect, and fast mode. */
+  /** Input capabilities on new models, and fast mode where available. */
   | "capabilities"
   /** The thinking levels the pickers list (the row's override). */
   | "thinking";

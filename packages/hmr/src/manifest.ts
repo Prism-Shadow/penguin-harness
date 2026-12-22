@@ -57,6 +57,14 @@ export interface Manifest {
    */
   assets?: { dir: string };
   /**
+   * Unpacked flat `app-plugins/` directory owned by a locally prepared generation under
+   * `store/generations/<id>/app-plugins`. When present, takes precedence over any `app-plugins`
+   * carried inside `assets.dir` so library-only updates switch without re-bundling all libraries.
+   */
+  appPlugins?: { dir: string };
+  /** Content-derived id of the locally prepared generation committed by this record. */
+  generation?: string;
+  /**
    * Provenance of the push that produced this version, exactly as the pushing client sent
    * it (scripts/deploy.mjs fills it from its own checkout). Recorded, never executed or
    * resolved. Absent for a version pushed without it, and for every version committed

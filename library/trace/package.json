@@ -14,12 +14,16 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/traces/lane-packing": "./src/web/traces/lane-packing.ts",
     "./web/traces/main-dock-panel": "./src/web/traces/main-dock-panel.tsx",
@@ -139,7 +143,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",

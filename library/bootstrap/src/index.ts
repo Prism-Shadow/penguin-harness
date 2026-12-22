@@ -6,7 +6,10 @@
  */
 export {
   isSupportedTarget,
+  manifestHotGuardReason,
+  manifestRolePins,
   parseManifest,
+  residentStampForManifest,
   runtimePackageForTarget,
   SUPPORTED_TARGETS,
   type Manifest,
@@ -14,5 +17,15 @@ export {
   type ManifestRole,
   type ManifestTarget,
   type ParseManifestOptions,
+  type ResidentStamp,
 } from "./manifest.js";
-export { bootstrap, type BootstrapOptions, type BootstrapResult } from "./stage.js";
+export {
+  bootstrap,
+  extractActiveAppPluginsArchive,
+  prepareLocalGeneration,
+  readResidentStamp,
+  stageManifestLibraries,
+  type BootstrapOptions,
+  type BootstrapResult,
+  type PreparedLocalGeneration,
+} from "./stage.js";

@@ -29,8 +29,18 @@ export interface Manifest {
   main: string;
   runtime: ManifestEntry;
   host: ManifestEntry;
+  web: ManifestEntry;
   nonRuntime: ManifestEntry[];
   libraries: Map<string, string>;
+}
+
+export interface ResidentStamp {
+  readonly runtime: string;
+  readonly host: string;
+  readonly main?: string;
+  readonly web?: string;
+  readonly assets?: Readonly<Record<string, string>>;
+  readonly plugins?: Readonly<Record<string, string>>;
 }
 
 const TARGET_SET: ReadonlySet<string> = new Set(SUPPORTED_TARGETS);
@@ -52,6 +62,14 @@ function isObj(v: unknown): v is Record<string, unknown> {
 
 function isValidPkgName(name: string): boolean {
   return name.length > 0 && name.length <= 214 && !name.includes("..") && PKG_RE.test(name);
+}
+
+export function isCanonicalSha512(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const b64 = INTEGRITY_RE.exec(value)?.[1];
+  if (!b64) return false;
+  const digest = Buffer.from(b64, "base64");
+  return digest.length === 64 && digest.toString("base64") === b64;
 }
 
 function integrityToBlobKey(integrity: string): string {
@@ -141,7 +159,7 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
   const libraries = new Map<string, string>();
   let runtime: ManifestEntry | null = null;
   let host: ManifestEntry | null = null;
-  let hasWeb = false;
+  let web: ManifestEntry | null = null;
 
   for (let i = 0; i < parsed.packages.length; i += 1) {
     const raw = parsed.packages[i];
@@ -207,14 +225,14 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
       if (host) throw new Error(`manifest packages[${i}]: duplicate host entry`);
       host = entry;
     } else if (entry.role === "web") {
-      if (hasWeb) throw new Error(`manifest packages[${i}]: duplicate web entry`);
-      hasWeb = true;
+      if (web) throw new Error(`manifest packages[${i}]: duplicate web entry`);
+      web = entry;
     } else if (entry.role === "library") {
       libraries.set(entry.name, entry.version);
     }
     nonRuntime.push(entry);
   }
-  if (!runtime || !host || !hasWeb) {
+  if (!runtime || !host || !web) {
     throw new Error("manifest must contain exactly one runtime, host, and web entry");
   }
   const mainEntry = byName.get(parsed.main);
@@ -232,7 +250,91 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
     main: parsed.main,
     runtime,
     host,
+    web,
     nonRuntime,
     libraries,
   };
+}
+
+/** Sorted name -> integrity map for `asset` or `plugin` entries in `manifest`. */
+export function manifestRolePins(
+  manifest: Manifest,
+  role: "asset" | "plugin",
+): Record<string, string> {
+  const pins: Record<string, string> = {};
+  const entries = manifest.nonRuntime
+    .filter((entry) => entry.role === role)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) pins[entry.name] = entry.integrity;
+  return pins;
+}
+
+/** Complete non-library resident identity stamped by cold install (`stageRelease`). */
+export function residentStampForManifest(manifest: Manifest): ResidentStamp {
+  return {
+    runtime: manifest.runtime.integrity,
+    host: manifest.host.integrity,
+    main: manifest.main,
+    web: manifest.web.integrity,
+    assets: manifestRolePins(manifest, "asset"),
+    plugins: manifestRolePins(manifest, "plugin"),
+  };
+}
+
+function samePinMap(
+  installed: Readonly<Record<string, string>>,
+  expected: Readonly<Record<string, string>>,
+): boolean {
+  const keys = Object.keys(expected);
+  if (Object.keys(installed).length !== keys.length) return false;
+  return keys.every((key) => Object.hasOwn(installed, key) && installed[key] === expected[key]);
+}
+
+/**
+ * Returns a refusal when `manifest` cannot be hot-activated over `installed`. Local generations
+ * update `role: "library"` packages only; any change or missing evidence in `runtime`, `host`,
+ * `main`, `web`, `asset`, or `plugin` requires a cold install.
+ */
+export function manifestHotGuardReason(
+  manifest: Manifest,
+  installed: ResidentStamp | null,
+): string | null {
+  if (!installed) return "resident identity unverified";
+  const bad: string[] = [];
+  if (installed.runtime !== manifest.runtime.integrity) bad.push("runtime");
+  if (installed.host !== manifest.host.integrity) bad.push("host");
+  if (installed.web !== undefined && installed.web !== manifest.web.integrity) bad.push("web");
+  if (
+    installed.assets !== undefined &&
+    !samePinMap(installed.assets, manifestRolePins(manifest, "asset"))
+  ) {
+    bad.push("asset");
+  }
+  if (
+    installed.plugins !== undefined &&
+    !samePinMap(installed.plugins, manifestRolePins(manifest, "plugin"))
+  ) {
+    bad.push("plugin");
+  }
+  if (bad.length > 0) {
+    const mainNote =
+      installed.main && installed.main !== manifest.main
+        ? `; main changed ${installed.main} -> ${manifest.main}`
+        : "";
+    return `cold install required: resident ${bad.join("/")} pin mismatch${mainNote}`;
+  }
+  if (installed.main !== undefined && installed.main !== manifest.main) {
+    return `cold install required: main changed ${installed.main} -> ${manifest.main}`;
+  }
+  if (installed.main === undefined && manifest.main !== manifest.host.name) {
+    return `cold install required: main ${manifest.main} differs from host and installed main is unpinned`;
+  }
+  const unverified: string[] = [];
+  if (installed.web === undefined) unverified.push("web");
+  if (installed.assets === undefined) unverified.push("asset");
+  if (installed.plugins === undefined) unverified.push("plugin");
+  if (unverified.length > 0) {
+    return `cold install required: installed ${unverified.join("/")} pins unverified`;
+  }
+  return null;
 }

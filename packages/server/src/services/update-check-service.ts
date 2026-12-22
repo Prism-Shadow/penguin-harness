@@ -29,7 +29,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
 import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
-import type { Clock, Config } from "../hmr/capabilities.js";
+import type { Clock, Config, Hmr } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
 import { versionReport } from "../version-report.js";
 import type { UpdateJob } from "./update-job.js";
@@ -177,6 +177,7 @@ export abstract class UpdateCheck {
 })
 export class VersionRoutes {
   @Use() private readonly config!: Config;
+  @Use() private readonly hmr!: Hmr;
   @Use() private readonly updateCheck!: UpdateCheck;
   @Use() private readonly updateJob!: UpdateJob;
   @Use() private readonly history!: HarnessHistoryIface;
@@ -189,7 +190,7 @@ export class VersionRoutes {
       // The platform's own, claimed from nothing: the environment and the process it runs in.
       restart: processRestart(),
       history: this.history,
-      versionReport,
+      versionReport: (root) => versionReport(root, this.hmr),
     });
   }
 }

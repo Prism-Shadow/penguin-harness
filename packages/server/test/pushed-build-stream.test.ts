@@ -1,29 +1,29 @@
 /**
  * The upgrade body streamed to a file (hmr/pushed-build.ts writePushedBuildFile) — the copy
  * the harness history keeps of every booted version — against the in-memory reader a
- * hand-over sends, plus end-to-end Setting delivery across real machine decision points.
+ * hand-over sends.
  *
  * Scenarios:
  * - Given a store with a bundle and an asset larger than one read piece, the streamed file
  *   holds exactly the body the in-memory reader returns.
  * - Given no store, or a damaged web archive, nothing is written and the writer says so.
- * - Given B and C both working on Setting 2.0.0 and B receiving Setting 3.0.0 with an identical
- *   platform bundle, real MachinesService.syncOutOfDate() (judgeHandshake -> runsPlan ->
- *   #diskCarries -> installOnRemote -> restart) delivers 3.0.0 to stale C and C -> D preserves
- *   the canonical assets hash.
- * - Given two old pre-M5 Homes carrying the same incomplete manifest, B repairs C instead of
- *   short-circuiting on sameBuild, while untrusted sources fail closed before mutating C.
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import type { DatabaseSync } from "node:sqlite";
 import zlib from "node:zlib";
+import crypto from "node:crypto";
 import * as tar from "tar";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Park } from "@prismshadow/penguin-core/kernel";
+import {
+  HMR_UPGRADE_PATH,
+  HmrHost,
+  hmrControl,
+  residentIdentityOf,
+} from "@prismshadow/penguin-hmr";
 import {
   CarriedStoreInvalidError,
   layCarriedStore,
@@ -31,20 +31,16 @@ import {
 } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { HANDSHAKE_PATH } from "@prismshadow/penguin-library-machine/handshake";
+import { bootIdentity } from "@prismshadow/penguin-library-machine/handshake-route";
 import {
-  installOnRemote,
-  planMatchesHarness,
-  resolvePushPlan,
-  runningBuild,
-  runsPlan,
+  observeBuild,
+  packHmrState,
+  planOver,
   sameBuild,
 } from "@prismshadow/penguin-library-machine/install-server";
-import type { PushPlan } from "@prismshadow/penguin-library-machine/install-server";
-import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachinesService } from "@prismshadow/penguin-library-machine/service";
 import { ShippedImage } from "@prismshadow/penguin-library-machine/shipped-image";
-import type { ExecResult, MachineChannel } from "@prismshadow/penguin-library-machine/transport";
 import { unpackedAssetsDir } from "../src/hmr/asset-archives.js";
 import {
   readPushedBuild,
@@ -74,15 +70,6 @@ const BUILD: PushedBuild = {
   source: { repo: "https://example.invalid/repo.git", revision: "v1" },
 };
 
-const SETTING_REL = [
-  "plugins",
-  "app-plugins",
-  "@prismshadow",
-  "penguin-library-setting",
-  "dist",
-  "index.js",
-] as const;
-
 const temps: string[] = [];
 const temp = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-pushed-build-stream-"));
@@ -92,122 +79,6 @@ const temp = () => {
 afterEach(() => {
   for (const dir of temps.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
-
-/** Writes a carried host install (`lib/package.json`, `lib/dist/hmr`, and scoped Setting plugin). */
-async function writeHostInstall(
-  installDir: string,
-  build: PushedBuild,
-  settingVersion: string,
-  baseVersion = "0.2.23",
-): Promise<{ argv1: string; carriedDir: string; appPluginsDir: string }> {
-  fs.rmSync(installDir, { recursive: true, force: true });
-  const carriedDir = path.join(installDir, "lib", "dist", "hmr");
-  const argv1 = path.join(installDir, "lib", "dist", "cli.js");
-  const appPluginsDir = path.join(
-    installDir,
-    "lib",
-    "node_modules",
-    "@prismshadow",
-    "penguin-server",
-    "dist",
-    "app-plugins",
-  );
-  await writePushedBuild(carriedDir, build, new Date(0));
-  fs.writeFileSync(
-    path.join(installDir, "lib", "package.json"),
-    JSON.stringify({ name: "@prismshadow/penguin", version: baseVersion }),
-  );
-  fs.writeFileSync(argv1, "// cli entry\n");
-  fs.writeFileSync(
-    path.join(installDir, "lib", ".install-identity.json"),
-    JSON.stringify({ runtime: "sha512-local", host: "sha512-local", main: "@prismshadow/app" }),
-  );
-  const settingDist = path.join(appPluginsDir, "@prismshadow", "penguin-library-setting", "dist");
-  fs.mkdirSync(settingDist, { recursive: true });
-  fs.writeFileSync(
-    path.join(appPluginsDir, "package.json"),
-    JSON.stringify({
-      dependencies: { "@prismshadow/penguin-library-setting": settingVersion },
-    }),
-  );
-  fs.writeFileSync(
-    path.join(appPluginsDir, "@prismshadow", "penguin-library-setting", "package.json"),
-    JSON.stringify({ name: "@prismshadow/penguin-library-setting", version: settingVersion }),
-  );
-  fs.writeFileSync(
-    path.join(settingDist, "index.js"),
-    `export const settingVersion = ${JSON.stringify(settingVersion)};\n`,
-  );
-  return { argv1, carriedDir, appPluginsDir };
-}
-
-/** A scripted remote machine backed by a real Home directory on disk. */
-function makeScriptedRemote(
-  root: string,
-  name: string,
-  initialVersion: string,
-  initialHarness: string,
-) {
-  const home = path.join(root, name);
-  const hmr = path.join(home, "hmr");
-  fs.mkdirSync(hmr, { recursive: true });
-  fs.writeFileSync(path.join(hmr, "harness.json"), initialHarness);
-  let remoteVersion = initialVersion;
-  const calls: Array<{ verb: string; command: string }> = [];
-  const ok = (stdout: string): ExecResult => ({ code: 0, stdout, stderr: "", timedOut: false });
-  const channel: MachineChannel = {
-    exec: async (command) => {
-      calls.push({ verb: "exec", command });
-      if (command.includes("tar.gz.sha256")) {
-        return ok("@@oss 206 0\n@@github 206 0\n");
-      }
-      if (command.includes("uname")) {
-        const currentHarness = fs.readFileSync(path.join(hmr, "harness.json"), "utf8");
-        return ok(
-          `Linux x86_64\n---penguin---\n{"version":"${remoteVersion}"}\n---penguin---\n${currentHarness}\n`,
-        );
-      }
-      return ok("");
-    },
-    stream: async (command, opts) => {
-      calls.push({ verb: "stream", command });
-      if (command.includes("sh -s")) {
-        const match = /PENGUIN_VERSION='v([^']+)'/.exec(command);
-        remoteVersion = match?.[1] ?? "0.2.23";
-        return ok(`PenguinHarness ${remoteVersion} installed\n`);
-      }
-      if (command.includes("tar -xzmf -")) {
-        const tmpTar = path.join(root, `${name}-${calls.length}.tgz`);
-        fs.writeFileSync(tmpTar, opts.input);
-        tar.extractSync({ file: tmpTar, cwd: hmr });
-        const staged = fs
-          .readdirSync(hmr)
-          .find((entry) => entry.startsWith("harness.json.") && entry.endsWith(".next"));
-        if (staged !== undefined) {
-          fs.renameSync(path.join(hmr, staged), path.join(hmr, "harness.json"));
-        }
-        return ok("");
-      }
-      return ok("");
-    },
-    oneShot: async (command) => {
-      calls.push({ verb: "oneShot", command });
-      return ok("");
-    },
-    copyTo: async (localFiles, remoteDir) => {
-      calls.push({ verb: "copyTo", command: `${localFiles.join(",")} -> ${remoteDir}` });
-      return ok("");
-    },
-  };
-  return {
-    home,
-    hmr,
-    calls,
-    channel,
-    version: () => remoteVersion,
-    harness: () => fs.readFileSync(path.join(hmr, "harness.json"), "utf8"),
-  };
-}
 
 describe("the upgrade body streamed to a file", () => {
   it("is exactly the body the in-memory reader returns", async () => {
@@ -245,8 +116,19 @@ describe("the upgrade body streamed to a file", () => {
     expect(fs.existsSync(file)).toBe(false);
   });
 
-  it("delivers Setting 3.0.0 (identical platform) to stale C via MachinesService, repairs identical pre-M5 Homes, and leaves untrusted targets unchanged", async () => {
+  it("carries selected app and scoped app-plugins across A -> B -> C, isolates failed reinstall, and refuses pre-M5 stripped images", async () => {
     const root = temp();
+    const installA = path.join(root, "install-a");
+    const carriedDir = path.join(installA, "lib", "dist", "hmr");
+    const appPluginsDir = path.join(
+      installA,
+      "lib",
+      "node_modules",
+      "@prismshadow",
+      "penguin-server",
+      "dist",
+      "app-plugins",
+    );
     const seedSrc = path.join(root, "plugins-src");
     fs.mkdirSync(path.join(seedSrc, "plugins"), { recursive: true });
     fs.writeFileSync(path.join(seedSrc, "plugins", "package.json"), "{}");
@@ -262,418 +144,597 @@ describe("the upgrade body streamed to a file", () => {
       assets: { files: { "archives/plugins.tgz": b64(fs.readFileSync(pluginsTgzPath)) } },
       source: { repo: "https://example.invalid/repo.git", revision: "v1" },
     };
-    const installerDir = path.join(root, "installer-assets");
-    fs.mkdirSync(installerDir, { recursive: true });
-    fs.writeFileSync(path.join(installerDir, "install.sh"), "#!/bin/sh\necho installed\n");
-
-    // --- Part 1: B and C both work on Setting 2.0.0; B receives Setting 3.0.0 with identical platform ---
-    const installB = path.join(root, "install-b");
-    const hostB2 = await writeHostInstall(installB, carriedBuild, "2.0.0");
-    const homeB = path.join(root, "home-b");
-    const drySrc = await layCarriedStore(hostB2.carriedDir, path.join(homeB, "hmr"), {
-      dryRun: true,
-    });
-    const src2 = await layCarriedStore(hostB2.carriedDir, path.join(homeB, "hmr"), {
-      activation: "act-b-2",
-    });
-    expect(src2.image).toBe(drySrc.image);
-    const shipped2 = await new ShippedImage(
-      path.join(homeB, "machines", "release-image"),
-      "0.2.23",
-      hostB2.carriedDir,
-    ).ready();
-    expect(shipped2.ok).toBe(true);
-    if (!shipped2.ok) throw new Error(shipped2.detail);
-    expect(path.basename(path.dirname(shipped2.plan.hmrDir!))).toBe(src2.image);
-
-    const planB2 = resolvePushPlan(homeB, hostB2.argv1)!;
-    expect(planB2).not.toBeNull();
-
-    // Seed C from B's Setting 2.0.0 build (via hot relay shape, plus HmrHost's `.manifest.json`).
-    const bodyB2 = JSON.parse(
-      zlib.gunzipSync(readPushedBuild(homeB)!).toString("utf8"),
-    ) as PushedBuild;
-    const remoteC = makeScriptedRemote(root, "home-c", "0.2.23", "{}");
-    const harnessC2 = await writePushedBuild(remoteC.hmr, bodyB2, new Date(0));
-    const parsedC2 = JSON.parse(harnessC2) as { assets: { dir: string } };
-    fs.writeFileSync(
-      path.join(remoteC.hmr, parsedC2.assets.dir, ".manifest.json"),
-      JSON.stringify({ files: {} }),
-    );
-    expect(sameBuild(harnessC2, planB2.harness)).toBe(true);
-    expect(
-      fs.readFileSync(
-        path.join(unpackedAssetsDir(path.join(remoteC.hmr, parsedC2.assets.dir)), ...SETTING_REL),
-        "utf8",
-      ),
-    ).toBe('export const settingVersion = "2.0.0";\n');
-
-    // Boot C's real handshake/version HTTP server on Setting 2.0.0.
-    let bootIdentityC = await versionReport(remoteC.home);
-    let handshakeAsks = 0;
-    const serverC = http.createServer(async (req, res) => {
-      res.writeHead(200, { "content-type": "application/json" });
-      if (req.url === HANDSHAKE_PATH) {
-        handshakeAsks += 1;
-        res.end(JSON.stringify({ identity: bootIdentityC }));
-        return;
-      }
-      res.end(JSON.stringify(await versionReport(remoteC.home)));
-    });
-    await new Promise<void>((resolve) => serverC.listen(0, "127.0.0.1", resolve));
-    const portC = (serverC.address() as AddressInfo).port;
-
-    let db: DatabaseSync | null = null;
-    let service: MachinesService | null = null;
-    try {
-      // B and C start in-line on Setting 2.0.0.
-      expect(runsPlan(runningBuild(bootIdentityC)!, planB2)).toBe(true);
-
-      // Now B receives Setting 3.0.0 with IDENTICAL platform, cli, and web bundles.
-      const hostB3 = await writeHostInstall(installB, carriedBuild, "3.0.0");
-      const src3 = await readCarriedStore(hostB3.carriedDir);
-      expect(src3.source.image).not.toBe(src2.image);
-      await layCarriedStore(hostB3.carriedDir, path.join(homeB, "hmr"), {
-        activation: "act-b-3",
-      });
-      const planB3 = resolvePushPlan(homeB, hostB3.argv1)!;
-      // Same platform/cli/web means plan.version did not move, yet Setting 3.0.0 MUST update stale C.
-      expect(planB3.version).toBe(planB2.version);
-      expect(runsPlan(runningBuild(bootIdentityC)!, planB3)).toBe(false);
-      expect(sameBuild(remoteC.harness(), planB3.harness)).toBe(false);
-
-      // Failed next generation (4.0.0 with corrupt web archive) keeps B's 3.0.0 selection intact.
-      const harnessB3 = fs.readFileSync(path.join(homeB, "hmr", "harness.json"), "utf8");
-      const hostB4 = await writeHostInstall(installB, carriedBuild, "4.0.0");
-      const src4 = await readCarriedStore(hostB4.carriedDir);
-      const carriedManifest4 = JSON.parse(
-        fs.readFileSync(path.join(hostB4.carriedDir, "harness.json"), "utf8"),
-      ) as { web: { manifest: string } };
-      fs.writeFileSync(path.join(hostB4.carriedDir, carriedManifest4.web.manifest), "not-gzip");
-      await expect(
-        layCarriedStore(hostB4.carriedDir, path.join(homeB, "hmr"), { activation: "act-b-4" }),
-      ).rejects.toThrow(CarriedStoreInvalidError);
-      expect(fs.readFileSync(path.join(homeB, "hmr", "harness.json"), "utf8")).toBe(harnessB3);
-      expect(fs.existsSync(path.join(homeB, "hmr", "store", "carried", src4.source.image))).toBe(
-        false,
-      );
-
-      // Drive real MachinesService.syncOutOfDate() on B while C's repo row already records planB3.version.
-      db = openDatabase(":memory:");
-      db.prepare(
-        "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",
-      ).run("admin", "x", "2026-10-26T00:00:00.000Z");
-      db.prepare(
-        "INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)",
-      ).run("default_project", "admin", "2026-10-26T00:00:00.000Z");
-      const repo = new MachinesRepo(db);
-      repo.patch("ssh:machine-c", {
-        machineId: "MACHINE_C",
-        version: planB3.version,
-        installedAt: "2026-10-26T00:00:00.000Z",
-        remotePort: portC,
-      });
-      repo.setMembers("default_project", ["ssh:machine-c"]);
-
-      const steps: string[] = [];
-      service = new MachinesService(
-        homeB,
-        "MACHINE_B",
-        repo,
-        {
-          watchSessions: () => () => {},
-          listAliases: () => ["machine-c"],
-          resolvePlan: (dataRoot) => resolvePushPlan(dataRoot, hostB3.argv1),
-          probe: async () => ({
-            state: { kind: "running", port: portC, pid: 4242 },
-            machineId: "MACHINE_C",
-          }),
-          runOn: async (_target, command) =>
-            command.includes("uname")
-              ? remoteC.channel.exec(command)
-              : {
-                  code: 0,
-                  stdout: "---penguin-auth-token---\nremote-token\n",
-                  stderr: "",
-                  timedOut: false,
-                },
-          agent: () => new http.Agent(),
-          install: async (opts) => {
-            steps.push(`install(force:${String(opts.forceInstaller)})`);
-            return installOnRemote({
-              target: opts.target,
-              plan: opts.plan,
-              layout: opts.layout,
-              onProgress: opts.onProgress,
-              assets: opts.assets,
-              forceInstaller: opts.forceInstaller,
-              channel: remoteC.channel,
-              argv1: hostB3.argv1,
-            });
-          },
-          stopServer: async () => {
-            steps.push("stop");
-            return { ok: true as const };
-          },
-          startServer: async () => {
-            steps.push("start");
-            // Restarted C reloads its boot identity from its updated disk store.
-            bootIdentityC = await versionReport(remoteC.home);
-            return { ok: true as const };
-          },
-        },
-        () => installerDir,
-        remoteLayoutFor("release"),
-      );
-
-      await service.syncOutOfDate();
-
-      expect(steps).toEqual(["install(force:true)", "stop", "start"]);
-      expect(handshakeAsks).toBe(2);
-      expect(runsPlan(runningBuild(bootIdentityC)!, planB3)).toBe(true);
-
-      const parsedC3 = JSON.parse(remoteC.harness()) as {
-        assets: { dir: string };
-        installActivation?: unknown;
-      };
-      expect(parsedC3.installActivation).toBeUndefined();
-      expect(sameBuild(remoteC.harness(), planB3.harness)).toBe(true);
-      expect(
-        fs.readFileSync(
-          path.join(unpackedAssetsDir(path.join(remoteC.hmr, parsedC3.assets.dir)), ...SETTING_REL),
-          "utf8",
-        ),
-      ).toBe('export const settingVersion = "3.0.0";\n');
-
-      // C -> D hot relay keeps byte-for-byte parity, strips `.manifest.json`, and keeps the same assets hash.
+    const settingRel = [
+      "plugins",
+      "app-plugins",
+      "@prismshadow",
+      "penguin-library-setting",
+      "dist",
+      "index.js",
+    ] as const;
+    const writeInstallA = async (settingVersion: string): Promise<void> => {
+      fs.rmSync(installA, { recursive: true, force: true });
+      await writePushedBuild(carriedDir, carriedBuild, new Date(0));
       fs.writeFileSync(
-        path.join(remoteC.hmr, parsedC3.assets.dir, ".manifest.json"),
-        JSON.stringify({ files: {} }),
+        path.join(installA, "lib", ".install-identity.json"),
+        JSON.stringify({ runtime: "sha512-local", host: "sha512-local", main: "@prismshadow/app" }),
       );
-      const cdFile = path.join(root, "cd.gz");
-      expect(await writePushedBuildFile(remoteC.home, cdFile)).toBe(true);
-      const bodyCD = zlib.gunzipSync(readPushedBuild(remoteC.home)!).toString("utf8");
-      expect(zlib.gunzipSync(fs.readFileSync(cdFile)).toString("utf8")).toBe(bodyCD);
-      const parsedCD = JSON.parse(bodyCD) as PushedBuild & {
-        resident?: unknown;
-        installActivation?: unknown;
-      };
-      expect(parsedCD.resident).toBeUndefined();
-      expect(parsedCD.installActivation).toBeUndefined();
-      expect(parsedCD.assets?.files[".manifest.json"]).toBeUndefined();
-      expect(parsedCD.platform).toContain("selected-alt-app");
-
-      const homeD = path.join(root, "home-d");
-      const harnessD = await writePushedBuild(path.join(homeD, "hmr"), parsedCD, new Date(0));
-      expect(sameBuild(harnessD, planB3.harness)).toBe(true);
-      const parsedD = JSON.parse(harnessD) as { assets: { dir: string } };
-      expect(
-        fs.readFileSync(
-          path.join(unpackedAssetsDir(path.join(homeD, "hmr", parsedD.assets.dir)), ...SETTING_REL),
-          "utf8",
-        ),
-      ).toBe('export const settingVersion = "3.0.0";\n');
-    } finally {
-      service?.stop();
-      db?.close();
-      await new Promise<void>((resolve) => serverC.close(() => resolve()));
-    }
-
-    // --- Part 2: Two pre-M5 Homes carrying the same incomplete manifest + untrusted sender preflight ---
-    const installPre = path.join(root, "install-pre-m5");
-    const hostPre = await writeHostInstall(installPre, carriedBuild, "2.0.0");
-    const unrelatedHost = await writeHostInstall(
-      path.join(root, "install-other"),
-      { ...carriedBuild, platform: 'export const app = "other-host-app";\n' },
-      "9.9.9",
-    );
-    const hostHarnessText = fs.readFileSync(path.join(hostPre.carriedDir, "harness.json"), "utf8");
-    const hostManifest = JSON.parse(hostHarnessText) as {
-      platform: { bundle: string };
-      cli: { bundle: string };
-      web: { manifest: string };
-      assets: { dir: string };
-      source: { repo: string; revision: string };
+      const settingDist = path.join(
+        appPluginsDir,
+        "@prismshadow",
+        "penguin-library-setting",
+        "dist",
+      );
+      fs.mkdirSync(settingDist, { recursive: true });
+      fs.writeFileSync(
+        path.join(appPluginsDir, "package.json"),
+        JSON.stringify({
+          dependencies: { "@prismshadow/penguin-library-setting": settingVersion },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(appPluginsDir, "@prismshadow", "penguin-library-setting", "package.json"),
+        JSON.stringify({ name: "@prismshadow/penguin-library-setting", version: settingVersion }),
+      );
+      fs.writeFileSync(
+        path.join(settingDist, "index.js"),
+        `export const settingVersion = ${JSON.stringify(settingVersion)};\n`,
+      );
     };
-    const rawHash = crypto.createHash("sha256").update(hostHarnessText).digest("hex").slice(0, 16);
-    const rewritePtr = (ptr: string) => `store/carried/${rawHash}/${ptr.slice("store/".length)}`;
-    const warmHarness = JSON.stringify(
-      {
-        platform: { bundle: rewritePtr(hostManifest.platform.bundle) },
-        cli: { bundle: rewritePtr(hostManifest.cli.bundle) },
-        web: { manifest: rewritePtr(hostManifest.web.manifest) },
-        assets: { dir: rewritePtr(hostManifest.assets.dir) },
-        source: {
-          repo: hostManifest.source.repo,
-          revision: hostManifest.source.revision,
-          channel: "shipped-image",
-          image: rawHash,
-        },
-        installActivation: { image: rawHash, id: "act-pre-m5" },
-      },
-      null,
-      2,
+
+    await writeInstallA("2.0.0");
+    const homeA = path.join(root, "home-a");
+    const drySrc = await layCarriedStore(carriedDir, path.join(homeA, "hmr"), { dryRun: true });
+    const src1 = await layCarriedStore(carriedDir, path.join(homeA, "hmr"), {
+      activation: "act-a-1",
+    });
+    expect(src1.image).toBe(drySrc.image);
+    const shippedReady = await new ShippedImage(
+      path.join(homeA, "machines", "release-image"),
+      "0.2.23",
+      carriedDir,
+    ).ready();
+    expect(shippedReady.ok).toBe(true);
+    if (!shippedReady.ok) throw new Error(shippedReady.detail);
+    expect(shippedReady.plan.hmrDir).toBe(
+      path.join(homeA, "machines", "release-image", src1.image, "hmr"),
     );
+
+    // A -> B remote install (delete A install dir before B unpack to prove zero A-path coupling).
+    const harnessA1 = fs.readFileSync(path.join(homeA, "hmr", "harness.json"), "utf8");
+    const packedAB = await packHmrState(path.join(homeA, "hmr"), harnessA1, "harness.json.next");
+    fs.rmSync(installA, { recursive: true, force: true });
+
+    const homeB = path.join(root, "home-b");
+    const hmrB = path.join(homeB, "hmr");
+    fs.mkdirSync(hmrB, { recursive: true });
+    const abTar = path.join(root, "ab.tgz");
+    fs.writeFileSync(abTar, packedAB);
+    tar.extractSync({ file: abTar, cwd: hmrB });
+    fs.renameSync(path.join(hmrB, "harness.json.next"), path.join(hmrB, "harness.json"));
+
+    const harnessB = fs.readFileSync(path.join(hmrB, "harness.json"), "utf8");
+    const parsedB = JSON.parse(harnessB) as {
+      assets: { dir: string };
+      installActivation?: unknown;
+    };
+    expect(sameBuild(harnessB, harnessA1)).toBe(true);
+    expect(parsedB.installActivation).toBeUndefined();
+    const unpackedB = unpackedAssetsDir(path.join(hmrB, parsedB.assets.dir));
+    expect(fs.readFileSync(path.join(unpackedB, ...settingRel), "utf8")).toBe(
+      'export const settingVersion = "2.0.0";\n',
+    );
+
+    // B -> C hot relay: streamed equals in-memory and carries selected app + scoped Setting plugin.
+    const bcFile = path.join(root, "bc.gz");
+    expect(await writePushedBuildFile(homeB, bcFile)).toBe(true);
+    const bodyBC = zlib.gunzipSync(readPushedBuild(homeB)!).toString("utf8");
+    expect(zlib.gunzipSync(fs.readFileSync(bcFile)).toString("utf8")).toBe(bodyBC);
+    const parsedBC = JSON.parse(bodyBC) as PushedBuild & {
+      resident?: unknown;
+      installActivation?: unknown;
+    };
+    expect(parsedBC.resident).toBeUndefined();
+    expect(parsedBC.installActivation).toBeUndefined();
+    expect(parsedBC.platform).toContain("selected-alt-app");
+
+    const homeC = path.join(root, "home-c");
+    const parsedC = JSON.parse(
+      await writePushedBuild(path.join(homeC, "hmr"), parsedBC, new Date(0)),
+    ) as { assets: { dir: string } };
+    const unpackedC = unpackedAssetsDir(path.join(homeC, "hmr", parsedC.assets.dir));
+    expect(fs.readFileSync(path.join(unpackedC, ...settingRel), "utf8")).toBe(
+      'export const settingVersion = "2.0.0";\n',
+    );
+
+    // Changed Setting with same host changes image id; failed next generation keeps active state intact.
+    await writeInstallA("3.0.0");
+    const src2 = await readCarriedStore(carriedDir);
+    expect(src2.source.image).not.toBe(src1.image);
+    await layCarriedStore(carriedDir, path.join(homeA, "hmr"), { activation: "act-a-2" });
+    const harnessA2 = fs.readFileSync(path.join(homeA, "hmr", "harness.json"), "utf8");
+    expect(sameBuild(harnessB, harnessA2)).toBe(false);
+
+    await writeInstallA("4.0.0");
+    const src3 = await readCarriedStore(carriedDir);
+    const carriedManifest = JSON.parse(
+      fs.readFileSync(path.join(carriedDir, "harness.json"), "utf8"),
+    ) as { web: { manifest: string } };
+    fs.writeFileSync(path.join(carriedDir, carriedManifest.web.manifest), "not-gzip");
+    await expect(
+      layCarriedStore(carriedDir, path.join(homeA, "hmr"), { activation: "act-a-3" }),
+    ).rejects.toThrow(CarriedStoreInvalidError);
+    expect(fs.readFileSync(path.join(homeA, "hmr", "harness.json"), "utf8")).toBe(harnessA2);
+    expect(fs.existsSync(path.join(homeA, "hmr", "store", "carried", src3.source.image))).toBe(
+      false,
+    );
+
+    // Pre-M5 stripped warm Home (archive assets without app-plugins): refuse export without mutating Home.
     const warmHome = path.join(root, "warm-pre-m5");
     const warmHmr = path.join(warmHome, "hmr");
-    fs.cpSync(
-      path.join(hostPre.carriedDir, "store"),
-      path.join(warmHmr, "store", "carried", rawHash),
-      { recursive: true },
-    );
-    fs.writeFileSync(path.join(warmHmr, "harness.json"), warmHarness);
-
-    // Matching host defers resolvePushPlan to ShippedImage (new M5 assets hash != old incomplete manifest);
-    // unrelated host stays on direct plan so preflight fails closed without substituting another app.
-    expect(resolvePushPlan(warmHome, hostPre.argv1)).toBeNull();
-    expect(resolvePushPlan(warmHome, unrelatedHost.argv1)).not.toBeNull();
-
-    const directWarmPlan: PushPlan = {
-      baseVersion: "0.2.23",
-      harness: warmHarness,
-      hmrDir: warmHmr,
-      version: "0.2.23+hmr.pre",
-    };
-    // Direct plan against an identical incomplete pre-M5 Home on C does NOT short-circuit as already-installed.
-    expect(planMatchesHarness(directWarmPlan, warmHarness)).toBe(false);
-    const sameIncompleteC = makeScriptedRemote(root, "pre-m5-c", "0.2.23", warmHarness);
-    const repairOutcome = await installOnRemote({
-      target: { alias: "pre-m5-c", user: "deploy" },
-      layout: remoteLayoutFor("release"),
-      plan: directWarmPlan,
-      assets: () => installerDir,
-      channel: sameIncompleteC.channel,
-      argv1: hostPre.argv1,
-    });
-    expect(repairOutcome.kind).toBe("state-only");
-
-    // Untrusted sources (unrelated host, forged source.image, symlinked app-plugins) fail BEFORE mutating C.
-    const existingOldHarness = JSON.stringify({
-      platform: { bundle: "store/platform/0000000000000000.mjs" },
-    });
-    const assertFailsUntouched = async (
-      name: string,
-      plan: PushPlan,
-      argv1: string,
-      expectedDetail: string,
-    ) => {
-      const targetRemote = makeScriptedRemote(root, name, "0.2.22", existingOldHarness);
-      const outcome = await installOnRemote({
-        target: { alias: name, user: "deploy" },
-        layout: remoteLayoutFor("release"),
-        plan,
-        assets: () => installerDir,
-        channel: targetRemote.channel,
-        argv1,
-      });
-      expect(outcome).toMatchObject({ kind: "failed", step: "replicate the pushed version" });
-      if (outcome.kind === "failed") expect(outcome.detail).toContain(expectedDetail);
-      expect(targetRemote.calls.map((c) => c.verb)).toEqual(["exec"]);
-      expect(targetRemote.version()).toBe("0.2.22");
-      expect(targetRemote.harness()).toBe(existingOldHarness);
-    };
-
-    await assertFailsUntouched(
-      "untouched-unrelated",
-      directWarmPlan,
-      unrelatedHost.argv1,
-      "app-plugins",
-    );
-    expect(readPushedBuild(warmHome, unrelatedHost.argv1)).toBeNull();
-    const unrelatedOut = path.join(root, "unrelated.gz");
-    expect(await writePushedBuildFile(warmHome, unrelatedOut, unrelatedHost.argv1)).toBe(false);
-    expect(fs.existsSync(unrelatedOut)).toBe(false);
-
-    const forgedHome = path.join(root, "warm-forged");
-    const forgedHmr = path.join(forgedHome, "hmr");
-    fs.cpSync(warmHmr, forgedHmr, { recursive: true });
-    const forgedBundleRel = `store/carried/${rawHash}/platform/deadbeef00000000.mjs`;
-    fs.writeFileSync(path.join(forgedHmr, forgedBundleRel), 'export const app = "forged";\n');
-    const forgedHarness = JSON.stringify(
+    const warmBase = JSON.parse(
+      await writePushedBuild(warmHmr, carriedBuild, new Date(0)),
+    ) as Record<string, unknown>;
+    const warmHarness = JSON.stringify(
       {
-        ...(JSON.parse(warmHarness) as Record<string, unknown>),
-        platform: { bundle: forgedBundleRel },
+        ...warmBase,
+        source: {
+          repo: "https://example.invalid/repo.git",
+          revision: "v1",
+          channel: "shipped-image",
+          image: "0123456789abcdef",
+        },
       },
       null,
       2,
     );
-    fs.writeFileSync(path.join(forgedHmr, "harness.json"), forgedHarness);
-    await assertFailsUntouched(
-      "untouched-forged",
-      { ...directWarmPlan, hmrDir: forgedHmr, harness: forgedHarness },
-      hostPre.argv1,
-      "app-plugins",
-    );
-
-    if (process.platform !== "win32") {
-      const outside = path.join(root, "outside-secret.txt");
-      fs.writeFileSync(outside, "secret");
-      const linkPath = path.join(hostPre.appPluginsDir, "evil-link.js");
-      fs.symlinkSync(outside, linkPath);
-      try {
-        expect(resolvePushPlan(warmHome, hostPre.argv1)).not.toBeNull();
-        await assertFailsUntouched(
-          "untouched-symlink",
-          directWarmPlan,
-          hostPre.argv1,
-          "linked path",
-        );
-        expect(readPushedBuild(warmHome, hostPre.argv1)).toBeNull();
-      } finally {
-        fs.rmSync(linkPath, { force: true });
-      }
-    }
-
-    // Matching-host ShippedImage repairs identical pre-M5 C without mutating warmHome, surviving A's deletion.
-    const shippedPre = await new ShippedImage(
-      path.join(warmHome, "machines", "release-image"),
-      "0.2.23",
-      hostPre.carriedDir,
-    ).ready();
-    expect(shippedPre.ok).toBe(true);
-    if (!shippedPre.ok) throw new Error(shippedPre.detail);
-    expect(sameBuild(warmHarness, shippedPre.plan.harness)).toBe(false);
-
-    const repairedC = makeScriptedRemote(root, "repaired-c", "0.2.22", warmHarness);
-    const repairedOutcome = await installOnRemote({
-      target: { alias: "repaired-c", user: "deploy" },
-      layout: remoteLayoutFor("release"),
-      plan: shippedPre.plan,
-      assets: () => installerDir,
-      channel: repairedC.channel,
-      argv1: hostPre.argv1,
-    });
-    expect(repairedOutcome).toMatchObject({ kind: "installed" });
+    fs.writeFileSync(path.join(warmHmr, "harness.json"), warmHarness);
+    const strippedFile = path.join(root, "stripped.gz");
+    expect(readPushedBuild(warmHome)).toBeNull();
+    expect(await writePushedBuildFile(warmHome, strippedFile)).toBe(false);
+    expect(fs.existsSync(strippedFile)).toBe(false);
+    await expect(packHmrState(warmHmr)).rejects.toThrow(/app-plugins/);
     expect(fs.readFileSync(path.join(warmHmr, "harness.json"), "utf8")).toBe(warmHarness);
 
-    // Delete A completely; repaired C still unpacks Setting 2.0.0 and relays it to D.
-    fs.rmSync(installPre, { recursive: true, force: true });
-    fs.rmSync(warmHome, { recursive: true, force: true });
-    const parsedRepairedC = JSON.parse(repairedC.harness()) as { assets: { dir: string } };
-    expect(
-      fs.readFileSync(
-        path.join(
-          unpackedAssetsDir(path.join(repairedC.hmr, parsedRepairedC.assets.dir)),
-          ...SETTING_REL,
-        ),
-        "utf8",
+    // Local generation active alongside other archives/*.tgz: export MUST pack actual B into
+    // archives/app-plugins.tgz so receiver unpackedAssetsDir() extracts B rather than falling back to A.
+    const genId = "0123456789abcdef0123456789abcdef";
+    const genApDir = path.join(homeA, "hmr", "store", "generations", genId, "app-plugins");
+    const genSettingDir = path.join(genApDir, "@prismshadow", "penguin-library-setting", "dist");
+    fs.mkdirSync(genSettingDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(genApDir, "package.json"),
+      JSON.stringify({
+        name: "penguin-app-plugins",
+        private: true,
+        dependencies: { "@prismshadow/penguin-library-setting": "9.9.9" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(genApDir, "@prismshadow", "penguin-library-setting", "package.json"),
+      JSON.stringify({ name: "@prismshadow/penguin-library-setting", version: "9.9.9" }),
+    );
+    fs.writeFileSync(
+      path.join(genSettingDir, "index.js"),
+      'export const settingVersion = "9.9.9";\n',
+    );
+    const genDir = path.join(homeA, "hmr", "store", "generations", genId);
+    fs.writeFileSync(
+      path.join(genDir, "generation.json"),
+      JSON.stringify({ schemaVersion: 1, id: genId }),
+    );
+    const curManifestA = JSON.parse(
+      fs.readFileSync(path.join(homeA, "hmr", "harness.json"), "utf8"),
+    ) as Record<string, unknown>;
+    fs.writeFileSync(
+      path.join(homeA, "hmr", "harness.json"),
+      JSON.stringify(
+        {
+          ...curManifestA,
+          appPlugins: { dir: `store/generations/${genId}/app-plugins` },
+          generation: genId,
+        },
+        null,
+        2,
       ),
-    ).toBe('export const settingVersion = "2.0.0";\n');
-    const bodyRelayed = JSON.parse(
-      zlib.gunzipSync(readPushedBuild(repairedC.home)!).toString("utf8"),
+    );
+    const exportedGenBuf = readPushedBuild(homeA);
+    expect(exportedGenBuf).not.toBeNull();
+    const exportedGenStreamFile = path.join(root, "exported-gen.gz");
+    expect(await writePushedBuildFile(homeA, exportedGenStreamFile)).toBe(true);
+    const exportedGenParsed = JSON.parse(
+      zlib.gunzipSync(fs.readFileSync(exportedGenStreamFile)).toString("utf8"),
     ) as PushedBuild;
-    const homeRelayedD = path.join(root, "relayed-d");
-    const parsedRelayedD = JSON.parse(
-      await writePushedBuild(path.join(homeRelayedD, "hmr"), bodyRelayed, new Date(0)),
+    expect(exportedGenParsed.assets?.files["archives/app-plugins.tgz"]).toBeDefined();
+    expect(exportedGenParsed.assets?.files["archives/plugins.tgz"]).toBeDefined();
+    expect(
+      Object.keys(exportedGenParsed.assets?.files ?? {}).some((k) =>
+        k.startsWith("plugins/app-plugins/"),
+      ),
+    ).toBe(false);
+    const homeGenRecv = path.join(root, "home-gen-recv");
+    const parsedGenRecv = JSON.parse(
+      await writePushedBuild(path.join(homeGenRecv, "hmr"), exportedGenParsed, new Date(0)),
     ) as { assets: { dir: string } };
+    const unpackedGenRecv = unpackedAssetsDir(
+      path.join(homeGenRecv, "hmr", parsedGenRecv.assets.dir),
+    );
+    expect(fs.readFileSync(path.join(unpackedGenRecv, ...settingRel), "utf8")).toBe(
+      'export const settingVersion = "9.9.9";\n',
+    );
+
+    // packHmrState must preserve BOTH generation.json AND app-plugins/ so replicas carry the complete generation.
+    const packedGenState = await packHmrState(path.join(homeA, "hmr"));
+    const replicaHmr = path.join(root, "replica-hmr");
+    fs.mkdirSync(replicaHmr, { recursive: true });
+    const packedFile = path.join(root, "replica-state.tgz");
+    fs.writeFileSync(packedFile, packedGenState);
+    await tar.x({ cwd: replicaHmr, file: packedFile });
+    expect(
+      fs.existsSync(path.join(replicaHmr, "store", "generations", genId, "generation.json")),
+    ).toBe(true);
     expect(
       fs.readFileSync(
         path.join(
-          unpackedAssetsDir(path.join(homeRelayedD, "hmr", parsedRelayedD.assets.dir)),
-          ...SETTING_REL,
+          replicaHmr,
+          "store",
+          "generations",
+          genId,
+          "app-plugins",
+          "@prismshadow",
+          "penguin-library-setting",
+          "dist",
+          "index.js",
         ),
         "utf8",
       ),
-    ).toBe('export const settingVersion = "2.0.0";\n');
+    ).toBe('export const settingVersion = "9.9.9";\n');
+  });
+});
+
+const sri = (seed: string) => `sha512-${crypto.createHash("sha512").update(seed).digest("base64")}`;
+
+interface LoopbackPlatform extends Park {
+  http(request: Request): Response;
+}
+
+const LOOPBACK_PACKAGED = {
+  id: "packaged",
+  iface: {
+    kind: "iface",
+    name: "platform",
+    version: 1,
+    context: {
+      strictParse: (doc: unknown) => ({ ok: true as const, value: doc === undefined ? {} : doc }),
+      describe: () => ({ kind: "any" }),
+    },
+    methods: ["park", "http"],
+    children: {},
+    migrations: {},
+  },
+  impl: {
+    create: (_ctx: unknown, context: unknown) => ({
+      park: () => context,
+      http: () => new Response(null, { status: 400 }),
+    }),
+  },
+  context: {},
+} as never;
+
+const LOOPBACK_PLATFORM_SRC = `const s = { strictParse: (d) => ({ ok: true, value: d === undefined ? {} : d }), describe: () => ({ kind: "any" }) };
+const iface = { kind: "iface", name: "platform", version: 1, context: s, methods: ["park", "http"], children: {}, migrations: {} };
+const impl = { create: (_c, ctx) => ({ park: () => ctx, http: () => new Response(null, { status: 400 }) }) };
+export const hotPlatform = { id: "packaged", iface, impl, context: {} };
+`;
+
+async function startLoopbackRemote(
+  homeDir: string,
+  resident: { runtime: string; host: string } | null,
+) {
+  let host = new HmrHost<LoopbackPlatform>(homeDir, LOOPBACK_PACKAGED, resident);
+  let control = hmrControl(host, () => {});
+  await host.ensure();
+  const liveVersion = () => versionReport(homeDir, host);
+  let boot = await bootIdentity(host.resources, homeDir, liveVersion);
+  const stats = { upgradePosts: 0, upgradeRefusals: 0, lastUpgradeBytes: 0 };
+  const faults = { omitLoadedAssets: false };
+
+  const server = http.createServer((req, res) => {
+    if (req.method === "POST" && req.url === "/api/auth/token") {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, {
+          "content-type": "application/json",
+          "set-cookie": "penguin_session=test; Path=/; HttpOnly",
+        });
+        res.end(JSON.stringify({ ok: true }));
+      });
+      return;
+    }
+    if (req.method === "POST" && req.url === HMR_UPGRADE_PATH) {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", async () => {
+        const body = Buffer.concat(chunks);
+        stats.upgradePosts += 1;
+        stats.lastUpgradeBytes = body.byteLength;
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(req.headers)) {
+          if (typeof v === "string") headers.set(k, v);
+        }
+        const r = await control.endpoint(
+          new Request(`http://127.0.0.1${HMR_UPGRADE_PATH}`, {
+            method: "POST",
+            headers,
+            body: new Uint8Array(body),
+          }),
+        );
+        if (r.status >= 400) stats.upgradeRefusals += 1;
+        res.writeHead(r.status, { "content-type": "application/json" });
+        res.end(await r.text());
+      });
+      return;
+    }
+    void (async () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        req.url === HANDSHAKE_PATH
+          ? JSON.stringify(boot)
+          : JSON.stringify(
+              faults.omitLoadedAssets ? await versionReport(homeDir) : await liveVersion(),
+            ),
+      );
+    })();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    port: (server.address() as AddressInfo).port,
+    faults,
+    liveVersion,
+    stats,
+    restart: async (nextResident = resident) => {
+      host.dispose();
+      host = new HmrHost<LoopbackPlatform>(homeDir, LOOPBACK_PACKAGED, nextResident);
+      control = hmrControl(host, () => {});
+      await host.ensure();
+      boot = await bootIdentity(host.resources, homeDir, liveVersion);
+    },
+    close: async () => {
+      host.dispose();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+describe("M5 + GEN360 machine convergence over loopback HTTP", () => {
+  it("guards unverified servers, settles forward live/409/generation updates, and converges in reverse to an explicit no-assets build", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-m5-gen360-"));
+    temps.push(root);
+    const hubHome = path.join(root, "hub");
+    const remoteHome = path.join(root, "remote");
+    const db = openDatabase(":memory:");
+
+    const resA = { runtime: sri("rt-a"), host: sri("host-a") };
+    const resB = { runtime: sri("rt-a"), host: sri("host-b") };
+    const makeBuild = (marker?: string): PushedBuild => ({
+      platform: LOOPBACK_PLATFORM_SRC,
+      cli: "export {};",
+      web: { files: { "index.html": b64("<!doctype html>ok") } },
+      ...(marker !== undefined
+        ? { assets: { files: { "plugins/setting.txt": b64(marker) } } }
+        : {}),
+    });
+
+    await writePushedBuild(path.join(hubHome, "hmr"), makeBuild("v2"), new Date(0));
+    await writePushedBuild(path.join(remoteHome, "hmr"), makeBuild("v1"), new Date(0));
+
+    const hubHost = new HmrHost<LoopbackPlatform>(hubHome, LOOPBACK_PACKAGED, resA);
+    const remote = await startLoopbackRemote(remoteHome, resA);
+    let installs = 0;
+    let restarts = 0;
+    const repo = new MachinesRepo(db);
+    repo.patch("ssh:replica", {
+      machineId: "MACHINE_REPLICA",
+      platform: "linux",
+      version: "0.2.23+old",
+      installedAt: new Date(0).toISOString(),
+      remotePort: remote.port,
+    });
+
+    const service = new MachinesService(hubHome, repo.ownId(), repo, {
+      watchSessions: () => () => {},
+      listAliases: () => ["replica"],
+      readBuild: readPushedBuild,
+      writeBuild: writePushedBuild,
+      resident: residentIdentityOf(hubHost.resources),
+      resolvePlan: () => planOver("0.2.23", path.join(hubHome, "hmr")),
+      probe: async () => ({
+        state: { kind: "running", pid: process.pid, port: remote.port },
+        machineId: "MACHINE_REPLICA",
+      }),
+      agent: () => new http.Agent(),
+      runOn: async (_target, command) =>
+        command.includes("uname")
+          ? { code: 1, stdout: "", stderr: "", timedOut: false }
+          : {
+              code: 0,
+              stdout: "---penguin-auth-token---\nremote-token\n",
+              stderr: "",
+              timedOut: false,
+            },
+      install: async ({ plan }) => {
+        installs += 1;
+        const packed = await packHmrState(plan.hmrDir!, plan.harness ?? undefined, "harness.json");
+        const tgz = path.join(root, `replica-${installs}.tgz`);
+        fs.writeFileSync(tgz, packed);
+        await tar.x({ cwd: path.join(remoteHome, "hmr"), file: tgz });
+        return {
+          kind: "installed",
+          output: "ok",
+          identity: {
+            platform: "linux",
+            arch: "x64",
+            installedVersion: plan.baseVersion,
+            harness: fs.readFileSync(path.join(remoteHome, "hmr", "harness.json"), "utf8"),
+          },
+        };
+      },
+      stopServer: async () => ({ ok: true }),
+      startServer: async () => {
+        restarts += 1;
+        await remote.restart(resA);
+        return { ok: true };
+      },
+    });
+
+    try {
+      // 1. Legacy server omitting loadedAssets stays unverified (0 mutations, no sticky incompatible).
+      remote.faults.omitLoadedAssets = true;
+      await service.syncOutOfDate();
+      expect(remote.stats.upgradePosts).toBe(0);
+      expect(installs).toBe(0);
+      expect(restarts).toBe(0);
+
+      // 2. Forward warm assets-only live swap (0 restarts) on the same MachinesService instance.
+      remote.faults.omitLoadedAssets = false;
+      await service.syncOutOfDate();
+      expect(remote.stats.upgradePosts).toBe(1);
+      expect(remote.stats.lastUpgradeBytes).toBeGreaterThan(0);
+      expect(installs).toBe(0);
+      expect(restarts).toBe(0);
+      const hubAssetsDir = (
+        JSON.parse(fs.readFileSync(path.join(hubHome, "hmr", "harness.json"), "utf8")) as {
+          assets: { dir: string };
+        }
+      ).assets.dir;
+      expect(observeBuild(await remote.liveVersion())!.assets).toBe(
+        observeBuild(
+          await versionReport(hubHome, {
+            assetsDir: () => path.join(hubHome, "hmr", hubAssetsDir),
+          }),
+        )!.assets,
+      );
+
+      // 3. Mismatched resident returns 409 resident_mismatch -> leave running peer & files untouched,
+      //    visibly report cold install required, never auto-force-install or claim success.
+      const beforeMismatchHarness = fs.readFileSync(
+        path.join(remoteHome, "hmr", "harness.json"),
+        "utf8",
+      );
+      await writePushedBuild(path.join(hubHome, "hmr"), makeBuild("v3"), new Date(0));
+      await remote.restart(resB);
+      await service.syncOutOfDate();
+      expect(remote.stats.upgradeRefusals).toBe(1);
+      expect(installs).toBe(0);
+      expect(restarts).toBe(0);
+      expect(fs.readFileSync(path.join(remoteHome, "hmr", "harness.json"), "utf8")).toBe(
+        beforeMismatchHarness,
+      );
+      const mismatchStatus = service.settleForStream("MACHINE_REPLICA");
+      expect(mismatchStatus?.kind).toBe("incompatible");
+      expect(mismatchStatus?.detail).toContain("cold install required");
+
+      // Restore matching resident before testing GEN360 local generation replication.
+      await remote.restart(resA);
+
+      // 4. Forward GEN360 local generation replicates complete generation.json + app-plugins via packHmrState + restart.
+      const genId = "f".repeat(32);
+      const genDir = path.join(hubHome, "hmr", "store", "generations", genId);
+      const genAp = path.join(genDir, "app-plugins");
+      fs.mkdirSync(genAp, { recursive: true });
+      fs.writeFileSync(path.join(genAp, "package.json"), JSON.stringify({ dependencies: {} }));
+      const hubCur = JSON.parse(
+        fs.readFileSync(path.join(hubHome, "hmr", "harness.json"), "utf8"),
+      ) as Record<string, unknown>;
+      fs.writeFileSync(
+        path.join(genDir, "generation.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          id: genId,
+          platform: hubCur.platform,
+          cli: hubCur.cli,
+          web: hubCur.web,
+          assets: hubCur.assets,
+          appPlugins: { dir: `store/generations/${genId}/app-plugins` },
+          resident: resA,
+        }),
+      );
+      const hubGenHarness = JSON.stringify(
+        {
+          ...hubCur,
+          appPlugins: { dir: `store/generations/${genId}/app-plugins` },
+          generation: genId,
+        },
+        null,
+        2,
+      );
+      fs.writeFileSync(path.join(hubHome, "hmr", "harness.json"), hubGenHarness);
+      expect(
+        sameBuild(
+          fs.readFileSync(path.join(remoteHome, "hmr", "harness.json"), "utf8"),
+          hubGenHarness,
+        ),
+      ).toBe(false);
+
+      const postsBeforeGen = remote.stats.upgradePosts;
+      await service.syncOutOfDate();
+      expect(remote.stats.upgradePosts).toBe(postsBeforeGen);
+      expect(installs).toBe(1);
+      expect(restarts).toBe(1);
+      expect(
+        fs.existsSync(
+          path.join(remoteHome, "hmr", "store", "generations", genId, "generation.json"),
+        ),
+      ).toBe(true);
+      expect((await remote.liveVersion()).loadedAppPlugins).toBe(
+        `store/generations/${genId}/app-plugins`,
+      );
+
+      // Repeat sync is a pure in-line no-op.
+      await service.syncOutOfDate();
+      expect(remote.stats.upgradePosts).toBe(postsBeforeGen);
+      expect(installs).toBe(1);
+      expect(restarts).toBe(1);
+
+      // 5. Reverse rollback: Hub rolls back to a same-platform pushed build explicitly WITHOUT
+      //    assets or appPlugins (produced by writePushedBuild). Peer still running genId must NOT
+      //    short-circuit as in-line; it converges live to loadedAssets: null, loadedAppPlugins: null.
+      const noAssetsHarness = await writePushedBuild(
+        path.join(hubHome, "hmr"),
+        makeBuild(),
+        new Date(0),
+      );
+      expect(
+        sameBuild(
+          fs.readFileSync(path.join(remoteHome, "hmr", "harness.json"), "utf8"),
+          noAssetsHarness,
+        ),
+      ).toBe(false);
+
+      await service.syncOutOfDate();
+      expect(remote.stats.upgradePosts).toBe(postsBeforeGen + 1);
+      expect(installs).toBe(1);
+      expect(restarts).toBe(1);
+      const afterReverse = await remote.liveVersion();
+      expect(afterReverse.loadedAssets).toBeNull();
+      expect(afterReverse.loadedAppPlugins).toBeNull();
+      expect(
+        sameBuild(
+          fs.readFileSync(path.join(remoteHome, "hmr", "harness.json"), "utf8"),
+          noAssetsHarness,
+        ),
+      ).toBe(true);
+
+      // Repeat sync after reverse rollback stays in-line (0 additional swaps/installs/restarts).
+      await service.syncOutOfDate();
+      expect(remote.stats.upgradePosts).toBe(postsBeforeGen + 1);
+      expect(installs).toBe(1);
+      expect(restarts).toBe(1);
+    } finally {
+      service.stop();
+      hubHost.dispose();
+      await remote.close();
+      db.close();
+    }
   });
 });

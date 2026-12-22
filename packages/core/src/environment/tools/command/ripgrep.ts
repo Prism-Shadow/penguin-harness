@@ -57,17 +57,39 @@ export interface ResolveBundledRipgrepOptions {
   cacheBaseDir?: string;
 }
 
-let registeredAssetsSource: (() => NodeJS.Require) | null = null;
+interface RipgrepAssetsState {
+  registeredAssetsSource: (() => NodeJS.Require) | null;
+  generation: number;
+}
+
+const RIPGREP_ASSETS_STATE = Symbol.for("@prismshadow/penguin-core/environment:ripgrep-assets");
+
+function ripgrepAssetsState(): RipgrepAssetsState {
+  const g = globalThis as Record<symbol, RipgrepAssetsState | undefined>;
+  let state = g[RIPGREP_ASSETS_STATE];
+  if (state === undefined) {
+    state = { registeredAssetsSource: null, generation: 0 };
+    g[RIPGREP_ASSETS_STATE] = state;
+  }
+  return state;
+}
+
 let cached: string | null | undefined;
+let cachedGeneration = -1;
 
 /**
  * Registers (or clears) the hosting server's HMR unpacked-assets `require` factory so hot-pushed
  * builds and remote install images resolve `@vscode/ripgrep` from `archives/ripgrep.tgz` when
- * neither the bundle graph nor the pre-feature host program carries it. Resets the cached lookup.
+ * neither the bundle graph nor the pre-feature host program carries it. Shared across bundled
+ * copies of `@prismshadow/penguin-core` in the same process and invalidates every copy's cached
+ * lookup.
  */
 export function setRipgrepAssetsSource(source: (() => NodeJS.Require) | null): void {
-  registeredAssetsSource = source;
+  const state = ripgrepAssetsState();
+  state.registeredAssetsSource = source;
+  state.generation += 1;
   cached = undefined;
+  cachedGeneration = -1;
 }
 
 function defaultIsExecutable(filePath: string, platform: NodeJS.Platform): boolean {
@@ -275,6 +297,7 @@ function defaultSources(selfUrl: string, argv1: string | undefined): Array<() =>
   if (argv1 !== undefined && path.isAbsolute(argv1)) {
     list.push(() => createRequire(argv1));
   }
+  const { registeredAssetsSource } = ripgrepAssetsState();
   if (registeredAssetsSource !== null) {
     list.push(registeredAssetsSource);
   }
@@ -373,8 +396,10 @@ export function resolveBundledRipgrepDir(opts: ResolveBundledRipgrepOptions = {}
 
 /** The process-wide bundled `rg` directory, resolved once; `null` when unavailable. */
 export function bundledRipgrepDir(): string | null {
-  if (cached === undefined) {
+  const { generation } = ripgrepAssetsState();
+  if (cached === undefined || cachedGeneration !== generation) {
     cached = resolveBundledRipgrepDir();
+    cachedGeneration = generation;
   }
   return cached;
 }

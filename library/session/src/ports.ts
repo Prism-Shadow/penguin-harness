@@ -105,6 +105,15 @@ export type SessionServerEvent =
       /** Queued follow-up tasks awaiting auto-start (absent = none): per-entry content + recall handle, alongside the `queued` count. */
       pendingFollowUps?: PendingFollowUpInfo[];
       /**
+       * On an `idle` state only: whether the Session is quiescent — it owes no background report
+       * (no queued completion notice, and no reporting command or subagent round still running).
+       * `false` means a pending report will start another Task, followed by a fresh idle
+       * `task_state` with `true` once the last owed report settles. A one-shot caller
+       * (`penguin run`) stops at an idle with `true`; absent (older servers or subagent child
+       * states) keeps the legacy behavior where the first idle ends it.
+       */
+      quiescent?: boolean;
+      /**
        * Live subagent children of this session's runtime (absent = none): the panel renders
        * child running marks from this structural liveness instead of parsing tool-output
        * text. Refreshed on every child run start/settle.

@@ -18,8 +18,14 @@
  */
 import zlib from "node:zlib";
 import type { Instance, Park } from "@prismshadow/penguin-core/kernel";
-import type { HmrHost, ResidentIdentity, UpgradeAllTarget, UpgradeOutcome } from "./host.js";
-import { ResidentAdmissionError, isBlobName, isResidentIntegrity } from "./host.js";
+import type {
+  ActivateGenerationTarget,
+  HmrHost,
+  ResidentIdentity,
+  UpgradeAllTarget,
+  UpgradeOutcome,
+} from "./host.js";
+import { ResidentAdmissionError, isBlobName, isGenerationId, isResidentIntegrity } from "./host.js";
 
 /** Where a push arrives. The product declares and contributes the route like any other; the protocol behind it is this file's. */
 export const HMR_ROUTE_PREFIX = "/api/hmr";
@@ -56,6 +62,10 @@ export interface Hmr<Api extends Park> {
    */
   upgrade(target: UpgradeAllTarget): Promise<UpgradeOutcome>;
   /**
+   * Activates a verified immutable generation prepared locally in this Home by bootstrap.
+   */
+  activateGeneration?(target: ActivateGenerationTarget): Promise<UpgradeOutcome>;
+  /**
    * The channel's endpoints, framework-free: a Request in, a Response out — what the routes
    * the product declares under HMR_ROUTE_PREFIX answer with. HMR_PROBE_PATH names blobs and
    * answers which ones the store lacks; HMR_BLOBS_PATH takes one blob, raw; HMR_UPGRADE_PATH
@@ -72,6 +82,37 @@ export interface Hmr<Api extends Park> {
 /** The control object alone, for a product that boots its first generation some other way (tests). */
 export function hmrControl<Api extends Park>(host: HmrHost<Api>, replace: Replace<Api>): Hmr<Api> {
   let observed: Instance<Api> | null = null;
+  const runSwap = async (swap: () => Promise<UpgradeOutcome>): Promise<UpgradeOutcome> => {
+    try {
+      const outcome = await swap();
+      try {
+        const next = await host.ensure();
+        if (next !== observed) {
+          observed = next;
+          replace(next);
+        }
+      } catch {
+        // No generation is current; the upgrade channel stays reachable to push a good one.
+      }
+      return outcome;
+    } catch (err) {
+      // When a pushed platform fails to boot after disposing the previous tree, HmrHost
+      // re-boots the previous bundle into a fresh Instance before throwing; notify replace()
+      // so callers never stay bound to the disposed instance.
+      if (!(err instanceof ResidentAdmissionError)) {
+        try {
+          const recovered = await host.ensure();
+          if (recovered !== observed) {
+            observed = recovered;
+            replace(recovered);
+          }
+        } catch {
+          // No generation is current; the upgrade channel stays reachable to push a good one.
+        }
+      }
+      throw err;
+    }
+  };
   const hmr: Hmr<Api> = {
     endpoint: (request, onLanded) => {
       const { pathname } = new URL(request.url);
@@ -85,35 +126,9 @@ export function hmrControl<Api extends Park>(host: HmrHost<Api>, replace: Replac
       observed = inst;
       return inst;
     },
-    upgrade: async (target) => {
-      try {
-        const outcome = await host.upgradeAll(target, admitsUpgradeRoute);
-        try {
-          const next = await host.ensure();
-          observed = next;
-          replace(next);
-        } catch {
-          // No generation is current; the upgrade channel stays reachable to push a good one.
-        }
-        return outcome;
-      } catch (err) {
-        // When a pushed platform fails to boot after disposing the previous tree, HmrHost
-        // re-boots the previous bundle into a fresh Instance before throwing; notify replace()
-        // so callers never stay bound to the disposed instance.
-        if (!(err instanceof ResidentAdmissionError)) {
-          try {
-            const recovered = await host.ensure();
-            if (recovered !== observed) {
-              observed = recovered;
-              replace(recovered);
-            }
-          } catch {
-            // No generation is current; the upgrade channel stays reachable to push a good one.
-          }
-        }
-        throw err;
-      }
-    },
+    upgrade: (target) => runSwap(() => host.upgradeAll(target, admitsUpgradeRoute)),
+    activateGeneration: (target) =>
+      runSwap(() => host.activateGeneration(target, admitsUpgradeRoute)),
   };
   return hmr;
 }
@@ -307,31 +322,69 @@ export async function blobEndpoint(
   return stored === sha ? json(200, { sha }) : bad(`the body hashes to ${stored}, not ${sha}`);
 }
 
+function parseLocalGenerationRequest(
+  contentType: string | null,
+  body: Buffer,
+): ActivateGenerationTarget | null {
+  const type = (contentType ?? "").split(";")[0]!.trim().toLowerCase();
+  if (type !== HMR_MANIFEST_UPGRADE_CONTENT_TYPE) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(zlib.gunzipSync(body).toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const rec = parsed as Record<string, unknown>;
+  if (!("generation" in rec)) return null;
+  if (
+    rec.platform !== undefined ||
+    rec.cli !== undefined ||
+    rec.web !== undefined ||
+    rec.assets !== undefined
+  ) {
+    throw new Error("local generation activation must not carry inline push bundles");
+  }
+  if (!isGenerationId(rec.generation)) {
+    throw new Error("`generation` must be a lowercase hex id (16-64 chars)");
+  }
+  return { generation: rec.generation, resident: parseResident(rec.resident) };
+}
+
 export async function upgradeEndpoint<Api extends Park>(
   hmr: Hmr<Api>,
   request: Request,
   onLanded?: (outcome: Extract<UpgradeOutcome, { status: "ok" }>) => void,
   readBlob?: (sha: string) => Buffer | null,
 ): Promise<Response> {
-  let target: UpgradeAllTarget;
+  const contentType = request.headers.get("content-type");
+  const rawBody = Buffer.from(await request.arrayBuffer());
+  let localGen: ActivateGenerationTarget | null = null;
+  let target: UpgradeAllTarget | null = null;
   try {
-    target = parseUpgradeTarget(
-      request.headers.get("content-type"),
-      Buffer.from(await request.arrayBuffer()),
-      readBlob,
-    );
+    localGen = parseLocalGenerationRequest(contentType, rawBody);
+    if (localGen === null) {
+      target = parseUpgradeTarget(contentType, rawBody, readBlob);
+    }
   } catch (err) {
     return bad(err instanceof Error ? err.message : String(err));
   }
   let outcome: UpgradeOutcome;
   try {
-    outcome = await hmr.upgrade(target);
+    if (localGen !== null) {
+      if (typeof hmr.activateGeneration !== "function") {
+        return bad("running server does not support local generation activation");
+      }
+      outcome = await hmr.activateGeneration(localGen);
+    } else {
+      outcome = await hmr.upgrade(target!);
+    }
   } catch (err) {
     if (err instanceof ResidentAdmissionError) {
       return json(409, { error: { code: "resident_mismatch", message: err.message } });
     }
     return bad(err instanceof Error ? err.message : String(err));
   }
-  if (outcome.status === "ok") onLanded?.(outcome);
+  if (outcome.status === "ok" && outcome.unchanged !== true) onLanded?.(outcome);
   return json(200, outcome);
 }

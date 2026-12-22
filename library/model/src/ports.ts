@@ -21,6 +21,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -99,7 +101,11 @@ export interface ModelRouteConfigStore {
     patch: ProviderConnectionUpdate,
   ): Promise<ProviderConnectionResponse>;
   syncPresets(projectId: string, mode: PresetSyncMode): Promise<PresetSyncResponse>;
-  setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto>;
+  setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults?: boolean,
+  ): Promise<ModelRefDto>;
   testModel(
     projectId: string,
     req: ModelTestRequest,
@@ -114,5 +120,6 @@ export interface ModelRouteConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
+  detectAudio(projectId: string, req: ModelAudioDetectRequest): Promise<ModelAudioDetectResponse>;
   getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
 }

@@ -12,7 +12,11 @@ import zlib from "node:zlib";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LEAVE_OUT, UNSATISFIED_PLUGINS_HEADER } from "../src/hmr/push-plugins.js";
-import { upgradeRemote } from "../src/machines/upgrade.js";
+import {
+  HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
+  classifyUpgradeAnswer,
+  upgradeRemote,
+} from "../src/machines/upgrade.js";
 
 describe("handing a build over to a machine", () => {
   let root: string;
@@ -191,6 +195,78 @@ describe("readPushedBuild", () => {
       expect("assets" in payload).toBe(false);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("resident-gated remote upgrade classification", () => {
+  it("marks residentMismatch only on HTTP 409 resident_mismatch, never on HTTP 400", () => {
+    expect(
+      classifyUpgradeAnswer(
+        409,
+        JSON.stringify({ error: { code: "resident_mismatch", message: "host mismatch" } }),
+      ),
+    ).toMatchObject({ kind: "refused", residentMismatch: true });
+    expect(
+      classifyUpgradeAnswer(
+        400,
+        JSON.stringify({ error: { code: "bad_request", message: "malformed" } }),
+      ),
+    ).toEqual({ kind: "refused", detail: "malformed" });
+    expect(HMR_MANIFEST_UPGRADE_CONTENT_TYPE).toBe(
+      "application/vnd.penguin.hmr-manifest-upgrade+gzip",
+    );
+  });
+
+  it("stamps resident and manifest upgrade content type when resident identity is supplied", async () => {
+    let gotContentType: string | undefined;
+    let gotBody: Record<string, unknown> | undefined;
+    const srv = http.createServer((req, res) => {
+      gotContentType = req.headers["content-type"];
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        gotBody = JSON.parse(zlib.gunzipSync(Buffer.concat(chunks)).toString("utf8")) as Record<
+          string,
+          unknown
+        >;
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ status: "ok", mode: "silent", persisted: true }));
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-upgrade-res-"));
+    try {
+      const hmr = path.join(tmpRoot, "hmr");
+      fs.mkdirSync(path.join(hmr, "s"), { recursive: true });
+      fs.writeFileSync(path.join(hmr, "s", "p.mjs"), "p");
+      fs.writeFileSync(path.join(hmr, "s", "c.mjs"), "c");
+      fs.writeFileSync(
+        path.join(hmr, "s", "w.webz"),
+        zlib.gzipSync(Buffer.from(JSON.stringify({ files: { "index.html": "aGk=" } }))),
+      );
+      fs.writeFileSync(
+        path.join(hmr, "harness.json"),
+        JSON.stringify({
+          platform: { bundle: "s/p.mjs" },
+          cli: { bundle: "s/c.mjs" },
+          web: { manifest: "s/w.webz" },
+        }),
+      );
+      const addr = srv.address() as AddressInfo;
+      const outcome = await upgradeRemote({
+        agent: new http.Agent(),
+        port: addr.port,
+        cookie: "s=1",
+        dataRoot: tmpRoot,
+        resident: { runtime: "sha512-rt", host: "sha512-host" },
+      });
+      expect(outcome).toMatchObject({ kind: "upgraded", persisted: true });
+      expect(gotContentType).toBe(HMR_MANIFEST_UPGRADE_CONTENT_TYPE);
+      expect(gotBody?.resident).toEqual({ runtime: "sha512-rt", host: "sha512-host" });
+    } finally {
+      srv.close();
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });
