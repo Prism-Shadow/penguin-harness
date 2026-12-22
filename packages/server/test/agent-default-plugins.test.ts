@@ -75,12 +75,11 @@ describe("plugin selection for ordinary new Agents", () => {
     const res = await admin.get("/api/plugins");
     const listed = ((await res.json()) as PluginLibraryResponse).groups.flatMap((g) => g.plugins);
     expect(listed.map((plugin) => plugin.name)).toEqual(expect.arrayContaining(["goal", "plan"]));
-    expect(
-      listed
-        .filter((p) => p.defaultInstall === true)
-        .map((p) => p.name)
-        .sort(),
-    ).toEqual([]);
+    // Neither is ticked for a new Agent in the Create dialog; Self-Evolution Mode is.
+    const ticked = listed.filter((p) => p.defaultInstall === true).map((p) => p.name);
+    expect(ticked).not.toContain("goal");
+    expect(ticked).not.toContain("plan");
+    expect(ticked).toContain("evolve");
   });
 
   it("skips a non-empty defaultInstall library when omitted or false, and installs it only when defaultPlugins: true", async () => {

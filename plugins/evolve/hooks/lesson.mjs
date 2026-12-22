@@ -10,7 +10,10 @@ const LIMITS = { skill: [120, 7000], agents_md: [30, 900] };
 export function caseFigures(text) {
   const found = new Set();
   for (const [raw] of text.matchAll(/\d[\d,]*(?:\.\d+)?/g)) {
-    const figure = raw.replaceAll(",", "").replace(/\.0+$/, "");
+    const figure = raw
+      .replaceAll(",", "")
+      .replace(/(\.\d*?)0+$/, "$1")
+      .replace(/\.$/, "");
     const digits = figure.replace(".", "");
     if (digits.length < 4 || /^(19|20)\d\d$/.test(figure)) continue;
     found.add(figure);

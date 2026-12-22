@@ -4,11 +4,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { criteria, skillLesson, Stage, type Script } from "./stage";
 
 const TASK = "A customer sends three items back. What do we refund?";
 const BETTER: Script = { old: [2, 3], fresh: [[4, 5]], oldCheck: 3, freshCheck: [4] };
+
+// A run is some forty short processes, which a busy machine starts slowly.
+vi.setConfig({ testTimeout: 60_000 });
 
 let stage: Stage;
 beforeEach(() => (stage = new Stage()));

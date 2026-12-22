@@ -201,6 +201,11 @@ export class Stage {
     return { ok: res.status === 0, text: res.stdout };
   }
 
+  /** A new run counts its tries from the start. */
+  restart() {
+    Object.assign(this.counts, { work: 0, fresh: 0, judge: 0 });
+  }
+
   nextId() {
     this.counts.sub += 1;
     return this.counts.sub;
@@ -374,6 +379,7 @@ export class Chat {
 
   /** A task from the user's message to the end of the run. */
   evolve(prompt: string, script: Script, setup?: object) {
+    this.stage.restart();
     this.send(prompt);
     this.endTurn(this.reply(this.begin(setup)));
     this.play(script);

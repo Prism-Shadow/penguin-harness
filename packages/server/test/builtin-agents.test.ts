@@ -62,6 +62,7 @@ describe("built-in Agent provisioning", () => {
       "computer-use",
       "data-analysis",
       "default-rsi-toolkit",
+      "evolve",
       "goal",
       "model-development",
       "multimodal-tools",

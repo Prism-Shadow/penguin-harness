@@ -1,0 +1,57 @@
+---
+title: Self-Evolution Mode
+description: Give an agent a real task and let it learn from the result. Subagents do the work, score it, write down what went wrong and do it again; the agent goes up one version only when blind judges score the new one higher.
+---
+
+With Self-Evolution Mode on, a task is also a test. Background subagents do the task, score the result, turn the causes of lost points into one lesson and do the task again with that lesson. The agent keeps the lesson, and goes up one version, only when two judges who do not know which version is which both score the new one higher. Otherwise nothing about the agent changes.
+
+A run takes several times as long and costs several times as much as a normal answer. You can keep talking in the same conversation while it works.
+
+- To start a run, see [Run a task](#run-a-task).
+- To see what happens and in which order, see [What a run does](#what-a-run-does).
+- To read the result, see [The report](#the-report).
+- To take an upgrade back, see [Undo an upgrade](#undo-an-upgrade).
+
+## Run a task
+
+**Before you begin**
+
+- The agent has the `evolve` plugin installed. A new agent gets it by default; an existing one installs it from the composer's `+` menu or the plugin library.
+- The conversation can write to the agent's own directory. With the Agent Sandbox set to **Workspace**, a run cannot save a lesson, and the agent says so before it starts.
+
+1. In the composer, turn on **Self-Evolution Mode**, the button under the text box, or type `/evolve`.
+2. Send the task. If you have rules for judging the result, put them in the message: they come first.
+
+The agent decides whether the message is a task. A greeting or a question about the conversation gets a normal answer and starts nothing.
+
+## What a run does
+
+1. **Standard.** The agent writes 3 to 6 criteria worth 100 points before anyone has seen an answer. The standard is then frozen and shown to you. Each criterion says whether facts can check it or whether it is a judge's opinion.
+2. **First version.** A subagent does the task. Another one establishes the correct facts, scores the result and names the causes of lost points. With full marks the run ends here: there is nothing to learn.
+3. **Lesson.** Another subagent writes one general method from those causes, as a Skill or a paragraph for `AGENTS.md`. A lesson that repeats the figures of your case is refused.
+4. **Second version.** New subagents do your task from the start with the lesson, twice. The current version does it twice as well. Both versions also do another task of the same kind.
+5. **Verdict.** Two judges score all answers without knowing where they come from. The new version is accepted when both judges put its weaker try above the old version's better one, and neither puts it lower on the other task. If it is not, a second lesson is tried, and then the run ends.
+
+A script, not a model, decides which step is next, does the arithmetic and writes to the agent.
+
+## The report
+
+| Result | Meaning |
+| --- | --- |
+| Improved | The agent went from version N to N+1. The lesson is saved, and the previous version is kept as a snapshot. |
+| Kept | The first answer got full marks. Nothing was changed. |
+| Rolled back | The new version was not better. Nothing was changed, and you get the best answer there was. |
+
+The report shows the points per criterion and version. **The standard missed something** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
+
+A new version applies to new conversations at once, and to the current one after its context is next compacted.
+
+## Undo an upgrade
+
+Select **Undo this upgrade** in the report and send the message. The lesson is removed and the version goes back. A file you have edited since stays as it is, and the agent tells you which.
+
+## Limits
+
+- One run at a time per agent. A second conversation is told that the agent is busy.
+- Stopping the conversation while it works on the run ends the run. The agent stays as it was.
+- Files the winning answer comes with are copied into the Workspace; a file you changed during the run is not overwritten.
