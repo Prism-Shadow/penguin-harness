@@ -2843,6 +2843,11 @@
     @apply absolute inset-0 z-10 outline-none;
   }
 
+  /* Opaque, since it lies half on the card and half on what is behind it. */
+  .pk-attachment-action[data-corner] {
+    @apply absolute -top-2 -end-2 z-20 size-5 min-h-0 rounded-full p-0 bg-background dark:bg-background [&_svg]:size-3;
+  }
+
   /* An action drawn over a picture carries its own surface, so it reads on any image in both
      modes: a round chip of the page fill at 80% with an ink glyph and a 1px edge (it holds the
      chip's edge on a picture of the same tone); hover and focus only deepen it to the solid fill. */
