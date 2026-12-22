@@ -233,9 +233,9 @@ h1 { font-size: 15px; font-weight: 600; margin: 0; }
 .step { color: var(--muted); margin-top: 6px; min-height: 1.5em; }
 .bar { position: relative; width: 180px; height: 2px; margin-top: 16px; overflow: hidden;
   background: var(--line); border-radius: 1px; }
-.bar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%;
+.bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
   background: var(--accent); border-radius: 1px; animation: slide 1.4s ease-in-out infinite; }
-@keyframes slide { from { left: -40%; } to { left: 100%; } }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .bar::after { animation: none; left: 30%; } }
 .elapsed { color: var(--muted); font-size: 12px; margin-top: 10px; min-height: 1.5em;
   font-variant-numeric: tabular-nums; }

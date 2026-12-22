@@ -496,6 +496,9 @@
   stroke-linejoin: miter;
   shape-rendering: crispEdges;
 }
+:root[data-theme="geek"] [data-art] [data-anim]:not([data-anim="rays"]) {
+  animation-timing-function: var(--ui-live-timing);
+}
 
 /* An Agent's avatar is the pixel drawing, like the icons: the penguin on whole pixels from
    16 px up, on a square tile. */
@@ -517,7 +520,19 @@
    Under reduced motion every line is simply there, whole, and no cursor shows (theme.css). */
 :root[data-theme="geek"] .ui-waiting [data-skeleton] {
   position: relative;
+  overflow: clip;
   border-radius: 0;
+  background-clip: text;
+  animation: none;
+}
+/* The line's block slides out from the left edge of its own box: a solid block looks the same
+   sliding as uncovered, and nothing is painted while it runs. The host holds the colour (a
+   custom background thins it) and, with no text to clip it to, shows none of it. */
+:root[data-theme="geek"] .ui-waiting [data-skeleton]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: inherit;
   animation: ui-geek-print-1 3.2s infinite;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]::after {
@@ -529,25 +544,25 @@
   opacity: 0;
   animation: ui-geek-cursor-1 3.2s infinite;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(2 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(2 of [data-skeleton])::before {
   animation-name: ui-geek-print-2;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(2 of [data-skeleton])::after {
   animation-name: ui-geek-cursor-2;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(3 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(3 of [data-skeleton])::before {
   animation-name: ui-geek-print-3;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(3 of [data-skeleton])::after {
   animation-name: ui-geek-cursor-3;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(4 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(4 of [data-skeleton])::before {
   animation-name: ui-geek-print-4;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(4 of [data-skeleton])::after {
   animation-name: ui-geek-cursor-4;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(n + 5 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(n + 5 of [data-skeleton])::before {
   animation-name: ui-geek-print-5;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(n + 5 of [data-skeleton])::after {
@@ -559,18 +574,18 @@
    it, and leaves with the line's last step: the next line's cursor takes over. */
 @keyframes ui-geek-print-1 {
   from {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
     animation-timing-function: steps(12, end);
   }
   12% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
   }
 }
 @keyframes ui-geek-cursor-1 {
@@ -592,18 +607,18 @@
 @keyframes ui-geek-print-2 {
   from,
   12% {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
     animation-timing-function: steps(12, end);
   }
   24% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
   }
 }
 @keyframes ui-geek-cursor-2 {
@@ -630,18 +645,18 @@
 @keyframes ui-geek-print-3 {
   from,
   24% {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
     animation-timing-function: steps(12, end);
   }
   36% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
   }
 }
 @keyframes ui-geek-cursor-3 {
@@ -668,18 +683,18 @@
 @keyframes ui-geek-print-4 {
   from,
   36% {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
     animation-timing-function: steps(12, end);
   }
   48% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
   }
 }
 @keyframes ui-geek-cursor-4 {
@@ -706,18 +721,18 @@
 @keyframes ui-geek-print-5 {
   from,
   48% {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
     animation-timing-function: steps(12, end);
   }
   60% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: -100% 0;
   }
 }
 @keyframes ui-geek-cursor-5 {

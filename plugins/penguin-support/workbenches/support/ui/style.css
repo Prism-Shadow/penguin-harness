@@ -219,7 +219,8 @@ button.danger {
   height: 6px;
   border-radius: 50%;
   background: var(--wb-tone-success-fg);
-  animation: beat 1.6s ease-in-out infinite;
+  /* 25 steps a second: each frame it draws costs the whole page. */
+  animation: beat 1.6s steps(20) infinite;
 }
 @keyframes beat {
   50% {
