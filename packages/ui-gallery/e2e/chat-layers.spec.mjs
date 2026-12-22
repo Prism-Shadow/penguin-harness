@@ -147,6 +147,150 @@ test("the plugin page's machine filter shows the full selection on narrow phones
 });
 
 /**
+ * A notice over the composer measures its buttons on one row, to decide whether they go under its
+ * text. The transcript above must not move for that reading: at its end, the browser would clamp
+ * it to the taller viewport and leave it short, as if the reader had scrolled up.
+ */
+test("a phone conversation with a notice over its composer stays at its end", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app.html?route=/chat/s-harness-rows&mode=light&lang=en");
+  await expect(page.getByText("The conversation outgrew the model's context window")).toBeVisible();
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  // A font that arrives late has every notice measured again.
+  await page.evaluate(async () => {
+    document.fonts.dispatchEvent(new Event("loadingdone"));
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  });
+  expect(await gap()).toBeLessThanOrEqual(1);
+  await expect(page.locator('[data-slot="prompt-input"]').first()).not.toHaveAttribute(
+    "data-collapsed",
+  );
+});
+
+test("phone chat follows a reflow until the reader scrolls up", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(chat);
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  const content = stream.locator('[data-slot="message-scroller-content"]').first();
+  await expect(content.getByText("4 files", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  // A font can shrink a row above the viewport in the same frame a late
+  // Markdown block grows below it. Native anchoring can look like a swipe up.
+  await content.evaluate((el) => {
+    const first = document.createElement("div");
+    first.style.height = "28px";
+    first.dataset.fixture = "header";
+    el.prepend(first);
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await content.evaluate(async (el) => {
+    await new Promise(requestAnimationFrame);
+    el.querySelector('[data-fixture="header"]').style.height = "0px";
+    const last = document.createElement("div");
+    last.style.height = "228px";
+    el.append(last);
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  await stream.hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(gap).toBeGreaterThan(200);
+  await expect(stream).toHaveCSS("overflow-anchor", "auto");
+  // Read away from the end, the empty composer folds to a low bar and gives the transcript its
+  // room: the reflow below is measured once the viewport has stopped growing.
+  await stream.evaluate(async (el) => {
+    let height = -1;
+    let still = 0;
+    while (still < 12) {
+      await new Promise(requestAnimationFrame);
+      still = el.clientHeight === height ? still + 1 : 0;
+      height = el.clientHeight;
+    }
+  });
+  const before = await gap();
+  await content.evaluate(async (el) => {
+    el.querySelector('[data-fixture="header"]').style.height = "52px";
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  await expect.poll(gap).toBeCloseTo(before, 0);
+
+  await page.getByRole("button", { name: "Jump to latest" }).click();
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await expect(stream).toHaveCSS("overflow-anchor", "none");
+});
+
+test("a taller chat viewport stays at the end when a late reply block lands", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(chat);
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  await expect(stream.getByText("4 files", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await stream.evaluate((el) => {
+    el.style.height = el.clientHeight - 53 + "px";
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  const jump = await stream.evaluate((el) => {
+    const before = el.scrollTop;
+    el.style.height = "";
+    // Force layout between the two changes without delivering a scroll event.
+    const offset = before - el.scrollTop;
+    el.firstElementChild.style.paddingBottom = "91px";
+    return offset;
+  });
+  expect(jump).toBeCloseTo(53, 0);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+});
+
+test("phone chat tolerates a transient layout clamp only before the reader interacts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(chat);
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  await expect(stream.getByText("4 files", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  // The browser sees the shorter layout, but a scroll event only arrives
+  // after more content has landed. The viewport's own height stays the same.
+  await stream.evaluate((el) => {
+    const block = document.createElement("div");
+    block.style.height = "21px";
+    el.firstElementChild.append(block);
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  const clamp = await stream.evaluate((el) => {
+    const before = el.scrollTop;
+    el.firstElementChild.lastElementChild.style.height = "0px";
+    const offset = before - el.scrollTop;
+    el.firstElementChild.lastElementChild.style.height = "91px";
+    return offset;
+  });
+  expect(clamp).toBeCloseTo(21, 0);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  await stream.focus();
+  await page.keyboard.press("Shift");
+  await stream.evaluate(async (el) => {
+    el.scrollTop -= 21;
+    el.firstElementChild.lastElementChild.style.height = "161px";
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  await expect.poll(gap).toBeCloseTo(91, 0);
+});
+
+/**
  * In the desktop window the page's top row carries the window's own controls: back and forward at
  * its start, minimize, maximize and close at its end on Windows and Linux. A page's title and its
  * actions keep clear of both, at every width and with the sidebar folded.
