@@ -9,6 +9,8 @@
  * As well as helper functions for token conversion, UniConfig construction, and retry
  * determination, and how streamGenerate releases the upstream when it is left before the stop.
  */
+import v8 from "node:v8";
+import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import {
   EmptyResponseError,
@@ -1821,6 +1823,31 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
     expect(done.outcome).toEqual({ status: "completed" });
     expect(done.messages.map(typeOf)).toContain("token_usage");
     expect(historyOf(whole)).toHaveLength(2);
+  });
+
+  it("a long reply lets go of each event once it is read, before the reply ends", async () => {
+    v8.setFlagsFromString("--expose-gc");
+    const collectGarbage = vm.runInNewContext("gc") as () => void;
+    const read: WeakRef<UniEvent>[] = [];
+    let alive = -1;
+    const model = new SeamModel(async function* () {
+      for (let i = 0; i < 200; i++) {
+        const event = delta({ type: "text.delta", text: String(i) });
+        read.push(new WeakRef(event));
+        yield event;
+      }
+      // Off the stack of the events before it, and with the request still open.
+      await new Promise((resolve) => setImmediate(resolve));
+      collectGarbage();
+      alive = read.filter((event) => event.deref() !== undefined).length;
+      yield delta({ type: "text.done", text: Array.from({ length: 200 }, (_, i) => i).join("") });
+      yield stop("stop");
+    });
+
+    await drain(model.streamGenerate({ newMessages: [userText("go")] }));
+
+    // The last one or two may still be on their way through.
+    expect(alive).toBeLessThan(5);
   });
 
   it("a request that completes asks MMSP for no copy of the conversation", async () => {
