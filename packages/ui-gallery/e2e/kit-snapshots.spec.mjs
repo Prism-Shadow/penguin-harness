@@ -5,6 +5,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
+import { settled } from "../scripts/settled.mjs";
 import { CAPTURE_CLOCK, SURFACES } from "../src/app/surfaces.ts";
 
 const views = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
@@ -30,10 +31,8 @@ for (const [view, viewport] of Object.entries(views)) {
             await page.locator("html[data-gallery-ready]").waitFor();
             if (surface.open) await page.locator("[data-settings-page]").waitFor();
             await page.evaluate(() => document.fonts.ready.then(() => undefined));
-            // Match capture-gallery.mjs, including the wait for lazy plugin sections: first their
-            // code, however slow the machine, then the time their data takes to land.
-            await page.waitForLoadState("networkidle");
-            await page.waitForTimeout(1500);
+            // As capture-gallery.mjs waits.
+            await settled(page);
             await expect(
               page.getByText(/Something broke the page|页面出错了/, { exact: true }),
             ).toHaveCount(0);

@@ -30,7 +30,7 @@
  *   --quality   WebP quality, 0–100               (default 74)
  *   --port      the --ref server's port           (default 7430)
  *   --commit    with --base, the commit the served app was built from (default: this checkout's HEAD)
- *   --settle    ms to wait after the app and its lazy code have loaded (default 1500)
+ *   --settle    ms the page must have stood still before its picture (default 1500)
  *
  * Every shot is taken at one moment and in one timezone (`CAPTURE_CLOCK`), as the comparison that
  * holds the app to the `after` set is (packages/ui-gallery/e2e/kit-snapshots.spec.mjs).
@@ -47,6 +47,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 // Pure data, read by Node's type stripping (the module documents that it carries no value import).
+import { settled } from "../../ui-gallery/scripts/settled.mjs";
 import { CAPTURE_CLOCK, SURFACE_IDS, surfaceById } from "../../ui-gallery/src/app/surfaces.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -225,8 +226,7 @@ try {
           await page.waitForSelector("html[data-gallery-ready]", { timeout: 60_000 });
           // A surface that opens Settings is not ready until its page is on screen.
           if (surface.open) await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
-          await page.waitForLoadState("networkidle");
-          await page.waitForTimeout(settle);
+          await settled(page, { quiet: settle });
           const png = await page.screenshot();
           const file = path.join(dir, `${id}.webp`);
           const image = await webp(png, frame.width * frame.scale, frame.height * frame.scale);
