@@ -32,6 +32,8 @@
  *   was kept of leaves the arrangement as it was before it came.
  * - Given two conversations with pages, each gets its own back, a machine-qualified window's
  *   too, and coming back a page says so to nobody but the conversation that holds it.
+ * - Given more stored conversations than are kept, the least recently touched go, and none of them
+ *   takes a window's docks along.
  * - Given a stored page that is not one of this app's (another address, kind or key), its tab is
  *   dropped, not the dock.
  * - Given a page tab in front, it is the page to open; behind another tab, or in a dock put
@@ -379,8 +381,19 @@ describe("persistence", () => {
       title: "Files",
       path: "/session-tools/workspace?project=p&session=s",
     } as const;
-    const board = { id: "app:lead/board", kind: "window", title: "Board", path: "/apps?app=lead/board" } as const;
-    const catalog = { id: "catalog", kind: "catalog", title: "App Center", path: "/apps", catalogDock: true } as const;
+    const board = {
+      id: "app:lead/board",
+      kind: "window",
+      title: "Board",
+      path: "/apps?app=lead/board",
+    } as const;
+    const catalog = {
+      id: "catalog",
+      kind: "catalog",
+      title: "App Center",
+      path: "/apps",
+      catalogDock: true,
+    } as const;
     const key = (page: { id: string }) => ":" + page.id;
     async function reload(owner: string, windowKey?: string) {
       vi.resetModules();
@@ -427,6 +440,23 @@ describe("persistence", () => {
       dock.setDockScope("some-other-conversation");
       expect(dock.dockTabs("right")).toEqual([]);
       expect(dock.keptDockPage(key(files))).toBeNull();
+    });
+
+    it("come back to a window too, however many conversations are stored", async () => {
+      const owner = dock.currentDockScope();
+      dock.setDockScope(owner, "a-late-window");
+      dock.openDockPage(key(board), null);
+      dock.keepDockPage(board, "p");
+      for (let i = 0; i < 50; i += 1) {
+        dock.setDockScope(`one-of-many-${i}`);
+        dock.openPanel("memory");
+      }
+      await reload(owner, "a-late-window");
+      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([key(board)]);
+      dock.setDockScope("one-of-many-49");
+      expect(dock.isTabShown("memory")).toBe(true);
+      dock.setDockScope("one-of-many-0");
+      expect(dock.dockTabs("right")).toEqual([]);
     });
 
     it("are dropped when what is stored is no page of this app", async () => {

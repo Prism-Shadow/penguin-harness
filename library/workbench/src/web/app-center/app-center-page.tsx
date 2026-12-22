@@ -723,16 +723,20 @@ export function AppCenterPage() {
 
   // In a conversation's panel an app's tab is the app's alone: until its window is up (after a
   // reload the list comes first) the tab says that it opens, or that there is no such app.
-  if (openKey !== null && !windowShown && error === null && pair?.app.kind === "window") {
-    const machine = isRemoteAppKey(openKey)
-      ? machines.find((m) => openKey.startsWith(m.machineId + ":"))
-      : null;
-    const answered = machine
-      ? machine.state !== "loading"
-      : machine === null || !awaitedApp(openKey);
+  if (
+    openKey !== null &&
+    !windowShown &&
+    error === null &&
+    workspace &&
+    pair?.app.kind === "window"
+  ) {
+    const machine = machines.find((m) => openKey.startsWith(m.machineId + ":"));
+    const asking = machine
+      ? machine.state === "loading"
+      : isRemoteAppKey(openKey) && awaitedApp(openKey);
     return (
       <DockedAppStatus
-        gone={grid !== null && windowApp === null && answered}
+        gone={grid !== null && windowApp === null && !asking}
         onAppCenter={() => workspace.openAppCenterBesideSession(pageSessionId(pair.session))}
       />
     );

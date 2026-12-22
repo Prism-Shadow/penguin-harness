@@ -65,6 +65,8 @@ import { foldLegacyTerminalTabs } from "./legacy-terminal-tabs";
 const LAYOUT_KEY = "penguin.dock.layout";
 /** Scopes kept in storage; past that, the least recently touched conversations age out. */
 const MAX_SCOPES = 40;
+/** Windows' docks (`setDockScope`'s `windowKey`) are counted apart: neither ages the other out. */
+const MAX_WINDOWS = 20;
 
 export type DockPosition = "right" | "bottom";
 
@@ -532,18 +534,19 @@ function persist(owner = scope, arrangement = layout): void {
   writeScopes();
 }
 
-/** The size limit applies to saved layouts. A window's goes before any conversation's own. */
+/** The size limits apply to saved layouts, the least recently touched first. */
 function writeScopes(): void {
-  const saved: Record<string, { window?: string }> = {};
+  const saved: Record<string, NonNullable<ReturnType<typeof savedScope>> & { window?: string }> =
+    {};
   for (const [key, s] of Object.entries(scopes)) {
     const value = savedScope(s);
     const window = windowScopes.get(key);
     if (value) saved[key] = window === undefined ? value : { ...value, window };
   }
-  const keys = Object.keys(saved).sort(
-    (a, b) => Number(windowScopes.has(b)) - Number(windowScopes.has(a)),
-  );
-  for (const key of keys.slice(0, Math.max(0, keys.length - MAX_SCOPES))) {
+  const windows = Object.keys(saved).filter((key) => windowScopes.has(key));
+  for (const key of windows.slice(0, -MAX_WINDOWS)) delete saved[key];
+  const own = Object.keys(saved).filter((key) => !windowScopes.has(key));
+  for (const key of own.slice(0, -MAX_SCOPES)) {
     delete saved[key];
     const entry = scopes[key]!;
     if (![...entry.right.tabs, ...entry.bottom.tabs].some((t) => !isPanelId(tabKey(t))))

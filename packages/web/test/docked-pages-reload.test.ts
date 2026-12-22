@@ -88,9 +88,9 @@ function leftWith(pages: OpenPage[], projectId = PROJECT_ID) {
     dock.keepDockPage(page, projectId);
   }
 }
-async function load(workbenches = [board]) {
+async function load() {
   setActiveStrings(en);
-  agentServer(undefined, { workbenches, admin: true });
+  agentServer(undefined, { workbenches: [board], admin: true });
   return mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
     route: "/apps",
     at: `/chat/${conversation}`,
@@ -143,11 +143,17 @@ describe("a window that loads again on a conversation with tabs in its panel", (
   });
 
   it("says that an app is not there, in its tab", async () => {
-    leftWith([{ ...boardPage, title: "The board" }]);
-    await load([]);
+    const notes: OpenPage = {
+      ...boardPage,
+      id: `app:${AGENT_ID}/notes`,
+      title: "Notes",
+      path: `/apps?app=${AGENT_ID}/notes`,
+    };
+    leftWith([notes]);
+    await load();
     await until(() => document.body.textContent!.includes(en.appCenter.appGone));
-    expect(workspace.layout.pages.find((page) => page.id === boardPage.id)?.title).toBe("The board");
-    expect(tabs()).toEqual([dockPageKey(boardPage.id)]);
+    expect(workspace.layout.pages.find((page) => page.id === notes.id)?.title).toBe("Notes");
+    expect(tabs()).toEqual([dockPageKey(notes.id)]);
   });
 
   it("opens nothing of another Project", async () => {
