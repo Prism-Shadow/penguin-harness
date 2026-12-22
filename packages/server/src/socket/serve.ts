@@ -23,7 +23,7 @@
  * refusal, a machine's non-streaming answer — leaves the answer untouched, and that Response
  * is framed like any call's. A cancel frame, the socket closing, or the client lagging past
  * HIGH_WATER aborts the Request, which is how the endpoint's own subscription is released. A
- * cancel names itself as the reason (given-up.ts): a write not begun by then is not begun.
+ * cancel names itself (given-up.ts): a message that no run has begun with by then is not sent.
  * Sign-in and the upgrade channel answer 421 — a cookie cannot be set on a socket answer,
  * and a push must not ride the transport it replaces — as does anything the platform
  * declines: the client makes those calls over HTTP instead.
@@ -37,7 +37,7 @@ import {
   parseClientFrame,
 } from "@prismshadow/penguin-library-http/socket-frames";
 import type { CallFrame, ServerFrame } from "@prismshadow/penguin-library-http/socket-frames";
-import { CallGivenUp } from "@prismshadow/penguin-library-http/given-up";
+import { CallGivenUp, GIVEN_UP_HEADER } from "@prismshadow/penguin-library-http/given-up";
 import { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 
@@ -253,6 +253,7 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(call.headers ?? {}))
       if (CALL_HEADERS.has(k)) headers[k] = v;
+    if (controller.signal.reason instanceof CallGivenUp) headers[GIVEN_UP_HEADER] = "1";
     let body: string | undefined;
     if ("body" in call) {
       body = JSON.stringify(call.body);

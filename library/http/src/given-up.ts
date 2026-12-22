@@ -14,9 +14,15 @@ export class CallGivenUp extends Error {
   override readonly name = "CallGivenUp";
 }
 
+/**
+ * Set by the socket on a call that was given up before it was started: its Request then has no
+ * signal of its caller's, so that every other write is carried out all the same.
+ */
+export const GIVEN_UP_HEADER = "x-given-up";
+
 /** Refuses the call when its caller has given it up; nobody reads the answer. */
 export function assertStillWanted(c: Context): void {
   const { reason } = c.req.raw.signal as { reason?: { name?: unknown } };
-  if (reason?.name === "CallGivenUp")
+  if (reason?.name === "CallGivenUp" || c.req.header(GIVEN_UP_HEADER) !== undefined)
     throw new HttpError(409, "given_up", "The caller gave this request up.");
 }
