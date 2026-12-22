@@ -223,7 +223,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           t,
           ...(renderer ? { renderer } : {}),
           approvalPrompt: async (toolCall, rule) => {
-            if (hasTerminal()) return promptApproval({ t });
+            if (hasTerminal()) return promptApproval({ t, output: json ? process.stderr : out });
             const tool = toolCall.payload.name;
             return steered
               ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId)))

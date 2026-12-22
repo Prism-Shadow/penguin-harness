@@ -21,6 +21,8 @@
  *   the Session asks and nothing waits yet, it says so and exits 0. Both name the command that
  *   shows the question and takes the answer. A Session that never asks, or whose calls are refused
  *   rather than asked about, is left without a word.
+ * - Given a question on this command's own input that gets no answer: `--timeout` still ends the
+ *   command, which leaves the call undecided, and so does the end of the run.
  */
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -976,6 +978,41 @@ describe("an approval nobody here can give", () => {
     expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
     expect(decisions).toEqual(["allow"]);
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
+  });
+
+  it("asks on stderr under --json, so that stdout holds the object alone", async () => {
+    expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
+    expect(err()).toContain(t.approvePrompt(true));
+    expect(JSON.parse(out())).toMatchObject({ status: "completed" });
+  });
+
+  it("leaves at --timeout though its question has no answer: exit 3, the call undecided", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      server.pendingApprovals = [{ type: "approval_request", toolCall: waitingCall }];
+      return asks(session, body);
+    };
+    const argv = [...run, "--approve", "always-ask", "--timeout", "1", "--json"];
+    expect(await runPiped(argv)).toBe(3);
+    const session = [...server.sessions.values()][0]!;
+    expect(decisions).toEqual([]);
+    expect(session.aborts).toBe(0);
+    expect(err()).toMatch(/\[y\/N\] \n.*waits for an approval/);
+    expect(JSON.parse(out())).toMatchObject({
+      status: "running",
+      pendingApprovals: 1,
+      error: { code: "approval_waiting", message: t.run.approvalWaits(answer(session.sessionId)) },
+    });
+  });
+
+  it("ends with the run when somebody else answers its question", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      setTimeout(() => server.finishRun(session.sessionId), 50);
+      return asks(session, body);
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"])).toBe(0);
+    expect(decisions).toEqual([]);
   });
 
   it("takes nothing but a yes from an input that is no terminal", async () => {

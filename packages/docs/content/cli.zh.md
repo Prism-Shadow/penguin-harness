@@ -226,7 +226,7 @@ penguin session input [session_id] [options]
 
 `--json` 下：
 
-- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。审批无人可问时附带代码为 `approval_no_terminal` 的 `error`：运行被停止时 `status` 为 `aborted`，继续时为 `running`。`--timeout 0` 的结构没有 `text`。
+- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。审批无人可问时也附带 `error`：运行被停止时 `status` 为 `aborted`，代码为 `approval_no_terminal`；运行继续时 `status` 为 `running`，代码为 `approval_waiting`。`--timeout 0` 的结构没有 `text`。
 - 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。
 
 ```bash

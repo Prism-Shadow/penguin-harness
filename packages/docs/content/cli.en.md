@@ -226,7 +226,7 @@ Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt
 
 Under `--json`:
 
-- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. An approval nobody could be asked for adds it with the code `approval_no_terminal`, to `aborted` when the run was stopped and to `running` when it goes on. The `--timeout 0` shape has no `text`.
+- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. An approval nobody could be asked for adds it too: to `aborted`, with the code `approval_no_terminal`, when the run was stopped, and to `running`, with `approval_waiting`, when it goes on. The `--timeout 0` shape has no `text`.
 - The poll form prints `{sessionId, status, text}`, where `status` is `idle` or `running`, and `text` is `""` when there is no reply yet.
 
 ```bash

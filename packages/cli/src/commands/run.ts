@@ -272,6 +272,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
       }
 
       const out = process.stdout;
+      // Under --json, stdout holds the object alone.
+      const asking = { t, output: json ? process.stderr : out };
       if (!json) {
         out.write(
           `${t.header(
@@ -317,10 +319,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           ...(renderer ? { renderer } : {}),
           approvalPrompt: (toolCall, rule) => {
             const tool = toolCall.payload.name;
-            if (hasTerminal()) return promptApproval({ t });
+            if (hasTerminal()) return promptApproval(asking);
             // --approve chose a mode that asks: the answers are on the input. A rule that asks in
             // one that never does was nobody's choice here, so no answer is waiting there.
-            if (opts.approve !== undefined && modeAsks(mode)) return promptApproval({ t });
+            if (opts.approve !== undefined && modeAsks(mode)) return promptApproval(asking);
             return unasked.stop(
               rule !== undefined
                 ? t.run.approvalRule(tool, rule)
