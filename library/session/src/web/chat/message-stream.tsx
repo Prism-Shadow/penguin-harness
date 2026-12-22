@@ -55,6 +55,7 @@ import type {
 
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
+import type { NamedFiles } from "./named-files";
 import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
@@ -293,8 +294,8 @@ export interface StreamRenderContext {
   deletedMemoryKeys?: ReadonlySet<string>;
   /** Absolute Workspace path of the current Session (used by the file-summary card to normalize body paths). */
   workspace?: string | null;
-  /** Batch file-existence check (with session-level caching); the card doesn't render if this isn't wired up. */
-  statFiles?: (paths: string[]) => Promise<ReadonlySet<string>>;
+  /** Which of the files its replies name exist; the card doesn't render if this isn't wired up. */
+  files?: NamedFiles;
   /** Creates a new root Session through the selected completed assistant turn. */
   onFork?: (target: ForkTarget) => Promise<void>;
   /**

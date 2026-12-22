@@ -5,8 +5,9 @@
  * bounded. Everything a user adjusted inside a conversation — composer draft (live text, staged
  * references, AttachmentTray uploads, goal toggle & budget, caret), message-anchored scroll
  * position and follow state, expanded/collapsed work groups, step rows and file/memory cards,
- * cached block heights, and open panel focus commands — is preserved here per `(workspaceScope,
- * sessionId)` so reopening an evicted session rebuilds it identically.
+ * cached block heights, which of the files the replies name exist, and open panel focus commands —
+ * is preserved here per `(workspaceScope, sessionId)` so reopening an evicted session rebuilds it
+ * identically.
  *
  * Scoped to `PageWorkspace`'s `(accountScope, scope)` lifetime: switching projects or accounts
  * drops prior scopes (disposing any stashed AttachmentTrays cleanly), and standalone tests that
@@ -73,6 +74,8 @@ export interface SessionUiSnapshot {
   groups: Map<string, SessionGroupDisclosure>;
   rows: Map<string, boolean>;
   blockHeights: Map<string, number>;
+  /** By Workspace-relative path: whether the file existed when last asked (named-files.ts). */
+  files: Map<string, boolean>;
   composer: SessionComposerUiState;
   panels: SessionPanelsUiState;
 }
@@ -147,6 +150,7 @@ function createEmptySnapshot(): SessionUiSnapshot {
     groups: new Map(),
     rows: new Map(),
     blockHeights: new Map(),
+    files: new Map(),
     composer: {},
     panels: {},
   };
