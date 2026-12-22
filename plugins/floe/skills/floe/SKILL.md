@@ -38,9 +38,9 @@ Layout. They hold Markdown and other tags, and need a closing tag.
 - `<Tabs><Tab label="…">…</Tab></Tabs>` `<Details title="…">` for what few will need.
 
 Showing. Tags without content end with `/>`.
-- `<Stat label value from note format unit better="up" />` one figure; `from` is the value before, and the change is shown.
-- `<Chart kind="line" title x={["Jan","Feb"]} series={[{name: "Sales", values: [120, 150]}]} format unit />` kind: line, bar, area, scatter (x is numbers), donut (one series). One value for each x, null for a gap.
-- `<Steps><Step title="…" status="done">…</Step></Steps>` status: done, now, todo.
+- `<Stat label value from note format unit better />` one figure. `from` is the value before: the change is shown. `better="down"` when lower is good (cost, errors, time). Write the figure in full (369000, not 369 for thousands); a range is text, `value="3 to 5"`.
+- `<Chart kind="line" title x={["Jan","Feb"]} series={[{name: "Sales", values: [120, 150]}]} format unit />` kind: line, bar, area, scatter (x is numbers), donut (one series). Values in the order of x, null for a gap; a series may end early, for a record next to a forecast.
+- `<Steps><Step title="…" status="done">…</Step></Steps>` status (done, now, todo) only for progress, not for instructions.
 - `<Timeline><Event time="09:00" title="…">…</Event></Timeline>`
 - `<Callout tone title>…</Callout>` `<Progress label value max />` `<Badge tone>Beta</Badge>`
 

@@ -206,11 +206,13 @@ const PROPS: { [Name in FloeName]: Build<Name> } = {
   Choice: (read, element, scope) => {
     const options = optionsOf(read);
     if (options === null) return null;
+    const own = control(read, element, scope);
     return {
-      ...control(read, element, scope),
+      ...own,
       options,
       multiple: read.flag("multiple"),
-      send: read.flag("send"),
+      // Nothing can read a pick that has no name, so all it can be is an answer.
+      send: read.flag("send") || own.bind.startsWith("#"),
     };
   },
   Toggle: (read, element, scope) => control(read, element, scope),

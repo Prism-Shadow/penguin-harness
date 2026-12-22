@@ -95,10 +95,16 @@ describe("a Chart's data", () => {
     });
   });
 
-  it("leaves a gap where a value is missing, and says so", () => {
+  it("draws a record that ends before a forecast does", () => {
     const text = '<Chart x={["a", "b", "c"]} series={[{name: "s", values: [1, 2]}]} />';
     expect(props("Chart", text)).toMatchObject({ series: [{ values: [1, 2, null] }] });
-    expect(problems(text)).toEqual(["uneven_series"]);
+    expect(checkFloe(text).ok).toBe(true);
+  });
+
+  it("names a series with more values than places to put them", () => {
+    const text = '<Chart x={["a"]} series={[{name: "s", values: [1, 2]}]} />';
+    expect(props("Chart", text)).toMatchObject({ series: [{ values: [1] }] });
+    expect(checkFloe(text)).toMatchObject({ ok: false, issues: [{ code: "uneven_series" }] });
   });
 
   it("names the points of a scatter", () => {
@@ -133,6 +139,13 @@ describe("a control", () => {
     const { bind } = props("Toggle", '<Toggle label="Lunch" value />')!;
     expect(createScope(doc).get(bind)).toBe(true);
     expect(createScope(doc, { [bind]: false }).get(bind)).toBe(false);
+  });
+
+  it("answers with a pick that nothing else could read", () => {
+    expect(props("Choice", '<Choice label="Next?" options={["A"]} />')?.send).toBe(true);
+    expect(props("Choice", '<Choice label="Next?" bind="next" options={["A"]} />')?.send).toBe(
+      false,
+    );
   });
 
   it("takes options as words or with a value", () => {
