@@ -17,9 +17,20 @@ description: One-line summary rendered under the title
 
 Navigation (sections, order, prev/next) is defined once in `src/lib/nav.ts`; a vitest check (`test/content.test.ts`) keeps nav and content in sync — every navigated slug must have both language files with a title, and no orphan files may exist. Internal links are written as absolute doc paths (`[Core Interfaces](/interfaces)`).
 
-## API Reference
+## Harness Map
 
-`references/` is an internal static API-reference generator owned by this package (not a separate workspace package). It extracts kernel exports, modules, components, interfaces, HTTP routes, CLI commands, and contribution slots directly from the repository AST and verifies executable Twoslash doc-samples. Deployed at <https://penguin.ooo/docs/reference/>.
+`map/` is the data of the [Harness Map](https://penguin.ooo/map/), the page on which a person sees the whole of PenguinHarness; the page itself is `packages/landing/src/pages/map/`. Structure (packages, dependencies, commands, routes, default values, counts) is read from the code by `map/src/`; `map/content/` holds only what code cannot say, one file per region. `map/src/types.ts` documents both.
+
+```bash
+pnpm --filter @prismshadow/penguin-docs exec vitest run map         # everything placed, every reference holds, within the limits
+pnpm --filter @prismshadow/penguin-docs exec tsx map/src/build.ts   # map/dist/atlas.json; the landing build and dev server run it
+```
+
+A new library, package, plugin, CLI command or titled Web App page fails that test until it has a place on the map. When a count passes its limit in `map/budgets.json`, fold the new thing into an existing one, or raise the limit there with the reason, in the same pull request.
+
+## Code pages
+
+`references/` generates the map's deepest level, one page per kernel export, module, component, interface, HTTP route group and CLI command, read from the repository's syntax trees, with executable Twoslash samples. Deployed at <https://penguin.ooo/map/code/>; each page links back to its place on the map, and the old addresses under `/docs/reference/` forward there.
 
 ```bash
 pnpm --filter @prismshadow/penguin-docs references:verify-samples
@@ -38,7 +49,7 @@ pnpm --filter @prismshadow/penguin-docs test
 
 ## Deployment
 
-Deployed to GitHub Pages together with the landing page, API reference and component gallery as one artifact: `scripts/build-site.mjs` (repo root) builds landing with `BASE_PATH=<base>`, docs with `BASE_PATH=<base>docs/`, the static API reference (`build:references`) and the gallery with `BASE_PATH=<base>gallery/`, then copies this package's `dist/` into the landing dist under `docs/`, `references/dist/references/` under `docs/reference/` and the gallery's under `gallery/`. `.github/workflows/pages.yml` runs it on pushes to main touching site or API source packages.
+Deployed to GitHub Pages together with the landing page, Harness Map code pages and component gallery as one artifact: `scripts/build-site.mjs` (repo root) builds landing with `BASE_PATH=<base>`, docs with `BASE_PATH=<base>docs/`, the code pages (`build:references`) and the gallery with `BASE_PATH=<base>gallery/`, then copies this package's `dist/` into the landing dist under `docs/`, `references/dist/references/` under `map/code/` and the gallery's under `gallery/`. `.github/workflows/pages.yml` runs it on pushes to main touching site or API source packages.
 
 ```bash
 BASE_PATH=/ pnpm build:site                        # assemble locally
