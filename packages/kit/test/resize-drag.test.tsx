@@ -111,7 +111,12 @@ function edge(which: keyof typeof edges, props: EdgeProps = {}) {
     handle: host!.querySelector<HTMLElement>(left ? '[data-slot="sidebar-resize-handle"]' : '[data-slot="dock-resize-handle"]')!,
     root: sized,
     draw,
-    size: () => sized.style.getPropertyValue(left ? "--sidebar-width" : "--dock-size"),
+    /** The size it is drawn at: during a drag the sidebar carries its own. */
+    size: () => {
+      const property = left ? "--sidebar-width" : "--dock-size"
+      const moving = host!.querySelector<HTMLElement>('[data-slot="sidebar"]')?.style.getPropertyValue(property)
+      return moving || sized.style.getPropertyValue(property)
+    },
     /** Where the pointer is for a box `px` wide. */
     at: (px: number) => (left ? px : 1600 - px),
     set: (next: EdgeProps) => act(() => mounted.render(<Edge {...props} {...next} />)),
@@ -140,11 +145,15 @@ describe("dragging an edge", () => {
     )
     box(host!.querySelector('[data-slot="sidebar-container"]')!, 256)
     const wrapper = host!.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')!
+    const sidebar = host!.querySelector<HTMLElement>('[data-slot="sidebar"]')!
     const handle = host!.querySelector<HTMLElement>('[data-slot="sidebar-resize-handle"]')!
+    const rest = wrapper.style.getPropertyValue("--sidebar-width")
     pointer(handle, "pointerdown", 256)
     for (const x of [270, 300, 300, 330]) {
       pointer(handle, "pointermove", x)
-      expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe(`${x}px`)
+      expect(sidebar.style.getPropertyValue("--sidebar-width")).toBe(`${x}px`)
+      // The page inherits from the provider, and would be restyled with each move.
+      expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe(rest)
       expect(handle.getAttribute("aria-valuenow")).toBe(String(x))
     }
     expect(commits).not.toHaveBeenCalled()
@@ -152,6 +161,8 @@ describe("dragging an edge", () => {
     expect(moved.mock.calls).toEqual([[270], [300], [330]])
     pointer(handle, "pointerup", 330)
     expect(committed.mock.calls).toEqual([[330]])
+    expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe("330px")
+    expect(sidebar.style.getPropertyValue("--sidebar-width")).toBe("")
     expect(handle.getAttribute("aria-valuenow")).toBe("330")
   })
 
