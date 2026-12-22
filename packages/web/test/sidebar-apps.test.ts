@@ -265,7 +265,7 @@ const menuLabels = () =>
   [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map(entryWords);
 /** Everything a running app's menu holds. */
 const APP_MENU = [
-  en.pageWorkspace.separate,
+  en.pageWorkspace.separateTab,
   en.sidebarApps.fullScreen,
   en.sidebarApps.reload,
   en.common.close,
