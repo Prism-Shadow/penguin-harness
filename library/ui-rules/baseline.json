@@ -127,11 +127,6 @@
     "packages/ui/src/primitives/dropdown-menu.tsx clickable-box": {
       "hears the click of the button it wraps, which has the keyboard": ["<span"]
     },
-    "packages/ui/src/themes/github/tokens.css small-text": {
-      "a label over a list, in capitals, which stand taller than 12px lowercase": [
-        "--ui-h6-size: 11px;"
-      ]
-    },
     "packages/web/src/pages/login.tsx page-background": {
       "before sign-in there is no shell and no wallpaper to cover": [
         "<main className=\"flex min-h-full flex-col items-center gap-6 bg-background p-6 pt-[max(calc(var(--window-band-height,0px)_+_1.5rem),calc(50svh_-_var(--spacing)_*_55))] md:px-10 md:pb-10\">"
