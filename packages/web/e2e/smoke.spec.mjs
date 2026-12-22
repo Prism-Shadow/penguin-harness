@@ -115,19 +115,23 @@ test("completed history reloads once and a follow-up completes", async ({ page }
   await expect(page.getByText(REPLY, { exact: true })).toHaveCount(2);
 });
 
-async function changeActivityDisplay(page, userId, label) {
+/** Picks the account's display of the work line in Settings, and comes back to the conversation. */
+async function changeActivityDisplay(page, label) {
+  const conversation = page.url();
   await page
     .getByRole("complementary")
-    .getByRole("button", { name: new RegExp(userId), expanded: false })
+    .getByRole("button", { name: "设置", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "外观", exact: true }).click();
-  const option = dialog.getByRole("button", { name: label, exact: true });
-  await option.click();
-  await expect(option).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await page
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("link", { name: "通用", exact: true })
+    .click();
+  const display = page.getByRole("combobox", { name: "思考显示方式" });
+  await display.click();
+  await page.getByRole("option", { name: label, exact: true }).click();
+  await expect(display).toHaveText(label);
+  await page.getByRole("button", { name: "返回应用", exact: true }).click();
+  await expect(page).toHaveURL(conversation);
 }
 
 const activityRoot = (page) => page.locator("[data-slot=activity-card][data-step-view]").first();
@@ -136,10 +140,10 @@ async function openSteps(group) {
   const toggle = group.locator("[data-group-header]");
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
 }
+/** The steps are rows with what they ran beside their names; none shows its thinking or output. */
 const expectFoldedBodies = async (group) => {
-  await expect(group).not.toContainText(/I will check|I will compare|printf|entry [12]/, {
-    useInnerText: true,
-  });
+  await expect(group).not.toContainText(/I will check|I will compare/, { useInnerText: true });
+  await expect(group.getByText(/^entry [12]$/)).toHaveCount(0);
 };
 
 test("the account's display setting changes saved history and survives a different theme and a reload", async ({
@@ -158,12 +162,12 @@ test("the account's display setting changes saved history and survives a differe
   await expect(rows).toHaveCount(4);
   await expectFoldedBodies(group);
   await expect(group.locator("[data-step-count]")).toHaveText("2 步");
-  await changeActivityDisplay(page, userId, "展开");
+  await changeActivityDisplay(page, "展开");
   await openSteps(group);
   await expect(rows).toHaveCount(4);
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
   await expect(group.getByText("entry 2", { exact: true })).toBeVisible();
-  await changeActivityDisplay(page, userId, "紧凑");
+  await changeActivityDisplay(page, "紧凑");
 
   const count = group.locator("[data-step-count]");
   await expect(count).toHaveText("2 步");
@@ -189,7 +193,7 @@ test("compact activity follows two approvals while preserving the first reader's
 }) => {
   const userId = "smokeactivity";
   const sessionId = await createSession(page, userId, "always-ask", "modern");
-  await changeActivityDisplay(page, userId, "紧凑");
+  await changeActivityDisplay(page, "紧凑");
   await send(page, "activity pages test");
   const group = activityRoot(page),
     count = group.locator("[data-step-count]"),
@@ -344,15 +348,20 @@ test("the live tool count and clock end the caption's line in each display mode"
             clockStyle: styles(timer),
           };
         });
-        expect(geometry.afterSummary).toBeGreaterThanOrEqual(0);
         expect(geometry.toEnd).toBeGreaterThanOrEqual(0);
         expect(geometry.toEnd).toBeLessThan(18);
+        expect(geometry.right).toBeLessThanOrEqual(width);
+        // A phone's line has room for the clock alone.
+        if (width < 640) {
+          await expect(header.locator("[data-step-count]")).toBeHidden();
+          continue;
+        }
+        expect(geometry.afterSummary).toBeGreaterThanOrEqual(0);
         expect(geometry.afterCount).toBeGreaterThan(0);
         expect(geometry.afterCount).toBeLessThan(18);
         expect(geometry.baseline).toBeLessThanOrEqual(1);
         expect(geometry.countStyle).toEqual(geometry.clockStyle);
         expect(geometry.countStyle).toContain("tabular-nums");
-        expect(geometry.right).toBeLessThanOrEqual(width);
       }
     }
   }
@@ -402,18 +411,21 @@ test("reopened ten-step history keeps its compact header together on desktop and
             el.boundingBox(),
           ),
         );
-        const offsets = [tally.x - box.x, clock.x - box.x, tally.y - box.y, clock.y - box.y];
+        // A phone's line has room for the clock alone.
+        if (width < 640) expect(tally).toBeNull();
+        const figures = tally === null ? [clock] : [tally, clock];
+        const offsets = figures.flatMap((part) => [part.x - box.x, part.y - box.y]);
         const reference = positions.get(width) ?? offsets;
         positions.set(width, reference);
         for (const [i, value] of offsets.entries()) {
           expect(Math.abs(value - reference[i])).toBeLessThanOrEqual(1);
         }
-        for (const part of [tally, clock, toggle]) {
+        for (const part of [...figures, toggle]) {
           expect(part.x).toBeGreaterThanOrEqual(box.x);
           expect(part.x + part.width).toBeLessThanOrEqual(Math.min(width, box.x + box.width) + 1);
           expect(Math.abs(part.y + part.height / 2 - (title.y + title.height / 2))).toBeLessThan(5);
         }
-        expect(clock.x - tally.x - tally.width).toBeLessThan(18);
+        if (tally !== null) expect(clock.x - tally.x - tally.width).toBeLessThan(18);
         expect(toggle.x - clock.x - clock.width).toBeLessThan(18);
         await expect(head.locator("button,input")).toHaveCount(0);
       }

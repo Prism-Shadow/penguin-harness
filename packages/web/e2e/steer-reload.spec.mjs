@@ -78,7 +78,8 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await expect(page.getByRole("list", { name: "排队中的引导" }).getByText(STEER_TEXT)).toBeVisible({
     timeout: 5000,
   });
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(0);
+  const said = page.getByRole("log").getByText(STEER_TEXT, { exact: true });
+  await expect(said).toHaveCount(0);
   await expect(ta2).toHaveValue("");
 
   // Delivered with the next turn: the row left as the bubble came, so the text shows exactly
@@ -86,7 +87,7 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(1);
+  await expect(said).toHaveCount(1);
   await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
 });
 
@@ -112,11 +113,11 @@ test("a skill selected in the running slash menu steers this Task once and keeps
   await expect(approval).toBeVisible();
   const note = "Review the saved notes";
   await composer.fill(note + " /");
-  const row = page.getByRole("button").filter({ has: page.getByText(cmd, { exact: true }) });
+  const row = page.getByRole("option").filter({ has: page.getByText(cmd, { exact: true }) });
   await expect(row).toBeVisible();
   for (const command of ["/goal", "/compact", "/model", "/agent", "/plan"]) {
     await expect(
-      page.getByRole("button").filter({ has: page.getByText(command, { exact: true }) }),
+      page.getByRole("option").filter({ has: page.getByText(command, { exact: true }) }),
     ).toHaveCount(0);
   }
   await composer.press("Escape");
@@ -147,5 +148,5 @@ test("a skill selected in the running slash menu steers this Task once and keeps
     timeout: 30000,
   });
   await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
-  await expect(page.locator("p", { hasText: note })).toHaveCount(1);
+  await expect(page.getByRole("log").getByText(note)).toHaveCount(1);
 });
