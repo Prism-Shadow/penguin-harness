@@ -60,15 +60,19 @@ async function setup(page) {
   };
 }
 
-/** Send a message and wait until the body carries `replies` completed mock replies. */
-const sender = (page, ta) => async (text, replies) => {
+/** Sends a message and waits for its finished default-path reply (a long page unmounts old turns). */
+const sender = (page, ta) => async (text) => {
   await ta.click();
   await ta.fill(text);
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    ([marker, want]) => document.body.innerText.split(marker).length - 1 >= want,
-    [REPLY, replies],
-    { timeout: 60000 },
+    ([sent, reply]) => {
+      const page = document.querySelector("main").innerText;
+      const at = page.lastIndexOf(sent);
+      return at >= 0 && page.indexOf(reply, at) >= 0;
+    },
+    [text, REPLY],
+    { timeout: 60_000 },
   );
 };
 
@@ -82,10 +86,10 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   // --- session 1: five exchanges -> visibility gate, outline entries, jump, scrollspy, history ---
   await page.goto(`${BASE}/chat/${await newSession()}`);
   await ta.waitFor();
-  await send("第一问：项目结构", 1);
-  await send("第二问：运行检查", 2);
-  await send("第三问：总结结果", 3);
-  await send("第四问：整理清单", 4);
+  await send("第一问：项目结构");
+  await send("第二问：运行检查");
+  await send("第三问：总结结果");
+  await send("第四问：整理清单");
 
   // Below five turns neither outline shape renders: no rail ticks even though the gutter
   // fits them…
@@ -111,7 +115,7 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   // auto-follow parked the stream at the bottom, so the newest exchange is the active
   // tick. Message text is NOT duplicated into the DOM at rest — the preview card exists
   // only while hovering. Five entries don't outgrow the rail window: no overflow dots.
-  await send("第五问：回顾结论", 5);
+  await send("第五问：回顾结论");
   const card = page.locator("[data-outline-card]");
   await expect(ticks).toHaveCount(5);
   await expect(page.locator("[data-outline-overflow]")).toHaveCount(0);
@@ -205,7 +209,7 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   // --- session 2: long tool output -> sticky header ---
   await page.goto(`${BASE}/chat/${await newSession()}`);
   await ta.waitFor();
-  await send("slow stream test", 1);
+  await send("slow stream test");
 
   // Expand the settled group, then the tool card with the 40-line output.
   const header = page.locator("[data-group-header]");
@@ -222,10 +226,10 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
     const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
     const head = document.querySelector("[data-group-header]");
     const card = head.parentElement;
-    container.scrollTop = card.offsetTop + 400;
     const ct = container.getBoundingClientRect().top;
+    container.scrollTop += card.getBoundingClientRect().top - ct + 400;
     const row = [...document.querySelectorAll("button[aria-expanded]")].find((b) =>
-      b.textContent.includes("exec_command"),
+      b.textContent.includes("执行命令"),
     );
     return {
       delta: Math.abs(head.getBoundingClientRect().top - ct),
@@ -240,13 +244,14 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
 
   // Collapsing from the stuck header lands the view back on the group, not on unrelated content.
   await header.click();
-  const landed = await page.evaluate(() => {
-    const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
-    const card = document.querySelector("[data-group-header]").parentElement;
-    return card.getBoundingClientRect().top - container.getBoundingClientRect().top;
-  });
-  expect(landed).toBeGreaterThan(-5);
-  expect(landed).toBeLessThan(300);
+  const landed = () =>
+    page.evaluate(() => {
+      const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
+      const card = document.querySelector("[data-group-header]").parentElement;
+      return card.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    });
+  await expect.poll(landed).toBeGreaterThan(-5);
+  expect(await landed()).toBeLessThan(300);
 });
 
 test("the tick rail windows to the turns around the reading position on long conversations", async ({
@@ -264,7 +269,7 @@ test("the tick rail windows to the turns around the reading position on long con
   const ta = page.getByPlaceholder(/输入消息/);
   const send = sender(page, ta);
   await ta.waitFor();
-  for (let n = 1; n <= TURNS; n++) await send(`第 ${n} 问`, n);
+  for (let n = 1; n <= TURNS; n++) await send(`第 ${n} 问`);
 
   // Parked at the live bottom the active turn is the newest, and the rail shows the LAST
   // 41 turns: labels keep their GLOBAL numbers (the first visible tick is turn 5, not a
