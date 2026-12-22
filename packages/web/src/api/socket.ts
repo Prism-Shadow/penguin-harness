@@ -316,10 +316,11 @@ export class ApiSocket {
   }
 
   /**
-   * Since when the server has been out of reach (epoch ms): the socket dropped, or the server
-   * could not be asked for one. Null while it answers. A socket this client closed itself (an
-   * identity change, a silent link it replaces) says nothing about the server until the next
-   * attempt fails too.
+   * Since when the server has been out of reach (epoch ms): the socket dropped, the server could
+   * not be asked for one, or an open socket went silent with a call unanswered or for two beats (a
+   * server that hangs drops nothing); the next frame ends that one. Null while it answers. A
+   * socket this client closed itself (an identity change, a link it replaces) says nothing about
+   * the server until the next attempt fails too.
    */
   awaySince(): number | null {
     return this.#awaySince;
@@ -341,8 +342,15 @@ export class ApiSocket {
     for (const listener of [...this.#awayListeners]) listener();
   }
 
-  /** Makes the attempt a backoff has booked for later now. Nothing booked, nothing done. */
+  /**
+   * Makes the attempt a backoff has booked for later now, or replaces a socket that is open and
+   * silent (see awaySince). Otherwise nothing is done.
+   */
   retryNow(): void {
+    if (this.#state === "open" && this.#awaySince !== null) {
+      this.#closeOnPurpose(undefined, true);
+      return;
+    }
     if (this.#state !== "closed" || this.#reconnect === null) return;
     this.#reconnect = this.#clearTimer(this.#reconnect);
     this.#attemptReconnect();
@@ -512,6 +520,7 @@ export class ApiSocket {
       console.warn(
         `[api-socket] no frame for ${2 * HEARTBEAT_MS} ms: closing the silent socket to reconnect`,
       );
+      this.#setAway(true);
       this.#closeOnPurpose(undefined, true);
     }, 2 * HEARTBEAT_MS);
   }
@@ -610,6 +619,8 @@ export class ApiSocket {
       // cancel aborts the call's Request there (socket/serve.ts), which the machine proxy
       // answers by dropping its forward.
       this.#cancel(id);
+      // Before the call is refused: whoever reports that failure asks about this.
+      if (!live && this.#state === "open") this.#setAway(true);
       entry.reject(new SocketTimeoutError(live));
     }, ANSWER_TIMEOUT_MS);
     this.#calls.set(id, {
@@ -774,6 +785,7 @@ export class ApiSocket {
       if (this.#ws !== ws) return;
       this.#lastFrameAt = performance.now();
       this.#framesSeen += 1;
+      this.#setAway(false);
       this.#armWatchdog();
       this.#frame(e.data);
     };

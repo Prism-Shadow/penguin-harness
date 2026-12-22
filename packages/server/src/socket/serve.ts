@@ -18,7 +18,8 @@
  * with no HTTP Response in between. A route that answers a Response instead — an auth
  * refusal, a machine's non-streaming answer — leaves the answer untouched, and that Response
  * is framed like any call's. A cancel frame, the socket closing, or the client lagging past
- * HIGH_WATER aborts the Request, which is how the endpoint's own subscription is released.
+ * HIGH_WATER aborts the Request, which is how the endpoint's own subscription is released. A
+ * cancel names itself as the reason (given-up.ts): a write not begun by then is not begun.
  * Sign-in and the upgrade channel answer 421 — a cookie cannot be set on a socket answer,
  * and a push must not ride the transport it replaces — as does anything the platform
  * declines: the client makes those calls over HTTP instead.
@@ -32,6 +33,7 @@ import {
   parseClientFrame,
 } from "@prismshadow/penguin-library-http/socket-frames";
 import type { CallFrame, ServerFrame } from "@prismshadow/penguin-library-http/socket-frames";
+import { CallGivenUp } from "@prismshadow/penguin-library-http/given-up";
 import { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 
@@ -185,7 +187,7 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     if ("error" in parsed) return ws.close(1002, parsed.error);
     const frame = parsed.frame;
     if ("cancel" in frame) {
-      inflight.get(frame.id)?.abort();
+      inflight.get(frame.id)?.abort(new CallGivenUp());
       return;
     }
     if ("ack" in frame) {

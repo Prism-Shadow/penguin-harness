@@ -12,6 +12,10 @@
  *   keeps trying, and a press on its button asks at once.
  * - Given a request finds no server while the banner says so, then no toast says it again; given
  *   it failed in a drop that turned out a blip, then its toast comes once that is known.
+ * - Given a server that hangs (the connection stands, and nothing comes over it), when a request
+ *   goes unanswered or two beats stay out, then the banner comes instead of a toast; it goes with
+ *   the next word of the server, and its button makes a new connection.
+ * - Given a request that only its endpoint left unanswered, then the server is not said to be away.
  * - Given a request the server refused, then its toast comes as ever.
  */
 import { act, createElement } from "react";
@@ -25,6 +29,8 @@ const { FakeSocket } = await vi.hoisted(async () => {
 
 import { toastStore } from "@prismshadow/penguin-ui";
 import { ApiError } from "../src/api/client";
+import { postRetryNow } from "../src/api/endpoints";
+import { ANSWER_TIMEOUT_MS } from "../src/api/socket";
 import { AWAY_GRACE_MS, AWAY_LONG_MS } from "../src/lib/server-reach";
 import { S } from "../src/lib/strings";
 import { toastApiError } from "../src/lib/toast-api-error";
@@ -128,6 +134,51 @@ it("leaves the failures of an outage to the banner", async () => {
   act(() => toastApiError(unreached()));
   await pass(AWAY_LONG_MS);
   expect(toasts()).toEqual([]);
+});
+
+const beat = () => act(async () => last().receive({ heartbeat: true }));
+/** A write the server never answers, reported the way the pages do. */
+async function writeInVain(): Promise<void> {
+  void postRetryNow("s-1").catch(toastApiError);
+  await pass(0);
+}
+
+it("notices a server that hangs, and that it goes on", async () => {
+  await beat();
+  await writeInVain();
+  await pass(ANSWER_TIMEOUT_MS - 1);
+  expect(banner()).toBeNull();
+  await pass(1 + AWAY_GRACE_MS);
+  expect(banner()?.textContent).toContain(S.serverAway.title);
+  expect(toasts()).toEqual([]);
+  await beat();
+  await pass(0);
+  expect(banner()).toBeNull();
+  expect(FakeSocket.instances).toHaveLength(1);
+
+  // Nothing is asked of it: two beats that stay out say it as well.
+  up = false;
+  await pass(40_000 + AWAY_GRACE_MS);
+  expect(banner()).not.toBeNull();
+});
+
+it("replaces the silent connection when the person presses the button", async () => {
+  await writeInVain();
+  await pass(ANSWER_TIMEOUT_MS + AWAY_GRACE_MS);
+  await act(async () => banner()!.querySelector("button")!.click());
+  await pass(1_000);
+  await pass(0);
+  expect(FakeSocket.instances).toHaveLength(2);
+  expect(banner()).toBeNull();
+});
+
+it("does not call the server away for one request it leaves unanswered", async () => {
+  await writeInVain();
+  await pass(10_000);
+  await beat();
+  await pass(ANSWER_TIMEOUT_MS);
+  expect(banner()).toBeNull();
+  expect(toasts()).toEqual([S.errors.networkError]);
 });
 
 it("reports a request that a blip cost, and whatever the server refused", async () => {

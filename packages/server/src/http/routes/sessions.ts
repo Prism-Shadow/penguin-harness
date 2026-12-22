@@ -87,6 +87,7 @@ import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { assertStillWanted } from "@prismshadow/penguin-library-http/given-up";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -1300,6 +1301,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // composes round 1, its stop hook drives every later round; the manager runs the
       // start under the session lock, so a goal is never started over a running one.
       const objective = stripLeadingMarkerBlocks(text).trim() || text;
+      assertStillWanted(c);
       if (driver !== null) deps.drivers?.note(row.sessionId, driver);
       const { sessionId } = await deps.manager.startGoal(row.sessionId, {
         messages,
@@ -1332,6 +1334,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
     );
     try {
+      assertStillWanted(c);
       // Steering starts no run, so a steered message leaves the driver as it was (as POST /steer
       // does): with steerIfBusy the note waits for the outcome.
       if (driver !== null && !steerIfBusy) deps.drivers?.note(row.sessionId, driver);
@@ -1405,6 +1408,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
     );
     try {
+      assertStillWanted(c);
       // A message from anyone but the run's driver leaves it with no driver (steerRunning).
       deps.manager.steer(
         row.sessionId,
