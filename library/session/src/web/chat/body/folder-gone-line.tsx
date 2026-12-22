@@ -2,32 +2,30 @@
  * The line over the message box of a conversation whose folder can't be used (use-folder-gone.ts):
  * which folder and why, its whole path on hover, and the one way on. A Session keeps its folder for good,
  * so the way on is a new conversation in a folder chosen here, which takes along what is typed and
- * attached in the box. A message the server refused for the folder moves the focus to that button.
+ * attached in the box. An organization's desk has none: its folder is set in the chart. A message
+ * the server refused for the folder moves the focus to that button.
  */
 import { useEffect, useRef } from "react";
-import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";
+import type { SessionInfo, WorkspaceTrouble } from "@prismshadow/penguin-server/api";
 import { Button, ComposerBanner } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 
 export function FolderGoneLine({
   projectId,
-  agentId,
-  workspace,
+  session: { agentId, workspace, orgId },
   trouble,
   machineId,
   refusals,
   onMove,
 }: {
   projectId: string;
-  agentId: string;
-  /** The folder, as the Session names it. */
-  workspace: string;
+  session: Pick<SessionInfo, "agentId" | "workspace" | "orgId">;
   trouble: WorkspaceTrouble;
   machineId: string | null;
   refusals: number;
-  /** Starts the new conversation in the folder chosen; "" is a temporary one. Absent, no way on. */
-  onMove?: ((workspace: string, machineId: string | null) => void) | undefined;
+  /** Starts the new conversation in the folder chosen; "" is a temporary one. */
+  onMove: (workspace: string, machineId: string | null) => void;
 }) {
   const t = S.chat.folderGone;
   const line = useRef<HTMLDivElement>(null);
@@ -46,7 +44,7 @@ export function FolderGoneLine({
     <div ref={line} data-folder-gone="">
       <ComposerBanner
         trigger={
-          onMove !== undefined && (
+          orgId === undefined && (
             <WorkspaceSelect
               projectId={projectId}
               workspace=""
