@@ -1632,7 +1632,7 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
   it("interrupt lands while the consumer is suspended at yield: finish immediately as aborted, never pull the already-aborted upstream again", async () => {
     // This is exactly the cause of "the session hangs forever after interrupting it in the
     // browser": when the user interrupts, this generator is usually suspended at `yield`
-    // (the engine is blocked on `await approve(tc)` waiting for manual approval). onUserAbort
+    // (the engine is writing the record to the Trace). onUserAbort
     // has already aborted the upstream stream; when the consumer comes to pull again, if we go
     // back and call `it.next()` on that now-dead stream, the promise will never settle again --
     // and the idle timer cannot save it either (once it fires, it just aborts again, which is a

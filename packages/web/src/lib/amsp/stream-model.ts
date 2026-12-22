@@ -58,12 +58,14 @@
  * Docs: /docs/amsp-records § "The streaming discipline".
  */
 import {
+  generationMs,
   isEventMessage,
   isImageFileReference,
   isModelMessage,
   isPartialPayload,
   isTaskRecord,
   normalizeSessionSource,
+  openReplyTiming,
   taskRunState,
   updatedModel,
 } from "@prismshadow/amsp";
@@ -76,6 +78,7 @@ import type {
   EventPayload,
   AmspRecord,
   PartialModelPayload,
+  ReplyTiming,
   SessionMetaPayload,
   SessionSource,
   StopReason,
@@ -302,9 +305,9 @@ export interface ToolCallItem extends WorkStep {
    * The moment THIS client answered the approval, read from the local clock as the decision is
    * submitted — the approval_decision event that carries approvalAtMs only arrives a broadcast
    * later. Kept apart from approvalAtMs because that one is a server message time that
-   * noteApprovalWait subtracts callStartedAtMs (another server time) from: a local Date.now()
-   * in there would put two clocks inside one stat, so a skewed client could corrupt
-   * openApprovalWaitMs. Only the UI's elapsed-time gates read this, and they measure against
+   * noteApprovalWait pairs with callStartedAtMs (another server time): a local Date.now() in
+   * there would put two clocks inside one stat, so a skewed client could corrupt the Request's
+   * timing. Only the UI's elapsed-time gates read this, and they measure against
    * Date.now(), which is the clock it is already on.
    */
   localApprovalAtMs?: number;
@@ -744,12 +747,13 @@ export interface StreamModel {
   /** Timestamp of the most recent complete message or event (used by compaction history). */
   lastTsMs: number;
   /**
-   * The millisecond time of the main session's currently unclosed Request's
-   * request_begin (used for output TPS timing): when request_end arrives, it
-   * pairs with this to compute the wall-clock duration added to this Task's
-   * LLM time; compaction requests aren't timed; a later begin overrides an unclosed one.
+   * The timing of the main session's currently unclosed Request (used for output TPS): opened
+   * by its request_begin, read by its request_end into this Task's LLM time (reply-timing.ts in
+   * @prismshadow/amsp/records says which approval waits come off). Compaction requests aren't
+   * timed; a later begin overrides an unclosed one. Tool **execution** isn't part of it: it
+   * runs beside the reply and between two Requests.
    */
-  openRequestBeginMs: number | null;
+  openRequest: ReplyTiming | null;
   /**
    * The first item id the main session's currently unclosed Request could have produced
    * (`nextItemId` at its request_begin; null before one is seen): its request_end marks the
@@ -758,19 +762,6 @@ export interface StreamModel {
   openRequestFirstItemId: number | null;
   /** First item of the latest non-compaction Request, retained for the reply footer. */
   replyFirstItemId: number;
-  /**
-   * Total human approval wait time (milliseconds) within the currently
-   * unclosed Request: deducted from the wall-clock duration at request_end,
-   * so only the time the LLM is actually generating counts toward the
-   * output TPS denominator. Core does `await approve(tc)` inside the
-   * streaming loop — if approval doesn't return, the next chunk isn't
-   * consumed and request_end isn't emitted either, so the whole human wait
-   * sits sandwiched between request_begin and request_end; without
-   * deducting it, "5s of generation + 55s of approval wait" would render
-   * 100 tok/s as 8 tok/s. Tool **execution** isn't included here (core
-   * dispatches it via `void executeOne`, which doesn't block the streaming loop — execution happens between two Requests).
-   */
-  openApprovalWaitMs: number;
   /** Task segmentation state. */
   taskOpen: boolean;
   taskFirstItemId: number;
@@ -879,10 +870,9 @@ function newModel(
     pendingDecisions: new Map(),
     pendingDecisionTs: new Map(),
     lastTsMs: 0,
-    openRequestBeginMs: null,
+    openRequest: null,
     openRequestFirstItemId: null,
     replyFirstItemId: 1,
-    openApprovalWaitMs: 0,
     taskOpen: false,
     taskFirstItemId: 1,
     taskOutcome: null,
@@ -1285,8 +1275,7 @@ function startTask(model: StreamModel, timestamp: string, nowMs: number): void {
   const waiting = findLastWaitingReconnect(model);
   if (waiting) waiting.gaveUp = true;
   // Any unclosed Request start / approval wait left over from the previous Task isn't carried into this Task's LLM timing.
-  model.openRequestBeginMs = null;
-  model.openApprovalWaitMs = 0;
+  model.openRequest = null;
   model.turnToolOutputs = false;
   model.reopenTaskAtSteering = false;
   // A cut-short run's held input goes out with whatever opened this Task: a Prompt sends it
@@ -1681,6 +1670,7 @@ function handleComplete(
         return;
       }
       touchTask(model, timestamp);
+      noteProduced(model, timestamp);
       // The complete message usually follows right after a fragment's stop: prefer replacing an already-closed pending fragment, then a still-open one.
       const target = model.pendingText ?? model.openText;
       if (target) {
@@ -1749,6 +1739,7 @@ function handleComplete(
     }
     case "thinking": {
       touchTask(model, timestamp);
+      noteProduced(model, timestamp, p.started_at);
       const tsMs = tsOf(timestamp);
       const target = model.pendingThinking ?? model.openThinking;
       if (target) {
@@ -1788,6 +1779,7 @@ function handleComplete(
     }
     case "tool_call": {
       touchTask(model, timestamp);
+      noteProduced(model, timestamp, p.started_at);
       const tsMs = tsOf(timestamp);
       // A card that's already a complete call receives another complete tool_call with the same id:
       // not a duplicate delivery (duplicates were already caught by dedup) but **another** call reusing
@@ -1889,10 +1881,10 @@ function closeExecutingToolCards(model: StreamModel): void {
 /**
  * Settle the cards a Request left with a call that will never run, once its request_end
  * arrives: a call still streaming then (a join that missed its complete record), and — when the
- * Request did not complete — a call with no approval decision. The engine decides every call it
- * dispatches before the call's Request ends, so an undecided one was closed with the Request
- * (written whole with the arguments that arrived) and will never get a result. Settled as
- * aborted, so the timer doesn't keep spinning.
+ * Request did not complete — a call with no approval decision. Nothing is decided once a Request
+ * failed or was stopped, so an undecided one was closed with it (cut short, or its question
+ * withdrawn) and will never get a result. Settled as aborted, so the timer doesn't keep
+ * spinning. A call of a Request that completed may still be decided after it.
  */
 function settleCutShortCalls(model: StreamModel, completed: boolean): void {
   for (const card of model.toolCards.values()) {
@@ -1966,9 +1958,10 @@ function settleToolDuration(
 }
 
 /**
- * Add this card's human approval wait (approval_decision timestamp − the
- * tool_call's closing timestamp) into the currently unclosed Request, for
- * request_end to deduct from the wall-clock duration (see StreamModel.openApprovalWaitMs).
+ * Note this card's human approval wait (from the tool_call's closing timestamp to its
+ * approval_decision's) on the currently unclosed Request, whose request_end says whether it
+ * comes off the reply's time (see StreamModel.openRequest). A decision that arrives once the
+ * Request is over waited outside it and counts for nothing.
  *
  * The normal order is tool_call arriving first, approval_decision later;
  * joining the live stream mid-way can reverse this (the approval lands in
@@ -1982,8 +1975,14 @@ function noteApprovalWait(model: StreamModel, card: ToolCallItem): void {
   const { callStartedAtMs: call, approvalAtMs: approval } = card;
   if (call === undefined || approval === undefined) return;
   card.approvalWaitCounted = true;
-  const wait = approval - call;
-  if (wait > 0) model.openApprovalWaitMs += wait;
+  if (approval > call) model.openRequest?.waits.push([call, approval]);
+}
+
+/** A complete record of the open Request's reply: when it was made and, where it says, since when. */
+function noteProduced(model: StreamModel, timestamp: string, startedAt?: string): void {
+  for (const at of [tsOf(timestamp), tsOf(startedAt)]) {
+    if (at !== undefined) model.openRequest?.produced.push(at);
+  }
 }
 
 function createToolCard(
@@ -2255,10 +2254,9 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       if (waiting) waiting.retrying = true;
       // Record this Request's start (for output TPS timing); compaction requests aren't timed.
       if (!model.stats.compactionActive) {
-        model.openRequestBeginMs = tsMs ?? null;
+        model.openRequest = tsMs !== undefined ? openReplyTiming(tsMs) : null;
         model.openRequestFirstItemId = model.nextItemId;
         model.replyFirstItemId = model.nextItemId;
-        model.openApprovalWaitMs = 0;
         // A new turn: whatever the previous one owed the model has been sent with it.
         model.turnToolOutputs = false;
       }
@@ -2275,16 +2273,14 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
         settleCutShortCalls(model, p.status === "completed");
         return;
       }
-      // Pairs with request_begin to compute this Request's wall-clock
-      // duration, deducts the human approval wait, and adds the result to
-      // this Task's LLM time (for output TPS) — this duration includes tool
-      // argument generation but excludes tool execution (which happens
-      // between two Requests) and excludes the human approval wait (see openApprovalWaitMs).
-      if (model.openRequestBeginMs !== null && tsMs !== undefined) {
-        addLlmDuration(model.stats, tsMs - model.openRequestBeginMs - model.openApprovalWaitMs);
+      // Pairs with request_begin to add this Request's generation time to this
+      // Task's LLM time (for output TPS): tool argument generation is part of
+      // it, tool execution and an approval wait that held the reply back are
+      // not (see openRequest).
+      if (model.openRequest !== null && tsMs !== undefined) {
+        addLlmDuration(model.stats, generationMs(model.openRequest, tsMs));
       }
-      model.openRequestBeginMs = null;
-      model.openApprovalWaitMs = 0;
+      model.openRequest = null;
       // The Request is over: its texts learn whether it completed (the fork point needs a
       // completed one), and a call it cut short will never run.
       markRequestTexts(model, p.status === "completed");

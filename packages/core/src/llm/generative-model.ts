@@ -1085,9 +1085,9 @@ export class GenerativeModel implements LLMInterface {
       )[Symbol.asyncIterator]();
       for (;;) {
         // The interruption check must happen **before pulling from upstream**: the user may
-        // interrupt while this generator is suspended at the `yield` below (the typical case —
-        // the engine is blocked on `await approve(tc)` waiting for human approval). By then,
-        // onUserAbort has already called `ac.abort()`, cutting off the upstream stream; when the
+        // interrupt while this generator is suspended at the `yield` below (the consumer is
+        // still busy with the record, e.g. writing it to the Trace). By then, onUserAbort has
+        // already called `ac.abort()`, cutting off the upstream stream; when the
         // consumer pulls again and we come back here to call `it.next()` on an **already-aborted
         // stream**, that promise will never settle. The idle timer can't save us either: once it
         // fires, it just calls `ac.abort()` again (already aborted, a no-op), and the pending

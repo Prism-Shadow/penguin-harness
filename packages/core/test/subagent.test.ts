@@ -642,6 +642,38 @@ describe("run_subagent backgrounding + input_subagent", () => {
     expect(result?.status).toBe("completed");
   });
 
+  it("a question the child took back leaves the queue, and its next one is asked although the first was never answered", async () => {
+    const withdrawal = new AbortController();
+    const asked: string[] = [];
+    const runner = runnerOf(async function* ({ approve }: RunInput) {
+      const ask = (id: string, signal?: AbortSignal): Promise<string> =>
+        approve!(
+          withOrigin(toolCall({ name: "exec_command", arguments: "{}", toolCallId: id }), HOP),
+          signal && { signal },
+        );
+      const first = ask("t1", withdrawal.signal);
+      // The request that made the first call failed; its retry makes another.
+      void until(() => asked.includes("t1")).then(() => withdrawal.abort());
+      expect(await first).toBe("deny");
+      const second = await ask("t2");
+      yield withOrigin(assistantText(`second:${second}`), HOP);
+    });
+    const { services } = makeServices(runner);
+    const approve: ApproveFn = (tc) => {
+      asked.push(tc.payload.tool_call_id);
+      return tc.payload.tool_call_id === "t1" ? new Promise(() => {}) : Promise.resolve("allow");
+    };
+    const { out } = await collectWithReturn(
+      createSubagentTool(DEF, services).execute(
+        { prompt: "task", yield_time_ms: 3000 },
+        { ...CTX, approve },
+      ),
+    );
+
+    expect(asked).toEqual(["t1", "t2"]);
+    expect(ownDeltas(out)).toContain("second:allow");
+  });
+
   it("refuses to spawn beyond the background subagent capacity", async () => {
     const { services, manager } = makeServices(
       runnerOf(async function* ({ signal }) {

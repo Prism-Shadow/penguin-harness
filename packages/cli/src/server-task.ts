@@ -178,9 +178,14 @@ export interface WatchTaskOptions {
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
-   * `--json` collectors) must never decide another surface's approvals.
+   * `--json` collectors) must never decide another surface's approvals. `withdrawn` fires
+   * when the question is taken back (the request the call came in failed): the prompt closes,
+   * and its answer is not used.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: (
+    tc: AmspRecord<ToolCallPayload>,
+    withdrawn: AbortSignal,
+  ) => Promise<ApprovalDecision>;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -257,6 +262,14 @@ export async function nextFrameOrDeadline(
   }
 }
 
+const originKey = (origin: AmspRecord["origin"]): string => origin?.join("/") ?? "";
+
+/** A Request that did not complete: the engine took its undecided calls back before it. */
+function isFailedRequestEnd(msg: AmspRecord): boolean {
+  const p = msg.payload as { type?: string; status?: string };
+  return p.type === "request_end" && p.status !== "completed";
+}
+
 /**
  * Consumes the stream until the task ends (`task_state` returns to idle). Call it AFTER
  * `waitReady()` and after POSTing the task/steer — every `task_state` seen here is a
@@ -290,22 +303,29 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The open question of each session (keyed by origin chain): the engine asks one at a time. */
+  const questions = new Map<string, AbortController>();
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
+    const question = new AbortController();
+    questions.set(originKey(tc.origin), question);
     const run = async (): Promise<void> => {
+      const withdrawn = question.signal;
+      if (withdrawn.aborted) return;
       let decision: ApprovalDecision = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc);
+        decision = await prompt(tc, withdrawn);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
+        if (!withdrawn.aborted) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
+      if (withdrawn.aborted) return;
       try {
         await opts.client.request(
           "POST",
@@ -390,6 +410,7 @@ export async function watchTask(
     if (frame.event !== undefined) continue; // unknown named events: skip
     if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
+    if (isFailedRequestEnd(msg)) questions.get(originKey(msg.origin))?.abort();
     tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind

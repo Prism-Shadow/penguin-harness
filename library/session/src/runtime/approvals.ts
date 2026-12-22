@@ -7,8 +7,9 @@
  *   (permission==="r") and routes the rest to manual approval; always-ask routes
  *   everything to manual approval. Routing to manual approval registers a pending entry
  *   and pushes an `approval_request` via SSE, suspending until the frontend decides via
- *   `POST /approvals/:toolCallId`; no timeout — pending approvals are resolved to deny
- *   when the Task is interrupted (then proceeds through the abort flow).
+ *   `POST /approvals/:toolCallId`; no timeout — a pending approval is resolved to deny
+ *   when the Task is interrupted (then proceeds through the abort flow), or when the engine
+ *   takes the question back because the request the call came in failed (`context.signal`).
  *
  * An unattended Session takes that one route differently: there is no frontend to ask, so
  * the call is denied on the spot instead of suspending forever (see `unattended` below).
@@ -24,6 +25,7 @@
  */
 import type { ApprovalMode, ApprovalReason, Approvals, PendingApproval } from "../session.js";
 import type {
+  ApprovalContext,
   ApprovalDecision,
   ApproveFn,
   AmspRecord,
@@ -63,8 +65,15 @@ export class ApprovalRegistry implements Approvals {
     }));
   }
 
-  /** Register and wait for a decision. Re-registering the same id (defensive) resolves the old entry as deny. */
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision> {
+  /**
+   * Register and wait for a decision. Re-registering the same id (defensive) resolves the old
+   * entry as deny, and so does `signal`, which has not fired yet: nobody waits for the answer.
+   */
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    signal?: AbortSignal,
+  ): Promise<ApprovalDecision> {
     const id = toolCall.payload.tool_call_id;
     return this.batch(
       () =>
@@ -76,11 +85,14 @@ export class ApprovalRegistry implements Approvals {
             ...(reason !== undefined ? { reason } : {}),
             resolve: (decision) => {
               if (this.pending.get(id) !== entry) return;
+              signal?.removeEventListener("abort", withdraw);
               this.pending.delete(id);
               this.changed();
               resolve(decision);
             },
           };
+          const withdraw = (): void => entry.resolve("deny");
+          signal?.addEventListener("abort", withdraw, { once: true });
           this.pending.set(id, entry);
         }),
     );
@@ -164,10 +176,11 @@ export function makeApprove(args: {
   const { getMode, toolPermission, registry, publishRequest, unattended } = args;
   const manual = (
     toolCall: AmspRecord<ToolCallPayload>,
-    reason?: ApprovalReason,
+    { reason, signal }: ApprovalContext = {},
   ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const promise = registry.wait(toolCall, reason);
+    if (unattended?.() === true || signal?.aborted)
+      return Promise.resolve<ApprovalDecision>("deny");
+    const promise = registry.wait(toolCall, reason, signal);
     publishRequest({
       toolCall,
       ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
@@ -179,7 +192,7 @@ export function makeApprove(args: {
     const mode = getMode();
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {
-      return mode === "deny-all" ? "deny" : manual(toolCall, context.reason);
+      return mode === "deny-all" ? "deny" : manual(toolCall, context);
     }
     switch (mode) {
       case "allow-all":
@@ -189,10 +202,10 @@ export function makeApprove(args: {
       case "read-only":
         // Auto-approve read-only tools; route read-write/unknown tools to manual approval (matches CLI semantics).
         if (toolPermission(toolCall.payload.name) === "r") return "allow";
-        return manual(toolCall);
+        return manual(toolCall, context);
       case "always-ask":
       default:
-        return manual(toolCall);
+        return manual(toolCall, context);
     }
   };
 }

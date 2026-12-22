@@ -595,6 +595,32 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 
+  it("a Request that failed takes its own session's question down, and a completed one leaves it up", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const ask = (id: string, origin?: string[]): void => {
+      const tc = toolCall({ name: "x", arguments: "{}", toolCallId: id });
+      h.controller.handleServer({
+        type: "approval_request",
+        toolCall: origin ? withOrigin(tc, origin[0]!) : tc,
+        ...(origin ? { origin } : {}),
+      });
+    };
+    ask("t1");
+    ask("t2", ["c1"]);
+
+    // The reply is over while the person still thinks: both questions stand.
+    h.controller.handleRecord(requestEnd("completed"));
+    expect(h.controller.pendingApprovals.size).toBe(2);
+
+    h.controller.handleRecord(requestEnd("retryable", { errorCode: "network", attempt: 1 }));
+    expect([...h.controller.pendingApprovals.keys()]).toEqual([approvalKey(["c1"], "t2")]);
+    h.controller.handleRecord(withOrigin(requestEnd("aborted"), "c1"));
+    expect(h.controller.pendingApprovals.size).toBe(0);
+  });
+
   it("an optimistic resolveApproval stamps this end's answer time, and the later approval_decision fills approvalAtMs without moving it", async () => {
     const h = createHarness();
     const p = h.controller.load();

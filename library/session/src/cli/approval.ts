@@ -93,6 +93,8 @@ export interface PromptApprovalOptions {
   input?: NodeJS.ReadableStream;
   /** Stream to print the approval prompt to; defaults to `process.stdout`. */
   output?: NodeJS.WritableStream;
+  /** Fires when nobody waits for the answer any more: the prompt closes, as a deny. */
+  withdrawn?: AbortSignal;
 }
 
 /**
@@ -140,11 +142,17 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
       // this; this is a defensive check), don't clobber someone else's deny hook.
       if (activePromptDeny === deny) activePromptDeny = null;
+      opts.withdrawn?.removeEventListener("abort", withdraw);
       rl.close();
       terminal?.release();
       resolve(decision);
     };
     const deny = () => finish("deny");
+    const withdraw = () => {
+      output.write("\n"); // what follows starts on a line of its own
+      deny();
+    };
+    opts.withdrawn?.addEventListener("abort", withdraw, { once: true });
     // Ctrl-C during approval is turned into a "deny" via run's global SIGINT calling
     // denyActivePrompt (no duplicate SIGINT listener registered here); input-stream EOF/close
     // is likewise treated as a deny, to avoid hanging.

@@ -23,7 +23,8 @@
  *   before `[DONE]` says the stream broke; a run whose last task_begin was never closed says it
  *   did not reach its end.
  * - An approval the SDK finds through the Session's approvals resource offers Allow and Deny on
- *   its tool call's row; Allow posts the decision and the buttons go.
+ *   its tool call's row; Allow posts the decision and the buttons go. A question the client
+ *   takes back loses its buttons too.
  * - Stop once the run has named its Session posts the Session's abort; Stop before that aborts
  *   the request and says nothing went wrong.
  * - New conversation forgets the Session and the output and keeps the input.
@@ -32,7 +33,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AmspRecord, TokenCounts } from "@prismshadow/amsp";
+import type { AmspRecord, TokenCounts, ToolCallPayload } from "@prismshadow/amsp";
 import { ApprovalButtons } from "@prismshadow/penguin-ui";
 import {
   addRecord,
@@ -423,6 +424,22 @@ describe("the panel", () => {
     expect(answered).toEqual({ decision: "allow" });
     expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
+  });
+
+  it("a question the client takes back loses its buttons, and answering it does nothing", async () => {
+    const h = harness();
+    const withdrawal = new AbortController();
+    const desk = approvalDesk(h.dispatch);
+    h.dispatch({ type: "start" });
+    h.dispatch({ type: "record", record: call("call_9", "{}") });
+    const asked = desk.ask(call("call_9", "{}").payload as ToolCallPayload, withdrawal.signal);
+    expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(1);
+
+    withdrawal.abort();
+
+    expect(await asked).toBe("deny");
+    expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
+    expect(desk.answer("call_9", "allow")).toBe(false);
   });
 
   it("stops through the Session's abort once it has one, and by closing the request before", async () => {

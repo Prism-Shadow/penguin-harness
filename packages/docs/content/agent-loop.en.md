@@ -21,11 +21,12 @@ session.run(newMessages, { approve, signal })
 │  request_begin                                                │
 │  LLM.streamGenerate(newMessages)                              │
 │    ├─ streams partial_* fragments + complete msgs             │
-│    ├─ for each complete tool_call:                            │
+│    ├─ each complete tool_call joins the approval queue; the   │
+│    │  reply streams on. One call at a time, in call order:    │
 │    │     pre_tool_use hooks (if installed), then              │
 │    │     approve(toolCall) ──deny──► synthetic aborted output │
-│    │          │allow           (approvals sequential;         │
-│    │          ▼                 decision audited)             │
+│    │          │allow                  (decision audited)      │
+│    │          ▼                                               │
 │    │     Environment.executeTool ──► runs concurrently,       │
 │    │                                 output streams back      │
 │    └─ LLMOutcome:                                             │
@@ -33,7 +34,7 @@ session.run(newMessages, { approve, signal })
 │          (≤5 fruitless, with [turn_retried]; tools not rerun) │
 │         fatal ──► keep carry-over, run returns (no abort)     │
 │  token_usage + request_end (at LLM-stream end; not waiting    │
-│                              for tools)                       │
+│                              for approvals or tools)          │
 │                                                               │
 │  tool outputs reordered to original call order ──► next turn  │
 │  no tool_call this turn? ──► Task ends                        │
@@ -93,9 +94,9 @@ A Task consists of consecutive Requests, also called turns. Each turn proceeds a
 
 1. The engine emits `request_begin`.
 2. The LLM streams back `partial_*` fragments, followed by complete messages.
-3. Every complete `tool_call` is first offered to the installed `pre_tool_use` hooks, then triggers exactly one `approve` callback, unless a hook already decided. The decision is recorded as an `approval_decision` event.
-4. Approved calls run concurrently in the Environment. The approvals themselves happen one at a time. Tool outputs stream out in completion order.
-5. When the LLM stream ends, a completed request (or one cut off at its output cap) emits its final `token_usage`, and `request_end(status)` follows at once. This happens **without waiting for tools**: a tool that is still running may emit output after `request_end`. A request that did not complete emits no `token_usage`.
+3. Every complete `tool_call` joins the approval queue, and the reply **goes on streaming** while it waits there. The queue is taken one call at a time, in call order: the call is first offered to the installed `pre_tool_use` hooks, then triggers exactly one `approve` callback, unless a hook already decided. The decision is recorded as an `approval_decision` event.
+4. Approved calls run concurrently in the Environment, each from its own approval on. Tool outputs stream out in completion order.
+5. When the LLM stream ends, a completed request (or one cut off at its output cap) emits its final `token_usage`, and `request_end(status)` follows at once. This happens **without waiting for approvals or tools**: a decision may be recorded, and a tool that is still running may emit output, after `request_end`. A request that did not complete emits no `token_usage`, and ends its approval queue first (see [Calls still waiting for approval](#calls-still-waiting-for-approval)).
 6. Once the whole batch of tool calls is terminal, the tool results are **reordered to the original call order** and become the next turn's input. The next Request never fires before that.
 
 The Task ends when a turn produces no `tool_call`.
@@ -107,6 +108,19 @@ A denial produces a synthetic `aborted` tool output that the model reacts to. Th
 | The approval callback | `Tool call denied by user.` |
 | The [command policy](/configuration#command-policy)'s `forbidden` decision (see [ApproveFn](/interfaces#approvefn)) | `Tool call denied by policy.` |
 | A `pre_tool_use` hook | `Tool call denied by the <name> hook: <reason>.` |
+
+### Calls still waiting for approval
+
+A person may take minutes over a call. Meanwhile:
+
+| What happens | What becomes of the calls in the queue |
+| --- | --- |
+| The reply ends normally | They stay. The next Request waits until each one is decided and each approved one has run |
+| The Request fails and is retried, or fails for good | They leave with it: the question is withdrawn (the `signal` in the callback's [context](/interfaces#approvefn) fires), nothing more is recorded for them, and nothing of them runs. A retry makes its own calls and asks about those |
+| The user stops the run | The same. The next run tells the model they never ran |
+| The user steers | They stay. The steering text reaches the model with the next Request, behind the tool results |
+
+A call that was approved before the Request failed runs on to its end; its result reaches the retried Request in the `[turn_retried]` block.
 
 ## Interruption and carry-over
 

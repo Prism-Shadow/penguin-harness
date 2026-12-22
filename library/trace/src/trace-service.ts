@@ -46,6 +46,7 @@ import type {
 } from "./trace.js";
 import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
 import { lastRoundOutcome } from "./subagent-outcome.js";
+import { heldBackMs, openReplyTiming } from "@prismshadow/amsp/records";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -2024,6 +2025,8 @@ export class TraceService implements Traces {
 
     const requests: RequestSpan[] = [];
     let openRequest: RequestSpan | null = null;
+    /** What tells how long `openRequest`'s reply was generating (see reply-timing.ts in AMSP). */
+    let openTiming = openReplyTiming(NaN);
     const toolCalls: ToolCallSpan[] = [];
     const openToolCalls = new Map<string, ToolCallSpan>();
     let reconnectCount = 0;
@@ -2231,6 +2234,7 @@ export class TraceService implements Traces {
           // the current Task. Nearest-neighbor pairing: if the previous begin was
           // never closed (process exited mid-run), the span is left open.
           openRequest = { beginTs: msg.timestamp, taskIndex };
+          openTiming = openReplyTiming(Date.parse(msg.timestamp));
           if (compactionActive) openRequest.compaction = true;
           // The level the request went out at; absent on Traces written before the field.
           if (typeof p.thinking_level === "string") openRequest.thinkingLevel = p.thinking_level;
@@ -2271,17 +2275,12 @@ export class TraceService implements Traces {
             if (span && span.approvalTs === undefined) {
               span.approvalTs = msg.timestamp;
               if (typeof p.decision === "string") span.decision = p.decision;
-              // Approval wait time is subtracted out of the LLM generation
-              // duration: core does `await approve(tc)` inside the streaming loop,
-              // so the entire manual wait sits between request_begin and
-              // request_end (see RequestSpan.approvalWaitMs). Without subtracting
-              // it, "5s generation + 55s approval wait" would show 100 tok/s as 8 tok/s.
-              if (openRequest) {
-                const wait = Date.parse(msg.timestamp) - Date.parse(span.callTs);
-                if (Number.isFinite(wait) && wait > 0) {
-                  openRequest.approvalWaitMs = (openRequest.approvalWaitMs ?? 0) + wait;
-                }
-              }
+              // A wait that held the reply back is no generation time (see
+              // RequestSpan.approvalWaitMs): "5s generation + 55s approval wait" must not
+              // show 100 tok/s as 8 tok/s. One decided after the Request ended lies outside it.
+              const called = Date.parse(span.callTs);
+              const decided = Date.parse(msg.timestamp);
+              if (openRequest && decided > called) openTiming.waits.push([called, decided]);
             }
           }
         } else if (p.type === "request_end") {
@@ -2306,9 +2305,9 @@ export class TraceService implements Traces {
             prevSerialTs = null;
             continuation = sawToolCallThisRequest || retryable;
             // A Request that did not complete: a call of it with no approval decision was
-            // closed with it and never dispatched (the engine decides every call it dispatches
-            // before the Request ends), so it gets no timeline lane — one would render as an
-            // execution spanning the rest of the timeline.
+            // closed with it and never dispatched (nothing is decided once a Request failed or
+            // was stopped), so it gets no timeline lane — one would render as an execution
+            // spanning the rest of the timeline.
             if (status !== undefined && status !== "completed") {
               for (const id of requestCallIds) {
                 const lane = openSpansById.get(id);
@@ -2324,7 +2323,9 @@ export class TraceService implements Traces {
             const dur = Date.parse(msg.timestamp) - Date.parse(openRequest.beginTs);
             if (Number.isFinite(dur)) {
               openRequest.durationMs = dur;
-              openRequest.activeMs = Math.max(0, dur - (openRequest.approvalWaitMs ?? 0));
+              const held = heldBackMs(openTiming);
+              if (held > 0) openRequest.approvalWaitMs = held;
+              openRequest.activeMs = Math.max(0, dur - held);
             }
             if (status !== undefined) openRequest.status = status;
             // TPS denominator: accumulated per the turn a Request belongs to. A
@@ -2468,6 +2469,8 @@ export class TraceService implements Traces {
         }
         modelSegments.push(segment);
         prevSerialTs = msg.timestamp;
+        openTiming.produced.push(Date.parse(msg.timestamp));
+        if (typeof p.started_at === "string") openTiming.produced.push(Date.parse(p.started_at));
       }
       if (p.type === "tool_call" && typeof p.tool_call_id === "string") {
         if (!hasOrigin) sawToolCallThisRequest = true; // This turn called a tool -> the next turn continues the same Task

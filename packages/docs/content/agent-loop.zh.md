@@ -21,11 +21,12 @@ session.run(newMessages, { approve, signal })
 │  request_begin                                                │
 │  LLM.streamGenerate(newMessages)                              │
 │    ├─ streams partial_* fragments + complete msgs             │
-│    ├─ for each complete tool_call:                            │
+│    ├─ each complete tool_call joins the approval queue; the   │
+│    │  reply streams on. One call at a time, in call order:    │
 │    │     pre_tool_use hooks (if installed), then              │
 │    │     approve(toolCall) ──deny──► synthetic aborted output │
-│    │          │allow           (approvals sequential;         │
-│    │          ▼                 decision audited)             │
+│    │          │allow                  (decision audited)      │
+│    │          ▼                                               │
 │    │     Environment.executeTool ──► runs concurrently,       │
 │    │                                 output streams back      │
 │    └─ LLMOutcome:                                             │
@@ -33,7 +34,7 @@ session.run(newMessages, { approve, signal })
 │          (≤5 fruitless, with [turn_retried]; tools not rerun) │
 │         fatal ──► keep carry-over, run returns (no abort)     │
 │  token_usage + request_end (at LLM-stream end; not waiting    │
-│                              for tools)                       │
+│                              for approvals or tools)          │
 │                                                               │
 │  tool outputs reordered to original call order ──► next turn  │
 │  no tool_call this turn? ──► Task ends                        │
@@ -93,9 +94,9 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 
 1. 引擎产出 `request_begin`。
 2. LLM 流式返回 `partial_*` 分片，随后是完整消息。
-3. 每个完整的 `tool_call` 先交给已安装的 `pre_tool_use` 钩子，再恰好触发一次 `approve` 回调（钩子已作出决定时除外）；决策记为一条 `approval_decision` 事件。
-4. 通过审批的调用在 Environment 中并发执行，审批本身则逐个进行；工具输出按完成顺序流出。
-5. LLM 流结束时，正常完成的请求（或停在输出上限的请求）先产出最后一条 `token_usage`，随即产出 `request_end(status)`。这一步**不等待工具**：仍在执行的工具输出可以出现在 `request_end` 之后。未完成的请求不产出 `token_usage`。
+3. 每个完整的 `tool_call` 进入审批队列，排队期间模型的回复**继续流出**。队列按调用顺序逐个处理：先交给已安装的 `pre_tool_use` 钩子，再恰好触发一次 `approve` 回调（钩子已作出决定时除外）；决策记为一条 `approval_decision` 事件。
+4. 通过审批的调用在 Environment 中并发执行，各自从获批那一刻开始；工具输出按完成顺序流出。
+5. LLM 流结束时，正常完成的请求（或停在输出上限的请求）先产出最后一条 `token_usage`，随即产出 `request_end(status)`。这一步**不等待审批，也不等待工具**：审批决策和仍在执行的工具输出都可以出现在 `request_end` 之后。未完成的请求不产出 `token_usage`，并先结束自己的审批队列（见[仍在等待审批的调用](#仍在等待审批的调用)）。
 6. 整批工具调用全部到达终态后，工具结果**按原始调用顺序重排**，作为下一轮的输入；在此之前不会发起下一次 Request。
 
 某一轮不再产生 `tool_call` 时，Task 结束。
@@ -107,6 +108,19 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 | 审批回调 | `Tool call denied by user.` |
 | [命令策略](/configuration#命令策略)的 `forbidden` 决策（见 [ApproveFn](/interfaces#approvefn)） | `Tool call denied by policy.` |
 | `pre_tool_use` 钩子 | `Tool call denied by the <name> hook: <reason>.` |
+
+### 仍在等待审批的调用
+
+用户可能花几分钟考虑一个调用。这期间：
+
+| 发生的事 | 队列中的调用 |
+| --- | --- |
+| 回复正常结束 | 保留。全部调用都有了决策、获批的都已执行完，才发起下一次 Request |
+| 请求失败后重试，或彻底失败 | 随请求一起离开队列：询问被撤回（回调[上下文](/interfaces#approvefn)中的 `signal` 触发），不再为它们记录任何内容，也不会执行。重试会产生自己的调用，并就那些调用重新询问 |
+| 用户停止运行 | 同上。下一次运行会告知模型这些调用从未执行 |
+| 用户中途插话 | 保留。插话文本随下一次 Request 到达模型，排在工具结果之后 |
+
+请求失败前已经获批的调用会执行到结束，结果经由 `[turn_retried]` 块交给重试的请求。
 
 ## 中断与补发
 

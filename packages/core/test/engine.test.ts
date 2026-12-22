@@ -124,6 +124,23 @@ const turnAbortedCount = (msgs: AmspRecord[]): number =>
 const allowAll: ApproveFn = async () => "allow";
 /** An approval callback that denies everything. */
 const denyAll: ApproveFn = async () => "deny";
+/**
+ * Allows everything, and tells a scripted reply when its call is allowed and running: a
+ * connection that drops before that takes the undecided call with it.
+ */
+function allowingAll(): { approve: ApproveFn; running: Promise<void> } {
+  let asked = (): void => {};
+  const running = new Promise<void>((resolve) => {
+    asked = () => setImmediate(resolve);
+  });
+  return {
+    running,
+    approve: async () => {
+      asked();
+      return "allow";
+    },
+  };
+}
 
 /** Collects all output from a run. */
 /** Like collectRun, but also captures the run generator's return value (the RunCutoff | null contract). */
@@ -2621,6 +2638,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
   });
 
   it("LLM timeout after a tool already executed: retry carries the call/result via [turn_retried] (tool runs once)", async () => {
+    const host = allowingAll();
     let calls = 0;
     const inputs: AmspRecord[][] = [];
     const llm: LLMInterface = {
@@ -2635,6 +2653,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
             arguments: JSON.stringify({ cmd: "printf x >> count.txt" }),
             toolCallId: "t1",
           });
+          await host.running;
           return { status: "retryable" };
         }
         yield assistantText("second");
@@ -2658,7 +2677,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
       reconnectBackoffMs: 0,
     });
 
-    const all = await collectRun(engine, [userText("go")], allowAll);
+    const all = await collectRun(engine, [userText("go")], host.approve);
 
     // The tool executes exactly once: retry input = original input + [turn_retried] (containing
     // a text transcript of the t1 call/result), so the model does not call it again; the
@@ -2729,6 +2748,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
   });
 
   it("carry-over after exhausted retries: raw original input + [turn_retried] with all attempts' products", async () => {
+    const host = allowingAll();
     let calls = 0;
     const inputs: AmspRecord[][] = [];
     const llm: LLMInterface = {
@@ -2742,6 +2762,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
             arguments: JSON.stringify({ cmd: "printf x >> chain.txt" }),
             toolCallId: "t1",
           });
+          await host.running;
           return { status: "retryable", errorCode: "network", errorMessage: "502 Bad Gateway" };
         }
         if (calls === 2) {
@@ -2775,7 +2796,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
       reconnectBackoffMs: 0,
     });
 
-    await collectRun(engine, [userText("go")], allowAll);
+    await collectRun(engine, [userText("go")], host.approve);
     expect(calls).toBe(2);
     // Retry = original input + [turn_retried] (attempt 1's t1 call/result).
     expect(inputs[1]![0]).toEqual(inputs[0]![0]);

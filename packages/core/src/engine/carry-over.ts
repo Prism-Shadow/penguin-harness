@@ -28,6 +28,7 @@ import type {
 } from "@prismshadow/amsp/records";
 import type { LLMOutcome } from "../interfaces/index.js";
 import { isText, isToolOutput, textOf, toolCallIdOf } from "./payloads.js";
+import { isFailure } from "./refusal.js";
 
 /** What one request produced, as far as the carry-over reads it. */
 export interface Attempt {
@@ -148,7 +149,7 @@ export function transcribeAttempt(attempt: Attempt): string[] {
  * no failure: a completed request, or a user interruption.
  */
 function requestErrorLine(outcome: LLMOutcome): string | null {
-  if (outcome.status !== "fatal" && outcome.status !== "retryable") return null;
+  if (!isFailure(outcome)) return null;
   if (outcome.errorCode === undefined && outcome.errorMessage === undefined) return null;
   return transcribeRequestError(outcome.errorCode, outcome.errorMessage);
 }

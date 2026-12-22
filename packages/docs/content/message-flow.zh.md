@@ -18,7 +18,7 @@ Human ──run(newMessages)──► engine
         │  engine forwards each: simultaneously ──► Human (yield)          │
         │                                      and ──► Trace (write)       │
         └──────────────────────────────────────────────────────────────────┘
-   complete tool_call ──► engine: await approve(tc) (one at a time)
+   complete tool_call ──► engine: approval queue, approve(tc) one at a time (the LLM stream goes on)
                             engine ──approval_decision──► Human and Trace
                  allow ──► Environment.executeTool (concurrent, never blocks the LLM stream)
         Environment ──partial_tool_call_output──► Human, and (complete) ──► Trace
@@ -56,7 +56,7 @@ Human ──run(newMessages)──► engine
  5   complete  text
  6   partial   partial_tool_call A(start → delta… → stop)
  7   complete  tool_call A
- 8   event     approval_decision(allow, A)    ← approvals are sequential; A starts executing
+ 8   event     approval_decision(allow, A)    ← answered at once here; A starts executing
  9   partial   partial_tool_call B(…)         ← the LLM stream continues, not waiting for A
 10   complete  tool_call B
 11   event     approval_decision(allow, B)
@@ -68,6 +68,8 @@ Human ──run(newMessages)──► engine
 17   complete  tool_call_output A
      (A and B settled → re-fed in A, B original order → next request_begin)
 ```
+
+审批按调用顺序逐个进行，LLM 流不等待审批。用户迟迟未对 A 作出决定时，第 9、10、14、15 行会先于第 8 行出现，第 11 行随后：两条决策都落在 `request_end` 之后。
 
 ### 拒绝与否决
 
@@ -90,7 +92,8 @@ Human ──run(newMessages)──► engine
 | 保证 | 含义 |
 | --- | --- |
 | 分片纪律 | 每段严格 `start → delta* → stop`，完整消息紧随其后；全部 delta 拼接 ≡ 完整消息 |
-| 审批位次 | `approval_decision` 在其 `tool_call` 之后、该工具的任何输出之前 |
+| 审批位次 | `approval_decision` 在其 `tool_call` 之后、该工具的任何输出之前；同一轮的决策按调用顺序出现 |
+| 失效的调用没有决策 | 请求以 `completed` 以外的状态结束后，它留下的未决调用不会再有 `approval_decision`，也不会执行 |
 | 配对完整 | 每个已提交的 `tool_call` 恰好对应一条完整的 `tool_call_output`（被拒绝的是合成输出） |
 | LLM 流收尾 | 请求正常完成或停在输出上限时，`token_usage` 是 LLM 流的最后一条，`request_end` 紧随其后；其他失败或被中断的请求不产出 `token_usage` |
 | 提交判据 | `request_end.status === "completed"` ⇔ 该轮已被网关提交（回放据此取舍） |
@@ -104,7 +107,7 @@ Human ──run(newMessages)──► engine
 | 非保证 | 含义 |
 | --- | --- |
 | 工具输出顺序 | 到达顺序是完成顺序；多个工具的分片会交错，须按 `tool_call_id` 归属 |
-| `request_end` ≠ 轮结束 | 仍在执行的工具输出可以出现在 `request_end` 之后、下一个 `request_begin` 之前 |
+| `request_end` ≠ 轮结束 | 审批决策和仍在执行的工具输出可以出现在 `request_end` 之后、下一个 `request_begin` 之前 |
 | 事件与内容的相对间隔 | `approval_decision` 与该工具首条输出之间可能插入 LLM 流的后续消息 |
 
 ## 流序与上下文序

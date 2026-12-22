@@ -16,8 +16,8 @@
  *   the user's abort before any request, and the Prompt is held for the next run.
  * - Given a consumer that stops reading as the context a mid-Task compaction opened starts its
  *   Trace file, then that context's opening is still sent by the next run.
- * - Given a pre-tool-use hook whose answer the engine cannot read, then the request ends as a
- *   failed one instead of the run throwing, and the model's stream is closed.
+ * - Given a pre-tool-use hook whose answer the engine cannot read, then the call does not run
+ *   and is answered with a tool error, and the Task goes on.
  * - Given a background-notice source that announces input and delivers none, then the Task
  *   ends where it would have, and no empty request is sent.
  * - Given a backlog of thousands of records, the merge queue hands them out in the order they
@@ -121,6 +121,8 @@ describe("an LLM that breaks its contract", () => {
       async function* () {
         yield assistantText("reading");
         yield toolCall({ name: "read_file", arguments: "{}", toolCallId: "c1" });
+        // By then the call is allowed and running.
+        await new Promise((resolve) => setImmediate(resolve));
         throw new Error("socket hung up inside the client");
       },
       answer,
@@ -256,35 +258,41 @@ describe("a stop while the host does not answer", () => {
 });
 
 describe("a host that breaks its contract", () => {
-  it("a pre-tool-use answer the engine cannot read ends the request as failed and closes the model's stream", async () => {
-    let streamClosed = false;
+  it("a pre-tool-use answer the engine cannot read fails the call, which does not run, and the Task goes on", async () => {
     const llm = scriptedLLM([
       async function* () {
-        try {
-          yield toolCall({ name: "read_file", arguments: "{}", toolCallId: "c1" });
-          yield usage();
-          return { status: "completed" };
-        } finally {
-          streamClosed = true;
-        }
+        yield toolCall({ name: "read_file", arguments: "{}", toolCallId: "c1" });
+        yield usage();
+        return { status: "completed" };
       },
+      answer,
     ]);
-    const engine = new ContextEngine({ llm, environment: environmentAnswering() });
+    let ran = false;
+    const environment = environmentAnswering();
+    const engine = new ContextEngine({
+      llm,
+      environment: {
+        ...environment,
+        executeTool: (request) => {
+          ran = true;
+          return environment.executeTool(request);
+        },
+      },
+    });
 
-    const { records, result } = await drain(
+    const { result } = await drain(
       engine.run([userText("go")], {
         approve: async () => "allow",
         // `events` must be a list of records.
         preToolUse: async () => ({ events: 5 }) as never,
       }),
     );
-    await new Promise((resolve) => setImmediate(resolve));
 
-    expect(result).toMatchObject({ kind: "llm_failure" });
-    const end = records.find((r) => typeOf(r) === "request_end")!.payload as RequestEndPayload;
-    expect(end.status).toBe("fatal");
-    expect(streamClosed).toBe(true);
-    expect(engine.hasPendingInput()).toBe(true);
+    expect(result).toBeNull();
+    expect(ran).toBe(false);
+    expect(llm.inputs[1]!.map((r) => r.payload)).toMatchObject([
+      { type: "tool_call_output", tool_call_id: "c1", status: "fatal" },
+    ]);
   });
 
   it("a notice source that announces input and delivers none ends the Task without an empty request", async () => {

@@ -694,17 +694,14 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     deps.onPendingChange();
   };
 
-  // Main-session approvals only (the task-idle flip): an origin-tagged approval belongs to a
-  // subagent child that outlives the parent's task — the server keeps it pending across idle
-  // (see the registry's denyMain), so dropping its card here would hide a question that
-  // still blocks the child. Child cards leave via their approval_decision instead.
-  const clearMainPending = (): void => {
+  /** Drops the pending approvals of one session: the main one's without an origin, else that child's alone. */
+  const clearPendingOf = (origin: AmspRecord["origin"]): void => {
+    const from = origin?.join("/") ?? "";
     let dropped = false;
     for (const [key, entry] of [...pending]) {
-      if (entry.origin === undefined || entry.origin.length === 0) {
-        pending.delete(key);
-        dropped = true;
-      }
+      if ((entry.origin?.join("/") ?? "") !== from) continue;
+      pending.delete(key);
+      dropped = true;
     }
     if (dropped) deps.onPendingChange();
   };
@@ -720,6 +717,15 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       if (pending.delete(approvalKey(msg.origin, msg.payload.tool_call_id))) {
         deps.onPendingChange();
       }
+    }
+    // A Request that did not complete takes its undecided calls with it: the engine withdrew the
+    // question before it ended the Request, and asks again when the model repeats the call.
+    if (
+      isEventMessage(msg) &&
+      msg.payload.type === "request_end" &&
+      msg.payload.status !== "completed"
+    ) {
+      clearPendingOf(msg.origin);
     }
     if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
@@ -781,7 +787,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           // The main session's approvals converged server-side with the run; a subagent
           // child's stay pending — and rendered — until the user decides.
           notifyTaskIdle(model);
-          clearMainPending();
+          // The main session's only: a subagent child outlives the parent's task, and the server
+          // keeps its question pending across idle (see the registry's denyMain), so dropping the
+          // card here would hide a question that still blocks the child.
+          clearPendingOf(undefined);
           deps.onModelChange();
         }
         return;

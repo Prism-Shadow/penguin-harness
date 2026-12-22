@@ -196,22 +196,24 @@ interface GenerativeModelConfig {
 type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the command policy's veto
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
-  context?: ApprovalContext, // why the call needs a person, when the command policy says so
+  context?: ApprovalContext,
 ) => Promise<ApprovalDecision>;
 interface ApprovalContext {
-  reason?: ApprovalReason;
+  reason?: ApprovalReason; // why the call needs a person, when the command policy says so
+  signal?: AbortSignal;    // fires once nobody waits for the answer any more
 }
 type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask` rule matched
 ```
 
 | Rule | Behavior |
 | --- | --- |
-| Call frequency | Called exactly once per complete `tool_call` |
+| Call frequency | Called at most once per complete `tool_call`, one call at a time. A call whose request failed or was stopped before its turn came is not asked about |
+| Question withdrawn | `context.signal` fires once the answer is no longer needed: the call's request failed, or the user stopped the run. Take the question off the screen; whatever the callback returns afterwards is ignored. It may also fire after the answer was given, when there is nothing left to take back |
 | Callback throws | Counts as `deny` |
 | No callback injected | The engine denies everything (the conservative default) |
 | Subagents | A subagent inherits its parent's approval callback, invoked with an `origin` tag, so the approval policy spans the whole delegation tree |
 
-`"forbidden"` is never a host's answer. `Session.run` wraps the injected callback with the [Project command policy](/configuration#command-policy), so while that policy is switched on, a command a `deny` rule matches gets `"forbidden"` before the host is asked at all. A command an `ask` rule matches reaches the callback with `{ reason: { kind: "policy", rule } }`: the host must not answer it by approval mode alone, and puts it to a person (the server does so under every mode but `deny-all`). Every other call arrives with no second argument, as before. The engine itself always calls with the call alone and never reads the reason.
+`"forbidden"` is never a host's answer. `Session.run` wraps the injected callback with the [Project command policy](/configuration#command-policy), so while that policy is switched on, a command a `deny` rule matches gets `"forbidden"` before the host is asked at all. A command an `ask` rule matches reaches the callback with `{ reason: { kind: "policy", rule } }`: the host must not answer it by approval mode alone, and puts it to a person (the server does so under every mode but `deny-all`). Every other call arrives without a `reason`. The engine itself passes only the `signal` and never reads the reason.
 
 The second argument is optional, so a callback written for the one-argument signature still compiles; it then decides an `ask` hit like any other call. A child Session forwards nothing extra: the callback it inherits is the parent's policy wrapper, and the child's reason travels with the call through it.
 

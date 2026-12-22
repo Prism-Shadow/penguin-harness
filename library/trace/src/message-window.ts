@@ -41,6 +41,8 @@
  * the Session it came from), so no cached record changes. A `session_update` is metadata like
  * `session_meta`: no item, no Task, no timing. Version 5 has it so: a harness that predates the
  * record cached a shard holding one (after a downgrade) as an event that advances the open Task.
+ * Version 6 takes an approval wait off a Request's time only when it held the reply back
+ * (reply-timing.ts in @prismshadow/amsp/records).
  *
  * Scan state is carried across shards (a Task can span a rotation). Cached per-shard
  * prefix records (trace_files.page_stats) persist the carry so old shards are read at
@@ -53,11 +55,13 @@ import {
   parseInPlaceModelSwitch,
   parseModelSwitchMessage,
 } from "@prismshadow/amsp/markers";
+import { generationMs, openReplyTiming } from "@prismshadow/amsp/records";
+import type { ReplyTiming } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { MessageCursor, WindowPriorStats } from "./trace.js";
 
 /** Bump when any counting/boundary rule changes: cached page_stats records with an older version are recomputed. */
-export const CACHE_VERSION = 5;
+export const CACHE_VERSION = 6;
 
 /** Open-Task bookkeeping carried across messages (mirrors StreamModel.task* fields). */
 interface TaskCarry {
@@ -80,10 +84,8 @@ interface TaskCarry {
    * written by a pre-stamp core (see the user-text branch).
    */
   turnToolOutputs: boolean;
-  /** Open Request's begin timestamp (ms), null between Requests (mirrors StreamModel.openRequestBeginMs). */
-  reqBeginMs: number | null;
-  /** Approval wait accumulated inside the open Request (ms), deducted at its end (mirrors StreamModel.openApprovalWaitMs). */
-  reqApprovalWaitMs: number;
+  /** The open Request's timing, null between Requests (mirrors StreamModel.openRequest). */
+  request: ReplyTiming | null;
   /** This Task's model-API time so far (ms; mirrors task-stats taskLlmMs). */
   apiMs: number;
   /**
@@ -157,8 +159,7 @@ export function initialScanState(): ScanState {
       sawReply: false,
       pendingCompactionUsage: false,
       turnToolOutputs: false,
-      reqBeginMs: null,
-      reqApprovalWaitMs: 0,
+      request: null,
       apiMs: 0,
       openTools: {},
       toolIntervals: [],
@@ -237,11 +238,19 @@ function startTask(state: ScanState, ms: number | null): void {
   t.sawReply = false;
   t.pendingCompactionUsage = false;
   t.turnToolOutputs = false;
-  t.reqBeginMs = null;
-  t.reqApprovalWaitMs = 0;
+  t.request = null;
   t.apiMs = 0;
   t.openTools = {};
   t.toolIntervals = [];
+}
+
+/** A thinking or tool_call record of the open Request's reply: when it was made, and since when. */
+function noteProduced(state: ScanState, ms: number | null, startedAt: unknown): void {
+  const { request } = state.task;
+  if (request === null || ms === null) return;
+  request.produced.push(ms);
+  const startedMs = typeof startedAt === "string" ? Date.parse(startedAt) : NaN;
+  if (Number.isFinite(startedMs)) request.produced.push(startedMs);
 }
 
 /** A non-user item entered the stream: the user-item run breaks (buildOutline's lastWasUser = false). */
@@ -393,6 +402,7 @@ export async function scanMessages(
       }
       if (p.type === "text" && p.role === "assistant" && typeof p.text === "string") {
         touchTask(state, ms);
+        if (ms !== null) state.task.request?.produced.push(ms);
         // Blank fidelity-only messages produce no item (stream-model discards them).
         if (p.text.trim() !== "") {
           state.task.sawReply = true;
@@ -402,11 +412,13 @@ export async function scanMessages(
       }
       if (p.type === "thinking") {
         touchTask(state, ms);
+        noteProduced(state, ms, p.started_at);
         if (typeof p.thinking === "string" && p.thinking.trim() !== "") breakRuns(state);
         continue;
       }
       if (p.type === "tool_call") {
         touchTask(state, ms);
+        noteProduced(state, ms, p.started_at);
         // Execution starts here unless an approval follows and moves it (mirrors
         // stream-model's settleToolDuration, which prefers approvalAtMs over callStartedAtMs).
         if (ms !== null && typeof p.tool_call_id === "string" && p.tool_call_id !== "") {
@@ -455,16 +467,13 @@ export async function scanMessages(
         continue;
       }
       if (t === "request_end") {
-        // Pair with request_begin for this Task's API time, deducting the approval wait that
-        // falls inside the span (core awaits approval inside the streaming loop). Settled
-        // before the compaction guard below so a compaction Request still clears the pairing;
-        // its time is excluded here exactly as it is from the Chat page's elapsed.
-        const reqBeginMs = state.task.reqBeginMs;
-        const reqWaitMs = state.task.reqApprovalWaitMs;
-        state.task.reqBeginMs = null;
-        state.task.reqApprovalWaitMs = 0;
-        if (!state.compactionActive && reqBeginMs !== null && ms !== null) {
-          state.task.apiMs += Math.max(0, ms - reqBeginMs - reqWaitMs);
+        // Pair with request_begin for this Task's API time. Settled before the compaction guard
+        // below so a compaction Request still clears the pairing; its time is excluded here
+        // exactly as it is from the Chat page's elapsed.
+        const request = state.task.request;
+        state.task.request = null;
+        if (!state.compactionActive && request !== null && ms !== null) {
+          state.task.apiMs += generationMs(request, ms);
         }
         if (state.compactionActive) continue; // compaction requests render nothing
         if (ms !== null) state.task.lastReqEndMs = ms;
@@ -535,18 +544,18 @@ export async function scanMessages(
         // outputs have been sent with it (mirrors stream-model's request_begin reset;
         // compaction requests don't consume the pending turn state).
         if (!state.compactionActive) state.task.turnToolOutputs = false;
-        if (ms !== null) state.task.reqBeginMs = ms;
+        if (ms !== null) state.task.request = openReplyTiming(ms);
         continue;
       }
       if (t === "approval_decision") {
-        // The human wait ran inside the open Request (core awaits approval in the streaming
-        // loop), so it is deducted from API time; execution only begins now, so the tool's
-        // interval start moves here (mirrors stream-model noteApprovalWait + settleToolDuration).
+        // A wait inside the open Request may have held its reply back (see reply-timing.ts);
+        // execution only begins now, so the tool's interval start moves here (mirrors
+        // stream-model noteApprovalWait + settleToolDuration).
         const id = (p as { tool_call_id?: unknown }).tool_call_id;
         if (ms !== null && typeof id === "string") {
           const calledMs = state.task.openTools[id];
           if (calledMs !== undefined) {
-            if (ms > calledMs) state.task.reqApprovalWaitMs += ms - calledMs;
+            if (ms > calledMs) state.task.request?.waits.push([calledMs, ms]);
             state.task.openTools[id] = ms;
           }
         }

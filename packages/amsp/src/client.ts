@@ -41,12 +41,14 @@ export type ApprovalAnswer = "allow" | "deny";
 
 /**
  * Decides one tool call the server holds for an answer: the call (a `tool_call` record's payload)
- * and, for a subagent's call, the child Session chain it came through.
+ * and, for a subagent's call, the child Session chain it came through. `signal` fires when the
+ * answer is no longer needed: someone answered first, or the call's request failed and the model
+ * is asked again. The client then ignores the answer and may ask about the next call at once.
  */
 export type OnApproval = (
   toolCall: ToolCallPayload,
   origin: MessageOrigin[] | undefined,
-  ctx: { sessionId: string },
+  ctx: { sessionId: string; signal: AbortSignal },
 ) => Promise<ApprovalAnswer> | ApprovalAnswer;
 
 export interface RunOptions {
@@ -105,11 +107,12 @@ const END: IteratorResult<AmspRecord> = { value: undefined, done: true };
  * has no `approval_decision` yet, it keeps one look open on `GET …/sessions/:id/approvals?wait=30`
  * and hands every call that look returns to `onApproval` once, posting the answer. It stops when
  * every call it saw has its decision or ended with a Request that did not complete, or the run
- * ends. The engine records a decision for every call it runs, the automatic ones included,
- * before the call's Request ends, so the loop always comes to rest.
+ * ends. The engine records a decision for every call it runs, the automatic ones included, so
+ * the loop always comes to rest.
  *
  * No look is opened while an answer is being decided or posted: the server still lists that call
- * until the answer lands, and the look would come back with it at once, over and over.
+ * until the answer lands, and the look would come back with it at once, over and over. A call that
+ * was settled without that answer is on the list no longer, and holds nothing up.
  */
 class ApprovalLoop {
   readonly #transport: Transport;
@@ -121,7 +124,8 @@ class ApprovalLoop {
   readonly #undecided = new Map<string, string>();
   /** Calls this loop has answered, or is answering. */
   readonly #answered = new Set<string>();
-  #inFlight = 0;
+  /** The questions being decided or posted, by approvalKey; aborted once nobody needs the answer. */
+  readonly #asking = new Map<string, AbortController>();
   #look: AbortController | null = null;
   #open = true;
 
@@ -145,31 +149,39 @@ class ApprovalLoop {
   record(rec: AmspRecord): void {
     const p = rec.payload as { type?: string; tool_call_id?: string; status?: string };
     if (rec.type === "model_msg" && p.type === "tool_call") {
-      // A decision follows every call the server dispatches, before its Request ends.
+      // A decision follows every call of a Request that completes, perhaps after its end.
       this.#undecided.set(approvalKey(rec.origin, p.tool_call_id ?? ""), originKey(rec.origin));
       this.#kick();
     } else if (rec.type === "event_msg" && p.type === "approval_decision") {
-      this.#undecided.delete(approvalKey(rec.origin, p.tool_call_id ?? ""));
-      if (!this.#wanted()) this.#look?.abort();
+      this.#settled(approvalKey(rec.origin, p.tool_call_id ?? ""));
     } else if (rec.type === "event_msg" && p.type === "request_end" && p.status !== "completed") {
       // A Request that did not complete: a call of its Session still undecided was closed with
-      // it (an interruption or a failure cut the call short) and is never dispatched.
+      // it (cut short, or its question withdrawn) and is never dispatched.
       const origin = originKey(rec.origin);
-      for (const [key, from] of this.#undecided) if (from === origin) this.#undecided.delete(key);
-      if (!this.#wanted()) this.#look?.abort();
+      for (const [key, from] of this.#undecided) if (from === origin) this.#settled(key);
     }
+  }
+
+  /** The call needs no answer of ours any more: an open look for it closes, a question about it ends. */
+  #settled(key: string): void {
+    this.#undecided.delete(key);
+    this.#asking.get(key)?.abort();
+    this.#asking.delete(key);
+    if (this.#wanted()) this.#kick();
+    else this.#look?.abort();
   }
 
   /** The run is over: nothing more is answered. */
   stop(): void {
     this.#open = false;
     this.#look?.abort();
+    for (const asking of this.#asking.values()) asking.abort();
   }
 
   /** Whether a look should be open: an undecided call nobody is answering, and no answer underway. */
   #wanted(): boolean {
     if (!this.#open || this.#runSignal.aborted) return false;
-    if (this.#sessionId === null || this.#inFlight > 0) return false;
+    if (this.#sessionId === null || this.#asking.size > 0) return false;
     for (const key of this.#undecided.keys()) if (!this.#answered.has(key)) return true;
     return false;
   }
@@ -208,7 +220,7 @@ class ApprovalLoop {
         const key = approvalKey(approval.origin, approval.tool_call.tool_call_id);
         if (this.#answered.has(key)) continue;
         this.#answered.add(key);
-        void this.#answer(sessionId, approval);
+        void this.#answer(sessionId, approval, key);
       }
     }
     this.#look = null;
@@ -219,19 +231,23 @@ class ApprovalLoop {
    * answered first in the Web App, or the run ended) is not a failure. Any other failure to answer
    * would leave the run waiting for good, so it ends the run.
    */
-  async #answer(sessionId: string, approval: PendingApproval): Promise<void> {
-    this.#inFlight += 1;
+  async #answer(sessionId: string, approval: PendingApproval, key: string): Promise<void> {
+    const asking = new AbortController();
+    this.#asking.set(key, asking);
     try {
       let decision: ApprovalAnswer = "deny";
       if (this.#onApproval) {
         try {
-          const answer = await this.#onApproval(approval.tool_call, approval.origin, { sessionId });
+          const answer = await this.#onApproval(approval.tool_call, approval.origin, {
+            sessionId,
+            signal: asking.signal,
+          });
           decision = answer === "allow" ? "allow" : "deny";
         } catch {
           decision = "deny";
         }
       }
-      if (!this.#open) return;
+      if (!this.#open || asking.signal.aborted) return;
       try {
         await this.#transport.post(
           approvalPath(sessionId, approval.tool_call.tool_call_id),
@@ -244,7 +260,7 @@ class ApprovalLoop {
         this.#fail(err);
       }
     } finally {
-      this.#inFlight -= 1;
+      this.#asking.delete(key);
       this.#kick();
     }
   }

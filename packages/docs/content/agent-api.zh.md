@@ -264,7 +264,7 @@ const result = await client.run({
 });
 ```
 
-- `onApproval(toolCall, origin, { sessionId })` 收到 `tool_call` 记录的载荷、子 Agent 调用所经的子 Session 链（主会话的调用为 `undefined`），以及这次运行的 Session id。
+- `onApproval(toolCall, origin, { sessionId, signal })` 收到 `tool_call` 记录的载荷、子 Agent 调用所经的子 Session 链（主会话的调用为 `undefined`）、这次运行的 Session id，以及一个 `signal`：不再需要答案时触发，即有人先作了答，或调用所属的模型请求失败、正在重新发起。客户端忽略迟到的答案，继续处理下一个调用。
 - 记录把工具调用的参数作为 JSON 字符串传送，`parseArguments` 把它转成对象：没有参数时为 `{}`，解析不成对象时为 `null`。
 - 已经有人在 Web App 里回答过的审批不算错误。服务器因其他原因拒绝接受的回答（例如运行途中密钥被删除）会以那个 `AmspHttpError` 结束运行，并断开连接，让服务器中止运行，而不是一直等下去。
 - 自行读取流的程序可以用 `client.approvals(sessionId, wait?)` 和 `client.approve(sessionId, toolCallId, decision)` 手动列出和回答。
@@ -368,7 +368,7 @@ interface RunOptions {
   onApproval?: (
     toolCall: ToolCallPayload,
     origin: string[] | undefined,
-    ctx: { sessionId: string },
+    ctx: { sessionId: string; signal: AbortSignal },
   ) => "allow" | "deny" | Promise<"allow" | "deny">;
 }
 
