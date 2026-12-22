@@ -1058,15 +1058,15 @@ export function ChatInput({
   textRef.current = text;
   // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
   // its uploads carry on; any other composer owns one for its life and drops it on unmount.
-  const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
-  /** The tray went to another conversation (handOver), which disposes of it. */
-  const trayGivenAway = useRef(false);
+  const [tray, setTray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
+  /** The tray that went to another conversation (handOver), which disposes of it. */
+  const trayGivenAway = useRef<AttachmentTray | null>(null);
   useEffect(
     () =>
       draftUploads?.tray === tray
         ? undefined
         : () => {
-            if (!trayGivenAway.current) tray.dispose();
+            if (trayGivenAway.current !== tray) tray.dispose();
           },
     [tray, draftUploads],
   );
@@ -1558,7 +1558,11 @@ export function ChatInput({
       skills: selectedSkills,
       tray: tray.isEmpty ? null : tray,
     };
-    trayGivenAway.current = given.tray !== null;
+    if (given.tray !== null) {
+      trayGivenAway.current = given.tray;
+      setTray(new AttachmentTray());
+    }
+    setSelectedSkills([]);
     setText("");
     onTextChange?.("");
     return given;
