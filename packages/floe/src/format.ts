@@ -35,7 +35,7 @@ const isCurrency = (code: string): boolean => {
 
 /** Whether a `format` is one `formatFigure` knows. */
 export const isFormat = (format: string): boolean =>
-  format === "number" || format === "compact" || format === "percent" || isCurrency(format);
+  ["number", "compact", "percent", "ratio"].includes(format) || isCurrency(format);
 
 /** Text stays as written; null is a dash. */
 export function formatFigure(
@@ -47,9 +47,9 @@ export function formatFigure(
   if (typeof value === "string") {
     return figure.unit !== undefined ? withUnit(value, figure.unit) : value;
   }
-  // -0 and a rounding residue read as 0.
-  const number = Number(value.toPrecision(12)) + 0;
   const { format = "number", digits, unit } = figure;
+  // -0 and a rounding residue read as 0.
+  const number = Number((format === "ratio" ? value * 100 : value).toPrecision(12)) + 0;
   const options: Intl.NumberFormatOptions = {};
   if (digits !== undefined) {
     options.minimumFractionDigits = digits;
@@ -68,7 +68,7 @@ export function formatFigure(
     options.maximumFractionDigits = Math.abs(number) > 0 && Math.abs(number) < 0.01 ? 4 : 2;
   }
   let text = (numberFormat(lang, options)?.format(number) ?? String(number)).replace("-", "−");
-  if (format === "percent") text += "%";
+  if (format === "percent" || format === "ratio") text += "%";
   return unit !== undefined ? withUnit(text, unit) : text;
 }
 

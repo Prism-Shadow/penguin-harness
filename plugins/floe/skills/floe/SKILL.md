@@ -51,12 +51,12 @@ Asking. The reader changes a value; every expression that uses it follows.
 - To ask several: controls inside `<Form title submit="Continue">`. Do not add a Button to a Form.
 - `<Button send="text for the message box">Label</Button>` `<Button set={{nights: 3}}>Reset</Button>`
 
-Everywhere: `tone` is neutral, info, success, warning, danger. `format` is number, compact, percent (12 is 12%), or a currency such as usd, cny. `source`, `href`, `asOf` go on Card, Stat, Chart. `show={condition}` shows a block only sometimes.
+Everywhere: `tone` is neutral, info, success, warning, danger. `format` is number, compact, percent (12 is 12%), ratio (0.12 is 12%; use it for a rate you calculate with), or a currency such as usd, cny. `source`, `href`, `asOf` go on Card, Stat, Chart. `show={condition}` shows a block only sometimes.
 
 ## Values
 
 - `name="text"` or `name={expression}`. Lists and objects go in braces: `options={["A", "B"]}`.
-- An expression computes a value: numbers, text, state names, `+ - * / %`, `== != < > && || !`, `a ? b : c`, `list[0]`, `obj.key`, and round, min, max, sum, avg, abs, pow, sqrt, floor, ceil, length, join, format, range(1, 12), map(list, x => x * 2), filter(list, x => x > 2).
+- An expression computes a value: numbers, text, state names, `+ - * / %`, `== != < > && || !`, `a ? b : c`, `list[0]`, `obj.key`, and round, min, max, sum, avg, abs, pow, sqrt, floor, ceil, length, join, format, range(1, 12) (1 to 12, both included), map(list, x => x * 2), filter(list, x => x > 2).
 - `<State a={1} />` declares a value; `<State total={a * 2} />` follows it. A control's `bind` declares its own.
 - `{total}` works in the text inside a block, not in the Markdown around it.
 - It is not React: no other tags or HTML inside blocks, no style, no onClick, no hooks, no loops over tags. Never put the reply's tags in a code fence.

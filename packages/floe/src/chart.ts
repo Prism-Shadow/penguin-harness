@@ -194,8 +194,14 @@ function seriesColumns(written: {
 }
 
 /** One precision for the whole chart, so its figures line up; none when they are all whole. */
-export function commonDigits(chart: Pick<FloeChartProps, "series">): { digits?: number } {
-  const values = chart.series.flatMap((series) => series.values).filter((value) => value !== null);
+export function commonDigits(
+  chart: Pick<FloeChartProps, "series">,
+  format?: string,
+): { digits?: number } {
+  const values = chart.series
+    .flatMap((series) => series.values)
+    .filter((value) => value !== null)
+    .map((value) => (format === "ratio" ? Number((value * 100).toPrecision(12)) : value));
   if (values.every(Number.isInteger)) return {};
   const largest = Math.max(...values.map(Math.abs));
   if (largest >= 1000) return { digits: 0 };

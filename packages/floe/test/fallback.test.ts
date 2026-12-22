@@ -107,6 +107,7 @@ describe("figures", () => {
     [1200, { format: "usd" }, "$1,200"],
     [1200.5, { format: "usd" }, "$1,200.50"],
     [-3, { format: "percent" }, "−3%"],
+    [0.175, { format: "ratio" }, "17.5%"],
     [1_250_000, { format: "compact" }, "1.3M"],
     [3, { unit: "days" }, "3 days"],
     [21, { unit: "°C" }, "21°C"],
