@@ -37,6 +37,16 @@ export function modelLabel(m: Pick<ModelRowLike, "displayName" | "modelId">): st
   return m.displayName?.trim() || m.modelId;
 }
 
+/**
+ * The words before a model's own name that say whose it is ("DeepSeek " in "DeepSeek V4.1 Flash"),
+ * and the rest, for a place that may have room for the name alone. Only where the rest still names
+ * the model by itself: it starts with a letter, and more follows ("Gemini 3.1 Pro" stays whole).
+ */
+export function splitFamily(label: string): [family: string, name: string] {
+  const cut = /^\p{L}+ (?=\p{L}\S* \S)/u.exec(label)?.[0].length ?? 0;
+  return [label.slice(0, cut), label.slice(cut)];
+}
+
 /** One provider group as the picker shows it: the rail entry and the rows behind it. */
 export interface PickerGroup<T> {
   /** The group key (the rows' `provider` field). */

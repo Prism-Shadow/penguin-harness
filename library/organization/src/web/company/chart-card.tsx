@@ -260,7 +260,12 @@ export function ChartCard({
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <MetaLineItem className={cn("shrink-0 tabular-nums last:shrink-0", warned && "text-foreground")}>
+                    <MetaLineItem
+                      className={cn(
+                        "shrink-0 tabular-nums last:shrink-0",
+                        warned && "text-foreground",
+                      )}
+                    >
                       {warned && <StatusIcon status={tone === "danger" ? "error" : "warning"} />}
                       {spend}
                     </MetaLineItem>

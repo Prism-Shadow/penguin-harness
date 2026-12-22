@@ -1,7 +1,9 @@
 /**
  * The preload of the app's own windows, the main one and those New Window opens: the
- * window-controls bridge and the downloads bridge, and nothing else. It runs sandboxed with
- * context isolation, and the page sees only what `contextBridge` hands it as `window.penguinWindow`:
+ * window-controls bridge, the downloads bridge, the application menu's (`window.penguinMenu`,
+ * menu-bridge.ts) and the notifications' (`window.penguinNotices`, notice-bridge.ts), and nothing
+ * else. It runs sandboxed with context isolation, and the page sees
+ * only what `contextBridge` hands it. As `window.penguinWindow`:
  *
  * - `minimize()`, `toggleMaximize()` and `close()`;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
@@ -42,6 +44,8 @@ import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
 import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
+import { menuBridge } from "./menu-bridge.js";
+import { noticeBridge } from "./notice-bridge.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -104,6 +108,8 @@ const downloads = {
     ipcRenderer.send(DOWNLOAD_CHANNEL.act, id, action),
 };
 
+contextBridge.exposeInMainWorld("penguinMenu", menuBridge(ipcRenderer));
+contextBridge.exposeInMainWorld("penguinNotices", noticeBridge(ipcRenderer));
 contextBridge.exposeInMainWorld("penguinWindow", {
   platform: process.platform,
   bandHeight: TITLE_BAR_HEIGHT,

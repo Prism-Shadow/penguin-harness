@@ -78,8 +78,8 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | 插件 | 包名 | 新 `default_agent` 预装 |
 | --- | --- | --- |
 | A2UI 交互式回答 | `@penguinharness/a2ui` | 是 |
-| 智能体公司 | `@penguinharness/agent-company` | 是 |
-| 智能体开发 | `@penguinharness/agent-development` | 是 |
+| Agent 公司 | `@penguinharness/agent-company` | 是 |
+| Agent 开发 | `@penguinharness/agent-development` | 是 |
 | 浏览器自动化 | `@penguinharness/browser-automation` | 是 |
 | 电脑操作 | `@penguinharness/computer-use` | 是 |
 | 数据分析 | `@penguinharness/data-analysis` | 是 |

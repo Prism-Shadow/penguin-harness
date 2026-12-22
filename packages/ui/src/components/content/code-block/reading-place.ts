@@ -41,7 +41,8 @@ export function readReadingPlace(box: HTMLElement): ReadingPlace {
   for (;;) {
     const next = childAt(at, edge);
     // Down to the smallest block: what stands in a row of text moves along the row as it wraps.
-    if (next === null || getComputedStyle(at.children[next.index]!).display.startsWith("inline")) break;
+    if (next === null || getComputedStyle(at.children[next.index]!).display.startsWith("inline"))
+      break;
     at = at.children[next.index]!;
     block.push(next.index);
     place.inset = next.rect.top - edge;

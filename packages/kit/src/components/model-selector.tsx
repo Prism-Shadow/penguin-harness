@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { BoxIcon, ChevronDownIcon } from "lucide-react"
-import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -160,13 +159,11 @@ function ModelSelectorTrigger({
 }: React.ComponentProps<typeof PopoverTrigger> &
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
   const t = useKitStrings()
-  const hasLogo = hasChildElement(children, (el) => el.type === ModelSelectorLogo, true)
   return (
     <PopoverTrigger
       data-slot="model-selector-trigger"
       data-variant={variant}
       data-size={size}
-      data-has-logo={hasLogo ? "" : undefined}
       render={<Button variant={variant} size={size} />}
       className={cn("pk-model-selector-trigger min-w-0", className)}
       {...props}
@@ -297,15 +294,10 @@ function ModelSelectorLogo({
   src,
   className,
   children,
-  ref,
   ...props
 }: React.ComponentProps<"span"> & { provider: string; src?: string }) {
-  const localRef = React.useRef<HTMLSpanElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  useAncestorFlag(localRef, '[data-slot="model-selector-trigger"]', "data-has-logo")
   return (
     <span
-      ref={composedRef}
       data-slot="model-selector-logo"
       data-provider={provider}
       aria-hidden="true"
