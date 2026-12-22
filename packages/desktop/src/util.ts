@@ -275,6 +275,31 @@ export function hidesOnClose(state: {
   return !state.quitting && state.trayShown && state.closeToTray;
 }
 
+/** The part of a BrowserWindow that hiding it takes. */
+export interface HiddenWindow {
+  isDestroyed(): boolean;
+  isFullScreen(): boolean;
+  setFullScreen(on: boolean): void;
+  once(event: "leave-full-screen", listener: () => void): unknown;
+  hide(): void;
+}
+
+/**
+ * Hides the main window in place of closing it. On macOS a window in full screen has a Space of its
+ * own, and hidden there it leaves that Space standing, black and empty: it goes back to a window
+ * first, as macOS itself does with one that closes.
+ */
+export function putAway(window: HiddenWindow, platform: NodeJS.Platform): void {
+  if (platform !== "darwin" || !window.isFullScreen()) {
+    window.hide();
+    return;
+  }
+  window.once("leave-full-screen", () => {
+    if (!window.isDestroyed()) window.hide();
+  });
+  window.setFullScreen(false);
+}
+
 /**
  * Calls `listener` on each announcement that the app is on its way out, whichever comes
  * first — what `quitting` above has to know before any window is asked to close.

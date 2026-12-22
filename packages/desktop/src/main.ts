@@ -194,6 +194,7 @@ import {
   isLocalSurfaceUrl,
   MAX_SERVER_RESTARTS,
   onLeaving,
+  putAway,
   RENDERER_HEALTHY_MS,
   rendererGoneLine,
   rendererReloadDelayMs,
@@ -418,7 +419,7 @@ function createWindow(url: string): void {
     });
     if (hide) {
       event.preventDefault();
-      win?.hide();
+      if (win !== null) putAway(win, process.platform);
     } else if (quitInsteadOfClosing()) event.preventDefault();
   });
   win.on("closed", () => {
