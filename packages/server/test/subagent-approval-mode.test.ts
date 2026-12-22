@@ -21,8 +21,12 @@
  * - Given a Session a person opened, a parent is never looked for: it stays on its own mode.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { ProjectCreateResponse, SessionCreateResponse } from "../src/api/types.js";
-import type { ApprovalMode, SessionInfo } from "../src/api/types.js";
+import type {
+  ApprovalMode,
+  ProjectCreateResponse,
+  SessionCreateResponse,
+  SessionInfo,
+} from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser, restartTestApp, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
