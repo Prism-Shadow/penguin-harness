@@ -52,7 +52,7 @@ import {
   type TerminalModifiers,
 } from "./terminal-keys";
 import { TouchScroll } from "./terminal-touch";
-import { followedGrid } from "./terminal-follow";
+import { followScreen } from "./terminal-follow";
 export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/internal";
 
 /**
@@ -343,6 +343,7 @@ export function TerminalView({
         if (loaded && !disposed) term.options.fontFamily = terminalFontFamily(true);
       });
       const fit = new FitAddon();
+      const screen = followScreen(term);
       term.loadAddon(fit);
       term.registerLinkProvider(terminalUrlProvider(term, links));
       // OSC 52: a program's own copy reaches the system clipboard — what tmux's copy mode
@@ -618,7 +619,10 @@ export function TerminalView({
       // another window attaches this one could never win its geometry back.
       container.addEventListener(
         "focusin",
-        () => connection.send(encodeResize(term.cols, term.rows, "claim")),
+        () => {
+          screen.tell();
+          connection.send(encodeResize(term.cols, term.rows, "claim"));
+        },
         { signal },
       );
 
@@ -665,8 +669,10 @@ export function TerminalView({
         // and was reaped while this page was away.
         recheck: async (id) =>
           (await probeJson<TerminalInfo>(`/api/terminals/${encodeURIComponent(id)}`)) !== null,
-        open: (id, handlers) =>
-          openTerminalStream(streamUrl(id, term.cols, term.rows, userId), handlers),
+        open: (id, handlers) => {
+          screen.tell();
+          return openTerminalStream(streamUrl(id, term.cols, term.rows, userId), handlers);
+        },
         onFrame: (frame, parsed) => {
           switch (frame.opcode) {
             // The restore stream is self-contained (reset + clear + repaint + cursor), so
@@ -675,6 +681,7 @@ export function TerminalView({
             case TerminalOpcode.Restore:
             case TerminalOpcode.Output:
               redrawn = true;
+              screen.beforeWrite();
               term.write(frame.text, parsed);
               break;
             case TerminalOpcode.Exit: {
@@ -717,14 +724,10 @@ export function TerminalView({
       // do. So fit on the trailing edge, and only tell the server when the GRID actually
       // changed; most pixel changes do not move it.
       let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-      let sentCols = term.cols;
-      let sentRows = term.rows;
       const settle = (): void => {
         fit.fit();
         term.options.scrollback = SCROLLBACK;
-        if (term.cols === sentCols && term.rows === sentRows) return;
-        sentCols = term.cols;
-        sentRows = term.rows;
+        if (!screen.tell()) return;
         redrawn = false;
         connection.send(encodeResize(term.cols, term.rows, "update"));
       };
@@ -743,10 +746,8 @@ export function TerminalView({
         }
         const wanted = fit.proposeDimensions();
         if (wanted === undefined || Number.isNaN(wanted.cols) || Number.isNaN(wanted.rows)) return;
-        const { cols, rows } = followedGrid(term.buffer.active, term, wanted);
-        if (cols === term.cols && rows === term.rows) return;
         term.options.scrollback = SCROLLBACK_MOVING;
-        term.resize(cols, rows);
+        if (!screen.follow(wanted)) return;
         const spent = performance.now() - from;
         followAt = from + Math.max(FOLLOW_GAP_MS, spent * FOLLOW_SHARE);
       };

@@ -1,7 +1,12 @@
 import headless from "@xterm/headless";
 import type { IBuffer } from "@xterm/xterm";
 import { afterEach, describe, expect, it } from "vitest";
-import { followedGrid, type TerminalGrid } from "../terminal-follow";
+import {
+  followScreen,
+  followedGrid,
+  type Screen as Followed,
+  type TerminalGrid,
+} from "../terminal-follow";
 
 const { Terminal } = headless;
 type Screen = InstanceType<typeof Terminal>;
@@ -97,5 +102,68 @@ describe("followedGrid", () => {
       cols: 80,
       rows: 24,
     });
+  });
+});
+
+describe("followScreen", () => {
+  /**
+   * A panel dragged from 80 to `to` columns and, where `back`, to 80 again, over a program that
+   * draws three bars over themselves every `every` ms at the width it was told. The last size is
+   * told at the rest. Returns the text at the end.
+   */
+  async function drag(
+    follows: boolean,
+    { to, back = false, every }: { to: number; back?: boolean; every: number },
+  ): Promise<string[]> {
+    const term = await screen("", 80, 40);
+    let now = 0;
+    const followed = followScreen(term as unknown as Followed, () => now);
+    let told = 80;
+    for (let drawn = 0; now <= 2600; now += 10) {
+      const way = Math.min(1, Math.max(0, (now - 300) / 1300));
+      const wanted = Math.round(80 + (to - 80) * (back ? Math.sin(way * Math.PI) : way));
+      if (follows && way > 0 && way < 1 && now % 70 === 0)
+        followed.follow({ cols: wanted, rows: 40 });
+      if (now === 1720) {
+        term.resize(wanted, 40);
+        followed.tell();
+        told = wanted;
+      }
+      if (now % every !== 0) continue;
+      followed.beforeWrite();
+      const bars = ["A", "B", "C"].map((name) => {
+        const head = `${name} ${String(drawn).padStart(4)} [`;
+        return `\r\x1b[2K${head}${"#".repeat(told - head.length - 2)}]\r\n`;
+      });
+      await new Promise<void>((done) =>
+        term.write(`${drawn === 0 ? "" : "\x1b[3A"}${bars.join("")}`, done),
+      );
+      drawn += 1;
+    }
+    return lines(term);
+  }
+
+  for (const every of [60, 400, 900])
+    it(`leaves nothing behind that a program draws every ${every} ms`, async () => {
+      for (const path of [{ to: 50 }, { to: 50, back: true }, { to: 110 }])
+        expect(await drag(true, { ...path, every }), JSON.stringify(path)).toEqual(
+          await drag(false, { ...path, every }),
+        );
+    });
+
+  it("follows again once the shell was told, and at once where nothing was written", async () => {
+    const term = await screen("$ ");
+    let now = 1000;
+    const followed = followScreen(term as unknown as Followed, () => now);
+    expect(followed.follow({ cols: 60, rows: 24 })).toBe(true);
+    followed.beforeWrite();
+    expect(term.cols).toBe(80);
+    now += 1000;
+    expect(followed.follow({ cols: 60, rows: 24 })).toBe(false);
+    term.resize(60, 24);
+    expect(followed.tell()).toBe(true);
+    expect(followed.tell()).toBe(false);
+    expect(followed.follow({ cols: 50, rows: 24 })).toBe(true);
+    expect(term.cols).toBe(50);
   });
 });
