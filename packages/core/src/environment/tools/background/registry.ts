@@ -29,7 +29,7 @@ const IDLE_SWEEP_MS = 60 * 60_000;
 
 /** Minimal contract a background session must satisfy to be managed by the registry. */
 export interface BackgroundTask {
-  /** Timestamp of the most recent access (used for LRU eviction); refreshed by the registry on register/get. */
+  /** Timestamp of the most recent access (used for LRU eviction); refreshed by the registry on register/get, and by whoever reaches the session another way. */
   lastUsed: number;
   /** Whether the session is still running (determines eviction priority). */
   running: boolean;
@@ -82,21 +82,28 @@ export class BackgroundRegistry<T extends BackgroundTask> {
    */
   makeRoom(evictRunning: boolean): boolean {
     if (this.tasks.size < this.maxTasks) return true;
-    let lruId: string | null = null;
-    let lruUsed = Number.POSITIVE_INFINITY;
-    for (const [id, t] of this.tasks) {
-      if (!t.running) {
-        this.remove(id); // Prefer evicting sessions that have already ended
-        return true;
-      }
-      if (t.lastUsed < lruUsed) {
-        lruUsed = t.lastUsed;
-        lruId = id;
-      }
+    const ended = this.leastRecentlyUsed((task) => !task.running);
+    if (ended !== null) {
+      this.remove(ended);
+      return true;
     }
     if (!evictRunning) return false;
-    if (lruId) this.remove(lruId);
+    const running = this.leastRecentlyUsed(() => true);
+    if (running !== null) this.remove(running);
     return this.tasks.size < this.maxTasks;
+  }
+
+  /** The id of the eligible session unused for longest (the one registered first on a tie); null when none is eligible. */
+  private leastRecentlyUsed(eligible: (task: T) => boolean): string | null {
+    let oldest: string | null = null;
+    let oldestUsed = Number.POSITIVE_INFINITY;
+    for (const [id, task] of this.tasks) {
+      if (eligible(task) && task.lastUsed < oldestUsed) {
+        oldest = id;
+        oldestUsed = task.lastUsed;
+      }
+    }
+    return oldest;
   }
 
   /**

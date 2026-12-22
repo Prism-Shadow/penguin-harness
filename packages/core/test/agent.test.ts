@@ -63,6 +63,7 @@ import {
 import { metaMaxTokens } from "../src/agent.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
+import { ManagedSubagentSession } from "../src/environment/tools/subagent/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
 import type {
@@ -919,6 +920,33 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       expect(before).not.toContain("run_subagent");
       expect(after).toEqual(before);
     } finally {
+      await parent.dispose();
+    }
+  });
+
+  it("a message sent while a child still opens its first context is read at its next step", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-early-message");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    scriptedProvider.state.replies = ["first answer", "second answer"];
+    const child = new ManagedSubagentSession(await lastSpawnedRunner().spawn({}));
+    try {
+      child.startRun([userText("look at A", "parent_agent")]);
+      // No request yet, so no Task its Session could steer.
+      expect(scriptedProvider.state.requests).toHaveLength(0);
+      expect(child.steer([userText("also look at B", "parent_agent")])).toBe(true);
+      expect(child.steer([userText("and at C", "parent_agent")])).toBe(true);
+      await child.whenSettled();
+      expect(child.exit).toEqual({ status: "completed" });
+      expect(scriptedProvider.state.requests).toHaveLength(2);
+      const second = JSON.stringify(scriptedProvider.state.requests[1]);
+      expect(second.indexOf("also look at B")).toBeGreaterThan(0);
+      expect(second.indexOf("and at C")).toBeGreaterThan(second.indexOf("also look at B"));
+      expect(child.lastAssistantText).toBe("second answer");
+    } finally {
+      child.kill();
+      await child.whenSettled();
       await parent.dispose();
     }
   });
