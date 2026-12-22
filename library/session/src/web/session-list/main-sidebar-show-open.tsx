@@ -22,6 +22,7 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
   const {
     rootRef,
     sessions,
+    placeOf,
     activeSessionId,
     groupMode,
     searching,
@@ -70,7 +71,7 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
     if (want === null || searching) return;
     const session = sessions.find((s) => s.sessionId === want.id);
     if (session === undefined) return;
-    const group = groupKeyOf(session, groupMode);
+    const group = groupKeyOf(session, groupMode, placeOf);
     if (collapsedGroups.has(group)) {
       if (want.unfold) toggleGroup(group);
       else wanted.current = null;
@@ -87,8 +88,12 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
 }
 
 /** The key of the group a conversation stands in. */
-function groupKeyOf(session: SessionInfo, mode: "workspace" | "agent" | "time"): string {
+function groupKeyOf(
+  session: SessionInfo,
+  mode: "workspace" | "agent" | "time",
+  usedAt: (s: SessionInfo) => string,
+): string {
   if (mode === "agent") return session.agentId;
-  if (mode === "time") return groupSessionsByTime([session], Date.now())[0]!.key;
+  if (mode === "time") return groupSessionsByTime([session], Date.now(), usedAt)[0]!.key;
   return workspaceGroupKey(session.workspace, machineForSession(session.sessionId));
 }

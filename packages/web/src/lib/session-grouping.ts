@@ -604,7 +604,7 @@ export interface TimeGroup<T = SessionInfo> {
 
 /**
  * Buckets Sessions by their last activity into the three time groups, in TIME_BUCKETS
- * order. Empty buckets are dropped — a "Last day" header over nothing states an absence
+ * order; `usedAt` is a row's last activity where the list knows better than the row. Empty buckets are dropped — a "Last day" header over nothing states an absence
  * the list is not asked to report. Members are sorted in activity order (compareActivityDesc;
  * the flat store list merges per-Agent responses, so its order is not one to rely on); the
  * sidebar re-orders them again for pins and manual sort. The caller has already cut the rows at
@@ -613,10 +613,11 @@ export interface TimeGroup<T = SessionInfo> {
 export function groupSessionsByTime<T extends ActivityKey>(
   sessions: readonly T[],
   nowMs: number,
+  usedAt: (row: T) => string = (row) => row.lastActiveAt,
 ): TimeGroup<T>[] {
   const byBucket = new Map<TimeBucket, T[]>();
   for (const s of sessions) {
-    const bucket = timeBucketOf(s.lastActiveAt, nowMs);
+    const bucket = timeBucketOf(usedAt(s), nowMs);
     const list = byBucket.get(bucket);
     if (list) list.push(s);
     else byBucket.set(bucket, [s]);

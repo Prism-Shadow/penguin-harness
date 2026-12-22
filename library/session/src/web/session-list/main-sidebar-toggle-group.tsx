@@ -20,6 +20,7 @@ export function useMainSidebarToggleGroup(
     hasMoreFor,
     activityWatermarkFor,
     keepsRow,
+    placeOf,
     sessions,
     currentProjectId,
     collapseStoreKey,
@@ -114,7 +115,7 @@ export function useMainSidebarToggleGroup(
           searching ? null : activityWatermarkFor(projectActiveAgents),
           keepsRow,
         );
-  const timeGroups = timeRows === null ? [] : groupSessionsByTime(timeVisible, Date.now());
+  const timeGroups = timeRows === null ? [] : groupSessionsByTime(timeVisible, Date.now(), placeOf);
 
   /** Agents with an unfetched page left; the whole-list "More" of time mode pages all of them at once. */
   const timeMoreAgents = projectActiveAgents.filter((id) => hasMoreFor(id));

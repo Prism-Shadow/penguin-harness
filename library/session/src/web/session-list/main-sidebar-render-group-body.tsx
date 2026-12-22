@@ -21,6 +21,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     groupMode,
     loading,
     keepsRow,
+    placeOf,
     pinnedSessions,
     sessionOrder,
     pendingLoads,
@@ -37,7 +38,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
       pinned: pinnedSessions,
       sortMode: effectiveSortMode,
       order: sessionOrder,
-      recencyOf: (s) => s.lastActiveAt,
+      recencyOf: placeOf,
     });
   const renderGroupBody = (
     groupKey: string,
