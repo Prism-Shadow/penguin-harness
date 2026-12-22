@@ -33,6 +33,7 @@ import {
   toggleMergedView,
   type DockPosition,
   panelLabel,
+  useOwnDocks,
 } from "../dock";
 
 /**
@@ -101,6 +102,9 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
   // The dot follows the agents tab's dock; with the panel closed it sits on the right
   // toggle — the edge the panel opens on.
   const pendingDock: DockPosition = panelDock("agents") ?? "right";
+  const rightOpen = useOwnDocks(isDockVisible("right"));
+  const bottomOpen = useOwnDocks(isDockVisible("bottom"));
+  const mergedOpen = useOwnDocks(mergedDockOpen());
 
   const bottomTitle = useShortcutTitle(S.dock.bottomDock, "dock.toggleBottom");
   const rightTitle = useShortcutTitle(S.dock.rightDock, "dock.toggleRight");
@@ -115,7 +119,7 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
           label={S.dock.bottomDock}
           tooltip={bottomTitle}
           icon={PanelBottomIcon}
-          active={mergedDockOpen()}
+          active={mergedOpen}
           pending={agentsPending}
           onToggle={toggleMergedView}
         />
@@ -132,7 +136,7 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
         label={S.dock.bottomDock}
         tooltip={bottomTitle}
         icon={PanelBottomIcon}
-        active={isDockVisible("bottom")}
+        active={bottomOpen}
         pending={agentsPending && pendingDock === "bottom"}
         onToggle={() => toggleDock("bottom")}
       />
@@ -141,7 +145,7 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
         label={S.dock.rightDock}
         tooltip={rightTitle}
         icon={PanelRightIcon}
-        active={isDockVisible("right")}
+        active={rightOpen}
         pending={agentsPending && pendingDock === "right"}
         onToggle={() => toggleDock("right")}
       />

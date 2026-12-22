@@ -8,7 +8,13 @@ import {
   type ReactNode,
 } from "react";
 import { layer } from "@prismshadow/penguin-ui";
-import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
+import {
+  DockAppEdge,
+  useDockBounds,
+  sessionAppPair,
+  slotDomId,
+  contextualDockPage,
+} from "./session-app-dock";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
@@ -182,7 +188,9 @@ export function PageSlot({
       className={`absolute inset-0 min-w-0 ${shown ? SLOT_ENTER : SLOT_LEAVE} ${SLOT_AT_ONCE} ${hidden ? "invisible" : ""}`}
       inert={!shown}
       style={style}
-      onPointerDownCapture={activate}
+      onPointerDownCapture={({ target }) => {
+        if (!(target instanceof Element && target.hasAttribute("data-dock-edge"))) activate();
+      }}
       onFocusCapture={activate}
     >
       <PageWorkspaceContext.Provider value={hidden ? workspace : lastShownIn.current}>
@@ -198,6 +206,7 @@ export function PageSlot({
           </PaneFocus.Provider>
         </PageIdentity.Provider>
       </PageWorkspaceContext.Provider>
+      {docked && bounds?.onEdge && <DockAppEdge id={id} />}
     </div>
   );
 }
