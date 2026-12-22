@@ -4963,14 +4963,11 @@
 
   /* MARK: PageHeader */
   /* PageFrame: one scroller and one centred column for every top-level page. The scrollbar's room
-     is reserved whether the page scrolls or not: on both sides, so the column stays centred, except
-     in a narrow window, which can't spare it twice. The padding steps with the frame's own width
-     (not the viewport's: a page beside an open sidebar is narrow sooner). */
+     is reserved whether the page scrolls or not, on its own side only: the column's gutter gives it
+     back below. The padding steps with the frame's own width (not the viewport's: a page beside an
+     open sidebar is narrow sooner). */
   .pk-page-frame {
     scrollbar-gutter: stable;
-    @variant md {
-      scrollbar-gutter: stable both-edges;
-    }
     @apply @container/page-frame h-full min-h-0 w-full flex-1 overflow-y-auto overscroll-contain;
   }
 
