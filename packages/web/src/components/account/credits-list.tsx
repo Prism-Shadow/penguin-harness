@@ -104,7 +104,7 @@ function CreditRow({ font }: { font: Credit }) {
 function CreditList({ label, credits }: { label: string; credits: readonly Credit[] }) {
   return (
     <section className="flex flex-col gap-2">
-      <h4 className="text-xs font-medium text-muted-foreground">{label}</h4>
+      <h3 className="text-xs font-medium text-muted-foreground">{label}</h3>
       <ItemGroup>
         {credits.map((credit, i) => (
           <Fragment key={credit.name}>

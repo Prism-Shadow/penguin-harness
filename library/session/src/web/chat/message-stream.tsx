@@ -1124,6 +1124,7 @@ export const MessageStream = memo(function MessageStream({
       scrollTop: el.scrollTop,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
+      clientWidth: el.clientWidth,
     });
     // Back at the end before this frame is painted.
     if (settling() && !returningRef.current) followToBottom(el, follow);

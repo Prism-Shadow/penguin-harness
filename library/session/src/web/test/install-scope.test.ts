@@ -133,6 +133,8 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
     "sessionStorage: scoped to one tab's history, so it cannot outlive a data root",
   "penguin.safeMode":
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
+  "penguin.settingsVisit":
+    "sessionStorage: an address and scroll positions of one tab's history, which no sweep reaches",
   "penguin.keptFiles":
     "an IndexedDB database, not a key: each row carries the install id, and the rows of another are swept",
   "penguin.somethingAddedLater":

@@ -137,6 +137,11 @@ function useStuckHeads<T extends HTMLElement>() {
  * fold. Only the viewport's own size is watched, so content growing while the person reads (a
  * streamed turn with `autoScroll` off) is not followed; a person who scrolled up is not moved; and
  * while a new turn is anchored at the top (the spacer shows) the primitive keeps that position.
+ *
+ * The end is set as the new size is laid out, before it paints. A frame later would be too late in
+ * a drag: the scroll event of the last correction arrives first, finds the next size's content
+ * below the fold, and would read that as the person having scrolled up. For the same reason a
+ * scroll event in a box of another size than the one last kept decides nothing.
  */
 function useStayAtEnd<T extends HTMLElement>() {
   const ref = React.useRef<T | null>(null)
@@ -144,21 +149,25 @@ function useStayAtEnd<T extends HTMLElement>() {
     const viewport = ref.current
     if (!viewport || typeof ResizeObserver === "undefined") return
     let atEnd = false
-    let frame = 0
+    let kept = { width: 0, height: 0 }
+    const size = () => ({ width: viewport.clientWidth, height: viewport.clientHeight })
     const measure = () => {
-      atEnd = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1
+      const now = size()
+      if (now.width !== kept.width || now.height !== kept.height) return
+      atEnd = viewport.scrollHeight - viewport.scrollTop - now.height <= 1
     }
     const observer = new ResizeObserver(() => {
+      kept = size()
       if (!atEnd) return
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const spacer = viewport.querySelector<HTMLElement>("[data-message-scroller-spacer]")
-        if (atEnd && (!spacer || spacer.hidden)) viewport.scrollTop = viewport.scrollHeight
-      })
+      const spacer = viewport.querySelector<HTMLElement>("[data-message-scroller-spacer]")
+      if (!spacer || spacer.hidden) viewport.scrollTop = viewport.scrollHeight
     })
     viewport.addEventListener("scroll", measure, { passive: true })
     observer.observe(viewport)
-    frame = requestAnimationFrame(measure)
+    const frame = requestAnimationFrame(() => {
+      kept = size()
+      measure()
+    })
     return () => {
       cancelAnimationFrame(frame)
       viewport.removeEventListener("scroll", measure)

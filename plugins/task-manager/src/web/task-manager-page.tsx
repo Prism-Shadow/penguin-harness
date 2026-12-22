@@ -873,6 +873,11 @@ export function TaskManagerPage() {
                 <EmptyTitle>{words.empty}</EmptyTitle>
                 <EmptyDescription>{words.emptyHint}</EmptyDescription>
               </EmptyHeader>
+              <EmptyContent>
+                <Button size="sm" onClick={() => navigate("/chat/new")}>
+                  {words.newChat}
+                </Button>
+              </EmptyContent>
             </Empty>
           ) : viewMode === "flat" ? (
             // The Sessions stat above already counts them, so the table's card has no header.

@@ -166,7 +166,7 @@ PageFrame
 └── PageFrameBleed
 ```
 
-`PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved, so a title keeps its place from page to page.
+`PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved (on both sides in a window of 48rem or more), so a title keeps its place from page to page.
 
 Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes the width that is left, the actions in `PageHeaderSecondary` hide, and `PageHeaderMore` shows in their place.
 

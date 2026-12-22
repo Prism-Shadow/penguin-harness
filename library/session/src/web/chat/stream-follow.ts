@@ -16,6 +16,11 @@
  *   intent and let the next streaming update snap the view back down under the gesture. Content
  *   shrinking (e.g. a group collapsing) that clamps scrollTop downward while still touching the
  *   bottom (≤1px) doesn't count as scrolling up.
+ * - A change of the transcript's width (a side panel or the sidebar dragged, a window resized)
+ *   wraps the same text anew. The browser can lay out more than one width before the page hears
+ *   of any: a wide one, shorter, pulls the offset down to its own end, and the narrow one that
+ *   stays is taller. The offset is then lower and short of the end, and no one scrolled: positions
+ *   at two widths are not compared, and a following view goes on following.
  * - The first scroll event has no direction to judge from, so it initializes from position
  *   (≥80px from bottom is treated as being at a historical position, i.e. not following) — this
  *   doesn't depend on the call-ordering guarantee of "must stick to bottom programmatically right
@@ -41,6 +46,8 @@ export interface ScrollMetrics {
   scrollTop: number;
   scrollHeight: number;
   clientHeight: number;
+  /** Left out where the caller does not know it: the width is then taken as unchanged. */
+  clientWidth?: number;
 }
 
 export interface StreamFollow {
@@ -76,6 +83,7 @@ export function createStreamFollow(
   let held = false;
   let lastTop: number | null = null;
   let lastHeight = 0;
+  let lastWidth: number | undefined;
   let lastDist = 0;
   let lastContentHeight = 0;
   let touchY: number | null = null;
@@ -85,6 +93,9 @@ export function createStreamFollow(
     const prevHeight = lastHeight;
     const prevDist = lastDist;
     const resized = prevHeight !== m.clientHeight || lastContentHeight !== m.scrollHeight;
+    const rewrapped =
+      m.clientWidth !== undefined && lastWidth !== undefined && m.clientWidth !== lastWidth;
+    lastWidth = m.clientWidth ?? lastWidth;
     lastContentHeight = m.scrollHeight;
     lastTop = m.scrollTop;
     lastHeight = m.clientHeight;
@@ -94,6 +105,7 @@ export function createStreamFollow(
       return;
     }
     if (m.scrollTop < prev && dist > 1) {
+      if (rewrapped) return;
       // During initial layout, fonts, the composer and Markdown may all reflow
       // between scroll events. The browser can clamp against an intermediate
       // height we never observed. Once the reader acts, respect their position.
@@ -151,6 +163,7 @@ export interface ScrollContainer {
   scrollTop: number;
   readonly scrollHeight: number;
   readonly clientHeight: number;
+  readonly clientWidth?: number;
 }
 
 /**
@@ -173,7 +186,12 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
   if (Math.abs(el.scrollTop - target) > 0.5) {
     el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
   }
-  follow.scrolled({ scrollTop: el.scrollTop, scrollHeight, clientHeight });
+  follow.scrolled({
+    scrollTop: el.scrollTop,
+    scrollHeight,
+    clientHeight,
+    clientWidth: el.clientWidth,
+  });
 }
 
 /**
@@ -193,13 +211,14 @@ export function followToBottom(el: ScrollContainer, follow: StreamFollow): void 
     return;
   }
   el.scrollTop = m.scrollHeight;
-  follow.scrolled({
-    scrollTop: el.scrollTop,
-    scrollHeight: m.scrollHeight,
-    clientHeight: m.clientHeight,
-  });
+  follow.scrolled({ ...m, scrollTop: el.scrollTop });
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {
-  return { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+  return {
+    scrollTop: el.scrollTop,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    clientWidth: el.clientWidth,
+  };
 }

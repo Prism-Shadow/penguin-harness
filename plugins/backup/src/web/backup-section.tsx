@@ -81,7 +81,7 @@ function RowIcon({ icon: Icon }: { icon: KubaiIconComponent }) {
   );
 }
 
-export function BackupSection({ openPage }: SettingsPageProps) {
+export function BackupSection({ openPage }: Pick<SettingsPageProps, "openPage">) {
   const [store] = useState<BackupPageStore>(() => createBackupPageStore());
   const state = useStore(store);
   const started = useStore(backupDownloads);
