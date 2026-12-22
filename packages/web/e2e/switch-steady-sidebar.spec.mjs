@@ -13,6 +13,7 @@
  *   than a page fades; the same against Agents, a page without docks.
  * - At 1080 px, and on both sides of the width from which there is room (1126 px, with the
  *   sidebar's own 320), in the desktop window and in a browser.
+ * - An app docked in the side panel, left for Agents, fades out over the panel.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
  */
 import { test, expect } from "@playwright/test";
@@ -216,3 +217,24 @@ for (const [where, size] of [
     await byHand("the panel opened by hand", () => toggle.click(), panel);
     await byHand("the panel closed by hand", () => toggle.click(), plain);
   });
+
+test("an app docked in the side panel is left where it stood", async ({ page }) => {
+  test.setTimeout(480_000);
+  await page.setViewportSize({ width: 1080, height: HEIGHT });
+  const { panel } = await setUp(page, "stepdocked");
+  await page.goto(`${BASE}/models?beside=${panel}`);
+  const app = page.locator('[data-workspace-page="app:system_agent/models"]');
+  await expect(app).toHaveAttribute("data-pane", "right", { timeout: 60_000 });
+  await expect(app.getByRole("heading").first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  const stood = (await during(page, async () => {})).at(-1).pages;
+  expect(Object.keys(stood), "the conversation and the app beside it").toHaveLength(2);
+  const frames = await during(page, () =>
+    page.locator('[data-slot=sidebar] a[href="/agents"]').first().click(),
+  );
+  expect(frames.at(-1).on).toBe("route");
+  for (const [name, place] of Object.entries(stood)) {
+    const places = frames.map(({ pages }) => pages[name]).filter(Boolean);
+    expect.soft([...new Set(places)], `${name}, to its last frame`).toEqual([place]);
+  }
+});
