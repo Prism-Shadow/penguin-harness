@@ -15,10 +15,11 @@ import { useTooltipArea } from "./tooltip"
 // carries that one tooltip for all its cards.
 //
 // A DestinationItem is the list item. It marks a drag over it with `data-drop`: "before" or
-// "after" draws a line in the gap beside it, "into" a ring round its card; `data-lifted` dims the
-// one being dragged, and `data-lifted="off"` holds it at rest once let go, until the pointer moves
-// (the browser keeps a dragged element pressed until then). The caller runs the drag (HTML drag
-// and drop, a sortable list) and only sets these, so nothing moves while a drag is under way.
+// "after" draws a line in the gap beside it, "into" a ring round its card; `data-lifted=""` dims the
+// one being dragged. Once it is let go, `data-lifted="off"` on the grid holds every card at rest
+// until the pointer moves (the browser keeps the card where the drag began pressed until then). The
+// caller runs the drag (HTML drag and drop, a sortable list) and only sets these, so nothing moves
+// while a drag is under way.
 
 const cardOf = (target: Element) => target.closest<HTMLElement>(".pk-destination-card")
 

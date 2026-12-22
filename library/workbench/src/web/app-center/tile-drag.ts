@@ -10,7 +10,8 @@
  * item of the arrangement is a `draggable` list item named by `data-app` or `data-folder`, inside
  * a folder also by `data-in-folder`. A drag changes nothing the page renders. Its marks are
  * attributes written straight onto the two tiles concerned (`data-drop`, `data-lifted`, which the
- * kit's DestinationItem draws), so a drag over a grid of any size costs the browser two tiles.
+ * kit's DestinationItem draws), so a drag over a grid of any size costs the browser two tiles. Let
+ * go, the grids hold their cards at rest until the pointer moves.
  *
  * Where on a tile the pointer is decides the drop (`dropOnTile`): the leading quarter puts the
  * dragged item before the tile, the trailing quarter after it, and the middle half into it — onto
@@ -152,10 +153,13 @@ class TileDrag {
     const tile = this.lifted;
     this.lifted = null;
     if (!tile) return;
-    // The browser holds a dragged element pressed until the pointer next does something.
-    tile.dataset.lifted = "off";
+    delete tile.dataset.lifted;
+    // Until the pointer next does something, the browser holds pressed whatever stands where the
+    // drag began: the tile itself, or the one that took its place, in the folder or under it.
+    const grids = document.querySelectorAll<HTMLElement>('[data-slot="destination-grid"]');
+    for (const grid of grids) grid.dataset.lifted = "off";
     const rest = () => {
-      if (tile.dataset.lifted === "off") delete tile.dataset.lifted;
+      for (const grid of grids) delete grid.dataset.lifted;
       window.removeEventListener("pointermove", rest, true);
       window.removeEventListener("pointerdown", rest, true);
     };

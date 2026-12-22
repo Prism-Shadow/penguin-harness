@@ -336,11 +336,12 @@
   }
 
   /* A folder's card keeps the look while its panel is open. */
-  :not([data-lifted]) > .pk-destination-card:is(:hover, [data-popup-open]) {
+  .pk-destination-card[data-popup-open],
+  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:hover {
     --wash: 7%;
   }
 
-  :not([data-lifted]) > .pk-destination-card:active:not(:focus-visible) {
+  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
     --wash: 12%;
     scale: 0.98;
   }

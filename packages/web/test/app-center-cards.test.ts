@@ -198,15 +198,16 @@ it("lands beside the card whose line the pointer is on, and at the end over empt
   expect(stored()).toEqual(["alpha", "gamma", "beta"]);
 });
 
-it("holds a card let go of at rest until the pointer moves", async () => {
+it("holds the cards at rest after a drag until the pointer moves", async () => {
   await open(["alpha", "beta"]);
   await drag(item("alpha"), "dragstart");
   await run(() => new Promise((resolve) => setTimeout(resolve, 40)));
   expect(item("alpha").dataset["lifted"]).toBe("");
   await drag(item("alpha"), "dragend");
-  expect(item("alpha").dataset["lifted"]).toBe("off");
-  await run(() => window.dispatchEvent(new Event("pointermove")));
   expect(item("alpha").dataset["lifted"]).toBeUndefined();
+  expect(grid()!.dataset["lifted"]).toBe("off");
+  await run(() => window.dispatchEvent(new Event("pointermove")));
+  expect(grid()!.dataset["lifted"]).toBeUndefined();
 });
 
 it("leaves an app in its folder when it is let go of on the folder's own panel", async () => {

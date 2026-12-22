@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4ef0a17e0046 */}
+{/* en: sha256:a5ba0235966b */}
 
 <ComponentPreview name="destination-grid-demo" />
 
@@ -69,7 +69,7 @@ DestinationGrid
 
 ## 拖动排序 \{#drag-to-reorder\}
 
-网格只负责画出拖动，拖动本身由你的代码处理。在某一项上设置 `data-drop="before"` 或 `"after"`，会在它旁边的间隙里画一条线；设为 `"into"` 会在卡片外画一圈；正在拖动的那一项加 `data-lifted=""`。拖动结束后改成 `data-lifted="off"`，等指针再次移动时去掉，因为浏览器在那之前会让卡片一直保持按下的样子。
+网格只负责画出拖动，拖动本身由你的代码处理。在某一项上设置 `data-drop="before"` 或 `"after"`，会在它旁边的间隙里画一条线；设为 `"into"` 会在卡片外画一圈；正在拖动的那一项加 `data-lifted=""`。拖动结束后在网格上设置 `data-lifted="off"`，等指针再次移动时去掉，因为在那之前，浏览器会让拖动起点处的卡片一直保持按下的样子。
 
 <ComponentPreview name="destination-grid-drag" />
 
@@ -85,11 +85,17 @@ DestinationGrid
 | `render` | `ReactElement` | - |
 | `className` | `string` | - |
 
+### DestinationGrid
+
+| 属性 | 类型 | 默认值 |
+| -------------- | --------------------------------- | ------- |
+| `data-lifted` | `"off"` | - |
+
 ### DestinationItem \{#destinationitem\}
 
 | 属性 | 类型 | 默认值 |
 | -------------- | --------------------------------- | ------- |
 | `data-drop` | `"before" \| "after" \| "into"` | - |
-| `data-lifted` | `"" \| "off"` | - |
+| `data-lifted` | `""` | - |
 
-`DestinationGrid`、`DestinationCardTitle`、`DestinationCardIcon` 和 `DestinationCardBadge` 接受各自元素的属性。
+`DestinationGrid`、`DestinationCardTitle`、`DestinationCardIcon` 和 `DestinationCardBadge` 也接受各自元素的属性。

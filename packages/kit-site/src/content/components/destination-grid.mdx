@@ -67,7 +67,7 @@ A name takes two lines and is then cut with an ellipsis, in any language and als
 
 ## Drag to reorder
 
-The grid draws a drag; your code runs it. Set `data-drop="before"` or `"after"` on an item for a line in the gap beside it, `"into"` for a ring round its card, and `data-lifted=""` on the item being dragged. When the drag ends, set `data-lifted="off"` until the pointer next moves, because the browser holds a dragged card pressed until then.
+The grid draws a drag; your code runs it. Set `data-drop="before"` or `"after"` on an item for a line in the gap beside it, `"into"` for a ring round its card, and `data-lifted=""` on the item being dragged. When the drag ends, set `data-lifted="off"` on the grid until the pointer next moves, because the browser holds the card where the drag began pressed until then.
 
 <ComponentPreview name="destination-grid-drag" />
 
@@ -83,11 +83,17 @@ A `button`; pass `render={<a href="…" />}` for a link. Takes every button prop
 | `render`    | `ReactElement` | -       |
 | `className` | `string`       | -       |
 
+### DestinationGrid
+
+| Prop           | Type                              | Default |
+| -------------- | --------------------------------- | ------- |
+| `data-lifted`  | `"off"`                           | -       |
+
 ### DestinationItem
 
 | Prop           | Type                              | Default |
 | -------------- | --------------------------------- | ------- |
 | `data-drop`    | `"before" \| "after" \| "into"`   | -       |
-| `data-lifted`  | `"" \| "off"`                     | -       |
+| `data-lifted`  | `""`                              | -       |
 
-`DestinationGrid`, `DestinationCardTitle`, `DestinationCardIcon` and `DestinationCardBadge` take their element’s props.
+`DestinationGrid`, `DestinationCardTitle`, `DestinationCardIcon` and `DestinationCardBadge` also take their element’s props.
