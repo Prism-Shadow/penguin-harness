@@ -12,7 +12,8 @@
  *   and what to do, with the help for it (failure-help.test.ts).
  * - Why, while it goes on, is the cause in words and the HTTP status the provider's message names, never the
  *   provider's message itself; a cause with no words still reads as one.
- * - Given a fatal error, its line says what happened and what to do, never the provider's words.
+ * - Given a fatal error, its line says what happened and what to do; the provider's words only
+ *   where nobody can say what happened.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -120,12 +121,12 @@ describe("a retry ladder's line", () => {
     });
     expect(lineIn("zh", gaveUp)).toMatchObject({
       phase: "gaveUp",
-      line: "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。请检查网络连接，再重试。",
+      line: "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。重试一次，还不行就换一个模型。",
       presses: [],
       notice: { help: { fix: "again" } },
     });
     expect(lineIn("en", gaveUp).line).toBe(
-      "[Failed]: The model provider took too long to answer. Tried 6 times. Check your internet connection, then retry.",
+      "[Failed]: The model provider took too long to answer. Tried 6 times. Retry, and if that doesn’t help, choose another model.",
     );
     expect(lineIn("en", ladder({ attempt: 1, gaveUp: true })).line).toBe(
       "[Failed]: The model provider is having a problem. This usually passes. Retry in a few minutes.",
@@ -151,7 +152,7 @@ describe("a fatal error's line", () => {
     ...over,
   });
 
-  it("says what happened and what to do, never the provider's words", () => {
+  it("says what happened and what to do, and the provider's words where nobody knows", () => {
     expect(inLang("zh", () => llmErrorNotice(fatal()))).toMatchObject({
       text: "[请求失败]：模型服务不接受这个 API key。换一个可用的 key，再重试。",
       help: { fix: "key", label: "更换 key" },
@@ -164,7 +165,18 @@ describe("a fatal error's line", () => {
     expect(
       inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
     ).toMatchObject({
-      text: "[Failed]: The request failed. You can retry. The full record is in Details.",
+      text: "[Failed]: The request failed. It says: “boom”",
     });
+  });
+
+  it("says that the request was sent again, once it was", () => {
+    const again = { sentAgainAtMs: NEXT_AT };
+    expect(inLang("en", () => llmErrorNotice(fatal(again), { last: false })).text).toBe(
+      "[Failed]: The model provider doesn’t accept this API key. It was sent again.",
+    );
+    const gaveUp = ladder({ attempt: 6, gaveUp: true, errorCode: "timeout", ...again });
+    expect(lineIn("zh", gaveUp).line).toBe(
+      "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。已重新发送。",
+    );
   });
 });

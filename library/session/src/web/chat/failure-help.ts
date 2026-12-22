@@ -10,17 +10,30 @@
  */
 import { S, providerInfo } from "@prismshadow/penguin-web/internal";
 
-import { breakdownOf, complaintOf, httpStatusOf } from "./provider-error";
+import {
+  breakdownOf,
+  complaintOf,
+  httpStatusOf,
+  isWebPage,
+  lacksPermission,
+  limitPasses,
+  providerSentenceOf,
+} from "./provider-error";
 
 export type FailureKind =
   | "key"
   | "credit"
   | "model"
   | "permission"
+  | "turnedAway"
   | "busy"
   | "slow"
   | "down"
   | "offline"
+  | "notRunning"
+  | "certificate"
+  | "address"
+  | "proxy"
   | "tooLong"
   | "fastMode"
   | "image"
@@ -31,7 +44,7 @@ export type FailureKind =
   | "unknown";
 
 /** What helps: where the first button leads. */
-export type FailureFix = "key" | "account" | "model" | "settings" | "again" | "report";
+export type FailureFix = "key" | "account" | "model" | "settings" | "network" | "again" | "report";
 
 /** A failed request, as every record of one tells it. */
 export interface FailedRequest {
@@ -51,11 +64,12 @@ export function failureKind(failed: FailedRequest): FailureKind {
     case "auth":
       return "key";
     case "rate_limited":
-      return complaint === "credit" ? "credit" : "busy";
+      return complaint === "credit" && !limitPasses(failed.message) ? "credit" : "busy";
     case "denied":
       if (status === 402 || complaint === "credit") return "credit";
+      if (status === 404 && isWebPage(failed.message)) return "address";
       if (status === 404 || complaint === "model") return "model";
-      return complaint ?? (status === 403 ? "permission" : "refused");
+      return complaint ?? (lacksPermission(failed.message) ? "permission" : "refused");
     case "rejected":
       return complaint ?? (status === 413 ? "tooLong" : "refused");
     case "timeout":
@@ -89,6 +103,8 @@ function named(model: FailedRequest["model"]) {
   const provider =
     model === undefined || model.provider === "custom" ? null : (info?.label ?? model.provider);
   return {
+    /** An address that a person typed: a group of their own, or a model filed under "Custom". */
+    own: model !== undefined && (info === undefined || model.provider === "custom"),
     provider: provider ?? t.provider,
     model: model?.modelId ?? t.model,
     account: info?.apiKeyUrl ?? null,
@@ -120,6 +136,8 @@ export interface FailureHelp {
   what: string;
   /** What to do about it, in one sentence. */
   todo: string;
+  /** The provider's own sentence, where nobody can say for certain what happened; null otherwise. */
+  words: string | null;
   fix: FailureFix;
   /** The button that does it. */
   label: string;
@@ -129,34 +147,58 @@ export interface FailureHelp {
   issue: boolean;
 }
 
+const FIXED_BY_ANOTHER_MODEL: ReadonlySet<FailureKind> = new Set([
+  "credit",
+  "model",
+  "permission",
+  "turnedAway",
+  "tooLong",
+  "image",
+  "refused",
+]);
+
+/** What an address of one's own may be to blame for: `ownTodo` says so. */
+const MAYBE_THE_ADDRESS = ["garbled", "offline", "notRunning", "certificate"] as const;
+
 /** What happened and what helps. */
 export function failureHelp(failed: FailedRequest): FailureHelp {
   const t = S.chat.failure;
   const kind = failureKind(failed);
-  const { provider, account } = named(failed.model);
+  const { own, provider, account } = named(failed.model);
   const { model, switchedTo } = failed;
   // Another model has been chosen since: all that is left to do is to send the message again.
   const moved =
     switchedTo !== undefined &&
     kind !== "ours" &&
     (switchedTo.provider !== model?.provider || switchedTo.modelId !== model.modelId);
+  const address = own ? MAYBE_THE_ADDRESS.find((it) => it === kind) : undefined;
   const fix: FailureFix = moved
     ? "again"
     : kind === "key"
       ? "key"
       : kind === "credit" && account !== null
         ? "account"
-        : kind === "fastMode"
+        : kind === "fastMode" || kind === "address" || address !== undefined
           ? "settings"
-          : kind === "ours"
-            ? "report"
-            : ["credit", "model", "permission", "tooLong", "image", "refused"].includes(kind)
-              ? "model"
-              : "again";
+          : kind === "proxy"
+            ? "network"
+            : kind === "ours"
+              ? "report"
+              : FIXED_BY_ANOTHER_MODEL.has(kind)
+                ? "model"
+                : "again";
   return {
     kind,
     what: failureWhat(failed, kind),
-    todo: moved ? t.switched(switchedTo.modelId) : t.todo[kind],
+    todo: moved
+      ? t.switched(switchedTo.modelId)
+      : address !== undefined
+        ? t.ownTodo[address]
+        : t.todo[kind],
+    words:
+      moved || (kind !== "refused" && kind !== "unknown")
+        ? null
+        : providerSentenceOf(failed.message),
     fix,
     label: fix === "account" ? t.fixAccount(provider) : t.fix[fix],
     href: fix === "account" ? account : null,

@@ -2723,6 +2723,7 @@ describe("Task segmentation and stats triggering", () => {
           "assistant_text",
           "task_stats",
         ]);
+        expect(items(m)[1]).toMatchObject({ sentAgainAtMs: Date.parse(retry[0]!.timestamp) });
         const [first, second] = items(m).filter((i) => i.kind === "task_stats") as TaskStatsItem[];
         expect(first!.stats!.tokensDelta).toBe(300);
         expect(first!.stats!.elapsedDeltaMs).toBe(4_000);
