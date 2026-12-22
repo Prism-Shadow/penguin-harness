@@ -502,6 +502,53 @@ describe("persistence", () => {
     expect(reloaded.dockActiveKey("bottom")).toBe("memory");
   });
 
+  it("leaves what another window arranged meanwhile, writing only what it changed itself", async () => {
+    const [a, b] = [`two-windows-a-${scopeSeq}`, `two-windows-b-${scopeSeq}`];
+    // Both windows are open before either arranges anything.
+    vi.resetModules();
+    const other = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.setDockScope(a);
+    dock.openPanel("workspace", "right");
+    dock.openPanel("memory", "right");
+    dock.setBottomRatio(0.5);
+    other.setDockScope(b);
+    other.openPanel("trace", "bottom");
+    // Opened there too, the conversation is as the first window left it, and changes from there.
+    other.setDockScope(a);
+    expect(other.dockTabs("right").map(other.tabKey)).toEqual(["workspace", "memory"]);
+    other.openPanel("messaging", "right");
+    other.setDockScope(b);
+
+    vi.resetModules();
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    reloaded.setDockScope(a);
+    expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual([
+      "workspace",
+      "memory",
+      "messaging",
+    ]);
+    expect(reloaded.bottomRatio()).toBe(0.5);
+    reloaded.setDockScope(b);
+    expect(reloaded.dockTabs("bottom").map(reloaded.tabKey)).toEqual(["trace"]);
+  });
+
+  it("keeps nothing of a deleted conversation, on screen as it was deleted or not", () => {
+    const kept = `kept-${scopeSeq}`;
+    const saved = () =>
+      Object.keys(JSON.parse(localStorage.getItem("penguin.dock.layout")!).scopes);
+    for (const id of [kept, `gone-off-${scopeSeq}`, `gone-on-${scopeSeq}`]) {
+      dock.setDockScope(id, `scoped-chat:${id}`);
+      dock.openPanel("memory", "right");
+      dock.setDockScope(id);
+      dock.openPanel("workspace", "right");
+    }
+    dock.forgetDockScope(`gone-off-${scopeSeq}`);
+    dock.forgetDockScope(`gone-on-${scopeSeq}`);
+    dock.setDockScope(kept); // the page moves on from the one that was on screen
+    expect(saved().filter((key) => key.includes("gone-"))).toEqual([]);
+    expect(saved()).toEqual(expect.arrayContaining([kept, `scoped-chat:${kept}`]));
+  });
+
   it("keeps a well-formed stored tab id, a plugin's namespaced one too, and drops the rest", async () => {
     // A stored id nothing has registered (a plugin's panel not loaded yet) stays, to render a
     // placeholder; a key that is no id at all is dropped, never the whole dock.

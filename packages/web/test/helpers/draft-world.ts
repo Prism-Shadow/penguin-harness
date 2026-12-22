@@ -355,7 +355,11 @@ function Rows() {
 function Draft() {
   const { currentProject } = useProject();
   if (currentProject === null) return null;
-  return h(DraftView, { projectId: currentProject.projectId, models: projectModels });
+  return h(DraftView, {
+    projectId: currentProject.projectId,
+    models: projectModels,
+    ownsDocks: true,
+  });
 }
 
 /** A media query that never matches, and never changes (jsdom has no `matchMedia`). */

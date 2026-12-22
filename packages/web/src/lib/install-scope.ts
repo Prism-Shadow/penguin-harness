@@ -605,7 +605,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.dock.layout",
     scope: "install",
-    why: "Dock tab arrangements keyed by conversation, holding Session ids and terminal ids.",
+    why: "Dock tab arrangements keyed by conversation, holding Session, Project and terminal ids and the titles and addresses of the pages in the tabs.",
   },
   {
     kind: "exact",

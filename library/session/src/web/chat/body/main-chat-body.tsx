@@ -134,6 +134,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   models={models}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}
+                  ownsDocks={scope.ownsDocks}
                   onWorkspaceChange={onDraftWorkspace}
                   onAgentChange={onDraftAgent}
                 />
