@@ -14,6 +14,7 @@ A command's result returns as soon as the command and its output have ended. Bef
 - `exec_command` and `input_command` wait after the exit only when a background child still holds the output pipes, for at most the time they waited before. On a loaded server, output that arrives at the end of that wait is no longer lost.
 - The forced kill that follows a command's end is skipped when nothing of the command is left.
 - `edit_file` with `replace_all` over thousands of places builds its diff in one pass over the file. 10,000 places took 19 s, during which the server answered nobody, and take 14 ms now.
+- A background command whose unread output is over the 1 MiB cap no longer costs a copy of all of it for every line it prints: 5,000 lines took 0.9 s of the server's CPU time and take 0.07 s now.
 - A tool that does not return within 5 seconds of an interrupt or a timeout is left behind, and the call ends with what it had produced. Before, such a tool held the turn, and the interrupt, for good.
 - A call that waits for an MCP server whose connection is cancelled ends as a failed call instead of breaking off without an output.
 - A caller that leaves the stream of `executeTool` early stops the tool.
