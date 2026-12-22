@@ -5869,9 +5869,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "Failed",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} failed`,
+        denied && `${denied} denied`,
+        exits.length > 1 ? `${exits.length} nonzero exit codes` : exits[0]?.replace("Exit", "exit"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyPlain: "Copy as plain text",
