@@ -6589,7 +6589,9 @@
   .pk-markdown[data-streaming] {
     & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
     & > :where(ul, ol):last-child > li:last-child::after {
-      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.15em] animate-pulse rounded-full bg-foreground/60 content-[''];
+      /* Hung from the line's top: standing on the baseline, it would make the last line taller, and
+         the text would drop as the reply ends. */
+      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[calc((1lh-1.1em)/2)] align-top animate-pulse rounded-full bg-foreground/60 content-[''];
     }
   }
 
