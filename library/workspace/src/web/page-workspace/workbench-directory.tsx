@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import {
   Empty,
   EmptyHeader,
@@ -11,11 +11,12 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import {
+  PageIdentity,
   pageSessionId,
   getWorkbenches,
   locatedAppKey,
   appWindowPath,
-  sessionAppPair,
+  panelHost,
   usePageWorkspace,
   localizedText,
   S,
@@ -43,6 +44,7 @@ export function WorkbenchDirectory({ path }: { path: string }) {
   const safe = useSafeMode();
   const restore = useRestoreApp();
   const workspace = usePageWorkspace();
+  const self = useContext(PageIdentity);
   const { locale } = useLocale();
   useEffect(() => {
     if (!projectId || safe) return;
@@ -104,18 +106,18 @@ export function WorkbenchDirectory({ path }: { path: string }) {
                   render={<a href={appWindowPath(key)} />}
                   onClick={(event) => {
                     event.preventDefault();
-                    const pair = workspace && sessionAppPair(workspace.layout);
-                    if (!workspace || !pair || !projectId) {
+                    const host = workspace && panelHost(workspace.layout);
+                    if (!workspace || !host || !projectId) {
                       restore(key, shortcut);
                       return;
                     }
                     launchApp({ key, projectId, shortcut });
-                    workspace.openBesideSession(pageSessionId(pair.session), {
-                      id: "app:" + key,
-                      kind: "window",
-                      title,
-                      path: appWindowPath(key),
-                    });
+                    workspace.openBesideSession(
+                      pageSessionId(host),
+                      { id: "app:" + key, kind: "window", title, path: appWindowPath(key) },
+                      undefined,
+                      { from: self?.id },
+                    );
                   }}
                 >
                   <ItemMedia>
