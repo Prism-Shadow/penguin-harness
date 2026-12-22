@@ -3249,6 +3249,12 @@
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
+  /* As wide as its label ("2 new messages"), never the column it is centred on; an icon button's
+     own size outranks this. */
+  :where(.pk-message-scroller-button) {
+    @apply w-fit;
+  }
+
   .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
     @apply bottom-2;
   }
@@ -5991,7 +5997,7 @@
   /* MARK: Toc */
   /* No rail and no marker: the current link is ink in the medium weight, the others muted. */
   .pk-toc {
-    @apply gap-2 text-[13px];
+    @apply gap-2 text-[0.8125rem];
   }
 
   .pk-toc-title {
@@ -6053,7 +6059,7 @@
   /* A small numbered chip riding the text; it never changes the line's height. It sits 2px after
      the word it cites and flush against what follows (a space or the sentence's punctuation). */
   .pk-citation-trigger {
-    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring ms-0.5 h-4 min-w-4 rounded-sm px-1 text-[10px] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
+    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring ms-0.5 h-4 min-w-4 rounded-sm px-1 text-[0.625rem] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
   }
 
   .pk-citation-content {
@@ -6108,7 +6114,7 @@
     @apply text-foreground;
 
     &:where(.pk-typography-size-default) {
-      @apply text-[15px] leading-[1.7];
+      @apply text-[0.9375rem] leading-[1.7];
     }
 
     &:where(.pk-typography-size-sm) {
