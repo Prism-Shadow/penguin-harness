@@ -1,6 +1,12 @@
-import { StorageModule } from "./storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
-import { DataRootModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
+import {
+  DataRootModule,
+  ScopeNodes,
+  ScopeNodesRepo,
+  ScopeSchema,
+  ServerIdentity,
+  ServerIdentityModule,
+} from "@prismshadow/penguin-library-scope";
 import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
@@ -365,11 +371,15 @@ export class Startup {
  * repos, the seams a test replaces, the route components — is visible only inside it.
  * A whole group is replaceable, and so is any node inside one.
  */
-/** Runtime-owned capabilities exposed to the platform tree: config, SQLite db, channels, proxy, HMR, desktop, auth state, and clock. */
+/** Runtime-owned capabilities exposed to the platform tree: config, SQLite db, server identity, scope nodes, channels, proxy, HMR, desktop, auth state, and clock. */
 @Module({
   children: [
     RuntimeConfig,
-    StorageModule,
+    ScopeSchema,
+    DbModule,
+    DataRootModule,
+    ServerIdentityModule,
+    ScopeNodesRepo,
     RuntimeChannels,
     RuntimeProxy,
     RuntimeHmr,
