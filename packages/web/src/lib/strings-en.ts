@@ -4864,11 +4864,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       return `[Aborted]${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `attempt ${n}/${m} in ${seconds} s`,
-      sending: (n: number, m: number) => `sending attempt ${n}/${m}`,
-      sent: (n: number, m: number) => `attempt ${n}/${m} sent`,
-      retrying: (sentence: string, why: string) => `[Retrying]: ${sentence} (${why})`,
-      retried: (sentence: string, why: string) => `[Retried]: ${sentence} (${why})`,
+      waiting: (what, seconds, n, m) =>
+        `[Retrying]: ${what}. Attempt ${n} of ${m} starts in ${seconds} s.`,
+      trying: (what, n, m) => `[Retrying]: ${what}. Attempt ${n} of ${m} is running.`,
+      retried: (what, n, m) => `[Retried]: ${what}. It was sent again, as attempt ${n} of ${m}.`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause}, HTTP ${status}`,
       cause: (kind: string | undefined): string | null =>
@@ -4897,7 +4896,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
                               : kind === "denied"
                                 ? "the provider will not serve this account or model (balance, permission, or no such model)"
                                 : null,
-      unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
     },

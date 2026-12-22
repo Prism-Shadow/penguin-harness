@@ -45,7 +45,13 @@ import { isAudioFileName } from "./audio-clips";
 
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
-import { fatalFailure, ladderFailure, llmErrorNotice, requestNotice } from "./request-notice";
+import {
+  fatalFailure,
+  ladderFailure,
+  ladderGoesOn,
+  llmErrorNotice,
+  requestNotice,
+} from "./request-notice";
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
 import { SessionSubagentChip } from "./subagent-chip";
@@ -276,10 +282,10 @@ function lineActions(
  * (request_end.retry_in_ms ≥ 2s — with the exponential ladder a wait can reach 30s, and a static
  * line reads as a hang), anchored on the CLIENT arrival time of the event (skew-free), whole
  * seconds on the page's one second-aligned clock, in a slot that keeps its width as they count
- * down. While it runs, two presses: "Retry now" (skips the remaining backoff server-side; the
- * line flips once the request_begin arrives — no optimistic state beyond holding the presses) and
- * "Stop retrying" (the ordinary session abort; the engine's abort-during-backoff path ends the
- * turn and re-enables the composer). The presses belong to ONE attempt: a ladder reuses this
+ * down. While the ladder goes on, two presses: "Retry now" (skips the remaining backoff
+ * server-side; held while an attempt runs, when there is no wait to skip) and "Stop retrying" (the
+ * ordinary session abort; the engine's abort-during-backoff path ends the turn and re-enables the
+ * composer). A press belongs to ONE attempt: a ladder reuses this
  * component across all of them (the item keeps its id through the collapse, see stream-model's
  * continuedLadder), and the attempt is part of the key that re-arms them, so one press never
  * leaves a later attempt with dead controls. History safety: replay delivers the following
@@ -310,10 +316,15 @@ function ReconnectLine({
   const left = useCountdown(target);
   const main = ctx.origin.length === 0;
   const counting = target !== null && left !== null && left > 0;
-  const notice = requestNotice(item, counting ? target : null, {
-    onRetryNow: main ? ctx.onRetryNow : undefined,
-    onStop: main ? ctx.onGiveUp : undefined,
-  });
+  const notice = requestNotice(
+    item,
+    counting ? target : null,
+    {
+      onRetryNow: main ? ctx.onRetryNow : undefined,
+      onStop: main ? ctx.onGiveUp : undefined,
+    },
+    ladderGoesOn(item, last && ctx.taskRunning),
+  );
   const show = ctx.onShowFailure;
   const failure = ladderFailure(item, notice.phase);
   const own =

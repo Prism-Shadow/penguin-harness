@@ -35,6 +35,7 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { toolHeaderDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
+import { ladderGoesOn } from "./request-notice";
 import { summarizeWork } from "./work-summary";
 
 /** Whether a step is still in progress (drives spinner display): streaming, executing, or has a pending approval. */
@@ -48,9 +49,12 @@ export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
   return false;
 }
 
-/** Which steps have an action the reader may need to reach from a different page. */
-export function stepNeedsAction(item: ChatItem, ctx: StreamRenderContext): boolean {
-  if (item.kind === "reconnect") return !item.gaveUp && !item.retrying;
+/**
+ * Which steps have an action the reader may need to reach from a different page. `last`: the step
+ * the run is at, where a retry goes on for as long as its attempt runs.
+ */
+export function stepNeedsAction(item: ChatItem, ctx: StreamRenderContext, last = false): boolean {
+  if (item.kind === "reconnect") return ladderGoesOn(item, last);
   return (
     item.kind === "tool_call" && ctx.pendingApprovals.has(approvalKey(ctx.origin, item.toolCallId))
   );
@@ -71,6 +75,7 @@ function stepSummary(
   item: ChatItem,
   ctx: StreamRenderContext,
   toolAliases: boolean,
+  last: boolean,
 ): ActivityStepSummary | undefined {
   if (item.kind === "thinking") {
     return {
@@ -99,7 +104,7 @@ function stepSummary(
     return {
       kind: "event",
       label: S.chat.workRetryStep(item.attempt),
-      state: item.retrying ? "done" : "waiting",
+      state: ladderGoesOn(item, last) ? "waiting" : "done",
     };
   }
 }
@@ -124,6 +129,7 @@ export function SessionStepGroup({
   head,
   steps,
   ctx,
+  live = false,
   renderStep,
   after = [],
   expandable = false,
@@ -132,8 +138,10 @@ export function SessionStepGroup({
   /** The group's steps in order: thinking, tool calls and in-turn retry notices. */
   steps: readonly ChatItem[];
   ctx: StreamRenderContext;
+  /** Whether the run is still at this group: its last step may go on. */
+  live?: boolean;
   /** One step's row, the transcript's own (the run group's may hold a retry line). */
-  renderStep: (item: ChatItem) => ReactNode;
+  renderStep: (item: ChatItem, last: boolean) => ReactNode;
   /** Rows after the steps, the caller's own: a compaction's summary or its hand-over. */
   after?: readonly ActivityGroupRow[];
   /** Keep the chevron with no row yet: a compaction that will write a summary has it from its start. */
@@ -146,13 +154,15 @@ export function SessionStepGroup({
   // this region, which can only see the rows while they are mounted.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
+  const lastStep = live ? steps.at(-1) : undefined;
+  const needsAction = (item: ChatItem) => stepNeedsAction(item, ctx, item === lastStep);
   const rows: ActivityGroupRow[] = [
     ...steps.map((item) => ({
       key: item.id,
-      summary: () => stepSummary(item, ctx, toolAliases),
-      active: stepActive(item, ctx) || stepNeedsAction(item, ctx),
-      needsAction: stepNeedsAction(item, ctx),
-      content: renderStep(item),
+      summary: () => stepSummary(item, ctx, toolAliases, item === lastStep),
+      active: stepActive(item, ctx) || needsAction(item),
+      needsAction: needsAction(item),
+      content: renderStep(item, item === lastStep),
     })),
     ...after,
   ];
@@ -162,8 +172,7 @@ export function SessionStepGroup({
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
       count={count ? S.chat.workGroupSteps(count) : undefined}
       pending={
-        revealedForFind ||
-        steps.some((item) => stepNeedsAction(item, ctx) || hasChildApproval(item, ctx))
+        revealedForFind || steps.some((item) => needsAction(item) || hasChildApproval(item, ctx))
       }
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
       {...(rows.length > 0 || expandable ? { rows } : {})}

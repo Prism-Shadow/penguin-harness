@@ -5066,18 +5066,20 @@ export const zh = {
      * most (the engine counts the first request as attempt 1).
      */
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `${seconds} 秒后发起第 ${n}/${m} 次请求`,
-      /** The wait is over (or there was none) and the request is going out. */
-      sending: (n: number, m: number) => `正在发起第 ${n}/${m} 次请求`,
-      /** The request went out; the line now only records it. */
-      sent: (n: number, m: number) => `已发起第 ${n}/${m} 次请求`,
-      /** The line while it waits, or while the attempt goes out. */
-      retrying: (sentence: string, why: string) => `[重试中]：${sentence}（${why}）`,
-      /** The line once the attempt went out: it stays as the record of a ladder that recovered. */
-      retried: (sentence: string, why: string) => `[已重试]：${sentence}（${why}）`,
       /**
-       * Why, in short: the cause in words, and the HTTP status when the provider's message names
-       * one. The provider's own words are the failure details' (「[详情]」), never the line's.
+       * The line while the ladder goes on: `what` happened (`failure.what`) and the attempt it is
+       * at, of `m`. The two differ only at their end, so nothing before it moves between them.
+       */
+      waiting: (what: string, seconds: number, n: number, m: number) =>
+        `[重试中]：${what}。第 ${n} 次尝试（最多 ${m} 次）将在 ${seconds} 秒后开始。`,
+      trying: (what: string, n: number, m: number) =>
+        `[重试中]：${what}。第 ${n} 次尝试（最多 ${m} 次）正在进行。`,
+      /** The line once something has followed it: the record of a ladder that recovered. */
+      retried: (what: string, n: number, m: number) =>
+        `[已重试]：${what}。已重新发送，这是第 ${n} 次尝试（最多 ${m} 次）。`,
+      /**
+       * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
+       * words, and the HTTP status when the provider's message names one.
        */
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause}，HTTP ${status}`,
@@ -5111,8 +5113,6 @@ export const zh = {
                               : kind === "denied"
                                 ? "服务商不为该账号或模型提供服务（余额、权限或模型不存在）"
                                 : null,
-      /** A retry whose cause has no words (an unknown code). */
-      unknownCause: "原因未知",
       /** Skips the remaining backoff wait. */
       retryNow: "立即重试",
       /** The ordinary session abort. */
