@@ -454,7 +454,7 @@ function SlashList({
   onActiveChange,
   onRun,
 }: {
-  items: readonly { command: string; description: string; busy?: boolean }[];
+  items: readonly { command: string; description: string; busy?: boolean; failed?: boolean }[];
   active: number;
   onActiveChange: (index: number) => void;
   onRun: (index: number) => void;
@@ -482,8 +482,9 @@ function SlashList({
             ref={i === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
+            {item.failed && <TriangleAlertIcon aria-hidden="true" />}
             <Truncate className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {item.description}
+              {item.failed ? S.chat.commandListFailed : item.description}
             </Truncate>
             {item.busy && (
               <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -767,12 +768,19 @@ function PlusMenu({
   );
 }
 
+/** How the read of a command's list stands while there is no list to open. */
+export interface ListRead {
+  state: "loading" | "failed";
+  /** Reads it again after a failure. */
+  again: () => void;
+}
+
 interface SlashCommand {
   cmd: string;
   desc: string;
   modeName?: string;
-  /** Its list is still being read: `run` waits for it and opens it when it is there. */
-  waits?: boolean;
+  /** Its list is not there yet, or could not be read: `run` waits for it, or reads it again. */
+  list?: ListRead["state"];
   run: () => void;
 }
 
@@ -1053,8 +1061,8 @@ export function ChatInput({
   modeSaving,
   autoFocus,
   agents,
-  agentsLoading = false,
-  modelsLoading = false,
+  agentsRead,
+  modelsRead,
   agentsMachineId = null,
   machineId,
   currentAgentId,
@@ -1277,11 +1285,11 @@ export function ChatInput({
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
   /**
-   * The Agents, or the models, are still being read: `/agent` and `/model` are offered already, and
-   * one that is run waits and opens its list when it arrives. Off again when a read has failed.
+   * While the Agents, or the models, have not been read: `/agent` and `/model` are offered already.
+   * One that is run waits and opens its list when it arrives; after a failure it reads it again.
    */
-  agentsLoading?: boolean;
-  modelsLoading?: boolean;
+  agentsRead?: ListRead | undefined;
+  modelsRead?: ListRead | undefined;
   /** The machine `agents` lives on, for their pictures; null (the default) for this server. */
   agentsMachineId?: string | null;
   /**
@@ -1462,7 +1470,7 @@ export function ChatInput({
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
-  // The command that was run before its list had arrived (`SlashCommand.waits`).
+  // The command that was run before its list had arrived (`SlashCommand.list`).
   const [awaited, setAwaited] = useState<string | null>(null);
   // Switch pickers (opened by /model — session state, the model-picker dialog — and /agent, an
   // upward panel). Each command consumes its slash token immediately (same as /compact), so closing
@@ -1997,6 +2005,14 @@ export function ChatInput({
       setText(next);
       onTextChange?.(next);
     };
+    /** A command whose list is not there: it keeps its text and waits for the list. */
+    const waitFor = (cmd: string, { state, again }: ListRead) => ({
+      list: state,
+      run: () => {
+        if (state === "failed") again();
+        setAwaited(cmd);
+      },
+    });
     const items: SlashCommand[] = [
       ...(!running && onCompact
         ? [
@@ -2026,10 +2042,10 @@ export function ChatInput({
         : []),
       // Model switch (active idle session only — the parent passes onSwitchModel just there;
       // draft state has its own model picker). Running the command consumes the /model token (like
-      // /compact) and opens the picker; the rest of the draft stays. While the model list is being
-      // read it waits: the picker would open empty, and a command left out until then would go to
-      // the model as a message. Not offered where the read brought none.
-      ...(!running && onSwitchModel && (models?.length || modelsLoading)
+      // /compact) and opens the picker; the rest of the draft stays. Without the model list it
+      // waits: the picker would open empty, and a command left out until then would go to the
+      // model as a message. Not offered where the read brought none.
+      ...(!running && onSwitchModel && (models?.length || modelsRead)
         ? [
             {
               cmd: "/model",
@@ -2041,7 +2057,7 @@ export function ChatInput({
                       setModelSwitchOpen(true);
                     },
                   }
-                : { waits: true, run: () => setAwaited("/model") }),
+                : waitFor("/model", modelsRead!)),
             },
           ]
         : []),
@@ -2050,7 +2066,7 @@ export function ChatInput({
       // same way too: the parent passes onHandoff for an active Session only, because a draft
       // has nothing to hand over (and already picks its Agent in the draft page's own
       // selector).
-      ...(!running && onHandoff && (agents.length > 0 || agentsLoading)
+      ...(!running && onHandoff && (agents.length > 0 || agentsRead)
         ? [
             {
               cmd: "/agent",
@@ -2062,7 +2078,7 @@ export function ChatInput({
                       setAgentSwitchOpen(true);
                     },
                   }
-                : { waits: true, run: () => setAwaited("/agent") }),
+                : waitFor("/agent", agentsRead!)),
             },
           ]
         : []),
@@ -2110,9 +2126,9 @@ export function ChatInput({
     onSwitchModel,
     onHandoff,
     models,
-    modelsLoading,
+    modelsRead,
     agents,
-    agentsLoading,
+    agentsRead,
     onTextChange,
     skills,
     locale,
@@ -2139,13 +2155,13 @@ export function ChatInput({
       : [];
   const slashOpen = slashMatches.length > 0;
   const activeSlash = slashMatches[Math.min(slashIndex, slashMatches.length - 1)];
-  // A command that was run too early runs once its list is there. Writing on, Escape, or a read
-  // that failed takes the command out of the menu, and the wait ends with it.
+  // A command that was run too early runs once its list is there. The wait ends when the read
+  // fails, and when writing on or Escape takes the command out of the menu.
   const waiting = awaited === null ? undefined : slashMatches.find((c) => c.cmd === awaited);
   useEffect(() => {
-    if (awaited === null || waiting?.waits) return;
+    if (awaited === null || waiting?.list === "loading") return;
     setAwaited(null);
-    waiting?.run();
+    if (waiting?.list === undefined) waiting?.run();
   }, [awaited, waiting]);
 
   /** Stage a model as the /model chip (null = drop it), keeping the draft cache in step. */
@@ -2991,7 +3007,8 @@ export function ChatInput({
             items={slashMatches.map((c) => ({
               command: c.cmd,
               description: c.desc,
-              busy: c.waits === true && c.cmd === awaited,
+              busy: c.list === "loading" && c.cmd === awaited,
+              failed: c.list === "failed",
             }))}
             active={Math.min(slashIndex, slashMatches.length - 1)}
             onActiveChange={setSlashIndex}

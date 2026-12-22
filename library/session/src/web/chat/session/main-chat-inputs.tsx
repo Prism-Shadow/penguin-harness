@@ -9,7 +9,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import type {
   CostParts,
@@ -21,6 +21,7 @@ import type {
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import type { ListRead } from "../chat-input";
 import { lastModels } from "./last-read";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
@@ -75,6 +76,17 @@ export function useMainChatInputs() {
   const localModels = scopedValue(localModelsRead, projectId);
   /** The last read of the models failed: none are on their way. */
   const [modelsFailed, setModelsFailed] = useState(false);
+  /** While there are no Agents to list: they are being read, or that failed (a Project has some). */
+  const agentsRead = useMemo<ListRead | undefined>(
+    () =>
+      agents.length > 0
+        ? undefined
+        : {
+            state: agentsLoading ? "loading" : "failed",
+            again: () => void reloadAgents().catch(() => undefined),
+          },
+    [agents.length, agentsLoading, reloadAgents],
+  );
   // Background processes the conversation started (the details popover list), refreshed by
   // the polling effect below; procBusy marks the rows whose Stop / Remove requests are in
   // flight (every exited row at once while "clear exited" runs).
@@ -124,7 +136,7 @@ export function useMainChatInputs() {
     setCurrentAgentId,
     reloadAgents,
     agents,
-    agentsLoading,
+    agentsRead,
     projectId,
     agentId,
     sessions,
@@ -152,7 +164,7 @@ export function useMainChatInputs() {
     setModeSaving,
     models: localModels,
     setModels: setLocalModels,
-    modelsLoading: localModels === null && !modelsFailed,
+    modelsFailed,
     setModelsFailed,
     processes,
     setProcesses,

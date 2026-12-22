@@ -27,6 +27,7 @@ import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import type { ListRead } from "../chat-input";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
 
@@ -76,6 +77,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setCredentialGuide,
     infoOpen,
     setModels,
+    models,
+    modelsFailed,
     setModelsFailed,
     processes,
     setProcesses,
@@ -836,6 +839,29 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     };
   }, [projectId, userId]);
 
+  /** While there are no models to list: they are being read, or that failed and can be repeated. */
+  const modelsRead = useMemo<ListRead | undefined>(() => {
+    if (models !== null) return undefined;
+    const current = () => prevModelsProjectRef.current === projectId;
+    return {
+      state: modelsFailed ? "failed" : "loading",
+      again: () => {
+        if (!projectId) return;
+        setModelsFailed(false);
+        api.getModels(projectId, null).then(
+          (res) => {
+            if (!current()) return;
+            lastModels.set(userId, projectId, res);
+            setModels(scoped(projectId, res));
+          },
+          () => {
+            if (current()) setModelsFailed(true);
+          },
+        );
+      },
+    };
+  }, [models, modelsFailed, projectId, userId]);
+
   // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
   // default model: refetch the model config so the "project default" marker and a later
   // draft mount see the fresh default. models goes null first — DraftView's model
@@ -910,6 +936,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   );
   return {
     ...scope,
+    modelsRead,
     selectedSessionId,
     selectedAgentId,
     goalPlugin,
