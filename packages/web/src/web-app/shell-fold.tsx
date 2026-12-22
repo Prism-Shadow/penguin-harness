@@ -7,14 +7,18 @@
  *   those two follow, and nothing of the page. The page over the card takes its final width in the
  *   next frame, in one go, so a long transcript is laid out once, and not on the frame that answers.
  * - What that puts elsewhere is then carried from where it stood (fold-carry.ts), with a
- *   `translate` on the card's own curve and clock, which the compositor plays. A fold turned back
- *   halfway starts from where everything stands on screen.
+ *   `translate` on the card's own curve and clock, which the compositor plays. A page that gets its
+ *   frame only when the card is nearly there goes the same way on a clock of its own. A fold turned
+ *   back halfway starts from where everything stands on screen.
  */
 import { useLayoutEffect, useRef } from "react";
 import { useSidebar } from "@prismshadow/penguin-kit";
 import { carry, snapshot, type Carried, type Snapshot } from "./fold-carry";
-import { edgeNow, edgeOf, type Edge } from "./fold-edge";
+import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
+
+/** With less than this part of the edge's way left, the page takes its own time. */
+const LATE = 0.5;
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -23,6 +27,8 @@ class Fold {
   private edge: Edge | null = null;
   private parts: Animation[] = [];
   private carried: Carried | null = null;
+  /** The page came late and is on a clock of its own. */
+  private late = false;
   /** Where everything on the page stood when the press was answered. */
   private before: Snapshot | null = null;
   private frame = 0;
@@ -66,7 +72,7 @@ class Fold {
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
     for (const part of before) part.cancel();
-    if (edge !== null) this.carried?.turn(edge);
+    if (edge !== null && !this.late) this.carried?.turn(edge);
     // The first callback runs in the frame that answers the press, the second in the next. The page
     // is read in between, once that frame is drawn; one that is moving is read where it has come to.
     this.frame = requestAnimationFrame(() => {
@@ -80,7 +86,7 @@ class Fold {
   private follow(turn: number): void {
     clearTimeout(this.task);
     // Nothing is read here before the page is turned, so its style is worked out once.
-    const edge = this.edge && edgeNow(this.edge);
+    const edge = this.edge;
     if (edge === null) {
       this.rest();
       this.place();
@@ -91,8 +97,12 @@ class Fold {
     this.carried?.end();
     this.shell.setAttribute("data-page-folding", "");
     this.place();
-    this.carried = carry(before, edge);
-    void edge.animation.finished.then(
+    const now = edgeNow(edge);
+    const onTime = now !== null && (now.now - now.to) / (now.from - now.to) >= LATE;
+    this.late = !onTime;
+    const way = onTime ? now : begunNow(edge);
+    this.carried = carry(before, way);
+    void way.animation.finished.then(
       // Everything stands where it belongs; the frame after next has the time to let go of it.
       () => this.turns === turn && this.later(() => this.rest()),
       // Cancelled: turned back, or the card is gone. What did that has seen to the rest.
@@ -120,6 +130,7 @@ class Fold {
     this.parts = [];
     this.carried?.end();
     this.carried = null;
+    this.late = false;
   }
 
   /** The card is gone, and the fold with it. */
