@@ -5286,11 +5286,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `Attempt ${n}/${m} in ${seconds} s`,
-      sending: (n: number, m: number) => `Sending attempt ${n}/${m}`,
-      sent: (n: number, m: number) => `Attempt ${n}/${m} sent`,
-      retrying: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
-      retried: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
+      waiting: (what, seconds, n, m) => `${what}. Attempt ${n} of ${m} starts in ${seconds} s.`,
+      trying: (what, n, m) => `${what}. Attempt ${n} of ${m} is running.`,
+      retried: (what, n, m) => `${what}. It was sent again, as attempt ${n} of ${m}.`,
       titleRetrying: "Retrying",
       titleRetried: "Retried",
       why: (cause: string, status: number | null) =>
@@ -5321,7 +5319,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
                               : kind === "denied"
                                 ? "the provider will not serve this account or model: no balance, no permission, or no such model"
                                 : null,
-      unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
     },

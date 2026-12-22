@@ -4,14 +4,14 @@
  * where it stands over one sentence. The words are pinned as the reader sees them. The attempt counts every
  * request of the turn, the first one included, of the engine's ceiling.
  *
- * - Given a live countdown, the line counts down to the next attempt and, once due, says it is
- *   going out; Retry now and Stop retrying are offered, each the caller's own press.
- * - Given no countdown, it says the attempt is going out and offers nothing.
- * - Given the retry went out, it records the attempt sent and offers nothing.
+ * - Given a ladder that goes on, it stays one notice through waiting, sending, the attempt running
+ *   and the next wait: one title, both presses offered throughout (Retry now held while there is no
+ *   wait to skip), and in the sentence only the count and its end change.
+ * - Given something came of the attempt, it records that it was sent again and offers nothing.
  * - Given the ladder ended the run, it says what happened, how often it was tried (after one, not)
  *   and what to do, with the help for it (failure-help.test.ts).
- * - Why, while it goes on, is the cause in words and the HTTP status the provider's message names, never the
- *   provider's message itself; a cause with no words still reads as one.
+ * - What happened is said in words, never the provider's message or a status code; a cause with no
+ *   words still reads as one.
  * - Given a fatal error, it says what happened and what to do, never the provider's words.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -57,9 +57,10 @@ const lineIn = (
   item: ReconnectItem,
   countdownTo: number | null = null,
   presses: RequestRetryPresses = {},
+  goesOn?: boolean,
 ) =>
   inLang(lang, () => {
-    const notice = requestNotice(item, countdownTo, presses);
+    const notice = requestNotice(item, countdownTo, presses, goesOn);
     return {
       phase: notice.phase,
       title: notice.title,
@@ -71,15 +72,15 @@ const lineIn = (
   });
 
 describe("a retry ladder's line", () => {
-  it("counts down to the next attempt of the ceiling, says it is going out once due, and offers the caller's two presses", () => {
+  it("counts down to the next attempt of the ceiling, and offers the caller's two presses", () => {
     const onRetryNow = vi.fn();
     const onStop = vi.fn();
     const zhLine = lineIn("zh", ladder(), NEXT_AT, { onRetryNow, onStop });
     expect(zhLine).toMatchObject({
       phase: "waiting",
       title: "正在重试",
-      line: "23 秒后发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
-      due: "正在发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
+      line: "模型服务暂时出了问题。第 3 次尝试（最多 10 次）将在 23 秒后开始。",
+      due: "模型服务暂时出了问题。第 3 次尝试（最多 10 次）正在进行。",
       presses: ["立即重试", "放弃重试"],
     });
     expect(zhLine.notice.nextAt).toBe(NEXT_AT);
@@ -89,30 +90,43 @@ describe("a retry ladder's line", () => {
     expect(onStop).toHaveBeenCalledOnce();
     expect(lineIn("en", ladder(), NEXT_AT, { onRetryNow, onStop })).toMatchObject({
       title: "Retrying",
-      line: "Attempt 3/10 in 23 s. Last failure: network or service temporarily unavailable (HTTP 503)",
-      due: "Sending attempt 3/10. Last failure: network or service temporarily unavailable (HTTP 503)",
+      line: "The model provider is having a problem. Attempt 3 of 10 starts in 23 s.",
+      due: "The model provider is having a problem. Attempt 3 of 10 is running.",
       presses: ["Retry now", "Stop retrying"],
     });
   });
 
-  it("without a countdown says the attempt is going out, and offers nothing", () => {
-    expect(lineIn("zh", ladder(), null, { onRetryNow: vi.fn(), onStop: vi.fn() })).toMatchObject({
-      phase: "trying",
-      title: "正在重试",
-      line: "正在发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
-      presses: [],
-    });
+  it("stays one notice from one attempt to the next, with both presses in place", () => {
+    const presses = { onRetryNow: vi.fn(), onStop: vi.fn() };
+    const steps = [
+      lineIn("en", ladder(), NEXT_AT, presses),
+      lineIn("en", ladder(), null, presses),
+      lineIn("en", ladder({ retrying: true }), null, presses, true),
+      lineIn("en", ladder({ attempt: 3 }), NEXT_AT, presses),
+    ];
+    expect(new Set(steps.map((step) => step.title))).toEqual(new Set(["Retrying"]));
+    expect(steps.map((step) => step.presses)).toEqual(
+      steps.map(() => ["Retry now", "Stop retrying"]),
+    );
+    expect(steps.map((step) => step.notice.retryNow!.disabled)).toEqual([false, true, true, false]);
+    expect(steps.map((step) => step.line.replace(/^.*problem\. /, ""))).toEqual([
+      "Attempt 3 of 10 starts in 23 s.",
+      "Attempt 3 of 10 is running.",
+      "Attempt 3 of 10 is running.",
+      "Attempt 4 of 10 starts in 23 s.",
+    ]);
   });
 
-  it("records the attempt sent once the retry went out, and offers nothing", () => {
-    expect(lineIn("zh", ladder({ retrying: true }))).toMatchObject({
+  it("records that it was sent again once something came of it, and offers nothing", () => {
+    const presses = { onRetryNow: vi.fn(), onStop: vi.fn() };
+    expect(lineIn("zh", ladder({ retrying: true }), null, presses)).toMatchObject({
       phase: "retried",
       title: "已重试",
-      line: "已发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
+      line: "模型服务暂时出了问题。已重新发送，这是第 3 次尝试（最多 10 次）。",
       presses: [],
     });
     expect(lineIn("en", ladder({ retrying: true })).line).toBe(
-      "Attempt 3/10 sent. Last failure: network or service temporarily unavailable (HTTP 503)",
+      "The model provider is having a problem. It was sent again, as attempt 3 of 10.",
     );
   });
 
@@ -141,11 +155,11 @@ describe("a retry ladder's line", () => {
   });
 
   it("never carries the provider's message, and a cause with no words still reads as one", () => {
-    const line = lineIn("en", ladder({ errorMessage: "upstream exploded: sk-abc123secret" })).line;
-    expect(line).not.toContain("upstream exploded");
+    const line = lineIn("en", ladder({ errorMessage: "503 exploded: sk-abc123secret" })).line;
+    expect(line).not.toMatch(/exploded|503/);
     const unknown = { errorCode: "something_new", errorMessage: undefined };
     expect(lineIn("en", ladder(unknown)).line).toBe(
-      "Sending attempt 3/10. Last failure: cause unknown",
+      "The request failed without a reason. Attempt 3 of 10 is running.",
     );
   });
 });

@@ -78,6 +78,7 @@ import {
   FileTextIcon,
   HourglassIcon,
   PauseIcon,
+  RotateCwIcon,
 } from "lucide-react";
 import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
 import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
@@ -351,8 +352,11 @@ export function NoticeLine({
   /** What failed, in a word or two, beside the mark; the sentence then goes under it. */
   title?: ReactNode;
   actions?: ReactNode;
-  /** `neutral` for a stop the reader made; `warning` while it retries; `error` once it failed. */
-  tone?: "neutral" | "warning" | "error";
+  /**
+   * `neutral` for a stop the reader made; `warning` while it retries; `settled` for the record that
+   * it did; `error` once it failed.
+   */
+  tone?: "neutral" | "warning" | "settled" | "error";
   className?: string;
 }) {
   const words =
@@ -381,11 +385,11 @@ export function NoticeLine({
   return (
     <Alert
       data-slot="notice-line"
-      variant={tone === "warning" ? "warning" : "destructive"}
-      role={tone === "warning" ? "status" : "alert"}
+      variant={tone === "error" ? "destructive" : tone === "warning" ? "warning" : "default"}
+      role={tone === "error" ? "alert" : "status"}
       className={className}
     >
-      {tone === "warning" ? <Spinner /> : <CircleAlertIcon />}
+      {tone === "error" ? <CircleAlertIcon /> : tone === "warning" ? <Spinner /> : <RotateCwIcon />}
       {title !== undefined ? (
         <>
           <AlertTitle>{title}</AlertTitle>
@@ -418,20 +422,20 @@ export function CountdownText({
   wait: number;
 }) {
   // The sentence around the kit's Countdown: the seconds tick inside it, held at the width of
-  // the first reading so the words after them do not move.
-  const said = sentence(seconds);
-  const at = said.indexOf(String(seconds));
+  // the first reading so the words after them do not move. Their place is asked for with a number
+  // no sentence holds otherwise: the count of attempts beside them may read the same.
+  const [before = "", after] = sentence(NaN).split("NaN");
   const [digits] = useState(() => String(seconds).length);
-  if (at < 0) return <span>{said}</span>;
+  if (after === undefined) return <span>{sentence(seconds)}</span>;
   return (
     <span data-retry-countdown="">
-      {said.slice(0, at)}
+      {before}
       <Countdown
         to={wait}
         format={(ms) => String(Math.ceil(ms / 1000))}
         style={{ minWidth: `${digits}ch` }}
       />
-      {said.slice(at + String(seconds).length)}
+      {after}
     </span>
   );
 }

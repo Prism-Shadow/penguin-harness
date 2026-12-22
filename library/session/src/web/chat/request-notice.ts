@@ -3,15 +3,16 @@
  * where it stands (「正在重试」, 「已重试」) over one plain sentence, or, once the run ended on it,
  * what happened over what to do about it (failure-help.ts), with the button that does it.
  *
- * A retry ladder is one notice from its first failure on. Its attempt is the turn's, of the
- * engine's ceiling (`request_end.attempt` counts every attempt, the first request included), so
- * the sentence is about the next attempt while it waits and the one sent after:
+ * A retry ladder is one notice from its first failure on, and for as long as it goes on it says one
+ * thing: 「正在重试」 over what happened and the attempt it is at, of the engine's ceiling
+ * (`request_end.attempt` counts every attempt, the first request included). Between one attempt
+ * and the next only the count and the end of the sentence change, and its two presses, Retry now
+ * and Stop retrying (granted in the main session only), keep their places:
  *
- * - waiting, a live countdown running: 「23 秒后发起第 3/10 次请求。上次失败：…」, with Retry now
- *   and Stop retrying when the caller grants them (main session only);
- * - the attempt going out: 「正在发起第 3/10 次请求。上次失败：…」;
- * - the attempt sent: 「已发起第 3/10 次请求。上次失败：…」, which stays as the record of a ladder
- *   that recovered;
+ * - waiting, a live countdown running: 「…。第 3 次尝试（最多 10 次）将在 23 秒后开始。」;
+ * - the attempt running, or its wait too short to count: 「…正在进行。」, Retry now held, since it
+ *   has nothing to skip;
+ * - over, something having followed it: 「已重试」, the record of a ladder that recovered;
  * - the run ended on it (the attempts ran out, or a stop came during a wait): the same notice a
  *   fatal error leaves, and how often it was tried.
  *
@@ -27,17 +28,16 @@ import type {
   ReconnectItem,
 } from "@prismshadow/penguin-web/internal";
 
-import { failureHelp } from "./failure-help";
+import { failureHelp, failureWhat } from "./failure-help";
 import type { FailureHelp } from "./failure-help";
-import { httpStatusOf } from "./provider-error";
 import type { RequestFailure } from "./request-failure-report";
 
 export type RequestNoticePhase = "waiting" | "trying" | "retried" | "gaveUp";
 
 export interface RequestRetryPresses {
-  /** Skips the remaining backoff wait; offered only while the countdown runs. */
+  /** Skips the remaining backoff wait. */
   onRetryNow?: (() => void) | undefined;
-  /** Stops retrying (the session abort); offered only while the countdown runs. */
+  /** Stops retrying (the session abort). */
   onStop?: (() => void) | undefined;
 }
 
@@ -51,9 +51,9 @@ export interface RequestNotice {
   countdown: ((seconds: number) => string) | null;
   /** `waiting`: when the next attempt runs (epoch ms); null otherwise. */
   nextAt: number | null;
-  /** `waiting`: Retry now, when granted; null otherwise. */
+  /** While it goes on: Retry now, when granted, held while an attempt runs; null otherwise. */
   retryNow: RetryAction | null;
-  /** `waiting`: Stop retrying, when granted; null otherwise. */
+  /** While it goes on: Stop retrying, when granted; null otherwise. */
   stop: RetryAction | null;
   /** `gaveUp`: what helps now; null while the request is still being tried. */
   help: FailureHelp | null;
@@ -67,19 +67,25 @@ const NO_WAIT = {
   help: null,
 } as const;
 
+/**
+ * Whether a ladder still goes on: it waits for its next attempt, or that attempt runs and nothing
+ * has come of it. `last`: the transcript's last step, in a run that is still going.
+ */
+export function ladderGoesOn(item: ReconnectItem, last: boolean): boolean {
+  return item.gaveUp !== true && (!item.retrying || last);
+}
+
 export function requestNotice(
   item: ReconnectItem,
   /** When the next attempt runs (epoch ms) while a live countdown runs to it; null otherwise. */
   countdownTo: number | null,
   presses: RequestRetryPresses = {},
+  /** Whether the ladder still goes on (ladderGoesOn). */
+  goesOn = ladderGoesOn(item, false),
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const m = DEFAULT_MAX_TURN_ATTEMPTS;
   const next = item.attempt + 1;
-  const why = t.why(
-    t.cause(item.errorCode ?? item.status) ?? t.unknownCause,
-    httpStatusOf(item.errorMessage),
-  );
   if (item.gaveUp === true) {
     const help = failureHelp(failedOf(item));
     return {
@@ -90,26 +96,27 @@ export function requestNotice(
       help,
     };
   }
-  if (item.retrying)
+  const what = failureWhat(failedOf(item));
+  if (!goesOn)
     return {
       phase: "retried",
       title: t.titleRetried,
-      text: t.retried(t.sent(next, m), why),
+      text: t.retried(what, next, m),
       ...NO_WAIT,
     };
-  const sending = t.retrying(t.sending(next, m), why);
-  if (countdownTo === null)
-    return { phase: "trying", title: t.titleRetrying, text: sending, ...NO_WAIT };
-  const press = (label: string, onClick: (() => void) | undefined): RetryAction | null =>
-    onClick === undefined ? null : { label, onClick };
+  const waits = countdownTo !== null;
+  const { onRetryNow, onStop } = presses;
   return {
-    phase: "waiting",
+    phase: waits ? "waiting" : "trying",
     title: t.titleRetrying,
-    text: sending,
-    countdown: (seconds) => t.retrying(t.waiting(seconds, next, m), why),
+    text: t.trying(what, next, m),
+    countdown: waits ? (seconds) => t.waiting(what, seconds, next, m) : null,
     nextAt: countdownTo,
-    retryNow: press(t.retryNow, presses.onRetryNow),
-    stop: press(t.stop, presses.onStop),
+    retryNow:
+      onRetryNow === undefined
+        ? null
+        : { label: t.retryNow, onClick: onRetryNow, disabled: !waits },
+    stop: onStop === undefined ? null : { label: t.stop, onClick: onStop },
     help: null,
   };
 }
