@@ -390,6 +390,10 @@
   .ui-shell[data-folding] [data-slot="floating-ball-wrapper"] {
     transition: none;
   }
+  /* A dock beside a narrow page gets another width with it: at once, and the fold carries it. */
+  .ui-shell[data-folding] .pk-dock[data-side="right"] {
+    transition: none;
+  }
 
   /* The page's header is laid out once, at the open sidebar's width, in both states: so its
      actions never move, nor find another arrangement when the page gets wider. Only its title

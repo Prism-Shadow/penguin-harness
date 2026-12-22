@@ -1,0 +1,247 @@
+/**
+ * Carries what a page shows from where it stood to where it stands, while the sidebar folds.
+ *
+ * The page takes its final width in the fold's first frame, so a long transcript is laid out once.
+ * Whatever that puts somewhere else would jump there: a column, the buttons at a row's end, the
+ * second card of a row. `snapshot` reads where every part on screen stands, `carry` compares after
+ * the commit and gives each part that stands elsewhere the way back as a `translate`, on the fold's
+ * own timing. It starts at the page and stops at every box that is as large as it was, so a part
+ * moves with the box it is in and only what moved differently is animated.
+ *
+ * A box one sees (a border, a fill) whose width changed keeps its old width too, and grows or
+ * shrinks to the new one: a message box beside a dock, the cards of a row. What it holds is laid
+ * out with it, so only small boxes do that, and none in a transcript.
+ */
+
+/** Where a part stood: its box and, for a part that holds text, where the text begins. */
+interface Place {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: number | null;
+}
+export type Snapshot = Map<HTMLElement, Place>;
+const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
+/** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
+const OWN =
+  '[data-top-row] > :first-child, [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
+const TRANSCRIPT = '[data-slot="message-scroller-content"]';
+/** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
+const PLACED = '[data-pane="right"], [data-fullscreen="full"] > *';
+const LATE_FRAMES = 6;
+/** What draws itself anew for every width it is given, however few elements it holds. */
+const DRAWN = "iframe, canvas, .recharts-wrapper";
+/** The most elements a box may hold to be laid out on every frame. */
+const SMALL = 400;
+/** How many boxes deep the ones that keep their old width may stand. */
+const ROUNDS = 3;
+const STILL = 0.5;
+
+const ownText = (el: Element) =>
+  [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim());
+
+function placeOf(el: HTMLElement): Place {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  let text = null;
+  if (ownText(el)) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    text = range.getBoundingClientRect().left;
+  }
+  return { x: left, y: top, width, height, text };
+}
+
+/** The children to look at; an icon is one part, not its paths. */
+function* partsOf(el: HTMLElement): Generator<HTMLElement> {
+  if (el instanceof HTMLElement)
+    for (const child of el.children)
+      if (child instanceof HTMLElement || child instanceof SVGSVGElement)
+        if (!child.matches(OWN)) yield child as HTMLElement;
+}
+
+/** Where every part of the pages on screen stands, in tree order. */
+export function snapshot(shell: HTMLElement): Snapshot {
+  const places: Snapshot = new Map();
+  const read = (el: HTMLElement) => {
+    const at = placeOf(el);
+    if (at.width > 0 || at.height > 0) {
+      if (at.x > innerWidth || at.y > innerHeight || at.x + at.width < 0 || at.y + at.height < 0)
+        return;
+    } else if (getComputedStyle(el).display !== "contents") return;
+    places.set(el, at);
+    for (const part of partsOf(el)) read(part);
+  };
+  for (const page of shell.querySelectorAll<HTMLElement>(PAGE))
+    if (page.checkVisibility({ visibilityProperty: true })) read(page);
+  return places;
+}
+
+interface Move {
+  el: HTMLElement;
+  x: number;
+  y: number;
+}
+interface Resize {
+  el: HTMLElement;
+  from: number;
+  to: number;
+}
+
+const painted = (style: CSSStyleDeclaration) =>
+  !/(, 0|\/ 0)\)$/.test(style.backgroundColor) ||
+  style.boxShadow !== "none" ||
+  [style.borderTopWidth, style.borderBottomWidth, style.borderLeftWidth].some((w) => w !== "0px");
+
+/**
+ * What puts everything in `roots` back where it stood in `before`: the parts to move, each on top
+ * of its parent's move, the boxes to give their old width (those in `resized` have it already),
+ * and the scrollers a moved part would be cut by.
+ */
+function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HTMLElement>) {
+  const moves: Move[] = [];
+  const resizes: Resize[] = [];
+  const cutters: HTMLElement[] = [];
+  const holding = new Set<Element>();
+  const hold = (el: Element) => {
+    for (let at: Element | null = el; at !== null && !holding.has(at); at = at.parentElement)
+      holding.add(at);
+  };
+  for (const el of before.keys()) if (el.matches(PLACED) && !roots.includes(el)) hold(el);
+  for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
+  // Where the page starts, as it was and as it is: a scroller there is cut by the card's edge.
+  const [page] = before.keys();
+  const [startWas, startNow] = [before.get(page!)?.x, page?.getBoundingClientRect().x];
+  const atStart = (was: Place, now: Place) =>
+    Math.abs(was.x - (startWas ?? 0)) < 1 && Math.abs(now.x - (startNow ?? 0)) < 1;
+  const visit = (el: HTMLElement, x: number, y: number, live: boolean) => {
+    const was = before.get(el);
+    if (was === undefined || !el.isConnected) return;
+    const now = placeOf(el);
+    const wider = Math.abs(now.width - was.width) >= STILL;
+    let dx = was.x - now.x - x;
+    let dy = was.y - now.y - y;
+    let inside = wider || resized.has(el) || Math.abs(now.height - was.height) >= STILL;
+    if (holding.has(el) || (now.width === 0 && now.height === 0)) {
+      [dx, dy, inside] = [0, 0, true];
+    } else if (wider && !resized.has(el)) {
+      const style = getComputedStyle(el);
+      const clips = style.overflowX !== "visible";
+      const scroller = clips && was.text === null && atStart(was, now);
+      if (
+        live &&
+        !scroller &&
+        !el.matches(DRAWN) &&
+        (clips || painted(style) || style.display === "table") &&
+        el.getElementsByTagName("*").length <= SMALL &&
+        el.querySelector(DRAWN) === null
+      ) {
+        resizes.push({ el, from: was.width, to: now.width });
+        inside = false;
+      } else if (was.text !== null && now.text !== null) {
+        dx = was.text - now.text - x;
+        inside = false;
+      } else if (scroller) {
+        if (dx < 0) cutters.push(el);
+        [dx, dy] = [0, 0];
+      }
+    }
+    if (Math.abs(dx) < STILL && Math.abs(dy) < STILL) [dx, dy] = [0, 0];
+    else moves.push({ el, x: dx, y: dy });
+    if (inside)
+      for (const part of partsOf(el)) visit(part, x + dx, y + dy, live && !el.matches(TRANSCRIPT));
+  };
+  for (const root of roots) visit(root, 0, 0, root.closest(TRANSCRIPT) === null);
+  return { moves, resizes, cutters };
+}
+
+/** The card's running fold, as an animation of its own needs it. */
+function timingOf(card: HTMLElement) {
+  const fold = card
+    .getAnimations()
+    .find((run) => run instanceof CSSTransition && run.transitionProperty === "--fold");
+  const effect = fold?.effect;
+  if (!fold || !(effect instanceof KeyframeEffect)) return null;
+  const left = 1 - (effect.getComputedTiming().progress ?? 0);
+  if (left < 0.001) return null;
+  const { duration, easing, delay } = effect.getTiming();
+  // `--fold` goes along: it cannot run on the compositor, so these stay in step with the card's edge.
+  const values = effect.getKeyframes().map((frame) => String(frame["--fold"]));
+  return { startTime: fold.startTime, left, options: { duration, easing, delay }, values };
+}
+
+/**
+ * Moves everything in `before` from where it stood to where it stands now, with the card's running
+ * fold; returns its undoing. Called once the page has its new width, in the same frame.
+ */
+export function carry(before: Snapshot, card: HTMLElement): () => void {
+  const timing = timingOf(card);
+  if (timing === null) return () => {};
+  const { startTime, left, options, values } = timing;
+  const running: Animation[] = [];
+  const reaching = new Set<HTMLElement>();
+  /** How far off a part would have been when the fold began, to be `off` by now. */
+  const whole = (off: number) => off / left;
+  const animate = (el: HTMLElement, frames: PropertyIndexedKeyframes) => {
+    const animation = el.animate({ "--fold": values, ...frames }, options);
+    if (startTime !== null) animation.startTime = startTime;
+    running.push(animation);
+  };
+  const apply = (roots: HTMLElement[]) => {
+    const resized = new Set<HTMLElement>();
+    let found = compare(before, roots, resized);
+    // Again after each round: a box inside may have a width of its own, which has changed too.
+    for (let round = 0; found.resizes.length > 0 && round < ROUNDS; round++) {
+      const ends = found.resizes.map(({ el }) => getComputedStyle(el).marginInlineEnd);
+      found.resizes.forEach(({ el, from, to }, i) => {
+        // Its place in the layout stays the final one: what the box lacks or has over is margin.
+        const off = whole(from - to);
+        const width = [`${to + off}px`, `${to}px`];
+        const marginInlineEnd = [`calc(${ends[i]} - ${off}px)`, ends[i]!];
+        animate(el, { minWidth: width, maxWidth: width, marginInlineEnd });
+        resized.add(el);
+      });
+      found = compare(before, roots, resized);
+    }
+    const insets = found.cutters.map((el) => getComputedStyle(el).paddingInlineStart);
+    const own = found.moves.map(({ el }) => getComputedStyle(el).translate);
+    found.moves.forEach(({ el, x, y }, i) => {
+      const [ownX = "0px", ownY = "0px"] = own[i] === "none" ? [] : own[i]!.split(" ");
+      const from = `calc(${ownX} + ${whole(x)}px) calc(${ownY} + ${whole(y)}px)`;
+      animate(el, { translate: [from, `${ownX} ${ownY}`] });
+    });
+    found.cutters.forEach((el, i) => {
+      el.style.setProperty("--fold-inset", insets[i]!);
+      el.setAttribute("data-fold-reach", "");
+      reaching.add(el);
+    });
+    return found.moves.length + resized.size > 0;
+  };
+  const roots = [...before.keys()].filter((el) => !before.has(el.parentElement!));
+  // After every other observer's turn in this frame: a dock that takes its width by measuring the
+  // page has it by then.
+  const settled = new ResizeObserver(() => {
+    settled.disconnect();
+    apply(roots);
+  });
+  for (const root of roots.slice(0, 1)) settled.observe(root);
+
+  let late = [...before.keys()].filter((el) => el.matches(PLACED));
+  let frames = LATE_FRAMES;
+  let waiting = 0;
+  const wait = () => {
+    late = late.filter((el) => !apply([el]));
+    if (late.length > 0 && frames-- > 0) waiting = requestAnimationFrame(wait);
+  };
+  if (late.length > 0) waiting = requestAnimationFrame(wait);
+
+  return () => {
+    settled.disconnect();
+    cancelAnimationFrame(waiting);
+    for (const animation of running) animation.cancel();
+    for (const el of reaching) {
+      el.removeAttribute("data-fold-reach");
+      el.style.removeProperty("--fold-inset");
+    }
+  };
+}
