@@ -202,6 +202,31 @@ export const en: Strings = {
     toolkit: "RSI toolkit",
   },
 
+  /** Recorded runs of Self-Evolution Mode (sections/evolution-cases.tsx). */
+  evolution: {
+    title: "It upgrades only when it scores higher",
+    subtitle: [
+      "Turn on Self-Evolution Mode in a conversation and give the agent a real task.",
+      "It is scored, it improves, and it tries again.",
+    ],
+    cases: {
+      "refund-bot": { title: "Refund bot", scene: "An offline bot that gets refund fees right" },
+      settlement: { title: "Final pay", scene: "What a departing employee is still owed" },
+      fare: { title: "Bumped from a flight", scene: "How much more the airline owes" },
+      "day-trip": { title: "Day trip by train", scene: "The cheapest trains to two towns" },
+    },
+    casesLabel: "Choose a case",
+    mode: "Self-Evolution Mode",
+    replayLabel: "Replay of a run",
+    recorded:
+      "A replay of a real run: only waiting and tool calls are left out, and every word and score is as it was.",
+    safer:
+      "Improving is safer, too: a version that does not score higher is rolled back, and Self-Evolution Mode does not change permissions.",
+    pause: "Pause",
+    play: "Play",
+    replay: "Replay",
+  },
+
   quickstart: {
     title: "Install the desktop app in one step",
     subtitle:

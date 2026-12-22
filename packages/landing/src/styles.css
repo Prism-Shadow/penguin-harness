@@ -11,6 +11,7 @@
 @import "@prismshadow/penguin-ui/site-page.css";
 @import "@prismshadow/penguin-ui/site.css";
 @import "./personal-agent-figure.css";
+@import "./replay-blocks.css";
 
 @source "../../ui/src/components/site";
 @source "../../ui/src/components/overlays/dropdown";
