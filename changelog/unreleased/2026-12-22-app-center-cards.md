@@ -1,4 +1,4 @@
-# App Center's names stay on their cards, big folders scroll, and the page no longer stutters
+# App Center's names stay on their cards, big folders scroll, and the cards show at once
 
 - **Date:** 2026-12-22
 - **Type:** fix
@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-app-center-cards.zh.md)
 
-A long app name takes two lines and is then cut with an ellipsis. It no longer runs past its card or under the warning mark, and hovering the card shows the whole name. App Center shows its cards at once when it is opened again, and opening, searching and dragging take less work per frame.
+A long app name takes two lines and is then cut with an ellipsis. It no longer runs past its card or under the warning mark, and hovering the card shows the whole name. App Center shows its cards at once when it is opened again, and opening it and dragging a card take less work per frame.
 
 ## Details
 
