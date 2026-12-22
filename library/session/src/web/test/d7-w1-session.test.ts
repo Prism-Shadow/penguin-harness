@@ -21,8 +21,19 @@ it("keeps the pills row the tray container, with no spacer between capsules", ()
   expect(draft).toContain("pills={pills}");
   expect(draft).not.toContain('className="min-w-2 flex-1"');
   expect(draft).not.toContain('<span aria-hidden className="flex-1" />');
-  // The machine picker still drops its name on a narrow tray (E3).
-  expect(draft).toContain('className="min-w-0 truncate @max-[26rem]/tray:hidden">{machineName}');
+});
+
+it("names another machine in words, state included, and never by a coloured dot", () => {
+  const fact = source("../chat/body/machine-fact.tsx");
+  const draft = source("../chat/body/draft-view.tsx");
+  const tray = source("../chat/body/session-tray.tsx");
+  expect(fact).toContain("machineLinkWord(link)");
+  // Out of reach on a narrow tray, the state stands and the name leaves the screen (E3).
+  expect(fact).toContain('state !== null && "@max-[26rem]/tray:sr-only"');
+  for (const row of [draft, tray]) {
+    expect(row).toContain("<MachineFact");
+    expect(row).not.toContain("StatusDot");
+  }
 });
 
 it("puts the call graph's well on the recessed plane", () => {

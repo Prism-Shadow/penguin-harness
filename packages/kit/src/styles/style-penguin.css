@@ -3819,12 +3819,11 @@
 
   /* MARK: Prompt Input Stack
      The floating composer (PromptInputStack): a line over the raised card (PromptInputPills) of
-     where the message goes, its facts quiet text and what can be pressed floating capsules, with
-     no plane under them. The card's corner is half the collapsed bar's 11 units, so the bar is a
-     stadium and the card that grows out of it keeps the same corners, concentric with the 32px
-     toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a square pack
-     squares it. Written as plain declarations: Tailwind's ring, shadow and variant
-     stacks would cost the kit's CSS budget several times over. */
+     where the message goes, each part a capsule of its own, with no plane under them. The card's
+     corner is half the collapsed bar's 11 units, so the bar is a stadium and the card that grows
+     out of it keeps the same corners, concentric with the 32px toolbar pills 1.5 units in. A pack
+     with a smaller radius scales it down, a square pack squares it. Written as plain declarations:
+     Tailwind's ring, shadow and variant stacks would cost the kit's CSS budget several times over. */
   .pk-prompt-input-stack .pk-prompt-input-group {
     --bar-radius: min(calc(var(--spacing) * 5.5), calc(var(--radius) * 2.3));
     border-radius: var(--bar-radius);
@@ -3897,22 +3896,35 @@
   .pk-prompt-input-pills {
     scroll-padding-inline: var(--spacing);
 
-    /* A plain span is a read-only fact (where a conversation runs, fixed once it started): muted
-       text with its mark, no surface, so it never reads as something to press. What the row lets
-       you press floats as a capsule: the card fill, Fluent shadow-2 (a pill's level), the 1px edge
-       every elevated surface keeps (outside the keyboard focus ring) and the transparent border
-       for forced colours; 32px, the conversation chips' 0 12px. Hovered or open it takes the
-       opaque muted fill, so the capsule stays solid on the page. The gauge closes the row. */
-    & > :is(span, button) {
+    /* Every part is one kind of capsule, a fact or a control: the card fill, Fluent shadow-2 (a
+       pill's level), the 1px edge every elevated surface keeps (outside the keyboard focus ring)
+       and the transparent border for forced colours; 32px, the conversation chips' 0 12px, muted
+       text with its mark. */
+    & > :is(span, button, a) {
       display: inline-flex;
       flex-shrink: 0;
       align-items: center;
       gap: calc(var(--spacing) * 1.5);
       height: calc(var(--spacing) * 8);
-      padding-inline: var(--spacing);
+      min-height: 0;
+      padding-inline: calc(var(--spacing) * 3);
+      border: 1px solid transparent;
+      border-radius: 3.40282e38px;
+      background: var(--card);
       font-size: var(--text-sm);
       font-weight: 400;
       color: var(--muted-foreground);
+
+      &:not(:focus-visible) {
+        box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
+      }
+    }
+
+    /* What can be pressed answers with the opaque muted fill, so the capsule stays solid on the
+       page. Hover only where a pointer hovers (Tailwind's `hover:`): a tap would leave it filled on
+       a touch screen. */
+    & > :is(button, a) {
+      @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
     }
 
     /* A class's weight (`:is` takes its heaviest), not the element's: the mark's size must
@@ -3922,30 +3934,14 @@
       height: calc(var(--spacing) * 3.5);
     }
 
-    & > button {
-      min-height: 0;
-      padding-inline: calc(var(--spacing) * 3);
-      border: 1px solid transparent;
-      border-radius: 3.40282e38px;
-      background: var(--card);
-
-      &:not(:focus-visible) {
-        box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
-      }
-
-      /* Hover only where a pointer hovers (Tailwind's `hover:`): a tap would leave it filled on a
-         touch screen. */
-      @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
-
-      /* A capsule showing a mark alone is round (one that hides its words on a narrow row says so
-         itself, with the same width and no padding there). */
-      &:not(:has(> :not(svg, .sr-only, [aria-hidden="true"]))) {
-        width: calc(var(--spacing) * 8);
-        padding: 0;
-      }
-
+    /* A capsule showing a mark alone is round (one that hides its words on a narrow row says so
+       itself, with the same width and no padding there). */
+    & > button:not(:has(> :not(svg, .sr-only, [aria-hidden="true"]))) {
+      width: calc(var(--spacing) * 8);
+      padding: 0;
     }
 
+    /* The gauge closes the row. */
     & > .pk-context-trigger {
       margin-inline-start: auto;
     }

@@ -10,12 +10,11 @@
  * (the right one while the panel is closed — the default edge panels open on), keeping a
  * nested approval discoverable while the panel is off screen.
  *
- * The new-chat draft has no toolbar, and the one panel it has a use for is Files, on the folder
- * picked there: `FilesPanelToggle` is the same toggle, for that one panel, beside the draft's
- * Workspace pill.
+ * The capsules over the composer have a use for one panel, Files, on the folder named there:
+ * `FilesPanelToggle` is the same toggle for that panel alone.
  */
 import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
-import { PanelBottomIcon, PanelRightIcon, PanelRightOpenIcon } from "lucide-react";
+import { FolderIcon, PanelBottomIcon, PanelRightIcon, PanelRightOpenIcon } from "lucide-react";
 import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
 import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
@@ -150,50 +149,57 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
 }
 
 /**
- * The dock's Files panel, from the new-chat draft: pressed while the panel is on screen, it puts
- * that panel's dock away; otherwise it brings the panel up where it lives (the right dock the
- * first time). A temporary Workspace has no directory until the first message makes one, so
- * there the toggle has nothing to open and says so.
+ * The dock's Files panel, from the capsules over the composer: pressed while the panel is on
+ * screen, it puts that panel's dock away; otherwise it brings the panel up where it lives (the
+ * right dock the first time).
  *
- * One of the composer tray's quiet text pickers (the tray draws it). On a narrow tray (below 26rem,
- * a phone) it shows its mark alone, so the machine at the row's end stays in view; its name stays
- * its accessible name.
+ * In a conversation it is the Workspace's own capsule: it names the folder whose files it opens
+ * (`folder`, with the whole `path` in its tooltip). On the home the Workspace's capsule opens the
+ * folder picker, so this one stands beside it under the panel's name, once a folder is picked (a
+ * temporary Workspace has no directory until the first message makes one). There, on a narrow row
+ * (below 26rem, a phone), it shows its mark alone; its name stays its accessible name.
  */
-export function FilesPanelToggle({ available }: { available: boolean }) {
+export function FilesPanelToggle({ folder, path }: { folder?: string; path?: string }) {
   useSyncExternalStore(subscribeDock, dockVersion);
   const label = panelLabel("workspace");
-  const shown = available && isTabShown("workspace");
-  const toggle = () => {
-    const home = panelDock("workspace");
-    if (shown && home !== null) toggleDock(home);
-    else openPanel("workspace");
-  };
-  // A picker with its words, as the Agent and Workspace beside it: the panel mark, not a second
-  // folder, tells it from the Workspace's folder.
-  const pill = (
+  const shown = isTabShown("workspace");
+  const toggle = (
     <Toggle
       variant="outline"
       size="sm"
       data-testid="dock-toggle-files"
       pressed={shown}
-      aria-disabled={!available || undefined}
       onPressedChange={() => {
-        if (available) toggle();
+        const home = panelDock("workspace");
+        if (shown && home !== null) toggleDock(home);
+        else openPanel("workspace");
       }}
-      aria-label={label}
-      // On a narrow row its words leave and the capsule is round, as one with a mark alone.
-      className={`shrink-0 transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) @max-[26rem]/tray:w-8 @max-[26rem]/tray:px-0 ${available ? "" : "opacity-50"}`}
+      // The name starts with the words on the capsule, so saying them reaches it (WCAG 2.5.3).
+      aria-label={folder === undefined ? label : `${folder}, ${label}`}
+      className={folder === undefined ? "@max-[26rem]/tray:w-8 @max-[26rem]/tray:px-0" : "max-w-56 min-w-0 shrink"}
     >
-      <PanelRightOpenIcon aria-hidden />
-      <span className="@max-[26rem]/tray:hidden">{label}</span>
+      {folder === undefined ? (
+        <>
+          {/* The panel's mark, not a second folder: the Workspace's capsule beside it has that. */}
+          <PanelRightOpenIcon aria-hidden />
+          <span className="@max-[26rem]/tray:hidden">{label}</span>
+        </>
+      ) : (
+        <>
+          <FolderIcon aria-hidden />
+          <span className="min-w-0 truncate">{folder}</span>
+        </>
+      )}
     </Toggle>
   );
-  // One element either way, so turning available fades it rather than swapping the button; the
-  // tooltip only has words while there is nothing to open.
+  if (folder === undefined) return toggle;
   return (
     <Tooltip>
-      <TooltipTrigger render={pill} />
-      {!available && <TooltipContent>{S.files.draftTemporary}</TooltipContent>}
+      <TooltipTrigger render={toggle} />
+      <TooltipContent className="max-w-96">
+        {label}
+        {path && <span className="font-mono wrap-anywhere"> {path}</span>}
+      </TooltipContent>
     </Tooltip>
   );
 }

@@ -1,15 +1,14 @@
 /**
- * Where an open conversation runs, as the quiet line over the composer: the home's pickers
- * (draft-view.tsx) become facts once a Session starts (its Agent, Workspace and machine are fixed),
- * each a plain span the line draws as muted text with its mark. The Agent and its avatar, the
- * Workspace's folder (the whole path on hover), the Files panel's toggle (a floating capsule,
- * since it can be pressed, as on the home), and the machine with its connection.
+ * Where an open conversation runs, in the capsules over the composer. The home's pickers
+ * (draft-view.tsx) are fixed once a Session starts, so here each leads to what it names: the Agent
+ * to its page, the Workspace's folder to its files. The machine is named only when it is another
+ * one. All of it, this machine included, is also in the header's details card.
  */
-import { AgentAvatar, StatusDot } from "@prismshadow/penguin-kit";
-import { FolderIcon, MonitorIcon } from "lucide-react";
+import { AgentAvatar, Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import {
   S,
   agentDisplayName,
+  isTempWorkspace,
   machineForSession,
   machineLink,
   useAgentAvatarSrc,
@@ -19,53 +18,70 @@ import {
 import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
 
 import { FilesPanelToggle } from "../dock-toggles";
+import { MachineFact } from "./machine-fact";
 
 export function SessionTray({
   session,
   agent,
+  onOpenAgent,
 }: {
   session: SessionInfo;
   agent: AgentSummary | undefined;
+  onOpenAgent: () => void;
 }) {
   const { machineLabels } = useSessions();
   const machines = useMachines();
   const avatarSrc = useAgentAvatarSrc();
   const machineId = machineForSession(session.sessionId);
-  const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
-  const machineName =
-    machineId === null ? S.chat.start.thisMachine : (machineLabels.get(machineId) ?? machineId);
-  const machineDot =
-    machineId === null || link === "connected"
-      ? "success"
-      : link === "reconnecting" || link === "unknown"
-        ? "pending"
-        : "idle";
   const agentName = agent ? agentDisplayName(agent) : session.agentId;
   const path = session.workspace.trim();
-  const folder = path === "" ? S.chat.workspaceAuto : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
+  const folder = isTempWorkspace(path)
+    ? S.chat.workspaceAuto
+    : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
+  // On a narrow row (a phone) the avatar stands for the name, which stays for a screen reader.
+  const named = (
+    <>
+      <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size={16} />
+      <span className="min-w-0 truncate @max-[24rem]/tray:sr-only">{agentName}</span>
+    </>
+  );
   return (
     <>
-      {/* On a narrow row (a phone) the avatar and the marks stand for the names, which stay
-          for a screen reader. */}
-      <span data-slot="session-context" className="flex max-w-48 min-w-0 items-center">
-        <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size={16} />
-        <span className="min-w-0 truncate @max-[24rem]/tray:sr-only">{agentName}</span>
-      </span>
-      <span
-        className="flex max-w-56 min-w-0 shrink items-center"
-        {...(path !== "" && path !== folder ? { "data-tooltip": path, "data-tooltip-extra": "" } : {})}
-      >
-        <FolderIcon aria-hidden />
-        <span className="sr-only">{S.chat.workspace}: </span>
-        <span className="min-w-0 truncate">{folder}</span>
-      </span>
-      <FilesPanelToggle available={path !== ""} />
-      <span className="flex max-w-48 min-w-0 items-center">
-        <MonitorIcon aria-hidden />
-        <span className="sr-only">{S.chat.start.machine}: </span>
-        <span className="min-w-0 truncate @max-[26rem]/tray:sr-only">{machineName}</span>
-        <StatusDot status={machineDot} className="size-1.5" />
-      </span>
+      {agent ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-slot="session-context"
+                // The name starts with the words on the capsule, so saying them reaches it.
+                aria-label={`${agentName}, ${S.commandPalette.openAgentPage}`}
+                onClick={onOpenAgent}
+                className="max-w-48 min-w-0"
+              />
+            }
+          >
+            {named}
+          </TooltipTrigger>
+          <TooltipContent>{S.commandPalette.openAgentPage}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <span data-slot="session-context" className="max-w-48 min-w-0">
+          {named}
+        </span>
+      )}
+      <FilesPanelToggle folder={folder} path={path} />
+      {machineId !== null && (
+        <span className="max-w-56 min-w-0">
+          <span className="sr-only">{S.chat.start.machine}: </span>
+          <MachineFact
+            name={machineLabels.get(machineId) ?? machineId}
+            link={machineLink(machines.state, machines.settled, machineId)}
+          />
+        </span>
+      )}
     </>
   );
 }

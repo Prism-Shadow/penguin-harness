@@ -132,12 +132,16 @@ function ContextRing({ className, ...props }: React.ComponentProps<"svg">) {
   )
 }
 
-/** The toolbar button that opens the breakdown, on click and on hover: the ring and the share. */
+/**
+ * The button that opens the breakdown, on click and on hover: the ring and the share. `label` says
+ * what the share is of, where there is room for the word.
+ */
 function ContextTrigger({
   className,
+  label: word,
   children,
   ...props
-}: React.ComponentProps<typeof PopoverTrigger>) {
+}: React.ComponentProps<typeof PopoverTrigger> & { label?: React.ReactNode }) {
   const t = useKitStrings()
   const { ratio, usedTokens, maxTokens, format, tone } = useContextValue()
   const percent = usedTokens === undefined ? "–" : `${Math.round(ratio * 100)}%`
@@ -158,7 +162,8 @@ function ContextTrigger({
       {...props}
     >
       <ContextRing />
-      {children ?? <span className="pk-context-trigger-percent">{percent}</span>}
+      {word}
+      {children ?? <span data-slot="context-percent" className="pk-context-trigger-percent">{percent}</span>}
     </PopoverTrigger>
   )
 }

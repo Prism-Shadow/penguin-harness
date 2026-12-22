@@ -49,6 +49,7 @@ import {
   failureNode,
   isConversationAgent,
   machineLink,
+  machineLinkWord,
   onPluginConfigSaved,
   rememberMachineAgents,
   rememberSessionMachine,
@@ -57,6 +58,7 @@ import {
   toastApiError,
   useAuth,
   useMachines,
+  workspaceMachines,
   usePaneFocus,
   useProject,
   useSessions,
@@ -87,12 +89,11 @@ import {
   AlertBanner,
   AlertDescription,
   Button,
-  StatusDot,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { ChevronDownIcon, FolderIcon, MonitorIcon, TriangleAlertIcon } from "lucide-react";
+import { ChevronDownIcon, FolderIcon, TriangleAlertIcon } from "lucide-react";
 import type {
   AgentSummary,
   ApprovalMode,
@@ -138,6 +139,7 @@ import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-pe
 import { useAgentSkills } from "../use-agent-skills";
 
 import { FilesPanelToggle } from "../dock-toggles";
+import { MachineFact } from "./machine-fact";
 import { toastError } from "@prismshadow/penguin-ui";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
@@ -1078,12 +1080,9 @@ export function DraftView({
     workspaceMachine === null
       ? S.chat.start.thisMachine
       : (machineLabels.get(workspaceMachine) ?? workspaceMachine);
-  const machineDot =
-    workspaceMachine === null || remoteLink === "connected"
-      ? "success"
-      : remoteLink === "reconnecting" || remoteLink === "unknown"
-        ? "pending"
-        : "idle";
+  // Named where there is one to choose: a Project with this machine alone has nothing to say here.
+  const choosesMachine =
+    workspaceMachine !== null || workspaceMachines(machines.state).some((machine) => !machine.local);
   const pills = (
     <>
       <AgentSelect
@@ -1108,43 +1107,43 @@ export function DraftView({
           <WorkspacePill workspace={workspace} open={open} onToggle={toggle} />
         )}
       />
-      {/* The dock's Files panel on the folder picked beside it; a temporary Workspace has
-          none yet (see FilesPanelToggle). */}
-      <FilesPanelToggle available={workspace.trim() !== ""} />
-      <WorkspaceSelect
-        projectId={projectId}
-        workspace={workspace}
-        machineId={workspaceMachine}
-        onChange={changeWorkspace}
-        chooseMachine
-        {...(agentId ? { agentId } : {})}
-        trigger={(open, toggle) => (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={S.chat.start.machinePill(machineName)}
-                  aria-haspopup="dialog"
-                  aria-expanded={open}
-                  onClick={toggle}
-                  className="max-w-48 min-w-0"
-                />
-              }
-            >
-              <MonitorIcon />
-              {/* On a narrow row (a phone) the mark and the dot stand for it; the name stays in
-                  the button's accessible name and the picker it opens. */}
-              <span className="min-w-0 truncate @max-[26rem]/tray:hidden">{machineName}</span>
-              <StatusDot status={machineDot} className="size-1.5" />
-              <ChevronDownIcon />
-            </TooltipTrigger>
-            <TooltipContent>{S.chat.start.machine}</TooltipContent>
-          </Tooltip>
-        )}
-      />
+      {/* The dock's Files panel on the folder picked beside it; a temporary Workspace has none
+          yet. */}
+      {workspace.trim() !== "" && <FilesPanelToggle />}
+      {choosesMachine && (
+        <WorkspaceSelect
+          projectId={projectId}
+          workspace={workspace}
+          machineId={workspaceMachine}
+          onChange={changeWorkspace}
+          chooseMachine
+          {...(agentId ? { agentId } : {})}
+          trigger={(open, toggle) => (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={S.chat.start.machinePill(
+                      [machineName, machineLinkWord(remoteLink)].filter(Boolean).join(", "),
+                    )}
+                    aria-haspopup="dialog"
+                    aria-expanded={open}
+                    onClick={toggle}
+                    className="max-w-56 min-w-0"
+                  />
+                }
+              >
+                <MachineFact name={machineName} link={remoteLink} />
+                <ChevronDownIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.chat.start.machine}</TooltipContent>
+            </Tooltip>
+          )}
+        />
+      )}
     </>
   );
 

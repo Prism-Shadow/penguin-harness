@@ -9,6 +9,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import { ChevronDownIcon } from "lucide-react";
 import {
   AgentAvatar,
   Button,
@@ -130,14 +131,14 @@ export function AgentSelect({
     <>
       <Tip label={S.chat.chooseAgent}>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
           aria-label={
             selected ? S.chat.agentPillName(agentDisplayName(selected)) : S.chat.chooseAgent
           }
           aria-haspopup="dialog"
-          className="max-w-full rounded-full"
+          className="max-w-48 min-w-0"
           onClick={() => {
             setQuery("");
             setOpen(true);
@@ -153,6 +154,7 @@ export function AgentSelect({
           <span className="min-w-0 truncate @max-[24rem]/tray:hidden">
             {selected ? agentDisplayName(selected) : S.common.loading}
           </span>
+          <ChevronDownIcon />
         </Button>
       </Tip>
       <CommandDialog open={open} onOpenChange={setOpen} title={S.chat.chooseAgent}>

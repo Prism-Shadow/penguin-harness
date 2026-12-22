@@ -145,9 +145,9 @@ describe("the floating composer", () => {
   })
 
   it("keeps the recipe on the kit's elevation and spacing", () => {
-    // Only what can be pressed floats: the card fill, the soft edge and shadow-2 (a pill's level),
-    // outside the keyboard focus ring.
-    expect(css).toMatch(/& > button \{[^}]*background: var\(--card\);/)
+    // Every part of the line is one kind of capsule, a fact or a control: the card fill, the soft
+    // edge and shadow-2 (a pill's level), outside the keyboard focus ring.
+    expect(css).toMatch(/& > :is\(span, button, a\) \{[^}]*background: var\(--card\);/)
     expect(css).toContain("box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);")
     // The bar: one grid cell, 11 units, the extras folded away.
     expect(css).toMatch(/\.pk-prompt-input\[data-collapsed\] \{\n\s*& > \.pk-prompt-input-group \{\n\s*display: grid !important;/)

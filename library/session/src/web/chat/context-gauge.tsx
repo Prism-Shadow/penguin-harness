@@ -3,9 +3,9 @@
  * the UI package's `ContextRing`; this module decides what it fills against, names it, and opens
  * the panel from it.
  *
- * The resting state is the ring alone: a **single-colour** indicator of total occupancy (no
- * bucketing), turning amber past 80% and red past 95%. The exact `used/basis` figures are not
- * printed beside it — the panel a click away leads with them, and hovering the ring names them
+ * The resting state is the ring, the word "Context" where the row has room for it and the share:
+ * a **single-colour** indicator of total occupancy (no bucketing), turning amber past 80% and red
+ * past 95%. The exact `used/basis` figures are not printed beside it — the panel a click away leads with them, and hovering the ring names them
  * too.
  *
  * What it fills against is the **effective compaction threshold**, not the model window: the
@@ -243,6 +243,8 @@ export function ContextGauge({
     ? S.chat.contextUnknown
     : `${S.chat.contextUsage} ${Math.round(pct * 100)}% · ${humanizeTokens(now)}/${humanizeTokens(basis)}`;
   const usedTokens = unknown ? undefined : now;
+  // What the percentage is of, wherever the row has room for the word.
+  const word = <span className="@max-[30rem]/tray:hidden">{S.chat.contextShort}</span>;
 
   if (sessionId === undefined) {
     return (
@@ -253,13 +255,15 @@ export function ContextGauge({
               <span
                 role="img"
                 aria-label={usageText}
-                // A capsule at the end of the composer's pills row (the subagent composer's
+                // The capsule at the end of the composer's pills row (the subagent composer's
                 // readout, which opens no panel).
-                className="ms-auto flex items-center justify-center"
+                className="ms-auto tabular-nums"
               />
             }
           >
             <ContextRing className="size-4" />
+            {word}
+            <span>{unknown ? "–" : `${Math.round(pct * 100)}%`}</span>
           </TooltipTrigger>
           <TooltipContent>{usageText}</TooltipContent>
         </Tooltip>
@@ -272,7 +276,14 @@ export function ContextGauge({
         <Tooltip>
           <TooltipTrigger
             render={
-              <ContextTrigger openOnHover={false} aria-label={usageText} />
+              <ContextTrigger
+                openOnHover={false}
+                aria-label={usageText}
+                label={word}
+                // The smallest row (a small phone at a large text size) keeps the ring, so the
+                // folder beside it can still be read.
+                className="@max-[16rem]/tray:**:data-[slot=context-percent]:hidden"
+              />
             }
           >
             {null}

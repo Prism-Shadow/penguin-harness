@@ -5230,7 +5230,7 @@ export const zh = {
       appsNoMatch: "没有匹配的应用",
       /** The start page's heading under the mark. */
       greeting: "今天要做什么？",
-      /** The composer tray's machine picker: this server, and the picker's name. */
+      /** The machine picker over the composer: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
       machinePill: (machine: string) => `${machine}，选择机器`,
@@ -5836,6 +5836,8 @@ export const zh = {
     nextGroupPage: "下一页分组",
     groupPagePosition: (page: number, total: number) => `第 ${page} 页，共 ${total} 页`,
     contextUsage: "上下文占用",
+    /** The gauge's word before its percentage, in the row over the composer. */
+    contextShort: "上下文",
     contextUnknown: "上下文占用：压缩后待下次请求回报",
     /** Context ring -> composition panel: the trigger's accessible name, the six part labels, the tool ranking, and the panel's empty / failed states. */
     contextComposition: "上下文构成",

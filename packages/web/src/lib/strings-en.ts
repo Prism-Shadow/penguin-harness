@@ -5549,6 +5549,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     nextGroupPage: "Next groups",
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
+    contextShort: "Context",
     contextUnknown: "Context usage: unknown until the next request reports it",
     contextComposition: "Context composition",
     contextPartSystemPrompt: "System prompt",

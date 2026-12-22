@@ -213,8 +213,16 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
-      // The home's capsules, as facts: where this conversation runs (session-tray.tsx).
-      pills={<SessionTray session={selected} agent={sessionAgent} />}
+      // The home's capsules, settled: where this conversation runs (session-tray.tsx).
+      pills={
+        <SessionTray
+          session={selected}
+          agent={sessionAgent}
+          onOpenAgent={() =>
+            navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId)))
+          }
+        />
+      }
       // Read away from its end, the transcript lets the empty composer rest as a low bar.
       restAgainst={streamScrollRef}
       // A tool call waiting for approval, here or in a subagent, keeps it open.
