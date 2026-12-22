@@ -2045,7 +2045,7 @@
      in the row's ink, the hover wash under it as on a ghost button. The wash hangs over the row's
      edges by its padding, so what is seen at rest, the words and the arrows, stands on them. */
   .pk-select-trigger[data-variant=plain] {
-    @apply -ms-2 -me-2.75 max-w-[calc(100%+--spacing(4.75))] gap-1 pe-1.5 ps-2 font-normal text-sm;
+    @apply -ms-2.5 -me-3.25 max-w-[calc(100%+--spacing(5.75))] gap-1 font-normal text-sm;
     border-color: transparent;
     background: transparent;
   }
@@ -2502,12 +2502,13 @@
 
     &:is(.dark *) {
       --switch-on: var(--foreground);
+      --control-thumb: var(--background);
       --switch-off: color-mix(in oklab, var(--foreground) 50%, transparent);
     }
   }
 
   .pk-switch-thumb {
-    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm dark:bg-background dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
+    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
   }
 
   /* MARK: Table */
@@ -3326,11 +3327,11 @@
      component wraps between options (`data-wrap`, even rows of --cols across the full width); only
      an option wider than that whole width breaks its label, between words. */
   .pk-segmented {
-    @apply inline-grid w-fit max-w-full min-w-0 auto-cols-[minmax(auto,1fr)] grid-flow-col items-stretch bg-muted relative isolate rounded-lg p-[3px] gap-[3px];
+    @apply inline-grid w-fit max-w-full min-w-0 whitespace-nowrap auto-cols-[minmax(auto,1fr)] grid-flow-col bg-muted relative isolate rounded-lg p-[3px] gap-[3px];
   }
 
   .pk-segmented[data-wrap] {
-    @apply w-full grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))] *:whitespace-normal;
+    @apply w-full grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))] whitespace-normal;
   }
 
   /* Beside a label in a row, the label asks for 12rem. Where that and the options do not fit one
@@ -3365,26 +3366,26 @@
   }
 
   .pk-segmented-item {
-    @apply inline-flex items-center justify-center text-center break-keep wrap-break-word whitespace-nowrap outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
+    @apply inline-flex items-center justify-center text-center break-keep wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* The chosen option is one raised chip that slides to it (lib/indicator.ts), on spatial.fast;
      the labels change ink on the same spring, so the new label darkens as the chip arrives. Until
      the chip is placed (the first frame, a server render), the option carries it itself. */
   .pk-segmented-indicator {
-    @apply motion-indicator rounded-md border border-transparent bg-background shadow-2 dark:border-input dark:bg-input-fill/30;
+    @apply motion-indicator rounded-md border border-transparent;
   }
 
-  .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked] {
+  .pk-segmented-indicator, .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked] {
     @apply bg-background shadow-2 dark:border-input dark:bg-input-fill/30;
   }
 
-  .pk-segmented-size-sm > .pk-segmented-indicator {
+  .pk-segmented-size-sm > * {
     @apply rounded-[min(var(--radius-md),8px)];
   }
 
   .pk-segmented-item[data-size=sm] {
-    @apply rounded-[min(var(--radius-md),8px)] px-2 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5;
+    @apply px-2 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5;
   }
 
   /* MARK: Number Input */
