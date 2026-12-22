@@ -11,6 +11,11 @@
  *
  * A word being composed (Chinese, Japanese, Korean input) lives in the box it was begun in, and
  * moving the focus would cut it off: both changes wait until it is committed ({@link composed}).
+ *
+ * The stand-in can go once the conversation's composer is on screen, with a box that takes text
+ * and focus, in the same commit that changes the page: then nothing is left between the two
+ * boxes, and `home-send-typing.spec.mjs` passes without it. {@link composed} is needed for as long
+ * as home and the conversation have a box each; one box that stays mounted needs neither.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
