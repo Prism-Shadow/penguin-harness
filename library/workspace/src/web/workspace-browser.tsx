@@ -61,6 +61,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -108,6 +109,7 @@ import {
 } from "lucide-react";
 import {
   LiveSize,
+  keepReadingPlace,
   languageForFileName,
   readCodePlace,
   restoreCodePlace,
@@ -116,6 +118,8 @@ import {
   toastSuccess,
   useMarkdownReader,
   type CodePlace,
+  type KeptPlace,
+  type ReadingPlace,
 } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
@@ -565,14 +569,22 @@ export function WorkspaceBrowser({
   const pendingRestoreViewRef = useRef<{
     scopeKey: string;
     selectedPath: string | null;
-    previewScrollTop: number;
+    /** Where that file was being read; `path` stays once `selectedPath` has been asked for. */
+    place: { path: string; at: ReadingPlace } | null;
     treeScrollTop: number;
   } | null>(
     initialViewSnapshot.current
       ? {
           scopeKey,
           selectedPath: initialViewSnapshot.current.selectedPath,
-          previewScrollTop: initialViewSnapshot.current.previewScrollTop,
+          place:
+            initialViewSnapshot.current.selectedPath !== null &&
+            initialViewSnapshot.current.previewPlace !== null
+              ? {
+                  path: initialViewSnapshot.current.selectedPath,
+                  at: initialViewSnapshot.current.previewPlace,
+                }
+              : null,
           treeScrollTop: initialViewSnapshot.current.treeScrollTop,
         }
       : null,
@@ -589,7 +601,6 @@ export function WorkspaceBrowser({
     return () => unregisterMountedFilesScope(scopeKey);
   }, [scopeKey]);
   const lastTreeScrollTopRef = useRef(initialViewSnapshot.current?.treeScrollTop ?? 0);
-  const lastPreviewScrollTopRef = useRef(initialViewSnapshot.current?.previewScrollTop ?? 0);
 
   // ------------------------------------------------------------------------------- tree
   const [listings, setListings] = useState<Listings>(() => new Map());
@@ -781,7 +792,6 @@ export function WorkspaceBrowser({
   if (renderedScopeKey !== scopeKey) {
     pendingRestoreViewRef.current = null;
     lastTreeScrollTopRef.current = 0;
-    lastPreviewScrollTopRef.current = 0;
     setRenderedScopeKey(scopeKey);
     setListings(new Map());
     setExpanded(new Set());
@@ -1504,13 +1514,12 @@ export function WorkspaceBrowser({
       currentDir,
       selectedPath,
       richView,
-      previewScrollTop: lastPreviewScrollTopRef.current,
       treeScrollTop: lastTreeScrollTopRef.current,
     });
   }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
 
-  // Capture tree & preview scroll offsets passively so even an <Activity> hide before unmount
-  // preserves the last visible scroll positions. When unmounting because the user closed the
+  // Capture the tree's scroll offset passively so even an <Activity> hide before unmount
+  // preserves the last visible one. When unmounting because the user closed the
   // Workspace tab (×) in this session's dock scope, clear the snapshot so re-adding starts fresh.
   const scopeSessionId = scope.kind === "session" ? scope.sessionId : null;
   useEffect(() => {
@@ -1520,11 +1529,9 @@ export function WorkspaceBrowser({
     const onScroll = (event: Event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
-      if (target.hasAttribute("data-tree-scroll")) {
-        lastTreeScrollTopRef.current = target.scrollTop;
-      } else if (target === previewBodyRef.current) {
-        lastPreviewScrollTopRef.current = target.scrollTop;
-      }
+      if (!target.hasAttribute("data-tree-scroll")) return;
+      lastTreeScrollTopRef.current = target.scrollTop;
+      writeFilesViewSnapshot(viewScopeKey, scopeKey, { treeScrollTop: target.scrollTop });
     };
     host.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => {
@@ -1541,7 +1548,6 @@ export function WorkspaceBrowser({
         return;
       }
       writeFilesViewSnapshot(viewScopeKey, scopeKey, {
-        previewScrollTop: lastPreviewScrollTopRef.current,
         treeScrollTop: lastTreeScrollTopRef.current,
       });
     };
@@ -1559,16 +1565,34 @@ export function WorkspaceBrowser({
     if (treeScroller) treeScroller.scrollTop = top;
   }, [scopeKey, hasRootListing]);
 
-  // Restore saved preview scroll position once the preview content renders.
-  useEffect(() => {
+  // What is being read in the open file stays there: while the panel's width changes, and in a
+  // panel mounted anew (the other dock, a conversation come back to), which takes the file up at
+  // that place before it is first drawn. Checked on each commit and with each scroll box that
+  // arrives, as it is another element with each file, view and editor.
+  const kept = useRef<KeptPlace | null>(null);
+  const keepPlace = (): void => {
+    const box = preview === null ? null : (editorHost.current ?? previewBodyRef.current);
+    if (box === (kept.current?.box ?? null)) return;
+    kept.current?.release();
+    kept.current = null;
+    if (box === null || preview === null) return;
     const pending = pendingRestoreViewRef.current;
-    if (!pending || pending.scopeKey !== scopeKey || preview === null) return;
-    const top = pending.previewScrollTop;
-    if (top <= 0) return;
-    pending.previewScrollTop = 0;
-    const body = previewBodyRef.current;
-    if (body) body.scrollTop = top;
-  }, [scopeKey, preview]);
+    const saved = pending !== null && pending.scopeKey === scopeKey ? pending.place : null;
+    if (pending !== null) pending.place = null;
+    kept.current = keepReadingPlace(box, {
+      at: saved?.path === preview.path ? saved.at : null,
+      onRest: (previewPlace) =>
+        writeFilesViewSnapshot(viewScopeKey, scopeKey, { previewPlace }),
+    });
+  };
+  useLayoutEffect(keepPlace);
+  useLayoutEffect(
+    () => () => {
+      kept.current?.release();
+      kept.current = null;
+    },
+    [],
+  );
 
   // Unsaved changes: the browser's leave-page prompt (reload, tab close — the only text the
   // browser shows is its own), and the dock's close guard for the tab's ×, the one gesture
@@ -2795,6 +2819,7 @@ export function WorkspaceBrowser({
             bodyScrollOnReturn.current = null;
             restoreCodePlace(el, at);
           }
+          if (el !== null) keepPlace();
         }}
         // The same menu the file's own tree row offers, plus the selection entry while there is
         // one. A right-click inside the HTML or PDF preview never arrives here — those are
