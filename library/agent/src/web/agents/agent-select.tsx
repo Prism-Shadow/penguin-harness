@@ -9,7 +9,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { ChevronDownIcon } from "lucide-react";
+import { BotIcon, ChevronDownIcon } from "lucide-react";
 import {
   AgentAvatar,
   Button,
@@ -144,12 +144,16 @@ export function AgentSelect({
             setOpen(true);
           }}
         >
-          {selected && (
+          {/* While none is known yet a plain mark holds the place: on a narrow row, which drops the
+              words, the pill would otherwise be a bare chevron. */}
+          {selected ? (
             <AgentAvatar
               id={selected.agentId}
               src={avatarSrc(selected.agentId, machineId)}
               size={16}
             />
+          ) : (
+            <BotIcon />
           )}
           <span className="min-w-0 truncate @max-[24rem]/tray:hidden">
             {selected ? agentDisplayName(selected) : S.common.loading}

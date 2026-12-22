@@ -138,7 +138,7 @@ import { newChatAgentId } from "../new-chat";
 import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
 import { useAgentSkills } from "../use-agent-skills";
 
-import { FilesPanelToggle } from "../dock-toggles";
+import { FilesPanelToggle, folderCapsuleClass } from "../dock-toggles";
 import { MachineFact } from "./machine-fact";
 import { toastError } from "@prismshadow/penguin-ui";
 
@@ -1107,9 +1107,6 @@ export function DraftView({
           <WorkspacePill workspace={workspace} open={open} onToggle={toggle} />
         )}
       />
-      {/* The dock's Files panel on the folder picked beside it; a temporary Workspace has none
-          yet. */}
-      {workspace.trim() !== "" && <FilesPanelToggle />}
       {choosesMachine && (
         <WorkspaceSelect
           projectId={projectId}
@@ -1144,6 +1141,9 @@ export function DraftView({
           )}
         />
       )}
+      {/* The dock's Files panel on the folder picked; a temporary Workspace has none yet. Last, so
+          a machine out of reach says so before a narrow row runs out. */}
+      {workspace.trim() !== "" && <FilesPanelToggle />}
     </>
   );
 
@@ -1244,9 +1244,8 @@ function WorkspacePill({
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={onToggle}
-      // The one capsule that gives way on a narrow row (its name truncates), so the machine
-      // after it stays in view.
-      className="max-w-56 min-w-0 shrink"
+      // The one capsule that gives way on a narrow row, so the machine after it stays in view.
+      className={folderCapsuleClass(name)}
     >
       <FolderIcon />
       <span className="min-w-0 truncate">{name}</span>
