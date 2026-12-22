@@ -832,7 +832,7 @@ export function WorkspaceBrowser({
           position: dockPanel.position,
           merged: dockPanel.merged,
           fullscreen: dockPanel.fullscreen,
-          hostWidth: dockArea?.width ?? null,
+          hostWidth: dockArea?.value ?? null,
         })
       : 0,
   );
