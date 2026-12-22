@@ -54,34 +54,6 @@ test.beforeAll(async ({ browser }) => {
   await page.close();
 });
 
-/** A computed colour, `rgb()`/`rgba()` or `color(srgb …)`, as 0–255 channels and an alpha. */
-function rgba(css) {
-  const legacy = /^rgba?\(([^)]+)\)$/.exec(css);
-  if (legacy) {
-    const [r, g, b, a = 1] = legacy[1]
-      .split(/[\s,/]+/)
-      .filter(Boolean)
-      .map(Number);
-    return { r, g, b, a };
-  }
-  const srgb = /^color\(srgb ([^)]+)\)$/.exec(css);
-  if (srgb) {
-    const [channels, alpha] = srgb[1].split("/");
-    const [r, g, b] = channels
-      .trim()
-      .split(/\s+/)
-      .map((c) => Number(c) * 255);
-    return { r, g, b, a: alpha === undefined ? 1 : Number(alpha) };
-  }
-  // Another space (Primer's tone tints are oklch): only the alpha is read from these.
-  const other = /^[a-z-]+\(([^)]+)\)$/.exec(css);
-  if (other) {
-    const alpha = other[1].split("/")[1];
-    return { r: NaN, g: NaN, b: NaN, a: alpha === undefined ? 1 : Number(alpha) };
-  }
-  throw new Error(`unreadable colour: ${css}`);
-}
-
 /** Opens the approval conversation, waiting until the bubble, the banner and the card are up. */
 async function openChat(page, { theme, mode = "light", wallpaper }) {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -109,23 +81,27 @@ async function openChat(page, { theme, mode = "light", wallpaper }) {
   }
 }
 
-/** Each surface's computed background, and whether the image layer is drawn. */
-async function fills(page) {
-  const found = await page.evaluate((selectors) => {
+/**
+ * Each surface's computed background as 0–255 channels and an alpha, read off a painted pixel (a
+ * theme may write its colours in any space), and whether the image layer is drawn.
+ */
+const fills = (page, selectors = SELECTORS) =>
+  page.evaluate((selectors) => {
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
     const out = {};
     for (const [name, selector] of Object.entries(selectors)) {
       const el = document.querySelector(selector);
-      out[name] = el === null ? null : getComputedStyle(el).backgroundColor;
+      if (name === "layer") out.layer = el !== null;
+      else if (el !== null) {
+        canvas.clearRect(0, 0, 1, 1);
+        canvas.fillStyle = getComputedStyle(el).backgroundColor;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+        out[name] = { r, g, b, a: a / 255 };
+      }
     }
     return out;
-  }, SELECTORS);
-  const colours = Object.fromEntries(
-    Object.entries(found)
-      .filter(([name, css]) => name !== "layer" && css !== null)
-      .map(([name, css]) => [name, rgba(css)]),
-  );
-  return { layer: found.layer !== null, ...colours };
-}
+  }, selectors);
 
 const translucent = (c) => c.a > 0 && c.a < 1;
 
@@ -179,11 +155,8 @@ test.describe("message fills on a custom background", () => {
     await page.getByRole("menuitem", { name: "Copy session ID" }).click();
     const toast = page.locator('[data-slot="toast"]').last();
     await expect(toast).toBeVisible();
-    const found = await toast.evaluate((el) => ({
-      inShell: el.closest(".ui-shell") !== null,
-      fill: getComputedStyle(el).backgroundColor,
-    }));
-    expect(found.inShell).toBe(false);
-    expect(rgba(found.fill).a).toBe(1);
+    expect(await toast.evaluate((el) => el.closest(".ui-shell") !== null)).toBe(false);
+    const { fill } = await fills(page, { fill: '[data-slot="toast"]' });
+    expect(fill.a).toBe(1);
   });
 });
