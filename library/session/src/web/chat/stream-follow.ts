@@ -16,6 +16,11 @@
  *   intent and let the next streaming update snap the view back down under the gesture. Content
  *   shrinking (e.g. a group collapsing) that clamps scrollTop downward while still touching the
  *   bottom (≤1px) doesn't count as scrolling up.
+ * - A change of the transcript's width (a side panel or the sidebar dragged, a window resized)
+ *   wraps the same text anew. The browser can lay out more than one width before the page hears
+ *   of any: a wide one, shorter, pulls the offset down to its own end, and the narrow one that
+ *   stays is taller. The offset is then lower and short of the end, and no one scrolled: positions
+ *   at two widths are not compared, and a following view goes on following.
  * - The first scroll event has no direction to judge from, so it initializes from position
  *   (≥80px from bottom is treated as being at a historical position, i.e. not following) — this
  *   doesn't depend on the call-ordering guarantee of "must stick to bottom programmatically right
@@ -37,6 +42,8 @@ export interface ScrollMetrics {
   scrollTop: number;
   scrollHeight: number;
   clientHeight: number;
+  /** Left out where the caller does not know it: the width is then taken as unchanged. */
+  clientWidth?: number;
 }
 
 export interface StreamFollow {
@@ -60,6 +67,8 @@ export interface StreamFollow {
    * only a real scroll event or a snap may seed the model.
    */
   observed(m: ScrollMetrics): void;
+  /** The app moved the view itself to keep what is being read in place (`holdPlace`): its scroll event says nothing about the intent. */
+  placed(m: ScrollMetrics): void;
   /** Explicit re-entry (the back-to-bottom button): resumes follow immediately — the caller scrolls to the bottom right after, and the resulting scroll event sees a bottom position, keeping it stuck. */
   resume(): void;
 }
@@ -69,6 +78,7 @@ export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
   let held = false;
   let lastTop: number | null = null;
   let lastHeight = 0;
+  let lastWidth: number | undefined;
   let lastDist = 0;
   let lastContentHeight = 0;
   let touchY: number | null = null;
@@ -78,6 +88,9 @@ export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
     const prevHeight = lastHeight;
     const prevDist = lastDist;
     const resized = prevHeight !== m.clientHeight || lastContentHeight !== m.scrollHeight;
+    const rewrapped =
+      m.clientWidth !== undefined && lastWidth !== undefined && m.clientWidth !== lastWidth;
+    lastWidth = m.clientWidth ?? lastWidth;
     lastContentHeight = m.scrollHeight;
     lastTop = m.scrollTop;
     lastHeight = m.clientHeight;
@@ -87,6 +100,7 @@ export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
       return;
     }
     if (m.scrollTop < prev && dist > 1) {
+      if (rewrapped) return;
       // During initial layout, fonts, the composer and Markdown may all reflow
       // between scroll events. The browser can clamp against an intermediate
       // height we never observed. Once the reader acts, respect their position.
@@ -130,6 +144,13 @@ export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
     observed(m) {
       if (lastTop !== null) scrolled(m);
     },
+    placed(m) {
+      if (lastTop === null) return;
+      lastTop = m.scrollTop;
+      lastHeight = m.clientHeight;
+      lastDist = m.scrollHeight - m.scrollTop - m.clientHeight;
+      lastContentHeight = m.scrollHeight;
+    },
     resume() {
       stick = true;
       // Forget the last position: the caller jumps to the bottom right after, and that large
@@ -144,6 +165,7 @@ export interface ScrollContainer {
   scrollTop: number;
   readonly scrollHeight: number;
   readonly clientHeight: number;
+  readonly clientWidth?: number;
 }
 
 /**
@@ -166,7 +188,12 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
   if (Math.abs(el.scrollTop - target) > 0.5) {
     el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
   }
-  follow.scrolled({ scrollTop: el.scrollTop, scrollHeight, clientHeight });
+  follow.scrolled({
+    scrollTop: el.scrollTop,
+    scrollHeight,
+    clientHeight,
+    clientWidth: el.clientWidth,
+  });
 }
 
 /**
@@ -186,13 +213,57 @@ export function followToBottom(el: ScrollContainer, follow: StreamFollow): void 
     return;
   }
   el.scrollTop = m.scrollHeight;
-  follow.scrolled({
-    scrollTop: el.scrollTop,
-    scrollHeight: m.scrollHeight,
-    clientHeight: m.clientHeight,
-  });
+  follow.scrolled({ ...m, scrollTop: el.scrollTop });
+}
+
+/** A scroll container's edges in the window. */
+export interface Edges {
+  top: number;
+  bottom: number;
+}
+
+/** Where a scroll container stood, the position asked of it there, and the one it took. */
+export interface Place extends Edges {
+  asked: number;
+  took: number;
+}
+
+export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
+  return { top, bottom, asked: el.scrollTop, took: el.scrollTop };
+}
+
+/**
+ * Keeps what is being read where it is on the screen when something above the container takes room
+ * or gives it back (a notice across the top of the page): its top edge moves then, and its bottom
+ * edge stays. A container that moved as a whole, or that something below it made taller or
+ * shorter, is left alone, and so is its position. Near the top of a transcript, and in one too
+ * short to scroll, there is less to scroll than the edge moved; the rest moves with the edge.
+ *
+ * Returns the place to compare the next change with. The browser rounds a position to device
+ * pixels, so a height that closes over many frames goes on from what was asked, not from what the
+ * container took; otherwise the text would creep.
+ */
+export function holdPlace(
+  el: ScrollContainer,
+  follow: StreamFollow,
+  now: Edges,
+  before: Place | null,
+): Place {
+  const moved =
+    before === null || Math.abs(now.bottom - before.bottom) > 1 ? 0 : now.top - before.top;
+  if (before === null || moved === 0) return placeOf(el, now);
+  const from = el.scrollTop === before.took ? before.asked : el.scrollTop;
+  const asked = Math.max(0, from + moved);
+  el.scrollTop = asked;
+  follow.placed(metricsOf(el));
+  return { top: now.top, bottom: now.bottom, asked, took: el.scrollTop };
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {
-  return { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+  return {
+    scrollTop: el.scrollTop,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    clientWidth: el.clientWidth,
+  };
 }

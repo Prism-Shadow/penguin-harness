@@ -108,7 +108,9 @@ export {
   terminalMachineOf,
   terminalPanelOffered,
   useDockCovered,
+  useDockOwner,
   useDockSessionId,
+  useHeld,
   writeLauncherHidden,
 } from "./dock";
 export type { DockPanelBodyProps, PanelId } from "./dock";

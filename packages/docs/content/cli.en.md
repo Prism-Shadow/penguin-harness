@@ -57,7 +57,7 @@ penguin run -m <message> [options]
 | `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
-| `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
+| `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. Not started if the new Session would ask, see below. | — |
 | `--timeout <duration>` | Soft-yield wait budget; see [Global conventions](#global-conventions). Cannot be combined with `--background`. | Wait indefinitely |
 | `--goal [budget]` | Goal mode: the message is the objective, and the server loops until the goal reaches a terminal state. The optional value is a token budget, such as `500k`. | — |
 | `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded. | — |
@@ -69,7 +69,11 @@ When `--timeout` expires, `run` prints what has rendered so far and a dim still-
 
 Ctrl-C at an approval prompt denies that tool call. At any other time it aborts the Task on the server.
 
-Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve` given, the answer is read from the input, and an input that has ended denies the call.
+Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve always-ask` or `--approve read-only`, the answers are read from the input. Only `y` or `yes` approves there; any other line, and an input that has ended, denies the call.
+
+When the call needs approval because of a [command policy](/configuration#command-policy) rule, the approval mode makes no difference: without a terminal, `run` stops with the same code and names the rule, also with `--approve allow-all`.
+
+Nobody follows a Task left on the server, so with `--background` or `--timeout 0` a new Session whose mode asks (`always-ask` or `read-only`) is not started: `run` prints an error naming `--approve` and exits 1. This holds whether the mode comes from the Project or from the calling Session. A mode named with `--approve` is used as given; answer its calls in the Web App.
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
@@ -213,7 +217,7 @@ penguin session input [session_id] [options]
 
 With `-m`, the message goes in one request whatever the Session is doing: an idle Session starts a new Task, a running one receives the text as steering, delivered between turns, and one that is compacting or between runs queues it behind the run under way. By default the command waits and renders until the turn completes; for a queued message that is the run it starts, and Ctrl+C while it is still queued withdraws it instead of stopping the run ahead. A message withdrawn from the queue, by Ctrl+C or from another client, reports `aborted`. A turn that is aborted or fails exits 1.
 
-When the input is not a terminal, the first call that needs approval ends the command with an error and exit 1. A run the message started is stopped, as on `run`; to answer or set the mode from a script, use `penguin run --session <id> --approve <mode>`. A run the message only steered goes on, and the call keeps waiting for an answer in the Web App.
+When the input is not a terminal, the first call that needs approval ends the command with an error and exit 1. A run the message started is stopped, as on `run`; to answer or set the mode from a script, use `penguin run --session <id> --approve <mode>`, which the Session then keeps. A run the message only steered goes on, and the call keeps waiting for an answer in the Web App.
 
 Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately). If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
 
@@ -781,7 +785,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
+At an approval prompt, `n` or `no` denies the call. In a terminal, `y`, `yes` or any other answer, including a bare Enter, approves it. When the input is a pipe or a file, only `y` or `yes` does.
 
 ## penguin config
 

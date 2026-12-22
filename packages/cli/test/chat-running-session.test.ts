@@ -329,7 +329,12 @@ describe("chat --resume on a Session that is still running", () => {
     expect(chat.printed()).toContain(`penguin chat --resume ${SESSION_ID}`);
   });
 
-  it("asks the approval the Task waits on and sends the answer back", async () => {
+  it.each([
+    ["n", "deny"],
+    // The next line of a piped file, meant as a message: no yes, so nothing is approved.
+    ["also check the docs", "deny"],
+    ["yes", "allow"],
+  ])("asks the approval the Task waits on, and piped %j answers %s", async (line, decision) => {
     const call = toolCall({
       name: "exec_command",
       arguments: '{"cmd":"rm -rf dist"}',
@@ -338,12 +343,12 @@ describe("chat --resume on a Session that is still running", () => {
     const session = runningSession([call]);
     server.pendingApprovals = [{ type: "approval_request", toolCall: call }];
     const chat = startChat(["--resume", "cec67b17"]);
-    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
-    chat.type("n\n");
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt(true)));
+    chat.type(`${line}\n`);
     await vi.waitFor(() =>
       expect(
         server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))?.body,
-      ).toEqual({ decision: "deny" }),
+      ).toEqual({ decision }),
     );
     await endAndExit(chat, session);
   });

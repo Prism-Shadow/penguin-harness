@@ -26,6 +26,7 @@ import { announceDockScope } from "./dock-listeners";
 import {
   attachDockPage,
   detachDockPage,
+  dockScopeOf,
   dockVersion,
   frontDockPage,
   keepDockPage,
@@ -65,8 +66,7 @@ export function DockScope() {
   const { currentProject } = useProject();
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
-    const provisional = scope === "new" || scope?.startsWith("draft-");
-    const dockScope = provisional ? `${projectId ?? "~none"}:${scope}` : scope;
+    const dockScope = dockScopeOf(scope, projectId);
     announceDockScope({ scope: dockScope, projectId });
     setDockScope(dockScope, windowKey);
   }, [scope, windowKey, currentProject?.projectId]);

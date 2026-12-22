@@ -22,6 +22,7 @@ import {
   type PaletteItem,
   type PalettePlace,
   type PaletteSource,
+  type PaletteSourceResult,
 } from "@prismshadow/penguin-web/internal";
 import { appKeyOf, type LocatedShortcut } from "./arrangement";
 import { TileIcon } from "./app-tile";
@@ -33,11 +34,7 @@ import { useAppCenter } from "./use-app-center";
 const opensInWindow = (shortcut: LocatedShortcut) =>
   shortcut.system === undefined || shortcut.system.frame !== undefined;
 
-function useApps(
-  text: string,
-  place: PalettePlace,
-  ready: boolean,
-): { items: readonly PaletteItem[]; available?: boolean } {
+function useApps(text: string, place: PalettePlace, ready: boolean): PaletteSourceResult {
   const { user } = useAuth();
   const { currentProject, agents } = useProject();
   const { locale } = useLocale();
@@ -45,7 +42,8 @@ function useApps(
   const agentIds = agents.map((agent) => agent.agentId).join("\n");
   // Before the panel's first frame is up the App Center is not asked: the system apps say there
   // are apps to find.
-  const { local } = useAppCenter(ready ? projectId : null, agentIds, false, false);
+  const { local, error } = useAppCenter(ready ? projectId : null, agentIds, false, false);
+  const failed = error !== null;
   const systemApps = useSystemApps();
   const { recent, record } = useRecentApps(user?.userId ?? null, projectId);
   const restore = useRestoreApp();
@@ -86,13 +84,18 @@ function useApps(
         },
       };
     });
-    return { items: matchItems(items, text) };
+    // The system apps are known at once; the Project's own are read when the panel opens.
+    return {
+      items: matchItems(items, text),
+      pending: projectId !== null && local === null && !failed,
+    };
   }, [
     ready,
     inside,
     systemApps,
     projectId,
     local,
+    failed,
     recent,
     text,
     locale,

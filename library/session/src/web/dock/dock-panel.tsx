@@ -100,6 +100,7 @@ import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
 import { CoveredPane, useDockCover } from "./dock-cover";
+import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { usePointerDrag } from "./gesture";
@@ -208,7 +209,7 @@ function closeTabOf(workspace: Workspace | null, key: string): void {
  */
 function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelBodyProps) {
   const workspace = usePageWorkspace();
-  const owner = pageShown(workspace, loanKey ?? id);
+  const owner = useOwnDocks(pageShown(workspace, loanKey ?? id));
   const page = loanKey ? undefined : owner;
   const handle = useMemo<DockPanelHandle>(
     () => ({
@@ -230,7 +231,7 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     }),
     [id, position, merged, active, fullscreen, loanKey, workspace],
   );
-  const session = workspace && dockedBeside(workspace);
+  const session = useOwnDocks(workspace && dockedBeside(workspace));
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
@@ -285,7 +286,7 @@ export function DockPanel({
   useKeymap();
   // The panels offered here, in registry order: what the "+" menu and the start page list, and
   // what re-renders the strip when a definition arrives for a tab it already shows.
-  const offered = useDockPanels();
+  const offered = useOwnDocks(useDockPanels());
   const { position, merged, tabs, activeKey } = view;
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -298,7 +299,7 @@ export function DockPanel({
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
-  const fullscreen = open && fullscreenDock() === position;
+  const fullscreen = useOwnDocks(open && fullscreenDock() === position);
 
   // ---------------------------------------------------------------------------- selection
 
@@ -307,7 +308,11 @@ export function DockPanel({
   // really unmounts a body. Closing the terminal panel's tab leaves its shells running — its
   // own strip's × is what ends one.
   const workspace = usePageWorkspace();
-  const pageOf = (key: string) => pageShown(workspace, key);
+  const shown = useOwnDocks(
+    new Map(tabs.map((tab) => [tabKey(tab), pageShown(workspace, tabKey(tab))])),
+  );
+  const kept = useOwnDocks(new Set(tabs.map(tabKey).filter((key) => keptDockPage(key) !== null)));
+  const pageOf = (key: string) => shown.get(key);
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
     projectId,
@@ -763,7 +768,7 @@ export function DockPanel({
                   collapsed dock should cost nothing while it is away. */}
                 {nativeSlots && !native.startsWith(":") ? (
                   <NativePanelSlot id={native} />
-                ) : keptDockPage(key) && !seen.has(key) ? null : (
+                ) : kept.has(key) && !seen.has(key) ? null : (
                   <PanelBody
                     id={tab.panel}
                     position={position}

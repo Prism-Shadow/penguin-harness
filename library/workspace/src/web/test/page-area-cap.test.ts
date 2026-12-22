@@ -16,6 +16,7 @@ import {
 import {
   MAX_MOUNTED_SESSIONS,
   selectMountedPages,
+  staysOpen,
 } from "@prismshadow/penguin-library-workspace/web/page-workspace/session-mount-cap";
 import {
   readFilesViewSnapshot,
@@ -115,6 +116,13 @@ describe("selectMountedPages", () => {
       ["chat:s1", "chat:s2"],
     );
     expect(mounted.map((p) => p.id)).toEqual(["chat:s1", "chat:s2", "chat:s3"]);
+  });
+});
+
+describe("staysOpen", () => {
+  it("keeps a conversation and a running app when the config file is mended, and starts a draft and a page of settings over", () => {
+    const pages = [sessionPage("s1"), sessionPage("new"), appPage("wb1"), systemPage("settings")];
+    expect(pages.filter(staysOpen).map((p) => p.id)).toEqual(["chat:s1", "app:wb1"]);
   });
 });
 

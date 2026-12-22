@@ -28,7 +28,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import { parse as parseToml, stringify as stringifyToml, TomlError } from "smol-toml";
 import type {
   CommandPolicyConfig,
   CommandPolicyRule,
@@ -1003,14 +1003,41 @@ export function projectConfigFromTable(
 }
 
 /**
+ * A Project config file that is not TOML: which file, where in it, and why. The parser's own
+ * message also prints the lines around the place; this one leaves them out, since the file holds
+ * the API keys and the message reaches logs and every page.
+ */
+export class ProjectConfigSyntaxError extends Error {
+  constructor(
+    readonly file: string,
+    readonly line: number,
+    readonly column: number,
+    readonly reason: string,
+  ) {
+    super(`${file} is not valid TOML: line ${line}, column ${column}: ${reason}`);
+    this.name = "ProjectConfigSyntaxError";
+  }
+}
+
+/**
  * Parses the whole `.project_config.toml` text into its raw table — unknown fields included,
  * which core's typed loader (loadProjectConfig) drops. Consumers that read and rewrite the
  * complete file (the server's project config store) parse through this so every reader of the
- * file shares one TOML parser without each declaring its own.
+ * file shares one TOML parser without each declaring its own. Text that is not TOML throws a
+ * {@link ProjectConfigSyntaxError} naming `file`.
  */
-export function parseProjectConfigToml(text: string): Record<string, unknown> {
-  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
-  return (parseToml(text) ?? {}) as Record<string, unknown>;
+export function parseProjectConfigToml(
+  text: string,
+  file = ".project_config.toml",
+): Record<string, unknown> {
+  try {
+    // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
+    return (parseToml(text) ?? {}) as Record<string, unknown>;
+  } catch (err) {
+    if (!(err instanceof TomlError)) throw err;
+    const reason = err.message.split("\n", 1)[0]!.replace(/^Invalid TOML document: /, "");
+    throw new ProjectConfigSyntaxError(file, err.line, err.column, reason);
+  }
 }
 
 /**
@@ -1028,7 +1055,7 @@ export async function loadProjectConfig(root: string, projectId: string): Promis
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return defaultProjectConfig();
     throw err;
   }
-  const table = parseProjectConfigToml(raw);
+  const table = parseProjectConfigToml(raw, file);
   // The raw table is written back, not the typed config, so every key the file carries
   // survives the rewrite (this loader keeps known keys only).
   if (migrateProjectConfigTable(table)) {
