@@ -141,7 +141,7 @@ Before the Recall button sits an **Interrupt** text link. It works like sending 
 
 ### Approve tool calls
 
-When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
+When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. The model's reply goes on below it: the conversation stops at the question, the arrow button leads to the newest text, and once you answer it follows the reply again. A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
 
 ### Send a tool call to the background
 
@@ -318,7 +318,7 @@ Select the totals to open the details card:
 - **Agent**, **Model**, the Session id (with a copy button), the **Workspace** path and when the Session was **Created**.
 - **Total Tokens**, including the cache hit rate and subagents' usage.
 - **Cost**, shown only for priced models; an asterisk means some usage has no price.
-- **Elapsed**, with two parts in parentheses, such as `Elapsed 10.3s (API 5s, tools 5.3s)`. API is the time spent in model requests, minus time waiting for your approval. Tools is the wall time covered by tool calls, so tools running in parallel count once. The two are separate measurements, not a split of the total: a background tool overlaps the model's decoding, and approval waits and harness overhead belong to neither, so they can add up to more or less than the total.
+- **Elapsed**, with two parts in parentheses, such as `Elapsed 10.3s (API 5s, tools 5.3s)`. API is the time spent in model requests; time in which a request only waited for your approval does not count. Tools is the wall time covered by tool calls, so tools running in parallel count once. The two are separate measurements, not a split of the total: a background tool overlaps the model's decoding, and approval waits and harness overhead belong to neither, so they can add up to more or less than the total.
 
 Copy buttons across the app confirm in place: the icon turns into a check mark for a moment. **Copy Session ID** in a conversation's row menu shows a "Copied" message instead.
 

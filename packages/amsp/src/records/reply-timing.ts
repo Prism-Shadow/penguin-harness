@@ -9,8 +9,9 @@
  * is generation time throughout. The records say which it was: a reply that produced anything
  * while one of its calls waited was not held back.
  *
- * One case reads short: a reply that went on after its call with nothing but text, decided on
- * before that text ended. A text record has no start time, so nothing tells it from a held one.
+ * A text record does not say since when it was written, so text behind the call counts as the reply
+ * going on. That is always right for a Trace of today; one from before with text behind a call that
+ * waited reads long, by that wait.
  */
 
 /** What a reader notes of the open Request. Plain data: a reader may store it. */
@@ -18,8 +19,8 @@ export interface ReplyTiming {
   beginMs: number;
   /** Each call decided while the Request was open: when it was made, and when it was decided. */
   waits: [number, number][];
-  /** When the reply is known to have been producing: a record's own time, and its `started_at`. */
-  produced: number[];
+  /** Since when, and until when, each complete record of the reply was being written. */
+  produced: [number, number][];
 }
 
 export const openReplyTiming = (beginMs: number): ReplyTiming => ({
@@ -28,10 +29,22 @@ export const openReplyTiming = (beginMs: number): ReplyTiming => ({
   produced: [],
 });
 
+/** Notes a complete text, thinking or tool_call record of the reply, made at `atMs`. */
+export function noteProduced(
+  timing: ReplyTiming,
+  payload: { type?: unknown; started_at?: unknown },
+  atMs: number,
+): void {
+  if (!Number.isFinite(atMs)) return;
+  const since =
+    payload.type === "text" ? timing.beginMs : Date.parse(String(payload.started_at ?? ""));
+  timing.produced.push([Number.isFinite(since) ? since : atMs, atMs]);
+}
+
 /** The approval waits that held the reply back, in milliseconds: all of the Request's, or none. */
 export function heldBackMs({ waits, produced }: ReplyTiming): number {
   const wentOn = waits.some(([called, decided]) =>
-    produced.some((at) => at > called && at < decided),
+    produced.some(([since, at]) => since < decided && at > called),
   );
   return wentOn ? 0 : waits.reduce((sum, [called, decided]) => sum + (decided - called), 0);
 }

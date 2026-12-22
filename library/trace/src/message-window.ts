@@ -55,7 +55,7 @@ import {
   parseInPlaceModelSwitch,
   parseModelSwitchMessage,
 } from "@prismshadow/amsp/markers";
-import { generationMs, openReplyTiming } from "@prismshadow/amsp/records";
+import { generationMs, noteProduced, openReplyTiming } from "@prismshadow/amsp/records";
 import type { ReplyTiming } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { MessageCursor, WindowPriorStats } from "./trace.js";
@@ -244,13 +244,13 @@ function startTask(state: ScanState, ms: number | null): void {
   t.toolIntervals = [];
 }
 
-/** A thinking or tool_call record of the open Request's reply: when it was made, and since when. */
-function noteProduced(state: ScanState, ms: number | null, startedAt: unknown): void {
-  const { request } = state.task;
-  if (request === null || ms === null) return;
-  request.produced.push(ms);
-  const startedMs = typeof startedAt === "string" ? Date.parse(startedAt) : NaN;
-  if (Number.isFinite(startedMs)) request.produced.push(startedMs);
+/** Notes a complete record of the open Request's reply (see TaskScan.request). */
+function noteReplyRecord(
+  state: ScanState,
+  payload: { type?: unknown; started_at?: unknown },
+  ms: number | null,
+): void {
+  if (state.task.request !== null && ms !== null) noteProduced(state.task.request, payload, ms);
 }
 
 /** A non-user item entered the stream: the user-item run breaks (buildOutline's lastWasUser = false). */
@@ -402,7 +402,7 @@ export async function scanMessages(
       }
       if (p.type === "text" && p.role === "assistant" && typeof p.text === "string") {
         touchTask(state, ms);
-        if (ms !== null) state.task.request?.produced.push(ms);
+        noteReplyRecord(state, p, ms);
         // Blank fidelity-only messages produce no item (stream-model discards them).
         if (p.text.trim() !== "") {
           state.task.sawReply = true;
@@ -412,13 +412,13 @@ export async function scanMessages(
       }
       if (p.type === "thinking") {
         touchTask(state, ms);
-        noteProduced(state, ms, p.started_at);
+        noteReplyRecord(state, p, ms);
         if (typeof p.thinking === "string" && p.thinking.trim() !== "") breakRuns(state);
         continue;
       }
       if (p.type === "tool_call") {
         touchTask(state, ms);
-        noteProduced(state, ms, p.started_at);
+        noteReplyRecord(state, p, ms);
         // Execution starts here unless an approval follows and moves it (mirrors
         // stream-model's settleToolDuration, which prefers approvalAtMs over callStartedAtMs).
         if (ms !== null && typeof p.tool_call_id === "string" && p.tool_call_id !== "") {

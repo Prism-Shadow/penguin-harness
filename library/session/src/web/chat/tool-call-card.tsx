@@ -358,8 +358,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   );
   // A child's inline image that came folded has no picture to draw until it is fetched.
   const images = item.images?.filter((src) => src !== "") ?? [];
-  // Executing = the call has finished streaming, output hasn't arrived yet, and it's not waiting on approval (approval wait time doesn't count toward execution).
-  const executing = item.callComplete && !item.outputComplete && !pending;
+  const { state, stateLabel, duration, executing } = toolActivity(item, !!pending);
   // Whether the execution segment has run long enough for the "move to background" action (one
   // re-render at that moment, none before or after). Local-first on the start time: this end's
   // own answer time is there the instant the pending approval clears, while the server's
@@ -373,7 +372,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       : undefined,
     BACKGROUND_ACTION_DELAY_MS,
   );
-  const { state, stateLabel, duration } = toolActivity(item, !!pending);
   const sendToBackground = ctx.onSendToBackground;
 
   return (

@@ -46,7 +46,7 @@ import type {
 } from "./trace.js";
 import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
 import { lastRoundOutcome } from "./subagent-outcome.js";
-import { heldBackMs, openReplyTiming } from "@prismshadow/amsp/records";
+import { heldBackMs, noteProduced, openReplyTiming } from "@prismshadow/amsp/records";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -2469,8 +2469,7 @@ export class TraceService implements Traces {
         }
         modelSegments.push(segment);
         prevSerialTs = msg.timestamp;
-        openTiming.produced.push(Date.parse(msg.timestamp));
-        if (typeof p.started_at === "string") openTiming.produced.push(Date.parse(p.started_at));
+        noteProduced(openTiming, p, Date.parse(msg.timestamp));
       }
       if (p.type === "tool_call" && typeof p.tool_call_id === "string") {
         if (!hasOrigin) sawToolCallThisRequest = true; // This turn called a tool -> the next turn continues the same Task

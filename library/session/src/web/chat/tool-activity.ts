@@ -4,7 +4,13 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 /** State and clock shared by the tool's detail card and its compact step header. */
 export function toolActivity(item: ToolCallItem, pending: boolean) {
-  const executing = item.callComplete && !item.outputComplete && !pending;
+  const open = item.callComplete && !item.outputComplete;
+  // A call runs once it is decided. Until then it waits: for the reader, or behind the calls
+  // made before it. This client's own answer counts at once, its record comes a broadcast later.
+  const executing =
+    open &&
+    !pending &&
+    (item.decision !== undefined || item.localApprovalAtMs !== undefined || item.outputStreaming);
   // Argument-generation segment (settled): the live execution timer accumulates on top of this as a baseline, so the displayed duration doesn't shrink back once output arrives.
   const genMs =
     item.argStartedAtMs !== undefined && item.callStartedAtMs !== undefined
@@ -13,7 +19,7 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
   const failed = item.outputStatus !== undefined && item.outputStatus !== "completed";
   const state: RunState = pending
     ? "waiting"
-    : executing || item.callStreaming
+    : open || item.callStreaming
       ? "running"
       : failed
         ? "failed"
@@ -48,8 +54,8 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
           : item.outputStatus;
   // Total duration = argument generation + execution, excluding the approval wait: settled once
   // known; while executing, a live segment from the approval grant (or from call completion when
-  // no approval was needed) on top of the generation baseline; while waiting on approval, frozen
-  // at the settled generation segment; while the arguments stream, a live clock from their start
+  // no approval was needed) on top of the generation baseline; until it is decided, frozen at the
+  // settled generation segment; while the arguments stream, a live clock from their start
   // (an ellipsis when no start time is known).
   const duration: ToolCallDuration | undefined =
     item.durationMs !== undefined
@@ -60,12 +66,12 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
             sinceMs: localWorkTime(item, item.approvalAtMs ?? item.callStartedAtMs),
             offsetMs: genMs,
           }
-        : pending
+        : pending || open
           ? genMs > 0
             ? { live: false, ms: genMs }
             : undefined
           : item.callStreaming
             ? { live: true, sinceMs: localWorkTime(item, item.argStartedAtMs) }
             : undefined;
-  return { state, stateLabel, duration };
+  return { state, stateLabel, duration, executing };
 }

@@ -65,6 +65,7 @@ import {
   isPartialPayload,
   isTaskRecord,
   normalizeSessionSource,
+  noteProduced,
   openReplyTiming,
   taskRunState,
   updatedModel,
@@ -1670,7 +1671,7 @@ function handleComplete(
         return;
       }
       touchTask(model, timestamp);
-      noteProduced(model, timestamp);
+      noteReplyRecord(model, p, timestamp);
       // The complete message usually follows right after a fragment's stop: prefer replacing an already-closed pending fragment, then a still-open one.
       const target = model.pendingText ?? model.openText;
       if (target) {
@@ -1739,7 +1740,7 @@ function handleComplete(
     }
     case "thinking": {
       touchTask(model, timestamp);
-      noteProduced(model, timestamp, p.started_at);
+      noteReplyRecord(model, p, timestamp);
       const tsMs = tsOf(timestamp);
       const target = model.pendingThinking ?? model.openThinking;
       if (target) {
@@ -1779,7 +1780,7 @@ function handleComplete(
     }
     case "tool_call": {
       touchTask(model, timestamp);
-      noteProduced(model, timestamp, p.started_at);
+      noteReplyRecord(model, p, timestamp);
       const tsMs = tsOf(timestamp);
       // A card that's already a complete call receives another complete tool_call with the same id:
       // not a duplicate delivery (duplicates were already caught by dedup) but **another** call reusing
@@ -1978,11 +1979,13 @@ function noteApprovalWait(model: StreamModel, card: ToolCallItem): void {
   if (approval > call) model.openRequest?.waits.push([call, approval]);
 }
 
-/** A complete record of the open Request's reply: when it was made and, where it says, since when. */
-function noteProduced(model: StreamModel, timestamp: string, startedAt?: string): void {
-  for (const at of [tsOf(timestamp), tsOf(startedAt)]) {
-    if (at !== undefined) model.openRequest?.produced.push(at);
-  }
+/** Notes a complete record of the open Request's reply (see StreamModel.openRequest). */
+function noteReplyRecord(
+  model: StreamModel,
+  payload: CompleteModelPayload,
+  timestamp: string,
+): void {
+  if (model.openRequest) noteProduced(model.openRequest, payload, Date.parse(timestamp));
 }
 
 function createToolCard(
