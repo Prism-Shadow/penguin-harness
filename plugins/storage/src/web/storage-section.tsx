@@ -164,6 +164,7 @@ export function StorageSection({ openSubPage, kept }: SettingsPageProps) {
               size="sm"
               data-settings-anchor={page}
               className="w-full scroll-mt-6 text-start"
+              // kit-native: the kit's Item as a button, the way the kit's own examples render one
               render={<button type="button" onClick={() => openSubPage(page)} />}
             >
               <ItemMedia variant="icon">

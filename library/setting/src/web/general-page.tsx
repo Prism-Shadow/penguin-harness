@@ -42,7 +42,7 @@ function useFocusAfterLanguage(): void {
     if (!languageChosen) return;
     languageChosen = false;
     document
-      .querySelector<HTMLElement>('[data-settings-anchor="language"] [role="combobox"]')
+      .querySelector<HTMLElement>('[data-settings-anchor="language"] [data-slot="select-trigger"]')
       ?.focus({ preventScroll: true });
   }, []);
 }
