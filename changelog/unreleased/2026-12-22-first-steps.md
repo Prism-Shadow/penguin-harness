@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `web`, `server`, `core`
-- **PR:** PR_URL
+- **PR:** [#2375](https://github.com/Prism-Shadow/penguin-harness/pull/2375)
 
 [中文版](2026-12-22-first-steps.zh.md)
 
