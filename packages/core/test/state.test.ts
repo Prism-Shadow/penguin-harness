@@ -64,6 +64,7 @@ import {
   skillsDir,
   systemConfigPath,
   toolsDir,
+  withRulesLackingPattern,
   type ProjectConfig,
   type SystemConfig,
 } from "../src/state/index.js";
@@ -1559,6 +1560,24 @@ describe("command_policy (sandbox command policy block)", () => {
     await fs.writeFile(file, text, "utf8");
     const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     expect(evaluateCommandPolicy(cmd, loaded.command_policy)?.rule).toBe("rm-recursive-force");
+  });
+
+  it("a rule list to store keeps the stored rules without a pattern, as written and in place", () => {
+    const typo = { name: "no-push", patern: "git push" };
+    const bare = "git push --force";
+    const stored = {
+      rules: [bare, { name: "curl", pattern: "curl" }, typo, { name: "mkfs", pattern: "mkfs" }],
+    };
+    const [curl, mkfs, own] = ["curl", "mkfs", "no-push"].map((name) => ({ name, pattern: name }));
+    // Saved back untouched, the list is the one the file had.
+    expect(withRulesLackingPattern(stored, [curl!, mkfs!])).toEqual([bare, curl, typo, mkfs]);
+    // With every other rule deleted, those two are what stays.
+    expect(withRulesLackingPattern(stored, [])).toEqual([bare, typo]);
+    // A rule of the same name is the repaired one: it takes the place of the broken one.
+    expect(withRulesLackingPattern(stored, [curl!, mkfs!, own!])).toEqual([bare, curl, mkfs, own]);
+    for (const none of [undefined, "strict", { rules: "strict" }]) {
+      expect(withRulesLackingPattern(none, [curl!])).toEqual([curl]);
+    }
   });
 
   it("an unreadable `rules` alone leaves the switch off, as an absent one does", async () => {

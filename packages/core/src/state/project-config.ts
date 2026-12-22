@@ -949,6 +949,31 @@ export function readCommandPolicy(value: unknown): {
   return { ...(Object.keys(out).length > 0 ? { policy: out } : {}), unread };
 }
 
+/** A rule that has something to match. */
+function hasPattern(rule: unknown): boolean {
+  return isTable(rule) && typeof rule.pattern === "string" && rule.pattern !== "";
+}
+
+/**
+ * The rule list to store in place of a block's: `rules`, and with them every stored rule without a
+ * pattern, as the file holds it and at its place in the list. Whoever writes the list never had
+ * such a rule to give back (readCommandPolicy leaves it out), and a person wrote it for their
+ * safety, so a write must not delete it. It goes once `rules` holds one of its name.
+ */
+export function withRulesLackingPattern(
+  stored: unknown,
+  rules: readonly { name: string }[],
+): unknown[] {
+  const out: unknown[] = [...rules];
+  const names = new Set<unknown>(rules.map((r) => r.name));
+  const held: unknown[] = isTable(stored) && Array.isArray(stored.rules) ? stored.rules : [];
+  for (const [index, entry] of held.entries()) {
+    if (hasPattern(entry) || (isTable(entry) && names.has(entry.name))) continue;
+    out.splice(Math.min(index, out.length), 0, entry);
+  }
+  return out;
+}
+
 /** The block for enforcement, with what could not be read said in the log. */
 function parseCommandPolicy(file: string, value: unknown): CommandPolicyConfig | undefined {
   const { policy, unread } = readCommandPolicy(value);

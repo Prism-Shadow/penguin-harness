@@ -1959,9 +1959,9 @@ export const en: Strings = {
     commandPolicySwitchUnread: (setting: string): string =>
       `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
     commandPolicyRulesUnread: (setting: string): string =>
-      `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
+      `The rules in the Project's config file are not a list (${setting}), so the default rules apply. Saving writes the rules shown here in their place.`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
-      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
+      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}. Saving leaves them in the file; correct or delete them there.`,
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */

@@ -2,9 +2,10 @@
  * A server behind the package's fetch fake ({@link stubFetch}) for the Project dialogs' suites:
  * the signed-in admin, one Project the admin owns, and the Project's settings the dialog reads
  * — its name, its members, its chat defaults and models, and its command policy, which a PUT
- * replaces and echoes the way the real route does. A test can start the policy from rules of
- * its own, say what the stored file could not be read for (`stored`), refuse the next policy PUT
- * (with an answer of its own), or keep writes in flight with {@link ProjectSettingsServer.hold}.
+ * replaces and echoes the way the real route does (rules without a pattern stay named). A test can
+ * start the policy from rules of its own, say what the stored file could not be read for
+ * (`stored`), refuse the next policy PUT (with an answer of its own), or keep writes in flight with
+ * {@link ProjectSettingsServer.hold}.
  */
 import type {
   ChatDefaultsDto,
@@ -89,8 +90,13 @@ export function projectSettingsServer(
         return answer();
       }
       const body = req.body as { enabled: boolean; rules: CommandPolicyRuleDto[] };
-      const { unread: _replaced, ...kept } = policy;
-      policy = { ...kept, enabled: body.enabled, rules: body.rules };
+      const { unread, ...kept } = policy;
+      policy = {
+        ...kept,
+        enabled: body.enabled,
+        rules: body.rules,
+        ...(unread?.noPattern !== undefined ? { unread: { noPattern: unread.noPattern } } : {}),
+      };
       return json(policy);
     }
     return apiError(404, "not_found");

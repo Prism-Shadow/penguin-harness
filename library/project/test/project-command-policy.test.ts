@@ -18,7 +18,10 @@
  * - A stored rule this engine cannot compile (matching skips it) is served with the engine's
  *   reason, so the settings page can mark it; the other rules carry none.
  * - A block the file states in a way that cannot be read is served as it is enforced, never looser,
- *   and `unread` quotes what was not understood; the next PUT clears it.
+ *   and `unread` quotes what was not understood; the next PUT clears it, except for rules without
+ *   a pattern.
+ * - A stored rule without a pattern outlives every PUT, word for word, whatever list is written and
+ *   whichever way the switch goes. A rule of the same name takes its place.
  * - The write is read-modify-write: the models table survives.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -119,7 +122,7 @@ describe("project command policy", () => {
     expect((await storedBlock())?.enabled).toBe(false);
   });
 
-  it("serves what it cannot read as it is enforced, quoted as written, until a PUT replaces it", async () => {
+  it("serves what it cannot read as it is enforced, quoted as written, and a PUT keeps the rule without a pattern", async () => {
     const file = path.join(t.root, "projects", projectId, ".project_config.toml");
     const text = await fs.readFile(file, "utf8");
     await fs.writeFile(
@@ -141,9 +144,22 @@ describe("project command policy", () => {
     expect(dto.rules).toEqual([{ name: "rule 1", pattern: "\\bcurl\\b", enabled: true }]);
     expect(dto.unread).toEqual({ enabled: 'enabled = "ture"', noPattern: ["no-push"] });
 
+    // The switch is now written as it was served; the broken rule is still there to be corrected.
+    const broken = { name: "no-push", patern: "git push" };
     const put = await owner.put(url, { enabled: true, rules: dto.rules });
-    expect(((await put.json()) as CommandPolicyDto).unread).toBeUndefined();
-    expect((await storedBlock())?.enabled).toBe(true);
+    expect(((await put.json()) as CommandPolicyDto).unread).toEqual({ noPattern: ["no-push"] });
+    expect(await storedBlock()).toEqual({
+      enabled: true,
+      rules: [{ name: "rule 1", pattern: "\\bcurl\\b" }, broken],
+    });
+    expect((await owner.put(url, { enabled: false, rules: [] })).status).toBe(200);
+    expect(await storedBlock()).toEqual({ enabled: false, rules: [broken] });
+
+    // Written again under its name, with a pattern, it replaces the broken one.
+    const repaired = { name: "no-push", pattern: "git push" };
+    const fixed = await owner.put(url, { enabled: true, rules: [repaired] });
+    expect(((await fixed.json()) as CommandPolicyDto).unread).toBeUndefined();
+    expect((await storedBlock())?.rules).toEqual([repaired]);
   });
 
   it("rules are editable data: edit, disable, delete and add all round-trip", async () => {

@@ -156,7 +156,8 @@ export interface CommandPolicyDto {
   /**
    * What the file holds that could not be read, absent when all of it could: the switch as
    * written (the policy is on), a `rules` that is no list (the factory set applies), and the
-   * rules without a pattern (they guard nothing). The next PUT writes the block anew.
+   * rules without a pattern (they guard nothing). The next PUT replaces the first two; the rules
+   * without a pattern stay in the file, each until a rule of its name is written.
    */
   unread?: { enabled?: string; rules?: string; noPattern?: string[] };
 }

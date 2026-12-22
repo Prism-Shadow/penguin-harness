@@ -84,6 +84,7 @@ import {
   readChatApprovalMode,
   readCommandPolicy,
   reportUnreadApprovalMode,
+  withRulesLackingPattern,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -1433,7 +1434,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    * written, later factory changes never rewrite it — and always writes the master switch,
    * `enabled = true` or `false` (an omitted one is off), so a policy switched on stays on
    * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
-   * `enabled = false`, a non-empty description, a rule's `action = "ask"`). Read-modify-write
+   * `enabled = false`, a non-empty description, a rule's `action = "ask"`). A stored rule
+   * without a pattern is not in the list a client was served, so it stays in the file
+   * (withRulesLackingPattern) until a rule of its name is written. Read-modify-write
    * like setChatDefaults, preserving every other key. Returns the block as re-read.
    */
   async setCommandPolicy(
@@ -1451,7 +1454,7 @@ export class ProjectConfigService implements ProjectConfigStore {
   ): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
     const block: RawTable = { enabled: req.enabled === true };
-    block.rules = req.rules.map((r) => ({
+    const rules = req.rules.map((r) => ({
       name: r.name,
       pattern: r.pattern,
       ...(r.description !== undefined && r.description !== ""
@@ -1460,6 +1463,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(r.enabled === false ? { enabled: false } : {}),
       ...(r.action === "ask" ? { action: "ask" } : {}),
     }));
+    block.rules = withRulesLackingPattern(raw.command_policy, rules);
     await this.writeRaw(projectId, { ...raw, command_policy: block });
     return this.getCommandPolicy(projectId);
   }

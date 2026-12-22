@@ -263,9 +263,13 @@ export function SecurityPolicySection({
     rules.length === saved.defaultRules.length &&
     rules.every((r, i) => sameRule(r, saved.defaultRules[i]!));
 
-  /** What the file states and nobody can read; saving writes the policy shown here in its place. */
+  /**
+   * What the file states and nobody can read. Saving writes the switch and the rules shown here in
+   * place of those it could not read; a rule without a pattern stays in the file as it is, so it
+   * gives Save nothing to do.
+   */
   const unread = saved?.unread;
-  const savable = form.dirty || unread !== undefined;
+  const savable = form.dirty || unread?.enabled !== undefined || unread?.rules !== undefined;
 
   const save = async () => {
     if (busy || !savable || saved === null) return;
@@ -293,6 +297,9 @@ export function SecurityPolicySection({
       setBusy(false);
     }
   };
+
+  /** The list looks inert while the switch is off; the notes about the file stay in full strength. */
+  const dimmed = enabled ? "" : "opacity-50";
 
   return (
     <div>
@@ -326,8 +333,10 @@ export function SecurityPolicySection({
           </div>
           {/* The list is inert while the master switch is off. `opacity` alone would leave
               every control focusable, so each one below disables on `!enabled` as well. */}
-          <div className={enabled ? "" : "opacity-50"}>
-            <div className="flex items-center justify-between gap-2 border-t border-gray-100 py-1.5 dark:border-gray-800/60">
+          <div>
+            <div
+              className={`flex items-center justify-between gap-2 border-t border-gray-100 py-1.5 dark:border-gray-800/60 ${dimmed}`}
+            >
               <p className="text-xs font-medium text-gray-500">
                 {S.project.commandPolicyRules} <span className="font-semibold">{rules.length}</span>
               </p>
@@ -358,57 +367,59 @@ export function SecurityPolicySection({
             {unread?.noPattern !== undefined && (
               <FieldHint>{S.project.commandPolicyRulesNoPattern(unread.noPattern)}</FieldHint>
             )}
-            {/* The add form opens above the table, right under the Add button that asked for
-                it, whichever page is showing; the rule it applies goes to the head of the list,
-                so the table turns to the first page to show it there. The rules are
-                order-independent — a deny match refuses wherever it sits, even past an ask
-                match, and list order only picks which rule name a decision reports — so the
-                head of the list is as good a home as the tail. */}
-            {editing === "new" && (
-              <RuleEditor
-                initial={null}
-                scope={PROJECT_SETTINGS_SCOPE}
-                onApply={(nr) => {
-                  setRules([nr, ...rules]);
-                  setPage(0);
-                  setEditing(null);
-                }}
-                onCancel={() => setEditing(null)}
-              />
-            )}
-            {rules.length === 0 && editing !== "new" ? (
-              <p className="border-t border-line-muted py-3 text-xs text-fg-muted">
-                {S.project.commandPolicyEmpty}
-              </p>
-            ) : (
-              <RuleTable
-                rules={rules}
-                page={shownPage}
-                isOwner={isOwner}
-                locked={busy || !enabled}
-                editing={editing}
-                rejected={rejected}
-                editor={(i) => (
-                  <RuleEditor
-                    initial={rules[i]!}
-                    scope={PROJECT_SETTINGS_SCOPE}
-                    onApply={(nr) => {
-                      setRules(rules.map((x, j) => (j === i ? nr : x)));
-                      setEditing(null);
-                    }}
-                    onCancel={() => setEditing(null)}
-                  />
-                )}
-                onToggle={(i, v) =>
-                  setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))
-                }
-                onEdit={setEditing}
-                onDelete={(i) => {
-                  setRules(rules.filter((_, j) => j !== i));
-                  setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
-                }}
-              />
-            )}
+            <div className={dimmed}>
+              {/* The add form opens above the table, right under the Add button that asked for
+                  it, whichever page is showing; the rule it applies goes to the head of the list,
+                  so the table turns to the first page to show it there. The rules are
+                  order-independent — a deny match refuses wherever it sits, even past an ask
+                  match, and list order only picks which rule name a decision reports — so the
+                  head of the list is as good a home as the tail. */}
+              {editing === "new" && (
+                <RuleEditor
+                  initial={null}
+                  scope={PROJECT_SETTINGS_SCOPE}
+                  onApply={(nr) => {
+                    setRules([nr, ...rules]);
+                    setPage(0);
+                    setEditing(null);
+                  }}
+                  onCancel={() => setEditing(null)}
+                />
+              )}
+              {rules.length === 0 && editing !== "new" ? (
+                <p className="border-t border-line-muted py-3 text-xs text-fg-muted">
+                  {S.project.commandPolicyEmpty}
+                </p>
+              ) : (
+                <RuleTable
+                  rules={rules}
+                  page={shownPage}
+                  isOwner={isOwner}
+                  locked={busy || !enabled}
+                  editing={editing}
+                  rejected={rejected}
+                  editor={(i) => (
+                    <RuleEditor
+                      initial={rules[i]!}
+                      scope={PROJECT_SETTINGS_SCOPE}
+                      onApply={(nr) => {
+                        setRules(rules.map((x, j) => (j === i ? nr : x)));
+                        setEditing(null);
+                      }}
+                      onCancel={() => setEditing(null)}
+                    />
+                  )}
+                  onToggle={(i, v) =>
+                    setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))
+                  }
+                  onEdit={setEditing}
+                  onDelete={(i) => {
+                    setRules(rules.filter((_, j) => j !== i));
+                    setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
+                  }}
+                />
+              )}
+            </div>
           </div>
           {/* Under the table, held to the dialog's bottom edge while the rows scroll beneath it,
               so Save is in reach however many rules the page shows. The page steps rest while a
