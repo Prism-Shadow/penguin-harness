@@ -3,8 +3,8 @@
  *
  * - Only the open-window frame is one; every other frame is left to the handlers after it.
  * - The window has no Node and no <webview>, and none of the options a page could hide it with.
- * - It is guarded before it loads, and loads the App's front page; before the server has an
- *   origin nothing is created.
+ * - It is guarded before it loads, and loads the App's front page or the page it is given; before
+ *   the server has an origin nothing is created.
  */
 import { describe, expect, it, vi } from "vitest";
 import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "../src/app-window.js";
@@ -70,6 +70,12 @@ describe("openAppWindow", () => {
     expect(openAppWindow({ ...d, log })).toEqual({ id: 1 });
     expect(calls).toEqual(["create", "guard", "load http://127.0.0.1:4100/"]);
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("loads the page it is given in place of the front page", () => {
+    const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
+    openAppWindow({ ...d, log }, "/chat/session-1");
+    expect(calls.at(-1)).toBe("load http://127.0.0.1:4100/chat/session-1");
   });
 
   it("opens nothing before the server has an origin", () => {
