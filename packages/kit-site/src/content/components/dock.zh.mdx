@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:41735c383321 */}
+{/* en: sha256:2c832f32de87 */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -117,6 +117,8 @@ export function Workbench() {
 `value`、`defaultValue` 和 `onValueChange` 决定显示哪个标签页。它接受 Base UI [`Tabs.Root`](https://base-ui.com/react/components/tabs) 的属性。
 
 用 `style={{ "--dock-size": "320px" }}` 设置它的尺寸。默认在底部时为 16rem，在右侧时为 22rem。
+
+如果 Dock 要随窗口变小而让出空间，再设置 `--dock-box`，用父元素的比例表示，例如 `min(640px, calc(100% - 486px))`。这样它会立即跟随窗口。不要为此反复改写 `--dock-size`：每个新值都会重新开始打开时的动画。
 
 ### DockHeader \{#dockheader\}
 

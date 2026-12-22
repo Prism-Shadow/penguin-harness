@@ -116,6 +116,8 @@ export function Workbench() {
 
 Set its size with `style={{ "--dock-size": "320px" }}`. It defaults to 16rem at the bottom and 22rem on the right.
 
+A dock that gives way as the window shrinks also takes `--dock-box`, a share of its parent such as `min(640px, calc(100% - 486px))`. Its box then follows the window at once. Don't recompute `--dock-size` for that: each new value starts the opening motion again.
+
 ### DockHeader
 
 The top row: the tabs, then the actions. On a bottom dock it is a 36px strip. On a right dock it takes `--pane-header-height`, the height of `ChatHeader`, which is 48px at the stock spacing.
