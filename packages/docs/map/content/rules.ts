@@ -730,7 +730,7 @@ const versions: MapNodeInput[] = [
     "versions",
     t("版本号", "Version numbers"),
     t("看写法就知道谁在用这个版本号。", "The form of a version says who it is for."),
-    fact("count:standards", "种版本号", "kinds"),
+    fact("count:standards", "条约定", "conventions"),
   ),
   standard(
     "one-rule",
