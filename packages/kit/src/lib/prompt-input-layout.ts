@@ -234,8 +234,24 @@ function createLayout(parts: () => Parts | null) {
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized)
     observer?.observe(p.box)
     observer?.observe(p.text)
+    // A browser that puts text in place of a selection takes the selection out first and lays the
+    // page out in between. The box would be lower for that moment, and a transcript at its end
+    // would lose its place. So the text keeps its height until the edit is done.
+    const { text } = p
+    const release = () => void text.style.removeProperty("min-height")
+    const hold = () => {
+      if (text.selectionStart === text.selectionEnd || !text.offsetHeight) return
+      // offsetHeight is rounded; a pixel too many is never drawn, one too few would move the page.
+      text.style.setProperty("min-height", `${text.offsetHeight + 1}px`, "important")
+      requestAnimationFrame(release)
+    }
+    text.addEventListener("beforeinput", hold)
+    text.addEventListener("input", release)
     return () => {
       cancelAnimationFrame(frame)
+      text.removeEventListener("beforeinput", hold)
+      text.removeEventListener("input", release)
+      release()
       observer?.disconnect()
       stop()
       if (p.room) p.room.style.paddingBottom = ""
