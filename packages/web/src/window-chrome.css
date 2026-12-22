@@ -1,30 +1,29 @@
 /* The desktop window's top row (web-app/window-chrome.tsx). Every rule here keys on
    `data-window-controls`, which the app sets on <html> only inside the desktop shell, so a browser
-   lays out exactly as it does without this file. Unlayered, so it wins over a call site's padding
-   utilities on the headers it moves, and over a theme's recipe for the same boxes.
+   lays out exactly as it does without this file. Unlayered, so it wins over a call site's
+   utilities on the boxes it moves, and over a theme's recipe for the same boxes.
 
-   The window has no title band. Its top row is the window edge's gap above the content pane
-   (the sheet's inset; none on a phone-width window or over a wallpaper, where the pane runs to
-   the edge) plus one pane header: the sidebar's top row on the start side, the content pane's
-   header beside it. The window's own controls sit in that row: the traffic lights (macOS, placed
-   by the shell on the row's centre), the sidebar toggle and back and forward (`WindowNav`, pinned
-   to the start corner), and minimize, maximize and close at the end (Windows and Linux). */
+   The window is the chrome plane and the content pane is laid on it. `WindowNav` is a strip of
+   that plane, `--window-top-row` tall: the window edge's gap (the sheet's inset; none on a
+   phone-width window or over a wallpaper, where the pane runs to the edge) plus one pane header.
+   Its buttons stand on the pane header's line, so while the sidebar is open the strip is the
+   sidebar's first row and the content header beside it shares its centre. While the sidebar is a
+   rail, and on a phone-width window, the strip runs the window's width over a hairline, and the
+   rail and the content pane start below it. */
 :root[data-window-controls] body {
   --window-top-gap: calc(var(--spacing) * 2);
   --window-top-row: calc(var(--window-top-gap) + var(--pane-header-height));
   /* What an overlay pinned to the window's top keeps clear of (the find bar, the sign-in page). */
   --window-band-height: var(--window-top-row);
-  /* Where WindowNav's first button starts, and the window's controls at the row's end. */
+  /* Where the cluster's first button starts, and the window's controls at the row's end. */
   --window-nav-start: calc(var(--spacing) * 2);
   --window-controls-width: 0px;
 }
 /* The traffic lights' room: their 16px inset (title-bar.ts), their 52px span and a 12px gap. Not
    the Window Controls Overlay's measure, which keeps the lights' default place after the shell
-   moves them. The rail is at least that wide, so the lights stay on the chrome and never cross
-   the content pane's edge while the sidebar is folded. */
+   moves them. */
 :root[data-window-platform="mac"] body {
   --window-nav-start: 80px;
-  --window-rail-width: max(calc(var(--spacing) * 12), var(--window-nav-start));
 }
 :root[data-window-platform="windows"] body {
   --window-controls-width: 138px;
@@ -32,37 +31,114 @@
 :root[data-window-platform="linux"] body {
   --window-controls-width: 102px;
 }
-/* WindowNav's right edge: its start, the fold control, back and forward (three icon-sm buttons, two
-   gap-1 gaps). Below `md` the fold control is not drawn (the phone bar's trigger opens the sheet). */
-:root[data-window-controls] body {
-  --window-nav-width: calc(var(--window-nav-start) + var(--spacing) * 26);
-}
-@media (width < 48rem) {
-  :root[data-window-controls] body {
-    --window-nav-width: calc(var(--window-nav-start) + var(--spacing) * 17);
-  }
-}
-/* The rail's entries stay on its centre line when it is wider than their buttons (macOS). */
-:root[data-window-controls] [data-sidebar-layout="icon"] [data-sidebar="menu-item"] {
-  display: flex;
-  justify-content: center;
-}
-/* The pane runs to the window's top edge over a wallpaper and on a phone-width window. */
 :root[data-window-controls] .pk-app-shell[data-variant="flat"] {
   --window-top-gap: 0px;
   --window-top-row: var(--pane-header-height);
 }
 @media (width < 48rem) {
-  :root[data-window-controls] .pk-app-shell {
+  :root[data-window-controls] body {
     --window-top-gap: 0px;
     --window-top-row: var(--pane-header-height);
   }
 }
 
-/* What drags the window: the gap above the panes (index.html's strip), the sidebar's top row and
-   WindowNav (`data-window-drag`), and the content pane's top bar, minus every control on them. A
-   drag region swallows the pointer, so anything floating over one is marked no-drag too: a menu,
-   a popover or a dialog opened over the row stays usable. */
+.window-strip {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: var(--sidebar-width);
+  height: var(--window-top-row);
+}
+.window-strip[data-state="collapsed"] {
+  width: 100%;
+}
+/* Over the panes only while a fold moves their edges past it; at rest nothing meets it. */
+.window-strip-line {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  height: var(--pane-header-height);
+  margin-block-start: var(--window-top-gap);
+  padding-inline-start: var(--window-nav-start);
+}
+/* The title strip's hairline, under the panes, fading with the fold. */
+.window-strip::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  width: 100vw;
+  border-block-end: 1px solid var(--border);
+  opacity: 0;
+  transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+}
+.window-strip[data-state="collapsed"]::after {
+  opacity: 1;
+}
+/* Over a wallpaper the shell shows the picture, so the strip lays the sidebar's fill itself. */
+.pk-app-shell[data-variant="flat"] > .window-strip {
+  background-color: var(--sidebar);
+}
+.pk-app-shell[data-variant="flat"] > .window-strip[data-state="expanded"] {
+  border-inline-end: 1px solid var(--sidebar-border);
+}
+
+:root[data-window-controls] .pk-app-shell-body [data-slot="sidebar-container"] {
+  inset-block-start: var(--window-top-row);
+}
+/* The pane drops under the strip as the sidebar folds, ahead of the closing edge, and rises
+   behind the opening one, so its corner passes the cluster below it either way. */
+:root[data-window-controls]
+  .pk-app-shell-body
+  > [data-slot="sidebar"]
+  ~ [data-slot="sidebar-inset"] {
+  transition: margin-block-start var(--duration-spring-spatial-slow) var(--ease-spring-spatial-slow);
+}
+:root[data-window-controls]
+  .pk-app-shell-body
+  > [data-slot="sidebar"][data-state="collapsed"]
+  ~ [data-slot="sidebar-inset"] {
+  margin-block-start: calc(var(--window-top-row) + var(--window-top-gap));
+  transition-duration: var(--duration-spring-spatial-fast);
+  transition-timing-function: var(--ease-spring-spatial-fast);
+}
+/* Minimize, maximize and close (Windows, Linux) stand at the end of the content header, which
+   keeps clear of them; while the strip runs the window's width they are on it instead. */
+:root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
+  --window-row-inset-end: max(0px, calc(var(--window-controls-width) - var(--window-top-gap)));
+}
+:root[data-window-controls]
+  .pk-app-shell-body
+  > [data-slot="sidebar"][data-state="collapsed"]
+  ~ [data-slot="sidebar-inset"] {
+  --window-row-inset-end: 0px;
+}
+@media (width < 48rem) {
+  .window-strip {
+    width: 100%;
+  }
+  .window-strip::after {
+    opacity: 1;
+  }
+  :root[data-window-controls]
+    .pk-app-shell-body
+    > [data-slot="sidebar"]
+    ~ [data-slot="sidebar-inset"] {
+    margin-block-start: var(--window-top-row);
+    --window-row-inset-end: 0px;
+  }
+  /* The sheet covers the strip, so its column starts below the traffic lights. */
+  :root[data-window-controls] [data-slot="sidebar"][data-mobile="true"] {
+    padding-block-start: var(--window-top-row);
+  }
+}
+
+/* What drags the window: the gap above the panes (index.html's strip), the window strip
+   (`data-window-drag`) and the content pane's top bar, minus every control on them. Electron folds
+   the page's app regions in document order, a later region over an earlier one, whatever paints on
+   top; the strip shares no point with the panes after it, so none of them takes its buttons'
+   clicks. A drag region swallows the pointer, so anything floating over one is marked no-drag too:
+   a menu, a popover or a dialog opened over the row stays usable. */
 :root[data-window-controls] .window-drag-strip {
   height: var(--window-top-gap);
 }
@@ -103,53 +179,6 @@
   ) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
-}
-
-/* WindowNav's buttons, as a hole in every drag region. Electron folds the page's app regions in
-   document order, a later region over an earlier one, whatever paints on top: WindowNav comes
-   first in the shell (its controls lead the keyboard order), so the sidebar's top row, the content
-   pane's top bar and a Settings page's bar, all laid out after it and all `drag`, swallowed every
-   real click on the fold control, back and forward (synthetic clicks never meet the window's drag
-   test, which is how it passed in tests). `WindowNavHole`, the shell's last child, gives the
-   buttons' strip back as no-drag after them. It draws and catches nothing. */
-:root[data-window-controls] .window-nav-hole {
-  position: fixed;
-  top: var(--window-top-gap);
-  inset-inline-start: var(--window-nav-start);
-  /* The buttons alone: --window-nav-width also keeps the gap after the last one, which still drags. */
-  width: calc(var(--window-nav-width) - var(--window-nav-start) - var(--spacing) * 2);
-  height: var(--pane-header-height);
-  pointer-events: none;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
-/* While the sidebar is a rail, WindowNav reaches past it over the content pane's top row, and the
-   pane's top bar starts after it (the kit's AppShell keeps --window-row-inset-start clear on a
-   ChatHeader and on a PageFrame's first PageHeader, moving on the sidebar's own spring); on a
-   phone-width window the whole of WindowNav is over the pane. At the end, minimize, maximize and
-   close keep --window-row-inset-end clear. */
-:root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
-  --window-row-inset-start: 0px;
-  --window-row-inset-end: max(0px, calc(var(--window-controls-width) - var(--window-top-gap)));
-}
-:root[data-window-controls]
-  .pk-app-shell-body
-  > [data-slot="sidebar"][data-state="collapsed"]
-  ~ [data-slot="sidebar-inset"] {
-  --window-row-inset-start: max(0px, calc(var(--window-nav-width) - var(--sidebar-width-icon)));
-}
-@media (width < 48rem) {
-  :root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
-    --window-row-inset-start: var(--window-nav-width);
-  }
-  /* The phone bar's trigger follows WindowNav, and a page header it lies over keeps room for both. */
-  :root[data-window-controls] [data-slot="sidebar-inset"] .pk-app-shell-header {
-    padding-inline-start: var(--window-row-inset-start);
-  }
-  :root[data-window-controls] [data-slot="sidebar-inset"] .pk-chat-header[data-phone-bar] {
-    --window-row-pad: 2.75rem;
-  }
 }
 
 /* macOS's sidebar material behind the chrome (web-app/window-material.ts sets `data-vibrancy` only

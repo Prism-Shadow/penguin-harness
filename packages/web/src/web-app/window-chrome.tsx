@@ -3,23 +3,21 @@
  * Without the bridge — a browser, or an older desktop shell — everything here renders nothing and
  * changes nothing.
  *
- * There is no band across the window's top: the window's top row is the page's own. Its height is
- * the window edge's gap above the content pane plus a pane header (`--window-top-row`, styles.css),
- * the same row the content pane's header fills, and the window drags by it.
- *
- * - `WindowChrome`, mounted once beside the router, is what makes the page the top row's owner: it
- *   sets `data-window-controls` (and the platform) on <html>, which tells the shell to withdraw its
- *   fallback band, and on Windows and Linux it draws minimize, maximize or restore and close at the
- *   row's right end (the kit's `TitleBarControls`, pinned to the window's corner). It sits outside
- *   every route so the sign-in page and a full-page Workbench have the buttons too, and a crashed
- *   page cannot take them away.
- * - `WindowNav` is the app window's controls in that row: the `SidebarTrigger` (the sidebar then
- *   carries no fold button of its own), back and forward through the window's history (each live
- *   only when there is somewhere to go), after the traffic lights' inset on macOS. It is pinned to
- *   the window's top start corner, so folding and unfolding the sidebar under it moves none of
- *   them; the sidebar's top row keeps it room (app-layout.tsx), and while the sidebar is a rail the
- *   content pane's header keeps room for it instead (`--window-row-inset-start`). It tells the
- *   shell where the row's centre is, so the traffic lights sit on the same line as its buttons.
+ * - `WindowChrome`, mounted once beside the router, makes the page the owner of the window's top
+ *   row: it sets `data-window-controls` (and the platform) on <html>, which tells the shell to
+ *   withdraw its fallback band, and on Windows and Linux it draws minimize, maximize or restore
+ *   and close at the row's end (the kit's `TitleBarControls`, pinned to the window's corner). It
+ *   sits outside every route so the sign-in page and a full-page Workbench have the buttons too,
+ *   and a crashed page cannot take them away.
+ * - `WindowNav` is the window's navigation cluster: the traffic lights' inset on macOS, the
+ *   `SidebarTrigger` (the sidebar then carries no fold button of its own), back and forward
+ *   through the window's history (each live only when there is somewhere to go). It is a strip on
+ *   the chrome plane that no pane lies under or over (window-chrome.css): while the sidebar is
+ *   open it is the sidebar's first row, as wide as the sidebar, with the content pane beside it;
+ *   while the sidebar is a rail it runs the window's width as a title strip, with the rail and
+ *   the content pane below it. The cluster keeps its window coordinates in both states: only the
+ *   surfaces around it move. It tells the shell where its centre is, so the traffic lights sit on
+ *   its line.
  */
 import { useLayoutEffect, useRef } from "react";
 import { useNavigate } from "react-router";
@@ -139,7 +137,7 @@ function HistoryButton({
 
 /**
  * The sidebar's one fold control: the kit's `SidebarTrigger`, named for what it will do, its
- * shortcut beside the name in the tooltip. The window's top row's, the browser sidebar's and the
+ * shortcut beside the name in the tooltip. The window strip's, the browser sidebar's and the
  * rail's are this same control.
  */
 export function SidebarToggle({
@@ -154,7 +152,15 @@ export function SidebarToggle({
   const label = collapsed ? S.nav.expandSidebar : S.nav.collapseSidebar;
   return (
     <Tooltip>
-      <TooltipTrigger render={<SidebarTrigger aria-label={label} className={className} />}>
+      <TooltipTrigger
+        render={
+          // A toggle, not an open menu: no fill at rest while the sidebar is open.
+          <SidebarTrigger
+            aria-label={label}
+            className={`not-hover:aria-expanded:bg-transparent ${className ?? ""}`}
+          />
+        }
+      >
         <ControlIcon icon={collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon} />
       </TooltipTrigger>
       <TooltipContent side={side}>
@@ -165,7 +171,7 @@ export function SidebarToggle({
 }
 
 /**
- * Tells the shell where the top row's centre is, measured on `ref`'s element, whenever the row
+ * Tells the shell where the cluster's centre is, measured on `ref`'s element, whenever its line
  * changes height (the theme pack's spacing, the text size): the traffic lights follow it.
  */
 function useTrafficLightsOn(ref: React.RefObject<HTMLElement | null>, bridge: WindowBridge) {
@@ -190,35 +196,20 @@ function useTrafficLightsOn(ref: React.RefObject<HTMLElement | null>, bridge: Wi
   }, [ref, bridge]);
 }
 
-/**
- * WindowNav's buttons given back to the pointer: a no-drag strip over them, rendered as the
- * shell's last child so it comes after every drag region (window-chrome.css says why). Mounted
- * wherever WindowNav is.
- */
-export function WindowNavHole() {
-  return <div aria-hidden="true" data-slot="window-nav-hole" className="window-nav-hole" />;
-}
-
 export function WindowNav() {
   const bridge = windowBridge();
   const navigate = useNavigate();
   const reach = useHistoryReach();
-  // The row's button line: its box is the pane header's height under the window edge's gap, so
-  // its centre is the content header's centre.
+  const { state } = useSidebar();
+  // The cluster's line: a pane header's height under the window edge's gap, so its centre is the
+  // content header's centre while the sidebar is open.
   const line = useRef<HTMLDivElement>(null);
   useTrafficLightsOn(line, bridge!);
   return (
-    <div
-      data-slot="window-nav"
-      data-window-drag
-      className="pointer-events-none fixed start-0 top-0 z-window-overlay flex h-(--window-top-row) pt-(--window-top-gap)"
-    >
-      <div
-        ref={line}
-        className="pointer-events-auto flex h-(--pane-header-height) items-center gap-1 ps-(--window-nav-start)"
-      >
-        {/* Below `md` the sidebar is a sheet opened from the phone bar's own trigger, which keeps
-            room for this row; the fold control has nothing to fold there. */}
+    <div data-slot="window-nav" data-window-drag data-state={state} className="window-strip">
+      <div ref={line} className="window-strip-line flex items-center gap-1">
+        {/* Below `md` the sidebar is a sheet opened from the phone bar's own trigger; the fold
+            control has nothing to fold there. */}
         <SidebarToggle className="max-md:hidden" />
         <HistoryButton
           label={S.nav.back}

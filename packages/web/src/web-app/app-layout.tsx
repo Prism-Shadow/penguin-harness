@@ -13,11 +13,11 @@ import { backgroundStyle, useBackground } from "../state/background";
  *               ├── AlertBanner                (the initial-password notice)
  *               └── the page
  *
- * The desktop window has no title band: its top row is the sidebar's top row (the traffic
- * lights, the fold control, back and forward: `WindowNav`, pinned over it) beside the content
- * pane's header, which drags the window. The sidebar's one fold control is the kit's
- * `SidebarTrigger`: in that row in the desktop window, else at the top of the column (and of the
- * rail). The app's keymap owns its shortcut.
+ * In the desktop window `WindowNav` (the traffic lights, the fold control, back and forward) is the
+ * sidebar's first row while the sidebar is open, beside the content pane's header, and a title
+ * strip across the window over the rail and the pane while it is folded (window-chrome.css). The
+ * sidebar's one fold control is the kit's `SidebarTrigger`: there in the desktop window, else at
+ * the top of the column (and of the rail). The app's keymap owns its shortcut.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Location } from "react-router";
@@ -67,7 +67,7 @@ import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
-import { WindowNav, WindowNavHole } from "./window-chrome";
+import { WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
@@ -314,7 +314,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     setOpenSearchOnExpand(false);
     toggleShown();
   };
-  // In the desktop window the top row's toggle is the one fold button: the column offers none.
+  // In the desktop window the strip's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
   // The macOS material behind the sidebar, where the theme pack asks for it (window-material.ts).
   useWindowMaterial(background.image === null && !fullScreen);
@@ -323,16 +323,20 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // width is a main-thread transition, so a long mount would eat its front-loaded part and the
   // edge would jump most of the way in one frame. So the sidebar's gap and container keep the
   // rail's width until the work that commit set off has run, and only then widen; the column
-  // is laid out at its full width meanwhile, clipped behind the rail as it fades. The hold is an
-  // inline width on those two boxes alone, so neither holding nor letting go restyles the page.
+  // is laid out at its full width meanwhile, clipped behind the rail as it fades. In the desktop
+  // window the content pane waits with them under the title strip, or it would rise into the
+  // cluster before the edge has passed it. The hold is an inline style on those boxes alone, so
+  // neither holding nor letting go restyles the page.
   const lastShownCollapsed = useRef(shownCollapsed);
   useLayoutEffect(() => {
     const was = lastShownCollapsed.current;
     lastShownCollapsed.current = shownCollapsed;
     if (shownCollapsed || !was) return;
-    const sidebar = shellRef.current?.querySelector<HTMLElement>(
-      ':scope > [data-slot="app-shell-body"] > [data-slot="sidebar"]',
-    );
+    const body = shellRef.current?.querySelector(':scope > [data-slot="app-shell-body"]');
+    const sidebar = body?.querySelector<HTMLElement>(':scope > [data-slot="sidebar"]');
+    const pane = band
+      ? body?.querySelector<HTMLElement>(':scope > [data-slot="sidebar-inset"]')
+      : undefined;
     const boxes = sidebar
       ? [
           ...sidebar.querySelectorAll<HTMLElement>(
@@ -344,7 +348,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     if (measured === undefined) return;
     const HELD = "var(--sidebar-width-icon)";
     for (const box of boxes) box.style.width = HELD;
+    pane?.style.setProperty(
+      "margin-block-start",
+      "calc(var(--window-top-row) + var(--window-top-gap))",
+    );
     const release = () => {
+      pane?.style.removeProperty("margin-block-start");
       for (const box of boxes) if (box.style.width === HELD) box.style.removeProperty("width");
     };
     // Let go once the mount's own follow-up work (its passive effects, its first measures) has run:
@@ -392,9 +401,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             sidebarWidth.width === null
               ? DEFAULT_SIDEBAR_WIDTH
               : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth.width)}px`,
-          // On macOS's desktop window the rail is at least the traffic lights' room
-          // (window-chrome.css), so the lights stay on it while the sidebar is folded.
-          "--sidebar-width-icon": "var(--window-rail-width, calc(var(--spacing) * 12))",
+          "--sidebar-width-icon": "calc(var(--spacing) * 12)",
         } as CSSProperties
       }
     >
@@ -526,8 +533,6 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             mounted once here, outside every page, so navigating never remounts or re-parents
             one — a terminal would reconnect, a built-in browser's webview would reload. */}
         {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
-        {/* Last, after every drag region of the shell, so WindowNav's buttons stay clickable. */}
-        {band && !fullScreen && <WindowNavHole />}
       </AppShell>
     </SidebarProvider>
   );
@@ -560,7 +565,7 @@ function SidebarColumn({
   const { isMobile, setOpenMobile } = useSidebar();
   const folded = useFoldedOnceClosed(collapsed);
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
-  const panes = (
+  return (
     <>
       <FoldPane
         layout="expanded"
@@ -581,16 +586,6 @@ function SidebarColumn({
       >
         <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
       </FoldPane>
-    </>
-  );
-  if (!band) return panes;
-  // The desktop window's top row over the column: it drags the window and keeps the room the
-  // window's own controls sit in (`WindowNav`, pinned over it), so the column and the rail start
-  // under it alike, and a pane leaving across the fold is pinned inside the box below it.
-  return (
-    <>
-      <div data-window-drag aria-hidden="true" className="h-(--window-top-row) shrink-0" />
-      <div className="relative flex min-h-0 flex-1 flex-col">{panes}</div>
     </>
   );
 }

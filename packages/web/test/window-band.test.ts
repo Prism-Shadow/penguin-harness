@@ -2,7 +2,8 @@
 /**
  * The desktop window's top row as the Web App draws it: the window's own buttons
  * (web-app/window-chrome.tsx) and the app window's controls in that row (the app layout's use of
- * them). There is no title band: the row is the sidebar's top row beside the content pane's header.
+ * them). There is no title band: the row is a strip that is the sidebar's first row while the
+ * sidebar is open and a title strip across the window while it is folded.
  * The desktop shell is faked at its one edge, the bridge its preload hands the page. The layout
  * mounts with the real sidebar column and rail and no contributed section or mode, and a chat
  * module that opens no draft.
@@ -15,11 +16,11 @@
  *   system's traffic lights are the window's.
  * - Given no bridge (a browser, or an older desktop shell), nothing is drawn and nothing declared.
  * - Given the bridge, the app window has no title band and no window title; its top row holds the
- *   sidebar toggle, which is then the only fold button anywhere, in front of a strip of the
- *   sidebar that drags the window; back and forward are available only while the window's history
+ *   sidebar toggle, which is then the only fold button anywhere, and drags the window; nothing in
+ *   the sidebar's own column does, so no drag region lies over the buttons; back and forward are available only while the window's history
  *   has a page that way, follow it as it changes, and go there.
  * - Given the bridge, folding the sidebar to its rail leaves the toggle, back and forward where
- *   they were: the same elements, still in the top row.
+ *   they were: the same elements, still in the top row, which says that it is folded.
  * - Given the bridge on macOS, the shell is told where the top row's centre is, for the traffic
  *   lights; an older shell without that call is not called.
  * - Given no bridge, the app window has no top-row controls, nothing drags the window, and the
@@ -147,9 +148,10 @@ describe("the app window's top row", () => {
     expect(document.querySelector('[data-slot="title-bar-title"]')).toBeNull();
     expect(inBand(en.nav.collapseSidebar)).not.toBeNull();
     expect(named(en.nav.collapseSidebar)).toHaveLength(1);
-    // The sidebar's own top row drags the window under the controls.
+    // The row itself drags the window, and no drag region of the sidebar's lies over its buttons.
+    expect(band()!.hasAttribute("data-window-drag")).toBe(true);
     const sidebar = document.querySelector('[data-slot="sidebar-container"]');
-    expect(sidebar?.querySelector("[data-window-drag]")).not.toBeNull();
+    expect(sidebar?.querySelector("[data-window-drag]")).toBeNull();
 
     await click(inBand(en.nav.collapseSidebar)!);
     expect(inBand(en.nav.expandSidebar)).not.toBeNull();
@@ -163,7 +165,9 @@ describe("the app window's top row", () => {
     await waitFor(() => band() !== null);
     const toggle = inBand(en.nav.collapseSidebar)!;
     const back = inBand(en.nav.back)!;
+    expect(band()!.dataset.state).toBe("expanded");
     await click(toggle);
+    expect(band()!.dataset.state).toBe("collapsed");
     expect(toggle.isConnected).toBe(true);
     expect(toggle.getAttribute("aria-label")).toBe(en.nav.expandSidebar);
     expect(inBand(en.nav.back)).toBe(back);
@@ -175,16 +179,14 @@ describe("the app window's top row", () => {
   it("tells the macOS shell where the row's centre is, for the traffic lights", async () => {
     const placed: number[] = [];
     fakeBridge("darwin", { placeWindowButtons: (y: number) => placed.push(y) });
-    const rect = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockReturnValue({
-        top: 9,
-        height: 54,
-        left: 0,
-        width: 100,
-        right: 100,
-        bottom: 63,
-      } as DOMRect);
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      top: 9,
+      height: 54,
+      left: 0,
+      width: 100,
+      right: 100,
+      bottom: 63,
+    } as DOMRect);
     await mountAppWindow();
     await waitFor(() => placed.length > 0);
     rect.mockRestore();
