@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `cli`, `docs`
+- **Scope:** `cli`, `server`, `plugins`, `docs`
 
 [中文版](2026-12-23-run-approval-waiting.zh.md)
 
@@ -16,3 +16,4 @@
 - `penguin run --approve always-ask` asks on its own input. If nobody answered there, neither `--timeout` nor the end of the run ended the command. Both do now. Under `--json` the question is printed on stderr, so stdout holds only the JSON object.
 - When `penguin run --background` starts nothing because the Project's mode asks, `--json` prints that error on stdout too.
 - `penguin session ls` shows a Session that waits as `needs approval`.
+- `--help` and the `penguin-orchestration` Skill describe exit 3, so an agent that starts another one passes the question on instead of reading it as a failure.

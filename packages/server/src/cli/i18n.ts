@@ -221,7 +221,7 @@ const en: Messages = {
     server:
       "Server URL to connect to (defaults to PENGUIN_API_URL, then the local running server, then auto-start)",
     timeout:
-      "Wait at most this long (30s / 5m / 2h, or bare seconds), then detach and leave the task running (exit 0)",
+      "Wait at most this long (30s / 5m / 2h, or bare seconds), then detach and leave the task running (exit 0, or 3 when `run` or `session input` waited and the task needs an approval)",
     latestAgentId: "Agent whose most recent session is used when no session id is given",
     titleInvalid: (length, max) => `--title must be 1–${max} characters (got ${length}).`,
   },
@@ -321,7 +321,7 @@ const zh: Messages = {
     json: "输出原始 JSON，不做渲染",
     server: "要连接的服务器地址（缺省依次取 PENGUIN_API_URL、本机运行中的服务器、自动拉起）",
     timeout:
-      "最长等待时长（30s / 5m / 2h，或纯数字秒数）；到时脱开、任务继续在服务端运行（退出码 0）",
+      "最长等待时长（30s / 5m / 2h，或纯数字秒数）；到时脱开、任务继续在服务端运行（退出码 0；`run` 或 `session input` 等待后任务仍需审批时为 3）",
     latestAgentId: "省略 session id 时，取哪个 Agent 的最近一次会话",
     titleInvalid: (length, max) => `--title 须为 1–${max} 个字符（实际 ${length} 个）。`,
   },

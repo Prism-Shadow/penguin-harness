@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `cli`, `docs`
+- **Scope:** `cli`, `server`, `plugins`, `docs`
 
 [English](2026-12-23-run-approval-waiting.md)
 
@@ -16,3 +16,4 @@
 - `penguin run --approve always-ask` 在自己的输入上询问。如果那里没有人回答，过去 `--timeout` 和运行结束都不会结束命令，现在都会。`--json` 下，询问打印到 stderr，因此 stdout 只有 JSON 对象。
 - 因为 Project 的模式会询问，`penguin run --background` 不启动任何内容时，`--json` 也会把这个错误打印到 stdout。
 - `penguin session ls` 把正在等待的 Session 显示为「等待审批」。
+- `--help` 和 `penguin-orchestration` Skill 说明了退出码 3，因此启动其他 Agent 的 Agent 会把问题转告用户，而不是当作失败。
