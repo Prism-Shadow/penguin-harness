@@ -115,7 +115,12 @@ import {
 } from "./dock-panel-bodies";
 import type { ComponentProps, CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { DOCK_MIN_HEIGHT_PX, bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
+import {
+  DOCK_MIN_HEIGHT_PX,
+  bottomDockHeight,
+  bottomDockHeightCss,
+  bottomDockMaxHeight,
+} from "./bottom-dock-size";
 import {
   dockPanelDefinition,
   panelIcon,
@@ -151,6 +156,7 @@ import {
 } from "./dock-state";
 import { ShortcutKeys, useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
+  dockWidthCss,
   maxWidthFor,
   persistPanelWidth,
   resetPanelWidth,
@@ -445,7 +451,8 @@ export function DockPanel({
       setColumn((last) => (next.host === last.host && next.area === last.area ? last : next));
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    // In the frame that measured: a plain update would lay the inside out one frame after the box.
+    const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(host);
     observer.observe(area);
     return () => observer.disconnect();
@@ -465,6 +472,7 @@ export function DockPanel({
   const bottomSpace = { ...column, composer };
   const bottomMax = bottomDockMaxHeight(bottomSpace);
   const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
+  const bottomBox = bottomDockHeightCss(bottomRatio(), bottomSpace);
 
   const onResizerDoubleClick = useCallback(() => {
     if (horizontal) resetBottomRatio();
@@ -544,14 +552,29 @@ export function DockPanel({
     lastOpen.current = open;
     if (!animateEntrance) setSnap(true);
   }
-  // A ceiling that comes down past the bottom dock (the composer grew a line, the window got
-  // shorter) is room the composer needs now: the dock gives it up in the same commit rather than
-  // through the layout motion, under which the composer would sit beneath the dock's edge until
-  // the motion ended. A dock growing back, or resized on purpose, still moves.
-  const [lastBottom, setLastBottom] = useState({ max: bottomMax, height: bottomHeight });
-  if (horizontal && (lastBottom.max !== bottomMax || lastBottom.height !== bottomHeight)) {
-    setLastBottom({ max: bottomMax, height: bottomHeight });
-    if (bottomMax < lastBottom.max && bottomHeight < lastBottom.height) setSnap(true);
+  // A ceiling that comes down past the bottom dock because the composer grew a line is room the
+  // composer needs now: the dock gives it up in the same commit rather than through the layout
+  // motion, under which the composer would sit beneath the dock's edge until the motion ended. A
+  // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
+  // the box's text as it is: the dock follows by layout, and an opening under way goes on.
+  const [lastBottom, setLastBottom] = useState({
+    max: bottomMax,
+    height: bottomHeight,
+    box: bottomBox,
+  });
+  if (
+    horizontal &&
+    (lastBottom.max !== bottomMax ||
+      lastBottom.height !== bottomHeight ||
+      lastBottom.box !== bottomBox)
+  ) {
+    setLastBottom({ max: bottomMax, height: bottomHeight, box: bottomBox });
+    if (
+      bottomBox !== lastBottom.box &&
+      bottomMax < lastBottom.max &&
+      bottomHeight < lastBottom.height
+    )
+      setSnap(true);
   }
   useEffect(() => {
     if (!snap) return;
@@ -766,6 +789,7 @@ export function DockPanel({
   );
 
   const settledSize = horizontal ? bottomHeight : sideWidth;
+  const boxSize = horizontal ? bottomBox : dockWidthCss(preferredWidth);
 
   // While the strip is dragged it holds the pointer, so a tap on a tab lands as the drag's end
   // (which selects it); the kit's own selection reports keyboard moves.
@@ -804,7 +828,7 @@ export function DockPanel({
     <DockFrame
       position={horizontal ? "bottom" : "right"}
       open={open}
-      size={open ? settledSize : 0}
+      size={boxSize}
       contentSize={settledSize}
       animate={!snap}
       animateEntrance={animateEntrance}

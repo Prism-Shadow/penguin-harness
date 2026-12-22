@@ -1,0 +1,250 @@
+/**
+ * The session list's pinned heads over the desktop window's material, on the frames the browser
+ * really draws. The heads have no fill there, so what scrolls under them has to be cut off.
+ *
+ * The list scrolls off the main thread. So the page is kept busy while it scrolls, and the frames
+ * come from the compositor (a screencast), never from the page's own idea of where things are.
+ * Rows are painted red and folder rows blue for the test:
+ *
+ * - Given a scrolling list, then no frame shows a row above the pinned folder row's lower edge, or
+ *   a folder row above the heading's: scrolling down and up, page idle or busy.
+ * - Given the cut is taken away, then the same check finds rows there, so it can see them.
+ * - Given a pinned head, then it has no fill, which would lie over the desktop as a band.
+ * - Given a list scrolled to its end, or a pinned folder folded and opened, then the cut has not made
+ *   the list longer.
+ * - Given a conversation arrives above the ones being read, or a folder above them folds, then they
+ *   stay where they are.
+ */
+import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { standInBridge } from "./window-bridge.mjs";
+
+const BASE = process.env.BASE_URL;
+const SCROLLER = '[data-slot="sidebar-content"]';
+const INK = `
+  [data-session-list-head] * { color: #080 !important; }
+  [data-session-group-head] * { color: #00f !important; }
+  [data-head-cut="rows"] * { color: #f00 !important; }`;
+const NO_CUT = "[data-head-cut] div { clip-path: none !important; }";
+
+test.use({ viewport: { width: 1200, height: 560 } });
+
+/** Three folders of eight conversations each, in a window over the material; returns how to add one. */
+async function open(page) {
+  const root = await mkdtemp(join(tmpdir(), "penguin-heads-"));
+  // A user of its own for each try: the list holds these conversations and no others.
+  await provisionAndLogin(page.request, `heads_${randomUUID().slice(0, 8)}`, "password123");
+  await setAccountPrefs(page.request, {
+    initialPasswordBannerDismissed: true,
+    themeId: "modern",
+    themeMode: "light",
+  });
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const id = projects[0].projectId;
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${id}/models`, {
+    data: {
+      defaultModel: model,
+      models: [
+        { ...model, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
+      ],
+    },
+  });
+  expect(put.ok()).toBe(true);
+  const add = async (folder) => {
+    const made = await page.request.post(
+      `${BASE}/api/projects/${id}/agents/default_agent/sessions`,
+      { data: { ...model, workspace: join(root, folder) } },
+    );
+    expect(made.ok()).toBe(true);
+  };
+  for (const folder of ["one", "two", "three"]) {
+    await mkdir(join(root, folder));
+    for (let i = 0; i < 8; i++) await add(folder);
+  }
+  await page.addInitScript(standInBridge);
+  await page.goto(`${BASE}/chat/new`);
+  await expect(page.locator("html")).toHaveAttribute("data-vibrancy", /.*/);
+  await expect(page.locator('[data-testid="session-row"]')).toHaveCount(24);
+  await page.addStyleTag({ content: INK });
+  return add;
+}
+
+/** Scrolls the list by a gesture, and counts the frames with a row or a folder row in a head. */
+async function leaks(page, { from, speed, busy }) {
+  const box = await page.locator(SCROLLER).boundingBox();
+  const room = await page.evaluate(
+    ([selector, end]) => {
+      const list = document.querySelector(selector);
+      list.scrollTop = end ? list.scrollHeight : 0;
+      return list.scrollHeight - list.clientHeight;
+    },
+    [SCROLLER, from === "end"],
+  );
+  // Short of the far end: past it the list would spring back, and take its heads along.
+  const distance = room - 20;
+  await page.waitForTimeout(300);
+  await page.evaluate((ms) => {
+    if (ms === 0) return;
+    window.__busy = setInterval(() => {
+      const start = performance.now();
+      while (performance.now() - start < ms);
+    }, ms + 16);
+  }, busy);
+  const cdp = await page.context().newCDPSession(page);
+  const frames = [];
+  cdp.on("Page.screencastFrame", ({ data, sessionId }) => {
+    frames.push(data);
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  await cdp.send("Input.synthesizeScrollGesture", {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+    yDistance: from === "end" ? distance : -distance,
+    speed,
+    gestureSourceType: "mouse",
+  });
+  await cdp.send("Page.stopScreencast");
+  await page.evaluate(() => clearInterval(window.__busy));
+  await cdp.detach();
+  const heads = await page.evaluate(() =>
+    ["[data-session-list-head]", "[data-session-group-head]"].map(
+      (selector) => document.querySelector(selector).getBoundingClientRect().height,
+    ),
+  );
+  return page.evaluate(
+    async ({ frames, box, heads }) => {
+      let rows = 0;
+      let folders = 0;
+      const seen = new Set();
+      for (const data of frames) {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const scale = image.width / innerWidth;
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.drawImage(image, 0, 0);
+        // A pixel short of each edge: the cut may fall inside one.
+        const ink = (height, channel) => {
+          const y = Math.round(box.y * scale);
+          const { data: px } = context.getImageData(
+            Math.round(box.x * scale),
+            y,
+            Math.round((box.width - 2) * scale),
+            Math.round((height - 1) * scale),
+          );
+          let count = 0;
+          for (let i = 0; i < px.length; i += 4)
+            if (px[i + channel] - Math.max(px[i + 1], px[i + 2 - channel]) > 60) count++;
+          return count;
+        };
+        if (ink(heads[0] + heads[1], 0) > 2) rows++;
+        if (ink(heads[0], 2) > 2) folders++;
+        seen.add(data);
+      }
+      return { frames: seen.size, rows, folders };
+    },
+    { frames, box, heads },
+  );
+}
+
+test("no row is ever drawn over a pinned head, also while the page is busy", async ({ page }) => {
+  test.setTimeout(240_000);
+  await open(page);
+  for (const from of ["start", "end"])
+    for (const [speed, busy] of [
+      [400, 0],
+      [2500, 0],
+      [400, 80],
+      [2500, 80],
+    ]) {
+      const where = `from the ${from}, ${speed} px/s, busy for ${busy} ms`;
+      const seen = await leaks(page, { from, speed, busy });
+      expect.soft(seen.frames, where).toBeGreaterThan(3);
+      expect.soft([seen.rows, seen.folders], where).toEqual([0, 0]);
+    }
+  await page.addStyleTag({ content: NO_CUT });
+  const seen = await leaks(page, { from: "start", speed: 400, busy: 80 });
+  expect(seen.rows, "without the cut").toBeGreaterThan(3);
+  expect(seen.folders, "without the cut").toBeGreaterThan(0);
+});
+
+test("the cut leaves the list's length alone, and the heads have no fill", async ({ page }) => {
+  await open(page);
+  const list = page.locator(SCROLLER);
+  await list.evaluate((el) => (el.scrollTop = 1e6));
+  await page.waitForTimeout(300);
+  /** How much longer the list is with the cut than with its boxes at rest. */
+  const added = () =>
+    list.evaluate((el) => {
+      const cut = el.scrollHeight;
+      const plain = document.createElement("style");
+      plain.textContent = "[data-head-cut] div { animation: none !important; }";
+      document.head.append(plain);
+      const without = el.scrollHeight;
+      plain.remove();
+      return cut - without;
+    });
+  expect(await added()).toBe(0);
+  for (const head of ["[data-session-list-head]", "[data-session-group-head]"])
+    await expect(page.locator(head).first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+  // The second folder, pinned with some of its conversations gone under its row.
+  await standIn(list, 1);
+  const folder = page.locator("[data-session-group-head]").nth(1).getByRole("button").first();
+  await folder.click();
+  await expect(page.locator('[data-head-cut="rows"]')).toHaveCount(2);
+  await folder.click();
+  await expect(page.locator('[data-head-cut="rows"]')).toHaveCount(3);
+  await page.waitForTimeout(600);
+  expect(await added()).toBe(0);
+});
+
+/** Scrolls the list 90px into one of its folders. */
+async function standIn(list, index) {
+  await list.evaluate((el, index) => {
+    const folder = el.querySelectorAll("[data-session-group]")[index];
+    el.scrollTop += folder.getBoundingClientRect().top - el.getBoundingClientRect().top + 90;
+  }, index);
+  await list.page().waitForTimeout(300);
+}
+
+test("what is read stays in place as the list changes above it", async ({ page }) => {
+  const add = await open(page);
+  const list = page.locator(SCROLLER);
+  await standIn(list, 1);
+  const place = () =>
+    list.evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      window.__read ??= [...el.querySelectorAll('[data-testid="session-row"]')].find(
+        (row) => row.getBoundingClientRect().top > top + 70,
+      );
+      return window.__read.getBoundingClientRect().top - top;
+    });
+  const before = await place();
+  const near = async () => Math.abs((await place()) - before);
+
+  // Into the folder being read, which moves to the top of the list with it.
+  await add("two");
+  await expect(page.locator('[data-testid="session-row"]')).toHaveCount(25);
+  await page.waitForTimeout(600);
+  expect(await near()).toBeLessThan(3);
+
+  // By script: a click would scroll the folder's row into view first.
+  await standIn(list, 1);
+  await page.evaluate(() => delete window.__read);
+  const later = await place();
+  await list.evaluate((el) =>
+    el.querySelector("[data-session-group-head] [data-sidebar=menu-button]").click(),
+  );
+  await expect(page.locator('[data-head-cut="rows"]')).toHaveCount(2);
+  await page.waitForTimeout(300);
+  expect(Math.abs((await place()) - later)).toBeLessThan(3);
+});

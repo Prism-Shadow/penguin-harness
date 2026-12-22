@@ -4,15 +4,19 @@
  * When PageArea evicts an inactive session's `<Activity>` subtree, the Files dock panel unmounts
  * with it. While unsaved editor drafts already survive in `unsavedDrafts`, this module keeps the
  * rest of the panel's view state (expanded directories, current directory, selected file,
- * rendered/source toggle, and tree/preview scroll positions) scoped to the workspace and file
- * scope so reopening the session restores the panel where the user left it. The last state of each
- * file scope is also written to localStorage as it changes, and read back where the window has none
- * of its own yet: after a reload the panel shows the file it showed. Another account signing in
- * starts without them.
+ * rendered/source toggle, the tree's scroll offset and the place in the open file) scoped to the
+ * workspace and file scope so reopening the session restores the panel where the user left it.
+ * The panel also mounts anew when the window gets narrow enough for one dock instead of two, and
+ * the new one reads this before the old one is gone: what it should find is written as it happens.
+ * The last state of each file scope also goes to localStorage, and is read back where the window
+ * has none of its own yet: after a reload the panel shows the file it showed. Another account
+ * signing in starts without them.
  *
  * Active only when mounted inside a dock under `PageWorkspace` (`inDock && workspace !== null`),
  * so standalone renders and unit tests never share state across mounts.
  */
+
+import type { ReadingPlace } from "@prismshadow/penguin-ui";
 
 const MAX_STORED_FILE_SCOPES = 40;
 const MAX_STORED_WORKSPACES = 2;
@@ -22,7 +26,8 @@ export interface FilesViewSnapshot {
   currentDir: string;
   selectedPath: string | null;
   richView: "rendered" | "source";
-  previewScrollTop: number;
+  /** Where the selected file is being read, in the view it is shown in; null at its start. */
+  previewPlace: ReadingPlace | null;
   treeScrollTop: number;
 }
 
@@ -30,17 +35,26 @@ const workspaces = new Map<string, Map<string, FilesViewSnapshot>>();
 
 const STORAGE_KEY = "penguin.files.view";
 
+function sanitizePlace(raw: unknown): ReadingPlace | null {
+  const { top, left, line, inset, block, above } = (raw ?? {}) as Partial<ReadingPlace>;
+  if (![top, left, line, inset].every(Number.isFinite)) return null;
+  const place = { top, left, line, inset } as ReadingPlace;
+  if (Array.isArray(block) && block.every(Number.isInteger)) place.block = block;
+  if (typeof above === "number") place.above = above;
+  return place;
+}
+
 /** A stored view, field by field; null for anything else. */
 function sanitize(raw: unknown): FilesViewSnapshot | null {
   const view = (raw ?? {}) as Partial<Record<keyof FilesViewSnapshot, unknown>>;
-  const { expanded, currentDir, selectedPath, richView, previewScrollTop, treeScrollTop } = view;
+  const { expanded, currentDir, selectedPath, richView, previewPlace, treeScrollTop } = view;
   if (!Array.isArray(expanded) || typeof currentDir !== "string") return null;
   return {
     expanded: expanded.filter((dir): dir is string => typeof dir === "string"),
     currentDir,
     selectedPath: typeof selectedPath === "string" ? selectedPath : null,
     richView: richView === "source" ? "source" : "rendered",
-    previewScrollTop: Number(previewScrollTop) || 0,
+    previewPlace: sanitizePlace(previewPlace),
     treeScrollTop: Number(treeScrollTop) || 0,
   };
 }
@@ -66,6 +80,23 @@ function storedViews(workspaceKey: string): Map<string, FilesViewSnapshot> {
   return stored;
 }
 
+/**
+ * Storage is written a moment after a change, not on each: a scroll changes the state with every
+ * event. A window that goes writes what is left.
+ */
+let writing: ReturnType<typeof setTimeout> | null = null;
+function flush(): void {
+  if (writing === null || stored === null) return;
+  clearTimeout(writing);
+  writing = null;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...stored]));
+  } catch {
+    // No room or no storage: the views last as long as the window.
+  }
+}
+if (typeof window !== "undefined") window.addEventListener("pagehide", flush);
+
 function store(workspaceKey: string, scopeKey: string, view: FilesViewSnapshot | null): void {
   const views = storedViews(workspaceKey);
   if (!views.delete(scopeKey) && view === null) return;
@@ -74,11 +105,7 @@ function store(workspaceKey: string, scopeKey: string, view: FilesViewSnapshot |
     if (views.size <= MAX_STORED_FILE_SCOPES) break;
     views.delete(oldest);
   }
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...views]));
-  } catch {
-    // No room or no storage: the views last as long as the window.
-  }
+  writing ??= setTimeout(flush, 250);
 }
 
 function getWorkspaceMap(
@@ -123,12 +150,17 @@ export function writeFilesViewSnapshot(
   if (!workspaceKey || !scopeKey) return;
   const prev = readFilesViewSnapshot(workspaceKey, scopeKey);
   const map = getWorkspaceMap(workspaceKey, true)!;
+  const prev = map.get(scopeKey);
+  // A place belongs to one file in one of its views.
+  const sameText =
+    (patch.selectedPath === undefined || patch.selectedPath === prev?.selectedPath) &&
+    (patch.richView === undefined || patch.richView === prev?.richView);
   const next: FilesViewSnapshot = {
     expanded: patch.expanded ?? prev?.expanded ?? [],
     currentDir: patch.currentDir ?? prev?.currentDir ?? "",
     selectedPath: patch.selectedPath !== undefined ? patch.selectedPath : (prev?.selectedPath ?? null),
     richView: patch.richView ?? prev?.richView ?? "rendered",
-    previewScrollTop: patch.previewScrollTop ?? prev?.previewScrollTop ?? 0,
+    previewPlace: patch.previewPlace ?? (sameText ? (prev?.previewPlace ?? null) : null),
     treeScrollTop: patch.treeScrollTop ?? prev?.treeScrollTop ?? 0,
   };
   map.delete(scopeKey);
@@ -153,5 +185,7 @@ export function deleteFilesViewSnapshot(
 export function resetAllFilesViewSnapshots(): void {
   workspaces.clear();
   stored = null;
+  if (writing !== null) clearTimeout(writing);
+  writing = null;
   localStorage.removeItem(STORAGE_KEY);
 }

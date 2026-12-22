@@ -2198,7 +2198,7 @@
   }
 
   .pk-sidebar-separator {
-    @apply bg-sidebar-border mx-2;
+    @apply mx-2;
   }
 
   .pk-sidebar-group {
@@ -2230,12 +2230,8 @@
     @apply relative ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-foreground/4 data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
-  .pk-sidebar-menu-button-variant-default {
-    @apply hover:not-data-active:bg-sidebar-foreground/4;
-  }
-
   .pk-sidebar-menu-button-variant-outline {
-    @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
+    @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
   }
 
   /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
@@ -3215,31 +3211,18 @@
   }
 
   /* The jump control floats over text, so it is opaque in both modes (the popover fill, never a
-     tinted outline), with a hairline and a small shadow, above the stuck heads (z-1, z-2). It is
+     tinted outline), with a hairline and a small shadow, above the stuck heads (z-1, z-2). Only
+     its own circle covers anything: the text beside and under it keeps its full ink, with no fade,
+     mask or strip of the page's colour made for the button, and nothing moves for it. It is
      centred on the scroller, never at an edge, where a column that reaches the edge keeps its
      copy buttons, chevrons, figures and the end of the user's bubbles. Two classes, so it
      outranks any Button variant passed to it. */
   .pk-message-scroller-button.pk-button {
-    @apply inset-x-0 mx-auto z-3 border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
+    @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
   .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
-    @apply bottom-3;
-  }
-
-  /* While it shows, the transcript's foot is masked over a band that holds it, so nothing is read
-     beside it: clear up to just under the button's top (its 3-unit inset, its 7-unit height, less
-     a unit), then opaque again 3 units above it, so a line beside the button shows at no more
-     than a quarter of its ink. The band is a mask layer of its own, intersected with any scroll
-     fade (!important: the scroll-fade utilities sit in a later layer), so the fade's
-     scroll-driven reveal cannot shrink it. At the end of the transcript the button goes and the
-     band with it: the last line is whole. (`black` is the opaque stop, not a drawn colour.) */
-  .pk-message-scroller[data-has-end-button] > .pk-message-scroller-viewport {
-    mask-image: var(--scroll-fade-mask, var(--scroll-fade-block, linear-gradient(black, black))), linear-gradient(to top, transparent --spacing(9), black --spacing(13)) !important;
-    mask-composite: intersect !important;
-    mask-repeat: no-repeat !important;
-    mask-size: 100% 100% !important;
-    mask-position: 0 0 !important;
+    @apply bottom-2;
   }
 
   /* MARK: Message */
@@ -4835,6 +4818,21 @@
     @apply bg-background max-[38rem]:data-[side=right]:bg-sidebar;
   }
 
+  /* --dock-box is for a dock that gives way as its parent shrinks: its size in the parent's own
+     terms, `min(640px, calc(100% - 486px))`. A length that follows the window must not be written
+     as px on each step: every new value starts the opening motion again, and the page beside the
+     dock swings around its place. A percentage follows in the same layout and starts nothing;
+     only a new --dock-box moves. A drag draws --dock-size. */
+  .pk-dock[data-state="open"]:not([data-resizing]) {
+    &[data-side="bottom"] {
+      height: var(--dock-box, var(--dock-size));
+    }
+
+    &[data-side="right"] {
+      width: var(--dock-box, var(--dock-size));
+    }
+  }
+
   /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
   .pk-dock-inner {
     @apply relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size);
@@ -4843,6 +4841,7 @@
        restyled. */
     & > * {
       --dock-size: initial;
+      --dock-box: initial;
     }
   }
 

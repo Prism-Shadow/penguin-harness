@@ -296,6 +296,7 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
     await waitFor(() => document.querySelector('[data-tree-path="docs/guide.md"]') !== null);
     await click(document.querySelector('[data-tree-path="docs/guide.md"]')!);
     await waitFor(() => document.querySelector("[data-slot='document-reader-content']") !== null);
+    window.dispatchEvent(new Event("pagehide"));
     const atQuit = Object.entries({ ...localStorage });
     await unmountAll();
     localStorage.clear();
