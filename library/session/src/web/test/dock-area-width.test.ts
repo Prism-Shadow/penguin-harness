@@ -18,6 +18,8 @@ import {
   rightDockWidth,
   useDockAreaWidth,
 } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
+import type { DockView } from "@prismshadow/penguin-library-session/web/dock/dock-state";
+import type { DockMount } from "@prismshadow/penguin-library-session/web/dock/use-dock-mount";
 import { setPanelWidth } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 
 const observed: (() => void)[] = [];
@@ -80,8 +82,8 @@ it("moves a tab's panel to the other dock as it is", () => {
     useEffect(() => mounted(id), [id]);
     return h("div", { "data-panel": `${id} ${position} ${active}` });
   }
-  const tabs = [{ panel: "workspace" }];
-  const view = (position: "right" | "bottom", open: boolean) => ({
+  const tabs: DockView["tabs"] = [{ kind: "panel", panel: "workspace" }];
+  const view = (position: DockView["position"], open: boolean): DockMount => ({
     view: { position, merged: false, tabs, activeKey: "workspace" },
     open,
     animateEntrance: false,
