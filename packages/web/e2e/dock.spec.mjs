@@ -118,7 +118,11 @@ const toolTab = (scope, kind) =>
 /** Pull a dock open from the toolbar and pick an element on its start page. */
 async function openViaPicker(page, position, kind) {
   await page.getByTestId(`dock-toggle-${position}`).click();
-  await page.getByTestId(`dock-pick-${kind}`).click();
+  // The other dock may be open on its own start page.
+  await page
+    .locator(`[data-testid="dock"][data-position="${position}"][data-open="true"]`)
+    .getByTestId(`dock-pick-${kind}`)
+    .click();
 }
 
 /** The terminal panel's tabs, one per shell of the conversation (their data-tab-id is the shell's id). */
