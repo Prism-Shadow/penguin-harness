@@ -41,6 +41,25 @@ function useConfirmation() {
   return context
 }
 
+/** True while a key moves the focus: Tab, an arrow, or a ConfirmationQueue's J and K. */
+let steering = false
+function steer() {
+  steering = true
+  setTimeout(() => (steering = false))
+}
+
+/** The key that decided may still be held: its repeats do nothing where the focus goes now. */
+function endRepeats({ defaultView }: Document) {
+  const listening = new AbortController()
+  const stop = (event: KeyboardEvent) => {
+    if (event.type === "keyup" || !event.repeat) return listening.abort()
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  for (const type of ["keydown", "keyup"] as const)
+    defaultView?.addEventListener(type, stop, { capture: true, signal: listening.signal })
+}
+
 /**
  * A tool call waiting on a person: what it will do, and the buttons that decide it. It stays on
  * screen whatever the tool line's open state, so nobody has to expand anything to find what they
@@ -62,8 +81,9 @@ function Confirmation({
   state?: ToolState
   approval?: ConfirmationApproval
   /**
-   * Whether the actions' `shortcut`s answer this confirmation now. Where several wait, only the one
-   * they answer shows them; the others keep their place empty, so no button moves under the pointer.
+   * Whether the keys answer this confirmation now: the actions' `shortcut`s, and the letters and
+   * digits with the focus inside. Where several wait, only the one they answer shows them; the
+   * others keep their place empty, so no button moves under the pointer.
    */
   shortcutsLive?: boolean
 }) {
@@ -94,7 +114,6 @@ function Confirmation({
   const focus = React.useRef({
     inside: false,
     from: null as HTMLElement | null,
-    pressed: false,
     keys: false,
     away: false,
   }).current
@@ -104,6 +123,7 @@ function Confirmation({
       const lost = !activeElement || activeElement === body || root.contains(activeElement)
       if (!focus.inside || !lost) return
       focus.inside = false
+      endRepeats(root.ownerDocument)
       const from = queued ? null : focus.from
       if (from?.isConnected && !from.closest("[inert]")) from.focus({ preventScroll: true })
       if (root.ownerDocument.activeElement === from) return
@@ -130,6 +150,15 @@ function Confirmation({
       if (root) leave(root)
     }
   }, [leave])
+  React.useEffect(() => {
+    const { ownerDocument } = rootRef.current ?? {}
+    if (!requested || !ownerDocument) return
+    const onKey = ({ key }: KeyboardEvent) => {
+      if (key === "Tab" || key.startsWith("Arrow")) steer()
+    }
+    ownerDocument.addEventListener("keydown", onKey, true)
+    return () => ownerDocument.removeEventListener("keydown", onKey, true)
+  }, [requested])
   if (state === "input-streaming" || state === "input-available") return null
   return (
     <ConfirmationContext.Provider value={context}>
@@ -141,7 +170,7 @@ function Confirmation({
         aria-labelledby={requested ? titleId : undefined}
         onKeyDown={(event) => {
           onKeyDown?.(event)
-          if (event.defaultPrevented || !requested || !focus.keys) return
+          if (event.defaultPrevented || !requested || !focus.keys || !shortcutsLive) return
           const key = shortcutKey(event)
           if (!key) return
           const root = event.currentTarget
@@ -161,15 +190,14 @@ function Confirmation({
           target.focus()
           target.click()
         }}
-        // Y and N answer only when the keyboard brought the focus here. After a click in the block
-        // (to copy from the command, say) a person may believe they are typing into the message
-        // box, and the first letter of "yes" would allow the call. The buttons drop the letters
-        // after the click, not under it.
+        // Y and N answer only once a key has moved the focus here. After a click in the block (to
+        // copy from the command, say), or when a dialog gives the focus back, a person may believe
+        // they are typing into the message box, and the first letter of "yes" would allow the call.
+        // The buttons drop the letters after the click, not under it.
         onMouseDownCapture={(event) => {
           onMouseDownCapture?.(event)
+          steering = false
           focus.keys = false
-          focus.pressed = true
-          setTimeout(() => (focus.pressed = false))
         }}
         onClickCapture={(event) => {
           onClickCapture?.(event)
@@ -182,7 +210,7 @@ function Confirmation({
           const from = event.relatedTarget as HTMLElement | null
           if (!event.currentTarget.contains(from)) focus.from = from
           focus.inside = true
-          if (focus.pressed) return
+          if (!steering) return
           focus.keys = true
           setKeysLive(true)
         }}
@@ -484,6 +512,7 @@ function ConfirmationQueue({ className, ref, onKeyDown, ...props }: React.Compon
       index = step === 1 ? (after < 0 ? 0 : after) : (after <= 0 ? list.length : after) - 1
     }
     const target = list[index]
+    steer()
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: "nearest" })
     return true

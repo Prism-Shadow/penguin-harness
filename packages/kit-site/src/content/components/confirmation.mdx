@@ -122,7 +122,7 @@ Put the confirmation under the tool call, outside its collapsible part. Name the
 ## Behavior
 
 - Label the buttons with words, such as "Allow once" and "Deny". Put Deny first and Allow last.
-- With `decision` set on the actions, Y allows and N denies once the keyboard has moved the focus into the confirmation, except in a text field. The buttons show the letters while they work. After a click in the confirmation they do nothing, so a "yes" typed there allows nothing.
+- With `decision` set on the actions, Y allows and N denies once Tab or an arrow key has moved the focus into the confirmation, except in a text field. The buttons show the letters while they work. After a click in the confirmation, or when a dialog gives the focus back, they do nothing, so a "yes" typed there allows nothing.
 - If `onClick` returns a promise, the actions stay disabled but focusable until it settles, so a decision is never sent twice. Pass `focusableWhenDisabled={false}` for a plain `disabled`.
 - After a decision made with the focus in the confirmation, the focus goes back to where it was before. In a `ConfirmationQueue`, or with nowhere to go back to, it moves to the outcome.
 - Use `ConfirmationDescription` for one line on why this call asks, such as a project rule.
@@ -135,7 +135,7 @@ Put the confirmation under the tool call, outside its collapsible part. Name the
 | --- | --- | --- | --- |
 | `state` | Tool state | `"approval-requested"` | The tool call's state. |
 | `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | The AI SDK's approval record. |
-| `shortcutsLive` | `boolean` | `true` | Whether the actions' `shortcut`s answer this confirmation now. When they don't, the buttons keep the place of the keys empty. |
+| `shortcutsLive` | `boolean` | `true` | Whether the keys answer this confirmation now: the actions' `shortcut`s, and the letters with the focus inside. When they don't, the buttons keep the place of the keys empty. |
 
 ### ConfirmationRequest, ConfirmationActions
 

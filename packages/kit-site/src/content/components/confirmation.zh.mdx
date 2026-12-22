@@ -124,7 +124,7 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 ## 行为 \{#behavior\}
 
 - 按钮标签用文字，比如「仅本次允许」和「拒绝」。「拒绝」放在前面，「允许」放在最后。
-- 在操作按钮上设置 `decision` 后，用键盘把焦点移进确认内（文本框除外），按 Y 允许，按 N 拒绝。字母可用时才显示在按钮上。用鼠标点进确认后它们不起作用，所以在那里打出“yes”不会允许任何操作。
+- 在操作按钮上设置 `decision` 后，用 Tab 或方向键把焦点移进确认内（文本框除外），按 Y 允许，按 N 拒绝。字母可用时才显示在按钮上。用鼠标点进确认后，或对话框关闭把焦点还回来时，它们不起作用，所以在那里打出“yes”不会允许任何操作。
 - 如果 `onClick` 返回 promise，在它完成之前，操作按钮保持禁用但仍可聚焦，决定不会被发送两次。传入 `focusableWhenDisabled={false}` 则是普通的 `disabled`。
 - 焦点在确认内时做出决定后，焦点回到进入确认之前的位置。在 `ConfirmationQueue` 里，或没有可回的位置时，焦点移到结果上。
 - 用 `ConfirmationDescription` 写一行说明这次调用为什么要询问，比如某条 Project 规则。
@@ -137,7 +137,7 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 | --- | --- | --- | --- |
 | `state` | 工具状态 | `"approval-requested"` | 工具调用的状态。 |
 | `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | AI SDK 的审批记录。 |
-| `shortcutsLive` | `boolean` | `true` | 操作按钮的 `shortcut` 现在是否回答这个确认。不回答时，按钮把按键的位置空着。 |
+| `shortcutsLive` | `boolean` | `true` | 按键现在是否回答这个确认，包括操作按钮的 `shortcut`，以及焦点在确认内时的字母。不回答时，按钮把按键的位置空着。 |
 
 ### ConfirmationRequest、ConfirmationActions \{#confirmationrequest-confirmationactions\}
 
