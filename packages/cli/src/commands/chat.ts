@@ -54,6 +54,7 @@ import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
+  otherAnswer,
   parseApprovalAnswer,
   resolveApprovalMode,
   ApiError,
@@ -654,8 +655,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (state === "approving" && pendingApproval) {
           const resolve = pendingApproval;
           pendingApproval = null;
-          // Tool approval defaults to allow: pressing Enter (empty input) is treated as allow.
-          resolve(parseApprovalAnswer(line, "allow"));
+          resolve(parseApprovalAnswer(line, otherAnswer(stdin)));
           return;
         }
         // running: a non-empty message becomes a steering message for the running Task, a
@@ -786,7 +786,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             resolve(decision);
             if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
           };
-          rl.setPrompt(t.approvePrompt());
+          rl.setPrompt(t.approvePrompt(otherAnswer(stdin) === "deny"));
           rl.prompt();
         });
 

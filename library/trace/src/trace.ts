@@ -22,7 +22,7 @@ import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
 
-import type { SessionStatus } from "@prismshadow/penguin-library-session";
+import type { ApprovalMode, SessionStatus } from "@prismshadow/penguin-library-session";
 import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
@@ -993,10 +993,28 @@ export interface OwnedSubagent {
   title: string | null;
 }
 
+/** A Session that may have spawned a given subagent (Traces.spawnerOf). */
+export interface SpawnerCandidate {
+  projectId: string;
+  agentId: string;
+  sessionId: string;
+  createdAt: string;
+}
+
 /** Traces: the mechanism TraceService implements. */
 @Interface()
 export abstract class Traces {
   abstract observeShardRead?: ((path: string) => void) | undefined;
+  /**
+   * The approval mode an imported Session starts on in this Project. The session runtime binds it
+   * (SessionService.tracedApproval), since it is assembled on top of this service; without it an
+   * imported Session asks.
+   */
+  abstract importedApproval?: ((projectId: string) => Promise<ApprovalMode>) | undefined;
+  abstract spawnerOf(
+    child: { sessionId: string; createdAt: string },
+    candidates: readonly SpawnerCandidate[],
+  ): Promise<string | null>;
   abstract ownedSubagents(parent: {
     projectId: string;
     agentId: string;

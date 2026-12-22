@@ -12,8 +12,8 @@ export interface InputText {
     noReplyYet(): string;
     /** A call needs an approval and the input is no terminal: the message's own run is stopped. */
     approvalNoTerminal(tool: string, session: string): string;
-    /** The same in a run the message only steered: it goes on, the call undecided. */
-    approvalLeft(tool: string): string;
+    /** The same in a run the message only steered: it waits, the call undecided; `command` shows it and takes the answer. */
+    approvalLeft(tool: string, command: string): string;
   };
 }
 
@@ -24,9 +24,9 @@ export const inputEn: InputText = {
     message: "Message text (omit to poll the session's last assistant reply instead)",
     noReplyYet: () => "(no assistant reply yet)",
     approvalNoTerminal: (tool, session) =>
-      `The run was stopped: ${tool} needs approval, and there is no terminal to ask on. Run it in a terminal, or send the message with penguin run --session ${session} --approve <mode>.`,
-    approvalLeft: (tool) =>
-      `${tool} needs approval, and there is no terminal to ask on. The run was already under way, so it was not stopped: answer in the Web App.`,
+      `The run was stopped: ${tool} needs approval, and there is no terminal to ask on. Run it in a terminal. From a script, penguin run --session ${session} --approve <mode> names a mode, and the Session then keeps it.`,
+    approvalLeft: (tool, command) =>
+      `${tool} needs approval, and there is no terminal to ask on. The run was already under way, so it was not stopped: it waits. To see what it asks and answer it: ${command}`,
   },
 };
 
@@ -37,8 +37,8 @@ export const inputZh: InputText = {
     message: "消息文本（省略时改为轮询该会话的最近助手回复）",
     noReplyYet: () => "（还没有助手回复）",
     approvalNoTerminal: (tool, session) =>
-      `运行已停止：${tool} 需要审批，而这里没有终端可以询问。请在终端里运行，或用 penguin run --session ${session} --approve <mode> 发送这条消息。`,
-    approvalLeft: (tool) =>
-      `${tool} 需要审批，而这里没有终端可以询问。这次运行在发送之前就已开始，因此没有停止它：请在 Web App 中作答。`,
+      `运行已停止：${tool} 需要审批，而这里没有终端可以询问。请在终端里运行。在脚本里可以用 penguin run --session ${session} --approve <mode> 指定模式，但这个会话此后会一直使用该模式。`,
+    approvalLeft: (tool, command) =>
+      `${tool} 需要审批，而这里没有终端可以询问。这次运行在发送之前就已开始，因此没有停止它，它会一直等待。查看它问了什么并回答：${command}`,
   },
 };

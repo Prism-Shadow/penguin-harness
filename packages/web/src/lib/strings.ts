@@ -1400,6 +1400,16 @@ export const zh = {
       commands: "输入要执行的命令…",
       settings: "搜索设置项…",
     },
+    /** The same on a phone: whole at 320 px and the largest text, where some 145 px of 14 px type fit. */
+    placeholderShort: {
+      all: "搜索或执行命令…",
+      conversations: "搜索对话…",
+      agents: "搜索 Agent…",
+      workspaces: "搜索文件夹或文件…",
+      apps: "搜索应用…",
+      commands: "输入命令…",
+      settings: "搜索设置…",
+    },
     tabs: {
       all: "全部",
       conversations: "对话",
@@ -1422,17 +1432,42 @@ export const zh = {
       commands: "命令",
       navigation: "前往",
       settings: "设置",
+      /** The last group: rows found by their detail, when names come before them. */
+      others: "其他匹配",
     },
-    /** The meta row's title: recents while the field is empty, results once something is typed. */
-    recent: "最近",
+    /** The meta row's title while the field is empty: what each filter tab lists. */
+    listed: {
+      all: "建议",
+      conversations: "最近对话",
+      agents: "Agent",
+      workspaces: "最近工作区",
+      apps: "应用",
+      commands: "命令",
+      settings: "设置",
+    },
+    /** The meta row's title once something is typed. */
     results: "搜索结果",
     searching: "正在搜索…",
-    count: (n: number): string => `${n} 个`,
+    /** `more`: there are at least so many; how many is not known. */
+    count: (n: number, more = false): string => `${n}${more ? "+" : ""} 个`,
+    /** At a group's heading: goes to the group's own tab, which lists all of its finds. */
+    showAll: (n: string): string => `查看全部 ${n} 个`,
+    /** Under a tab's rows, when it lists only the first of what there is. */
+    latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
+    firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
     keySelect: "选择",
     keyOpen: "打开",
     keyTabs: "切换",
     noResults: "没有找到搜索结果",
     noResultsHint: "换个关键词试试，比如对话标题、Agent 名称、文件名或命令。",
+    /** A filter tab with no finds: only it was searched. */
+    noResultsInTab: (tab: string): string => `「${tab}」中没有匹配项`,
+    noResultsInTabHint: "其他分类里可能有。",
+    searchAll: "在全部中搜索",
+    /** Nothing found, and a server did not answer: there may be something. */
+    unfinished: "搜索没有完成",
+    unfinishedHint: "服务器没有回应，可能有结果没找到。",
+    searchAgain: "再搜一次",
     noRecents: "还没有最近记录",
     noRecentsHint: "输入关键词开始搜索。",
     /** The place picker beside the count. */
@@ -1444,10 +1479,13 @@ export const zh = {
     allMachines: "所有机器",
     thisComputer: "这台电脑",
     placeShortcut: (chord: string): string => `${chord} 打开`,
-    clearRecentQueries: "清除最近搜索",
+    /** Forgets every recent search: the word at their heading, and its full name. */
+    clear: "清除",
+    /** Forgets one recent search. */
+    forgetQuery: "移除",
     /** What Enter does on a row whose meaning is not its title. */
-    newChatHere: "在此文件夹中新建对话",
-    showConversations: "显示其中的对话",
+    newChatHere: "在此新建对话",
+    showConversations: "显示对话",
     openAgentPage: "打开 Agent 页面",
     /** Commands the palette offers on its own. */
     newChat: "新建对话",
@@ -2131,6 +2169,7 @@ export const zh = {
     close: "关闭",
     create: "创建",
     delete: "删除",
+    undo: "撤销",
     edit: "编辑",
     settings: "设置",
     confirm: "确认",
@@ -5899,7 +5938,10 @@ export const zh = {
     contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
     /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,
@@ -7897,6 +7939,8 @@ export const zh = {
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
      */
+    projectConfigUnreadable: (file: string, line: string) =>
+      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     notTheServer: {
       /** A web page came back: a dev server or reverse proxy in front did not forward the request. */
       page: (status: number) =>
@@ -8033,6 +8077,8 @@ export const zh = {
       wechat_send_failed: "微信消息发送失败。",
       wechat_needs_recent_message:
         "微信暂时不接受机器人发消息：先在微信里给机器人发一条消息，再发送测试消息。",
+      approval_follows_parent:
+        "子 Agent 的会话不能比派生它的会话更宽松：请在派生它的会话里修改审批模式。",
       another_channel_enabled: "该会话已启用另一渠道的连接：先停用它，再启用当前渠道。",
       // Deliberately names nothing about the other conversation: it may live in a Project
       // this user cannot see, and the remedy does not depend on knowing which one it is.

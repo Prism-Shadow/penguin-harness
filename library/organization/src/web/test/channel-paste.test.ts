@@ -21,6 +21,9 @@ beforeEach(async () => {
     addEventListener() {},
     removeEventListener() {},
   }));
+  // jsdom has none; a box that stages files draws its previews from it.
+  URL.createObjectURL = () => "blob:preview";
+  URL.revokeObjectURL = () => {};
   const box = h(ChannelComposer, {
     channel: "dev",
     candidates: [],

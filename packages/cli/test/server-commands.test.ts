@@ -15,7 +15,14 @@
  *   `penguin run` without --approve needs an approval, the run is stopped on the server and exits
  *   1 naming --approve, under --json too; with --approve given, the input is read for the answer.
  * - Given the same with `penguin session input -m`, the run the message started is stopped the same
- *   way; a run it only steered goes on with the call undecided, and the command still exits 1.
+ *   way; a run it only steered goes on with the call undecided, and the command exits 3.
+ * - Given a command that leaves a run behind (`--background`, `--timeout`, a poll): with a question
+ *   open it exits 3, and `--json` carries `approval_waiting` and the number of waiting calls; while
+ *   the Session asks and nothing waits yet, it says so and exits 0. Both name the command that
+ *   shows the question and takes the answer. A Session that never asks, or whose calls are refused
+ *   rather than asked about, is left without a word.
+ * - Given a question on this command's own input that gets no answer: `--timeout` still ends the
+ *   command, which leaves the call undecided, and so does the end of the run.
  */
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -53,6 +60,13 @@ function streamedText(text: string): AmspRecord[] {
 }
 
 const t = getMessages("en");
+
+/** The command a run left behind is answered with; the server is named, as it was to this command. */
+const answer = (sessionId: string) =>
+  `penguin chat --resume ${sessionId} --server http://127.0.0.1:7399`;
+
+/** A call that waits for a person. */
+const waitingCall = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" });
 
 let server: FakeServer;
 let uninstall: () => void;
@@ -218,6 +232,16 @@ describe("penguin run", () => {
 });
 
 describe("penguin session ls", () => {
+  it("says which run is held by a call that needs approval", async () => {
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-15000001", status: "running" });
+    await cli(["session", "ls"]);
+    expect(out()).toContain(t.ls.stateRunning());
+    expect(out()).not.toContain(t.ls.stateWaiting());
+    server.pendingApprovals = [{ type: "approval_request", toolCall: waitingCall }];
+    await cli(["session", "ls"]);
+    expect(out()).toContain(t.ls.stateWaiting());
+  });
+
   it("lists sessions of every agent with short id / state / workspace tail; -a includes archived", async () => {
     server.addSession({ sessionId: "session-2026-08-25-10-00-00-11110000", title: "First" });
     server.addSession({
@@ -928,6 +952,17 @@ describe("an approval nobody here can give", () => {
     expect(decisions).toEqual(["deny"]);
   });
 
+  it("says of an existing Session that it would keep the mode", async () => {
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a99a0001",
+      approvalMode: "always-ask",
+    });
+    expect(await runPiped([...run, "--session", "a99a0001"])).toBe(1);
+    const said = t.input.approvalNoTerminal("exec_command", "a99a0001");
+    expect(err()).toContain(said);
+    expect(said).toContain("the Session then keeps it");
+  });
+
   it("says so in the --json object", async () => {
     expect(await runPiped([...run, "--json"])).toBe(1);
     expect(JSON.parse(out())).toMatchObject({
@@ -943,6 +978,179 @@ describe("an approval nobody here can give", () => {
     expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
     expect(decisions).toEqual(["allow"]);
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
+  });
+
+  it("asks on stderr under --json, so that stdout holds the object alone", async () => {
+    expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
+    expect(err()).toContain(t.approvePrompt(true));
+    expect(JSON.parse(out())).toMatchObject({ status: "completed" });
+  });
+
+  it("leaves at --timeout though its question has no answer: exit 3, the call undecided", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      server.pendingApprovals = [{ type: "approval_request", toolCall: waitingCall }];
+      return asks(session, body);
+    };
+    const argv = [...run, "--approve", "always-ask", "--timeout", "1", "--json"];
+    expect(await runPiped(argv)).toBe(3);
+    const session = [...server.sessions.values()][0]!;
+    expect(decisions).toEqual([]);
+    expect(session.aborts).toBe(0);
+    expect(err()).toMatch(/\[y\/N\] \n.*waits for an approval/);
+    expect(JSON.parse(out())).toMatchObject({
+      status: "running",
+      pendingApprovals: 1,
+      error: { code: "approval_waiting", message: t.run.approvalWaits(answer(session.sessionId)) },
+    });
+  });
+
+  it("ends with the run when somebody else answers its question", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      setTimeout(() => server.finishRun(session.sessionId), 50);
+      return asks(session, body);
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"])).toBe(0);
+    expect(decisions).toEqual([]);
+  });
+
+  it("takes nothing but a yes from an input that is no terminal", async () => {
+    expect(await runPiped([...run, "--approve", "always-ask"], "\n")).toBe(0);
+    expect(decisions).toEqual(["deny"]);
+  });
+
+  describe("a command-policy rule that asks under every mode", () => {
+    const RULE = "gh-pr-merge";
+    beforeEach(() => {
+      server.pinnedApprovalMode = null;
+      server.onTask = (session) => {
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+          reason: { kind: "policy", rule: RULE },
+        });
+        return [];
+      };
+    });
+
+    it.each([
+      ["without --approve", run],
+      ["with --approve allow-all", [...run, "--approve", "allow-all"]],
+    ])("stops the run %s and names the rule, not --approve", async (_, argv) => {
+      expect(await runPiped(argv, "y\n")).toBe(1);
+      const said = t.run.approvalRule("exec_command", RULE);
+      expect(err()).toContain(said);
+      expect(said).toContain(RULE);
+      expect(said).not.toContain("--approve");
+      expect(decisions).toEqual(["deny"]);
+    });
+
+    it("stops `penguin session input` the same way", async () => {
+      server.addSession({ sessionId: "session-2026-08-25-10-00-00-a99a0001" });
+      expect(await runPiped(["session", "input", "a99a0001", "-m", "merge"])).toBe(1);
+      expect(err()).toContain(t.run.approvalRule("exec_command", RULE));
+    });
+  });
+
+  describe("in a run left on the server", () => {
+    const LEFT = [["--background"], ["--timeout", "0"]];
+    const creates = () =>
+      server.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sessions"));
+
+    it.each(LEFT)("starts nothing with %s, and names --approve", async (...flags) => {
+      for (const mode of ["always-ask", "read-only"]) {
+        server.pinnedApprovalMode = mode;
+        expect(await cli([...run, ...flags])).toBe(1);
+        expect(err()).toContain(t.run.approvalUnseen(mode));
+        expect(t.run.approvalUnseen(mode)).toContain("--approve");
+      }
+      expect(out()).toBe("");
+      expect(server.sessions.size).toBe(0);
+      expect(server.requests.filter((r) => r.path.endsWith("/tasks"))).toEqual([]);
+    });
+
+    it("prints the refusal under --json, and names a Session it could not take back", async () => {
+      server.pinnedApprovalMode = "always-ask";
+      expect(await cli([...run, "--background", "--json"])).toBe(1);
+      const error = { code: "approval_no_terminal", message: t.run.approvalUnseen("always-ask") };
+      expect(JSON.parse(out())).toEqual({ status: "aborted", text: "", error });
+      expect(err()).not.toContain("session-");
+      server.failSessionDeletes = true;
+      expect(await cli([...run, "--background"])).toBe(1);
+      expect(err()).toContain([...server.sessions.keys()][0]);
+    });
+
+    describe("in a Session that is there already", () => {
+      const ID = "session-2026-08-25-10-00-00-a99a0002";
+      const add = (over: Partial<Parameters<FakeServer["addSession"]>[0]> = {}) =>
+        server.addSession({ sessionId: ID, approvalMode: "always-ask", archived: true, ...over });
+      const send = [
+        [...run, "--session", "a99a0002", "--background"],
+        [...run, "--session", "a99a0002", "--timeout", "0"],
+        ["session", "input", "a99a0002", "-m", "clean up", "--timeout", "0"],
+      ];
+      const sent = () => server.requests.filter((r) => r.path.endsWith("/tasks"));
+
+      it.each(send)(
+        "sends to one that asks, and says how to answer it: %s %s %s %s",
+        async (...argv) => {
+          add();
+          expect(await cli([...argv, "--json"])).toBe(0);
+          expect(sent()).toHaveLength(1);
+          expect(err()).toContain(t.run.approvalMayWait("always-ask", answer(ID)));
+          expect(JSON.parse(out())).toMatchObject({ sessionId: ID, mayWaitForApproval: true });
+        },
+      );
+
+      it.each(send)(
+        "exits 3 when a question is open as it leaves: %s %s %s %s",
+        async (...argv) => {
+          add({ approvalMode: "allow-all" });
+          server.hangTasks = true;
+          server.pendingApprovals = [{ type: "approval_request", toolCall: waitingCall }];
+          expect(await cli([...argv, "--json"])).toBe(3);
+          const message = t.run.approvalWaits(answer(ID));
+          expect(err()).toContain(message);
+          expect(JSON.parse(out())).toMatchObject({
+            sessionId: ID,
+            pendingApprovals: 1,
+            error: { code: "approval_waiting", message },
+          });
+        },
+      );
+
+      it.each([
+        ["never asks", { approvalMode: "allow-all" }],
+        ["is an organization's, whose calls are refused", { source: "company", client: "org" }],
+      ])("sends without a word to one that %s", async (_which, over) => {
+        add(over);
+        expect(await cli([...send[2]!, "--json"])).toBe(0);
+        expect(sent()).toHaveLength(1);
+        expect(err()).toBe("");
+        expect(JSON.parse(out())).toEqual({ sessionId: ID, status: "running" });
+      });
+    });
+
+    it("starts nothing on a mode the calling Session handed down either", async () => {
+      server.pinnedApprovalMode = null;
+      const caller = server.addSession({
+        sessionId: "session-2026-08-25-10-00-00-ca11e009",
+        approvalMode: "always-ask",
+      });
+      process.env.PENGUIN_SESSION_ID = caller.sessionId;
+      expect(await cli([...run, "--background"])).toBe(1);
+      expect(err()).toContain(t.run.approvalUnseen("always-ask"));
+      expect([...server.sessions.keys()]).toEqual([caller.sessionId]);
+    });
+
+    it("starts on a mode that never asks, or that --approve named", async () => {
+      expect(await cli([...run, "--background", "--approve", "always-ask"])).toBe(0);
+      server.pinnedApprovalMode = "deny-all";
+      expect(await cli([...run, "--background"])).toBe(0);
+      expect(creates()).toHaveLength(2);
+      expect(server.sessions.size).toBe(2);
+    });
   });
 
   describe("in `penguin session input`", () => {
@@ -974,14 +1182,17 @@ describe("an approval nobody here can give", () => {
       const command = runPiped([...input, "--json"]);
       await vi.waitFor(() => expect(s.steers).toHaveLength(1));
       server.onTask(s, {});
-      expect(await command).toBe(1);
+      expect(await command).toBe(3);
       expect(s.aborts).toBe(0);
       expect(decisions).toEqual([]);
       expect(JSON.parse(out())).toEqual({
         sessionId: s.sessionId,
         status: "running",
         text: "",
-        error: { code: "approval_no_terminal", message: t.input.approvalLeft("exec_command") },
+        error: {
+          code: "approval_waiting",
+          message: t.input.approvalLeft("exec_command", answer(s.sessionId)),
+        },
       });
     });
   });
@@ -1056,10 +1267,10 @@ describe("caller-context defaults (PENGUIN_SESSION_ID inheritance)", () => {
       server.requests
         .filter((r) => r.method === "POST" && r.path.endsWith("/sessions"))
         .map((r) => r.body?.approvalMode);
-    expect(await cli(["run", "-m", "x", "--background"])).toBe(0);
+    expect(await cli(["run", "-m", "x"])).toBe(0);
     expect(createdModes()).toEqual(["always-ask"]);
     expect(stderr.join("")).toContain(caller.sessionId);
-    expect(await cli(["run", "-m", "x", "--background", "--approve", "allow-all"])).toBe(0);
+    expect(await cli(["run", "-m", "x", "--approve", "allow-all"])).toBe(0);
     expect(createdModes()).toEqual(["always-ask", "allow-all"]);
   });
 
@@ -1121,6 +1332,29 @@ describe("--timeout soft yield", () => {
     expect(idle.tasks).toHaveLength(1);
     expect(idle.aborts).toBe(0);
     expect(out()).toContain("still running");
+  });
+
+  it("exits 3 at expiry when a question is open, and says so with 0 when one may come", async () => {
+    const ID = "session-2026-08-25-10-00-00-51ee0002";
+    server.hangTasks = true;
+    const s = server.addSession({ sessionId: ID, approvalMode: "always-ask", archived: true });
+    const run = ["run", "--session", "51ee0002", "-m", "go", "--timeout", "1", "--json"];
+    expect(await cli(run)).toBe(0);
+    expect(stderr.join("")).toContain(t.run.approvalMayWait("always-ask", answer(ID)));
+    expect(JSON.parse(out())).toMatchObject({ status: "running", mayWaitForApproval: true });
+
+    server.pendingApprovals = [{ type: "approval_request", toolCall: waitingCall }];
+    for (const command of [run, ["session", "input", "51ee0002", ...run.slice(3)]]) {
+      Object.assign(s, { status: "idle", approvalMode: "allow-all" });
+      stdout.length = stderr.length = 0;
+      expect(await cli(command)).toBe(3);
+      expect(stderr.join("")).toContain(t.run.approvalWaits(answer(ID)));
+      expect(JSON.parse(out())).toMatchObject({
+        status: "running",
+        pendingApprovals: 1,
+        error: { code: "approval_waiting" },
+      });
+    }
   });
 
   it("session log -f stops following at expiry, exit 0", async () => {
@@ -1208,6 +1442,57 @@ describe("penguin session input (bare poll form)", () => {
     expect(out()).toContain("instant snapshot");
     expect(out()).toContain("still running");
     expect(server.requests.some((r) => r.path.endsWith("/stream"))).toBe(false);
+  });
+
+  it("says at once that the run it polls waits for an approval, and exits 3 if it still does", async () => {
+    const waits = t.run.approvalWaits(answer("session-2026-08-25-10-00-00-b0110006"));
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-b0110006",
+      status: "running",
+      source: "subagent",
+    });
+    server.pendingApprovals = [{ type: "approval_request", toolCall: waitingCall }];
+    for (const timeout of ["0", "1"]) {
+      expect(await cli(["session", "input", "b0110006", "--timeout", timeout, "--json"])).toBe(3);
+      // Once, though it is said before the wait and holds after it.
+      expect(stderr.join("").split(waits)).toHaveLength(2);
+      expect(JSON.parse(out())).toMatchObject({ status: "running", pendingApprovals: 1 });
+      stdout.length = stderr.length = 0;
+    }
+    // Answered while the poll waits: nothing is held at the end.
+    const command = cli(["session", "input", "b0110006", "--timeout", "1", "--json"]);
+    await vi.waitFor(() => expect(stderr.join("")).toContain(waits));
+    server.pendingApprovals = [];
+    expect(await command).toBe(0);
+    expect(JSON.parse(out())).not.toHaveProperty("pendingApprovals");
+    stdout.length = stderr.length = 0;
+    expect(await cli(["session", "input", "b0110006", "--timeout", "0", "--json"])).toBe(0);
+    expect(stderr.join("")).toBe("");
+    expect(JSON.parse(out())).not.toHaveProperty("pendingApprovals");
+  });
+
+  it("says so when the question comes while it waits, and waits on for the answer", async () => {
+    server.history = [assistantText("the answer")];
+    const s = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-b0110007",
+      status: "running",
+    });
+    const command = cli(["session", "input", "b0110007", "--json"]);
+    await vi.waitFor(() =>
+      expect(server.requests.some((r) => r.path.endsWith("/stream"))).toBe(true),
+    );
+    server.emitServerEvent(s.sessionId, { type: "approval_request", toolCall: waitingCall });
+    await vi.waitFor(() =>
+      expect(stderr.join("")).toContain(t.run.approvalWaits(answer(s.sessionId))),
+    );
+    expect(out()).toBe("");
+    server.finishRun(s.sessionId);
+    expect(await command).toBe(0);
+    expect(JSON.parse(out())).toEqual({
+      sessionId: s.sessionId,
+      status: "idle",
+      text: "the answer",
+    });
   });
 });
 
