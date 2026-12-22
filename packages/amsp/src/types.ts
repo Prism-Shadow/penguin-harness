@@ -100,6 +100,12 @@ export interface ApprovalsResponse {
 /** `POST …/sessions/:id/approvals/:toolCallId`. */
 export interface ApprovalRequest {
   decision: "allow" | "deny";
+  /**
+   * The subagent whose call is meant, as {@link PendingApproval} names it: a `tool_call_id` is
+   * unique within one Session only. Needed when several subagents wait under the same id (409
+   * `approval_ambiguous` without it).
+   */
+  origin?: MessageOrigin[];
 }
 
 /** A history record: a record as the Trace holds it, with where it sits there (absent on a child's expanded records and on input not yet written). */

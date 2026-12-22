@@ -310,7 +310,7 @@ export async function watchTask(
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
-          { decision },
+          { decision, ...(ev.origin?.length ? { origin: ev.origin } : {}) },
         );
       } catch {
         // Already decided (abort converged it) or the run ended: nothing to do.

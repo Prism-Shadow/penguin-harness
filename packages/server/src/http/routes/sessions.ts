@@ -100,6 +100,7 @@ import {
   pathParam,
   positiveIntParam,
   readJson,
+  optionalStringArray,
   requireEnum,
   requireString,
   requireValidId,
@@ -1606,7 +1607,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const body = await readJson(c);
     const decision = requireEnum(body, "decision", ["allow", "deny"] as const);
-    const ok = deps.manager.decideApproval(row.sessionId, pathParam(c, "toolCallId"), decision);
+    const ok = deps.manager.decideApproval(
+      row.sessionId,
+      pathParam(c, "toolCallId"),
+      decision,
+      optionalStringArray(body, "origin"),
+    );
     if (!ok) {
       throw new HttpError(
         404,

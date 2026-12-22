@@ -847,16 +847,7 @@ export class SessionManager {
   pendingApprovals(sessionId: string): PendingApproval[] {
     const direct = this.entries.get(sessionId)?.approvals.list() ?? [];
     if (direct.length > 0) return direct;
-    const hosted: PendingApproval[] = [];
-    for (const entry of this.entries.values()) {
-      for (const pending of entry.approvals.list()) {
-        if (pending.origin?.[0] === sessionId) {
-          const stripped = stripApprovalOrigin(pending);
-          if (stripped) hosted.push(stripped.pending);
-        }
-      }
-    }
-    return hosted;
+    return this.questionsOf(sessionId).map(({ pending }) => pending);
   }
 
   pendingModel(sessionId: string): ModelRefDto | undefined {
@@ -1034,7 +1025,7 @@ export class SessionManager {
   private denyChildApprovals(entry: RuntimeEntry, childSessionId: string): void {
     for (const pending of entry.approvals.list()) {
       if (pending.origin?.[0] === childSessionId) {
-        entry.approvals.decide(pending.toolCall.payload.tool_call_id, "deny");
+        entry.approvals.decide(pending.toolCall.payload.tool_call_id, "deny", pending.origin);
       }
     }
   }
@@ -2329,19 +2320,65 @@ export class SessionManager {
     }
   }
 
-  /** Submit an approval decision; returns false if the pending approval doesn't exist (already decided/unknown). */
-  decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean {
-    const entry = this.entries.get(sessionId);
-    if (entry?.approvals.decide(toolCallId, decision)) return true;
-    for (const parent of this.entries.values()) {
-      const pending = parent.approvals
-        .list()
-        .find((p) => p.toolCall.payload.tool_call_id === toolCallId && p.origin?.[0] === sessionId);
-      if (pending) {
-        return parent.approvals.decide(toolCallId, decision);
+  /**
+   * Submit an approval decision; returns false if the pending approval doesn't exist (already
+   * decided/unknown). `origin` names the subagent whose call is meant, as the pending approval
+   * does. Without it the Session's own call is meant, else the one subagent that waits under
+   * this id; several of them are refused (409), so an answer never lands on a call its giver
+   * did not see.
+   */
+  decideApproval(
+    sessionId: string,
+    toolCallId: string,
+    decision: "allow" | "deny",
+    origin?: readonly string[],
+  ): boolean {
+    const asked = this.questionsOf(sessionId).filter(
+      ({ pending }) => pending.toolCall.payload.tool_call_id === toolCallId,
+    );
+    const from = ({ pending }: (typeof asked)[number]): string => pending.origin?.join("/") ?? "";
+    const meant = (origin ?? []).join("/");
+    let question = asked.find((q) => from(q) === meant);
+    if (question === undefined && origin === undefined) {
+      if (asked.length > 1) {
+        throw new HttpError(
+          409,
+          "approval_ambiguous",
+          `Several subagents wait for approval under ${toolCallId}; name one with \`origin\`: ${asked.map(from).join(", ")}.`,
+        );
+      }
+      question = asked[0];
+    }
+    if (question === undefined) return false;
+    return question.registry.decide(toolCallId, decision, question.origin);
+  }
+
+  /**
+   * The open questions of one Session, as its own page sees them (`pending`), each with where it
+   * waits: its own runtime's registry, or its parent's when it runs as a subagent there.
+   */
+  private questionsOf(
+    sessionId: string,
+  ): { pending: PendingApproval; registry: Approvals; origin: string[] | undefined }[] {
+    const own = this.entries.get(sessionId)?.approvals;
+    const questions = (own?.list() ?? []).map((pending) => ({
+      pending,
+      registry: own!,
+      origin: pending.origin,
+    }));
+    for (const { approvals } of this.entries.values()) {
+      for (const pending of approvals.list()) {
+        if (pending.origin?.[0] !== sessionId) continue;
+        const stripped = stripApprovalOrigin(pending);
+        if (stripped)
+          questions.push({
+            pending: stripped.pending,
+            registry: approvals,
+            origin: pending.origin,
+          });
       }
     }
-    return false;
+    return questions;
   }
 
   /**
@@ -4173,11 +4210,16 @@ export abstract class Sessions {
    * model is its desk Session's.
    */
   abstract onModelChanged(listener: (sessionId: string, model: ModelRefDto) => void): () => void;
-  /** Submit an approval decision; returns false if the pending approval doesn't exist (already decided/unknown). */
+  /**
+   * Submit an approval decision; returns false if the pending approval doesn't exist (already
+   * decided/unknown). `origin` names the subagent whose call is meant; left out where several
+   * wait under the same id, the answer is refused (409 `approval_ambiguous`).
+   */
   abstract decideApproval(
     sessionId: string,
     toolCallId: string,
     decision: "allow" | "deny",
+    origin?: readonly string[],
   ): boolean;
   /**
    * Mid-run steering: forward the message to the running Session (core delivers it between

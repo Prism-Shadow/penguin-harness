@@ -609,7 +609,8 @@ export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
   wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
-  decide(toolCallId: string, decision: ApprovalDecision): boolean;
+  /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
+  decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;
   denyMain(): void;
 }

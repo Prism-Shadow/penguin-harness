@@ -139,7 +139,7 @@ curl -N http://localhost:7364/api/amsp/v1/agents/demo/coder/runs \
 | GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`：不占用连接的一次运行 |
 | POST | `/sessions/:sessionId/abort` | 中断了运行时返回 `202`，没有运行时返回 `204` |
-| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny"}`；返回 `204`，已被回答时返回 `404` `approval_not_found` |
+| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", origin?}`；返回 `204`，已被回答时返回 `404` `approval_not_found`。子 Agent 的调用带上该审批自己的 `origin` |
 
 每条 `/sessions/:sessionId` 路由只对密钥所属 Agent 的 API 会话作答，其他 id 一律返回 `404` `session_not_found`。
 
@@ -192,6 +192,7 @@ type InputItem =
 | 404 | `agent_not_found` | 没有这个 Agent、它的 API 未开启，或密钥属于另一个 Agent |
 | 404 | `session_not_found` | 没有这个 Session、它不是 API 会话，或它属于另一个 Agent |
 | 404 | `approval_not_found` | 该审批已被回答，或从未存在 |
+| 409 | `approval_ambiguous` | 有多个子 Agent 以同一个 `tool_call_id` 等待审批；请带上所指那个的 `origin` |
 | 404 | `not_found` | 该路径没有路由 |
 | 409 | `task_in_progress`、`compacting` | 会话正忙 |
 | 409 | `resync_required` | Session 流的 `Last-Event-ID`（或 `lastEventId`）已不在服务器的缓冲中；读取历史，再不带它订阅 |

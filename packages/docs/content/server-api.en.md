@@ -1111,6 +1111,9 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  // The subagent whose call is meant, as its approval_request names it. Omitted: the Session's
+  // own call, else the only subagent waiting under this id; several → 409 approval_ambiguous
+  origin?: string[];
 }
 ```
 

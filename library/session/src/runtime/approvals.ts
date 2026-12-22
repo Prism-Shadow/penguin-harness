@@ -38,7 +38,15 @@ interface PendingEntry extends PendingApproval {
   resolve: (decision: ApprovalDecision) => void;
 }
 
-/** Pending approval registry (key = tool_call_id), one per Session runtime. */
+/**
+ * A call's key: the subagent that makes it (its origin chain, none for the Session's own call)
+ * and its `tool_call_id`. The id is unique within one Session only — a provider without ids of
+ * its own is given the function's name — so two subagents can ask under the same id.
+ */
+const callKey = (origin: readonly string[] | undefined, toolCallId: string): string =>
+  `${origin?.join("/") ?? ""} ${toolCallId}`;
+
+/** Pending approval registry (see `callKey`), one per Session runtime. */
 export class ApprovalRegistry implements Approvals {
   private readonly pending = new Map<string, PendingEntry>();
   /** Inside a multi-entry change (`wait` replacing an entry, `denyAll`, `denyMain`): reported once, at its end. */
@@ -63,9 +71,9 @@ export class ApprovalRegistry implements Approvals {
     }));
   }
 
-  /** Register and wait for a decision. Re-registering the same id (defensive) resolves the old entry as deny. */
+  /** Register and wait for a decision. Re-registering the same call (defensive) resolves the old entry as deny. */
   wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision> {
-    const id = toolCall.payload.tool_call_id;
+    const id = callKey(toolCall.origin, toolCall.payload.tool_call_id);
     return this.batch(
       () =>
         new Promise<ApprovalDecision>((resolve) => {
@@ -86,9 +94,9 @@ export class ApprovalRegistry implements Approvals {
     );
   }
 
-  /** Submit a decision; returns false if not found (already decided/unknown). */
-  decide(toolCallId: string, decision: ApprovalDecision): boolean {
-    const entry = this.pending.get(toolCallId);
+  /** Submit a decision for the call of `origin` (none: the Session's own); returns false if not found (already decided/unknown). */
+  decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean {
+    const entry = this.pending.get(callKey(origin, toolCallId));
     if (!entry) return false;
     entry.resolve(decision);
     return true;

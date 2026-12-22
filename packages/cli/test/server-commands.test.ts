@@ -980,6 +980,24 @@ describe("an approval nobody here can give", () => {
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
   });
 
+  it("answers a subagent's call by its name: another may wait under the same id", async () => {
+    const answers: unknown[] = [];
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        origin: ["session-child"],
+      });
+      return [];
+    };
+    server.onApproval = (session, _callId, body) => {
+      answers.push(body);
+      server.finishRun(session.sessionId);
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
+    expect(answers).toEqual([{ decision: "allow", origin: ["session-child"] }]);
+  });
+
   it("asks on stderr under --json, so that stdout holds the object alone", async () => {
     expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
     expect(err()).toContain(t.approvePrompt(true));
