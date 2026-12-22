@@ -16,6 +16,9 @@
 // flag is what tells a goal this run just ended from one that ended on an earlier run (the
 // hook stays silent for those). A file that no longer parses ends the goal as blocked and is
 // moved aside as GOAL.json.broken.
+//
+// It runs at the end of every Task of every Session, nearly always with no goal to look after, so
+// whether there is one is found out from the Trace's head: the rest is read for a live goal only.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -25,6 +28,7 @@ import {
   readGoal,
   readInput,
   readTrace,
+  readTraceHead,
   roundMessage,
   scratchpadDirOf,
   stopReasonOf,
@@ -38,8 +42,7 @@ const sessionId = String(input.session_id || "");
 const tracePath = typeof input.trace_path === "string" ? input.trace_path : "";
 if (!sessionId || !tracePath) process.exit(0);
 
-const records = readTrace(tracePath);
-const scratchpad = scratchpadDirOf(records, sessionId);
+const scratchpad = scratchpadDirOf(readTraceHead(tracePath), sessionId);
 if (!scratchpad) process.exit(0);
 const goalFile = path.join(scratchpad, GOAL_FILE);
 const goal = readGoal(goalFile);
@@ -76,7 +79,7 @@ if (goal === "broken") {
 // A goal that already ended on this Session (an earlier run) is not this run's business.
 if (goal.ended) process.exit(0);
 
-const round = readRoundRecords(tracePath, sessionId, records);
+const round = readRoundRecords(tracePath, sessionId, readTrace(tracePath));
 goal.tokens_used += round.reduce((n, r) => n + uncachedTokens(r), 0);
 
 if (goal.status === "complete" || goal.status === "blocked") {
