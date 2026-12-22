@@ -15,6 +15,7 @@
 import path from "node:path";
 import { mkdir, open, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { atomicWriteFile } from "../../internal/atomic-write.js";
+import { onFileThread } from "./file-threads.js";
 
 export interface FsStat {
   isFile: boolean;
@@ -25,7 +26,7 @@ export interface FsStat {
   /**
    * Another one means the file was written or replaced in between (see `writeFileAtomic`).
    * Only a write in place that keeps the size, within the same tick of the file system's clock
-   * (a few ms) as the write before it, goes unnoticed.
+   * as the write before it, goes unnoticed: a few ms on most, up to two seconds on FAT.
    */
   version: string;
 }
@@ -53,17 +54,19 @@ export interface FsPort {
   readdir(target: string): Promise<FsDirent[]>;
   realpath(target: string): Promise<string>;
   readlink(target: string): Promise<string>;
-  /** Creates the directory and its missing parents. */
-  mkdir(target: string): Promise<void>;
+  /** Creates the directory and its missing parents; nothing once `signal` has fired. */
+  mkdir(target: string, signal?: AbortSignal): Promise<void>;
   /**
    * Writes atomically (temp file + rename); `followSymlinks` lands the content where a link
    * points (see atomic-write.ts). With `ifVersion`, a file that is no longer the one `stat`
-   * described stays as it is, and the write rejects with code `ECHANGED`.
+   * described stays as it is, and the write rejects with code `ECHANGED`. When `signal` fires
+   * before the rename has begun, the write rejects and `target` stays as it is, however much
+   * later the disk gets there.
    */
   writeFileAtomic(
     target: string,
     content: Buffer,
-    opts: { mode?: number; followSymlinks?: boolean; ifVersion?: string },
+    opts: { mode?: number; followSymlinks?: boolean; ifVersion?: string; signal?: AbortSignal },
   ): Promise<void>;
   /** Downloads `url` whole; `maxBytes` caps the body, a declared or actual size beyond it rejects with code `ETOOBIG`. */
   fetch(url: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<FsFetchResult>;
@@ -74,49 +77,53 @@ export interface ToolFs extends FsPort {
   readonly sandboxed: boolean;
 }
 
-/** The port over this process's own file system: what an unconfined Session works through. */
+/**
+ * The port over this process's own file system: what an unconfined Session works through. Its
+ * operations keep to the tools' share of the process's file threads (see file-threads.ts).
+ */
 export const localFsPort: ToolFs = {
   sandboxed: false,
-  async stat(target) {
-    const st = await stat(target, { bigint: true });
-    return {
-      isFile: st.isFile(),
-      isDirectory: st.isDirectory(),
-      size: Number(st.size),
-      mode: Number(st.mode),
-      version: `${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`,
-    };
-  },
-  readFile: (target) => readFile(target),
-  async readRange(target, position, length) {
-    const fd = await open(target, "r");
-    try {
-      const buf = Buffer.alloc(length);
-      let filled = 0;
-      while (filled < length) {
-        const { bytesRead } = await fd.read(buf, filled, length - filled, position + filled);
-        if (bytesRead === 0) break;
-        filled += bytesRead;
+  stat: (target) => onFileThread(() => statFile(target)),
+  readFile: (target) => onFileThread(() => readFile(target)),
+  readRange: (target, position, length) =>
+    onFileThread(async () => {
+      const fd = await open(target, "r");
+      try {
+        const buf = Buffer.alloc(length);
+        let filled = 0;
+        while (filled < length) {
+          const { bytesRead } = await fd.read(buf, filled, length - filled, position + filled);
+          if (bytesRead === 0) break;
+          filled += bytesRead;
+        }
+        return buf.subarray(0, filled);
+      } finally {
+        await fd.close();
       }
-      return buf.subarray(0, filled);
-    } finally {
-      await fd.close();
-    }
-  },
-  async readdir(target) {
-    const entries = await readdir(target, { withFileTypes: true });
-    return entries.map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory() }));
-  },
-  realpath: (target) => realpath(target),
-  readlink: (target) => readlink(target),
-  async mkdir(target) {
-    await mkdir(target, { recursive: true });
-  },
-  writeFileAtomic: (target, content, { ifVersion, ...opts }) =>
-    atomicWriteFile(target, content, {
-      ...opts,
-      ...(ifVersion === undefined ? {} : { verify: () => assertVersion(target, ifVersion) }),
     }),
+  readdir: (target) =>
+    onFileThread(async () => {
+      const entries = await readdir(target, { withFileTypes: true });
+      return entries.map((e) => ({
+        name: e.name,
+        isFile: e.isFile(),
+        isDirectory: e.isDirectory(),
+      }));
+    }),
+  realpath: (target) => onFileThread(() => realpath(target)),
+  readlink: (target) => onFileThread(() => readlink(target)),
+  mkdir: (target, signal) =>
+    onFileThread(async () => {
+      signal?.throwIfAborted();
+      await mkdir(target, { recursive: true });
+    }),
+  writeFileAtomic: (target, content, { ifVersion, ...opts }) =>
+    onFileThread(() =>
+      atomicWriteFile(target, content, {
+        ...opts,
+        ...(ifVersion === undefined ? {} : { verify: () => assertVersion(target, ifVersion) }),
+      }),
+    ),
   async fetch(url, opts) {
     const res = await fetch(url, opts.signal ? { signal: opts.signal } : {});
     const declared = Number(res.headers.get("content-length") ?? "");
@@ -147,14 +154,25 @@ export function lazyToolFs(resolve: () => ToolFs): ToolFs {
     readdir: (target) => get().readdir(target),
     realpath: (target) => get().realpath(target),
     readlink: (target) => get().readlink(target),
-    mkdir: (target) => get().mkdir(target),
+    mkdir: (target, signal) => get().mkdir(target, signal),
     writeFileAtomic: (target, content, opts) => get().writeFileAtomic(target, content, opts),
     fetch: (url, opts) => get().fetch(url, opts),
   };
 }
 
+async function statFile(target: string): Promise<FsStat> {
+  const st = await stat(target, { bigint: true });
+  return {
+    isFile: st.isFile(),
+    isDirectory: st.isDirectory(),
+    size: Number(st.size),
+    mode: Number(st.mode),
+    version: `${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`,
+  };
+}
+
 async function assertVersion(target: string, version: string): Promise<void> {
-  const now = await localFsPort.stat(target).catch(() => null);
+  const now = await statFile(target).catch(() => null);
   if (now?.version === version) return;
   throw Object.assign(new Error("the file changed in the meantime"), { code: "ECHANGED" });
 }

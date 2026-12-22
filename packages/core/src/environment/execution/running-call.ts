@@ -23,14 +23,13 @@ export class RunningCall {
   pid?: number | null;
   /** The child Session a subagent call works with, once there is one. */
   subagentSessionId?: string;
-  /** The timeout that ended the call, in ms; null while none did. */
-  timedOutAfterMs: number | null = null;
 
   /** The tool at work on the call; null before it begins and once it is done. */
   private tool: ToolRun | null = null;
   private readonly stopTool = new AbortController();
   private readonly detachRequest = new AbortController();
   private timeout: ReturnType<typeof setTimeout> | null = null;
+  private expiredMs: number | null = null;
   private closeOut: ReturnType<typeof setTimeout> | null = null;
   /** The tool let its close-out time pass: the call no longer waits for it. */
   private gaveUp = false;
@@ -61,6 +60,11 @@ export class RunningCall {
     return this.userSignal?.aborted === true;
   }
 
+  /** The timeout that ended the call, in ms; null while none did. */
+  get timedOutAfterMs(): number | null {
+    return this.expiredMs;
+  }
+
   detach(): void {
     this.detachRequest.abort();
   }
@@ -81,7 +85,7 @@ export class RunningCall {
     this.tool = tool;
     if (timeoutMs <= 0) return;
     this.timeout = setTimeout(() => {
-      this.timedOutAfterMs = timeoutMs;
+      this.expiredMs = timeoutMs;
       this.stop();
     }, timeoutMs);
     this.timeout.unref?.();

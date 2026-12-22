@@ -51,6 +51,7 @@
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
 import path from "node:path";
 import { realpath } from "node:fs/promises";
+import { onFileThread } from "./file-threads.js";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { imageUrlMessage, partialToolCallOutput, userText } from "@prismshadow/amsp/records";
@@ -464,7 +465,7 @@ export function createReadFileTool(
       // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
       // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
       // a symlink pointing at the store.
-      const secretHit = await secretStoreHit(resolved);
+      const secretHit = await onFileThread(() => secretStoreHit(resolved));
       if (secretHit !== null) {
         yield delta(
           `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`,

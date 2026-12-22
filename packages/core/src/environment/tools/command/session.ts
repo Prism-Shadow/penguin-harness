@@ -24,7 +24,8 @@
  * - Unread output has a cap (memory safety); when exceeded, the oldest part is dropped and
  *   counted, with a marker shown on read;
  * - `kill()` sends SIGTERM to the process group, then SIGKILL after a grace period, reaping any
- *   leftover background child processes; idempotent.
+ *   leftover background child processes; a process that detaches itself from a command
+ *   (`setsid server &`) has a moment after the command's end to do so; idempotent.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { ToolResult } from "../types.js";
@@ -67,6 +68,18 @@ const OUTPUT_BUFFER_CAP = 1024 * 1024; // 1 MiB
  * the host process from exiting; the process-exit path sends SIGKILL directly as a fallback.
  */
 const SIGKILL_GRACE_MS = 1_000;
+/**
+ * How long after a command's end (ms) its children may still leave its process group. A server
+ * that detaches itself (`setsid server >log 2>&1 &`) gets there a moment after the shell is
+ * gone; only what is still in the group then is told to end. No call waits for this.
+ */
+const LEAVE_GROUP_MS = 50;
+
+/** The signals that wait for `LEAVE_GROUP_MS`. The harness's own exit sends them at once. */
+const waitingSignals = new Set<() => void>();
+const sendWaitingSignals = (): void => {
+  for (const send of waitingSignals) send();
+};
 
 /** Foreground process exit info. At most one of `code`/`signal` is set (consistent with Node child's exit event). */
 export interface ProcessExit {
@@ -122,6 +135,7 @@ export class ManagedSession {
   private readonly child: ChildProcess;
   private readonly buffer = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier output");
   private exited = false;
+  private exitedAt = 0;
   /** The process is gone and both its output pipes are at their end: no output can follow. */
   private outputEnded = false;
   private exitInfo: ProcessExit | null = null;
@@ -219,11 +233,10 @@ export class ManagedSession {
    * SIGINT: without a shared console there is no way to deliver a real Ctrl-C to a piped child,
    * so input_command's Ctrl-C degrades to this hard kill on Windows. `sync` uses spawnSync for
    * the process-'exit' fallback, where the event loop is no longer running. Once the shell has
-   * exited there is no tree to walk (taskkill finds children through the living parent), and
-   * its pid may already belong to somebody else's process.
+   * exited there is no tree to walk: taskkill finds children through the living parent.
    */
-  private signalGroup(sig: NodeJS.Signals, sync = false): boolean {
-    if (!SUPPORTS_PROCESS_GROUP && this.exited) return false;
+  private signalGroup(sig: NodeJS.Signals | 0, sync = false): boolean {
+    if (this.exited && !this.mayHaveLeftovers()) return false;
     try {
       if (SUPPORTS_PROCESS_GROUP && typeof this.child.pid === "number" && this.child.pid > 0) {
         process.kill(-this.child.pid, sig); // Negative pid = the whole process group
@@ -240,6 +253,21 @@ export class ManagedSession {
     } catch (err) {
       // Anything but "no such process" (macOS answers EPERM for a group it may only partly signal) leaves a group behind.
       return (err as NodeJS.ErrnoException).code !== "ESRCH";
+    }
+  }
+
+  /**
+   * Whether the process group can still be this command's, now that its shell is gone. The
+   * system gives a group's id to no new process while the group has members, so a live process
+   * by that id means that they are gone and the id is somebody else's.
+   */
+  private mayHaveLeftovers(): boolean {
+    if (!SUPPORTS_PROCESS_GROUP || this.pid === null) return false;
+    try {
+      process.kill(this.pid, 0);
+      return false;
+    } catch (err) {
+      return (err as NodeJS.ErrnoException).code === "ESRCH";
     }
   }
 
@@ -271,6 +299,7 @@ export class ManagedSession {
   private handleExit(exit: ProcessExit): void {
     if (this.exited) return;
     this.exited = true;
+    this.exitedAt = Date.now();
     this.exitInfo = exit;
     this.wakeSignal.notify();
     this.fireExitWatchers();
@@ -462,13 +491,25 @@ export class ManagedSession {
     this.signalGroup("SIGINT");
   }
 
-  /** Closes out: sends SIGTERM to the process group, then SIGKILL after a grace period (reaping leftover background child processes); idempotent. */
+  /** Closes out: ends the process group, leftover background children of a finished command included; idempotent. */
   kill(): void {
     if (this.killed) return;
     this.killed = true;
-    // Escalates to SIGKILL even when the foreground has exited: its background children may
-    // still be around. With nobody left there is nothing to escalate, and a second later the
-    // group's id could be another process's.
+    const sinceExit = this.exited ? Date.now() - this.exitedAt : Infinity;
+    if (sinceExit >= LEAVE_GROUP_MS) return this.terminate();
+    if (!this.signalGroup(0)) return; // The command left nobody behind
+    const send = (): void => {
+      waitingSignals.delete(send);
+      if (waitingSignals.size === 0) process.off("exit", sendWaitingSignals);
+      this.terminate();
+    };
+    if (waitingSignals.size === 0) process.on("exit", sendWaitingSignals);
+    waitingSignals.add(send);
+    setTimeout(send, LEAVE_GROUP_MS - Math.max(0, sinceExit));
+  }
+
+  /** SIGTERM to the process group, then SIGKILL after a grace period to whoever is left of it. */
+  private terminate(): void {
     if (!this.signalGroup("SIGTERM")) return;
     this.killTimer = setTimeout(() => this.signalGroup("SIGKILL"), SIGKILL_GRACE_MS);
     this.killTimer.unref?.();

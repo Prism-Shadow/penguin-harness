@@ -68,7 +68,6 @@ export function createExecCommandTool(
     name: definition.name,
     definition,
     detachable: true,
-    fileAccess: () => "writes-any",
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,

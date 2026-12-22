@@ -13,8 +13,8 @@
  * one concern per file in `execution/`:
  * - Entering execution immediately emits `start`; the tool only needs to yield output deltas
  *   (its own start/stop are ignored);
- * - A call that writes a file, and one that may read what a write leaves, keep their place in
- *   the turn; all others run side by side (`call-order.ts`);
+ * - A call starts after the earlier file writes of its turn that it can see; all else runs side
+ *   by side (`call-order.ts`);
  * - The call ends with its tool, or without it when the tool does not heed a stop or its
  *   timeout (`running-call.ts`);
  * - Output is bounded online by maxOutputLength as head and tail windows (`output-window.ts`).
@@ -650,16 +650,6 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
-   * What a call does to files, for its place in the turn: the tool's own word, else that it may
-   * read any. A server's tool that is not known to be read-only may do anything.
-   */
-  private fileAccessOf(name: string, args: Record<string, unknown>): FileAccess {
-    const tool = this.tools.get(name);
-    if (tool) return tool.fileAccess?.(args, this.workspaceDir) ?? "reads-any";
-    return this.toolPermission(name) === "r" ? "reads-any" : "writes-any";
-  }
-
-  /**
    * Executes an approved tool call, streaming `partial_tool_call_output` and a final
    * `tool_call_output`; nested messages carrying origin pass through unchanged. Dispatches by
    * looking up the tool name; any exception collapses into an explanatory output — never throws.
@@ -675,7 +665,9 @@ export class Environment implements EnvironmentInterface {
     const { args, fault } = parseArguments(name, json);
     // Nothing may be awaited before this line: the engine starts a turn's calls in the order
     // the model wrote them, and that is the order places are given in.
-    const place = this.callOrder.enter(this.fileAccessOf(name, args));
+    const place = this.callOrder.enter(
+      this.tools.get(name)?.fileAccess?.(args, this.workspaceDir) ?? "any",
+    );
     const call = new RunningCall(name, args, request.signal);
     const end = (): void => {
       call.end();
@@ -707,9 +699,10 @@ export class Environment implements EnvironmentInterface {
         return;
       }
 
+      if (place.turn) await call.wait(place.turn);
+      // Known to the host only now: a call that waits for its turn has nothing to hand over yet.
       call.detachable = tool.detachable === true;
       this.inFlight.set(toolCallId, call);
-      if (place.turn) await call.wait(place.turn);
       const run = tool.execute(args, {
         workspaceDir: this.workspaceDir,
         toolCallId,

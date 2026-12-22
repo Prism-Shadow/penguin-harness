@@ -42,7 +42,7 @@ A tool only yields incremental `partial_tool_call_output` deltas. The Environmen
 
 - streaming framing (start / stop) and `tool_call_id` threading;
 - timeouts, and head-and-tail truncation once output exceeds `maxOutputLength` (default 16000 characters);
-- the result's `status` priority: user interrupt > timeout > tool throw > tool self-report. A user interrupt ends the call as `aborted`, with the output produced so far and the interruption note; a timeout or a throw ends it as `fatal`. A tool that does not return within 5 seconds of an interrupt or a timeout is left behind, and the call ends with what it had produced;
+- the result's `status` priority: user interrupt > timeout > tool throw > tool self-report. A user interrupt ends the call as `aborted`, with the output produced so far and the interruption note; a timeout or a throw ends it as `fatal`. A tool that does not return within 5 seconds of an interrupt or a timeout is left behind, and the call ends with what it had produced; a file tool left behind this way changes no file any more, unless the file was already being replaced at that moment;
 - never-empty output: `[no output]` is substituted when a call produced no text and no note;
 - `note` (for example the exit code) and images are appended outside the output budget, so the terminal marker survives even when long output is cut.
 
@@ -59,15 +59,15 @@ That is enough to repair the call from the output alone. For message structure, 
 
 ### Order within a turn
 
-The approved calls of a turn run side by side. The exception is a call that writes a file. An edit reads a whole file and writes it back, so a formatter or another edit working on it at the same moment would undo it, or be undone. The Environment therefore starts a call only after these earlier calls of the turn have ended:
+The approved calls of a turn run side by side. A file write is the exception, because the calls the model placed after it count on it. The Environment starts a call only after these earlier calls of the turn have ended:
 
 | Call | Waits for earlier calls that |
 | --- | --- |
-| `edit_file`, `write_file` | may write any file (`exec_command`, `input_command` with `chars`, MCP tools with the `rw` permission), or read or write the same path with a file tool |
+| `edit_file`, `write_file` | read or write the same path with a file tool |
 | `read_file` | write the same path with a file tool |
 | commands, MCP tools, subagents | write a file with a file tool |
 
-Everything else overlaps: commands with commands, reads with reads, a subagent with every call after it. The wait does not count against the tool's `timeoutMs`, and an interrupt ends it.
+Nothing waits for a command, a file write after it included: the command may run for minutes, or be waiting for the very file that the next call writes. A command that has read a file, and writes it back after an edit of that file has landed, still undoes the edit. The wait does not count against the tool's `timeoutMs`, and an interrupt ends it. Until a call's turn has come, it cannot be moved to the background.
 
 ### Recovering oversized output
 
@@ -212,6 +212,8 @@ Failed to write "/etc/hosts": EROFS: read-only file system, open '/etc/hosts' â€
 Under the WSL backend the helper runs inside the distro, which the initialization installs `nodejs` into: Windows drive paths are mapped to their `/mnt/<drive>` spelling on the way in and back on the way out. A distro initialized before `nodejs` joined the package list needs initializing again. Without a sandbox, as when the SDK or the CLI runs standalone or the sandbox is off, the port is the harness process itself and the tools run with the user's full permissions, like the shell tool.
 
 `edit_file` and `write_file` serialize per file within the server process, keyed by the file's real path, so a symlink and its target count as one file. Parallel edits of one file are applied one after another, and an `old_string` that an earlier edit removed fails to match instead of overwriting it. Other writers, such as a running command or an editor, are outside this lock: `edit_file` checks that the file is still the version it read before it replaces it, and starts over from the saved content when it is not. `read_file` takes the bytes it needs in one read, so a file replaced meanwhile shows as one version, never as parts of two.
+
+Outside the sandbox, the file tools of all Sessions together use at most two of the server's four file threads, so a disk that no longer answers (a lost network mount, a named pipe) cannot block the server. When both have been stuck for 30 seconds, the waiting file calls fail with an explanation, and new ones fail at once, until the disk answers again.
 
 `read_file` reads images as well as text. A file whose magic number or extension says image takes the image branch, and so does an http(s) URL in `file_path`; a URL is only ever an image source. The format is decided by the file's bytes (magic number) only: a png, jpeg, gif or webp up to 5MB is read, and anything else, such as an SVG, a HEIC photo or a renamed web page, is refused with a hint to convert it to PNG or JPEG first. Neither the extension nor the response's content-type decides the format.
 

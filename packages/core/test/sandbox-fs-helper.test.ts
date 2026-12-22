@@ -250,6 +250,35 @@ describe("one helper per Session", () => {
     }
   });
 
+  it.skipIf(process.platform === "win32")(
+    "a stopped write that the helper comes to only later leaves the file as it is",
+    async () => {
+      let helper!: ReturnType<typeof spawn>;
+      const host = new SandboxedFsHost((confined) => {
+        const [program, ...args] = confined.argv;
+        helper = spawn(program!, args, { stdio: ["pipe", "pipe", "pipe"] });
+        return helper;
+      });
+      try {
+        const file = path.join(tmp, "f.txt");
+        const port = host.portFor(marked());
+        await port.stat(tmp);
+        helper.kill("SIGSTOP");
+        const stop = new AbortController();
+        const write = port.writeFileAtomic(file, Buffer.from("stopped"), { signal: stop.signal });
+        const refused = expect(write).rejects.toThrow("aborted");
+        stop.abort();
+        await writeFile(file, "newer");
+        helper.kill("SIGCONT");
+        await refused;
+        expect(await readFile(file, "utf8")).toBe("newer");
+        expect(await readdir(tmp)).toEqual(["f.txt"]);
+      } finally {
+        host.dispose();
+      }
+    },
+  );
+
   it("a helper that cannot start fails the operation with the spawn error", async () => {
     const host = new SandboxedFsHost();
     try {

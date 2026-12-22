@@ -1,6 +1,6 @@
 /**
- * The calls of one turn (execution/call-order.ts): they run side by side, except that a file
- * write keeps the place the model gave it. Every turn here is started the way the engine
+ * The calls of one turn (execution/call-order.ts): they run side by side, except that a call
+ * sees the file writes the model placed before it. Every turn here is started the way the engine
  * starts one: each call right after the one before, none waited for.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,12 +13,8 @@ import { CallOrder, type FileAccess } from "../src/environment/execution/call-or
 import { Environment } from "../src/environment/index.js";
 import { BUILTIN_TOOL_FACTORIES } from "../src/environment/tools/registry.js";
 
-/** What a tool without a `timeoutMs` of its own gets. */
-const DEFAULT_TIME_LIMIT_MS = 120_000;
-
 describe("which earlier calls a call waits for", () => {
-  const command: FileAccess = "writes-any";
-  const child: FileAccess = "reads-any";
+  const command: FileAccess = "any";
   const poll: FileAccess = "none";
   const write: FileAccess = { writes: "/w/a" };
   const read: FileAccess = { reads: "/w/a" };
@@ -26,12 +22,11 @@ describe("which earlier calls a call waits for", () => {
   const readOther: FileAccess = { reads: "/w/b" };
 
   it.each<[string, FileAccess, FileAccess, boolean]>([
-    ["a file write waits for a command", command, write, true],
+    ["a file write passes a command", command, write, false],
     ["a file write waits for a write of the same file", write, write, true],
     ["a file write waits for a read of the same file", read, write, true],
     ["a file write passes work on another file", writeOther, write, false],
     ["a file write passes a read of another file", readOther, write, false],
-    ["a file write passes a child", child, write, false],
     ["a file write passes a poll", poll, write, false],
     ["a read waits for a write of the same file", write, read, true],
     ["a read passes a write of another file", writeOther, read, false],
@@ -40,8 +35,6 @@ describe("which earlier calls a call waits for", () => {
     ["a command waits for a file write", write, command, true],
     ["a command passes a command", command, command, false],
     ["a command passes a read", read, command, false],
-    ["a child waits for a file write", write, child, true],
-    ["a child passes a command", command, child, false],
     ["a poll passes a file write", write, poll, false],
   ])("%s", (_rule, earlier, later, waits) => {
     const order = new CallOrder();
@@ -51,10 +44,10 @@ describe("which earlier calls a call waits for", () => {
 
   it("waits until every call it follows has left, and for no call that comes after it", async () => {
     const order = new CallOrder();
-    const first = order.enter(command);
-    const second = order.enter(command);
+    const first = order.enter(read);
+    const second = order.enter(write);
     const place = order.enter(write);
-    order.enter(command);
+    order.enter(write);
     let turnCame = false;
     const turn = place.turn!.then(() => (turnCame = true));
     first.leave();
@@ -66,13 +59,14 @@ describe("which earlier calls a call waits for", () => {
 
   it("does not wait for a call that is over", () => {
     const order = new CallOrder();
-    order.enter(command).leave();
-    expect(order.enter(write).turn).toBeNull();
+    order.enter(write).leave();
+    expect(order.enter(command).turn).toBeNull();
   });
 });
 
 describe("a turn of calls on one file", () => {
   const BLOCKER = "__blocker__";
+  const EDIT_LIMIT_MS = 60_000;
   let tmp: string;
   let env: Environment;
   let originalHome: string | undefined;
@@ -85,11 +79,11 @@ describe("a turn of calls on one file", () => {
     originalHome = process.env.HOME;
     process.env.HOME = tmp; // A login shell reads no profile of the developer's
     const released = new Promise<void>((resolve) => (release = resolve));
-    // A call that may write any file and is busy until it is released.
+    // A write of f.txt that goes on until it is released.
     BUILTIN_TOOL_FACTORIES[BLOCKER] = (definition) => ({
       name: BLOCKER,
       definition,
-      fileAccess: () => "writes-any",
+      fileAccess: () => ({ writes: path.join(tmp, "f.txt") }),
       // eslint-disable-next-line require-yield
       async *execute() {
         await released;
@@ -99,7 +93,13 @@ describe("a turn of calls on one file", () => {
       workspaceDir: tmp,
       toolConfig: {
         customTools: ["exec_command", "read_file", "edit_file", "write_file", BLOCKER].map(
-          (name) => ({ name, description: name, permission: "rw" as const }),
+          (name) => ({
+            name,
+            description: name,
+            permission: "rw" as const,
+            ...(name === "edit_file" ? { timeoutMs: EDIT_LIMIT_MS } : {}),
+            ...(name === BLOCKER ? { timeoutMs: 0 } : {}), // No limit
+          }),
         ),
         mcpServers: [],
       },
@@ -146,11 +146,21 @@ describe("a turn of calls on one file", () => {
     expect(absolute.output).toContain("after");
   });
 
-  it("keeps both an edit and the command before it that rewrites the file", async () => {
-    await writeFile(path.join(tmp, "f.txt"), "one\ntwo\n");
-    const rewrite = 'text=$(cat f.txt); sleep 0.2; echo "$text" | sed s/two/TWO/ > f.txt';
-    await Promise.all([call("exec_command", { cmd: rewrite }), edit("one", "ONE")]);
-    expect(await content()).toBe("ONE\nTWO\n");
+  it("shows a command the edit before it", async () => {
+    await writeFile(path.join(tmp, "f.txt"), "before\n");
+    const [, command] = await Promise.all([
+      edit("before", "after"),
+      call("exec_command", { cmd: "cat f.txt" }),
+    ]);
+    expect(command.output).toBe("after\n");
+  });
+
+  it("holds no file write back behind a command: a command may wait for what a later call writes", async () => {
+    const [command] = await Promise.all([
+      call("exec_command", { cmd: "until [ -e go ]; do sleep 0.02; done; echo seen" }),
+      call("write_file", { file_path: "go", content: "x" }),
+    ]);
+    expect(command.output).toBe("seen\n");
   });
 
   it("runs commands side by side", async () => {
@@ -182,13 +192,24 @@ describe("a turn of calls on one file", () => {
     try {
       const blocker = call(BLOCKER, {});
       const waiting = edit("one", "ONE");
-      await vi.advanceTimersByTimeAsync(DEFAULT_TIME_LIMIT_MS - 1);
+      await vi.advanceTimersByTimeAsync(10 * EDIT_LIMIT_MS);
       release();
       await blocker;
-      await vi.advanceTimersByTimeAsync(2);
       expect((await waiting).status).toBe("completed");
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("tells the host of a call only when its turn has come: before that nothing can go to the background", async () => {
+    const blocker = call(BLOCKER, {});
+    const waiting = call("exec_command", { cmd: "sleep 60" });
+    const id = `c${calls - 1}`;
+    expect(env.detachToolCall(id)).toBe("not_running");
+    expect(env.listToolCalls().map((c) => c.toolCallId)).not.toContain(id);
+    release();
+    await blocker;
+    await vi.waitUntil(() => env.detachToolCall(id) === "detached");
+    expect((await waiting).status).toBe("completed");
   });
 });

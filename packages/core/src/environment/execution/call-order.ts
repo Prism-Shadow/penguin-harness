@@ -1,20 +1,23 @@
 /**
  * The order kept between the calls of one turn.
  *
- * The engine starts a turn's calls one after another and lets them run side by side. Most of
- * them can: commands, reads and children keep out of each other's way, or the model said so by
- * asking for them together. A file write cannot. An edit reads a file and writes it back whole;
- * a formatter started before it does the same, and whichever writes last undoes the other,
- * while both report success. So file writes, and only they, keep the place the model gave them:
+ * The engine starts a turn's calls one after another and lets them run side by side. An edit
+ * takes a few milliseconds, and the calls the model wrote after it count on it: a read of the
+ * file, another edit of it, a command that builds or tests with it. So a call starts after the
+ * earlier, unfinished calls whose file work it can see:
  *
- *   a call that …            starts after every earlier, unfinished call that …
- *   writes a file            may write any file, or touches that file through a file tool
- *   reads a file             writes that file through a file tool
- *   may touch any file       writes a file through a file tool
+ *   a call that …                 starts after every earlier call that …
+ *   writes a file                 reads or writes that file through a file tool
+ *   reads a file                  writes that file through a file tool
+ *   may touch any file            writes a file through a file tool
  *
- * This costs a turn next to nothing: the next request waits for all its calls anyway, and a
- * file write takes milliseconds. Every call waits for earlier ones only, so waits never form a
- * circle, and each ends with the call it waits for or with the waiting call's own abort.
+ * Nothing waits for a command. It may take minutes, and which files it touches is unknown, so a
+ * file write behind it would pay its whole time, and a command that waits for a file the next
+ * call writes would never see it. A command that rewrites a file while an edit is at work on it
+ * can therefore still lose the edit; the edit does not lose the command's (see edit-file.ts).
+ *
+ * Every call waits for earlier ones only, so waits never form a circle, and each ends with the
+ * call it waits for or with the waiting call's own abort.
  *
  * It orders one Session's calls by the path they name. That two Sessions never write one file
  * at the same moment, whatever names they use for it, is the file lock's job (internal/file-lock.ts).
@@ -23,13 +26,11 @@ import path from "node:path";
 
 /** What a call does to files, as far as its arguments tell. */
 export type FileAccess =
-  /** Touches files only through the file tools' own path argument (absolute). */
+  /** A file tool's call: it touches the file its path argument names (absolute). */
   | { reads: string }
   | { writes: string }
-  /** May read any file; what it writes is nobody's to wait for (a child works beside its parent by design). */
-  | "reads-any"
-  /** May read and write any file: a command, a server's tool. */
-  | "writes-any"
+  /** It may touch any file: a command, a server's tool, a child. */
+  | "any"
   | "none";
 
 /** The access of a file tool: the file its `file_path` names, the way the tool resolves it. */
@@ -45,12 +46,10 @@ export function pathAccess(
 }
 
 function mustFollow(later: FileAccess, earlier: FileAccess): boolean {
-  if (earlier === "none" || earlier === "reads-any" || later === "none") return false;
-  if (earlier === "writes-any") return typeof later === "object" && "writes" in later;
-  if (typeof later !== "object") return "writes" in earlier;
-  if ("writes" in earlier)
-    return earlier.writes === ("writes" in later ? later.writes : later.reads);
-  return "writes" in later && later.writes === earlier.reads;
+  if (typeof earlier === "string" || later === "none") return false;
+  if (later === "any") return "writes" in earlier;
+  if ("reads" in later) return "writes" in earlier && earlier.writes === later.reads;
+  return ("writes" in earlier ? earlier.writes : earlier.reads) === later.writes;
 }
 
 /** One call's place among the calls that are not finished. */

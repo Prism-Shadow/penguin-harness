@@ -959,12 +959,13 @@ describe("edit_file / write_file — one file, concurrent writers", () => {
 
   it("still gets an edit done in a file that is saved without a pause", async () => {
     const file = path.join(tmp, "busy.txt");
-    await writeFile(file, "one\n0\n");
-    const fs = withOutsider((read) => writeFile(file, `one\n${read}\n`));
+    await writeFile(file, "one\n");
+    // Another length every time, so that no save can go unnoticed.
+    const fs = withOutsider((read) => writeFile(file, `one\n${"x".repeat(read)}\n`));
     const args = { file_path: "busy.txt", old_string: "one", new_string: "ONE" };
     const { result } = await run(edit(), args, tmp, fs);
     expect(result?.status).toBeUndefined();
-    expect(await readFile(file, "utf8")).toMatch(/^ONE\n\d+\n$/);
+    expect(await readFile(file, "utf8")).toMatch(/^ONE\nx+\n$/);
   });
 
   it("reads one version of a file that is replaced meanwhile, never parts of two", async () => {
