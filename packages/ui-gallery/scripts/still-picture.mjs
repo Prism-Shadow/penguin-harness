@@ -1,12 +1,24 @@
 /**
- * Waits until a Gallery frame has stopped changing, so a still picture shows the whole page on a
- * slow machine as on a fast one: the page's lazy code, its data, and a plugin's own app in an
- * iframe all land after `data-gallery-ready`. Used by the capture script (kit-site's
- * capture-gallery.mjs) and by the comparison with what it took (e2e/kit-snapshots.spec.mjs).
- *
- * Playwright's `networkidle` does not say this: it is reached before a lazy page has attached its
- * iframe, and at times is never reached once it has.
+ * What makes a picture of a Gallery frame the same on any day and any machine. Used by the capture
+ * script (kit-site's capture-gallery.mjs) and by the comparison with what it took
+ * (e2e/kit-snapshots.spec.mjs).
  */
+
+/**
+ * Holds the page's date at `time`, in its iframes too, and nothing else. Playwright's own fixed
+ * clock also replaces the timers, the animation frames and `performance.now`, which it carries on
+ * from one page load to the next: a page that times its settling by them then settles elsewhere.
+ */
+export async function fixDate(page, time) {
+  await page.addInitScript((at) => {
+    globalThis.Date = new Proxy(Date, {
+      construct: (target, args, newTarget) =>
+        Reflect.construct(target, args.length === 0 ? [at] : args, newTarget),
+      apply: (target) => new target(at).toString(),
+      get: (target, key) => (key === "now" ? () => at : Reflect.get(target, key)),
+    });
+  }, Date.parse(time));
+}
 
 const STEP_MS = 100;
 
@@ -31,6 +43,11 @@ async function drawn(page) {
 }
 
 /**
+ * Waits until a frame has stopped changing: the page's lazy code, its data, and a plugin's own app
+ * in an iframe all land after `data-gallery-ready`. Playwright's `networkidle` does not say this:
+ * it is reached before a lazy page has attached its iframe, and at times is never reached once it
+ * has.
+ *
  * Returns once `quiet` ms of readings in a row are the same. Each reading waits for the page's
  * main thread, so a busy page is given longer. A page still changing after `limit` ms is left as
  * it is: the picture then shows it.

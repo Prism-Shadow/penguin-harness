@@ -5238,6 +5238,8 @@ export const zh = {
       waiting: "等你确认",
       waitingCount: (count: number) => `${count} 项等你确认`,
       review: "去确认",
+      /** The composer's notice once the Project's new-chat defaults could not be read. */
+      defaultsNotRead: "没能读取这个 Project 的新对话默认值，暂时发不出消息",
     },
     shortcuts: {
       retry: "重新加载我的快捷指令",
@@ -5297,6 +5299,9 @@ export const zh = {
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
       label: "权限",
+      /** The button's name while the level is not known yet, and once it could not be read. */
+      reading: "还没读到",
+      unread: "没能读取，点击重试",
       levels: {
         all: "完全访问",
         partial: "部分权限",
@@ -6242,6 +6247,8 @@ export const zh = {
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
+    /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
+    sendDefaultsNotRead: "没能读取这个 Project 的新对话默认值，消息没有发出，还在输入框里。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */

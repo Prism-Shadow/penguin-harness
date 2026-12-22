@@ -5,7 +5,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
-import { settled } from "../scripts/settled.mjs";
+import { fixDate, settled } from "../scripts/still-picture.mjs";
 import { CAPTURE_CLOCK, SURFACES } from "../src/app/surfaces.ts";
 
 const views = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
@@ -21,12 +21,12 @@ for (const [view, viewport] of Object.entries(views)) {
         });
         for (const surface of SURFACES) {
           test(surface.id, async ({ page }, testInfo) => {
-            const query = new URLSearchParams({ route: surface.route, mode, lang });
+            const query = new URLSearchParams({ route: surface.route, mode, lang, still: "1" });
             if (surface.signedOut) query.set("auth", "out");
             if (surface.open) query.set("open", surface.open);
             if (surface.window) query.set("window", surface.window);
             if (surface.company) query.set("company", "1");
-            await page.clock.setFixedTime(new Date(CAPTURE_CLOCK.time));
+            await fixDate(page, CAPTURE_CLOCK.time);
             await page.goto(`/app.html?${query}`);
             await page.locator("html[data-gallery-ready]").waitFor();
             if (surface.open) await page.locator("[data-settings-page]").waitFor();

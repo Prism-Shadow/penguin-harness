@@ -32,7 +32,7 @@ A few writes take a person's sign-in instead, such as those that change an agent
 - Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` takes the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
 - JSON output: `--json` prints raw JSON instead of rendered or tabular output.
 - Target server: `--server <url>` targets a specific server. See [Server connection](#server-connection).
-- Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback. Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
+- Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback, except for the approval mode: unless the server does not know the calling Session, the new one asks before every tool call (`always-ask`). Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
 - Timeouts: `--timeout <duration>` on `run`, `session input` and `session log -f` bounds the wait with soft-yield semantics, the `exec_command` yield-window model applied to the CLI. At expiry the command detaches cleanly and exits 0. The Task keeps running on the server, and a later `penguin session input` or `penguin session log` can pick it up. Accepted values are `30s`, `5m`, `2h`, or a bare integer meaning seconds; anything else is rejected. `--timeout 0` returns immediately after delivery (`{sessionId, status: "running"}` under `--json`), so the same option also covers "don't wait". Without the option, the command waits indefinitely. For new Tasks, `run --background` remains the usual fire-and-forget: it prints the bare session id for scripts and detaches as soon as the Task is created.
 - Argument errors: a missing argument, a missing required option, an unknown option or a mistyped command prints one line in the interface language, the command's own usage and a pointer to its `--help`, then exits non-zero.
 - Data root: `--root <dir>` sets the data root for the commands that read it directly: `config`, `auth`, `version`, `server status` and `server stop`. A relative path resolves against the working directory. Priority: `--root`, then the `PENGUIN_HOME` environment variable (which a server's own `penguin` sets to that server's data root when you have not, see [Server connection](#server-connection)), then `~/.penguin/data`.
@@ -53,7 +53,7 @@ penguin run -m <message> [options]
 | `--workspace <path>` | Workspace directory. A relative path resolves against the CLI's working directory. The directory must exist on the server's machine, which in the default local setup is this machine. | The working directory |
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | The Project's default, else `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
@@ -68,6 +68,8 @@ Every Session `run` creates is a CLI Session (`source: "cli"`), which is archive
 When `--timeout` expires, `run` prints what has rendered so far and a dim still-running line with the session id, then exits 0 without aborting the Task. Under `--json` it prints `{sessionId, status: "running", text}`. `--timeout 0` returns right after the POST, and under `--json` prints `{sessionId, status: "running"}` with no `text`. For a goal run, the `status` in the final JSON object is the goal outcome.
 
 Ctrl-C at an approval prompt denies that tool call. At any other time it aborts the Task on the server.
+
+Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve` given, the answer is read from the input, and an input that has ended denies the call.
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
@@ -92,7 +94,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--project-id <id>` / `--agent-id <id>` | Project and agent to use, as on `run`. | See [Global conventions](#global-conventions) |
 | `--workspace <path>` | Workspace directory, as on `run`. | The working directory |
 | `--model-id <id>` / `--provider <group>` | Model pair, as on `run`. | The Project's default model |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | The Project's default, else `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
@@ -772,7 +774,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 
 | Mode | Behavior |
 | --- | --- |
-| `allow-all` | Approves every tool call automatically (the default) |
+| `allow-all` | Approves every tool call automatically (the default, unless the Project's [new chat defaults](/configuration#new-chat-defaults) set another) |
 | `deny-all` | Rejects every tool call automatically |
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |

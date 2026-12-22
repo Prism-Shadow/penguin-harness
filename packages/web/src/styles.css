@@ -132,6 +132,19 @@
   .overflow-y-scroll {
     position: relative;
   }
+  /* Dragging the sidebar's edge writes `--sidebar-width` on the shell on every move, and an
+     inherited property restyles everything that inherits it. What a page, a composer or a dock
+     holds is where the elements are, by the thousand, and none of it reads the width: it stops at
+     the container, which is styled once, and nothing under it is. */
+  .ui-shell
+    :is(
+      [data-slot="message-scroller-content"],
+      [data-slot="page-frame-content"],
+      [data-slot="composer-footer"],
+      [data-slot="dock-inner"]
+    ) {
+    --sidebar-width: initial;
+  }
 }
 
 /* ---------- Kit and UI package side by side (P4) ----------

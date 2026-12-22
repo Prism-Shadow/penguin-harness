@@ -219,7 +219,7 @@ The `[default_chat]` block prefills new chats in the Web App. It is managed on t
 | --- | --- | --- | --- |
 | `agent_id` | string | — | The agent preselected for a new chat; must name an existing agent |
 | `workspace` | string | A temporary Workspace | The prefilled Workspace directory |
-| `approval_mode` | string | `allow-all` | The prefilled approval mode: `allow-all`, `deny-all`, `read-only` or `always-ask` |
+| `approval_mode` | string | `allow-all` | The prefilled approval mode: `allow-all`, `deny-all`, `read-only` or `always-ask`. A new Session whose creator names no mode, `penguin run` and `penguin chat` included, starts with it too |
 | `thinking_level` | string | the default model's own default | New-chat thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`): what a new agent is written with, and the fallback for an agent whose config sets no `model.thinking_level` |
 
 The default model is not part of this block: it stays the top-level `default_model`.

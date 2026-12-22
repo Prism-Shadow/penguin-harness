@@ -121,9 +121,11 @@ describe("getMessages", () => {
       expect(m.client.timeoutInvalid("5d")).toContain("5d");
       expect(m.client.stillRunning("abcd1234")).toContain("abcd1234");
       expect(m.client.callerDefaultsFailed("session-x")).toContain("session-x");
+      expect(m.client.callerUnreadable("session-x")).toContain("--approve");
       expect(m.input.noReplyYet().length).toBeGreaterThan(0);
       expect(m.log.timeoutNeedsFollow().length).toBeGreaterThan(0);
       expect(m.run.timeoutWithBackground()).toContain("--background");
+      expect(m.run.approvalNoTerminal("exec_command", "always-ask")).toContain("--approve");
       // ls --days and the schedule writer family.
       expect(m.ls.daysInvalid("x")).toContain("x");
       expect(m.schedule.targetConflict()).toContain("--session-id");
