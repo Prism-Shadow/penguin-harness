@@ -25,7 +25,6 @@
  * so an unchanged tree ticks with zero readdir/readFile — manual edits are still
  * picked up next tick because every edit variant moves an mtime the gate stats.
  */
-import type { ScheduleNotification } from "@prismshadow/penguin-library-session/schedules";
 import type { ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
@@ -47,7 +46,10 @@ import {
   scheduleStatus,
   isSettledStatus,
 } from "@prismshadow/penguin-library-session/schedules-status";
-import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import type {
+  ScheduleNotification,
+  ScheduleStatus,
+} from "@prismshadow/penguin-library-session/schedules";
 import { Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";

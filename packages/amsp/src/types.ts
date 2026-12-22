@@ -44,7 +44,9 @@ export interface AmspError {
 
 export type InputItem =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: string /* data: URL or http(s) URL */ };
+  | { type: "image_url"; image_url: string /* data: URL or http(s) URL */ }
+  /** An audio clip: WAV or MP3, its bytes in base64, at most 20 MB (PRFC-0041). */
+  | { type: "inline_data"; data: string; mime_type: "audio/wav" | "audio/mpeg" };
 
 /** `POST …/agents/:projectId/:agentId/runs`: one run, streamed. */
 export interface RunRequest {

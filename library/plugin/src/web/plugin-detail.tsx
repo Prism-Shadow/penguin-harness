@@ -4,16 +4,11 @@
  * scroller holds all of it, the close cross stays at the layer's top-right corner, and the
  * caller's secondary actions stay in a footer bar under the scroller.
  *
- * - **The hero** (the UI package's `ProductHero`): the cover at its full rendition (the
- *   curation's picture, else the generated one — plugin-cover.tsx), the icon tile, "Selected"
- *   over the name when the curation selects it, the name (the package's display name, else the
- *   plugin's name) with the package beneath a display name, the one line, the tags the card
- *   shows (category, "built in", where it runs, its hook points), the caller's main actions
- *   (`actions`) and a facts line: version, the caller's status mark, used by.
- * - **Screenshots**, when the curation has any: one row that scrolls sideways; a shot opens in
- *   the lightbox.
+ * - **The hero**: icon, name and summary, then actions, tags and installation status. Only
+ *   an explicit screenshot cover gets a separate preview. The package name lives in the facts.
  * - Beside a column of the package's facts (version, category, author, licence, package name
  *   with a copy button, homepage and repository — only what the package carries), in order:
+ *   **Screenshots** (the remaining previews and captions in a grid, each opening in the lightbox),
  *   **About** (the full description, then the package's README.md where it ships one, in the
  *   Markdown reader with its outline and find in the section's title row; read from the package
  *   on this server, never from npm, so a package this server does not have says so instead);
@@ -64,6 +59,7 @@ import {
   type MarkdownReaderState,
   type ProductPart,
   type ProductShot,
+  type ShowcaseTileWrapper,
   type TreeToggle,
 } from "@prismshadow/penguin-ui";
 import type {
@@ -86,7 +82,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
-import { PluginCover } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
 import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
@@ -102,6 +97,7 @@ import {
   rowVersion,
 } from "./plugin-marks";
 import { marketIcons, rowPackage } from "./plugin-market";
+import { PluginActionButton } from "./plugin-action-button";
 
 /** One collapsible group of installable files. */
 interface FileGroup {
@@ -274,6 +270,8 @@ export function rowHasFiles(row: PluginRow): boolean {
 export interface PluginDetailHead {
   /** The status mark, drawn by the caller (PluginStatusMark on the market, the Agent's own on its settings page). */
   status: ReactNode;
+  /** Market progress belongs to the heading icon only. */
+  wrapTile?: ShowcaseTileWrapper | undefined;
   categoryTitle: string;
   /** How many Agents use its Skills and hooks; null for a server module alone. */
   usedBy: number | null;
@@ -331,18 +329,31 @@ export function PluginDetailSections({
   const title = rowTitle(row, locale);
   // The README's reader: its outline and find buttons sit in the section's title row.
   const readmeReader = useMarkdownReader(useReaderFind());
-  const [shotOpen, setShotOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<ProductShot | null>(null);
   const packageName = rowPackage(row);
-  const shots: ProductShot[] = (art?.screenshots ?? []).map((shot) => {
+  const screenshots: ProductShot[] = (art?.screenshots ?? []).map((shot) => {
     const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
     return {
       src: shot.url,
-      ...(shot.thumbUrl !== undefined ? { thumb: shot.thumbUrl } : {}),
+      // The market publishes a 640-pixel thumbnail and a 1600-pixel original.
+      ...(shot.thumbUrl !== undefined && {
+        thumb: shot.thumbUrl,
+        srcSet: `${shot.thumbUrl} 640w, ${shot.url} 1600w`,
+      }),
       alt: caption || title,
       ...(caption !== "" ? { caption } : {}),
     };
   });
-  const open = shotOpen === null ? undefined : shots[shotOpen];
+  const cover = screenshots.find((shot) => shot.src === art?.coverShot?.url);
+  const shots = screenshots.filter((shot) => shot !== cover);
+  const icon = (
+    <SkillTile
+      {...marketIcons(row, art)}
+      name={packageName ?? row.name}
+      fallback={ICONS.puzzle}
+      size={64}
+    />
+  );
   const tags = [
     ...pluginTags(row, { categoryTitle: head.categoryTitle }),
     // The hook points the package answers at: bare point names (`stop`, `user_prompt`) — identifiers, not copy.
@@ -359,21 +370,16 @@ export function PluginDetailSections({
     <>
       <ProductHero
         level={2}
-        cover={<PluginCover row={row} art={art ?? null} rendition="full" eager />}
-        lead={
-          <SkillTile
-            {...marketIcons(row, art)}
-            name={packageName ?? row.name}
-            fallback={ICONS.puzzle}
-            size={44}
-            glyph={24}
-          />
-        }
+        layout="app"
+        {...(cover && {
+          preview: { shot: cover, fallback: icon, onOpen: () => setOpen(cover) },
+        })}
+        lead={icon}
         {...(selected ? { eyebrow: S.plugins.selected } : {})}
         title={title}
-        {...(packageName !== undefined && title !== row.name ? { subtitleCode: packageName } : {})}
         tagline={rowShortDescription(row, locale)}
         tags={tags}
+        wrapTile={head.wrapTile}
         {...(actions !== undefined ? { actions } : {})}
         facts={
           <MetaLine>
@@ -393,21 +399,38 @@ export function PluginDetailSections({
         </Notice>
       )}
 
-      {shots.length > 0 && (
-        <ProductSection title={S.plugins.detailScreenshots}>
-          <ProductGallery
-            shots={shots}
-            label={S.plugins.detailScreenshots}
-            onOpen={(index) => setShotOpen(index)}
-          />
-        </ProductSection>
-      )}
-      {open !== undefined && (
-        <Lightbox open src={open.src} alt={open.alt} onClose={() => setShotOpen(null)} />
+      {open !== null && (
+        <Lightbox
+          open
+          src={open.src}
+          alt={open.alt}
+          onClose={() => setOpen(null)}
+          errorContent={
+            <div
+              role="status"
+              className="flex w-72 max-w-[80vw] flex-col items-center gap-3 rounded-lg border border-line bg-surface px-8 py-10 text-center text-sm text-fg-muted"
+            >
+              {icon}
+              {S.chat.imageUnavailable}
+            </div>
+          }
+        />
       )}
 
-      <div className="mt-8">
+      <div className="mt-6">
         <ProductColumns aside={<PackageFacts row={row} head={head} />}>
+          {shots.length > 0 && (
+            <ProductSection title={S.plugins.detailScreenshots}>
+              <ProductGallery
+                layout="grid"
+                shots={shots}
+                fallback={icon}
+                label={S.plugins.detailScreenshots}
+                onOpen={(index) => setOpen(shots[index] ?? null)}
+              />
+            </ProductSection>
+          )}
+
           <ProductSection
             title={S.plugins.detailDescription}
             actions={
@@ -528,16 +551,13 @@ function includedParts(
       ...(openIt !== undefined
         ? {
             action: (
-              <Button
-                size="sm"
-                variant="secondary"
+              <PluginActionButton
+                action="open"
+                text={S.plugins.openApp}
+                label={S.plugins.market.openNamed(workbench.name)}
                 title={S.plugins.openAppHint}
-                data-tooltip-extra
                 onClick={openIt}
-              >
-                <GlyphIcon d={ICONS.appWindow} />
-                {S.plugins.openApp}
-              </Button>
+              />
             ),
           }
         : {}),
@@ -678,7 +698,12 @@ function LinkedText({ text }: { text: string }) {
  * library route of the server `machineId` names (null: this one), where a 404 means it ships none.
  */
 function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState {
-  const part = row.module;
+  // The index also lists content-only packages. Once downloaded, their README belongs
+  // to the library even though no server module was ever activated.
+  const part =
+    row.library !== undefined && row.module?.state === "none" && !row.module.shipped
+      ? undefined
+      : row.module;
   const here = part === undefined || moduleOnThisServer(part);
   const [state, setState] = useState<ReadmeState>(
     here ? { kind: "loading" } : { kind: "after-install" },
@@ -754,12 +779,10 @@ export function PluginDetailModal({
       widthClass="sm:max-w-5xl sm:h-[min(54rem,calc(100dvh-4rem))]"
       {...(footer !== null ? { footer } : {})}
     >
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* At the layer's corner, over the scroller, on its own fill so it reads over a cover;
-            first in the layer, so opening it hands focus here rather than to an action. */}
-        <CloseButton onClose={onClose} className="absolute right-2 top-2 z-raised bg-surface" />
-        {/* On a phone the cover leads, so the scroller starts below the cross. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-12 sm:px-8 sm:pt-8">
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* Keep initial focus on Close and scrolling content clear of it. */}
+        <CloseButton onClose={onClose} className="mt-2 mr-2 mb-1 shrink-0 self-end" />
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-1 sm:px-8">
           <PluginDetailSections
             row={row}
             head={head}

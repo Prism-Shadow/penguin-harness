@@ -102,6 +102,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   OrganizationCreateRequest,
   OrganizationDeleteResponse,
   OrganizationDetail,
@@ -656,6 +658,13 @@ export const listEndpointModels = (projectId: string, body: EndpointModelListReq
 export const detectVision = (projectId: string, body: ModelVisionDetectRequest) =>
   apiFetch<ModelVisionDetectResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/models/detect-vision`,
+    { method: "POST", body },
+  );
+
+/** Manual audio probe. Sends a short WAV in one billed completion on the draft credential. */
+export const detectAudio = (projectId: string, body: ModelAudioDetectRequest) =>
+  apiFetch<ModelAudioDetectResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/models/detect-audio`,
     { method: "POST", body },
   );
 
@@ -1556,6 +1565,14 @@ export interface ChildSessionEntry {
   spawnedAt: string;
   turnKey: string;
   title: string | null;
+  /** The exact `subagent_id` the parent's model was handed for this child; absent when it was never handed one (or from a server that predates it). */
+  subagentId?: string;
+  /** The child's last Task is open in its own Trace (amsp taskRunState); absent from a server that predates it, read as not running. */
+  running?: boolean;
+  /** When the child's last Task began. */
+  taskBeganAt?: string;
+  /** When the child's last Task closed; absent while it is open. */
+  lastTaskEnd?: string;
 }
 
 export const getChildSessions = (sessionId: string, before?: string, machineId?: string | null) =>

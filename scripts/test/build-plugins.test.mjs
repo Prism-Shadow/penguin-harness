@@ -30,6 +30,12 @@ it("ships code plugins declared with main or exports", async () => {
     version: "1.0.0",
     exports: { ".": { import: "./dist/index.js" } },
   });
+  plugin("private-native", {
+    name: "@penguinharness/private-native",
+    version: "1.0.0",
+    private: true,
+    main: "./dist/index.js",
+  });
   const shipped = (await pluginPackages(dir)).map((p) => p.name);
   assert.deepEqual(shipped, ["@penguinharness/computer-use", "@penguinharness/sandbox-x"]);
 });
