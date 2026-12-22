@@ -57,6 +57,8 @@ export interface ConversationActOptions {
   onClosed?: () => void;
   /** The conversation is about to leave the lists by this act: archived, or deleted. */
   onStart?: () => void;
+  /** The server refused what `onStart` announced: the conversation stays. */
+  onRefused?: () => void;
   /** The server took the change: the conversation's new row, or null once it is deleted. */
   onChanged?: (row: SessionInfo | null) => void;
 }
@@ -83,7 +85,7 @@ function keepInStep({ store }: ActPlace, row: SessionInfo): void {
 export async function archiveConversation(
   at: { readonly current: ActPlace },
   s: SessionInfo,
-  { onStart, onChanged }: ConversationActOptions = {},
+  { onStart, onRefused, onChanged }: ConversationActOptions = {},
 ): Promise<void> {
   onStart?.();
   try {
@@ -111,6 +113,7 @@ export async function archiveConversation(
       if (wasOpen && now.activeSessionId === DRAFT_SESSION_ID) show(now, s.sessionId);
     });
   } catch (e) {
+    onRefused?.();
     toastApiError(e);
   }
 }

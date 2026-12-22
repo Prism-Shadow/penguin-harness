@@ -11,6 +11,8 @@
  * - Each key does its entry's work: from the right-click menu, from "…", and with a Chinese input
  *   method on. ⌫ asks before anything goes; archiving can be taken back from its line, or by ⌘Z.
  *   Rename takes the whole old name. A row that leaves hands the focus to the next one.
+ * - Archiving over a slow link moves nobody who has opened another conversation by then, and neither
+ *   does undoing it; a refused archive says so. ⌘Z in a message box emptied since is the box's own.
  * - Archiving stops no work: a conversation that waits for an approval says so in that line, on the
  *   start page and in the archived chats, and deleting its folder names it before the press.
  * - A parked draft has a menu too; its heading, which has none, selects no word on a right-click.
@@ -29,6 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { login, provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -269,6 +272,50 @@ test("each key on a conversation does its entry's work, and only while the menu 
   await rightClick(page, row());
   await page.keyboard.press("w");
   expect((await opened).url()).toContain(`/chat/${ids[QUIET]}`);
+});
+
+test("archiving moves nobody who has gone elsewhere, and says when it was refused", async ({
+  page,
+}) => {
+  const socket = await watchSocket(page);
+  await openApp(page);
+  const at = (title) => new RegExp(`/chat/${ids[title]}`);
+  const message = page.getByRole("textbox", { name: "Message" });
+  await chat(page, QUIET).click();
+  await expect(page).toHaveURL(at(QUIET));
+
+  // Held until another conversation is open.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  socket.slowDown((call) => (call.method === "PATCH" ? held.then(() => 0) : 0));
+  await rightClick(page, chat(page, QUIET));
+  await page.keyboard.press("a");
+  await chat(page, REPLIED).click();
+  await expect(page).toHaveURL(at(REPLIED));
+  release();
+  await expect(chat(page, QUIET)).toHaveCount(0);
+  await expect(page).toHaveURL(at(REPLIED));
+
+  // What was just deleted from the box comes back first; then, elsewhere, the conversation.
+  await message.fill("Low tide");
+  await message.press("ControlOrMeta+a");
+  await message.press("Backspace");
+  await message.press("ControlOrMeta+z");
+  await expect(message).toHaveValue("Low tide");
+  await expect(chat(page, QUIET)).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(chat(page, QUIET)).toBeVisible();
+  await expect(page).toHaveURL(at(REPLIED));
+  await message.fill("");
+
+  socket.answer("PATCH", `/api/sessions/${ids[QUIET]}`, {
+    status: 500,
+    body: { error: { code: "internal", message: "no" } },
+  });
+  await rightClick(page, chat(page, QUIET));
+  await page.keyboard.press("a");
+  await expect(page.getByText("The server hit an internal error")).toBeVisible();
+  await expect(chat(page, QUIET)).toBeVisible();
 });
 
 test("Fork copies a conversation with a reply, and says why it can't on one without", async ({

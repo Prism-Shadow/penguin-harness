@@ -46,6 +46,10 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
           mineRef.current.add(s.sessionId);
           leftRef.current = afterLeaving(rowElement("session", s.sessionId)?.closest("li"));
         },
+        onRefused: () => {
+          mineRef.current.delete(s.sessionId);
+          leftRef.current = () => undefined;
+        },
         onChanged: (row) => {
           if (row === null) setSessionOrder((order) => removeFromSessionOrder(order, s.sessionId));
           else if (row.archived) settleFocus();
