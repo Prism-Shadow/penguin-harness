@@ -153,8 +153,8 @@ function TabsTrigger(p: TabsPrimitive.Tab.Props) {
 
 /*
  * Switching tabs fades through: the old panel, held by Base UI until its fade ends, is lifted out
- * of the flow at the place it last had (so the two never stack) and fades out on effects.fast; the
- * new one fades in on effects.default where it was, once the old one has nearly gone.
+ * of the flow at the place it last had (so the two never stack) and is gone within a few
+ * frames (effects.through) while the new one fades in where it was, from the same frame.
  */
 function TabsContent(p: TabsPrimitive.Panel.Props) {
   const { className, style, ref, ...props } = p

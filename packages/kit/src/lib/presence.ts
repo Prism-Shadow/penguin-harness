@@ -25,6 +25,8 @@ type Opts = {
 const MOTION_TOKENS = [
   "--duration-spring-effects-fast",
   "--ease-spring-effects-fast",
+  "--duration-spring-effects-through",
+  "--ease-spring-effects-through",
   "--duration-spring-effects-default",
   "--ease-spring-effects-default",
   "--duration-spring-spatial-fast",
@@ -251,9 +253,10 @@ function useHeightTween(el: HTMLElement | null) {
   }, [el])
 }
 
-// Fades the element out on effects.fast and holds it there until it is removed.
-function fadeOut(el: Element) {
-  const timing = timingOf(el, "effects-fast")
+// Fades the element out on a kit spring (`effects-fast` unless named; `effects-through` where
+// something else fades in at its place) and holds it there until it is removed.
+function fadeOut(el: Element, spring = "effects-fast") {
+  const timing = timingOf(el, spring)
   if (!timing.duration) return undefined
   return el.animate([{ opacity: 0, offset: 1 }], { ...timing, fill: "forwards" })
 }
@@ -378,13 +381,13 @@ function useLeavePlace(ref: React.RefObject<HTMLElement | null>, style: unknown)
 }
 
 /*
- * Base UI panel classes for a fade-through between sibling panels (tabs, dock tabs): the old panel
- * fades out on effects.fast and the new one starts fading in half that time later, on
- * effects.default, so the two texts never show at once at any strength (no double image). Under
- * reduced motion the new panel is there at once: the kit's jump, with no wait before it.
+ * Base UI panel classes for a fade-through between sibling panels (tabs, dock tabs): both fades
+ * start on the same frame, the new panel's on effects.default and the old one's on the much
+ * shorter effects.through, so the panels answer at once and no frame shows two texts. Under
+ * reduced motion the kit's jump cuts from one to the other.
  */
 const panelFadeThrough: string =
-  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) delay-(--delay-fade-through) motion-reduce:delay-0 data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:delay-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast)"
+  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--duration-spring-effects-through) data-ending-style:ease-(--ease-spring-effects-through)"
 
 // For a dialog's `open`: a dialog that mounts already open (`{x && <Dialog open />}`) opens a
 // moment after it mounts, before the first paint, so Base UI plays its enter as for any open.
