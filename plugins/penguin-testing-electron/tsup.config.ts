@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 /**
  * The driver library's publish build: the one entry the npm consumer imports
@@ -11,8 +12,7 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: { driver: "src/driver.ts" },
   format: ["esm"],
-  dts: true,
   sourcemap: true,
-  clean: true,
+  ...declarations({ ships: true }),
   external: ["@playwright/test", "node:child_process", "node:fs", "node:path"],
 });

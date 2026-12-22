@@ -32,7 +32,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { LineIcon, S } from "@prismshadow/penguin-web/internal";
 
-import { GROUP_HEAD_STICKY } from "./sticky-heads";
+import { GROUP_HEAD_STICKY, HeadCut } from "./sticky-heads";
 import { FadeMark } from "./list-motion";
 
 /** The drag wiring `groupDragProps` hands a group's header. */
@@ -135,7 +135,7 @@ export function GroupBlock({
   const draggable = header?.draggable === true;
   return (
     <Collapsible ref={ref} open={open} onOpenChange={() => onToggle()}>
-      <SidebarGroup className="relative p-0 pt-0.5">
+      <SidebarGroup data-session-group="" className="relative p-0 pt-0.5">
         {dropEdge !== null && (
           <span
             aria-hidden
@@ -152,30 +152,34 @@ export function GroupBlock({
           className={cn(GROUP_HEAD_STICKY, draggable && "cursor-grab")}
           {...(draggable ? header : {})}
         >
-          <SidebarMenu>
-            <SidebarMenuItem>
-              {title !== undefined ? (
-                <Tooltip>
-                  <TooltipTrigger render={<CollapsibleTrigger render={button} />}>
-                    {content}
-                  </TooltipTrigger>
-                  {/* Below the row, over the first conversation: to its right it would cover the
-                      row's own "more" button, which shows on the same hover. */}
-                  <TooltipContent side="bottom" align="start" className="max-w-80 break-all">
-                    {title}
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <CollapsibleTrigger render={button}>{content}</CollapsibleTrigger>
-              )}
-              {menu}
-            </SidebarMenuItem>
-          </SidebarMenu>
+          <HeadCut of="head">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                {title !== undefined ? (
+                  <Tooltip>
+                    <TooltipTrigger render={<CollapsibleTrigger render={button} />}>
+                      {content}
+                    </TooltipTrigger>
+                    {/* Below the row, over the first conversation: to its right it would cover the
+                        row's own "more" button, which shows on the same hover. */}
+                    <TooltipContent side="bottom" align="start" className="max-w-80 break-all">
+                      {title}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <CollapsibleTrigger render={button}>{content}</CollapsibleTrigger>
+                )}
+                {menu}
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </HeadCut>
         </div>
         <CollapsibleContent>
-          <SidebarGroupContent className="pt-0.5">
-            <GroupRows>{children}</GroupRows>
-          </SidebarGroupContent>
+          <HeadCut of="rows">
+            <SidebarGroupContent className="pt-0.5">
+              <GroupRows>{children}</GroupRows>
+            </SidebarGroupContent>
+          </HeadCut>
         </CollapsibleContent>
       </SidebarGroup>
     </Collapsible>

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:17583a2baef1 */}
+{/* en: sha256:2c832f32de87 */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -118,6 +118,8 @@ export function Workbench() {
 
 用 `style={{ "--dock-size": "320px" }}` 设置它的尺寸。默认在底部时为 16rem，在右侧时为 22rem。
 
+如果 Dock 要随窗口变小而让出空间，再设置 `--dock-box`，用父元素的比例表示，例如 `min(640px, calc(100% - 486px))`。这样它会立即跟随窗口。不要为此反复改写 `--dock-size`：每个新值都会重新开始打开时的动画。
+
 ### DockHeader \{#dockheader\}
 
 顶部一行：先是标签页，再是操作按钮。在底部 Dock 上它是 36px 高的一条。在右侧 Dock 上它采用 `--pane-header-height`，也就是 `ChatHeader` 的高度，默认间距下为 48px。
@@ -173,4 +175,4 @@ export function Workbench() {
 | `onValueChange` | `(size: number) => void` | - |
 | `onValueCommitted` | `(size: number) => void` | - |
 
-拖动它，或聚焦后用方向键，调整 Dock 的尺寸。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。
+拖动它，或聚焦后用方向键，调整 Dock 的尺寸；拖动时按 Esc 可以撤回。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。

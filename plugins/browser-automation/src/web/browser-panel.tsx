@@ -70,6 +70,7 @@ import { ImportDialog } from "./import-dialog";
 import { heavyTabMemory, loadWarningText } from "./load";
 import { NewTabPage } from "./new-tab-page";
 import { PageSizeMenu } from "./page-size-menu";
+import { PairingDialog } from "./pairing-dialog";
 import { useAutoFirstTab } from "./use-auto-first-tab";
 import { useBoxSize } from "./use-box-size";
 import { registerSlot, setSlotVisible } from "./slot-registry";
@@ -123,7 +124,13 @@ export function BuiltinBrowserPanel({
   active: boolean;
   scope?: SessionWorkbenchScope;
 }) {
-  const live = useSyncExternalStore(subscribeBrowser, browserState, browserState);
+  const now = useSyncExternalStore(subscribeBrowser, browserState, browserState);
+  // The store is the conversation's on screen. A panel drawn for one that is being left keeps that
+  // one's tabs until it is gone, rather than taking on the next one's.
+  const drawn = useRef<BrowserState | null>(null);
+  if (active) drawn.current = now;
+  const live =
+    !active && drawn.current !== null && drawn.current.scope !== now.scope ? drawn.current : now;
   const windowShown = useWindowShown();
   const desktop = live.backends?.some((entry) => entry.backend === "builtin" && entry.available);
   const native = scope !== undefined && desktop && live.supported && live.backend === "builtin";
@@ -161,7 +168,7 @@ export function BuiltinBrowserPanel({
   if (!builtinUsable(state)) {
     const standing = chrome === null ? null : chromeStanding(chrome);
     // There is a Chrome to switch to once one is paired, even while it is not connected (the
-    // Chrome surface then says how to reconnect it). None paired: pairing is in Settings.
+    // Chrome surface then says how to reconnect it). None paired: the pairing dialog opens here.
     const chromePaired = standing === "connected" || standing === "disconnected";
     const description = [
       unavailableDetail(state),
@@ -185,10 +192,24 @@ export function BuiltinBrowserPanel({
             </Button>
           </EmptyContent>
         )}
+        {standing === "unpaired" && <ConnectChrome />}
       </Empty>
     );
   }
   return <BrowserSurface state={state} active={active} {...(scope ? { group: scope } : {})} />;
+}
+
+/** The way to pair a Chrome, from the panel that has no browser of its own to show. */
+function ConnectChrome() {
+  const [pairing, setPairing] = useState(false);
+  return (
+    <EmptyContent>
+      <Button size="sm" onClick={() => setPairing(true)}>
+        {S.builtinBrowser.connectChrome}
+      </Button>
+      <PairingDialog open={pairing} onClose={() => setPairing(false)} />
+    </EmptyContent>
+  );
 }
 
 function BrowserSurface({

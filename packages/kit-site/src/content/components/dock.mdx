@@ -116,6 +116,8 @@ export function Workbench() {
 
 Set its size with `style={{ "--dock-size": "320px" }}`. It defaults to 16rem at the bottom and 22rem on the right.
 
+A dock that gives way as the window shrinks also takes `--dock-box`, a share of its parent such as `min(640px, calc(100% - 486px))`. Its box then follows the window at once. Don't recompute `--dock-size` for that: each new value starts the opening motion again.
+
 ### DockHeader
 
 The top row: the tabs, then the actions. On a bottom dock it is a 36px strip. On a right dock it takes `--pane-header-height`, the height of `ChatHeader`, which is 48px at the stock spacing.
@@ -171,4 +173,4 @@ One tab's content. Scrolls on its own. It stays mounted while hidden, so a termi
 | `onValueChange`    | `(size: number) => void` | -       |
 | `onValueCommitted` | `(size: number) => void` | -       |
 
-Drag it, or focus it and use the arrow keys, to resize the dock. `onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.
+Drag it, or focus it and use the arrow keys, to resize the dock; Escape takes a drag back. `onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.

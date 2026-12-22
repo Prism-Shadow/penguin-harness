@@ -6,7 +6,7 @@
  * A contribution's data half is written out in the manifest literal and checked at boot; its code
  * half is the contributor's `@Bind("<id>")` field.
  */
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 /** The data half of every slot whose contributions only need a place: ascending `order`. */
 export interface Ordered {
@@ -132,24 +132,77 @@ export interface SettingsSectionData {
   category?: string;
 }
 
-/** What the Settings dialog hands a contributed page. */
+/** What Settings hands a contributed page. */
 export interface SettingsPageProps {
   /**
-   * Goes to another page of the same dialog — by key, the app's own (`archived`) or a contributed
-   * one — through the dialog's leave guard, as the rail does. A page the viewer may not open
-   * falls back to their first.
+   * Goes to another Settings page — by key, the app's own (`archived`) or a contributed one —
+   * through the leave guard, as the sidebar does. A page the viewer may not open falls back to
+   * their first.
    */
   openPage: (key: string) => void;
+  /**
+   * Goes to one of this page's own sub-pages (`SettingsSectionCode.pages`, by its name), through
+   * the leave guard: a history entry like any other. With null, ends a sub-page whose task is done:
+   * the page itself takes its place in the history. On a page that names no `category` it does
+   * nothing.
+   */
+  openSubPage: (name: string | null) => void;
+  /**
+   * What the page and its sub-pages keep while the reader is on another page (a selection, a
+   * filter), under names of their own. It lives until the app is loaded again or someone else
+   * signs in; writing to it draws nothing.
+   */
+  kept: Map<string, unknown>;
+  /**
+   * Draws `content` under the page, outside what scrolls: what must stay in reach however long the
+   * page is (how much is selected, and its Delete). Call it once in the page's render, with null
+   * while there is nothing to show.
+   */
+  foot: (content: ReactNode) => ReactNode;
+}
+
+/**
+ * A page under a contributed page, for a task that needs a page of its own (a review before a
+ * delete): it has its own address, so back, forward and a link work, and Settings draws its top
+ * (the icon, `label`, `info`) and the trail back. Its body is unmounted as the reader leaves it:
+ * what must survive going back and forward (a selection) goes in `SettingsPageProps.kept`.
+ */
+export interface SettingsSubPageCode {
+  /** Its name, read at render time. */
+  label: () => string;
+  /** What it is for, one line under the name. */
+  info?: () => string;
+  /** Its icon at the top, a key of the icon registry as `SettingsSectionData.icon`; the page's own when omitted. */
+  icon?: string;
+  Body: ComponentType<SettingsPageProps>;
+}
+
+/** One setting of a contributed page, as the Settings search and the search palette find it. */
+export interface SettingsSearchEntry {
+  /** Its name in each language: a query in either one finds it. */
+  label: { en: string; zh: string };
+  /** The row's `data-settings-anchor` on the page, which opening the result scrolls to and lights. */
+  anchor?: string;
+  /** The sub-page (`SettingsSectionCode.pages`) it opens, instead of a row of the page. */
+  page?: string;
+  /** Other words people look for it by, in either language. */
+  also?: readonly string[];
+  /** Whether the row is on the page now; asked at each search. Always there when omitted. */
+  shown?: () => boolean;
 }
 
 /** `SettingsModule.sections`, code half. */
 export interface SettingsSectionCode {
-  /** The page's name on the rail and over the pane, read at render time. */
+  /** The page's name in the lists and over the page, read at render time. */
   label: () => string;
-  /** The page's explanation behind the "?" beside its heading, when it has one. */
+  /** The page's explanation, one line under its name, when it has one. */
   info?: () => string;
   /** The page. */
   Body: ComponentType<SettingsPageProps>;
+  /** Its sub-pages, by the name their address carries. Only for a page that joins a `category`. */
+  pages?: Readonly<Record<string, SettingsSubPageCode>>;
+  /** Its settings, for the search. */
+  search?: readonly SettingsSearchEntry[];
 }
 
 // ------------------------------------------------------------------ ChatModule

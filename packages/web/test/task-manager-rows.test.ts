@@ -10,6 +10,7 @@
  * - A subagent's process row follows the same rule for the subagent's conversation.
  * - The header's refresh reads the tree again at once, shows that it is busy while the read runs,
  *   and keeps the selected row and the open process list.
+ * - With no session to list, the page has the button that starts one.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
@@ -89,7 +90,10 @@ const unmatchedQuery = (media: string) => ({
 let holdNext = false;
 let release: () => void = () => undefined;
 
-async function open(): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
+async function open(
+  answer = tree,
+  shown = '[data-testid="task-session-row"]',
+): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
   vi.stubGlobal("matchMedia", unmatchedQuery);
   const fetch = stubFetch(async (request) => {
     if (request.path !== "/api/me/tasks") return apiError(404, "not_found");
@@ -97,12 +101,12 @@ async function open(): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
       holdNext = false;
       await new Promise<void>((resolve) => (release = resolve));
     }
-    return json(tree);
+    return json(answer);
   });
   const { container } = await mount(
     h(LocaleProvider, null, h(ThemeProvider, null, h(TaskManagerPage))),
   );
-  await waitFor(() => container.querySelector('[data-testid="task-session-row"]') !== null);
+  await waitFor(() => container.querySelector(shown) !== null);
   return { page: container, fetch };
 }
 
@@ -206,5 +210,12 @@ describe("the Task Manager's rows", () => {
     expect(sessionRow(page, "session-b").getAttribute("aria-current")).toBe("true");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(page.querySelector('[data-testid="task-process-row"]')).not.toBeNull();
+  });
+
+  it("starts a new chat from the page with no session to list", async () => {
+    const nobody = { ...tree, users: [{ ...tree.users[0]!, sessions: [] }], idleTotal: 0 };
+    const { page } = await open(nobody, '[data-slot="empty"]');
+    await click(page.querySelector('[data-slot="empty"] button')!);
+    expect(window.location.pathname).toBe("/chat/new");
   });
 });

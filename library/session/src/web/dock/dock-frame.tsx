@@ -277,8 +277,12 @@ export interface DockFrameProps {
   position: DockEdge;
   /** False while the dock collapses on its way out: it stays mounted at size 0, inert. */
   open: boolean;
-  /** The box's size on screen (px): the bottom dock's height, the right dock's width. */
-  size: number;
+  /**
+   * The open box's size as CSS: the bottom dock's height, the right dock's width. Its percentages
+   * are of the element the dock stands in, so the box follows that element at once; a new text here
+   * is what moves it.
+   */
+  size: string;
   /** The settled size the content lays out at (px), whatever the box is passing through. */
   contentSize: number;
   /** Whether a change of `size` — and a fullscreen flip — animates. */
@@ -385,17 +389,12 @@ export function DockFrame({
         }
       : undefined;
 
-  // Let the kit `Dock`'s CSS (`data-[side]:w/h-(--dock-size)` and `data-[state=closed]:w/h-0`)
-  // own the size when `size` matches the open/closed state so CSS `@starting-style` can animate
-  // initial mount from 0 without inline style priority blocking it or forcing a sync layout read.
+  // The kit `Dock`'s CSS owns the box's width or height, open and closed, so `@starting-style` can
+  // animate the initial mount from 0 without an inline size in its way or a forced layout read.
   const rootStyle = {
     "--dock-size": `${contentSize}px`,
-    ...(open && size !== contentSize
-      ? position === "bottom"
-        ? { height: size }
-        : { width: size }
-      : {}),
-  } as unknown as CSSProperties;
+    "--dock-box": size,
+  } as CSSProperties;
 
   return (
     <Dock
