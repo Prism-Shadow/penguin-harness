@@ -1,15 +1,21 @@
 /**
  * Server instance lock: CLI discovery contract (read/alive/release) and single-owner enforcement
  * across real server processes sharing a data root.
+ * - A launch probe leaves a new root untouched and never owns a released root.
+ * - A server racing a short shared probe can claim the root when the probe closes.
+ * - A third party holding a shared lock must not let a server claim the root.
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { tryLock } from "fs-native-extensions";
 import { describe, expect, it } from "vitest";
 import {
+  acquireRootOwner,
   acquireServerLock,
+  isRootOwned,
   isServerLockAlive,
   liveServerLock,
   readServerLock,
@@ -95,6 +101,48 @@ function runServer(
 }
 
 describe("server lock", () => {
+  it("probes a root without creating files or blocking a future owner", async () => {
+    const root = await makeTempRoot();
+    expect(isRootOwned(root)).toBe(false);
+    expect(fs.existsSync(path.join(root, "server.owner"))).toBe(false);
+    const claim = await acquireRootOwner(root);
+    if (!claim.ok) throw new Error("Could not take the test root");
+    try {
+      expect(isRootOwned(root)).toBe(true);
+      expect(isRootOwned(await makeTempRoot())).toBe(false);
+    } finally {
+      claim.owner.release();
+    }
+    expect(isRootOwned(root)).toBe(false);
+  });
+
+  it("claims the root when a concurrent shared probe closes", async () => {
+    const root = await makeTempRoot();
+    const reader = fs.openSync(path.join(root, "server.owner"), "a+");
+    let pending: ReturnType<typeof acquireRootOwner>;
+    try {
+      expect(tryLock(reader, { shared: true })).toBe(true);
+      pending = acquireRootOwner(root);
+    } finally {
+      fs.closeSync(reader);
+    }
+    const claim = await pending;
+    if (!claim.ok) throw new Error("A probe prevented server startup");
+    claim.owner.release();
+  });
+
+  it("refuses to start if a shared lock stays held", async () => {
+    const root = await makeTempRoot();
+    const reader = fs.openSync(path.join(root, "server.owner"), "a+");
+    try {
+      expect(tryLock(reader, { shared: true })).toBe(true);
+      expect(isRootOwned(root)).toBe(false);
+      expect(await acquireRootOwner(root)).toEqual({ ok: false, existing: null });
+    } finally {
+      fs.closeSync(reader);
+    }
+  });
+
   it("reads null on a missing or malformed file, and round-trips acquire/read", async () => {
     const root = await makeTempRoot();
     expect(readServerLock(root)).toBeNull();
