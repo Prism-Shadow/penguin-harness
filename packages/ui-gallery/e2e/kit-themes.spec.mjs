@@ -137,26 +137,23 @@ test("Collapsing the sidebar releases space for the conversation", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app.html?route=/chat/s-hooks-index&mode=light&lang=en");
   await page.locator("html[data-gallery-ready]").waitFor();
-  const drawer = page.locator('[data-slot="sidebar-container"]');
-  const gap = page.locator('[data-slot="sidebar-gap"]');
-  const expanded = await drawer.evaluate((node) => node.offsetWidth);
-  expect(expanded).toBeGreaterThan(200);
+  // The content card starts where the sidebar ends: the conversation's room is the card's.
+  const card = page.locator(".shell-card");
+  const width = () => card.evaluate((node) => node.getBoundingClientRect().left);
+  const open = await width();
+  expect(open).toBeGreaterThan(200);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The rail is 12 spacing units (its button between the group's padding), so it follows the
-  // theme pack's spacing unit rather than the root font size.
+  // Folded, the sidebar is its icon column, 10.5 spacing units, so it follows the theme pack's
+  // spacing unit rather than the root font size.
   const rail = await page.locator("html").evaluate((el) => {
     const probe = document.createElement("div");
-    probe.style.width = "calc(var(--spacing) * 12)";
+    probe.style.width = "calc(var(--spacing) * 10.5)";
     el.querySelector("body").append(probe);
-    const width = getComputedStyle(probe).width;
+    const width = probe.getBoundingClientRect().width;
     probe.remove();
     return width;
   });
-  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", rail);
-  // The rail's own toggle: the column's pane may still be fading out beside it, inert.
-  await page
-    .locator('[data-sidebar-layout="icon"]')
-    .getByRole("button", { name: "Expand sidebar" })
-    .click();
-  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", expanded + "px");
+  await expect.poll(width).toBeCloseTo(rail, 0);
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect.poll(width).toBeCloseTo(open, 0);
 });

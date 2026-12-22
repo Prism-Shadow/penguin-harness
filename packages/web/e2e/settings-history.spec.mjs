@@ -148,8 +148,8 @@ for (const platform of ["darwin", "win32"]) {
     await forward.click();
     await expect(page).toHaveURL(/\/settings\/general$/);
 
-    // Folded, WindowNav is a strip across the window and the content pane stands below it.
-    const pane = page.locator('[data-slot="sidebar-inset"]');
+    // Folded, WindowNav is where it was, on the chrome, and the content card starts below it.
+    const pane = page.locator(".shell-card");
     const open = await nav
       .getByRole("button")
       .evaluateAll((all) => all.map((button) => button.getBoundingClientRect().toJSON()));

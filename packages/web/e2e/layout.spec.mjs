@@ -30,12 +30,12 @@
  *   longer fits — checked at 420/320/240px tall in both sidebar states, since the sidebar's
  *   chrome used to stop fitting below ~412px;
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
- * - the collapsed rail shows, in product-specified order, last conversation / new chat /
+ * - the folded sidebar shows the open one's rows as icons, in the same order: Project / new chat /
  *   Agents / App Center (the system apps open from the App Center, which stays lit on their
- *   pages), each labeled by a localized (en + zh) styled tooltip on hover and by no native
- *   `title` (two tooltips would stack); "last conversation" targets the most recently active
- *   non-archived session and is disabled while none exists; expanding from the rail restores
- *   the pinned sidebar;
+ *   pages) / Search, then its own way back to the last conversation; each labeled by a localized
+ *   (en + zh) styled tooltip on hover and by no native `title` (two tooltips would stack); "last
+ *   conversation" targets the most recently active non-archived session and is disabled while none
+ *   exists; unfolding brings the lists back;
  * - login page: a single brand penguin logo above the form (part of the form area; the
  *   background still only has the trace animation), the trace animation grows in after a
  *   delayed blank first paint, no two trace segments cross or touch (except where a fork shares
@@ -496,25 +496,32 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail renders all 5 entries, "last conversation" disabled ---
+  // --- No sessions yet: the rail shows all 6 entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The rail's own pane: the column's pane stays in the document only while it fades out.
-  const rail = page.locator('[data-sidebar-layout="icon"] nav');
-  const entries = rail.locator("a, button");
-  await expect(entries).toHaveCount(5);
+  // The sidebar's own rows above the lists, and the one entry that stands in the lists' place.
+  const rail = page.locator('[data-slot="sidebar-container"]');
+  const entries = rail.locator(
+    ':is([data-slot="sidebar-header"], nav, [data-fold="rail"]) :is(a, button)',
+  );
+  await expect(entries).toHaveCount(6);
   await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
 
-  // --- Order and tooltips (en): aria-label defines the order, and the styled tooltip shows the
-  // same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
+  // --- Order and tooltips (en): the accessible name defines the order, and the styled tooltip shows
+  // the same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = ["Project", "Last chat", "New chat", "Agents", "App Center"];
+  const EN = ["Project", "New chat", "Agents", "App Center", "Search", "Last chat"];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
   // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
   // what is waiting. The order is about the names.
-  const names = async () => (await attrs("aria-label")).map((label) => label.split(" · ")[0]);
+  const names = async () =>
+    (
+      await entries.evaluateAll((els) =>
+        els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()),
+      )
+    ).map((name) => name.split(" · ")[0]);
   expect(await names(), "rail order (en)").toEqual(EN);
   // No native title anywhere on the rail: it would open a second, slower tooltip under the
   // styled one, which is the whole reason the styled one exists.
@@ -582,16 +589,16 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // --- zh: tooltips follow the product-specified wording ---
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
-  await expect(entries).toHaveCount(5);
-  const ZH = ["Project", "最近一次对话", "新建对话", "Agent", "应用中心"];
+  await expect(entries).toHaveCount(6);
+  const ZH = ["Project", "新建对话", "Agent", "应用中心", "搜索", "最近一次对话"];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
   await expect(tooltip, "rail tooltip (zh)").toHaveText(/^应用中心/);
 
-  // --- Expand: the rail's top button (localized) restores the pinned sidebar ---
+  // --- Unfold: the row's button (localized) brings the lists back ---
   await page.getByRole("button", { name: "展开侧栏" }).first().click();
-  await expect(page.locator('[data-sidebar-layout="expanded"]')).toBeVisible();
+  await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
   await expect(page.getByRole("button", { name: "收起侧栏" }).first()).toBeVisible();
 });
 
