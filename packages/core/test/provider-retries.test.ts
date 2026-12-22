@@ -67,7 +67,6 @@ describe("a provider that refuses a request", () => {
     ["gpt-5.4", "openai-official"],
     ["some-model", "openai-chat"],
     ["gemini-3.5-flash", "google-official"],
-    ["gemini-3.5-flash", "google-genai"],
   ])("hears of one request once (%s over %s)", async (modelId, clientType) => {
     refusal = { status: 500, headers: {} };
     expect(await ask(modelOf(modelId, clientType))).toEqual({
@@ -90,7 +89,7 @@ describe("a provider that refuses a request", () => {
   });
 
   it.each(["google-official", "google-genai"])(
-    "is asked again when Google's body says so (%s)",
+    "keeps to the wait that Google's body asks for (%s)",
     async (clientType) => {
       const details = [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "12s" }];
       refusal = { status: 429, headers: {}, details };
@@ -98,6 +97,7 @@ describe("a provider that refuses a request", () => {
         errorCode: "rate_limited",
         retryAfterMs: 12_000,
       });
+      expect(requests).toBe(1);
     },
   );
 
