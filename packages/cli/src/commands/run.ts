@@ -173,7 +173,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // values — the run_subagent inheritance, applied to the CLI surface. Per field:
         // explicit flag > caller value > the plain fallback (cwd / the Project's
         // defaults / no level).
-        const caller = await callerSessionContext(client, t);
+        const { session: caller, approvalMode } = await callerSessionContext(client, t);
         session = await createServerSession(client, {
           projectId,
           agentId,
@@ -187,8 +187,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
           // server applies the Project's default, which this command never reads.
           ...(opts.approve !== undefined
             ? { approvalMode: mode }
-            : caller
-              ? { approvalMode: caller.approvalMode }
+            : approvalMode !== undefined
+              ? { approvalMode }
               : {}),
           source: "cli",
         });

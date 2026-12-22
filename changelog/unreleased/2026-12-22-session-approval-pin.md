@@ -14,3 +14,4 @@ A create request that names no approval mode started the Session on the default 
 - `penguin run` and `penguin chat` without `--approve` follow the Project's mode. A script that has to run unasked in such a Project passes `--approve allow-all`.
 - Organization Sessions, scheduled tasks and workbench Sessions start as before, and so do Sessions of the Agent API and of plugin tasks, which name their own mode.
 - A Project whose config cannot be read creates no Session, instead of one without its mode.
+- `penguin run` and `penguin chat` inside an agent took the plain defaults when the calling Session could not be read. The new Session then asks before every tool call, unless `--approve` names a mode or the server does not know the calling Session.

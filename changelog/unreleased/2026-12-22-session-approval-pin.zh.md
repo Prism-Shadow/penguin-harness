@@ -14,3 +14,4 @@
 - 不带 `--approve` 的 `penguin run` 与 `penguin chat` 采用 Project 的模式。脚本若要在这样的 Project 里不经询问地运行，需传 `--approve allow-all`。
 - 组织会话、定时任务和工作台会话的开始方式不变；Agent API 与插件任务的会话自行指定模式，也不变。
 - Project 配置无法读取时不再创建 Session，而不是创建一个没有应用该模式的 Session。
+- 在 Agent 内部运行 `penguin run` 与 `penguin chat` 时，读不到调用方 Session 就会改用普通默认值。现在新 Session 会在每次工具调用前询问，除非 `--approve` 指定了模式，或服务器上没有这个调用方 Session。

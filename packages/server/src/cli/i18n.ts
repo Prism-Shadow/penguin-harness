@@ -269,6 +269,8 @@ const en: Messages = {
       `[still running] session ${shortId} continues on the server — follow with \`penguin session log -f ${shortId}\` or poll with \`penguin session input ${shortId}\``,
     callerDefaultsFailed: (sessionId) =>
       `[caller context] could not read calling session ${sessionId}; using the plain defaults`,
+    callerUnreadable: (sessionId) =>
+      `[caller context] could not read calling session ${sessionId}; using the plain defaults, and asking before every tool call (--approve sets another mode)`,
     latestSession: (sessionId) => `[latest] session ${sessionId}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} has no sessions in project ${projectId} yet: start one with \`penguin run -m "..."\` or \`penguin chat\`.`,
@@ -367,6 +369,8 @@ const zh: Messages = {
       `[仍在运行] 会话 ${shortId} 继续在服务端执行——可用 \`penguin session log -f ${shortId}\` 跟随，或 \`penguin session input ${shortId}\` 轮询`,
     callerDefaultsFailed: (sessionId) =>
       `[调用方上下文] 无法读取调用方会话 ${sessionId}，改用普通缺省值`,
+    callerUnreadable: (sessionId) =>
+      `[调用方上下文] 无法读取调用方会话 ${sessionId}，改用普通缺省值，且每次工具调用都先询问（可用 --approve 指定其他模式）`,
     latestSession: (sessionId) => `[latest] 会话 ${sessionId}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} 在 Project ${projectId} 下还没有任何会话：先用 \`penguin run -m "..."\` 或 \`penguin chat\` 开始一个。`,

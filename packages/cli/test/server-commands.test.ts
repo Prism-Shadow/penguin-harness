@@ -940,6 +940,21 @@ describe("caller-context defaults (PENGUIN_SESSION_ID inheritance)", () => {
     expect(create?.body?.approvalMode).toBeUndefined();
   });
 
+  it("a caller whose mode cannot be read is taken as one that asks, unless --approve says otherwise", async () => {
+    const caller = server.addSession({ approvalMode: "always-ask" });
+    process.env.PENGUIN_SESSION_ID = caller.sessionId;
+    server.failSessionReads = true;
+    const createdModes = () =>
+      server.requests
+        .filter((r) => r.method === "POST" && r.path.endsWith("/sessions"))
+        .map((r) => r.body?.approvalMode);
+    expect(await cli(["run", "-m", "x", "--background"])).toBe(0);
+    expect(createdModes()).toEqual(["always-ask"]);
+    expect(stderr.join("")).toContain(caller.sessionId);
+    expect(await cli(["run", "-m", "x", "--background", "--approve", "allow-all"])).toBe(0);
+    expect(createdModes()).toEqual(["always-ask", "allow-all"]);
+  });
+
   it("outside an agent (no PENGUIN_SESSION_ID) nothing changes", async () => {
     await cli(["run", "-m", "x"]);
     const create = server.requests.find((r) => r.method === "POST" && r.path.endsWith("/sessions"));
