@@ -256,12 +256,12 @@ function SettingsFrame({
         {fillsPane(category, sub) ? (
           <div
             ref={root}
-            className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pb-4 md:px-6"
+            className="mx-auto flex min-h-0 w-full max-w-[768px] flex-1 flex-col gap-4 px-4 pb-4 md:px-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </div>
         ) : (
-          <PageFrame ref={root} contentClassName="max-w-3xl gap-6 pt-2 pb-10">
+          <PageFrame ref={root} contentClassName="max-w-[768px] gap-6 pt-2 pb-10">
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}
