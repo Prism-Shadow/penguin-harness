@@ -62,7 +62,7 @@ import { runEnd } from "./run-end";
 import { useTranscriptAnnouncement } from "./use-transcript-announcement";
 import { readOnlyActions } from "./a2ui-answered";
 
-import { WaitingRow, awaitedAnswer } from "./waiting-row";
+import { WaitingRow, awaitedAnswer, useAnswerRoom } from "./waiting-row";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
@@ -1213,6 +1213,11 @@ export const MessageStream = memo(function MessageStream({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen, follow]);
 
+  // Where the answer will be, until the model sends the first of it (waiting-row.tsx); its room
+  // is kept before anything below reads how tall the transcript is.
+  const awaited = awaitedAnswer(items, ctx.taskRunning);
+  useAnswerRoom(scrollRef, awaited !== null);
+
   // Prepend scroll anchoring runs synchronously before paint when older history lands above the
   // viewport while scrolled up. Ordinary mount, session switch, and streaming growth defer layout
   // reads out of the React commit task into ResizeObserver (which runs after Blink's natural
@@ -1445,9 +1450,6 @@ export const MessageStream = memo(function MessageStream({
   const reading =
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
-
-  // Where the answer will be, until the model sends the first of it (waiting-row.tsx).
-  const awaited = awaitedAnswer(items, ctx.taskRunning);
 
   // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
   // it leaves.

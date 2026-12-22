@@ -3,13 +3,14 @@
  * be from the moment the message does, and after a few seconds it says for how long.
  *
  * It is a line of the transcript like the run's own head (body/activity-card.tsx), in the same
- * place and of the same height, and it leaves in the very update that brings the first step or
- * the first words: one line takes the place of the other, and nothing above moves. Its room is
- * there at once; its words fade in a moment later, so an answer that comes right away is not
- * preceded by a flash of them.
+ * place, and it leaves in the very update that brings the first step or the first words. Its box
+ * is as tall as one line of a reply that is being written, and the transcript keeps that room
+ * until the answer fills it (useAnswerRoom): a reply is empty until its first word is drawn, and
+ * nothing above moves. The room is there at once; the words fade in a moment later, so an answer
+ * that comes right away is not preceded by a flash of them.
  */
-import { useState } from "react";
-import type { CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { TraceLine, TraceMeta, TraceTitle } from "@prismshadow/penguin-kit";
 import { S, useServerReach } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
@@ -25,6 +26,13 @@ const WORDS_LATER = {
   "--tw-animation-delay": `${WORDS_AFTER_MS}ms`,
   "--tw-animation-fill-mode": "backwards",
 } as CSSProperties;
+
+/** What happens between a message and its answer, or after a finished one. */
+const HOUSEKEEPING: ReadonlySet<ChatItem["kind"]> = new Set([
+  "compaction",
+  "mcp_connect",
+  "model_change",
+]);
 
 /** What a silent model is waited on for: the item it has to answer, and since when. */
 export interface Awaited {
@@ -46,6 +54,9 @@ function endOf(item: { beginTsMs?: number; durationMs?: number }): number | unde
 export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awaited | null {
   const last = items.at(-1);
   if (!running || last === undefined) return null;
+  // A compaction or a change of model right after a reply is housekeeping: nothing is owed.
+  const before = items.findLast((item) => !HOUSEKEEPING.has(item.kind));
+  if (before?.kind === "task_stats" || before?.kind === "assistant_text") return null;
   let sinceMs: number | undefined;
   switch (last.kind) {
     case "user_text":
@@ -70,6 +81,45 @@ export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awa
   return { id: last.id, sinceMs };
 }
 
+/**
+ * Keeps the transcript at least as tall as it was with the row, from the update that takes the
+ * row away until the content is taller by itself: a view that stands at the end would follow a
+ * transcript that gets shorter, and pull everything above down with it. `viewport` scrolls, and
+ * its only child is the column. Call it before the effect that follows the end.
+ */
+export function useAnswerRoom(viewport: RefObject<HTMLElement | null>, waiting: boolean): void {
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    const column = viewport.current?.firstElementChild;
+    if (!(column instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
+    const sizeOf = (entry: ResizeObserverEntry) => entry.borderBoxSize[0]!;
+    if (waiting) {
+      const seen = new ResizeObserver(([entry]) => {
+        height.current = sizeOf(entry!).blockSize;
+      });
+      seen.observe(column);
+      return () => seen.disconnect();
+    }
+    const room = height.current;
+    height.current = 0;
+    if (room === 0) return;
+    const release = () => {
+      grown.disconnect();
+      column.style.minHeight = "";
+    };
+    let width: number | undefined;
+    const grown = new ResizeObserver(([entry]) => {
+      const now = sizeOf(entry!);
+      width ??= now.inlineSize;
+      // In a column of another width the row would have had another height.
+      if (now.blockSize > room || now.inlineSize !== width) release();
+    });
+    column.style.minHeight = `${room}px`;
+    grown.observe(column);
+    return release;
+  }, [viewport, waiting]);
+}
+
 export function WaitingRow({ awaited }: { awaited: Awaited }) {
   // An item with no time of its own is waited on from when the row stood.
   const [stoodAt] = useState(() => Date.now());
@@ -82,7 +132,8 @@ export function WaitingRow({ awaited }: { awaited: Awaited }) {
     <div
       data-slot="waiting-row"
       role="status"
-      className={`my-2 flex min-w-0 text-sm${reached ? "" : " invisible"}`}
+      // The reply's own line height, and the space under a paragraph that is being written.
+      className={`mt-2 mb-4 flex min-h-[calc(0.9375rem*1.7)] min-w-0 items-start text-sm${reached ? "" : " invisible"}`}
     >
       <div className="flex min-w-0 flex-1 animate-in fade-in-0" style={WORDS_LATER}>
         <TraceLine status="running">
