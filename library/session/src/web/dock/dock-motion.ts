@@ -10,43 +10,17 @@
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-
-import { tokenEase, tokenMs } from "../lib/motion-token";
-
-/** A kit spring (`effects-default`, `effects-fast`) as Web Animations timing. */
-function springTiming(spring: string): KeyframeAnimationOptions {
-  return {
-    duration: tokenMs(`--duration-spring-${spring}`),
-    easing: tokenEase(`--ease-spring-${spring}`),
-  };
-}
+import { fadeIn, fadeOut } from "@prismshadow/penguin-kit";
 
 /**
  * Fades `el` in from transparent on effects.default (effects.fast under reduced motion), or with
- * `out` to transparent on effects.fast, held there until the node goes. With `afterOut`, an
- * entrance waits, transparent, for an exit in the same place to have all but ended (`fadeThroughWaitMs`): a
- * fade-through, so two panels' texts are never drawn over each other.
+ * `out` to transparent on effects.fast, held there until the node goes. `through`: something else
+ * fades in at its place, so the exit is the much shorter effects.through and the two texts never
+ * show together.
  */
-export function fade(el: Element, out = false, afterOut = false): Animation | undefined {
+export function fade(el: Element, out = false, through = false): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  const reduce =
-    el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false;
-  const timing = springTiming(out || reduce ? "effects-fast" : "effects-default");
-  if (!timing.duration) return undefined;
-  if (out) return el.animate({ opacity: ["1", "0"] }, { ...timing, fill: "forwards" });
-  return el.animate(
-    { opacity: ["0", "1"] },
-    afterOut ? { ...timing, delay: fadeThroughWaitMs(), fill: "backwards" } : timing,
-  );
-}
-
-/**
- * How long an entrance waits for an exit fade in its place: half of effects.fast, where the
- * spring is already past 95% (the old text is all but gone), so the new one comes in soon after
- * the press rather than after a blank beat.
- */
-export function fadeThroughWaitMs(): number {
-  return tokenMs("--duration-spring-effects-fast") / 2;
+  return out ? fadeOut(el, through ? "effects-through" : "effects-fast") : fadeIn(el);
 }
 
 /**

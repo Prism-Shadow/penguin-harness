@@ -35,11 +35,14 @@ import {
   Truncated,
   formatDateTime,
   formatMessageTime,
+  formatMoney,
+  humanizeTokens,
   nameOnMachine,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import { modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
+import { CountRoom, LiveNumber } from "../live-number";
 import { Presence } from "../presence";
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
@@ -118,6 +121,8 @@ function CreatedAt({ iso }: { iso: string }) {
   );
 }
 
+const countTokens = (n: number) => humanizeTokens(Math.round(n));
+
 export function renderMainSessionDetails(scope: MainChatView) {
   const {
     currency,
@@ -145,6 +150,14 @@ export function renderMainSessionDetails(scope: MainChatView) {
     sameModelRef(m, { provider: selected.provider, modelId: selected.modelId }),
   );
   const modelName = modelRow ? modelLabel(modelRow) : null;
+  const tokensNumber = (
+    <LiveNumber value={hs.tokens} format={countTokens} counting={hs.counting} scope={hs.scope} />
+  );
+  const money = (usd: number) => formatMoney(usd, currency);
+  const costNumber =
+    hs.costUsd != null ? (
+      <LiveNumber value={hs.costUsd} format={money} counting={hs.counting} scope={hs.scope} />
+    ) : null;
   return (
     <Popover open={infoOpen} onOpenChange={setInfoOpen}>
       <PopoverTrigger
@@ -163,9 +176,16 @@ export function renderMainSessionDetails(scope: MainChatView) {
             the row and fades out over the one coming in (`motion-fit`), so the first chip's
             icon and the info icon cross-fade in one cell. */}
         <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
+          {/* The token and cost figures count to each new value during a run (LiveNumber), on
+              tabular digits. While a Task runs each keeps room for its longest form, so a count does
+              not push the chips beside it; at rest the row is tight (CountRoom). */}
           <StatChip
             icon={DatabaseIcon}
-            value={hs.tokensText}
+            value={
+              <CountRoom counting={hs.taskOpen} figure={countTokens(hs.tokens)}>
+                {tokensNumber}
+              </CountRoom>
+            }
             label={`${S.chat.statTokens}（Token）`}
           />
           {/* A chip that arrives with the run (the first cost, background work starting) fades
@@ -173,7 +193,14 @@ export function renderMainSessionDetails(scope: MainChatView) {
           <Presence inline show={hs.costText != null} height={false} className="flex">
             <StatChip
               icon={CircleDollarSignIcon}
-              value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
+              value={
+                <>
+                  <CountRoom counting={hs.taskOpen} figure={money(hs.costUsd ?? 0)}>
+                    {costNumber}
+                  </CountRoom>
+                  {hs.costUncosted ? " *" : ""}
+                </>
+              }
               label={`${S.common.cost}（${currency}）`}
             />
           </Presence>
@@ -252,11 +279,11 @@ export function renderMainSessionDetails(scope: MainChatView) {
             <CreatedAt iso={selected.createdAt} />
           </Fact>
           <SessionStatsList
-            tokens={hs.tokensText}
+            tokens={tokensNumber}
             usage={usageBuckets}
             cost={
               hs.costText != null
-                ? { text: hs.costText, uncosted: hs.costUncosted, parts: usageCostParts }
+                ? { text: costNumber, uncosted: hs.costUncosted, parts: usageCostParts }
                 : null
             }
             currency={currency}

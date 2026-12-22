@@ -1,0 +1,396 @@
+// @vitest-environment jsdom
+/**
+ * How one page gives way to another (page-workspace/page-switch.ts), and the composer that stays
+ * through a first send (composer-hold.ts), through a real router:
+ * - One conversation for another: the one on screen stands, and the arriving one is unseen, until it
+ *   has loaded and been laid out for one frame more. Then they change places in one frame, with
+ *   everything that moved in the arriving one at its end. No page fades.
+ * - It stands for a tenth of a second at most, however long the other loads, and for the next one
+ *   too when the reader goes on before that.
+ *   Going back to it, or deleting it, waits for nothing. An app docked beside both stays as it is.
+ * - Any other change: the arriving page comes up from a visible strength at once, and nothing stands.
+ *   So does New chat becoming the conversation it created (the route is replaced).
+ * - The mark is on before any page's layout effect runs, since one that measures starts the slots'
+ *   own fades, and while the address is ahead of the layout there is no change yet.
+ * - After a first send there is a composer at full strength in every frame: a still picture of New
+ *   chat's, inert, with its typed text, until the conversation draws its own; then only that one.
+ * - A conversation that never draws one, or another change of page, lets the picture go.
+ */
+import { act, createElement as h, useLayoutEffect, useRef } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/body/composer-footer";
+import type { OpenPage } from "@prismshadow/penguin-web/internal";
+import { pageOnScreen, pageSwitch, usePageSwitch } from "../page-workspace/page-switch";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+let go: NavigateFunction;
+/** Whether the conversation on screen has loaded and drawn its composer. */
+let loaded = true;
+
+/** The chat page's own foot, so that another name for it fails here and not on screen. */
+const foot = (id: string) =>
+  h(ComposerFooter, null, h("textarea", { id: `foot-${id}`, defaultValue: "" }));
+/** What the foot is drawn as, where a test puts one in by hand. */
+const FOOT = renderToStaticMarkup(h(ComposerFooter, null));
+
+/** The mark as a page's own layout effect found it. */
+let found: string | undefined;
+function Measures({ on }: { on: boolean }) {
+  useLayoutEffect(() => {
+    if (on) found = area().dataset.pageSwitch;
+  }, [on]);
+  return null;
+}
+
+/** The pages dropped: a conversation that was deleted. */
+let deleted: string[] = [];
+/** An app docked beside every conversation. */
+let docked = false;
+/** The layout has not followed the address yet. */
+let unsettled = false;
+/** The reader asked for less motion. */
+let reduced = false;
+
+/** A page area as PageArea draws it: a slot per page visited, those on screen with `data-pane`. */
+function Area() {
+  const area = useRef<HTMLElement>(null);
+  const visited = useRef(new Set(["chat:new"]));
+  go = useNavigate();
+  const { pathname } = useLocation();
+  const current = (
+    pathname.startsWith("/chat/")
+      ? { id: "chat:" + pathname.slice(6), kind: "session", title: "", path: pathname }
+      : pathname === "/apps"
+        ? { id: "catalog", kind: "catalog", title: "", path: pathname }
+        : null
+  ) as OpenPage | null;
+  usePageSwitch(area, unsettled ? undefined : current, pathname);
+  if (current) visited.current.add(current.id);
+  const ids = [...visited.current].filter((id) => !deleted.includes(id));
+  return h(
+    "main",
+    { ref: area },
+    !current && h("div", { key: pathname, "data-page-route": pathname }),
+    ids.map((id) =>
+      h(
+        "div",
+        {
+          key: id,
+          "data-workspace-page": id,
+          "data-pane": id === current?.id ? "full" : undefined,
+        },
+        (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
+        id.startsWith("chat:") && !loaded && h("div", { "data-slot": "skeleton" }),
+        h(Measures, { on: id === current?.id }),
+      ),
+    ),
+    docked && h("div", { "data-workspace-page": "app", "data-pane": "right" }),
+  );
+}
+
+const area = () => host.querySelector("main")!;
+const mark = () => area().dataset.pageSwitch;
+const slot = (id: string) => area().querySelector<HTMLElement>(`[data-workspace-page="${id}"]`)!;
+const waits = () => area().dataset.pageWait !== undefined;
+/** The pages standing in for one being laid out. */
+const stand = () =>
+  [...area().querySelectorAll<HTMLElement>("[data-stands]")].map((el) => el.dataset.workspacePage);
+/** Every fade of a whole page: which page, from what strength, and whether it was called off. */
+let fades: { page: string; from: number; ms: number; cancelled: boolean }[] = [];
+/** A frame of the screen, as the faked clock counts them. */
+const frame = () => pass(16);
+/** The composers drawn: the picture held in place, or the one of the page on screen. */
+const picture = () => area().querySelector<HTMLElement>(":scope > [aria-hidden=true]");
+const visit = (to: string, replace = false) => act(async () => go(to, { replace }));
+const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+async function mount(at: string) {
+  await act(async () => root.render(h(MemoryRouter, { initialEntries: [at] }, h(Area))));
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "performance",
+    ],
+  });
+  document.documentElement.style.cssText =
+    "--duration-spring-effects-default: 232ms; --duration-spring-effects-fast: 153ms; --duration-spring-effects-through: 51ms";
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reduced && query.includes("reduced-motion"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  // jsdom draws nothing: an element is on screen while it is in the document.
+  Object.assign(HTMLElement.prototype, {
+    checkVisibility(this: HTMLElement) {
+      return this.isConnected;
+    },
+    getAnimations: () => [],
+    animate(
+      this: HTMLElement,
+      { opacity }: { opacity: number[] },
+      { duration }: KeyframeAnimationOptions,
+    ) {
+      const page = this.dataset.workspacePage ?? this.dataset.pageRoute;
+      if (!page) return { finished: Promise.resolve() };
+      const fade = { page, from: opacity[0]!, ms: Number(duration), cancelled: false };
+      fades.push(fade);
+      return { cancel: () => (fade.cancelled = true) };
+    },
+  });
+  loaded = true;
+  [deleted, fades, docked, unsettled, reduced] = [[], [], false, false, false];
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  for (const name of ["checkVisibility", "getAnimations", "animate"])
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+  document.documentElement.style.cssText = "";
+});
+
+describe("one conversation for another", () => {
+  /** On conversation a, then on b, which loads. */
+  async function opens() {
+    await mount("/chat/a");
+    loaded = false;
+    await visit("/chat/b");
+  }
+  /** What b loads has come. */
+  const load = () => slot("chat:b").querySelector("[data-slot=skeleton]")!.remove();
+
+  it("stands until the other has loaded and been laid out, then both change in one frame", async () => {
+    await opens();
+    expect(found).toBe("conversation");
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    await pass(48);
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    load();
+    await frame();
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    await frame();
+    expect([waits(), stand()]).toEqual([false, []]);
+    // The slots' own fades stay off for the change itself, and come back after it.
+    expect(mark()).toBe("conversation");
+    await pass(232);
+    expect(mark()).toBeUndefined();
+    expect(fades).toEqual([]);
+  });
+
+  it("is laid out unseen for a frame also when it has nothing to load", async () => {
+    await mount("/chat/a");
+    await visit("/chat/b");
+    expect(stand()).toEqual(["chat:a"]);
+    await frame();
+    await frame();
+    expect([waits(), stand()]).toEqual([false, []]);
+  });
+
+  it("is shown with everything that moved in it at its end, but for what never ends", async () => {
+    await opens();
+    const motion = (endTime: number) => ({
+      timeline: document.timeline,
+      effect: { getComputedTiming: () => ({ endTime }) },
+      finish: vi.fn(),
+    });
+    const [fade, spinner] = [motion(232), motion(Infinity)];
+    slot("chat:b").getAnimations = () => [fade, spinner] as unknown as Animation[];
+    load();
+    await frame();
+    expect(fade.finish).not.toHaveBeenCalled();
+    await frame();
+    expect(fade.finish).toHaveBeenCalledTimes(1);
+    expect(spinner.finish).not.toHaveBeenCalled();
+  });
+
+  it("stands for a tenth of a second at most: then the other is shown as it loads", async () => {
+    await opens();
+    await pass(96);
+    expect(stand()).toEqual(["chat:a"]);
+    await frame();
+    expect([waits(), stand()]).toEqual([false, []]);
+    expect(slot("chat:b").querySelector("[data-slot=skeleton]")).not.toBeNull();
+    expect(fades).toEqual([]);
+  });
+
+  it("stands for the next one too when the reader goes on, never one that was not seen", async () => {
+    await opens();
+    await visit("/chat/c");
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    await visit("/chat/a");
+    expect([waits(), stand()]).toEqual([false, []]);
+  });
+
+  it("keeps an app docked beside both on screen", async () => {
+    docked = true;
+    await opens();
+    expect(stand()).toEqual(["chat:a", "app"]);
+  });
+
+  it("waits for nothing when the one on screen was deleted", async () => {
+    await mount("/chat/a");
+    [deleted, loaded] = [["chat:a"], false];
+    await visit("/chat/b");
+    expect([waits(), stand()]).toEqual([false, []]);
+  });
+
+  it("is told once the layout has followed the address", async () => {
+    await mount("/chat/a");
+    unsettled = true;
+    await visit("/chat/b");
+    expect([mark(), waits()]).toEqual([undefined, false]);
+  });
+
+  it("takes a conversation with a focused app docked beside it for the conversation", () => {
+    const [a, b, app] = [
+      { id: "chat:a", kind: "session", title: "", path: "/chat/a" },
+      { id: "chat:b", kind: "session", title: "", path: "/chat/b" },
+      { id: "catalog", kind: "catalog", title: "", path: "/apps", catalogDock: true },
+    ] as OpenPage[] as [OpenPage, OpenPage, OpenPage];
+    const pages = [a, b, app];
+    const showing = (current: OpenPage | null, ...visible: OpenPage[]) =>
+      pageOnScreen({ pages, visible: visible.map((page) => page.id), focus: "" } as never, current);
+    expect(showing(app, a, app)).toBe(a);
+    expect(pageSwitch(a, b, false)).toBe("conversation");
+    // Shown alone, the app is the page; at an address outside the workspace there is none.
+    expect(showing(app, app)).toBe(app);
+    expect(showing(null, a, app)).toBeNull();
+    // The address is already b's, the slots still show a.
+    expect(showing(b, a)).toBeUndefined();
+  });
+});
+
+describe("any other change of page", () => {
+  it("brings the arriving page up from a visible strength at once, and nothing stands", async () => {
+    await mount("/chat/a");
+    expect(fades).toEqual([]);
+    loaded = false;
+    for (const [to, page] of [
+      ["/apps", "catalog"],
+      ["/agents", "/agents"],
+      ["/agents/one", "/agents/one"],
+      ["/chat/b", "chat:b"],
+    ] as const) {
+      await visit(to);
+      expect(mark()).toBe("page");
+      expect([waits(), stand()]).toEqual([false, []]);
+      expect(fades.at(-1)).toEqual({ page, from: 0.6, ms: 232, cancelled: false });
+    }
+    // One change ends the fade of the one before: a page left is gone at once.
+    expect(fades.map((fade) => fade.cancelled)).toEqual([true, true, true, false]);
+    await pass(232);
+    expect(mark()).toBeUndefined();
+  });
+
+  it("keeps that fade under reduced motion, on the fast spring", async () => {
+    reduced = true;
+    await mount("/chat/a");
+    await visit("/agents");
+    expect(fades).toEqual([{ page: "/agents", from: 0.6, ms: 153, cancelled: false }]);
+  });
+
+  it("ends the wait of a conversation left before it was seen", async () => {
+    await mount("/chat/a");
+    loaded = false;
+    await visit("/chat/b");
+    await visit("/apps");
+    expect([mark(), waits(), stand()]).toEqual(["page", false, []]);
+  });
+
+  it("tells the first send from opening another conversation", async () => {
+    await mount("/chat/new");
+    await visit("/chat/made", true);
+    expect(mark()).toBe("sent");
+    expect([waits(), fades.at(-1)?.page]).toEqual([false, "chat:made"]);
+    expect(picture()).not.toBeNull();
+    await visit("/chat/new");
+    await visit("/chat/other");
+    expect(mark()).toBe("conversation");
+    expect(picture()).toBeNull();
+  });
+});
+
+describe("the composer through the first send", () => {
+  async function send() {
+    loaded = false;
+    await mount("/chat/new");
+    area().querySelector("textarea")!.value = "typed";
+    await visit("/chat/made", true);
+  }
+
+  it("stands still until the conversation has drawn its own", async () => {
+    await send();
+    await pass(400);
+    expect(picture()!.inert).toBe(true);
+    expect(picture()!.querySelector("textarea")!.value).toBe("typed");
+    expect(document.querySelectorAll("#foot-chat\\:new")).toHaveLength(1);
+    expect(area().dataset.composerHeld).toBe("");
+    // It loads: in the next frame the picture has gone, and the real one is no longer held back.
+    loaded = true;
+    area()
+      .querySelector("[data-pane]")!
+      .append(
+        Object.assign(document.createElement("div"), {
+          innerHTML: FOOT,
+        }).firstChild!,
+      );
+    expect(picture()).not.toBeNull();
+    await pass(17);
+    expect(picture()).toBeNull();
+    expect(area().dataset.composerHeld).toBeUndefined();
+  });
+
+  it("waits for the arriving page to have faded in", async () => {
+    await send();
+    const slot = area().querySelector<HTMLElement>("[data-pane]")!;
+    slot.innerHTML = FOOT;
+    slot.getAnimations = () => [{}] as Animation[];
+    await pass(100);
+    expect(picture()).not.toBeNull();
+    slot.getAnimations = () => [];
+    await pass(17);
+    expect(picture()).toBeNull();
+  });
+
+  it("stands for as long as the conversation is loading", async () => {
+    await send();
+    const pane = area().querySelector("[data-pane]")!;
+    for (const slot of ["skeleton", "history-loading", "page-loading"]) {
+      pane.innerHTML = `<div data-slot="${slot}">`;
+      await pass(5000);
+      expect(picture()).not.toBeNull();
+    }
+    pane.innerHTML = FOOT;
+    await pass(17);
+    expect(picture()).toBeNull();
+  });
+
+  it("goes when the conversation never draws one, or another page takes over", async () => {
+    await send();
+    // It failed: neither loading any more nor drawing a composer.
+    area().querySelector("[data-pane] [data-slot=skeleton]")!.remove();
+    await pass(2100);
+    expect(picture()).toBeNull();
+    await visit("/chat/new");
+    await visit("/chat/again", true);
+    expect(picture()).not.toBeNull();
+    await visit("/apps");
+    expect(picture()).toBeNull();
+  });
+});

@@ -172,6 +172,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
   const liveReady = !stream.loading && !stream.error;
+  // The input box does not wait for the messages: what it shows is known before they are read.
+  const composerStands = !stream.error || offline !== null;
   const copy = offline !== null ? offlineItems(offline) : null;
   // While the live read cannot show (held for the machine, reading again now that it is back,
   // given up), the copy stands in — in the same stream, so the reader stays where they were.
@@ -258,23 +260,25 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           onRetry={stream.retry}
                         />
                       ) : stream.loading ? (
-                        stream.parkedReady ? (
-                          // Parked controller is already in memory and hydrates on the very next
-                          // frame: skip mounting/unmounting the skeleton DOM on Frame 1.
-                          <div className="min-h-0 flex-1" />
-                        ) : (
-                          // The skeleton, and past a second, for a conversation on a machine, how far
-                          // its newest messages have come over and how the link stands.
-                          <HistoryLoading
-                            projectId={projectId}
-                            sessionId={selected.sessionId}
-                            progress={stream.transfer.window}
-                            onRetryNow={stream.retryNow}
-                          />
-                        )
+                        // Parked controller is already in memory and hydrates on the very next
+                        // frame: skip mounting/unmounting the skeleton DOM on Frame 1. It is
+                        // marked as loading: a page empty for that frame is not to be shown.
+                        <div
+                          data-slot={stream.parkedReady ? "page-loading" : undefined}
+                          className="min-h-0 flex-1"
+                        >
+                          {/* The skeleton, and past a second, for a conversation on a machine, how
+                              far its newest messages have come over and how the link stands. */}
+                          {!stream.parkedReady && (
+                            <HistoryLoading
+                              projectId={projectId}
+                              sessionId={selected.sessionId}
+                              progress={stream.transfer.window}
+                              onRetryNow={stream.retryNow}
+                            />
+                          )}
+                        </div>
                       ) : null}
-                      {/* A resumed pane reopens its stream. Keep the composer mounted while
-                          history loads so its unsent text, files and selection survive. */}
                       <Activity mode={liveReady || showCopy ? "visible" : "hidden"}>
                         {/* The empty state shares the same structure as the message stream (message
                            area + bottom input area). The first message leaves the composer in place. */}
@@ -329,9 +333,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           />
                         </Arrival>
                       </Activity>
-                      {/* Its own Activity: the input box stands while the machine is out of
-                          reach, its cover saying where things stand, over the copy or a note. */}
-                      <Activity mode={liveReady || offline !== null ? "visible" : "hidden"}>
+                      {/* Its own Activity: the input box stands while the messages load, and while the
+                          machine is out of reach, its cover saying where things stand, over the
+                          copy or a note. */}
+                      <Activity mode={composerStands ? "visible" : "hidden"}>
                         <div
                           ref={
                             bottomMount.open && bottomMount.view?.merged

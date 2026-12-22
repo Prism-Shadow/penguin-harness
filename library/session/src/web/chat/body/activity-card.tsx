@@ -42,6 +42,7 @@ import {
   useSessionUiContext,
   writeGroupDisclosure,
 } from "../session-ui-state";
+import { useRowArrivals } from "./row-arrivals";
 import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
 
 export const DEFAULT_ACTIVITY_DISPLAY_MODE = "standard";
@@ -446,6 +447,15 @@ export function ActivityGroup({
     );
   }
 
+  // A row appended while the group is open arrives (row-arrivals.ts).
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useRowArrivals(
+    rowsRef,
+    rows?.map((row) => row.key),
+    shown,
+    state === "running" || state === "waiting",
+  );
+
   // Defer instantiating collapsed step trees until this group has actually been opened once.
   const everShownRef = useRef(shown);
   if (shown) everShownRef.current = true;
@@ -472,10 +482,15 @@ export function ActivityGroup({
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent data-slot="body">
           {renderBody && (
-            <div data-slot="rows" className="flex min-w-0 flex-col gap-2">
+            <div ref={rowsRef} data-slot="rows" className="flex min-w-0 flex-col gap-2">
               {rows !== undefined
                 ? heldRows().map((row) => (
-                    <div key={row.key} data-depth="1" className="min-w-0">
+                    <div
+                      key={row.key}
+                      data-row-key={String(row.key)}
+                      data-depth="1"
+                      className="min-w-0"
+                    >
                       {typeof row.content === "function" ? row.content() : row.content}
                     </div>
                   ))

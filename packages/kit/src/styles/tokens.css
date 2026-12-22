@@ -163,6 +163,12 @@
  * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
  * and the loops have a fixed time each.
  */
+/* Registered, so script reads its calc() as one resolved time. */
+@property --duration-spring-effects-through {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 0s;
+}
 @layer components {
 :root {
   --duration-state: 150ms;
@@ -172,6 +178,15 @@
   /* How far a surface that leaves in place shrinks as it fades (a popup, a toast closed behind the
      front one): a hint of going, smaller than the entrance's --motion-from-scale (0.96). */
   --motion-exit-scale: 0.99;
+  /* effects.through: the exit of a fade-through, where one text takes another's place. Both fades
+     start on the same frame, so the exit is effects.fast in a third of its time: it is under a
+     fifth of its strength before the entrance (effects.default) passes a fifth, and no frame shows
+     both. Under reduced motion the entrance is effects.fast, so the exit takes a quarter. */
+  --duration-spring-effects-through: calc(var(--duration-spring-effects-fast) / 3);
+  --ease-spring-effects-through: var(--ease-spring-effects-fast);
+  @media (prefers-reduced-motion: reduce) {
+    --duration-spring-effects-through: calc(var(--duration-spring-effects-fast) / 4);
+  }
   /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
      the drawer carries on at the finger's pace, scaled by the swipe's strength. */
   --duration-drawer-exit: 250ms;
