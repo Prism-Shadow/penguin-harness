@@ -82,6 +82,10 @@ export interface PaletteSourceResult {
   items: readonly PaletteItem[];
   /** An answer is on its way; the items shown are the last ones the source had. */
   pending?: boolean;
+  /** How many things there are, when `items` holds fewer of them. */
+  total?: number;
+  /** There may be more than the source can tell: the count is what it knows of, and says so. */
+  more?: boolean;
   /**
    * The source has things to find although it shows no rows now (Settings, whose rows appear
    * only once something is typed). Without it, a source is offered only while it has rows.

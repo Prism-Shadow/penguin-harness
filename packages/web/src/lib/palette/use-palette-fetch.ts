@@ -13,8 +13,12 @@ import { useEffect, useRef, useState } from "react";
 export const PALETTE_DEBOUNCE_MS = 160;
 
 export interface PaletteFetch<T> {
+  /** The last answer that came, whichever key it was for. */
   data: T | null;
+  /** An answer to this key is on its way. */
   pending: boolean;
+  /** `data` answers this key; false while one is on its way, and when it failed to come. */
+  current: boolean;
 }
 
 /**
@@ -53,6 +57,7 @@ export function usePaletteFetch<T>(
     };
   }, [key, delay]);
 
-  if (key === null) return { data: null, pending: false };
-  return { data: answer?.data ?? null, pending: answer?.key !== key && failed !== key };
+  if (key === null) return { data: null, pending: false, current: true };
+  const current = answer?.key === key;
+  return { data: answer?.data ?? null, pending: !current && failed !== key, current };
 }

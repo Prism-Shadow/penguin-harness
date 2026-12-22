@@ -23,7 +23,7 @@ interface Call {
 }
 
 let calls: Call[] = [];
-let seen: PaletteFetch<string> = { data: null, pending: false };
+let seen: PaletteFetch<string> = { data: null, pending: false, current: true };
 let setKey: (key: string | null) => void = () => {};
 
 function Probe({ initial }: { initial: string | null }) {
@@ -42,7 +42,7 @@ function Probe({ initial }: { initial: string | null }) {
 beforeEach(() => {
   vi.useFakeTimers();
   calls = [];
-  seen = { data: null, pending: false };
+  seen = { data: null, pending: false, current: true };
 });
 
 afterEach(async () => {
@@ -75,7 +75,7 @@ describe("usePaletteFetch", () => {
     await advance(1);
     expect(calls.map((c) => c.key)).toEqual(["har"]);
     await answer(calls[0]!, "rows of har");
-    expect(seen).toEqual({ data: "rows of har", pending: false });
+    expect(seen).toEqual({ data: "rows of har", pending: false, current: true });
   });
 
   it("aborts a superseded read and never shows its late answer", async () => {
@@ -88,7 +88,7 @@ describe("usePaletteFetch", () => {
     expect(seen.data).toBeNull();
     await advance(PALETTE_DEBOUNCE_MS);
     await answer(calls[1]!, "rows of ab");
-    expect(seen).toEqual({ data: "rows of ab", pending: false });
+    expect(seen).toEqual({ data: "rows of ab", pending: false, current: true });
   });
 
   it("keeps the last answer, marked pending, while the next is on its way", async () => {
@@ -96,10 +96,10 @@ describe("usePaletteFetch", () => {
     await advance(PALETTE_DEBOUNCE_MS);
     await answer(calls[0]!, "rows of x");
     await act(async () => setKey("xy"));
-    expect(seen).toEqual({ data: "rows of x", pending: true });
+    expect(seen).toEqual({ data: "rows of x", pending: true, current: false });
     await advance(PALETTE_DEBOUNCE_MS);
     await answer(calls[1]!, "rows of xy");
-    expect(seen).toEqual({ data: "rows of xy", pending: false });
+    expect(seen).toEqual({ data: "rows of xy", pending: false, current: true });
   });
 
   it("asks nothing and shows nothing for a null key", async () => {
@@ -107,7 +107,7 @@ describe("usePaletteFetch", () => {
     await advance(PALETTE_DEBOUNCE_MS);
     await answer(calls[0]!, "rows of x");
     await act(async () => setKey(null));
-    expect(seen).toEqual({ data: null, pending: false });
+    expect(seen).toEqual({ data: null, pending: false, current: true });
     await advance(PALETTE_DEBOUNCE_MS * 4);
     expect(calls).toHaveLength(1);
   });
