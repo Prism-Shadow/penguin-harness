@@ -95,18 +95,46 @@ export function threadLines(
     const b = standIn(scene, nodes, to);
     if (a === null || b === null || a === b) continue;
     if (within(nodes, a, b) || within(nodes, b, a)) continue;
-    // Between two whole regions a line says nothing the names lit in them do not.
-    if (layout.places.get(a)!.depth === 0 && layout.places.get(b)!.depth === 0) continue;
-    // Drawn from the selected place outwards, whichever way the edge points.
-    const [start, end] = to === thread.id ? [b, a] : [a, b];
+    // In a stack of layers a line would run behind the places between; which side they are on
+    // already says who rests on whom.
+    if (nodes.get(a)!.parent === nodes.get(b)!.parent && nodes.get(a)!.layer !== undefined)
+      continue;
+    // Drawn from the selected place outwards, whichever way the edge points; and all the way from
+    // it while the step before is only a name inside a closed region.
+    const whole = layout.places.get(a)!.depth === 0 && layout.places.get(b)!.depth === 0;
+    const root = whole ? standIn(scene, nodes, thread.id) : null;
+    if (whole && (root === null || root === a || root === b)) continue;
+    const [start, end] = whole ? [root!, b] : to === thread.id ? [b, a] : [a, b];
     const key = `${start} ${end}`;
     if (lines.has(key)) continue;
     const a0 = layout.places.get(start)!.rect;
     const b0 = layout.places.get(end)!.rect;
+    if (hidden(start, b0, layout)) continue;
     const line = route(a0, b0, z, gutterFor(start, b0, layout));
     if (line) lines.set(key, { key, ...line });
   }
-  return [...lines.values()];
+  // A line to an open place means one inside it is off screen: said once is enough where another
+  // line already goes that way.
+  const open = new Set(scene.seen.filter(({ face }) => face === "open").map(({ id }) => id));
+  const ends = [...lines.keys()].map((key) => key.split(" ")[1]!);
+  const further = (end: string) =>
+    ends.some((other) => other !== end && other.split("/")[0] === end.split("/")[0]);
+  return [...lines.values()].filter(({ key }) => {
+    const end = key.split(" ")[1]!;
+    return !open.has(end) || !further(end);
+  });
+}
+
+/** True when a level line from `start` to `goal` would run behind its own siblings. */
+function hidden(start: string, goal: Rect, layout: MapLayout): boolean {
+  const { rect: a, parent } = layout.places.get(start)!;
+  if (parent === null || goal.y >= a.y + a.h || goal.y + goal.h <= a.y) return false;
+  const right = goal.x >= a.x + a.w;
+  return layout.places.get(parent)!.children.some((id) => {
+    const { rect: b } = layout.places.get(id)!;
+    if (id === start || b.y >= a.y + a.h || b.y + b.h <= a.y) return false;
+    return right ? b.x > a.x && b.x < goal.x : b.x < a.x && b.x >= goal.x + goal.w;
+  });
 }
 
 /**

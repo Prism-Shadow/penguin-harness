@@ -13,21 +13,27 @@ import { fitScale } from "./geometry";
 import type { Rect, Size } from "./geometry";
 import { PLANS } from "./plan";
 import type { Plan, PlanName } from "./plan";
+import { textWidth } from "./words";
 
 /**
  * In CSS pixels, at the scale a place opens at: its heading (name and sentence) and its margins.
  * A capability's heading carries its app's icon.
  */
 const FRAME = {
-  region: { head: 92, pad: 24 },
+  region: { head: 100, pad: 24 },
   capability: { head: 112, pad: 20 },
   other: { head: 78, pad: 14 },
 };
+/** The heading's column in a place this many times wider than high. */
+const FLAT = 4.4;
+const BESIDE = 208;
+/** The shape of a card (width by height) that only has text, and of one that holds more places. */
+const CARD = 2.6;
+const DEEP_CARD = 1.5;
 const GAP = 10;
-/** The least room a child gets: its name on up to two lines. */
-const MIN_CHILD: Size = { w: 130, h: 42 };
-/** In a stack of layers, one line and no more: the shape of the stack matters more. */
-const MIN_LAYER: Size = { w: 108, h: 30 };
+/** The least room a child gets; wider where its name asks for more (`roomForNames`). */
+const MIN_CHILD: Size = { w: 120, h: 42 };
+const MIN_LAYER: Size = { w: 90, h: 30 };
 const LAYER_GAP = 6;
 /** A place opens once it takes up this much of the canvas: until then it lists what it holds. */
 const OPENS_AT = 0.62;
@@ -42,8 +48,12 @@ export interface Place {
   seenAt: number;
   /** The scale from which its children show. Infinity: a leaf. */
   opensAt: number;
-  /** The height of its heading strip and its side margin once open, in world units. */
+  /**
+   * The room its heading takes once open, and its margin, in world units. The heading is a strip
+   * over what is in the place, or a column left of it where the place is flat.
+   */
   head: number;
+  beside: boolean;
   pad: number;
   planned: boolean;
   /** Which way a stack of layers lies: each rests on the ones after it. undefined: no layers. */
@@ -57,31 +67,52 @@ export interface MapLayout {
   order: readonly string[];
 }
 
-/** Columns that give `count` equal cells the most room for a name, and the cells' size. */
+/**
+ * Equal cells for `count` places in `area`: of the shapes that give each name its least room, the
+ * one nearest to `aspect`; null when none does.
+ */
 export function gridCells(
   count: number,
   area: Size,
   gap: number,
   least: Size,
-): Size & { columns: number } {
-  let best = { columns: 1, w: 0, h: 0, score: -1 };
+  aspect: number,
+): (Size & { columns: number }) | null {
+  let best: (Size & { columns: number; off: number }) | null = null;
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns);
     const w = (area.w - gap * (columns - 1)) / columns;
     const h = (area.h - gap * (rows - 1)) / rows;
-    if (w <= 0 || h <= 0) continue;
-    // Past twice the least room, more height or width is worth little: prefer the even shape.
-    const score = Math.min(w / least.w, h / least.h);
-    if (score > best.score * 1.02) best = { columns, w, h, score };
+    if (w < least.w * 0.999 || h < least.h * 0.999) continue;
+    const off = Math.abs(Math.log(w / h / aspect));
+    if (best === null || off < best.off) best = { columns, w, h, off };
   }
+  if (best === null) return null;
   // A cell is a card, never a tower or a ribbon: what is left over stays empty.
   const w = Math.min(best.w, best.h * 6);
-  return { columns: best.columns, w, h: Math.min(best.h, w * 0.7) };
+  return { columns: best.columns, w, h: Math.min(best.h, w * 0.8) };
 }
 
 function ordered(nodes: NodeSummary[]): NodeSummary[] {
   const rank = (node: NodeSummary) => (node.status === "planned" ? 10 : 0) + node.weight;
   return [...nodes].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * The width in which every one of these names fits its box when it is first seen, in either
+ * language: on one line in a stack of layers, on two elsewhere, and never broken inside a word.
+ */
+function roomForNames(children: readonly NodeSummary[], lines: 1 | 2): number {
+  const widths = children.flatMap(({ title, source, kind }) =>
+    [title.zh, title.en].map((name) => {
+      if (lines === 1) return textWidth(name, 12) + 20;
+      const longest = Math.max(...name.split(/[\s-]+/).map((word) => textWidth(word, 13)));
+      return (
+        Math.max(longest, textWidth(name, 13) * 0.62) + (source || kind === "repository" ? 46 : 24)
+      );
+    }),
+  );
+  return Math.max(...widths);
 }
 
 interface Filled {
@@ -133,7 +164,7 @@ function stack(area: Rect, layers: NodeSummary[][], gap: number, least: Size): F
 
 /**
  * The children's boxes inside a place that opens at `scale`, under a heading of `head` world
- * units; null when they lack room there.
+ * units, or right of it (`beside`); null when they lack room there.
  */
 function fill(
   rect: Rect,
@@ -141,23 +172,25 @@ function fill(
   scale: number,
   head: number,
   pad: number,
+  beside: boolean,
+  aspect: number,
 ): Filled | null {
-  const area: Rect = {
-    x: rect.x + pad,
-    y: rect.y + head,
-    w: rect.w - 2 * pad,
-    h: rect.h - head - pad,
-  };
+  const area: Rect = beside
+    ? { x: rect.x + head, y: rect.y + pad, w: rect.w - head - pad, h: rect.h - 2 * pad }
+    : { x: rect.x + pad, y: rect.y + head, w: rect.w - 2 * pad, h: rect.h - head - pad };
   if (area.w <= 0 || area.h <= 0) return null;
   if (children.length > 1 && children.every((child) => child.layer !== undefined))
     return stack(area, layersOf(children), LAYER_GAP / scale, {
-      w: MIN_LAYER.w / scale,
+      w: Math.max(MIN_LAYER.w, roomForNames(children, 1)) / scale,
       h: MIN_LAYER.h / scale,
     });
   const gap = GAP / scale;
-  const least = { w: MIN_CHILD.w / scale, h: MIN_CHILD.h / scale };
-  const cell = gridCells(children.length, area, gap, least);
-  if (cell.w < least.w * 0.999 || cell.h < least.h * 0.999) return null;
+  const least = {
+    w: Math.max(MIN_CHILD.w, roomForNames(children, 2)) / scale,
+    h: MIN_CHILD.h / scale,
+  };
+  const cell = gridCells(children.length, area, gap, least, aspect);
+  if (cell === null) return null;
   const boxes = new Map(
     children.map((child, index) => [
       child.id,
@@ -234,6 +267,7 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
       seenAt,
       opensAt: Infinity,
       head: 0,
+      beside: false,
       pad: 0,
       planned: node.status === "planned",
     };
@@ -255,16 +289,23 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
       return;
     }
 
-    const { head, pad } =
+    const { head: top, pad } =
       depth === 0 ? FRAME.region : node.kind === "capability" ? FRAME.capability : FRAME.other;
+    // Text reads best on a wide card; a place that holds others needs height for them.
+    const aspect = children.some((child) => byParent.has(child.id)) ? DEEP_CARD : CARD;
+    const beside = rect.w / rect.h > FLAT;
+    const head = beside ? BESIDE : top;
+    const fillAt = (scale: number) =>
+      fill(rect, children, scale, head / scale, pad / scale, beside, aspect);
     let scale = Math.max(seenAt * 1.15, OPENS_AT * fitScale(rect, view));
-    let filled = fill(rect, children, scale, head / scale, pad / scale);
+    let filled = fillAt(scale);
     while (filled === null) {
       scale *= 1.03;
-      filled = fill(rect, children, scale, head / scale, pad / scale);
+      filled = fillAt(scale);
     }
     place.opensAt = scale;
     place.head = head / scale;
+    place.beside = beside;
     place.pad = pad / scale;
     place.layers = filled.layers;
     for (const child of children) add(child, filled.boxes.get(child.id)!, depth + 1, scale);

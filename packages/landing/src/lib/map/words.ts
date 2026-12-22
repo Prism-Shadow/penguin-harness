@@ -11,14 +11,21 @@ const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uff60
 /** The width of `text` in a typeface of `size` px. */
 export function textWidth(text: string, size: number): number {
   let ems = 0;
-  for (const letter of text) ems += WIDE.test(letter) ? 1 : letter === " " ? 0.3 : 0.58;
+  for (const letter of text)
+    ems += WIDE.test(letter)
+      ? 1
+      : /[\sfijlrt.,:;'’()/-]/.test(letter)
+        ? 0.33
+        : /[A-Zmw]/.test(letter)
+          ? 0.72
+          : 0.56;
   return ems * size;
 }
 
 /** How many lines `text` takes in `width` px; words do not share a line perfectly. */
 export function lineCount(text: string, width: number, size: number): number {
   const length = textWidth(text, size);
-  return length <= width ? 1 : Math.ceil((length * 1.12) / width);
+  return length <= width ? 1 : Math.ceil((length * 1.08) / width);
 }
 
 export interface CardText {

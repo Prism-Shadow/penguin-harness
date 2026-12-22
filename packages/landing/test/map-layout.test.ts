@@ -1,0 +1,200 @@
+/**
+ * The Harness Map's layout: every place gets a box, boxes never meet, and each has room for its
+ * name by the time it is seen. Checked on the fixture map and on maps made up to be awkward
+ * (many places, deep places, one place), for every canvas the page draws.
+ */
+import { describe, expect, it } from "vitest";
+import { fixtureAtlas } from "../../docs/map/src/fixture";
+import { splitAtlas } from "../../docs/map/src/chunks";
+import type { NodeKind, NodeSummary } from "../../docs/map/src/types";
+import { REGION_IDS } from "../../docs/map/src/types";
+import { contains, overlaps } from "../src/lib/map/geometry";
+import { insideScale, layOut } from "../src/lib/map/layout";
+import type { MapLayout } from "../src/lib/map/layout";
+import { planFor } from "../src/lib/map/plan";
+import { textWidth } from "../src/lib/map/words";
+
+const CANVASES = [
+  { w: 1880, h: 860 },
+  { w: 1440, h: 755 },
+  { w: 1024, h: 620 },
+  { w: 360, h: 595 },
+];
+
+const { index, world } = splitAtlas(fixtureAtlas);
+
+function made(id: string, parent: string | null, kind: NodeKind, extra: Partial<NodeSummary> = {}) {
+  const title = `Place ${id.split("/").pop()}`;
+  const text = { zh: title, en: title };
+  return {
+    id,
+    parent,
+    kind,
+    title: text,
+    line: text,
+    status: "shipped",
+    weight: 1,
+    ...extra,
+  } as NodeSummary;
+}
+
+/** The regions, with `count` places in one of them, each holding `inner` more. */
+function crowded(region: string, count: number, inner = 0): NodeSummary[] {
+  return [
+    ...REGION_IDS.map((id) => made(id, null, "region")),
+    ...Array.from({ length: count }, (_, i) => [
+      made(`${region}/p${i}`, region, "part"),
+      ...Array.from({ length: inner }, (_, j) =>
+        made(`${region}/p${i}/q${j}`, `${region}/p${i}`, "part"),
+      ),
+    ]).flat(),
+  ];
+}
+
+const layered = [
+  ...crowded("scenarios", 0),
+  ...[0, 0, 0, 0, 1, 2, 2, 3, 4, 5, 5, 5, 5, 5, 6, 7, 8, 9].map((layer, i) =>
+    made(`libraries/l${i}`, "libraries", "library", { layer }),
+  ),
+];
+
+const MAPS: [string, NodeSummary[]][] = [
+  ["the fixture", index.nodes],
+  ["one place in a region", crowded("rules", 1)],
+  ["sixty places in a region", crowded("repositories", 60)],
+  ["places three levels deep", crowded("extensions", 7, 9)],
+  ["a deep stack of layers", layered],
+  [
+    "names that cannot break",
+    [
+      ...crowded("repositories", 20),
+      made(
+        "repositories/x/model-message-stream-protocol-implementation",
+        "repositories",
+        "repository",
+      ),
+      made("repositories/x/internationalisationandlocalisation", "repositories", "repository"),
+    ],
+  ],
+];
+
+const eachMap = (
+  check: (nodes: NodeSummary[], layout: MapLayout, view: { w: number; h: number }) => void,
+) => {
+  for (const [, nodes] of MAPS)
+    for (const view of CANVASES) check(nodes, layOut(nodes, planFor(view.w), view), view);
+};
+
+describe("the Harness Map's layout", () => {
+  it("places everything but what only the detail panel shows", () => {
+    eachMap((nodes, layout) => {
+      const expected = nodes.filter((node) => node.weight !== 3).map((node) => node.id);
+      expect([...layout.places.keys()].sort()).toEqual(expected.sort());
+    });
+  });
+
+  it("keeps each place inside the one that holds it, clear of its heading", () => {
+    eachMap((_, { places }) => {
+      for (const place of places.values()) {
+        if (place.parent === null) continue;
+        const holder = places.get(place.parent)!;
+        const { rect, head, beside } = holder;
+        const free = beside
+          ? { ...rect, x: rect.x + head, w: rect.w - head }
+          : { ...rect, y: rect.y + head, h: rect.h - head };
+        expect(contains(free, place.rect, 1e-6), place.id).toBe(true);
+      }
+    });
+  });
+
+  it("never lets two places of one level meet", () => {
+    eachMap((_, { places }) => {
+      const levels = new Map<string | null, string[]>();
+      for (const { id, parent } of places.values())
+        levels.set(parent, [...(levels.get(parent) ?? []), id]);
+      for (const level of levels.values())
+        for (const [i, a] of level.entries())
+          for (const b of level.slice(i + 1))
+            expect(overlaps(places.get(a)!.rect, places.get(b)!.rect, 1e-6), `${a} ${b}`).toBe(
+              false,
+            );
+    });
+  });
+
+  it("opens a place only once the names in it have room", () => {
+    eachMap((nodes, { places }) => {
+      const titles = new Map(nodes.map((node) => [node.id, node.title]));
+      for (const { children, opensAt, id } of places.values()) {
+        if (id === "capabilities" || places.get(id)!.parent === "capabilities") continue;
+        for (const child of children) {
+          const { w, h } = places.get(child)!.rect;
+          const longest = Math.max(
+            ...Object.values(titles.get(child)!)
+              .flatMap((name) => name.split(/[\s-]/))
+              .map((word) => textWidth(word, 12)),
+          );
+          expect(w * opensAt, child).toBeGreaterThanOrEqual(longest + 12);
+          expect(h * opensAt, child).toBeGreaterThanOrEqual(28);
+        }
+      }
+    });
+  });
+
+  it("shows what is in a place when the reader goes in", () => {
+    eachMap((_, { places }, view) => {
+      for (const place of places.values())
+        if (place.children.length > 0)
+          expect(insideScale(place, view), place.id).toBeGreaterThanOrEqual(place.opensAt);
+    });
+  });
+
+  it("names every capability on the world itself, in a box a finger can hit", () => {
+    for (const view of CANVASES) {
+      const { places } = layOut(world.nodes, planFor(view.w), view);
+      const capabilities = world.nodes.filter((node) => node.kind === "capability");
+      expect(capabilities.length).toBeGreaterThan(0);
+      for (const { id, parent } of capabilities) {
+        expect(places.get(parent!)!.opensAt).toBe(0);
+        expect(places.get(id)!.rect.w).toBeGreaterThanOrEqual(120);
+        expect(places.get(id)!.rect.h).toBeGreaterThanOrEqual(36);
+      }
+    }
+  });
+
+  it("does not move a region or a capability when the rest of the map arrives", () => {
+    for (const view of CANVASES) {
+      const early = layOut(world.nodes, planFor(view.w), view);
+      const full = layOut(index.nodes, planFor(view.w), view);
+      for (const { id, kind } of world.nodes)
+        if (kind === "region" || kind === "group" || kind === "capability")
+          if (id.split("/").length === 1 || id.startsWith("capabilities/"))
+            expect(full.places.get(id)!.rect).toEqual(early.places.get(id)!.rect);
+    }
+  });
+
+  it("puts a library before every library it rests on, along one direction", () => {
+    for (const view of CANVASES) {
+      const { places } = layOut(layered, planFor(view.w), view);
+      const direction = places.get("libraries")!.layers;
+      expect(direction).toBeDefined();
+      const at = (id: string) =>
+        direction === "across" ? places.get(id)!.rect.x : places.get(id)!.rect.y;
+      const libraries = layered.filter((node) => node.kind === "library");
+      for (const a of libraries)
+        for (const b of libraries) {
+          if (a.layer! > b.layer!) expect(at(a.id)).toBeLessThan(at(b.id));
+          if (a.layer === b.layer) expect(at(a.id)).toBe(at(b.id));
+        }
+    }
+  });
+
+  it("puts planned places after what is there today", () => {
+    const nodes = [
+      ...crowded("rules", 0),
+      made("rules/later", "rules", "part", { status: "planned" }),
+      made("rules/now", "rules", "part"),
+    ];
+    const layout = layOut(nodes, "wide", CANVASES[1]!);
+    expect(layout.places.get("rules")!.children).toEqual(["rules/now", "rules/later"]);
+  });
+});

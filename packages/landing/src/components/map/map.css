@@ -395,6 +395,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.map-holds > [data-lit] {
+  border-color: transparent;
+  background: var(--map-lit-land);
+  color: var(--map-lit-ink);
+}
 .map-status {
   flex-shrink: 0;
   padding: 0 0.375rem;
@@ -440,6 +445,27 @@
 .map-place[data-face="open"]:is([data-role="tile"], [data-role="cell"]) .map-name {
   font-size: clamp(16px, calc(var(--z) / var(--o) * 18px), 26px);
 }
+/* A flat place keeps its heading in a column, left of what it holds. */
+.map-place[data-face="open"][data-beside] > .map-face {
+  bottom: 0;
+  width: calc(var(--head) * var(--z) * 1px);
+  height: auto;
+}
+.map-place[data-face="open"][data-beside]:not([data-role="main"]) .map-line {
+  -webkit-line-clamp: 4;
+}
+.map-place[data-face="open"][data-beside] .map-stat {
+  position: static;
+  display: block;
+  margin-top: 0.5rem;
+  text-align: left;
+}
+.map-place[data-face="open"][data-beside] > .map-meters {
+  top: auto;
+  right: auto;
+  bottom: var(--pad);
+  left: var(--pad);
+}
 .map-axis {
   position: absolute;
   top: calc(var(--pad) + 1.7rem);
@@ -471,6 +497,10 @@
 .map-stage[data-tall] .map-place[data-role="main"] .map-face {
   display: block;
 }
+.map-stage[data-tall] .map-place[data-role="main"] .map-line {
+  font-size: clamp(12px, calc(var(--z) * 13px), 17px);
+  -webkit-line-clamp: 2;
+}
 .map-place[data-role="group"] > .map-face {
   display: flex;
   align-items: baseline;
@@ -482,8 +512,6 @@
   font-size: clamp(12px, calc(var(--z) * 13px), 22px);
 }
 .map-place[data-role="group"] .map-line {
-  /* Beside its name only once the map is large enough for both. */
-  opacity: calc((var(--z) - 1.3) * 8);
   margin: 0;
   font-size: clamp(12px, calc(var(--z) * 12px), 15px);
   -webkit-line-clamp: 1;
@@ -906,6 +934,14 @@ a.map-chip:hover {
   font-variant-numeric: tabular-nums;
   text-align: right;
   overflow-wrap: anywhere;
+}
+/* A long value gets the line under its label. */
+.map-facts > div[data-long] {
+  display: block;
+}
+.map-facts > div[data-long] dd {
+  margin-top: 0.125rem;
+  text-align: left;
 }
 .map-facts a {
   text-decoration: underline;

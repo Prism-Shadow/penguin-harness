@@ -44,10 +44,11 @@ export interface PlaceViewProps {
   largest: number | null;
   /** Says which way its layers rest on each other, once they show. */
   axis: string | null;
-  /** Whether there is room for its sentence. */
+  /** Whether there is room for its number beside its name, and for its sentence. */
+  stat: boolean;
   sentence: boolean;
   /** The names of what it holds, as many as there is room for, and how many are left out. */
-  holds: readonly string[];
+  holds: readonly { name: string; lit: boolean }[];
   more: number;
   plannedLabel: string;
   experimentalLabel: string;
@@ -80,6 +81,7 @@ export const PlaceView = memo(function PlaceView({
   later,
   largest,
   axis,
+  stat,
   sentence,
   holds,
   more,
@@ -108,6 +110,7 @@ export const PlaceView = memo(function PlaceView({
       data-role={role}
       data-region={node.id.split("/", 1)[0]}
       data-face={face}
+      data-beside={place.beside ? "" : undefined}
       data-dim={dim ? "" : undefined}
       data-lit={lit ? "" : undefined}
       data-selected={selected ? "" : undefined}
@@ -140,13 +143,15 @@ export const PlaceView = memo(function PlaceView({
         {sentence && <span className="map-line">{node.line[locale]}</span>}
         {holds.length > 0 && (
           <span className="map-holds">
-            {holds.map((name) => (
-              <span key={name}>{name}</span>
+            {holds.map(({ name, lit }) => (
+              <span key={name} data-lit={lit ? "" : undefined}>
+                {name}
+              </span>
             ))}
             {more > 0 && <span>+{more}</span>}
           </span>
         )}
-        {node.stat && (
+        {stat && node.stat && (
           <span className="map-stat">
             <b>{node.stat.value[locale]}</b> {node.stat.label[locale]}
             {later > 0 && role === "region" && (

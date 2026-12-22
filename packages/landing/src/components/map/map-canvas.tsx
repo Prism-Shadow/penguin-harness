@@ -17,22 +17,22 @@ import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import type { AtlasWorld } from "../../../../docs/map/src/types";
 import { siteHref, writeAddress } from "../../lib/map/address";
 import { MapDriver } from "../../lib/map/driver";
-import { clamp, cover, fitScale, frame, toScreen } from "../../lib/map/geometry";
+import { cover, fitScale, frame, toScreen } from "../../lib/map/geometry";
 import type { Camera, Rect } from "../../lib/map/geometry";
 import { insideScale, pathTo } from "../../lib/map/layout";
 import type { MapLayout } from "../../lib/map/layout";
 import { neighbour } from "../../lib/map/neighbour";
 import type { Direction } from "../../lib/map/neighbour";
 import { placeAt, sceneAt } from "../../lib/map/scene";
-import type { Face, Scene } from "../../lib/map/scene";
+import type { Scene } from "../../lib/map/scene";
 import { gutterFor, litInside, route, standIn, threadLines, within } from "../../lib/map/thread";
 import type { NodeIndex, Thread } from "../../lib/map/thread";
-import { cardText, namesThatFit } from "../../lib/map/words";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
 import { Minimap } from "./minimap";
 import { PlaceView, roleOf } from "./place-view";
-import type { Meter, PlaceViewProps } from "./place-view";
+import type { Meter } from "./place-view";
+import { usePlaceText } from "./use-place-text";
 import { ZoomControls } from "./zoom-controls";
 
 /** What the reader wants to see: the world, one place among its neighbours, or its inside. */
@@ -75,9 +75,29 @@ export interface MapCanvasProps {
   onWandered: (id: string | null) => void;
 }
 
+/** The part of a key press the map reads, from React or from the document. */
+type KeyPress = Pick<
+  KeyboardEvent,
+  "key" | "altKey" | "metaKey" | "ctrlKey" | "shiftKey" | "preventDefault"
+> & { target: EventTarget | null };
+
 const MARGIN = 20;
 const DOUBLE_MS = 380;
 const NONE: readonly never[] = [];
+
+/** Moves `camera` no more than it takes to have `rect` in `room`; false when it is there. */
+function bring(camera: Camera, rect: Rect, room: Rect): boolean {
+  const at = toScreen(rect, camera);
+  const shift = (start: number, length: number, from: number, space: number) =>
+    start < from
+      ? from - start
+      : Math.min(0, Math.max(from + space - (start + length), from - start));
+  const dx = shift(at.x, at.w, room.x, room.w);
+  const dy = shift(at.y, at.h, room.y, room.h);
+  camera.x += dx;
+  camera.y += dy;
+  return Math.hypot(dx, dy) > 1;
+}
 
 /** Kept free along the foot for the zoom buttons and the hint. */
 const FOOT = 52;
@@ -138,8 +158,8 @@ export function MapCanvas({
   const minScale = homeScale(layout, room);
   const maxScale = useMemo(() => {
     let max = 4;
-    for (const { rect, children } of layout.places.values())
-      if (children.length === 0) max = Math.max(max, 340 / rect.w);
+    for (const { rect, opensAt } of layout.places.values())
+      max = Math.max(max, opensAt === Infinity ? 340 / rect.w : opensAt * 1.2);
     return max;
   }, [layout]);
 
@@ -214,6 +234,7 @@ export function MapCanvas({
       const far = !inside && holder.opensAt === 0 && roleOf(place) === "tile";
       if (far) return { camera: homeCamera(), home: true, shows: null };
       const camera = frame(holder.rect, room, insideScale(holder, room));
+      if (holder !== place) bring(camera, place.rect, room);
       return { camera: cover(camera, layout.size, room), home: false, shows: holder.id };
     },
     [layout, room, homeCamera],
@@ -238,15 +259,8 @@ export function MapCanvas({
         const place = layout.places.get(id);
         if (!place) return;
         if (home.current && layout.size.h * minScale <= room.h + 1) return go(homeCamera());
-        const at = toScreen(place.rect, driver.camera);
-        const shift = (start: number, length: number, from: number, space: number) =>
-          start < from
-            ? from - start
-            : Math.min(0, Math.max(from + space - (start + length), from - start));
-        const dx = shift(at.x, at.w, room.x, room.w);
-        const dy = shift(at.y, at.h, room.y, room.h);
-        const { x, y, z } = driver.camera;
-        if (Math.hypot(dx, dy) > 1) driver.fly({ x: x + dx, y: y + dy, z });
+        const camera = { ...driver.camera };
+        if (bring(camera, place.rect, room)) driver.fly(camera);
       },
       camera: () => driverRef.current!.destination,
       restore: (camera) => {
@@ -308,8 +322,10 @@ export function MapCanvas({
       ?.focus({ preventScroll: true });
   }, [focused, scene]);
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyPress) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
+    // The zoom buttons keep their own keys.
+    if (event.key !== "Escape" && (event.target as Element).closest("button")) return;
     const driver = driverRef.current!;
     const arrows: Record<string, Direction> = {
       ArrowLeft: "left",
@@ -355,30 +371,32 @@ export function MapCanvas({
     act();
   };
 
+  // With the focus nowhere, after a click on the open map say, the keys still belong to the map.
+  const keys = useRef(onKeyDown);
+  keys.current = onKeyDown;
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.target === document.body) keys.current(event);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   // ---- what is lit -------------------------------------------------------------------------
   const chips = useMemo(
     () => (thread ? litInside(scene, nodes, thread) : new Map<string, string[]>()),
     [thread, scene, nodes],
   );
-  // As many of them by name as the place has room for, under its own name.
-  const chipsIn = useMemo(() => {
-    const at = new Map<string, { shown: PlaceViewProps["chips"]; more: number }>();
-    for (const [id, inside] of chips) {
-      const { rect } = layout.places.get(id)!;
-      const names = inside.map((one) => nodes.get(one)!.title[locale]);
-      const pad = clamp(scale * 18, 10, 26);
-      const height = rect.h * scale - pad - clamp(scale * 27, 20, 42) - 2;
-      const size = clamp(scale * 17, 12, 14);
-      const fit = namesThatFit(names, rect.w * scale - 2 * pad, height, size);
-      const shown = inside.slice(0, fit).map((one, index) => ({
-        id: one,
-        title: names[index]!,
-        href: siteHref(writeAddress({ id: one })),
-      }));
-      at.set(id, { shown, more: names.length - fit });
-    }
-    return at;
-  }, [chips, layout, nodes, locale, scale]);
+  const { textOf, chipsIn, later, largest } = usePlaceText({
+    scene,
+    layout,
+    nodes,
+    chips,
+    scale,
+    near: scale > minScale * 1.2,
+    planned,
+    locale,
+  });
   const lines = useMemo(
     () => (thread ? threadLines(thread, scene, nodes, layout, scale) : []),
     [thread, scene, nodes, layout, scale],
@@ -405,20 +423,6 @@ export function MapCanvas({
     });
   }, [journey, scene, nodes, layout, scale]);
 
-  /** How many planned places each place holds, and the largest size of each kind. */
-  const { later, largest } = useMemo(() => {
-    const later = new Map<string, number>();
-    const largest = new Map<string, number>();
-    for (const node of nodes.values()) {
-      if (node.size !== undefined)
-        largest.set(node.kind, Math.max(largest.get(node.kind) ?? 0, node.size));
-      if (node.status !== "planned") continue;
-      for (let at = node.parent; at !== null; at = nodes.get(at)?.parent ?? null)
-        later.set(at, (later.get(at) ?? 0) + 1);
-    }
-    return { later, largest };
-  }, [nodes]);
-
   const metersOf = (id: string): readonly Meter[] =>
     size && id in METER_REGION
       ? METER_REGION[id]!.flatMap((key) => {
@@ -428,43 +432,6 @@ export function MapCanvas({
             : [];
         })
       : NONE;
-
-  // What a closed place can say about itself in the room it has. From afar the regions keep to
-  // their sentence: only the capabilities are named there.
-  const texts = useMemo(() => {
-    const near = scale > minScale * 1.2;
-    const at = new Map<string, { sentence: boolean; holds: readonly string[]; more: number }>();
-    for (const { id, face } of scene.seen) {
-      const place = layout.places.get(id)!;
-      const role = roleOf(place);
-      if (face === "open" || role === "group") continue;
-      if (face === "name" && role !== "region") continue;
-      const node = nodes.get(id)!;
-      const names = (role === "region" && !near ? [] : place.children)
-        .filter((child) => planned || !layout.places.get(child)!.planned)
-        .map((child) => nodes.get(child)!.title[locale]);
-      const box = { w: place.rect.w * scale * 0.97, h: place.rect.h * scale * 0.97 };
-      const kind = role === "tile" ? "capability" : role === "region" ? "region" : "other";
-      const words = { title: node.title[locale], sentence: node.line[locale], names };
-      const fit = cardText(words, box, scale / place.seenAt, kind);
-      at.set(id, {
-        sentence: fit.sentence,
-        holds: names.slice(0, fit.names),
-        more: fit.names === 0 ? 0 : names.length - fit.names,
-      });
-    }
-    return at;
-  }, [scene, layout, nodes, scale, minScale, planned, locale]);
-  const textOf = (id: string, face: Face, lit: boolean) => {
-    const text = texts.get(id);
-    if (!text)
-      return {
-        sentence: face !== "name" || layout.places.get(id)!.depth === 0,
-        holds: NONE,
-        more: 0,
-      };
-    return lit ? { ...text, holds: NONE, more: 0 } : text;
-  };
 
   const open = new Set(thread ? pathTo(layout, thread.id) : []);
 
@@ -488,7 +455,12 @@ export function MapCanvas({
           const node = nodes.get(id)!;
           const place = layout.places.get(id)!;
           const inside = chips.get(id);
-          const lit = thread !== null && (thread.id === id || thread.ids.has(id));
+          const lit =
+            thread !== null &&
+            (thread.id === id ||
+              thread.ids.has(id) ||
+              // A closed place too small to list what is lit in it.
+              (inside !== undefined && place.depth > 0 && face === "name"));
           const text = textOf(id, face, inside !== undefined);
           return (
             <PlaceView
@@ -517,8 +489,9 @@ export function MapCanvas({
               largest={size && node.size !== undefined ? largest.get(node.kind)! : null}
               step={stops.get(id) ?? null}
               meters={metersOf(id)}
+              stat={text.stat}
               axis={face === "open" && place.layers ? S.map.layers[place.layers] : null}
-              sentence={text.sentence && !inside}
+              sentence={text.sentence && !(inside && place.depth === 0)}
               holds={text.holds}
               more={text.more}
               plannedLabel={S.map.status.planned}

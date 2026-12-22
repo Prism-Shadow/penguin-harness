@@ -11,6 +11,7 @@ import type { CodePlace, MapNode, NodeSummary, RegionId } from "../../../../docs
 import { siteHref } from "../../lib/map/address";
 import { loadRegion, world } from "../../lib/map/data";
 import type { NodeIndex, Thread } from "../../lib/map/thread";
+import { textWidth } from "../../lib/map/words";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
@@ -42,7 +43,7 @@ export function useDetails(regions: readonly RegionId[]): ReadonlyMap<string, Ma
 
 function sourceUrl(path: string, line?: number): string {
   const at = line === undefined ? "" : `#L${line}`;
-  return `https://github.com/Prism-Shadow/penguin-harness/blob/${world.commit}/${path}${at}`;
+  return `https://github.com/Prism-Shadow/penguin-harness/blob/${world.commit || "main"}/${path}${at}`;
 }
 
 function SourceLink({ path, line }: { path: string; line?: number }) {
@@ -223,17 +224,14 @@ export function DetailPanel({
 
       {full?.more && <About key={node.id} text={full.more[locale]} />}
 
-      {(facts.length > 0 || node.size !== undefined) && (
+      {facts.length > 0 && (
         <Block title={S.map.panel.facts}>
           <dl className="map-facts">
-            {node.size !== undefined && (
-              <div>
-                <dt>{S.map.panel.size}</dt>
-                <dd>{node.size.toLocaleString("en")}</dd>
-              </div>
-            )}
             {facts.map((fact) => (
-              <div key={fact.label.en}>
+              <div
+                key={fact.label.en}
+                data-long={textWidth(fact.value[locale], 1) > 17 ? "" : undefined}
+              >
                 <dt>{fact.label[locale]}</dt>
                 <dd>
                   {fact.path ? (
