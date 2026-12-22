@@ -10,12 +10,13 @@ import type {
   WorkspaceFileStream,
   WorkspaceFilesResponse,
   WorkspaceSearchResponse,
+  WorkspaceTrouble,
 } from "./types.js";
 
 /** WorkspaceFiles: the mechanism WorkspaceFilesService implements. */
 @Interface()
 export abstract class WorkspaceFiles {
-  abstract exists(workspace: string): Promise<boolean>;
+  abstract trouble(workspace: string): Promise<WorkspaceTrouble | null>;
   abstract statExisting(workspace: string, rels: string[]): Promise<string[]>;
   abstract statExistingWithMtime(workspace: string, rels: string[]): Promise<WorkspaceFileStat[]>;
   abstract list(workspace: string, rel: string): Promise<WorkspaceFilesResponse>;

@@ -66,7 +66,6 @@ import type {
   UsageRecording,
 } from "@prismshadow/penguin-library-observability";
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
 import path from "node:path";
 import {
   createAgent,
@@ -83,6 +82,8 @@ import {
   tracesDir,
   updatedModel,
   userText,
+  WorkspaceMissingError,
+  workspaceTrouble,
 } from "@prismshadow/penguin-core";
 import type {
   ApproveFn,
@@ -382,16 +383,10 @@ export function createCoreSessionLoader(
       // No Trace (created but never run, and the runtime object is gone since): self-heal
       // rebuild under the row's own id — a new one would leave behind everything keyed by the
       // old (a messaging binding whose replies would never go out, a terminal, the client's
-      // route). A missing Workspace → 409.
-      try {
-        const stat = await fs.stat(row.workspace);
-        if (!stat.isDirectory()) throw new Error("not a directory");
-      } catch {
-        throw new HttpError(
-          409,
-          "workspace_missing",
-          `This Session's Workspace no longer exists: ${row.workspace}, so it cannot continue. Create a new Session.`,
-        );
+      // route). A Workspace that can't be used → 409.
+      const trouble = await workspaceTrouble(row.workspace);
+      if (trouble !== null) {
+        throw toUnrecoverableError(new WorkspaceMissingError(row.workspace, trouble));
       }
       // The source this process recorded at creation, else the one the row stands for: the
       // organization runtime's are `company`, the Agent API's `api` (unrunSource), the list's
@@ -444,7 +439,7 @@ function toUnrecoverableError(err: unknown): HttpError {
     409,
     // By name: a hot reload may leave the error and this module on two copies of core.
     err instanceof Error && err.name === "WorkspaceMissingError"
-      ? "workspace_missing"
+      ? `workspace_${(err as WorkspaceMissingError).trouble}`
       : "session_unrecoverable",
     err instanceof Error ? err.message : String(err),
   );

@@ -220,11 +220,6 @@ export type ModelSwitchRefusal =
    */
   | "compaction_not_configured";
 
-/** The directory a Session works in is gone: it is never created again, so nothing can resume it there. */
-export class WorkspaceMissingError extends Error {
-  override name = "WorkspaceMissingError";
-}
-
 /**
  * A model switch refused before anything was sent or recorded: no event was produced and the
  * Session is exactly where it was. `Session.switchModel` throws it for the refusals `reason`

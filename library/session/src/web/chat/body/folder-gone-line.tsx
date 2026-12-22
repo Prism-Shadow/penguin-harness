@@ -1,6 +1,6 @@
 /**
- * The line over the message box of a conversation whose folder was deleted (use-folder-gone.ts):
- * which folder, its whole path on hover, and the one way on. A Session keeps its folder for good,
+ * The line over the message box of a conversation whose folder can't be used (use-folder-gone.ts):
+ * which folder and why, its whole path on hover, and the one way on. A Session keeps its folder for good,
  * so the way on is a new conversation in a folder chosen here, which takes along what is typed and
  * attached in the box. A message the server refused for the folder moves the focus to that button.
  */
@@ -14,6 +14,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
+import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";
 import { FolderXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
@@ -22,14 +23,16 @@ export function FolderGoneLine({
   projectId,
   agentId,
   workspace,
+  trouble,
   machineId,
   refusals,
   onMove,
 }: {
   projectId: string;
   agentId: string;
-  /** The folder that is gone, as the Session names it. */
+  /** The folder, as the Session names it. */
   workspace: string;
+  trouble: WorkspaceTrouble;
   machineId: string | null;
   refusals: number;
   /** Starts the new conversation in the folder chosen; "" is a temporary one. Absent, no way on. */
@@ -37,7 +40,8 @@ export function FolderGoneLine({
 }) {
   const t = S.chat.folderGone;
   const line = useRef<HTMLDivElement>(null);
-  const answered = useRef(refusals);
+  // The line may come with a refusal, before it was known that anything was wrong.
+  const answered = useRef(0);
   useEffect(() => {
     if (answered.current === refusals) return;
     answered.current = refusals;
@@ -51,7 +55,7 @@ export function FolderGoneLine({
     <AlertBanner ref={line} variant="warning" data-slot="banner" data-folder-gone="">
       <FolderXIcon />
       <AlertDescription>
-        {t.before}
+        {t.before[trouble]}
         <Tooltip>
           <TooltipTrigger
             render={<span tabIndex={0} className="font-medium wrap-anywhere text-foreground" />}
@@ -60,7 +64,7 @@ export function FolderGoneLine({
           </TooltipTrigger>
           <TooltipContent className="max-w-96 font-mono wrap-anywhere">{workspace}</TooltipContent>
         </Tooltip>
-        {t.after}
+        {t.after[trouble]}
       </AlertDescription>
       {onMove !== undefined && (
         <AlertAction>

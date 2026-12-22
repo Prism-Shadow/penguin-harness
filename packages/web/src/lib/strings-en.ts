@@ -5707,8 +5707,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Sending opens a new conversation on ${model} that continues this one; this conversation stays as it is`,
     modelSwitchRemove: "Remove the model for the new conversation",
     folderGone: {
-      before: "The folder this chat works in, “",
-      after: "”, no longer exists.",
+      before: {
+        missing: "The folder this chat works in, “",
+        locked: "There’s no permission to read the folder this chat works in, “",
+        unplugged: "The folder this chat works in, “",
+      },
+      after: {
+        missing: "”, no longer exists.",
+        locked: "”.",
+        unplugged: "”, is on a drive that isn’t connected.",
+      },
       move: "New chat in another folder",
     },
     modelSwitchBusyHint:
@@ -7749,6 +7757,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       path_not_found: "That path does not exist.",
       reveal_failed: "Could not open the folder.",
       workspace_missing: "This Session's Workspace no longer exists.",
+      workspace_locked: "There’s no permission to read this Session's Workspace.",
+      workspace_unplugged: "This Session's Workspace is on a drive that isn’t connected.",
       workspace_not_found: "That Workspace does not exist, or is not a directory.",
       session_not_found: "This Session no longer exists, or you do not have access.",
       session_forbidden: "You do not have access to this Session.",

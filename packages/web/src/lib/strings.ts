@@ -6016,12 +6016,20 @@ export const zh = {
     modelSwitchRemove: "移除换模型目标",
     /** Why Send is disabled with a model switch staged: the fork branches off a Trace this Session is still writing. */
     /**
-     * The line over the message box while the conversation's folder is gone, around the folder's
-     * name. A conversation keeps its folder for good, so the way on is a new one elsewhere.
+     * The line over the message box while the conversation's folder can't be used, around the
+     * folder's name. A conversation keeps its folder for good, so the way on is a new one elsewhere.
      */
     folderGone: {
-      before: "这个对话所在的文件夹“",
-      after: "”已不存在。",
+      before: {
+        missing: "这个对话所在的文件夹“",
+        locked: "没有权限读取这个对话所在的文件夹“",
+        unplugged: "这个对话所在的文件夹“",
+      },
+      after: {
+        missing: "”已不存在。",
+        locked: "”。",
+        unplugged: "”在一个没有连接的磁盘上。",
+      },
       move: "在其他文件夹新建对话",
     },
     modelSwitchBusyHint: "本轮结束后才能换模型开新会话：新会话要从当前会话的记录接续",
@@ -8084,6 +8092,8 @@ export const zh = {
       path_not_found: "该路径不存在。",
       reveal_failed: "无法打开文件夹。",
       workspace_missing: "该 Session 的 Workspace 已不存在。",
+      workspace_locked: "没有权限读取该 Session 的 Workspace。",
+      workspace_unplugged: "该 Session 的 Workspace 在一个没有连接的磁盘上。",
       workspace_not_found: "该 Workspace 不存在或不是目录。",
       session_not_found: "该 Session 已不存在，或你没有访问权限。",
       session_forbidden: "你没有访问该 Session 的权限。",
