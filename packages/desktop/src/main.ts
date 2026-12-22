@@ -87,7 +87,7 @@ import {
   session,
   shell,
 } from "electron";
-import type { WindowOpenHandlerResponse } from "electron";
+import type { MenuItemConstructorOptions, WindowOpenHandlerResponse } from "electron";
 import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-core";
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
@@ -127,7 +127,7 @@ import {
   startDesktopLog,
   stopDesktopLog,
 } from "./desktop-log.js";
-import { editMenuItems, runEditAction } from "./edit-menu.js";
+import { editMenuItems, runEditAction, runSpellingAction, spellingItems } from "./edit-menu.js";
 import { handleFolderAccessFrame } from "./folder-access.js";
 import type { FolderAccessFrameDeps } from "./folder-access.js";
 import { applyLoginShellEnv } from "./login-shell-env.js";
@@ -334,21 +334,27 @@ function hideMenuBar(target: BrowserWindow): void {
 function offerEditMenu(target: BrowserWindow): void {
   const contents = target.webContents;
   contents.on("context-menu", (_event, params) => {
-    const items = editMenuItems({
+    const entry = (label: string, run: () => void): MenuItemConstructorOptions => ({
+      label,
+      click: () => {
+        if (!contents.isDestroyed()) run();
+      },
+    });
+    const spelling = spellingItems({
+      locale: trayLocale,
+      misspelledWord: params.misspelledWord,
+      dictionarySuggestions: params.dictionarySuggestions,
+    }).map((item) => entry(item.label, () => runSpellingAction(contents, item)));
+    const edit = editMenuItems({
       locale: trayLocale,
       isEditable: params.isEditable,
       selectionText: params.selectionText,
       editFlags: params.editFlags,
-    });
-    if (items.length === 0) return;
-    Menu.buildFromTemplate(
-      items.map((item) => ({
-        label: item.label,
-        click: () => {
-          if (!contents.isDestroyed()) runEditAction(contents, item.action);
-        },
-      })),
-    ).popup({ window: target });
+    }).map((item) => entry(item.label, () => runEditAction(contents, item.action)));
+    if (spelling.length + edit.length === 0) return;
+    const between: MenuItemConstructorOptions[] =
+      spelling.length > 0 && edit.length > 0 ? [{ type: "separator" }] : [];
+    Menu.buildFromTemplate([...spelling, ...between, ...edit]).popup({ window: target });
   });
 }
 
