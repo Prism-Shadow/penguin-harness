@@ -3892,6 +3892,11 @@
       max-height: none !important;
       field-sizing: fixed;
     }
+
+    /* A list opened by typing stands under the text, which stays where it is. */
+    & .pk-prompt-input-header:has([data-slot="command"]) {
+      order: 1 !important;
+    }
   }
 
   .pk-prompt-input[data-expanded], .pk-prompt-input-dock[data-expanded] :has(.pk-prompt-input-group) {

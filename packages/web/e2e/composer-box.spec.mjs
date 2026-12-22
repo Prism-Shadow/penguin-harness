@@ -6,6 +6,9 @@
  *   is being made ready.
  * - Text put in place of selected text: the transcript stays at its end. (A browser takes the
  *   selection out and lays the page out before it puts the new text in.)
+ * - Expanded by its button: one movement up and one back down, the transcript under it unmoved and
+ *   out of reach. The caret, undo and the staged files go through it. Escape folds it back, after
+ *   an open list; so do sending and a search of the conversation. A reload keeps the text.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -119,4 +122,122 @@ test("text put in place of a selection leaves the transcript at its end", async 
     await page.waitForTimeout(400);
     expect(await fromEnd(page), `"${then}" over "${first}"`).toBeLessThan(2);
   }
+});
+
+/** Every painted frame while `act` runs: the box's drawn top edge, the text's, the transcript's rows. */
+async function frames(page, act) {
+  await page.evaluate(() => {
+    const form = document.querySelector("[data-pane] .pk-prompt-input");
+    const box = form.querySelector(".pk-prompt-input-group");
+    const text = form.querySelector("textarea");
+    const surface = form.querySelector(".pk-prompt-input-surface");
+    const row = document.querySelector("[data-pane] [data-stream-block]");
+    const down = (el, pseudo) => parseFloat(getComputedStyle(el, pseudo).translate.split(" ")[1] ?? 0) || 0;
+    const seen = (window.__frames = []);
+    const tick = () => {
+      if (window.__frames !== seen) return;
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        const frame = {
+          top: Math.round(box.getBoundingClientRect().top + (form.hasAttribute("data-moving") ? down(surface, "::before") : 0)),
+          foot: Math.round(box.getBoundingClientRect().bottom),
+          text: Math.round(text.getBoundingClientRect().top),
+          row: Math.round(row.getBoundingClientRect().top),
+        };
+        if (JSON.stringify(frame) !== JSON.stringify(seen.at(-1))) seen.push(frame);
+      });
+      after.observe(document.documentElement);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await act();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    const seen = window.__frames;
+    window.__frames = null;
+    return seen;
+  });
+}
+
+/** One way only, and its end reached once. */
+function oneMovement(values, up) {
+  const wrong = values.filter((v, i) => i > 0 && (up ? v > values[i - 1] + 1 : v < values[i - 1] - 1));
+  expect(wrong, values.join(" ")).toEqual([]);
+}
+
+test("the expanded box: one movement each way, nothing under it moves, nothing typed is lost", async ({ page }) => {
+  test.setTimeout(180_000);
+  const text = await conversation(page);
+  const form = page.locator("[data-pane] .pk-prompt-input");
+  const expand = page.locator('[data-pane] [data-slot="prompt-input-expand"]');
+  const caret = () => text.evaluate((el) => [el.selectionStart, el.selectionEnd, document.activeElement === el]);
+  await page.locator("[data-pane] input[type=file]").last().setInputFiles([{ name: "s1.log", mimeType: "text/plain", buffer: Buffer.alloc(900, "x") }]);
+  await text.fill("one two three");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+
+  const grown = await frames(page, () => expand.click());
+  await expect(form).toHaveAttribute("data-expanded", "");
+  expect(await caret()).toEqual([1, 1, true]);
+  oneMovement(grown.map((f) => f.top), true);
+  oneMovement(grown.map((f) => f.text), true);
+  expect(new Set(grown.map((f) => f.foot)).size, "the box's foot stays").toBe(1);
+  expect(new Set(grown.map((f) => f.row)).size, "the transcript stays").toBe(1);
+  const room = await page.locator("[data-pane] [data-prompt-input-room]").boundingBox();
+  const box = await page.locator("[data-pane] .pk-prompt-input-group").boundingBox();
+  expect(box.height).toBeGreaterThan(room.height * 0.85);
+
+  // Nothing under the box takes focus; what is around it does.
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press("Tab");
+    const lost = await page.evaluate(() => {
+      const at = document.activeElement;
+      const room = document.querySelector("[data-pane] [data-prompt-input-room]");
+      return room.contains(at) && !at.closest('[data-slot="prompt-input-dock"]') ? at.outerHTML.slice(0, 120) : null;
+    });
+    expect(lost).toBeNull();
+  }
+  await text.focus();
+
+  // A "/" list opens under the text, which stays; Escape closes the list first, then the box.
+  await page.keyboard.press("End");
+  const before = await text.evaluate((el) => el.getBoundingClientRect().top);
+  await page.keyboard.type(" /");
+  await expect(page.locator('[data-pane] [data-slot="command"]')).toBeVisible();
+  expect(await text.evaluate((el) => el.getBoundingClientRect().top)).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-pane] [data-slot="command"]')).toBeHidden();
+  await expect(form).toHaveAttribute("data-expanded", "");
+  const shrunk = await frames(page, () => page.keyboard.press("Escape"));
+  await expect(form).not.toHaveAttribute("data-expanded", "");
+  oneMovement(shrunk.map((f) => f.top), false);
+  expect(new Set(shrunk.map((f) => f.foot)).size, "the box's foot stays").toBe(1);
+  expect(new Set(shrunk.map((f) => f.row)).size, "the transcript stays").toBe(1);
+  await expect(text).toHaveValue("one two three /");
+  await expect(page.getByText("s1.log")).toBeVisible();
+  expect((await caret())[2]).toBe(true);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(text).not.toHaveValue("one two three /");
+
+  // A search of the conversation folds it back.
+  await expand.click();
+  await expect(form).toHaveAttribute("data-expanded", "");
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.type("words");
+  await expect(form).not.toHaveAttribute("data-expanded", "");
+  await page.keyboard.press("Escape");
+
+  // A reload keeps the text, and sending from the expanded box folds it back.
+  await text.fill("Three things:\n1. one\n2. two\n3. three");
+  await expand.click();
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(text).toHaveValue("Three things:\n1. one\n2. two\n3. three");
+  await expand.click();
+  await expect(form).toHaveAttribute("data-expanded", "");
+  await text.focus();
+  await page.keyboard.press("Enter");
+  await expect(form).not.toHaveAttribute("data-expanded", "");
+  await expect(text).toHaveValue("");
 });

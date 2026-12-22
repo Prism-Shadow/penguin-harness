@@ -218,6 +218,7 @@ import {
   useAuth,
   useKeepCornerClear,
   useLocale,
+  useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelCatalogSelect,
@@ -2657,9 +2658,17 @@ export function ChatInput({
   const covered = coverNode !== undefined && coverNode !== null && coverNode !== false;
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
+  // A search of the conversation the expanded box lies over needs it in view.
+  const [conversationRef] = useState<RefObject<Element | null>>(() => ({
+    get current() {
+      const room = editorRef.current?.closest("[data-prompt-input-room]");
+      return room?.querySelector("[data-find-region]") ?? null;
+    },
+  }));
+  const searched = useRegionRevealed(conversationRef);
   useEffect(() => {
-    if (covered) setExpanded(false);
-  }, [covered]);
+    if (covered || searched) setExpanded(false);
+  }, [covered, searched]);
   // Focus in the editor when a cover comes moves to the cover; focus in the cover when it goes
   // returns to the text body.
   const coverFocus = useCoverFocus(covered, editorRef, coverRef, () => textareaRef.current);

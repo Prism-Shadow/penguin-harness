@@ -69,6 +69,21 @@ function createLayout(parts: () => Parts | null) {
   // Text that wrapped on the one line although it measured as fitting: not tried again.
   let wrapped = { text: "", room: 0 }
   let settled = false
+  // What an expanded box lies over.
+  let covered: Element[] = []
+
+  /** What the box lies over takes no focus while it does. */
+  const cover = (dock: HTMLElement, room: HTMLElement, on: boolean) => {
+    for (const el of covered) el.removeAttribute("inert")
+    covered = []
+    if (!on) return
+    for (let el: Element = dock; el !== room; el = el.parentElement!)
+      for (const beside of el.parentElement!.children)
+        if (beside !== el && !beside.hasAttribute("inert")) {
+          beside.setAttribute("inert", "")
+          covered.push(beside)
+        }
+  }
 
   /** The longest hint its line holds whole, or none: never one cut in the middle of a word. */
   const hint = (text: HTMLTextAreaElement) => {
@@ -180,6 +195,7 @@ function createLayout(parts: () => Parts | null) {
       // The dock leaves the column to fill it; the room it had stays, so the page does not move.
       around.style.paddingBottom = want.expanded ? `${dock.offsetHeight + px(getComputedStyle(dock).marginTop)}px` : ""
       dock.toggleAttribute("data-expanded", want.expanded)
+      cover(dock, around, want.expanded)
     }
     form.toggleAttribute("data-inline", inline)
     form.toggleAttribute("data-expanded", want.expanded)
@@ -208,6 +224,8 @@ function createLayout(parts: () => Parts | null) {
     if (!p || !p.box.offsetHeight) return
     const before = rest
     const inline = p.form.hasAttribute("data-inline")
+    // A list opened under a long text (the "/" commands) takes its room from it: the end stays in view.
+    if (want.expanded && p.text.selectionEnd === p.text.value.length) p.text.scrollTop = p.text.scrollHeight
     const now = read(p)
     if (inline && p.text.scrollHeight > lineHeight * 1.5) {
       wrapped = { text: p.text.value.trimEnd(), room }
@@ -254,8 +272,10 @@ function createLayout(parts: () => Parts | null) {
       release()
       observer?.disconnect()
       stop()
-      if (p.room) p.room.style.paddingBottom = ""
-      p.dock?.removeAttribute("data-expanded")
+      if (!p.dock || !p.room) return
+      p.room.style.paddingBottom = ""
+      p.dock.removeAttribute("data-expanded")
+      cover(p.dock, p.room, false)
     }
   }
 
