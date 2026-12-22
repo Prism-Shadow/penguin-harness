@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `cli`, `server`
+- **PR:** [#2366](https://github.com/Prism-Shadow/penguin-harness/pull/2366)
 
 [中文版](2026-12-22-server-launch-check.zh.md)
 
