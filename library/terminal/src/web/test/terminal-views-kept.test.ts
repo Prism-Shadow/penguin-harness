@@ -50,6 +50,8 @@ interface Stream {
   closed: boolean;
   /** Text the page sent as input. */
   typed: string[];
+  /** How often the page asked whether the link is alive. */
+  asked: number;
   print(text: string): void;
   end(code: number): void;
 }
@@ -105,6 +107,7 @@ beforeEach(() => {
       id,
       closed: false,
       typed: [],
+      asked: 0,
       print: (text) => receive(encodeFrame(TerminalOpcode.Output, text)),
       end(code) {
         shells.delete(id);
@@ -120,6 +123,7 @@ beforeEach(() => {
       send: (bytes) => {
         if (bytes[0] === TerminalOpcode.Input)
           stream.typed.push(new TextDecoder().decode(bytes.subarray(2)));
+        if (bytes[0] === TerminalOpcode.Ping) stream.asked += 1;
       },
       close: () => void (stream.closed = true),
     };
@@ -189,9 +193,11 @@ it("brings the same screen back on the same stream", async () => {
 
   await show(null);
   expect(screen()).toBeNull();
+  const { asked } = attached("a")[0]!;
   await show(session!);
 
   expect(screen()).toBe(before);
+  expect(attached("a")[0]!.asked, "a busy server would lose the link by a probe").toBe(asked);
   expect(attached("a").map((stream) => stream.closed)).toEqual([false]);
 });
 

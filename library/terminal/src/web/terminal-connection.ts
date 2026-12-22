@@ -203,6 +203,18 @@ export class TerminalConnection {
     }, WAKE_PROBE_TIMEOUT_MS);
   }
 
+  /**
+   * "The view is looked at again", after a while off screen. Its heartbeat ran on meanwhile, so an
+   * open socket is taken as it is: a probe would give up on a server that is only busy, and lose
+   * what is typed until the next one. With the link down it reattaches now, and what is typed from
+   * here on waits for the Restore, as in a first attach.
+   */
+  resume(): void {
+    if (this.stopped || this.restored) return;
+    this.inputQueue ??= [];
+    if (this.socket === null) this.wake();
+  }
+
   private async connect(): Promise<void> {
     if (this.stopped || this.socket !== null || this.connecting) return;
     this.connecting = true;

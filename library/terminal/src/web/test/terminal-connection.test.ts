@@ -9,6 +9,9 @@
  *   keys typed during lookup, during the upgrade and after the socket opens.
  * - Closing a view during attach discards its input, even if the same terminal reopens.
  * - An open socket holds keys and paste operations in order until its Restore is parsed.
+ * - A view looked at again takes its open socket as it is: the heartbeat ran on meanwhile, and a
+ *   server that is busy for a moment is not a dead one. If the link is down, it reattaches at once,
+ *   and what is typed from then on waits for the Restore, as in a first attach.
  * - Clipboard reads reserve input in gesture order; a denied read releases later keys,
  *   and a read from a lost connection cannot deliver its text to a reattached shell.
  */
@@ -431,6 +434,45 @@ describe("terminal connection", () => {
     await vi.advanceTimersByTimeAsync(6_000);
 
     expect(socket.closed).toBe(false);
+  });
+
+  it("keeps the open socket of a view looked at again, however long the server is busy", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.connection.start();
+    await settle();
+    const socket = h.sockets[0] as FakeSocket;
+    socket.open();
+    socket.deliver(TerminalOpcode.Pong, "1");
+
+    h.connection.resume();
+    await vi.advanceTimersByTimeAsync(8_000);
+    h.connection.send(encodeFrame(TerminalOpcode.Input, "echo x\r"));
+
+    expect(h.sockets).toHaveLength(1);
+    expect(socket.closed).toBe(false);
+    expect(socket.inputText()).toBe("echo x\r");
+  });
+
+  it("holds what is typed into a view looked at again while its link is down", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.connection.start();
+    await settle();
+    h.sockets[0]?.open();
+    h.sockets[0]?.drop();
+    h.connection.send(encodeFrame(TerminalOpcode.Input, "before "));
+
+    h.connection.resume();
+    h.connection.send(encodeFrame(TerminalOpcode.Input, "echo "));
+    await settle();
+    expect(h.sockets).toHaveLength(2);
+    h.sockets[1]?.drop();
+    h.connection.send(encodeFrame(TerminalOpcode.Input, "x\r"));
+    await vi.advanceTimersByTimeAsync((RETRY_DELAYS_MS[1] as number) * 1.2);
+    h.sockets[2]?.open();
+
+    expect(h.sockets[2]?.inputText()).toBe("echo x\r");
   });
 
   it("drops input typed into a gap rather than replaying it later", async () => {

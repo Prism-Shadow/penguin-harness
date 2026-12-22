@@ -279,7 +279,7 @@ export function TerminalView({
     return () => cancelAnimationFrame(frame);
   }, [shown, terminalDark, appearance.dark, appearance.themeId]);
   const shownRef = useRef(shown);
-  const wake = useRef<() => void>(() => {});
+  const comeBack = useRef<() => void>(() => {});
   /** In the frame a kept view comes back in, a size that changed meanwhile is fitted at once. */
   const returning = useRef(false);
   useLayoutEffect(() => {
@@ -287,7 +287,7 @@ export function TerminalView({
     shownRef.current = shown;
     if (!back) return;
     if (termRef.current) applyTheme(termRef.current, darkRef.current, hostRef.current);
-    wake.current();
+    comeBack.current();
     returning.current = true;
     const frame = requestAnimationFrame(() => setTimeout(() => (returning.current = false), 0));
     return () => cancelAnimationFrame(frame);
@@ -738,9 +738,9 @@ export function TerminalView({
         },
       });
       connection.start();
-      wake.current = () => {
+      comeBack.current = () => {
         catchUp();
-        connection.wake();
+        connection.resume();
       };
 
       // A network that comes back, or a tab that does, is a reason to reattach now instead
@@ -806,7 +806,7 @@ export function TerminalView({
       return () => {
         disposed = true;
         termRef.current = null;
-        wake.current = () => {};
+        comeBack.current = () => {};
         control.current = null;
         listenerAbort.abort();
         observer.disconnect();
