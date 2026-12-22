@@ -160,13 +160,15 @@ it("changes only the marks on the cards concerned while one is dragged over the 
         `${type} ${attributeName} ${(target as HTMLElement).dataset["app"]?.replace(`${AGENT_ID}/`, "")}`,
       );
   });
-  await drag(item("alpha"), "dragstart");
+  // From before the drag: the card's own mark comes with the next frame, whenever that is.
   watch.observe(document.body, { attributes: true, childList: true, subtree: true });
+  await drag(item("alpha"), "dragstart");
   await drag(item("beta"), "dragover", 112 + 50);
   expect(marks()).toEqual(["into beta"]);
   await drag(item("beta"), "dragover", 112 + 95);
   expect(marks()).toEqual(["after beta"]);
-  await run(() => new Promise((resolve) => setTimeout(resolve, 40)));
+  await until(() => item("alpha").dataset["lifted"] === "");
+  await run(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   watch.disconnect();
   expect([...changed].sort()).toEqual([
     "attributes data-drop beta",
@@ -208,8 +210,7 @@ it("lands beside the card whose line the pointer is on, and at the end over empt
 it("holds the cards at rest after a drag until the pointer moves", async () => {
   await open(["alpha", "beta"]);
   await drag(item("alpha"), "dragstart");
-  await run(() => new Promise((resolve) => setTimeout(resolve, 40)));
-  expect(item("alpha").dataset["lifted"]).toBe("");
+  await until(() => item("alpha").dataset["lifted"] === "");
   await drag(item("alpha"), "dragend");
   expect(item("alpha").dataset["lifted"]).toBeUndefined();
   expect(grid()!.dataset["lifted"]).toBe("off");

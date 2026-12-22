@@ -11,6 +11,7 @@
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { hasNativeRAF } from "./defer-after-paint";
+import { leavingClip } from "./leaving-clip";
 
 const SPRING_TOKENS = [
   "--duration-spring-effects-fast",
@@ -153,6 +154,22 @@ export function useSwapFade(
 }
 
 /**
+ * The box closing to nothing. Its padding and border close with its height, which stops at their
+ * sum otherwise: the box would stand there until it is taken out, and then jump.
+ */
+function closing(el: HTMLElement): PropertyIndexedKeyframes {
+  const style = getComputedStyle(el);
+  return {
+    height: [`${el.getBoundingClientRect().height}px`, "0px"],
+    paddingTop: [style.paddingTop, "0px"],
+    paddingBottom: [style.paddingBottom, "0px"],
+    borderTopWidth: [style.borderTopWidth, "0px"],
+    borderBottomWidth: [style.borderBottomWidth, "0px"],
+    overflow: ["clip", "clip"],
+  };
+}
+
+/**
  * Whether the element at `ref` is still mounted for `show`: true while shown and while its exit
  * runs. Render the element while this is true, with `inert` while `show` is false.
  */
@@ -182,13 +199,7 @@ export function usePresence(ref: RefObject<HTMLElement | null>, show: boolean): 
       el.animate({ opacity: [getComputedStyle(el).opacity, "0"] }, { ...fade, fill: "forwards" }),
     ];
     if (!reduced()) {
-      const height = el.getBoundingClientRect().height;
-      running.push(
-        el.animate(
-          { height: [`${height}px`, "0px"], overflow: ["clip", "clip"] },
-          { ...timing(el, "spatial-fast"), fill: "forwards" },
-        ),
-      );
+      running.push(el.animate(closing(el), { ...timing(el, "spatial-fast"), fill: "forwards" }));
     }
     let live = true;
     void Promise.all(running.map((a) => a.finished)).then(
@@ -219,6 +230,7 @@ export function leaveInPlace(el: HTMLElement | null): void {
   // Not on screen (hidden, or already faded out): it can just go.
   if (style.visibility === "hidden" || !(from > 0)) return;
   const box = el.getBoundingClientRect();
+  const clipPath = leavingClip(el);
   // It leaves at its fade's end state: nothing paints between here and its return below.
   const opacity = el.style.opacity;
   el.style.opacity = "0";
@@ -241,6 +253,7 @@ export function leaveInPlace(el: HTMLElement | null): void {
       width: `${box.width}px`,
       height: `${box.height}px`,
       margin: "0",
+      clipPath,
       pointerEvents: "none",
       opacity: "0",
     });

@@ -101,7 +101,7 @@ export async function listPreinstalledOnce(deps: PreinstallOnceDeps): Promise<vo
           continue;
         }
         deps.log(
-          `[plugins] ${projectId}: the preinstalled modules were not listed, its config is not valid TOML (${cause}); list them on the Plugins page once it is fixed`,
+          `[plugins] ${projectId}: the preinstalled modules were not listed: ${cause}; list them on the Plugins page once it is fixed`,
         );
       }
       for (const pkg of pending) deps.preinstalls.record(pkg, [projectId], deps.now());
