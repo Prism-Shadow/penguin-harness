@@ -16,7 +16,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { sessionMeta, userText } from "@prismshadow/penguin-core";
+import {
+  Writer,
+  formatTraceFileName,
+  sessionMeta,
+  traceCopyFileName,
+  userText,
+} from "@prismshadow/penguin-core";
 import type { SessionMetaPayload, SessionSource } from "@prismshadow/penguin-core";
 import { TraceIndexService } from "../src/trace-index.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
@@ -256,7 +262,24 @@ describe("trace-index", () => {
     expect(facts?.workspace).toBe("/ws/imp");
     expect(facts?.title).toBe("imported prompt");
 
+    // Its text goes with it, also in a copy that never took the file's place.
+    const folder = path.join(tracesRoot(root), "2026-07-03");
+    await fs.writeFile(path.join(folder, traceCopyFileName(IMP)), "half of the file");
+    // So does what the disk refused of it (a folder stands where the next file goes).
+    const writer = new Writer({
+      tracesDir: tracesRoot(root),
+      sessionId: IMP,
+      dateDir: "2026-07-03",
+      startIndex: 2,
+    });
+    const inTheWay = path.join(folder, formatTraceFileName(IMP, 2));
+    await fs.mkdir(inTheWay);
+    await writer.write(userText("late"));
+    expect(writer.unsaved()?.records).toBe(1);
+    await fs.rmdir(inTheWay);
     await h.service.deleteSessionTraces(P, A, IMP);
+    expect(await writer.saveUnsaved()).toBe(true);
+    expect((await fs.readdir(folder)).filter((name) => name.includes(IMP))).toEqual([]);
     expect(h.traceIndex.repo.listFilesBySession(P, A, IMP)).toEqual([]);
     expect(h.traceIndex.repo.getSession(IMP)).toBeNull();
     // The files are gone from disk too, and a fresh reconcile does not resurrect rows.

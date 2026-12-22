@@ -59,6 +59,9 @@
  * - Given it starting later, the windows between are read while the old transcript stays on
  *   screen, cut at the old start by their Trace positions, and join the earlier ones; given a cut
  *   that cannot be proven, the new tail is the baseline and the windows behind it are read again.
+ * - Given records the disk had refused in the Trace by now, all of it is read again: told so, or
+ *   on any resync after a window that held the mark of one, in the tail or an older one. And
+ *   where another record is at the old start than before, the windows before it are read again.
  * - Given a backfill window in flight, it is closed and nothing it sends lands; the backfill goes
  *   on behind the kept windows, and the newest read alone drives the older row.
  *
@@ -112,7 +115,7 @@ import type {
   StreamController,
   StreamControllerDeps,
 } from "../src/lib/amsp/stream-controller";
-import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
+import { RECORD_UNSAVED, elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import { FakeHistoryStream, deliver, progressOf, windowEvents } from "./helpers/history-stream";
 import {
   approvalKey,
@@ -1761,6 +1764,80 @@ describe("resync decision tree (windowed history)", () => {
     expect(h.controller.outlineOffset).toBe(9);
     expect(h.queries().at(-1)).toEqual({ kind: "before", cursor: "3:0", limit: 19 });
   });
+
+  /** The mark a Trace has in the place of a record the disk refused. */
+  const mark = {
+    timestamp: "2026-07-04T00:00:01.000Z",
+    type: "event_msg",
+    payload: { type: RECORD_UNSAVED },
+  } as unknown as AmspRecord;
+  const older = [at(userText("old question"), "2026-07-04T00:00:00.000Z")];
+  const late = at(userText("late question"), mark.timestamp);
+
+  it("told that missing records are in the Trace now: the earlier windows are read again, though the tail starts where it did", async () => {
+    const h = await withPrefix();
+    h.controller.handleServer({ type: "resync_required", filled: true });
+    // Another resync before the tail is back is taken after it, and changes nothing about it.
+    h.controller.handleServer({ type: "resync_required" });
+    h.resolveLoad(HISTORY_TASK, undefined, null, tailPage);
+    await flush();
+    h.resolveLoad(HISTORY_TASK, undefined, null, tailPage);
+    await flush();
+    h.resolveOlder([...older, late], pageInfo());
+    await flush();
+    expect(texts(h.controller.prefixItems)).toEqual(["old question", "late question"]);
+    expect(texts(h.controller.model.items)).toEqual(["question"]);
+
+    // That was it: a later resync keeps them.
+    const reads = h.loadCalls();
+    h.controller.handleServer({ type: "resync_required" });
+    h.resolveLoad(HISTORY_TASK, undefined, null, tailPage);
+    await flush();
+    expect(texts(h.controller.prefixItems)).toEqual(["old question", "late question"]);
+    expect(h.loadCalls()).toBe(reads + 1);
+  });
+
+  it.each(["a tail", "an older window"])(
+    "%s read while a record was missing: any resync reads the earlier windows again",
+    async (where) => {
+      const h = createHarness();
+      const p = h.controller.load();
+      h.controller.handleServer({ type: "task_state", state: "idle" });
+      const tail = where === "a tail" ? [...HISTORY_TASK, mark] : HISTORY_TASK;
+      h.resolveLoad(tail, undefined, null, tailPage);
+      await p;
+      h.resolveOlder(where === "a tail" ? older : [...older, mark], pageInfo());
+      await flush();
+      expect(texts(h.controller.prefixItems)).toEqual(["old question"]);
+      // The page was offline while the record came in: nothing tells it so.
+      h.controller.handleServer({ type: "resync_required" });
+      h.resolveLoad(HISTORY_TASK, undefined, null, tailPage);
+      await flush();
+      h.resolveOlder([...older, late], pageInfo());
+      await flush();
+      expect(texts(h.controller.prefixItems)).toEqual(["old question", "late question"]);
+    },
+  );
+
+  it.each(["2:10", "3:0"])(
+    "another record at the old start than before (new start %s): the earlier windows are read again",
+    async (start) => {
+      const h = await withPrefix();
+      h.controller.handleServer({ type: "resync_required" });
+      const moved = pageInfo({ before: start, earlierTurns: 2 });
+      h.resolveLoad(start === "2:10" ? [late, ...HISTORY_TASK] : NEW_TASK, undefined, null, moved);
+      await flush();
+      if (start === "3:0") {
+        h.resolveOlder(
+          [placed(late, "2:10"), ...HISTORY_TASK.map((m, i) => placed(m, `2:${11 + i}`))],
+          pageInfo({ before: "2:5", earlierTurns: 1 }),
+        );
+        await flush();
+      }
+      expect(h.controller.prefixItems).toEqual([]);
+      expect(h.queries().at(-1)).toEqual({ kind: "before", cursor: start, limit: 19 });
+    },
+  );
 
   it("a resync during the backfill closes the window in flight and the newest read owns the row: the backfill goes on from the kept windows", async () => {
     const h = createHarness();

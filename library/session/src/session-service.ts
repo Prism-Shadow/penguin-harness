@@ -437,6 +437,7 @@ export class SessionService {
     const messagingChannel = this.deps.messagingChannel?.(row.sessionId) ?? null;
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
+    const unsaved = this.deps.manager.unsavedOf(row.sessionId);
     const pendingModel = this.deps.manager.pendingModel(row.sessionId);
     return {
       sessionId: row.sessionId,
@@ -462,6 +463,7 @@ export class SessionService {
       ...(orgId !== undefined ? { orgId } : {}),
       ...(row.client !== null && row.client !== undefined ? { client: row.client } : {}),
       ...(backgroundTasks !== undefined ? { backgroundTasks } : {}),
+      ...(unsaved !== undefined ? { unsaved } : {}),
     };
   }
 

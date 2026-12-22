@@ -8,6 +8,7 @@
  * - Forks of one source share a persistent number sequence, whatever reply they start from; a
  *   source with no title forks under a readable numbered fallback.
  * - A fork that fails after its row was committed removes the row and the cloned files.
+ * - Given when the reply was written, a position that has another reply by now is refused.
  * - A user message, an intermediate assistant segment and a hidden compaction summary are not
  *   fork points; a running source is a 409 task_in_progress.
  * - A missing scratchpad forks as empty, and deleting the fork leaves the source intact.
@@ -316,9 +317,13 @@ describe("session fork", () => {
       (message) => (message.payload as { text?: string }).text === "first answer",
     );
 
-    const response = await api.post(`/api/sessions/${SID}/fork`, {
-      position: selected!.tracePosition,
-    });
+    const position = selected!.tracePosition;
+    const atMs = Date.parse(selected!.timestamp);
+    const other = await api.post(`/api/sessions/${SID}/fork`, { position, atMs: atMs - 1 });
+    expect(other.status).toBe(400);
+    expect(await other.json()).toMatchObject({ error: { code: "invalid_fork_position" } });
+
+    const response = await api.post(`/api/sessions/${SID}/fork`, { position, atMs });
     expect(response.status).toBe(201);
     const { session } = (await response.json()) as SessionForkResponse;
 
