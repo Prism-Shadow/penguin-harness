@@ -15,7 +15,8 @@
  * - Given the transcript scrolls itself meanwhile, to keep what is in view where it is, that is not
  *   the reader, and the view goes to the message. Nor is it when the browser pulls the view up a
  *   little because rows around the end are measured, on the way down or just after: the view ends
- *   at the end. Given the reader takes the scrollbar just then, it stays where they put it.
+ *   at the end. Given the reader takes the scrollbar just then, or on the way down and still holds
+ *   it, it stays where they put it.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -261,6 +262,22 @@ describe("rows measured around the end", () => {
   it("do not hold back a reader who takes the scrollbar just then", async () => {
     await sendAndLand();
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await pulledUp();
+    const left = end() - 40;
+    await grow([...HISTORY, MINE], 3400);
+    await pass(100);
+    expect(top).toBe(left);
+  });
+
+  it("do not hold back a reader who took the scrollbar on the way down", async () => {
+    await act(async () => {
+      await ownSend(scroller, async () => true)();
+    });
+    await grow([...HISTORY, MINE], 3100);
+    await pass(64);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    for (let i = 0; i < 100 && top !== end(); i++) await pass(16);
+    await pass(16);
     await pulledUp();
     const left = end() - 40;
     await grow([...HISTORY, MINE], 3400);
