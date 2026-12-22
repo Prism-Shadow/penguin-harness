@@ -20,6 +20,7 @@ import { useMainSidebarArchiveSession } from "./main-sidebar-archive-session";
 import { useMainSidebarNewEntity } from "./main-sidebar-new-entity";
 import { useMainSidebarApplyRegistryChange } from "./main-sidebar-apply-registry-change";
 import { useMainSidebarOpenSession } from "./main-sidebar-open-session";
+import { useMainSidebarShowOpen } from "./main-sidebar-show-open";
 import { useMainSidebarAgentNameById } from "./main-sidebar-agent-name-by-id";
 import { useMainSidebarRenderRows } from "./main-sidebar-render-rows";
 import { useMainSidebarShowMore } from "./main-sidebar-show-more";
@@ -45,7 +46,7 @@ export function useMainSidebarController(
   const scope11 = useMainSidebarArchiveSession(scope10);
   const scope12 = useMainSidebarNewEntity(scope11);
   const scope13 = useMainSidebarApplyRegistryChange(scope12);
-  const scope14 = useMainSidebarOpenSession(scope13);
+  const scope14 = useMainSidebarShowOpen(useMainSidebarOpenSession(scope13));
   const scope15 = useMainSidebarAgentNameById(scope14);
   const scope16 = useMainSidebarRenderRows(scope15);
   const scope17 = useMainSidebarShowMore(scope16);

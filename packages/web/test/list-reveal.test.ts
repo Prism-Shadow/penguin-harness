@@ -23,6 +23,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SIDEBAR_PAGE_SIZE,
+  firstRows,
   hiddenRowCount,
   revealPlan,
   sectionWindow,
@@ -132,6 +133,14 @@ describe("revealPlan", () => {
   });
 });
 
+describe("firstRows", () => {
+  it("shows the first rows and, past them, only the ones kept", () => {
+    expect(firstRows(seq(30), 10, (n) => n === 24 || n === 3)).toEqual([...seq(10), 24]);
+    expect(firstRows(seq(30), 10)).toEqual(seq(10));
+    expect(firstRows(seq(4), 10, (n) => n === 24)).toEqual(seq(4));
+  });
+});
+
 describe("sectionWindow (time mode's list)", () => {
   /** Rows labelled by bucket and position, so a window's contents read off directly. */
   const rows = (bucket: string, n: number) => seq(n).map((i) => `${bucket}${i}`);
@@ -192,6 +201,18 @@ describe("sectionWindow (time mode's list)", () => {
     });
     expect(w.rows).toEqual([rows("d", 10), null, null]);
     expect(w.hidden).toBe(21);
+  });
+
+  it("draws a kept row past the window's edge, under its own bucket, and counts it as shown", () => {
+    const w = sectionWindow({
+      sections: [open(rows("d", 12)), open(rows("m", 9)), open(rows("e", 12))],
+      open: false,
+      total: 33,
+      fullyLoaded: true,
+      keep: (row) => row === "e7",
+    });
+    expect(w.rows).toEqual([rows("d", 10), null, ["e7"]]);
+    expect(w.hidden).toBe(22);
   });
 
   it("offers Show less only while more than the first page is on screen", () => {

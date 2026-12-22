@@ -16,6 +16,7 @@ import type { useMainSidebarSearch } from "./main-sidebar-search";
 export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSearch>) {
   const {
     user,
+    activeSessionId,
     currentProjectId,
     collapseStoreKey,
     pinStoreKey,
@@ -54,6 +55,13 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
   const [openLists, setOpenLists] = useState<ReadonlySet<string>>(new Set());
   /** The opened lists whose rest a server did not answer for: their reveal row says so and asks again. */
   const [unreadLists, setUnreadLists] = useState<ReadonlySet<string>>(new Set());
+  /**
+   * The conversation last opened from outside the list. It keeps its row past its list's first
+   * page while others are opened by a click, so no row moves under the pointer.
+   */
+  const [broughtIn, setBroughtIn] = useState(activeSessionId);
+  /** Whether a row past its list's first page is shown all the same: the open conversation's is. */
+  const keepsRow = (s: SessionInfo) => s.sessionId === activeSessionId || s.sessionId === broughtIn;
   /** A folder just added, to be scrolled to once it is drawn. */
   const [shownGroup, setShownGroup] = useState<string | null>(null);
   // Reset the Project's persisted groups before its first commit, not in an effect.
@@ -102,6 +110,8 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     setOpenLists,
     unreadLists,
     setUnreadLists,
+    setBroughtIn,
+    keepsRow,
     shownGroup,
     setShownGroup,
     deletingSession,

@@ -696,6 +696,8 @@ export function createSessionsStore() {
   };
   /** Rows only the open search holds: no page serves them, so a reload carries them over. */
   const found = new Set<string>();
+  /** The conversation last handed in by the page that opened it: no page of the list may serve it either. */
+  let opened: string | null = null;
   /** Per search under way, the ids whose listing changed since it asked: its answer is out of date about them. */
   const searching = new Set<Set<string>>();
   /** Listing changes gathered for the next flush, by Session id: the last word on an id wins. */
@@ -1374,10 +1376,15 @@ export function createSessionsStore() {
           // its page was read, and no page will serve it again: it is carried over. Older
           // adoptions are the pages' to decide — those were read with the Session already
           // there, and one that missed them sits below its stream's cursor.
-          // So is a row the open search found, which no first page serves either.
+          // So is a row the open search found, which no first page serves either, and the
+          // conversation that is open, whose row says where the reader is. One of no sidebar
+          // list is held below.
+          const open = (s: SessionInfo) =>
+            s.sessionId === opened && !isOrgSession(s) && sessionCategory(s) === "active";
           for (const s of get().sessions) {
             const adopted = (adoptedAt.get(s.sessionId) ?? 0) > adoptMark;
-            if ((!adopted && !found.has(s.sessionId)) || seen.has(s.sessionId)) continue;
+            const kept = adopted || found.has(s.sessionId) || open(s);
+            if (!kept || seen.has(s.sessionId)) continue;
             seen.add(s.sessionId);
             nextSessions.push(s);
           }
@@ -1616,6 +1623,7 @@ export function createSessionsStore() {
       add: (session) => {
         // Invalidate any in-flight reload: the newly created entry mustn't be wiped by a stale snapshot.
         gen += 1;
+        opened = session.sessionId;
         insert(session);
       },
 

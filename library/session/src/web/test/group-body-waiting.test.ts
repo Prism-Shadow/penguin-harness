@@ -9,6 +9,8 @@
  * - A folder with some of its rows holds only the rest of its first page; one the reader opened
  *   holds nothing, for what it waits for may be hundreds of rows.
  * - A server that did not answer leaves no placeholder, and the row that asks again.
+ * - The open conversation keeps its row past the first page, and the row that asks for the rest
+ *   counts it as shown.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -21,6 +23,8 @@ type Scope = Parameters<typeof useMainSidebarRenderGroupBody>[0];
 
 /** What the row under the folder was told it hides. */
 let hidden: number | null = null;
+/** The rows it drew. */
+let drawn: string[] = [];
 interface Folder {
   total: number;
   pending?: boolean;
@@ -29,23 +33,28 @@ interface Folder {
   opened?: boolean;
   /** Drawn for the first time: nothing was asked for yet. */
   unasked?: boolean;
+  /** The conversation that is open. */
+  open?: string;
 }
-const Body = ({ total, pending = true, here = 0, opened = false, unasked = false }: Folder) =>
+const Body = ({ total, pending = true, here = 0, opened = false, unasked = false, open }: Folder) =>
   useMainSidebarRenderGroupBody({
     hasMoreFor: () => true,
     activityWatermarkFor: () => null,
     isLoadedFor: () => !unasked,
     groupMode: "workspace",
     loading: false,
-    activeSessionId: null,
-    pinnedSessions: [],
+    keepsRow: (s: SessionInfo) => s.sessionId === open,
+    pinnedSessions: new Set(),
     sessionOrder: [],
     pendingLoads: new Set(pending ? ["folder"] : []),
     openLists: new Set(opened ? ["folder"] : []),
     searching: false,
     effectiveSortMode: "recent",
     fetchScope: () => null,
-    renderRows: () => null,
+    renderRows: (rows: SessionInfo[]) => {
+      drawn = rows.map((s) => s.sessionId);
+      return null;
+    },
     renderRevealRows: (_key: string, plan: { hidden: number }) => {
       hidden = plan.hidden;
       return null;
@@ -54,7 +63,7 @@ const Body = ({ total, pending = true, here = 0, opened = false, unasked = false
     "agent",
   ]);
 
-const SESSIONS = Array.from({ length: 10 }, (_, i) => ({
+const SESSIONS = Array.from({ length: 30 }, (_, i) => ({
   sessionId: `s${i}`,
   agentId: "agent",
   lastActiveAt: new Date(Date.UTC(2026, 0, 1, 0, 60 - i)).toISOString(),
@@ -95,5 +104,14 @@ describe("a folder waiting for its conversations", () => {
   it("holds nothing once a server did not answer, and offers the whole folder again", async () => {
     expect(await show({ total: 5, pending: false })).toBe(0);
     expect(hidden).toBe(5);
+  });
+
+  it("keeps the open conversation's row past the first page", async () => {
+    await show({ total: 137, here: 30, pending: false, open: "s24" });
+    expect(drawn).toEqual([...SESSIONS.slice(0, 10).map((s) => s.sessionId), "s24"]);
+    expect(hidden).toBe(126);
+    await show({ total: 137, here: 30, pending: false, open: "s4" });
+    expect(drawn).toHaveLength(10);
+    expect(hidden).toBe(127);
   });
 });
