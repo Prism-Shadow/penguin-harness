@@ -27,10 +27,10 @@ export function GoalStatusBanner({ goal }: { goal: GoalBannerState }) {
       ? `${humanizeTokens(goal.used)} / ${humanizeTokens(goal.budget)}`
       : humanizeTokens(goal.used);
   return (
-    // On the queued messages' surface: the transcript ends at its edge.
-    <Item size="xs" variant="muted" className="mb-2">
+    // The queued messages' row: the transcript ends at its edge.
+    <Item size="xs" variant="outline" className="mb-2">
       <HarnessNote
-        className="my-0 min-w-0 flex-1"
+        className="my-0 min-w-0 flex-1 text-xs"
         icon={<GoalIcon />}
         label={S.chat.goalLabel}
         subject={goal.objective}
