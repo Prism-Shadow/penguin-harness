@@ -282,17 +282,23 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending })
   return interjectionMessage(goal, goalFile, now, waiting.length > 0 ? waiting : goal.awaiting);
 }
 
+/** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. */
+function taskMessage(goal, goalFile, now, used) {
+  const current = { ...goal, tokens_used: used };
+  return goal.wrap_up
+    ? wrapUpMessage(current, goalFile, now, { duringTask: true })
+    : roundMessage(current, goalFile, now, { note: NOTES.compacted });
+}
+
 /** A limit was reached while a Task runs: the rest of that Task is the wrap-up. Returns what to tell it. */
-export function limitDuringTask(goal, goalFile, now, limit) {
+export function limitDuringTask(goal, goalFile, now, used, limit) {
   goal.wrap_up = limit;
   goal.status = "wrapping_up";
-  return wrapUpMessage(goal, goalFile, now, { duringTask: true });
+  return taskMessage(goal, goalFile, now, used);
 }
 
 /** A compaction inside a Task took the goal's message, and the user's, out of the context: what to tell the Task again. */
-export function restate(goal, goalFile, now, taskRecords) {
+export function restate(goal, goalFile, now, used, taskRecords) {
   recordUpdates(goal, taskRecords);
-  return goal.wrap_up
-    ? wrapUpMessage(goal, goalFile, now, { duringTask: true })
-    : roundMessage(goal, goalFile, now, { note: NOTES.compacted });
+  return taskMessage(goal, goalFile, now, used);
 }

@@ -138,13 +138,16 @@ function userWordsOf(input: readonly AmspRecord[]): string {
 const deadlinePassed = (goal: PersistentGoalState): boolean =>
   goal.deadline !== null && Date.now() >= Date.parse(goal.deadline);
 
-/** The limit the goal has reached by now, its Task in progress included. */
+/** What the goal has used by now, its Task in progress included: the record counts a Task when it ends. */
+const usedBy = (goal: PersistentGoalState, entry: RuntimeEntry | undefined): number =>
+  goal.tokensUsed + (entry?.goalRun?.used ?? 0);
+
+/** The limit the goal has reached by now. */
 function limitOf(entry: RuntimeEntry): "time" | "budget" | null {
-  const { goal, goalRun } = entry;
+  const { goal } = entry;
   if (!goal) return null;
   if (deadlinePassed(goal)) return "time";
-  const used = goal.tokensUsed + (goalRun?.used ?? 0);
-  return goal.budget > 0 && used >= goal.budget ? "budget" : null;
+  return goal.budget > 0 && usedBy(goal, entry) >= goal.budget ? "budget" : null;
 }
 
 /** Whether a report can still reach the Session by itself: one is queued, or work that reports runs. */
@@ -412,21 +415,23 @@ export class PersistentGoals {
    * Task with no further request coming is told nothing: the stop hook at its end decides.
    */
   private async tell(entry: RuntimeEntry, task: TaskWatch, compacted?: "compacted"): Promise<void> {
+    const { goal } = entry;
     const goesOn =
       task.goesOn ||
       entry.pendingSteering.length > 0 ||
       (entry.session.hasPendingBackgroundNotices?.() ?? false);
-    if (!goesOn) return;
+    if (!goal || !goesOn) return;
+    const used = { tokens_used: usedBy(goal, entry) };
     task.limit ??= limitOf(entry);
     let message: string | null;
     if (task.limit !== null && !task.told) {
-      message = await this.ask(entry, "limit", { limit: task.limit });
+      message = await this.ask(entry, "limit", { limit: task.limit, ...used });
       // Not told: asked again before the next request, and cut off after as many as ever.
       if (message === null) return;
       task.told = true;
       await this.follows(entry);
     } else if (compacted && !task.queued) {
-      message = await this.ask(entry, "restate");
+      message = await this.ask(entry, "restate", used);
     } else return;
     if (message) task.queued = entry.session.steer([userText(message, "harness")]);
   }
@@ -560,7 +565,7 @@ function viewOf(goal: PersistentGoalState, entry: RuntimeEntry | undefined): Goa
     objective: goal.objective,
     status,
     budget: goal.budget,
-    used: goal.tokensUsed + (work?.used ?? 0),
+    used: usedBy(goal, entry),
     rounds: goal.round,
     persistent: {
       startedAt: goal.startedAt,

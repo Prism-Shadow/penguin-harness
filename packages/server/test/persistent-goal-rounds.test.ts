@@ -2,16 +2,17 @@
  * Persistent goals (PRFC-0032) while a round runs: limits, compaction and the user's messages, on
  * a real core Session with the shipped plugin and a scripted model (goal-session.ts).
  *
- * - Given a Token budget used up in the middle of a round, the Task is told to wrap up with the
- *   result it was waiting for, and the goal ends as `budget_limited` with that Task: no other
- *   round runs.
+ * - Given a Token budget used up in the middle of a round, the Task is told to wrap up, with what
+ *   has been used and behind the result it was waiting for, and the goal ends as `budget_limited`
+ *   with that Task: no other round runs.
  * - Given a deadline that passes in the middle of a round and a model that goes on regardless, the
  *   Task is cut off after ten more requests, the goal ends as `time_limited`, and nothing is
  *   requested afterwards.
  * - Given a budget used up as a round ends, one wrap-up round runs, and a model that asks to rest
  *   in it does not get to.
  * - Given a message sent into a round whose context is compacted before the round ends, the first
- *   request on the new context carries the objective, the message and the goal's protocol.
+ *   request on the new context carries the objective, the message, the usage so far and the goal's
+ *   protocol.
  * - Given a message sent between two rounds, the next round takes it in, and the goal keeps it.
  */
 import { existsSync } from "node:fs";
@@ -42,6 +43,7 @@ describe("persistent goals while a round runs", { timeout: 30_000 }, () => {
     expect(goal.requests).toHaveLength(3);
     expect(goal.requests.map((text) => text.includes(WRAP_UP))).toEqual([false, false, true]);
     expect(goal.requests[2]).toContain("second");
+    expect(goal.requests[2]).toContain(`Tokens used: ${2 * COST} / ${2 * COST}.`);
     expect(goal.states.at(-1)).toMatchObject({
       status: "budget_limited",
       rounds: 1,
@@ -96,6 +98,8 @@ describe("persistent goals while a round runs", { timeout: 30_000 }, () => {
     expect(opening).toContain(OBJECTIVE);
     expect(opening).toContain(`1. ${constraint}`);
     expect(opening).toContain("to `resting` when nothing is left to do");
+    // Three requests and the compaction's own.
+    expect(opening).toContain(`Tokens used: ${4 * COST}.`);
     expect((await goal.record()).updates).toMatchObject([{ text: constraint }]);
   });
 

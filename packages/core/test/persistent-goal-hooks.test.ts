@@ -37,6 +37,8 @@
  * - A Task the host cuts off past its wrap-up ends the goal as the limit, not as `cancelled`.
  * - After a compaction the Task is told the goal again, with the messages it has received so far,
  *   each recorded once; after a limit it is told to wrap up again.
+ * - The usage in either message is what the goal has used by then, the running Task included,
+ *   which still counts once when it ends.
  *
  * Re-entry of a resting goal:
  * - A report starts a new round that restates the updates and names the work that still runs.
@@ -453,6 +455,19 @@ describe("while a Task runs", () => {
     tell("limit", { limit: "budget" });
     await task([usage(10)]);
     expect(tell("restate").context).toContain("reached its token budget");
+  });
+
+  it("what the Task is told counts what it has used so far, and it still counts once", async () => {
+    start({ budget: 50 });
+    await task([usage(40), toolCall()]);
+    expect(tell("restate", { tokens_used: 40 }).context).toContain("Tokens used: 40 / 50.");
+    await task([usage(40), usage(15), toolCall()]);
+    const { context } = tell("limit", { limit: "budget", tokens_used: 55 });
+    expect(context).toContain("Tokens used: 55 / 50.");
+    expect(context).toContain('"tokens_used": 55');
+    await task([usage(40), usage(15), toolCall(), usage(5), requestEnd()]);
+    stop();
+    expect((await readGoal()).tokens_used).toBe(60);
   });
 
   it("what the host tells a running Task does not cut the round's usage short", async () => {

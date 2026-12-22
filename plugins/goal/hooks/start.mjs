@@ -38,6 +38,7 @@
 //               context.
 //   "restate" — the context was compacted. `context` is the goal again, the user's messages of
 //               this Task included.
+//   With "limit" and "restate", `tokens_used` is what the goal has used by now, this Task included.
 import path from "node:path";
 import {
   GOAL_FILE,
@@ -98,6 +99,7 @@ if (action === "start") {
 
 /** Does what `action` says to a live persistent goal and returns the message for the model, if any. */
 function tell(goal) {
+  const used = Number.isFinite(input.tokens_used) ? input.tokens_used : goal.tokens_used;
   switch (action) {
     case "wake": {
       if (goal.status !== "resting") return null;
@@ -122,6 +124,7 @@ function tell(goal) {
         goal,
         goalFile,
         now,
+        used,
         input.limit === "budget" ? "budget" : "time",
       );
       saveRecord(scratchpadDir, goal);
@@ -137,7 +140,7 @@ function tell(goal) {
       const trace = String(input.trace_path || "");
       const sessionId = String(input.session_id || "");
       const records = trace ? readTaskRecords(trace, sessionId, readTrace(trace)) : [];
-      const message = restate(goal, goalFile, now, records);
+      const message = restate(goal, goalFile, now, used, records);
       saveRecord(scratchpadDir, goal);
       return message;
     }
