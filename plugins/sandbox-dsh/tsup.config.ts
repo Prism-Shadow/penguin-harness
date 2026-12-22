@@ -7,6 +7,8 @@ export default defineConfig({
   target: "node24",
   ...declarations({ ships: true }),
   sourcemap: true,
+  // Which files the bundle read, for the packs kept of it (scripts/lib/plugin-packs.mjs).
+  metafile: true,
   // The DSH chain stays a dependency tree rather than being compiled in: it resolves its
   // per-platform rung by bare specifier at run time (`@deepseek-ai/dsh-sandbox-windows-acl`
   // on Windows), which a bundle turns into an unresolvable import — the Windows rung, the

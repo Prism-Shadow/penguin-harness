@@ -6,6 +6,10 @@
  * - Given a plugin that bundles another package's source, when that source changes, a file appears
  *   beside it, or a third-party package it resolves to is locked at other bytes, then it is built
  *   again, and a plugin that uses none of that is not.
+ * - Given a bundled package was built another way from the same sources, or its manifest or the
+ *   compiler settings above it changed, then what bundles it is built again.
+ * - Given the root's licence or manifest changed, then every plugin is packed again.
+ * - Given a built file that no metafile names, then the pack is used once and not kept.
  * - Given a workspace package a plugin names has another version, then the plugin is packed again.
  * - Given a bundled package whose built files are older than its sources, a table nothing recorded,
  *   or a change during the build, then the pack is used once and not kept.
@@ -70,6 +74,9 @@ beforeEach(() => {
   write("scripts/tool.mjs", "");
   write("library/http/package.json", { name: "@p/http", version: "0.1.0" });
   write("library/http/src/errors.ts", "errors 1");
+  write("library/http/tsconfig.json", '{ "extends": "../../tsconfig.base.json" }');
+  write("tsconfig.base.json", "{}");
+  buildHttp();
   for (const name of ["alone", "host"]) {
     write(`plugins/${name}/package.json`, {
       name: `@p/${name}`,
@@ -82,8 +89,15 @@ beforeEach(() => {
   }
 });
 
+/** The library's own build, of its present sources. */
+const buildHttp = (banner = "") =>
+  write("library/http/dist/index.js", `${banner}${read("library/http/src/errors.ts")}`);
+
 /** A plugin's build: its table through the recorder, its bundle with a source map. */
-async function buildPlugin(name, { http = read("library/http/src/errors.ts"), table = true } = {}) {
+async function buildPlugin(
+  name,
+  { http = read("library/http/src/errors.ts"), table = true, metafile = true } = {},
+) {
   built.push(name);
   const generate = async () => {
     const own = fs.readFileSync(at(`plugins/${name}/package.json`), "utf8");
@@ -100,6 +114,12 @@ async function buildPlugin(name, { http = read("library/http/src/errors.ts"), ta
     sources: Object.keys(sources),
     sourcesContent: Object.values(sources),
   });
+  if (!metafile) return;
+  const inputs = {
+    "src/index.ts": {},
+    ...(name === "host" && { "../../library/http/dist/index.js": {} }),
+  };
+  write(`plugins/${name}/dist/metafile-esm.json`, { inputs, outputs: { "dist/index.js": {} } });
 }
 
 /** `pnpm pack`: the built files and the manifest, with the versions of what it names. */
@@ -167,6 +187,16 @@ test("an unchanged set builds nothing, one changed plugin that one alone", async
 
 for (const [what, change] of [
   ["a source it bundles", () => write("library/http/src/errors.ts", "errors 2")],
+  ["how a package it bundles is built, its sources the same", () => buildHttp("/* another way */")],
+  [
+    "the manifest of a package it bundles",
+    () =>
+      write("library/http/package.json", { name: "@p/http", version: "0.1.0", sideEffects: false }),
+  ],
+  [
+    "the compiler settings above it",
+    () => write("tsconfig.base.json", '{ "compilerOptions": {} }'),
+  ],
   ["a new file beside one", () => write("library/http/src/errors.tsx", "found first")],
   ["a third-party package's bytes", () => lockfile({ hono: "sha512-two" })],
   [
@@ -184,15 +214,21 @@ for (const [what, change] of [
   });
 }
 
-test("a change to the build scripts builds everything", async () => {
-  await packs();
-  write("scripts/tool.mjs", "changed");
-  await packs();
-  assert.deepEqual(built, ["alone", "host"]);
-});
+for (const file of ["scripts/tool.mjs", "LICENSE", "package.json", "pnpm-workspace.yaml"]) {
+  test(`a change to ${file} builds everything`, async () => {
+    write(file, "{}");
+    await packs();
+    write(file, '{ "changed": true }');
+    await packs();
+    assert.deepEqual(built, ["alone", "host"]);
+    await packs();
+    assert.deepEqual(built, []);
+  });
+}
 
 for (const [what, build] of [
   ["bundled a build older than its sources", () => buildPlugin("host", { http: "errors 0" })],
+  ["has a built file no metafile names", () => buildPlugin("host", { metafile: false })],
   ["has a table nothing recorded", () => buildPlugin("host", { table: false })],
   [
     "changed while it was built",

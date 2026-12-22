@@ -4,20 +4,21 @@
  * plugin.
  *
  * WHAT NAMES A PACK. Every file of the plugin's own directory but what its build writes, the
- * repository's scripts, and what is true of the build (release tag, declarations or none), by
- * content and never by date.
+ * repository's scripts, its root manifest, settings and licence, which `pnpm pack` reads, and what
+ * is true of the build (Node, release tag, declarations or none), by content and never by date.
  *
  * WHAT IS CHECKED WHEN ONE IS TAKEN. A plugin's build also reads other packages, and which files
  * of theirs is known only once it ran. The pack records them, and each has to be as it was:
  *   - what its table and its docs were generated from (table-runs.mjs records it exactly);
- *   - what its bundle holds of other packages, by the bundle's source maps and metafile, with the
- *     directories a source was found in, where a new file could be found first;
+ *   - every file its bundle read of other packages, built ones by the bundle's metafile and their
+ *     sources by its source maps, with the directories a source was found in, where a new file
+ *     could be found first, and the manifests and compiler settings that say how each is read;
  *   - the third-party packages that the plugin and the packages it read from resolve to in the
  *     lockfile pnpm installed from.
  * The tarball is compared with its own integrity too. A pack that is not wholly known to come from
  * the sources as they are serves the build that made it and is not kept: when something changed
- * meanwhile, or when it bundled a package's built files and those are older than its sources (a
- * source map holds the text a file was built from).
+ * meanwhile, when a file of its `dist/` is in no metafile, or when it bundled a package's built
+ * files and those are older than its sources (a source map holds the text a file was built from).
  *
  * TWO PACKS OF THE SAME CONTENT are the same pack to whoever installs them (`content`), though pnpm
  * lists a package's workspace dependencies in another order every time.
@@ -38,6 +39,9 @@ const KEPT_PACKS = 3;
 const IN_USE_MS = 60 * 60_000;
 /** What a plugin's build writes in its directory (.gitignore lists the same), and its tests. */
 const OUTPUTS = new Set(["ifaces.json", "cli-ifaces.json", "docs", "dist", "vendor", "coverage"]);
+
+/** Files of the root that `pnpm pack` reads, or copies into a package that has no such file. */
+const ROOT_FILES = /^(licen[cs]e(\..*)?|package\.json|pnpm-workspace\.yaml|\.npmrc)$/i;
 
 /** A file of a package under some `node_modules`: the package's name, and its path in there. */
 const COPY = /(?:^|.*\/)node_modules\/((?:@[^/]+\/)?[^/]+)\/(.+)$/;
@@ -127,31 +131,48 @@ async function declarationsHash(root, lock, importer) {
 }
 
 /**
- * What the bundles in `dir`'s `dist/` were made of: `inputs`, the files esbuild read, where the
- * bundle has a metafile, and `sources`, path → the text it was built from, by the source maps,
- * which see through a package's built files to the sources of those.
+ * What the bundles in `dir`'s `dist/` were made of: `inputs`, the files esbuild read, by its
+ * metafiles, and `sources`, path → the text it was built from, by the source maps, which see
+ * through a package's built files to the sources of those. `untold` is a built file that no
+ * metafile names.
  */
 async function bundled(dir) {
   const dist = path.join(dir, "dist");
   const inputs = new Set();
   const sources = new Map();
-  let metafile = false;
+  const code = [];
+  const outputs = new Set();
   for (const rel of await filesUnder(dist)) {
     const file = path.join(dist, rel);
     if (/^metafile-.*\.json$/.test(rel)) {
-      metafile = true;
-      for (const name of Object.keys((await readJson(file)).inputs)) {
-        inputs.add(path.resolve(dir, name));
-      }
+      const told = await readJson(file);
+      for (const name of Object.keys(told.inputs)) inputs.add(path.resolve(dir, name));
+      for (const name of Object.keys(told.outputs)) outputs.add(path.resolve(dir, name));
     } else if (rel.endsWith(".map")) {
       const map = await readJson(file);
       const from = path.resolve(path.dirname(file), map.sourceRoot ?? "");
       for (const [i, name] of map.sources.entries()) {
         if (name !== null) sources.set(path.resolve(from, name), map.sourcesContent?.[i]);
       }
+    } else if (/\.[cm]?js$/.test(rel)) {
+      code.push(file);
     }
   }
-  return { inputs, sources, metafile };
+  return { inputs, sources, untold: code.find((file) => !outputs.has(file)) };
+}
+
+/** The settings a `tsconfig.json` extends, transitively, itself first. */
+function settingsOf(file, found = new Set()) {
+  if (found.has(file)) return found;
+  found.add(file);
+  if (!fs.existsSync(file)) return found;
+  const [, value = ""] =
+    /"extends"\s*:\s*("[^"]*"|\[[^\]]*\])/.exec(fs.readFileSync(file, "utf8")) ?? [];
+  for (const [, name] of value.matchAll(/"(\.[^"]*)"/g)) {
+    const next = path.resolve(path.dirname(file), name);
+    settingsOf(next.endsWith(".json") ? next : `${next}.json`, found);
+  }
+  return found;
 }
 
 /**
@@ -177,27 +198,50 @@ async function readsOf(root, dir, { importers }) {
   // pnpm's store holds third-party packages, which the lockfile says all about, and a copy
   // (`@file+`) of each workspace package others depend on, whose sources are the package's own.
   const thirdParty = (rel) => /(^|\/)node_modules\/\.pnpm\/(?![^/]*@file\+)/.test(rel);
-  const { inputs, sources, metafile } = await bundled(dir);
+  const { inputs, sources, untold } = await bundled(dir);
+  if (untold) return { unknown: `what ${posix(path.relative(dir, untold))} was bundled from` };
   for (const [file, text] of sources) {
     const [, name, inside] = COPY.exec(posix(file)) ?? [];
     const home = importers.has(name) ? path.join(real, importers.get(name), inside) : file;
     const rel = posix(path.relative(real, fs.existsSync(home) ? fs.realpathSync(home) : home));
     if (thirdParty(rel) || `${rel}/`.startsWith(own)) continue;
     const now = fs.existsSync(home) ? fs.readFileSync(home) : null;
-    // A build's own stamp is in no source; only a metafile names the built file that holds it.
-    if (now?.toString("utf8") !== text || (!metafile && text?.includes("__PENGUIN_BUILD_"))) {
-      return { unknown: `the build of ${rel} it bundles` };
-    }
+    if (now?.toString("utf8") !== text) return { unknown: `the build of ${rel} it bundles` };
     add("files", rel, fileAnswer(home));
     for (const found of [path.dirname(home), path.dirname(path.dirname(home))]) {
       add("lists", posix(path.relative(real, found)) || ".", directoryAnswer(found));
+    }
+  }
+  // The nearest manifest and compiler settings above a file say how esbuild reads it.
+  const asked = new Set();
+  const ruled = (from) => {
+    for (const name of ["package.json", "tsconfig.json"]) {
+      for (
+        let at = from;
+        at.startsWith(real) && !asked.has(`${at}/${name}`);
+        at = path.dirname(at)
+      ) {
+        asked.add(`${at}/${name}`);
+        const files =
+          name === "tsconfig.json" ? settingsOf(path.join(at, name)) : [path.join(at, name)];
+        for (const file of files) add("files", posix(path.relative(real, file)), fileAnswer(file));
+        if (fs.existsSync(path.join(at, name))) break;
+      }
+    }
+  };
+  for (const name of await fsp.readdir(dir)) {
+    if (!/^tsconfig.*\.json$/.test(name)) continue;
+    for (const file of settingsOf(path.join(fs.realpathSync(dir), name))) {
+      add("files", posix(path.relative(real, file)), fileAnswer(file));
     }
   }
   for (const file of inputs) {
     // What is no file, a module left empty say, has nothing to compare.
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
     const rel = posix(path.relative(real, fs.realpathSync(file)));
-    if (!thirdParty(rel)) add("files", rel, fileAnswer(file));
+    if (thirdParty(rel)) continue;
+    add("files", rel, fileAnswer(file));
+    ruled(path.dirname(fs.realpathSync(file)));
   }
   if (unknown !== null) return { unknown };
   const from = new Set([own.slice(0, -1), "."]);
@@ -243,6 +287,10 @@ export function pluginPacks({ root, store, facts, typed, build, pack, parallel }
   /** The directory of each plugin's pack, by everything known before a build. */
   async function places(plugins, { versions }) {
     const scripts = await hashOf(path.join(root, "scripts"), (rel) => rel === "test");
+    const top = (await fsp.readdir(root))
+      .filter((name) => ROOT_FILES.test(name))
+      .sort()
+      .map((name) => [name, fileAnswer(path.join(root, name))]);
     return Promise.all(
       plugins.map(async ({ dir }) => {
         const own = await hashOf(dir, (rel) => OUTPUTS.has(rel));
@@ -252,7 +300,7 @@ export function pluginPacks({ root, store, facts, typed, build, pack, parallel }
           .concat(Object.keys(manifest.peerDependencies ?? {}))
           .filter((name) => versions.has(name))
           .map((name) => `${name}@${versions.get(name)}`);
-        const key = sha256(JSON.stringify([own, scripts, typed, facts, named.sort()]));
+        const key = sha256(JSON.stringify([own, scripts, top, typed, facts, named.sort()]));
         return path.join(store, `${path.basename(dir)}-${key.slice(0, 16)}`);
       }),
     );

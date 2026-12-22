@@ -209,7 +209,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   const packs = pluginPacks({
     root,
     store: path.join(cache, "packs"),
-    facts: [releaseTag],
+    facts: [releaseTag, process.version, env.NODE_ENV ?? ""],
     // Packages built as JavaScript alone hold no declarations: a full build never ships those.
     typed: env.PENGUIN_BUILD_JS_ONLY !== "1",
     parallel,

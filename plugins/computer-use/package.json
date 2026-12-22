@@ -35,6 +35,7 @@
   },
   "files": [
     "dist",
+    "!dist/metafile-*.json",
     "skills",
     "README.md",
     "THIRD-PARTY-NOTICES.md",
