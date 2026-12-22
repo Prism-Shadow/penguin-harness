@@ -4,15 +4,22 @@
  * behind one, as none runs behind the UI package's Escape layers (main.tsx joins the two). Tooltips
  * are not layers: they take no keys.
  */
-const OPEN_KIT_LAYER = [
-  '[data-slot][data-open][role="dialog"]',
+const DIALOG = '[data-slot][data-open][role="dialog"]';
+const OTHERS = [
   '[data-slot][data-open][role="alertdialog"]',
   '[data-slot][data-open][role="menu"]',
   '[data-slot][data-open][role="listbox"]',
-].join(", ");
+];
+const OPEN_KIT_LAYER = [DIALOG, ...OTHERS].join(", ");
+const OVER_THE_PAGE = [`${DIALOG}:not([data-slot="popover-content"])`, ...OTHERS].join(", ");
 
 export function kitLayerOpen(
   doc: Pick<Document, "querySelector"> | undefined = globalThis.document,
 ): boolean {
   return doc !== undefined && doc.querySelector(OPEN_KIT_LAYER) !== null;
+}
+
+/** The same without popovers: what an open one holds is worked in like the page beside it. */
+export function kitLayerOverPage(): boolean {
+  return document.querySelector(OVER_THE_PAGE) !== null;
 }

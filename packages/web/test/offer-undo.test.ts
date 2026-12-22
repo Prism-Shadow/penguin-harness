@@ -8,7 +8,9 @@ import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@prismshadow/penguin-kit";
 
+import { kitLayerOpen } from "../src/lib/kit-layers";
 import { offerUndo } from "../src/lib/offer-undo";
+import { setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
 import { currentPlatform } from "../src/lib/shortcuts/platform";
 import { S } from "../src/lib/strings";
 import { mount, settle, unmountAll } from "./helpers/dom";
@@ -83,6 +85,33 @@ describe("offerUndo", () => {
     expect(undo).toHaveBeenCalledTimes(1);
     expect((await press()).defaultPrevented).toBe(false);
     field.remove();
+  });
+
+  it("takes the shortcut in an open popover, not behind a dialog or a menu", async () => {
+    // As the app sets it (main.tsx).
+    setShortcutBlocker(() => kitLayerOpen());
+    const undo = vi.fn();
+    await say("Hidden.", undo);
+    const layer = document.body.appendChild(document.createElement("div"));
+    layer.setAttribute("data-open", "");
+    for (const [slot, role] of [
+      ["dialog-content", "dialog"],
+      ["sheet-content", "dialog"],
+      ["alert-dialog-content", "alertdialog"],
+      ["dropdown-menu-content", "menu"],
+      ["select-content", "listbox"],
+    ] as const) {
+      layer.dataset.slot = slot;
+      layer.setAttribute("role", role);
+      expect((await press()).defaultPrevented, slot).toBe(false);
+    }
+    expect(undo).not.toHaveBeenCalled();
+    layer.dataset.slot = "popover-content";
+    layer.setAttribute("role", "dialog");
+    await press();
+    expect(undo).toHaveBeenCalledTimes(1);
+    layer.remove();
+    setShortcutBlocker(null);
   });
 
   it("reports an undo that failed", async () => {
