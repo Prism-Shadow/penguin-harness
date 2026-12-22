@@ -167,6 +167,12 @@ export interface LLMOutcome {
    * reason behind a retried request.
    */
   errorMessage?: string;
+  /**
+   * On `retryable`: how long the provider asks to wait before the next request (ms). The engine's
+   * wait is at least that long. `errorMessage` ends with it too (`Retry-After: 90 s`), so that
+   * whoever reads the record can say whose wait it is.
+   */
+  retryAfterMs?: number;
 }
 
 /**

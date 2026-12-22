@@ -360,11 +360,17 @@ function ReconnectLine({
             : lineActions(own, show === undefined ? undefined : () => show(failure, null))
         }
       >
-        {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
-          <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
-        ) : (
-          <span>{notice.text}</span>
-        )}
+        {/* As tall as the longer of its two sentences, so an attempt's start moves nothing below. */}
+        <span
+          data-room={notice.longest ?? undefined}
+          className="grid grid-cols-1 *:[grid-area:1/1] data-room:before:invisible data-room:before:[grid-area:1/1] data-room:before:content-[attr(data-room)]"
+        >
+          {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
+            <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
+          ) : (
+            <span>{notice.text}</span>
+          )}
+        </span>
       </NoticeLine>
     </div>
   );
