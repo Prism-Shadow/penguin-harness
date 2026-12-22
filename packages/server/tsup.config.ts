@@ -3,9 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
+import { JS_ONLY, declarations } from "../../scripts/declarations.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
-
-const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
 export default defineConfig({
   // Explicitly name entries to preserve subpath exports: "./api", "./lock",
@@ -60,13 +59,7 @@ export default defineConfig({
   },
   format: ["esm"],
   target: "node24",
-  // PENGUIN_BUILD_JS_ONLY=1 skips the declarations: scripts/dev-prebuild.mjs builds this
-  // package only so that the dev CLI's runtime imports of it resolve, and nothing at
-  // runtime reads a .d.ts. The declaration pass is most of a full build's time. The
-  // declarations an earlier full build left are kept rather than cleaned, so the CLI's and
-  // the desktop's typecheck still find this package's types after a dev start.
-  dts: !jsOnly,
-  clean: jsOnly ? ["!**/*.d.ts"] : true,
+  ...declarations(),
   sourcemap: true,
   // The hot-update mechanism is a package for the boundary, not for npm (it is `private`):
   // inlined here so this package's published dist stays self-contained. So is the theme-pack
@@ -122,6 +115,6 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
-    if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
+    if (!JS_ONLY) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });
