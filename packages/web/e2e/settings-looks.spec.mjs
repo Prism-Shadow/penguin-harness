@@ -637,7 +637,11 @@ test("a scrollbar that takes room leaves a wide page centred, and takes it once 
     const measure = () =>
       frame.evaluate((el) => {
         const [f, c] = [el, el.firstElementChild].map((e) => e.getBoundingClientRect());
-        return { taken: el.offsetWidth - el.clientWidth, before: c.left - f.left, after: f.right - c.right };
+        return {
+          taken: el.offsetWidth - el.clientWidth,
+          before: c.left - f.left,
+          after: f.right - c.right,
+        };
       });
     const wide = await measure();
     expect(wide.taken).toBeGreaterThan(0);
@@ -650,3 +654,114 @@ test("a scrollbar that takes room leaves a wide page centred, and takes it once 
     await browser.close();
   }
 });
+
+for (const width of [1440, 390]) {
+  test(`a page that opens before the server answers draws each thing once, in its place (${width})`, async ({
+    page,
+  }) => {
+    test.setTimeout(480_000); // every page, each opened with the answers held back
+    let hold = 0;
+    await page.routeWebSocket(/\/api\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) =>
+        hold > 0 ? setTimeout(() => socket.send(message), hold) : socket.send(message),
+      );
+    });
+    await open(page, "account", { width, height: 4000 });
+    hold = 600;
+    const moved = {};
+    for (const path of [
+      "usage",
+      "conversations",
+      "general",
+      "appearance",
+      "notifications",
+      "keyboard",
+      "device",
+      "users",
+      "sandbox",
+      "network",
+      "backup",
+      "plugins",
+      "developer",
+      "about",
+      "account",
+    ]) {
+      const found = await page.evaluate(async (to) => {
+        const named =
+          "h1, [data-slot=inset-group-label], [data-slot=item-title], button, [role=switch]";
+        const drawn = () =>
+          [...document.querySelectorAll("[data-settings-page]")].flatMap((root) =>
+            [...root.querySelectorAll(named)].filter((el) =>
+              el.checkVisibility({ visibilityProperty: true }),
+            ),
+          );
+        const name = (el) => (el.getAttribute("aria-label") ?? el.textContent).trim();
+        // The page being left stays on screen until the next one is ready: it is not measured.
+        const before = new Map(drawn().map((el) => [el, name(el)]));
+        history.pushState(null, "", to);
+        dispatchEvent(new PopStateEvent("popstate", { state: null }));
+        const first = new Map();
+        const moves = new Set();
+        const end = performance.now() + 2500;
+        while (performance.now() < end) {
+          await new Promise(requestAnimationFrame);
+          for (const el of drawn()) {
+            if (before.get(el) === name(el)) continue;
+            const { left, top } = el.getBoundingClientRect();
+            const at = first.get(el);
+            if (at === undefined || at.name !== name(el))
+              first.set(el, { name: name(el), left, top });
+            else if (Math.abs(at.left - left) > 1 || Math.abs(at.top - top) > 1) moves.add(at.name);
+          }
+        }
+        return [...moves];
+      }, `/settings/${path}`);
+      if (found.length > 0) moved[path] = found;
+    }
+    expect(moved).toEqual({});
+  });
+}
+
+for (const lang of ["zh", "en"]) {
+  test(`a control beside its text leaves the text room, at every width between a phone and a desktop (${lang})`, async ({
+    page,
+  }) => {
+    test.slow(); // five pages at forty widths
+    await open(page, "account", { lang });
+    const squeezed = {};
+    for (const path of [
+      "account",
+      "appearance",
+      "network",
+      "plugins/sources",
+      "plugins/requests",
+    ]) {
+      await page.evaluate((to) => {
+        history.pushState(null, "", to);
+        dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      }, `/settings/${path}`);
+      await page.waitForTimeout(1500);
+      for (let width = 448; width <= 1072; width += 16) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        const rows = await page
+          .locator(
+            `${PAGE} [data-slot=inset-group-content] [data-slot=item]:has(> [data-slot=item-actions])`,
+          )
+          .evaluateAll((all) => {
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            return all.flatMap((row) => {
+              const [text, control] = ["content", "actions"].map((part) =>
+                row.querySelector(`:scope > [data-slot=item-${part}]`)?.getBoundingClientRect(),
+              );
+              if (text === undefined || control.top >= text.bottom - 1) return [];
+              return text.width < 12 * rem - 1 ? [row.textContent.slice(0, 20)] : [];
+            });
+          });
+        for (const row of rows) (squeezed[`${path}: ${row}`] ??= []).push(width);
+      }
+    }
+    expect(squeezed).toEqual({});
+  });
+}
