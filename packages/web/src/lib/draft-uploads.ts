@@ -4,6 +4,7 @@ import {
   forgetKeptFiles,
   keepFiles,
   moveKeptFiles,
+  sessionFilesDraft,
 } from "./attachment-tray/kept-files";
 
 /**
@@ -53,9 +54,17 @@ export function parkDraftUploads(user: string, project: string, id: string): voi
   } else moveKeptFiles(key, parked);
 }
 
-/** Takes a draft's tray out of the store, untouched, for the conversation the draft became. */
-export function releaseDraftUploads(user: string, project: string, id?: string): void {
-  uploads.delete(uploadKey(user, project, id));
+/** Gives a draft's tray, files and all, to the conversation `sessionId` that the draft became. */
+export function passOnDraftUploads(
+  user: string,
+  project: string,
+  id: string | undefined,
+  sessionId: string,
+): void {
+  const key = uploadKey(user, project, id);
+  const value = uploads.get(key);
+  uploads.delete(key);
+  if (value) keepFiles(value.tray, sessionFilesDraft(user, sessionId));
 }
 
 function discard(value: DraftUploads | undefined): void {

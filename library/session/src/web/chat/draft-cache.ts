@@ -87,6 +87,8 @@ export interface SendingMark {
   /** What it takes from the draft. */
   text: string;
   skills?: string[];
+  /** The staged images and files it carries, by the ids they are kept under in this browser. */
+  attachments?: string[];
   /** It started a goal. */
   goal?: true;
   /** The new Session it was posted to, and the machine that one is on; absent before it was. */
@@ -128,12 +130,15 @@ function parseModelRef(value: unknown): { provider: string; modelId: string } | 
 function parseSending(value: unknown): SendingMark | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const o = value as Record<string, unknown>;
-  const { sentAt, text, skills, goal, to, machineId, body, after } = o;
+  const { sentAt, text, skills, attachments, goal, to, machineId, body, after } = o;
   if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
   return {
     sentAt,
     text,
     ...(Array.isArray(skills) ? { skills: skills.filter((s) => typeof s === "string") } : {}),
+    ...(Array.isArray(attachments)
+      ? { attachments: attachments.filter((s) => typeof s === "string") }
+      : {}),
     ...(goal === true ? { goal } : {}),
     ...(typeof to === "string" ? { to } : {}),
     ...(typeof machineId === "string" ? { machineId } : {}),

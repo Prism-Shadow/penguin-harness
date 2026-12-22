@@ -50,7 +50,7 @@ import {
   isConversationAgent,
   machineLink,
   onPluginConfigSaved,
-  releaseDraftUploads,
+  passOnDraftUploads,
   rememberMachineAgents,
   rememberSessionMachine,
   remoteAgentsEmpty,
@@ -821,6 +821,15 @@ export function DraftView({
       aiPrefillRef.current = false;
       uploads?.tray.clearSent(sent.attachments, workspaceMachine);
       if (follows) passOn(sent, sessionId, userId, uiScopeKey);
+      if (follows && userId && uploads) {
+        // Before the draft goes, which takes its files with it; and without any too, for after a
+        // reload they can still be on their way back.
+        const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
+        if (composer) {
+          composer.tray = uploads.tray;
+          passOnDraftUploads(userId, projectId, draftId, sessionId);
+        }
+      }
       const rest = sent.left();
       // Whatever is written from here on (the unmount flush, an option picked) writes these.
       textRef.current = rest.text;
@@ -830,17 +839,9 @@ export function DraftView({
       // the new-chat slot may hold what was written since, here or in another window. A sent
       // parked draft disappears from the list.
       const taken = takeSentFromDraft(userId, projectId, draftId, sent, { all: follows });
-      if (!openRef.current) return;
-      const tray = uploads !== undefined && !uploads.tray.isEmpty ? uploads.tray : undefined;
-      if (!follows) {
-        const written = rest.text !== "" || rest.skills.length > 0;
-        if (taken && (written || tray)) persistRef.current();
-        return;
-      }
-      const composer = tray && ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
-      if (!composer) return;
-      composer.tray = tray;
-      releaseDraftUploads(userId, projectId, draftId);
+      if (!openRef.current || follows || !taken) return;
+      const attached = uploads !== undefined && !uploads.tray.isEmpty;
+      if (rest.text !== "" || rest.skills.length > 0 || attached) persistRef.current();
     },
     [
       cancelPendingSave,

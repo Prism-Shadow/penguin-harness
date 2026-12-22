@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { useAuth } from "@prismshadow/penguin-web/internal";
+import { forgetSentFiles, useAuth } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
   loadDraft,
@@ -58,7 +58,7 @@ function writeDraft(key: string, draft: DraftCache): void {
 function markOf({ sending, ...draft }: DraftCache): SendingMark | null {
   if (sending === undefined) return null;
   const empty = !draft.text && Object.keys(draft).every((name) => name === "text");
-  return empty && !isUnderWay(sending) ? null : sending;
+  return empty && !sending.attachments?.length && !isUnderWay(sending) ? null : sending;
 }
 
 export function useSessionDraft(sessionId: string | null): {
@@ -71,7 +71,7 @@ export function useSessionDraft(sessionId: string | null): {
   /** Selected-skills change (wired directly to ChatInput's onSkillsChange; a discrete action writes immediately). */
   onSkillsChange: (names: string[], steering?: string[]) => void;
   /** The message has gone: the draft keeps what was written after it. */
-  discard: (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "left">) => void;
+  discard: (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "attachments" | "left">) => void;
   /** A message goes out: the draft is written with its mark at once. */
   markSending: (mark: SendingMark) => void;
   /** It was refused, and is a draft again. */
@@ -205,7 +205,8 @@ export function useSessionDraft(sessionId: string | null): {
   );
 
   const discard = useCallback(
-    (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "left">) =>
+    (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "attachments" | "left">) => {
+      forgetSentFiles(sent.attachments);
       settle(
         sent.sentAt,
         () => {
@@ -220,7 +221,8 @@ export function useSessionDraft(sessionId: string | null): {
           sendingRef.current = null;
         },
         (draft) => sentFromStored(draft, sent).left(),
-      ),
+      );
+    },
     [settle],
   );
   const markSending = useCallback(

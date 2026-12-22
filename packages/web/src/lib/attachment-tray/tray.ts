@@ -179,6 +179,8 @@ export class AttachmentTray {
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
   #keep: TrayKeep | null = null;
+  /** What has left with a message: read back later (`bringBack`), it stays away. */
+  readonly #sent = new Set<string>();
 
   constructor(private readonly ports: TrayPorts = BROWSER_PORTS) {}
 
@@ -388,6 +390,7 @@ export class AttachmentTray {
     const images: TrayImage[] = [];
     const files: TrayFile[] = [];
     for (const { id, kind, name, size, type, server, blob, url, upload } of kept) {
+      if (this.#sent.has(id)) continue;
       const item = { id, name, progress: 0, error: null, server, blob, url, upload };
       if (blob === null && url === null) {
         files.push({
@@ -440,6 +443,7 @@ export class AttachmentTray {
    * any it did not (an item sent inline) is dropped here.
    */
   clearSent(ids: readonly string[], consumedOn: string | null): void {
+    for (const id of ids) this.#sent.add(id);
     for (const item of this.#all()) {
       if (!ids.includes(item.id)) continue;
       this.#release(item, !(item.upload !== null && item.upload.server === consumedOn));

@@ -5,6 +5,7 @@
  *
  * - Given a picture and a file attached to a draft, when the page is reloaded, then both are back
  *   in the draft, under the uploads the server still holds, and in no other draft.
+ * - Given a message that took one of them, whose answer was lost, then that one stays away.
  * - Given the uploads are too old for the server to hold them, then the files upload again.
  * - Given a file removed from the draft, or sent with it, or a draft that is discarded, then it
  *   does not come back; given a composer that only leaves the page, it does, and its upload is
@@ -127,6 +128,24 @@ describe("the files of an unsent message", () => {
     const parts = [...(await tray.imageParts(null)), ...(await tray.fileParts(null))];
     for (const part of parts) expect(staged).toContain("uploadId" in part && part.uploadId);
     expect(shown((await open("conversation 2")).tray)).toEqual([]);
+  });
+
+  it("stay away once a message took them, also while they are still being read back", async () => {
+    const before = await open();
+    before.tray.addFiles([file("sent.csv"), file("next.csv")], CTX);
+    await settle();
+    const [sent] = before.tray.ids;
+
+    const kept = new KeptFiles(store, () => now);
+    const tray = new AttachmentTray(ports);
+    kept.attach(tray, DRAFT);
+    tray.clearSent([sent!], null);
+    await settle();
+    expect(shown(tray)).toEqual(["next.csv: ready"]);
+    expect(shown((await open()).tray)).toEqual(["next.csv: ready"]);
+    // By name, for a message whose composer is gone.
+    await kept.forgetSent(tray.ids);
+    expect(shown((await open()).tray)).toEqual([]);
   });
 
   it("upload again once the server no longer holds them", async () => {

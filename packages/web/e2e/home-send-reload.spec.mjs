@@ -16,6 +16,8 @@
  *   the goal has run since.
  * - Given a conversation left and opened again while its message is on its way, Send says so and
  *   sends nothing; then the message leaves the box, and what was typed after it stays.
+ * - Given a message with a file, or a picture alone, whose answer was lost, the reloaded page has
+ *   none of it attached; what was attached after it is there, in the conversation it began too.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -263,3 +265,65 @@ test("a conversation opened again while its message is on its way sends it once"
   await expect(sendButton).toBeEnabled();
   expect(tasks(frames)).toBe(before + 1);
 });
+
+const FILE = { name: "first.txt", mimeType: "text/plain", buffer: Buffer.from("Read this.") };
+const NEXT = { name: "next.txt", mimeType: "text/plain", buffer: Buffer.from("For later.") };
+const PICTURE = {
+  name: "first.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
+/** Attaches `file` in the composer on screen, and waits until this browser keeps it. */
+async function attach(page, file) {
+  await page.locator('[data-pane] input[type="file"]:not([accept])').setInputFiles(file);
+  await expect.poll(() => keptFiles(page)).toContain(file.name);
+}
+
+/** The attachments of unsent messages in this browser, once their bytes are there. */
+const keptFiles = (page) =>
+  page.evaluate(async () => {
+    const done = (request) =>
+      new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const database = await done(indexedDB.open("penguin.keptFiles"));
+    const rows = await done(database.transaction("files").objectStore("files").getAll());
+    database.close();
+    return rows.filter((row) => row.blob !== null && row.upload !== null).map((row) => row.name);
+  });
+
+for (const [what, file, text] of [
+  ["a file", FILE, "read this"],
+  ["a picture alone", PICTURE, ""],
+]) {
+  for (const conversation of [true, false]) {
+    const where = conversation ? "in a conversation" : "from home";
+    test(`${what} sent ${where} is not attached again`, async ({ page }) => {
+      const user = `reload${file === FILE ? "file" : "picture"}${conversation ? "here" : "home"}`;
+      const { frames, box } = await open(page, user, { conversation });
+      await attach(page, file);
+      await box.focus();
+      if (text !== "") await write(page, text);
+      await expect(send(page).filter({ visible: true })).toBeEnabled();
+      frames.answers.length = 0;
+      await sendUnheard(page, frames);
+      await attach(page, NEXT);
+
+      await page.reload();
+      await page.waitForURL(/\/chat\/session-/);
+      const inBox = page.locator('[data-pane] [data-slot="composer"]').filter({ visible: true });
+      await expect(inBox.getByText("next.txt", { exact: true })).toBeVisible();
+      await expect(box).toHaveValue("");
+      await expect.poll(() => keptFiles(page)).toEqual(["next.txt"]);
+      await expect(
+        inBox.locator("[data-slot^=attachment]").filter({ hasText: "first" }),
+      ).toHaveCount(0);
+      await expect(inBox.locator("img")).toHaveCount(0);
+    });
+  }
+}

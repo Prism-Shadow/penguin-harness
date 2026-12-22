@@ -220,12 +220,13 @@ export {
   forgetDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
-  releaseDraftUploads,
+  passOnDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
+  forgetSentFiles,
   keepFiles,
   sessionFilesDraft,
 } from "./lib/attachment-tray";

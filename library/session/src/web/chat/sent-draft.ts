@@ -9,7 +9,7 @@
  * began (`whereArrived`).
  */
 import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
-import { ApiError, api } from "@prismshadow/penguin-web/internal";
+import { ApiError, api, forgetSentFiles } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
   draftKey,
@@ -61,14 +61,13 @@ export function textAfterSend(text: string, sent: string): string {
   return text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
 }
 
+/** What a message took from its draft, as it was sent or as its mark names it. */
+type Sent = Pick<SentDraft, "sentAt" | "text"> & Partial<Pick<SentDraft, "skills" | "attachments">>;
+
 /** The message `mark` stands for, out of a stored draft that no composer shows. */
 export function sentFromStored(
   draft: Pick<DraftCache, "text" | "skills">,
-  {
-    sentAt,
-    text,
-    skills = [],
-  }: Pick<SentDraft, "sentAt" | "text"> & { skills?: readonly string[] },
+  { sentAt, text, skills = [], attachments = [] }: Sent,
 ): SentDraft {
   let rest: DraftRest = {
     text: textAfterSend(draft.text ?? "", text),
@@ -81,7 +80,7 @@ export function sentFromStored(
     rest = { text: "", references: [], skills: [] };
     return given;
   };
-  return { sentAt, text, skills, box: null, attachments: [], left, handOver };
+  return { sentAt, text, skills, box: null, attachments, left, handOver };
 }
 
 /**
@@ -110,12 +109,13 @@ export function passOn(
 
 /** The mark a sent message leaves on its draft; `at` says where it was posted, once it was. */
 export const sendingMark = (
-  { sentAt, text, skills, goal }: Pick<SentDraft, "sentAt" | "text" | "skills" | "goal">,
+  { sentAt, text, skills, attachments, goal }: Omit<SentDraft, "box" | "left" | "handOver">,
   at: Pick<SendingMark, "to" | "machineId" | "body" | "after"> = {},
 ): SendingMark => ({
   sentAt,
   text,
   ...(skills.length > 0 ? { skills: [...skills] } : {}),
+  ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
   ...(goal ? { goal } : {}),
   ...at,
 });
@@ -194,11 +194,12 @@ export function takeSentFromDraft(
   userId: string,
   projectId: string,
   draftId: string | undefined,
-  sent: Pick<SendingMark, "sentAt" | "text" | "skills"> | SentDraft,
+  sent: Sent,
   { all = false, storage }: { all?: boolean; storage?: DraftStorage } = {},
 ): boolean {
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
+  forgetSentFiles(sent.attachments ?? []);
   const { sending: _sent, skills, ...draft } = stored.draft;
   const text = all ? "" : textAfterSend(draft.text ?? "", sent.text);
   const key = draftKey(userId, projectId);
@@ -217,7 +218,18 @@ export function takeSentFromDraft(
 export const sentBody = (posted: string): string =>
   parseUserMessageBody(posted)?.body ?? posted.trim();
 
-const isSent = (item: ChatItem) => item.kind === "user_text" || item.kind === "user_steering";
+const isSent = (item: ChatItem) =>
+  item.kind === "user_text" || item.kind === "user_steering" || item.kind === "user_image";
+
+/** The words of the message that `items[at]` begins; null when it begins none. */
+function wordsAt(items: readonly ChatItem[], at: number): string | null {
+  const item = items[at]!;
+  if (item.kind === "user_text" || item.kind === "user_steering") return sentBody(item.text);
+  if (item.kind !== "user_image") return null;
+  // Pictures follow the words they were sent with. Without any, the first one begins the message.
+  const before = items[at - 1]?.kind;
+  return before === "user_text" || before === "user_image" ? null : "";
+}
 
 /** The time (ms) of the newest message a person sent in `items`; 0 when there is none. */
 export const newestSent = (items: readonly ChatItem[]): number =>
@@ -237,10 +249,7 @@ export function arrivedHere(
   if (body === undefined) return false;
   if (waiting.some(({ text }) => sentBody(text) === body)) return true;
   return items.some(
-    (item) =>
-      isSent(item) &&
-      (item.atMs ?? 0) > after &&
-      sentBody((item as { text: string }).text) === body,
+    (item, at) => isSent(item) && (item.atMs ?? 0) > after && wordsAt(items, at) === body,
   );
 }
 
@@ -313,7 +322,7 @@ export async function whereArrived(mark: SendingMark): Promise<Landed | null> {
   try {
     const { session } = await api.getSession(to, machineId ?? null);
     const started = session.hasTrace || session.title !== undefined || session.status !== "idle";
-    return started ? { sessionId: session.sessionId, attachments: [] } : null;
+    return started ? { sessionId: session.sessionId, attachments: mark.attachments ?? [] } : null;
   } catch {
     return null;
   }

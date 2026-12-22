@@ -2512,8 +2512,10 @@ export function ChatInput({
       },
       references,
     ));
-  const sentBefore = ({ sentAt, text: gone, skills = [] }: SendingMark): SentDraft =>
-    sentDraft({ sentAt, text: gone, skills, attachments: [] }, []);
+  const sentBefore = (mark: SendingMark): SentDraft => {
+    const { sentAt, text: gone, skills = [], attachments = [] } = mark;
+    return sentDraft({ sentAt, text: gone, skills, attachments }, []);
+  };
   /** An accepted message leaves the composer, whose stored copies follow; the rest stays. */
   const clearSent = (sent: Pick<SentDraft, "left" | "attachments">, consumedOn: string | null) => {
     const left = sent.left();

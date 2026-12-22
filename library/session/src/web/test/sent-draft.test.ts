@@ -42,7 +42,7 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
 
 const PROJECT = "proj";
-const sent = { sentAt: "2026-12-22T10:00:00.000Z", text: "fix", skills: [] };
+const sent = { sentAt: "2026-12-22T10:00:00.000Z", text: "fix", skills: [], attachments: [] };
 /** A user of its own for every case: the parked drafts are kept in memory by user and Project. */
 let user = 0;
 let USER = "";
@@ -118,6 +118,22 @@ describe("a message sent into a conversation, its answer never heard", () => {
     expect(arrivedHere(first, [said("yes", 10)], [])).toBe(true);
     // Never posted here: there is nothing to look for.
     expect(arrivedHere(sendingMark(sent), [said("fix", 10)], [])).toBe(false);
+  });
+
+  it("is a picture alone when it had no words, and no picture that came with any", () => {
+    const pictures = sendingMark(sent, { body: "", after: 2_000 });
+    const picture = (atMs: number): ChatItem => ({
+      kind: "user_image",
+      id: atMs,
+      imageUrl: "/a.png",
+      atMs,
+    });
+    expect(arrivedHere(pictures, [picture(2_000)], [])).toBe(false);
+    expect(arrivedHere(pictures, [said("look", 3_000), picture(3_000), picture(3_001)], [])).toBe(
+      false,
+    );
+    expect(arrivedHere(pictures, [picture(3_000), picture(3_001)], [])).toBe(true);
+    expect(newestSent([said("look", 1_000), picture(4_000)])).toBe(4_000);
   });
 
   it("can lie above the loaded part, until that goes back to where it was sent", () => {
