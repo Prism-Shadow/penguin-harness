@@ -71,6 +71,8 @@ penguin run -m <message> [options]
 
 审批在终端里询问。输入不是终端（脚本、CI 任务）又没有给出 `--approve` 时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve always-ask` 或 `--approve read-only` 时，回答从输入中读取。这时只有 `y` 或 `yes` 表示批准；其他任何一行，以及已经结束的输入，都会拒绝该次调用。
 
+如果调用因[命令策略](/configuration#命令策略)规则而需要审批，审批模式不起作用：没有终端时，`run` 以同样的错误码停止并指出是哪条规则，给出 `--approve allow-all` 时也一样。
+
 留在服务器上的 Task 没有人跟着看。所以带 `--background` 或 `--timeout 0` 时，如果新 Session 的模式会询问（`always-ask` 或 `read-only`），`run` 不会启动它，而是打印一条提到 `--approve` 的错误并退出 1；模式来自 Project 还是来自调用方 Session 都一样。用 `--approve` 指定的模式照常使用，需要审批的调用请在 Web App 中作答。
 
 ```bash

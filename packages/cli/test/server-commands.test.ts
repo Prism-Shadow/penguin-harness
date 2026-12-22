@@ -950,6 +950,39 @@ describe("an approval nobody here can give", () => {
     expect(decisions).toEqual(["deny"]);
   });
 
+  describe("a command-policy rule that asks under every mode", () => {
+    const RULE = "gh-pr-merge";
+    beforeEach(() => {
+      server.pinnedApprovalMode = null;
+      server.onTask = (session) => {
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+          reason: { kind: "policy", rule: RULE },
+        });
+        return [];
+      };
+    });
+
+    it.each([
+      ["without --approve", run],
+      ["with --approve allow-all", [...run, "--approve", "allow-all"]],
+    ])("stops the run %s and names the rule, not --approve", async (_, argv) => {
+      expect(await runPiped(argv, "y\n")).toBe(1);
+      const said = t.run.approvalRule("exec_command", RULE);
+      expect(err()).toContain(said);
+      expect(said).toContain(RULE);
+      expect(said).not.toContain("--approve");
+      expect(decisions).toEqual(["deny"]);
+    });
+
+    it("stops `penguin session input` the same way", async () => {
+      server.addSession({ sessionId: "session-2026-08-25-10-00-00-a99a0001" });
+      expect(await runPiped(["session", "input", "a99a0001", "-m", "merge"])).toBe(1);
+      expect(err()).toContain(t.run.approvalRule("exec_command", RULE));
+    });
+  });
+
   describe("in a run left on the server", () => {
     const LEFT = [["--background"], ["--timeout", "0"]];
     const creates = () =>

@@ -71,6 +71,8 @@ Ctrl-C at an approval prompt denies that tool call. At any other time it aborts 
 
 Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve always-ask` or `--approve read-only`, the answers are read from the input. Only `y` or `yes` approves there; any other line, and an input that has ended, denies the call.
 
+When the call needs approval because of a [command policy](/configuration#command-policy) rule, the approval mode makes no difference: without a terminal, `run` stops with the same code and names the rule, also with `--approve allow-all`.
+
 Nobody follows a Task left on the server, so with `--background` or `--timeout 0` a new Session whose mode asks (`always-ask` or `read-only`) is not started: `run` prints an error naming `--approve` and exits 1. This holds whether the mode comes from the Project or from the calling Session. A mode named with `--approve` is used as given; answer its calls in the Web App.
 
 ```bash

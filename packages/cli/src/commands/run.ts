@@ -31,8 +31,9 @@
  *   where `text` joins the main session's assistant text messages of this task.
  * - An approval is asked on the terminal. Without one, and without `--approve`, nobody here
  *   chose to be asked and nobody can answer: the run is stopped at the first such call, with exit
- *   1 and a message naming `--approve`. With `--approve` given, the answers are read from the
- *   input whatever it is, and one that has ended denies.
+ *   1 and a message naming `--approve`, or the command-policy rule that asked. With a mode that
+ *   asks given to `--approve`, the answers are read from the input whatever it is: only a yes
+ *   approves there, and an input that has ended denies.
  * - Ctrl-C: during an approval prompt → deny that call; otherwise POST /abort and let
  *   the stream wind down (the abort event maps to exit code 1).
  * Docs: /docs/cli § "penguin run".
@@ -301,10 +302,18 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: (toolCall) =>
-            opts.approve === undefined && !hasTerminal()
-              ? unasked.stop(t.run.approvalNoTerminal(toolCall.payload.name, session.approvalMode))
-              : promptApproval({ t }),
+          approvalPrompt: (toolCall, rule) => {
+            const tool = toolCall.payload.name;
+            if (hasTerminal()) return promptApproval({ t });
+            // --approve chose a mode that asks: the answers are on the input. A rule that asks in
+            // one that never does was nobody's choice here, so no answer is waiting there.
+            if (opts.approve !== undefined && modeAsks(mode)) return promptApproval({ t });
+            return unasked.stop(
+              rule !== undefined
+                ? t.run.approvalRule(tool, rule)
+                : t.run.approvalNoTerminal(tool, session.approvalMode),
+            );
+          },
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
