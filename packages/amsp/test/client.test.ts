@@ -9,6 +9,7 @@
  * - Given a new Session's run, `session` resolves at its `session_meta`, not at the opening beat,
  *   and the result names that Session.
  * - Given `run()`, the result arrives with nothing kept to iterate.
+ * - Given a workspace for a new Session, the request includes the caller's directory.
  * - Given named events AMSP does not define and a record type the client does not know, the first
  *   are left out and the second is read like any record.
  * - Given a run's records, `result()` decides the status in the rule's order — an unclosed last
@@ -146,6 +147,14 @@ describe("a run", () => {
     held.open();
     expect(await run.session).toBe(SID);
     expect((await run.result()).sessionId).toBe(SID);
+  });
+
+  it("sends the workspace when starting a new Session", async () => {
+    const fake = createFetchFake();
+    fake.stream("POST", RUNS, runBody(plainRun(SID)));
+    const workspace = "/srv/worktrees/feature";
+    await clientOf(fake).run({ input: "Say hello", workspace });
+    expect(fake.calls[0]!.body).toEqual({ input: "Say hello", workspace });
   });
 
   it("run() resolves to the result alone", async () => {

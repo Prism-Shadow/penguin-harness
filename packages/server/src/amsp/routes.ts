@@ -47,7 +47,7 @@ import type { ApprovalsDeps } from "./approvals.js";
 import { AMSP_PREFIX, amspCors } from "./cors.js";
 import { amspGate, requireAgentApiOn, requireApiSession } from "./gate.js";
 import type { AmspEnv, AmspGateDeps } from "./gate.js";
-import { parseRunInput } from "./run-input.js";
+import { parseRunRequest } from "./run-input.js";
 import { runStream } from "./run-stream.js";
 import type { RunStreamDeps } from "./run-stream.js";
 import { amspSessionStream } from "./session-stream.js";
@@ -143,8 +143,9 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
     const { projectId, agentId, keyId, session } = c.var.amsp;
     const sessionId = session!.sessionId;
     const body = await readJson(c);
-    const input = parseRunInput(
-      body.input,
+    const { input } = parseRunRequest(
+      body,
+      sessionId,
       toAttachmentLimits(deps.settings.getAttachmentLimitsMb()).totalBytes,
     );
     const limit =

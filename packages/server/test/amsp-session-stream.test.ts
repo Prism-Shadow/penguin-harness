@@ -8,6 +8,8 @@
  *   …, task_end, [DONE]: the session_meta once, ahead of task_begin and the input, naming the new
  *   Session, and not one of the Web App's server events.
  * - Given a second message on that Session, its run stream carries no session_meta.
+ * - Given a workspace on the SDK's first run, a relative file read on a later run
+ *   returns the contents from that directory.
  * - Given a run after a completed Task-boundary compaction, its stream carries the new context's
  *   session_meta once, after its task_begin and before its input, as the new Trace file has them.
  * - Given a model switch between two runs, the Session stream carries the switch's
@@ -251,6 +253,25 @@ describe("AMSP on the wire", () => {
     const next = await readAll(await run(A, { session_id: result.sessionId, input: "Again" }));
     expect(recordsOf(next.frames).map(kindOf)).not.toContain("session_meta");
     expect(recordsOf(next.frames).map(kindOf).slice(0, 2)).toEqual(["task_begin", "text"]);
+  });
+
+  it("a continued SDK run reads files in the workspace chosen at creation", async () => {
+    const workspace = await fs.mkdtemp(path.join(t.root, "worktree-"));
+    await fs.writeFile(path.join(workspace, "notes.txt"), "worktree notes");
+    const sdk = client(A);
+    const { sessionId } = await sdk.run({ input: "Start here", workspace });
+
+    replies.push(
+      { toolUse: { id: "toolu_notes", name: "read_file", input: { file_path: "notes.txt" } } },
+      "Read it.",
+    );
+    const continued = sdk.stream({ sessionId, input: "Read notes.txt" });
+    const records: AmspRecord[] = [];
+    for await (const record of continued) records.push(record);
+    expect((await continued.result()).status).toBe("completed");
+    expect(records.find((r) => kindOf(r) === "tool_call_output")?.payload).toMatchObject({
+      output: expect.stringContaining("worktree notes"),
+    });
   });
 
   it("after a completed compaction the next run streams the new session_meta once, after task_begin and before the input, as the new file has them", async () => {
