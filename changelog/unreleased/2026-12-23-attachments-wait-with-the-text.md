@@ -12,5 +12,6 @@ Attaching a file in one conversation, opening another and coming back left the t
 
 - This covers files, pictures with their previews, audio clips, an upload still running (it carries on) and one that failed (it can still be retried).
 - They also stay while a conversation's history is read again, and over a change of Project.
-- An attachment that waited longer than half a day is sent along with the message itself, since the server drops an unused upload after a day.
+- An upload still running in one conversation does not hold up the uploads of another.
+- An attachment that waited for a day is uploaded again when its conversation is opened or the message is sent, since the server drops unused uploads after a day.
 - A sent or removed attachment does not come back. Deleting the conversation, here or in another window, and signing out drop what was waiting, uploaded copies included.
