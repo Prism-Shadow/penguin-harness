@@ -9,9 +9,9 @@
  * - What stands over the box goes with its upper edge, in the same frames: the end of a transcript
  *   the whole way, the new chat's greeting half of it (it stands in the middle). A reader who
  *   scrolled up keeps their place.
- * - A hint of the row under the box stands under the row, and never takes a press meant for the box.
- *   A name the row cut opens that one hint and no second one, and clear of the row while its line
- *   fits the window.
+ * - A hint of the row under the box stands under the row, or above it where it needs more lines than
+ *   there is room for, and never takes a press meant for the box. A name the row cut opens that one
+ *   hint and no second one.
  * - The skills list opened from "+" has the keyboard at once, and picks by keys; a subagent's box has
  *   the same list on a button of its own.
  * - Text put in place of selected text: the transcript stays at its end. (A browser takes the
@@ -192,6 +192,22 @@ test("after a list opened with the mouse, what is typed goes into the message", 
   await expect(name).toBeFocused();
 });
 
+/** The hint is whole in the window, under the item or above it, and the row's words stay free. */
+async function clearOfTheRow(hint, item, height, message) {
+  await expect
+    .poll(
+      async () => {
+        const at = await hint.boundingBox();
+        const own = await item.boundingBox();
+        if (at.y < 0 || at.y + at.height > height + 0.5) return "outside the window";
+        if (at.y >= own.y + own.height - 6) return "under";
+        return at.y + at.height <= own.y + 1 ? "above" : "over the row";
+      },
+      { message },
+    )
+    .toMatch(/^(under|above)$/);
+}
+
 test("a hint of the row stands under it, and a press beside it lands", async ({ page }) => {
   const text = await conversation(page);
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
@@ -204,13 +220,7 @@ test("a hint of the row stands under it, and a press beside it lands", async ({ 
     await item.hover();
     await expect(hint).toBeVisible();
     const words = await hint.innerText();
-    // Under the item; a path that needs two lines moves up over the row, never over the box.
-    const card = await page.locator("[data-pane] .pk-prompt-input").boundingBox();
-    await expect
-      .poll(async () => (await hint.boundingBox()).y - (card.y + card.height), { message: words })
-      .toBeGreaterThanOrEqual(0);
-    const at = await hint.boundingBox();
-    expect(at.y + at.height, words).toBeLessThan(720.5);
+    await clearOfTheRow(hint, item, 720, words);
   }
   // From the last one straight up to Send.
   await text.fill("on its way");
@@ -251,6 +261,14 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   const name = await item.boundingBox();
   expect(at.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
   expect(at.y + at.height).toBeLessThan(720.5);
+  // Where the path needs more lines than there is room for, it opens above the row.
+  await page.mouse.move(300, 200);
+  await expect(hint).toHaveCount(0);
+  await page.setViewportSize({ width: 420, height: 720 });
+  await item.hover();
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText(fs.realpathSync(folder));
+  await clearOfTheRow(hint, item, 720, "at 420 px");
 });
 
 /** The skills list, once it has been read, and the chips over the message that say which are picked. */

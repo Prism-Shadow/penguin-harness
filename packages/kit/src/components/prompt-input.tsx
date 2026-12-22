@@ -422,15 +422,16 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
   )
 }
 
-/** The tooltip of an item in the row: under it, or over the row where it needs more room, never over the box. */
+/** The tooltip of an item in the row: under it, or above it where there is no room. The row stays readable. */
 function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<typeof TooltipContent>) {
   return (
     <TooltipContent
       side="bottom"
-      sideOffset={-5}
+      // Under the item it uses the item's own padding; above it, it stands clear of the words.
+      sideOffset={({ side }) => (side === "bottom" ? -5 : 0)}
       collisionPadding={0}
       // Never beside the item: a name as wide as the window would then lie over the row.
-      collisionAvoidance={{ side: "shift", fallbackAxisSide: "none" }}
+      collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
       className={cn("max-w-(--available-width) py-0.5 [&>.pk-tooltip-arrow]:hidden", className)}
       {...props}
     />
