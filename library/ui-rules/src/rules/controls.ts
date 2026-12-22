@@ -530,7 +530,8 @@ const tabbable = (source: Source, element: Element) => {
 const APPS: Partial<Record<Surface, string>> = {
   product: "`outline-none focus-visible:ring-2 focus-visible:ring-ring`",
   "app-tsx": "`:focus-visible { outline: var(--ui-focus-ring); outline-offset: 2px; }`",
-  "app-plain": "delete the line; the page already rings the focused control",
+  "app-plain":
+    "no such line, the page rings its controls already; on another element `:focus-visible { outline: 2px solid var(--wb-accent); }`",
   standalone: "`:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }`",
 };
 
