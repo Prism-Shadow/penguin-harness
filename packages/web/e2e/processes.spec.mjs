@@ -17,6 +17,10 @@ const MOCK = process.env.MOCK_URL;
 const U = "procuser";
 const P = "password123";
 
+/** Stopping asks first, in place of the details card. */
+const confirmStop = (page) =>
+  page.getByRole("alertdialog", { name: "停止进程" }).getByRole("button", { name: "停止" }).click();
+
 test("background process appears in the details card and can be stopped", async ({ page }) => {
   await provisionAndLogin(page.request, U, P);
 
@@ -54,9 +58,10 @@ test("background process appears in the details card and can be stopped", async 
   await page.getByRole("button", { name: "发送" }).click();
 
   // The turn finishes with the command promoted to background: the stats trigger (far
-  // right; it doubles as the "Session 信息" details button) gains the background-task count.
-  const detailsBtn = page.locator('button[data-tooltip="Session 信息"]');
-  await expect(detailsBtn.locator('span[data-tooltip="1 个后台任务"]')).toBeVisible({
+  // right; it doubles as the "会话信息" details button) gains the background-task count.
+  const detailsBtn = page.getByRole("button", { name: /会话信息$/ });
+  const counted = page.getByRole("button", { name: /1 个后台任务.*会话信息$/ });
+  await expect(counted).toBeVisible({
     timeout: 30_000,
   });
 
@@ -78,11 +83,12 @@ test("background process appears in the details card and can be stopped", async 
   await expect(row).toBeVisible();
   await expect(row.getByText(/pid \d+/)).toBeVisible();
   await row.getByRole("button", { name: "停止" }).click();
+  await confirmStop(page);
 
   // The kill drops the process from the registry: the row disappears on the follow-up
   // refresh and the header count goes with it.
   await expect(page.getByText("会话进程")).toHaveCount(0, { timeout: 10_000 });
-  await expect(detailsBtn.locator('span[data-tooltip="1 个后台任务"]')).toHaveCount(0);
+  await expect(counted).toHaveCount(0);
 
   // The server-side list agrees (the registry entry is gone, not merely marked exited).
   const procs = await (
@@ -133,7 +139,7 @@ test("an exited process can be removed from the list", async ({ page }) => {
   // Open the details card. The exited row keeps its 已退出 label and gains a remove
   // button (#312); running rows are the only ones with 停止. The generous timeout rides
   // out one 15s poll interval in case the idle refresh still saw the process alive.
-  await page.locator('button[data-tooltip="Session 信息"]').click();
+  await page.getByRole("button", { name: /会话信息$/ }).click();
   await expect(page.getByText("会话进程")).toBeVisible();
   const row = page.locator("li", { hasText: "sleep 0.5" }).first();
   await expect(row.getByText("已退出")).toBeVisible({ timeout: 30_000 });
@@ -188,7 +194,7 @@ test("clear exited removes every exited process and leaves the running one", asy
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText(/Command finished/).first()).toBeVisible({ timeout: 30_000 });
 
-  await page.locator('button[data-tooltip="Session 信息"]').click();
+  await page.getByRole("button", { name: /会话信息$/ }).click();
   await expect(page.getByText("会话进程")).toBeVisible();
   const running = page.locator("li", { hasText: "sleep 600" }).first();
   const exited = page.locator("li", { hasText: "sleep 0.5" }).first();
@@ -200,14 +206,21 @@ test("clear exited removes every exited process and leaves the running one", asy
   // styled tooltip (mock-llm.mjs PAIR_LONG_ECHO).
   const longCommand =
     "sleep 0.5 && echo the-exited-process-whose-command-line-runs-far-past-the-width-of-its-row-in-the-details-card";
-  await exited.getByText(longCommand).hover();
-  await expect(page.getByTestId("tooltip")).toHaveText(longCommand);
+  const line = exited.getByText(longCommand);
+  const end = await line.evaluate((el) => el.getBoundingClientRect().right);
+  const state = await exited.getByText("已退出").evaluate((el) => el.getBoundingClientRect().left);
+  expect(end, "the command ends before what stands beside it").toBeLessThanOrEqual(state);
+  await line.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(longCommand);
 
   // One click on the list heading's text action removes the exited entry; the running row
   // stays, and with nothing exited left the action itself goes away. Its hint names what
   // leaves with the rows.
   const clearExited = page.getByRole("button", { name: "清除已退出", exact: true });
-  await expect(clearExited).toHaveAttribute("title", /已捕获的输出也会一并丢弃/);
+  await clearExited.hover();
+  await expect(
+    page.locator('[data-slot="tooltip-content"]').filter({ hasText: "已捕获的输出也会一并丢弃" }),
+  ).toBeVisible();
   await clearExited.click();
   await expect(page.locator("li", { hasText: "sleep 0.5" })).toHaveCount(0, { timeout: 10_000 });
   await expect(running).toBeVisible();
@@ -221,5 +234,6 @@ test("clear exited removes every exited process and leaves the running one", asy
 
   // Leave nothing running behind.
   await running.getByRole("button", { name: "停止" }).click();
+  await confirmStop(page);
   await expect(page.getByText("会话进程")).toHaveCount(0, { timeout: 10_000 });
 });
