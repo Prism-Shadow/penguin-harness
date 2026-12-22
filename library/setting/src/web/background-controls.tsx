@@ -114,7 +114,7 @@ export function BackgroundControls() {
             label={words.transparency}
             labelId="background-transparency"
           >
-            <div className="flex w-56 max-w-full min-w-0 items-center gap-3">
+            <div className="flex w-56 max-w-full min-w-0 items-center gap-3 @max-md:w-full">
               <Slider
                 className="min-w-0 flex-1"
                 min={0}

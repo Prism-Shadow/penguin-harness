@@ -7,6 +7,12 @@
  * - Given the same, when the setting draws its control only later, then focus moves to it then.
  * - Given a setting whose only control is disabled at first, when it is enabled, then it is
  *   focused.
+ * - Given a card that loads its fields and has its closed Save row (inert) already, when the fields
+ *   are drawn, then the first one is focused: not the row's button, nor a step button out of the
+ *   tab order.
+ * - Given a row that explains itself behind a mark before its control, then the control is focused,
+ *   not the mark.
+ * - Given a control that takes no focus (its part not on screen), then the next one is focused.
  * - Given focus in a live field outside Settings, when the setting lands, then it stays there.
  */
 import { afterEach, expect, it } from "vitest";
@@ -71,6 +77,69 @@ it("takes it when the setting's control is enabled", async () => {
   expect(focused()).not.toBe("BUTTON");
   await run(() => setStage("ready"));
   await waitFor(() => focused() === "BUTTON");
+});
+
+/** A limits card: its closed Save row is there from the start, its fields when they are read. */
+function Limits({ read }: { read: boolean }) {
+  const root = useSettingsAnchor("limits", "visit");
+  return h(
+    "div",
+    { ref: root },
+    h(
+      "section",
+      { "data-settings-anchor": "limits" },
+      read && h("button", { tabIndex: -1 }, "Decrease"),
+      read && h("input", { "aria-label": "Limit", defaultValue: "100" }),
+      h("div", { inert: true }, h("button", null, "Save")),
+    ),
+  );
+}
+
+it("waits for a card's fields rather than settling for its closed Save row", async () => {
+  const card = await mount(h(Limits, { read: false }));
+  expect(document.activeElement).toBe(document.body);
+  await card.rerender(h(Limits, { read: true }));
+  await waitFor(() => document.activeElement?.getAttribute("aria-label") === "Limit");
+});
+
+it("passes over a row's own explanation", async () => {
+  function Row() {
+    const root = useSettingsAnchor("row", "visit");
+    return h(
+      "div",
+      { ref: root },
+      h(
+        "section",
+        { "data-settings-anchor": "row" },
+        h("span", { tabIndex: 0, "data-slot": "tooltip-trigger" }, "The browser has it too"),
+        h("button", { "data-slot": "info-popover-trigger" }, "More info"),
+        h("button", null, "Record"),
+      ),
+    );
+  }
+  await mount(h(Row));
+  expect(document.activeElement?.textContent).toBe("Record");
+});
+
+it("goes on to the next control when one takes no focus", async () => {
+  const refuses = (el: HTMLElement | null) => {
+    if (el !== null) el.focus = () => {};
+  };
+  function Row() {
+    const root = useSettingsAnchor("row", "visit");
+    return h(
+      "div",
+      { ref: root },
+      h(
+        "section",
+        { "data-settings-anchor": "row" },
+        h("button", { ref: refuses }, "Hidden"),
+        h("button", null, "Shown"),
+      ),
+    );
+  }
+  await mount(h(Row));
+  expect(document.activeElement?.textContent).toBe("Shown");
 });
 
 it("leaves focus in a field that stays on screen", async () => {

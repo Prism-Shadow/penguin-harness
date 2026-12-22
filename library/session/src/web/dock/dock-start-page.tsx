@@ -11,7 +11,7 @@
  * ship wears its crafted drawing; one without a drawing (a plugin's panel) wears its own line
  * glyph in white on a palette tile.
  *
- * The arrow keys, Home and End walk the tiles as they are laid out. Swapped into a dock already on
+ * The arrow keys, Home and End walk the choices as they are laid out. Swapped into a dock already on
  * screen (its last tab just closed), the page fades in with the rest of the surface (dock-frame's
  * `swapKey`).
  */
@@ -21,7 +21,6 @@ import {
   type ComponentProps,
   type ComponentType,
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -38,6 +37,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  moveFocusInGrid,
 } from "@prismshadow/penguin-kit";
 import { markHueOf, useImagesSettled } from "@prismshadow/penguin-web/internal";
 
@@ -67,31 +67,6 @@ export interface DockStartChoice {
   onLaunch: () => void;
 }
 
-/** The tile the focus moves to from `from` on `key`, reading the tiles' laid-out places. */
-function nextTile(tiles: HTMLElement[], from: number, key: string): number | null {
-  if (key === "Home") return 0;
-  if (key === "End") return tiles.length - 1;
-  if (key === "ArrowRight") return Math.min(tiles.length - 1, from + 1);
-  if (key === "ArrowLeft") return Math.max(0, from - 1);
-  if (key !== "ArrowDown" && key !== "ArrowUp") return null;
-  const here = tiles[from]!.getBoundingClientRect();
-  const down = key === "ArrowDown";
-  // The nearest tile in the next row the right way, closest to this one's column.
-  let best: number | null = null;
-  let bestScore = Infinity;
-  tiles.forEach((tile, index) => {
-    const box = tile.getBoundingClientRect();
-    const rowGap = down ? box.top - here.bottom : here.top - box.bottom;
-    if (rowGap < -1) return;
-    const score = rowGap * 1000 + Math.abs(box.left - here.left);
-    if (index !== from && score < bestScore) {
-      best = index;
-      bestScore = score;
-    }
-  });
-  return best;
-}
-
 export function DockStartPage({
   choices,
   horizontal,
@@ -118,15 +93,6 @@ export function DockStartPage({
   // the focus the closed tab's × had.
   const list = useRef<HTMLUListElement>(null);
   const settled = useImagesSettled(list, true, 300);
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
-    const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-launch-key]")];
-    const from = tiles.indexOf(document.activeElement as HTMLElement);
-    if (from < 0) return;
-    const to = nextTile(tiles, from, event.key);
-    if (to === null) return;
-    event.preventDefault();
-    tiles[to]?.focus();
-  };
   return (
     <div
       ref={ref}
@@ -143,7 +109,9 @@ export function DockStartPage({
         <ul
           ref={list}
           aria-label={label}
-          onKeyDown={onKeyDown}
+          onKeyDown={(event) => {
+            moveFocusInGrid(event, event.currentTarget.querySelectorAll("button"));
+          }}
           className={cn(
             "m-auto grid w-full grid-cols-2 gap-1 px-(--dock-gutter) py-3 sm:grid-cols-3",
             !settled && "opacity-0",
@@ -171,7 +139,6 @@ export function DockStartPage({
         <DestinationGrid
           ref={list}
           aria-label={label}
-          onKeyDown={onKeyDown}
           className={cn("m-auto w-full px-(--dock-gutter) py-6", !settled && "opacity-0")}
         >
           {choices.map((choice) => (

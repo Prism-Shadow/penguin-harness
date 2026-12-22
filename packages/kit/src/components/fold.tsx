@@ -29,7 +29,7 @@ function FoldTrigger({
   return (
     <CollapsiblePrimitive.Trigger
       data-slot="fold-trigger"
-      className={cn(buttonVariants({ variant: "ghost", size }), "pk-fold-trigger group/fold-trigger", className)}
+      className={cn(buttonVariants({ variant: "ghost", size }), "pk-fold-trigger group/fold-trigger text-start", className)}
       {...props}
     >
       <ChevronRightIcon aria-hidden="true" className="pk-fold-chevron" />

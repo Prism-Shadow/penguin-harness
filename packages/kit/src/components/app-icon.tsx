@@ -20,7 +20,8 @@ import { cn } from "../lib/utils"
 //
 // Its forms are main's: from 28px up the tile with the object's soft shadow; under 28px the same
 // drawing flat (no shadow, a tighter edge); `shape="disc"` the round mark a row wears, the
-// drawing's simpler `mark` (or its layers without the fine ones) in a circle.
+// drawing's simpler `mark` (or its layers without the fine ones) in a circle. `size` is in px at the
+// default text size, and grows with the text around it.
 
 type Glyph = React.ComponentType<React.ComponentProps<"svg">>
 
@@ -78,7 +79,7 @@ function AppIcon({
       data-form={form}
       aria-hidden="true"
       className={cn("pk-app-icon", className)}
-      style={{ width: size, height: size, background: `var(--app-tile-${tile})`, ...style }}
+      style={{ width: `${size / 16}rem`, height: `${size / 16}rem`, background: `var(--app-tile-${tile})`, ...style }}
       {...props}
     >
       {marked ? React.createElement(marked) : <img src={src} alt="" onError={() => setFailed(image)} />}

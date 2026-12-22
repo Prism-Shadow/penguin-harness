@@ -1,12 +1,12 @@
 /**
- * The review list both Storage review flows show: what is about to be removed, laid out to be checked
- * before anything goes. The flow acts on the choice and counts it in its foot; the list only
+ * The review list both Storage reviews show: what is about to be removed, laid out to be checked
+ * before anything goes. The review acts on the choice and counts it in its foot; the list only
  * shows it and changes it.
  *
- * - A Section per group: its name, how many items and their size together under it, Select all
- *   at the end (Deselect all once every item that can be chosen is), and, when given, one line of
- *   what removing the group's items costs. An empty group is not drawn.
- * - An Item per thing, the whole row its checkbox's label: the box, the title with its marks
+ * - A card per group. Over it: its name, how many items and their size together, what removing them
+ *   costs where that is worth a line, and Select all at the end (Deselect all once every item that
+ *   can be chosen is). An empty group is not drawn.
+ * - A row per thing, the whole row its checkbox's label: the box, the title with its marks
  *   (`trail`), where it lives and when it was last used under it, and its size at the end.
  * - An item that cannot be chosen keeps its row with its box disabled; the box's tooltip says why.
  *   Select all passes it by, and it is never in the choice handed back.
@@ -15,21 +15,16 @@ import type { ReactNode } from "react";
 import {
   Button,
   Checkbox,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupDescription,
+  InsetGroupLabel,
   Item,
-  ItemActions,
   ItemContent,
-  ItemDescription,
-  ItemGroup,
   ItemMedia,
   ItemTitle,
   MetaLine,
   MetaLineItem,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -103,38 +98,45 @@ export function ReviewList({
       {groups
         .filter((group) => group.items.length > 0)
         .map((group) => (
-          <Section key={group.key}>
-            <SectionHeader>
-              <SectionTitle render={<h3 />}>{group.label}</SectionTitle>
-              <SectionDescription className="tabular-nums">
-                {group.total === undefined
-                  ? S.storage.count(group.items.length)
-                  : `${S.storage.count(group.items.length)} · ${group.total}`}
-              </SectionDescription>
+          <InsetGroup key={group.key}>
+            <div className="flex items-end justify-between gap-2 pe-2">
+              <div className="flex min-w-0 flex-col gap-1">
+                <InsetGroupLabel>{group.label}</InsetGroupLabel>
+                <InsetGroupDescription className="tabular-nums">
+                  {group.total === undefined
+                    ? S.storage.count(group.items.length)
+                    : `${S.storage.count(group.items.length)} · ${group.total}`}
+                </InsetGroupDescription>
+              </div>
               {choosable(group).length > 0 && (
-                <SectionAction>
-                  <Button size="sm" variant="outline" onClick={() => toggleGroup(group)}>
-                    {groupChosen(group, selected) ? S.storage.deselectAll : S.storage.selectAll}
-                  </Button>
-                </SectionAction>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={
+                    groupChosen(group, selected)
+                      ? S.storage.deselectAllOf(group.label)
+                      : S.storage.selectAllOf(group.label)
+                  }
+                  onClick={() => toggleGroup(group)}
+                >
+                  {groupChosen(group, selected) ? S.storage.deselectAll : S.storage.selectAll}
+                </Button>
               )}
-            </SectionHeader>
-            <SectionContent className="flex flex-col gap-2">
-              {group.note !== undefined && (
-                <p className="text-sm text-muted-foreground">{group.note}</p>
-              )}
-              <ItemGroup>
-                {group.items.map((item) => (
-                  <ReviewRow
-                    key={item.key}
-                    item={item}
-                    chosen={item.disabled !== true && selected.has(item.key)}
-                    onToggle={() => toggle(item.key)}
-                  />
-                ))}
-              </ItemGroup>
-            </SectionContent>
-          </Section>
+            </div>
+            {group.note !== undefined && (
+              <InsetGroupDescription>{group.note}</InsetGroupDescription>
+            )}
+            <InsetGroupContent>
+              {group.items.map((item) => (
+                <ReviewRow
+                  key={item.key}
+                  item={item}
+                  chosen={item.disabled !== true && selected.has(item.key)}
+                  onToggle={() => toggle(item.key)}
+                />
+              ))}
+            </InsetGroupContent>
+          </InsetGroup>
         ))}
     </div>
   );
@@ -160,7 +162,7 @@ function ReviewRow({
   );
   return (
     // The row is the box's label, so a press anywhere on it toggles the box.
-    <Item size="xs" render={<label />} className={disabled ? "px-0" : "cursor-pointer px-0"}>
+    <Item size="sm" render={<label />}>
       <ItemMedia>
         {item.disabledReason !== undefined ? (
           <Tooltip>
@@ -187,30 +189,29 @@ function ReviewRow({
           {item.trail}
         </ItemTitle>
         {(item.meta !== undefined || item.time !== undefined) && (
-          <ItemDescription>
-            <MetaLine>
-              {item.meta !== undefined && (
-                <MetaLineItem className="min-w-0 shrink">
-                  <Truncate className="min-w-0">{item.meta}</Truncate>
-                </MetaLineItem>
-              )}
-              {item.time !== undefined && (
-                <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
-                  {item.timeTitle !== undefined ? (
-                    <Tooltip>
-                      <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
-                      <TooltipContent>{item.timeTitle}</TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    item.time
-                  )}
-                </MetaLineItem>
-              )}
-            </MetaLine>
-          </ItemDescription>
+          <MetaLine>
+            {item.meta !== undefined && (
+              <MetaLineItem className="min-w-0 shrink">
+                <Truncate className="min-w-0">{item.meta}</Truncate>
+              </MetaLineItem>
+            )}
+            {item.time !== undefined && (
+              <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
+                {item.timeTitle !== undefined ? (
+                  <Tooltip>
+                    <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
+                    <TooltipContent>{item.timeTitle}</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  item.time
+                )}
+              </MetaLineItem>
+            )}
+          </MetaLine>
         )}
       </ItemContent>
-      <ItemActions className="text-sm tabular-nums">{item.value}</ItemActions>
+      {/* Beside the title at every width: a figure is never a line of its own. */}
+      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{item.value}</span>
     </Item>
   );
 }

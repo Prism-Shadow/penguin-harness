@@ -156,7 +156,10 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   await input.fill("findmarker");
   const rows = page.getByRole("option");
   await expect(rows).toHaveCount(HITS);
-  await expect(page.getByRole("listbox")).toContainText("对话");
+  // The hits stand under the region they are in, the conversation's first.
+  await expect(page.getByRole("listbox").locator("[cmdk-group-heading]").first()).toHaveText(
+    "对话",
+  );
   // The scope button names the region Ctrl+F would have used, and narrowing goes back to it.
   await page.getByRole("button", { name: "仅在对话中" }).click();
   await expect(rows).toHaveCount(0);
@@ -251,7 +254,8 @@ test("transcript find searches folded compact details and restores the closed gr
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(count).toHaveText("2 步");
-  await expect(group.getByText("I will check the first entry.", { exact: true })).toBeHidden();
+  await expect(group).toHaveAttribute("data-step-view", "compact");
+  await expect(group.locator("[data-depth]")).toHaveCount(0);
 });
 
 test("load and keep searching backfills earlier turns and lands on the nearest hit above", async ({

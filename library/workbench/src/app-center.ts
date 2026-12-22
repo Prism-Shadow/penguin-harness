@@ -450,6 +450,9 @@ async function inView(view: ShortcutView, dir: string, manifest: AppCenterManife
   return manifest.appCenter?.show === (view !== "hidden");
 }
 
+/** Names in the order a reader counts them: "Report 2" before "Report 10". */
+const byName = new Intl.Collator(undefined, { numeric: true });
+
 /**
  * One Agent's shortcuts, by title: every folder under `base` with a package.json whose
  * declaration holds up and is shown (not `show: false`), and whose own switch is on (one turned off serves
@@ -488,7 +491,7 @@ export async function agentShortcuts(
     out.push(shortcutOf(projectId, agent, entry.name, manifest, build, showInSidebar));
   }
   return out.sort(
-    (a, b) => a.title.localeCompare(b.title) || a.workbenchId.localeCompare(b.workbenchId),
+    (a, b) => byName.compare(a.title, b.title) || byName.compare(a.workbenchId, b.workbenchId),
   );
 }
 
