@@ -1283,11 +1283,24 @@ export function SettingsCard({
 /** A row's icon: a Kubai line drawing (`kubai-icons-react/line`), drawn in the row's soft tile. */
 export type RowIcon = KubaiIconComponent;
 
-/** The row's tile: its line icon, or the caller's own mark (an avatar, a plugin's icon). */
-function RowMedia({ icon, media }: { icon: RowIcon | undefined; media: ReactNode }) {
+/**
+ * The row's tile: its line icon, or the caller's own mark (a plugin's icon). `tile={false}` stands
+ * a mark that is a whole shape of its own, an avatar, on the card itself.
+ */
+function RowMedia({
+  icon,
+  media,
+  tile = true,
+}: {
+  icon: RowIcon | undefined;
+  media: ReactNode;
+  tile?: boolean | undefined;
+}) {
   if (!shown(media) && icon === undefined) return null;
   return (
-    <ItemMedia variant="icon">{shown(media) ? media : <ControlIcon icon={icon!} />}</ItemMedia>
+    <ItemMedia variant={tile ? "icon" : "default"}>
+      {shown(media) ? media : <ControlIcon icon={icon!} />}
+    </ItemMedia>
   );
 }
 
@@ -1324,6 +1337,7 @@ export function SettingsRow({
   anchor,
   disabled,
   media,
+  tile,
   className,
   children,
 }: {
@@ -1343,8 +1357,10 @@ export function SettingsRow({
   error?: ReactNode;
   anchor?: string;
   disabled?: boolean | undefined;
-  /** A mark of the row's own in place of the icon tile (an avatar, a plugin's icon). */
+  /** A mark of the row's own in place of the line icon (an avatar, a plugin's icon). */
   media?: ReactNode;
+  /** `false`: the mark stands on the card, with no tile behind it. */
+  tile?: boolean;
   className?: string;
   /** The control; a function receives the `aria-describedby` that names the row's lines. */
   children?: ReactNode | ((describedBy: string | undefined) => ReactNode);
@@ -1378,7 +1394,7 @@ export function SettingsRow({
         className,
       )}
     >
-      <RowMedia icon={icon} media={media} />
+      <RowMedia icon={icon} media={media} tile={tile} />
       <ItemContent>
         <ItemTitle className="font-normal">{name}</ItemTitle>
         {shown(description) && (
