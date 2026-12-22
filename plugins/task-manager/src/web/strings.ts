@@ -18,6 +18,7 @@ const zh = {
     /** Nothing runs: no session of the caller's Projects is listed. */
     empty: "现在没有会话。",
     emptyHint: "开一个会话（应用的或对话的都行），它就会出现在这里。",
+    newChat: "新建对话",
     retry: "重试",
     /** The header's refresh button (its tooltip and name), and what its spinner announces. */
     refresh: "刷新",
@@ -145,6 +146,7 @@ const en: typeof zh = {
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",
     emptyHint: "Start a session — an app's or a chat's — and it appears here.",
+    newChat: "New chat",
     retry: "Retry",
     refresh: "Refresh",
     refreshing: "Refreshing…",

@@ -79,6 +79,7 @@ const sender = (page, ta) => async (text) => {
 test("minimap ticks + hover preview + jump, five-turn gate, sticky group header, ArrowUp history recall", async ({
   page,
 }) => {
+  test.setTimeout(300_000);
   const newSession = await setup(page);
   const ta = page.getByPlaceholder(/输入消息/);
   const send = sender(page, ta);
@@ -207,9 +208,13 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   await ta.fill("");
 
   // --- session 2: long tool output -> sticky header ---
+  // A low window: this conversation is short, and has to scroll.
+  await page.setViewportSize({ width: 1440, height: 520 });
   await page.goto(`${BASE}/chat/${await newSession()}`);
   await ta.waitFor();
-  await send("slow stream test");
+  await ta.fill("files rewrite test seq -f 'line %g' 1 40");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("The file was rewritten.")).toBeVisible({ timeout: 60_000 });
 
   // Expand the settled group, then the tool card with the 40-line output.
   const header = page.locator("[data-group-header]");
@@ -222,25 +227,28 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   // header flush at the scrollport top (-top-4 cancels the container's own py-4), and the
   // tool row pinned right below it (top-4 = the header's offset plus its height) — the bar
   // directly above the content is the section being read, never a skipped level.
-  const stuck = await page.evaluate(() => {
-    const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
-    const head = document.querySelector("[data-group-header]");
-    const card = head.parentElement;
-    const ct = container.getBoundingClientRect().top;
-    container.scrollTop += card.getBoundingClientRect().top - ct + 400;
-    const row = [...document.querySelectorAll("button[aria-expanded]")].find((b) =>
-      b.textContent.includes("执行命令"),
-    );
-    return {
-      delta: Math.abs(head.getBoundingClientRect().top - ct),
-      rowDelta: row.getBoundingClientRect().top - ct,
-      headerHeight: head.getBoundingClientRect().height,
-      cardAboveFold: card.getBoundingClientRect().top < ct,
-    };
-  });
-  expect(stuck.delta).toBeLessThan(2);
-  expect(Math.abs(stuck.rowDelta - stuck.headerHeight)).toBeLessThan(2); // stacked right below
-  expect(stuck.cardAboveFold).toBeTruthy();
+  // Tried again while the step is still opening: until then the page is too short to scroll there.
+  await expect(async () => {
+    const stuck = await page.evaluate(() => {
+      const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
+      const head = document.querySelector("[data-group-header]");
+      const card = head.parentElement;
+      const ct = container.getBoundingClientRect().top;
+      container.scrollTop += card.getBoundingClientRect().top - ct + 150;
+      const row = [...document.querySelectorAll("button[aria-expanded]")].find((b) =>
+        b.textContent.includes("执行命令"),
+      );
+      return {
+        delta: Math.abs(head.getBoundingClientRect().top - ct),
+        rowDelta: row.getBoundingClientRect().top - ct,
+        headerHeight: head.getBoundingClientRect().height,
+        cardAboveFold: card.getBoundingClientRect().top < ct,
+      };
+    });
+    expect(stuck.delta).toBeLessThan(2);
+    expect(Math.abs(stuck.rowDelta - stuck.headerHeight)).toBeLessThan(2); // stacked right below
+    expect(stuck.cardAboveFold).toBeTruthy();
+  }).toPass({ timeout: 15_000 });
 
   // Collapsing from the stuck header lands the view back on the group, not on unrelated content.
   await header.click();
