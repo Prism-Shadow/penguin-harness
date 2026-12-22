@@ -8,6 +8,8 @@
  *   its client fails before any request with a ModelCredentialError that says "API key" (what
  *   hosts classify a missing credential by) and names the model, the URL and the client's
  *   variables, whatever the environment holds.
+ * - Given no key anywhere and no base URL, the refusal names the model and the variable, and no
+ *   address: there is none to name.
  * - Given no key and the client's own default endpoint, or no base URL, the client is built and
  *   reads its variable: a listing of the default endpoint goes out with the environment's key.
  * - Given no key and another base URL, an endpoint listing is refused before any request, with
@@ -72,6 +74,18 @@ describe("building a model's client: MMSP decides what a missing key means", () 
     for (const baseUrl of [undefined, "https://api.deepseek.com", "https://API.deepseek.com/"]) {
       expect(buildError({ modelId: "deepseek-flash", baseUrl }), String(baseUrl)).toBeUndefined();
     }
+  });
+
+  it("a keyless model on its default endpoint with no key in the environment says only what to set", () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", undefined);
+    vi.stubEnv("DEEPSEEK_BASE_URL", undefined);
+    const err = buildError({ modelId: "deepseek-flash" });
+    expect(err).toBeInstanceOf(ModelCredentialError);
+    const message = (err as Error).message;
+    expect(message).toMatch(/deepseek-flash has no API key/);
+    expect(message).toContain("DEEPSEEK_API_KEY");
+    // There is no address to name, and none for the user to clear.
+    expect(message).not.toMatch(/null|undefined|base URL/i);
   });
 
   it("any other construction failure passes through unchanged", () => {

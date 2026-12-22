@@ -47,6 +47,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
+  agentDisplayName,
   useUpdateBadges,
   dismissTodo,
   refreshProjectTodos,
@@ -75,6 +76,7 @@ import {
   catalogEntryFor,
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import { agentLabeller } from "./agent-label";
 import { TrendChart } from "./trend-chart";
 import { RequestsChart, TokenBarChart, TokenLegend, type TokenLegendKey } from "./usage-charts";
 import { ErrorsPanel } from "./errors-panel";
@@ -185,7 +187,7 @@ function linkedAgentFilter(
 export function UsagePage() {
   useDocumentTitle(S.usage.title);
   const { currency } = useTheme();
-  const { currentProject } = useProject();
+  const { currentProject, agents } = useProject();
   /** The Cost Center trail's raised badge, or undefined — the errors panel's notice clears it. */
   const todo = useUpdateBadges().todos.errors;
   const projectId = currentProject?.projectId ?? null;
@@ -310,6 +312,10 @@ export function UsagePage() {
 
   if (!projectId) return null;
 
+  const agentLabel = agentLabeller(
+    agents.map((agent) => ({ agentId: agent.agentId, name: agentDisplayName(agent) })),
+  );
+
   // Model filter candidates and the currently selected item's index (the option value uses the index, avoiding concatenating an id as the key).
   const modelOptions = data?.models ?? [];
   // A model is named by its catalog name; where two providers sell one name, the provider joins
@@ -354,7 +360,7 @@ export function UsagePage() {
   // full `series` (the server's contract) — compactCounts moves it onto the
   // drawn buckets; the charts fold their own tails.
   const agentEntities: EntityCounts[] = (data?.byAgentSeries ?? []).map((s) => ({
-    label: s.agentId,
+    label: agentLabel(s.agentId),
     ...compactCounts(s, plotted.kept),
   }));
   const modelEntities: EntityCounts[] = (data?.byModelSeries ?? []).map((s) => ({
@@ -378,11 +384,11 @@ export function UsagePage() {
                 <option value="">{S.usage.filterAllAgents}</option>
                 {/* The deep-linked agent must still show as the selected option even if it has no usage records yet (not in agentIds) */}
                 {agentFilter && !(data?.agentIds ?? []).includes(agentFilter) && (
-                  <option value={agentFilter}>{agentFilter}</option>
+                  <option value={agentFilter}>{agentLabel(agentFilter)}</option>
                 )}
                 {(data?.agentIds ?? []).map((a) => (
                   <option key={a} value={a}>
-                    {a}
+                    {agentLabel(a)}
                   </option>
                 ))}
               </Select>

@@ -76,7 +76,8 @@
     "./web/usage/usage-charts": "./src/web/usage/usage-charts.tsx",
     "./web/usage/tool-requests": "./src/web/usage/tool-requests.tsx",
     "./web/usage/usage-page": "./src/web/usage/usage-page.tsx",
-    "./web/usage/trend-chart": "./src/web/usage/trend-chart.tsx"
+    "./web/usage/trend-chart": "./src/web/usage/trend-chart.tsx",
+    "./web/usage/agent-label": "./src/web/usage/agent-label.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
