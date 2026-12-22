@@ -20,6 +20,8 @@
  *   count and every page (`approval_closed`), an answer to it finds nothing (404), and the
  *   subagent's record says it was stopped, not that a person refused.
  * - The same when only the subagent's own run is stopped.
+ * - Given a subagent stopped at its question and sent a new message, its next question has an id of
+ *   its own though the provider repeats the first: a late answer to the first runs nothing.
  * - Given a run stopped with its subagent, the parent's page is sent the subagent's last records:
  *   without its `abort`, the page goes on showing it at work.
  * - Given a subagent in the background, stopping its parent's run leaves its question open.
@@ -351,6 +353,21 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     expect(pending()).toEqual([]);
     expect(closed()).toHaveLength(1);
     await idle(parent);
+  });
+
+  it("is not the next question of the same subagent, even with one id for both", async () => {
+    const child = await untilItAsks("spawn aside");
+    await idle(parent);
+    expect((await api.post(`/api/sessions/${child}/abort`)).status).toBe(202);
+    await idle(child);
+    await send(child, "run it");
+    await waitFor(() => pending(child).length === 1, 20_000);
+    // The answer to the first, sent late.
+    expect((await answer("toolu_same", "allow", child, [])).status).toBe(404);
+    expect(pending(child)[0]!.toolCall.payload.tool_call_id).toBe("toolu_same#2");
+    expect((await api.post(`/api/sessions/${child}/abort`)).status).toBe(202);
+    await idle(child);
+    expect(await ran()).toEqual([]);
   });
 
   it("stays with a subagent in the background when its parent's run is stopped", async () => {
