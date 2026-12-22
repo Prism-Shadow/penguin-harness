@@ -96,7 +96,7 @@ function ContextMenuContent({
     ContextMenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
-  const focus = useMenuFocus(false)
+  const focus = useMenuFocus(false, () => byKey)
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner
@@ -111,12 +111,6 @@ function ContextMenuContent({
           data-slot="context-menu-content"
           {...focus}
           onKeyDownCapture={runMenuHotkey}
-          // Opened from the keyboard, it stands on its first entry.
-          onFocus={(event) => {
-            if (!byKey || event.target !== event.currentTarget) return
-            byKey = false
-            event.target.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
-          }}
           className={cn(
             "pk-context-menu-content pk-menu-target z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
             className

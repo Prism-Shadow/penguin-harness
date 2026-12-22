@@ -9,10 +9,12 @@
  * - An entry that puts the focus somewhere itself keeps it there.
  * - The rest of a held key is not typed into the field.
  * - A right-click on the open menu brings up no other.
+ * - A menu opened through `open` stands on its first entry when a key opened it (`fromKey`), and
+ *   only then.
  */
 import * as React from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import * as context from "../src/components/context-menu"
 import * as dropdown from "../src/components/dropdown-menu"
@@ -121,5 +123,25 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     const event = mouse("contextmenu", 2)
     await fire(menu()!, event)
     expect(event.defaultPrevented).toBe(true)
+  })
+})
+
+describe("a menu opened through `open`", () => {
+  it.each([true, false])("by a key: %s", async (fromKey) => {
+    const root = createRoot(document.body.appendChild(document.createElement("div")))
+    cleanup = () => React.act(async () => root.unmount())
+    const anchor = { getBoundingClientRect: () => new DOMRect(10, 10, 0, 0) }
+    await React.act(async () =>
+      root.render(
+        <dropdown.DropdownMenu open>
+          <dropdown.DropdownMenuContent anchor={anchor} fromKey={fromKey}>
+            <dropdown.DropdownMenuItem>Copy</dropdown.DropdownMenuItem>
+            <dropdown.DropdownMenuItem>Quote</dropdown.DropdownMenuItem>
+          </dropdown.DropdownMenuContent>
+        </dropdown.DropdownMenu>
+      )
+    )
+    const first = document.querySelector('[role="menuitem"]')
+    await vi.waitFor(() => expect(document.activeElement).toBe(fromKey ? first : menu()))
   })
 })

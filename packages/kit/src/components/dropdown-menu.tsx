@@ -38,6 +38,7 @@ function DropdownMenuContent({
   side = "bottom",
   sideOffset = 4,
   collisionPadding,
+  fromKey = false,
   className,
   children,
   ...props
@@ -45,11 +46,14 @@ function DropdownMenuContent({
   Pick<
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "anchor" | "side" | "sideOffset" | "collisionPadding"
-  >) {
+  > & {
+    /** A key opened it through `open`: it stands on its first entry, as from its own button. */
+    fromKey?: boolean
+  }) {
   // A menu given its own anchor keeps it; otherwise inside a PopupAnchorProvider on a phone it
   // takes the provider's footprint (popover.tsx).
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
-  const focus = useMenuFocus(anchor === undefined)
+  const focus = useMenuFocus(anchor === undefined, () => fromKey)
   const footprint = anchor === undefined ? position : undefined
   return (
     <MenuPrimitive.Portal>

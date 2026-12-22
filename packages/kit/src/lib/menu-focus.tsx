@@ -9,13 +9,24 @@ const BACKDROP = '[role="presentation"][data-base-ui-inert]'
  * A menu's popup. As the menu starts to close, the focus goes back to where it last was outside:
  * to what had it before, or to where an entry has put it. Base UI waits until the menu has faded
  * out, and what a person types until then goes nowhere.
+ *
+ * `fromKey`: a key opened it, so it stands on its first entry. Base UI does that only for the keys
+ * of a menu's own button.
  */
 function MenuPopup({
   open,
   back,
+  fromKey,
+  onFocus,
   ...props
-}: React.ComponentProps<"div"> & { open: boolean; back: React.RefObject<HTMLElement | null> }) {
+}: React.ComponentProps<"div"> & {
+  open: boolean
+  back: React.RefObject<HTMLElement | null>
+  fromKey: () => boolean
+}) {
+  const stepped = React.useRef(false)
   React.useLayoutEffect(() => {
+    stepped.current = false
     if (!open) {
       let closing = true
       // After the commit: in it, Base UI's list puts the focus on the entry that was pressed.
@@ -49,18 +60,28 @@ function MenuPopup({
       document.removeEventListener("pointerdown", press, true)
     }
   }, [open, back])
-  return <div {...props} />
+  return (
+    <div
+      {...props}
+      onFocus={(event) => {
+        onFocus?.(event)
+        if (stepped.current || event.target !== event.currentTarget || !fromKey()) return
+        stepped.current = true
+        event.target.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+      }}
+    />
+  )
 }
 
 /**
  * What a menu's Base UI popup takes for it. `toTrigger`: with nothing to go back to, the focus goes
  * to the menu's button. A right-click menu has none, nor has a menu with an anchor of its own.
  */
-function useMenuFocus(toTrigger: boolean) {
+function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
   const back = React.useRef<HTMLElement | null>(null)
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
-      <MenuPopup {...props} open={state.open} back={back} />
+      <MenuPopup {...props} open={state.open} back={back} fromKey={fromKey} />
     ),
     // As the popup leaves the page, for what the above did not reach: a menu that closes without a
     // motion takes the focus with it, onto the page itself.

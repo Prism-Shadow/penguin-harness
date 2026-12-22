@@ -139,7 +139,7 @@ test("selected conversation text offers Copy and Quote", async ({ page }) => {
   await replyCopy.focus();
   await selectReply(page);
   await page.keyboard.press("Shift+F10");
-  await expect(quoteRow).toBeVisible();
+  await expect(copyRow).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(quoteRow).toHaveCount(0);
   await expect(replyCopy).toBeFocused();

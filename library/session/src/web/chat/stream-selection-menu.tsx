@@ -259,6 +259,7 @@ function selectedRange(): Range | null {
 interface CapturedMenu {
   target: StreamTarget;
   selection: CapturedSelection | null;
+  byKey: boolean;
 }
 
 export interface StreamSelectionMenu {
@@ -392,7 +393,7 @@ export function useStreamSelectionMenu(
           : toAnchor(element.getBoundingClientRect());
     const kept: CapturedSelection | null =
       selected !== null ? { text: selectedText, range: selected.cloneRange() } : null;
-    setCaptured({ target: found, selection: kept });
+    setCaptured({ target: found, selection: kept, byKey: pointerType === "" });
     // Put back at once, as the Files preview does: the press that asked for the menu, and the
     // panel taking focus, can each collapse the highlight the menu is about to act on.
     if (kept !== null) restoreSelection(kept.range);
@@ -451,6 +452,7 @@ export function useStreamSelectionMenu(
     >
       <DropdownMenuContent
         anchor={virtualAnchor}
+        fromKey={captured?.byKey}
         className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}
       >
         {captured !== null && (
