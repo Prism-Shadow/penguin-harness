@@ -3730,7 +3730,6 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      more: "More",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",

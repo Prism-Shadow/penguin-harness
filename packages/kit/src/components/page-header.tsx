@@ -224,9 +224,10 @@ function listActions(children: React.ReactNode, rank: Rank = "action"): Action[]
 
 /** The PageFrame widths, in rem, under which a header in the page folds its secondary actions. */
 const COLLAPSE_BELOW: Record<string, number> = { sm: 32, md: 40, lg: 56 }
-/** The least a title is cut to and the least width of a field, in rem. */
+/** The least a title is cut to, and the least and the full width of a field, in rem. */
 const TITLE_ROOM = 10
 const FIELD_ROOM = 9
+const FIELD_WIDTH = 12
 const FIELD =
   ':is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow])'
 
@@ -238,6 +239,22 @@ function widthIn(el: Element) {
   return range.getBoundingClientRect?.().width ?? 0
 }
 
+let pen: CanvasRenderingContext2D | null | undefined
+
+/** What a field keeps, in px: room for its whole placeholder, as far as its full width has it. */
+function fieldRoom(field: HTMLElement, rem: number) {
+  const input = field.matches("input") ? field : field.querySelector("input")
+  const words = input?.getAttribute("placeholder")
+  if (!input || !words || !hasNativeRO()) return FIELD_ROOM * rem
+  pen ??= document.createElement("canvas").getContext("2d")
+  if (!pen) return FIELD_ROOM * rem
+  const { font, paddingLeft, paddingRight } = getComputedStyle(input)
+  pen.font = font
+  const around = field.offsetWidth - input.clientWidth + parseFloat(paddingLeft) + parseFloat(paddingRight)
+  const needs = Math.ceil(around + pen.measureText(words).width) + 1
+  return Math.max(FIELD_ROOM * rem, Math.min(FIELD_WIDTH * rem, needs))
+}
+
 /** Pressed for itself (a menu of its own, a tab, a field's clear button), not to do something and go. */
 const STAYS_OPEN = `[aria-haspopup], [role], ${FIELD} *`
 
@@ -247,7 +264,8 @@ const STAYS_OPEN = `[aria-haspopup], [role], ${FIELD} *`
  * first those in `PageHeaderSecondary`, then the others from the last to the first, then a field,
  * and the one solid button last. `PageHeaderMore` holds what is always in that menu. So every
  * action is written once, and a page has no "more" menu of its own. Each is one child, labelled:
- * an icon button's `aria-label` is its name in the menu.
+ * an icon button's `aria-label` is its name in the menu. The dialog one opens belongs to the page,
+ * not inside the action, which is gone once the menu closes.
  *
  * In a `PageBar` what fits is measured. In the page the menu takes the secondary actions when the
  * PageFrame is narrower than the header's `collapseBelow`, and the actions go under the title,
@@ -274,9 +292,11 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
     const shown = [...row.querySelectorAll<HTMLElement>(":scope > [data-action]")]
     for (const el of shown) {
-      const field = el.querySelector(FIELD)
+      const field = el.querySelector<HTMLElement>(FIELD)
+      const kept = field && inBar ? fieldRoom(field, rem) : 0
+      if (kept) field!.style.minWidth = `${kept}px`
       seen.set(el.dataset.action!, {
-        width: field ? FIELD_ROOM * rem : widthIn(el),
+        width: kept || widthIn(el),
         order: field ? 2 : el.querySelector(".pk-button-variant-default") ? 3 : 1,
       })
     }
@@ -371,9 +391,8 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
           </TooltipTrigger>
           <TooltipContent hidden={open}>{t.moreActions}</TooltipContent>
         </Tooltip>
-        {/* Kept in the page: an action may hold the dialog it opens. */}
+        {/* Gone once closed: what an action opens is the page's, never held by the action. */}
         <PopoverContent
-          keepMounted
           align="end"
           aria-label={t.moreActions}
           className="pk-page-header-menu"

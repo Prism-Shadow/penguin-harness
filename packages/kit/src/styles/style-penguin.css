@@ -5058,7 +5058,7 @@
         }
 
         > * > [data-slot="search-input"] {
-          @apply w-48 min-w-36! flex-initial;
+          @apply w-48 flex-initial;
         }
       }
     }

@@ -130,12 +130,20 @@ describe("PageHeaderActions on a bar", () => {
   const names = (box: Element | null) =>
     [...(box?.querySelectorAll("button") ?? [])].map((el) => el.getAttribute("aria-label") ?? el.textContent)
   const shown = () => names(row().querySelector('[data-slot="page-header-actions"]'))
-  const menu = () => names(document.querySelector(".pk-page-header-menu"))
+  const trigger = () => row().querySelector<HTMLButtonElement>('[aria-label="More actions"]')!
+  const popup = () => document.querySelector(".pk-page-header-menu")
+  /** Opens the menu, tells what is in it, and closes it. */
+  const menu = () => {
+    act(() => trigger().click())
+    const held = names(popup())
+    act(() => trigger().click())
+    return held
+  }
 
   it("shows every action while they fit, and no menu", () => {
     at(1000)
     expect(shown()).toEqual(["Sort", "Import", "Archive", "Create"])
-    expect(document.querySelector(".pk-page-header-menu")).toBeNull()
+    expect(trigger()).toBeNull()
   })
 
   it("folds the secondary actions first, from the last, and the solid button last", () => {
@@ -158,12 +166,11 @@ describe("PageHeaderActions on a bar", () => {
 
   it("does in the menu what the action does on the bar, then closes", () => {
     at(350)
-    const trigger = row().querySelector<HTMLButtonElement>('[aria-label="More actions"]')!
-    act(() => trigger.click())
-    expect(trigger.getAttribute("aria-expanded")).toBe("true")
-    const item = [...document.querySelectorAll<HTMLButtonElement>(".pk-page-header-menu button")]
-    act(() => item.find((el) => el.textContent === "Import")!.click())
+    act(() => trigger().click())
+    expect(trigger().getAttribute("aria-expanded")).toBe("true")
+    const items = [...popup()!.querySelectorAll<HTMLButtonElement>("button")]
+    act(() => items.find((el) => el.textContent === "Import")!.click())
     expect(pressed).toEqual(["Import"])
-    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    expect(trigger().getAttribute("aria-expanded")).toBe("false")
   })
 })

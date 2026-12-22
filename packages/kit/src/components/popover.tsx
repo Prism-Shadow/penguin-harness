@@ -164,12 +164,10 @@ function PopoverContent({
   sideOffset = 4,
   collisionPadding,
   animateSize,
-  keepMounted,
   ref,
   children,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Portal.Props, "keepMounted"> &
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
@@ -195,7 +193,7 @@ function PopoverContent({
   const fallbackName = fallbackId !== undefined ? { "aria-labelledby": fallbackId } : null
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   return (
-    <PopoverPrimitive.Portal keepMounted={keepMounted}>
+    <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         {...position.placement}
         sideOffset={sideOffset}
