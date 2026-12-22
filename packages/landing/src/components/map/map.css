@@ -395,7 +395,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.map-holds > [data-lit] {
+:root.dark .map-holds > span {
+  border-color: var(--map-line-strong);
+}
+.map-holds > span[data-lit] {
   border-color: transparent;
   background: var(--map-lit-land);
   color: var(--map-lit-ink);

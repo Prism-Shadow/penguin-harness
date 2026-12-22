@@ -457,6 +457,10 @@ export function MapCanvas({
       data-tall={layout.size.h > layout.size.w ? "" : undefined}
       onClick={onClick}
       onKeyDown={onKeyDown}
+      onFocus={(event) => {
+        const { place } = event.target.dataset;
+        if (place !== undefined) setFocused(place);
+      }}
     >
       <div ref={layerRef} className="map-layer">
         <div

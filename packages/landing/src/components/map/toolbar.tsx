@@ -219,7 +219,7 @@ export function Toolbar({
           aria-label={view === "map" ? S.map.outline.show : S.map.outline.hide}
           onClick={() => onView(view === "map" ? "outline" : "map")}
         >
-          <MapIcon name={view === "map" ? "layoutList" : "squareStack"} />
+          <MapIcon name={view === "map" ? "layoutList" : "network"} />
           <span>{view === "map" ? S.map.outline.show : S.map.outline.hide}</span>
         </button>
       </div>

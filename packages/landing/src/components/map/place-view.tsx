@@ -134,7 +134,7 @@ export const PlaceView = memo(function PlaceView({
               <span className="map-later">{S.map.later(later)}</span>
             )}
           </span>
-          {node.status !== "shipped" && (
+          {node.status !== "shipped" && face !== "name" && (
             <span className="map-status">
               {node.status === "planned" ? plannedLabel : experimentalLabel}
             </span>

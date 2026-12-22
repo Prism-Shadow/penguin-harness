@@ -27,19 +27,20 @@ const FRAME = {
 /** The heading's column in a place this many times wider than high. */
 const FLAT = 4.4;
 const BESIDE = 208;
-const FLAT_PAD = 14;
+const FLAT_PAD = { region: 14, inner: 10 };
 /** The shape of a card (width by height) that only has text, and of one that holds more places. */
 const CARD = 2.6;
 const DEEP_CARD = 1.5;
 const GAP = 10;
 /** The least room a child gets; wider where its name asks for more (`roomForNames`). */
-const MIN_CHILD: Size = { w: 120, h: 42 };
+const MIN_CHILD: Size = { w: 120, h: 40 };
 const MIN_LAYER: Size = { w: 90, h: 30 };
 const LAYER_GAP = 6;
 /** A place opens once it takes up this much of the canvas: until then it lists what it holds. */
 const OPENS_AT = 0.62;
-/** Up to this much, where its last row would otherwise be left with holes. */
+/** Up to this much, where that gives its cards a clearly better shape (`BETTER`, see `off`). */
 const OPENS_BY = 0.92;
+const BETTER = 0.25;
 
 export interface Place {
   id: string;
@@ -80,7 +81,7 @@ export function gridCells(
   gap: number,
   least: Size,
   aspect: number,
-): (Size & { columns: number }) | null {
+): (Size & { columns: number; off: number }) | null {
   let best: (Size & { columns: number; off: number }) | null = null;
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns);
@@ -94,7 +95,7 @@ export function gridCells(
   if (best === null) return null;
   // A cell is a card, never a tower or a ribbon: what is left over stays empty.
   const w = Math.min(best.w, best.h * 6);
-  return { columns: best.columns, w, h: Math.min(best.h, w * 0.8) };
+  return { columns: best.columns, off: best.off, w, h: Math.min(best.h, w * 0.8) };
 }
 
 function ordered(nodes: NodeSummary[]): NodeSummary[] {
@@ -121,8 +122,8 @@ function roomForNames(children: readonly NodeSummary[], lines: 1 | 2): number {
 
 interface Filled {
   boxes: Map<string, Rect>;
-  /** False when the last row is not full. */
-  even: boolean;
+  /** How far its cards are from the shape they should have. */
+  off: number;
   layers?: "across" | "down";
 }
 
@@ -165,7 +166,7 @@ function stack(area: Rect, layers: NodeSummary[][], gap: number, least: Size): F
       }),
     ),
   );
-  return { boxes, even: true, layers: across ? "across" : "down" };
+  return { boxes, off: 0, layers: across ? "across" : "down" };
 }
 
 /**
@@ -208,7 +209,7 @@ function fill(
       },
     ]),
   );
-  return { boxes, even: children.length % cell.columns === 0 };
+  return { boxes, off: cell.off };
 }
 
 function capabilityRects(plan: Plan, groups: NodeSummary[]) {
@@ -301,7 +302,7 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
     const aspect = children.some((child) => byParent.has(child.id)) ? DEEP_CARD : CARD;
     const beside = rect.w / rect.h > FLAT;
     const head = beside ? BESIDE : frame.head;
-    const pad = beside ? FLAT_PAD : frame.pad;
+    const pad = beside ? (depth === 0 ? FLAT_PAD.region : FLAT_PAD.inner) : frame.pad;
     const fillAt = (scale: number) =>
       fill(rect, children, scale, head / scale, pad / scale, beside, aspect);
     let scale = Math.max(seenAt * 1.15, OPENS_AT * fitScale(rect, view));
@@ -310,9 +311,12 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
       scale *= 1.03;
       filled = fillAt(scale);
     }
-    for (let later = scale * 1.03; !filled.even && later <= OPENS_BY * fitScale(rect, view);) {
-      const even = fillAt(later);
-      if (even?.even) [filled, scale] = [even, later];
+    for (
+      let later = scale * 1.03;
+      filled.off > BETTER && later <= OPENS_BY * fitScale(rect, view);
+    ) {
+      const other = fillAt(later);
+      if (other && other.off < filled.off - BETTER) [filled, scale] = [other, later];
       later *= 1.03;
     }
     place.opensAt = scale;

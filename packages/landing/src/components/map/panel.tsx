@@ -152,7 +152,7 @@ function About({ text }: { text: string }) {
 }
 
 /** A value that gets the line under its label: a list, or more than half the panel's width. */
-const isLong = (value: string) => value.includes(", ") || textWidth(value, 1) > 17;
+const isLong = (value: string) => /, |、/.test(value) || textWidth(value, 1) > 17;
 
 const SOURCE_KIND: Record<string, string> = {
   library: "library",
@@ -162,7 +162,7 @@ const SOURCE_KIND: Record<string, string> = {
 
 /** The places a value names by their directories (`library/http, packages/core`), if it does. */
 function placesNamed(value: string, nodes: NodeIndex): NodeSummary[] | null {
-  const parts = value.split(", ").map((part) => part.split("/"));
+  const parts = value.split(/, |、/).map((part) => part.split("/"));
   if (!parts.every(([root, name]) => name !== undefined && root! in SOURCE_KIND)) return null;
   const wanted = new Set(parts.map(([root, name]) => `${SOURCE_KIND[root!]}:${name}`));
   const found = [...nodes.values()].filter((node) => node.source && wanted.has(node.source));
