@@ -83,6 +83,7 @@ import {
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { A2uiStreamFilter } from "./a2ui-stream.js";
 import { approvalRequestLines } from "./approval-request.js";
+import { inertOutput, plainLetters, type TextOutput } from "./terminal-text.js";
 import { renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
 import { ImagePlaceholders } from "./image-placeholders.js";
@@ -232,11 +233,12 @@ export interface RenderOptions {
  */
 export function renderHistory(
   messages: AmspRecord[],
-  out: NodeJS.WritableStream,
+  screen: NodeJS.WritableStream,
   t: Messages = defaultMessages(),
   opts: RenderOptions & { tail?: number; sessionId?: string } = {},
 ): void {
-  const c = paletteFor(out);
+  const c = paletteFor(screen);
+  const out = inertOutput(screen);
   const first = opts.tail === undefined ? 0 : Math.max(0, messages.length - opts.tail);
   let sessionId = opts.sessionId;
   // tool_call_id -> tool name (keyed with the origin chain: parent/child ids may collide),
@@ -382,12 +384,7 @@ export function renderHistory(
 }
 
 /** Writes a steering message's lines with the colored user prefix (shared by history rendering and the streaming renderer). */
-function writeSteeringLines(
-  out: NodeJS.WritableStream,
-  text: string,
-  t: Messages,
-  c: Palette,
-): void {
+function writeSteeringLines(out: TextOutput, text: string, t: Messages, c: Palette): void {
   for (const line of text.split("\n")) {
     out.write(`${c.magenta}${t.steerLinePrefix()}${line}${c.reset}\n`);
   }
@@ -399,7 +396,9 @@ function writeSteeringLines(
  * tool-render callback from core (rendering has moved down into the CLI).
  */
 export class StreamRenderer {
-  private readonly out: NodeJS.WritableStream;
+  /** The terminal, or what stands for it. Written to through `out`: what is printed here gives it no orders. */
+  private readonly screen: NodeJS.WritableStream;
+  private readonly out: TextOutput;
   private readonly t: Messages;
   /** This renderer's palette, decided once at construction from the output stream and NO_COLOR/FORCE_COLOR/TERM (see supportsColor). */
   private readonly c: Palette;
@@ -555,7 +554,8 @@ export class StreamRenderer {
     t: Messages = defaultMessages(),
     opts: RenderOptions = {},
   ) {
-    this.out = out;
+    this.screen = out;
+    this.out = inertOutput(out);
     this.t = t;
     this.c = paletteFor(out);
     this.collapseToolOutput = opts.collapseToolOutput === true;
@@ -616,7 +616,8 @@ export class StreamRenderer {
     // The call line is a label; what the person approves is the call itself, printed whole right
     // before the prompt.
     if (toolCall) {
-      const { columns, rows } = this.out as Partial<WriteStream>;
+      const { columns, rows } = this.screen as Partial<WriteStream>;
+      plainLetters(this.screen);
       const lines = approvalRequestLines(toolCall.payload, {
         t: this.t,
         c: this.c,
