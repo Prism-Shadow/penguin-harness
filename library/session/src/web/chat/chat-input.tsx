@@ -1370,9 +1370,9 @@ export function ChatInput({
   // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
   // its uploads carry on; a session composer stashes a non-empty tray in the in-memory UI state
   // store across unmount/eviction; any other composer owns one for its life and drops it on unmount.
-  const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
-  /** The tray went to another conversation (handOver), which disposes of it. */
-  const trayGivenAway = useRef(false);
+  const [tray, setTray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
+  /** The tray that went to another conversation (handOver), which disposes of it. */
+  const trayGivenAway = useRef<AttachmentTray | null>(null);
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
@@ -1384,7 +1384,7 @@ export function ChatInput({
         const released =
           targetId !== null && getSessionReleaseGen(targetId) !== mountReleaseGenRef.current.gen;
         const snap = tray.getSnapshot();
-        const kept = !released && !trayGivenAway.current;
+        const kept = !released && trayGivenAway.current !== tray;
         if (kept && targetId && (snap.images.length > 0 || snap.files.length > 0)) {
           const uiSnap = ensureSessionUiSnapshot(latestUi.scopeKey, targetId);
           if (uiSnap && (uiSnap.composer.tray === undefined || uiSnap.composer.tray === tray)) {
@@ -1397,7 +1397,7 @@ export function ChatInput({
           if (uiSnap && uiSnap.composer.tray === tray) uiSnap.composer.tray = undefined;
         }
       }
-      if (!trayGivenAway.current) tray.dispose();
+      if (trayGivenAway.current !== tray) tray.dispose();
     };
   }, [tray, draftUploads]);
   // A draft's files are kept by the store its tray comes from (draft-uploads.ts).
@@ -2000,7 +2000,11 @@ export function ChatInput({
       skills: selectedSkills,
       tray: tray.isEmpty ? null : tray,
     };
-    trayGivenAway.current = given.tray !== null;
+    if (given.tray !== null) {
+      trayGivenAway.current = given.tray;
+      setTray(new AttachmentTray());
+    }
+    setSelectedSkills([]);
     // The mirror too: the box may go in the very commit that empties it.
     composerUiMirrorRef.current.text = "";
     setText("");

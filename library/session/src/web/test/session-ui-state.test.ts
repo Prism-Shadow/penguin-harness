@@ -1148,6 +1148,9 @@ describe("ChatInput draft state persists across unmount + remount", () => {
     await act(async () => {
       given = control.current!.handOver();
     });
+    // The page may stay mounted behind the next one: nothing of it stands in the box any more.
+    expect(document.querySelector("textarea")!.value).toBe("");
+    expect(document.body.textContent).not.toContain("plan.txt");
     await view.unmount();
     const { text, tray } = given!;
     expect(text).toBe("Carry on elsewhere");
