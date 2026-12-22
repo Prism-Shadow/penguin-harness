@@ -4,8 +4,8 @@
  *
  * - A "desktop" session is the shell's own window, whatever started the server; no other
  *   session is.
- * - The shell's window opens a conversation in a window of its own and no other page; a browser
- *   opens any of them.
+ * - The shell's window opens a conversation, New chat and the sidebar's four pages in a window of
+ *   their own, by their bare address, and nothing else; a browser opens anything.
  * - Change password is hidden in exactly one state, the shell's own window.
  * - The initial-password nag stays quiet in the shell's own window and speaks everywhere else.
  * - The current-password field is omitted for the shell's own window and first-login sessions,
@@ -32,10 +32,11 @@ describe("isDesktopShellWindow", () => {
 });
 
 describe("opensInOwnWindow", () => {
-  it("is a conversation alone in the shell's window, and any page in a browser", () => {
+  it("is what the shell opens in its window, and any page in a browser", () => {
     const chat = "/chat/session-2026-12-23-00-13-04-54ef561c";
-    expect(opensInOwnWindow(chat, { sessionVia: "desktop" })).toBe(true);
-    for (const path of ["/chat/new", "/agents", "/apps", "/app/project/agent/board"]) {
+    for (const path of [chat, "/chat/new", "/agents", "/apps", "/machines", "/plugins"])
+      expect(opensInOwnWindow(path, { sessionVia: "desktop" }), path).toBe(true);
+    for (const path of ["/app/project/agent/board", "/apps?app=board", "/org", "/settings"]) {
       expect(opensInOwnWindow(path, { sessionVia: "desktop" }), path).toBe(false);
       expect(opensInOwnWindow(path, { sessionVia: "password" }), path).toBe(true);
     }
