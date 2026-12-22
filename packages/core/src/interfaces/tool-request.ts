@@ -69,6 +69,19 @@ export function pathArguments(tool: string): readonly string[] {
   return FILE_TOOLS.has(tool) ? ["file_path"] : [];
 }
 
+/**
+ * Whether `value` is an http(s) address to `tool`: only read_file fetches one. Every other tool
+ * reads the same text as a name on disk, where `https://../x` leads one folder up.
+ */
+export function isFetchedUrl(tool: string, value: string): boolean {
+  return tool === "read_file" && isHttpUrl(value);
+}
+
+/** Whether a source is an http(s) URL: the only kind of source that is never a local path. */
+export function isHttpUrl(source: string): boolean {
+  return /^https?:\/\//i.test(source);
+}
+
 /** The arguments as an object, or null when they are none (the call then fails or runs without). */
 function parseArguments(argsJson: string): Record<string, unknown> | null {
   try {
