@@ -1,20 +1,19 @@
 /**
  * What the terminal prints before it asks whether a tool call may run: the call itself, whole.
  *
- * The line above it (`[tool-653] exec_command <- $ …`) is a label: one line, cut when long. What a
- * person approves is printed here: every argument under its own name, as core reads the call for
- * its tools (`readToolRequest`), a text of several lines with a number before each, so a line the
- * terminal wraps cannot be taken for two. Nothing is cut. A character that would not be seen, or
- * that would act on the terminal, stands as a mark (`<ESC>`, `<U+202E>`), counted under the call.
- * A path that leads outside the workspace says so, and what the model says about the call comes
- * last, named as its word. A call too long for the window says where it starts.
- *
- * When the label already is the whole call, nothing is printed twice.
+ * The line above it (`[tool-653] exec_command <- $ …`) is a label: one line, cut when long, and
+ * begun while the arguments were still arriving. What a person approves is printed here, for every
+ * call, also when the label seems to say it already: every argument under its own name, as core
+ * reads the call for its tools (`readToolRequest`), a text of several lines with a number before
+ * each, so a line the terminal wraps cannot be taken for two. Nothing is cut. A character that
+ * would not be seen, or that would act on the terminal, stands as a mark (`<ESC>`, `<U+202E>`),
+ * counted under the call. A path that leads outside the workspace says so, and what the model says
+ * about the call comes last, named as its word. A call too long for the window says where it
+ * starts.
  */
 import {
   hiddenCount,
   readToolRequest,
-  textLabel,
   visibleLines,
   visibleText,
 } from "@prismshadow/penguin-core";
@@ -25,7 +24,6 @@ import type {
   VisibleLine,
 } from "@prismshadow/penguin-core";
 import type { Messages } from "@prismshadow/penguin-server/cli";
-import { shortenPath } from "./tool-render.js";
 import type { Palette } from "./render.js";
 
 export interface ApprovalRequestView {
@@ -58,17 +56,7 @@ function columnsOf(line: string): number {
   return columns;
 }
 
-/** Whether the call's label (tool-render.ts) already shows the call to the character. */
-function labelSaysAll(tool: string, fields: readonly RequestField[]): boolean {
-  const [field] = fields;
-  if (field === undefined || fields.length > 1 || textLabel(field.value) !== field.value) {
-    return false;
-  }
-  if (field.kind === "command") return true;
-  return tool === "read_file" && field.kind === "path" && shortenPath(field.value) === field.value;
-}
-
-/** The lines to print between the call's label and the question; none when the label says it all. */
+/** The lines to print between the call's label and the question. */
 export function approvalRequestLines(call: ToolCallPayload, view: ApprovalRequestView): string[] {
   const { t, c, outside = [], size } = view;
   const request = readToolRequest(call.name, call.arguments);
@@ -82,9 +70,6 @@ export function approvalRequestLines(call: ToolCallPayload, view: ApprovalReques
       (sum, f) => sum + hiddenCount(visibleLines(f.name)) + hiddenCount(visibleLines(f.value)),
       0,
     ) + (said === null ? 0 : hiddenCount(said));
-  if (hidden === 0 && said === null && outside.length === 0 && labelSaysAll(call.name, fields)) {
-    return [];
-  }
 
   const label = (text: string): string => `${c.dim}${text}${c.reset}`;
   const out: string[] = [];

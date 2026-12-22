@@ -1,7 +1,8 @@
 /**
  * What the terminal prints before it asks whether a call may run (src/approval-request.ts).
  *
- * - Given a call whose one-line label is the whole call, then nothing is printed twice.
+ * - Given any call, then it is printed, also when its one-line label seems to say it already.
+ * - Given an argument name sent twice, then what the tool gets is printed: the last one.
  * - Given a command of several lines, then each is there with its number and its blanks.
  * - Given long texts, then all of each is there, however many lines and however long; when that is
  *   more than the window holds, the last line says how long it is.
@@ -31,14 +32,22 @@ const lines = (name: string, args: unknown, view: Partial<ApprovalRequestView> =
   );
 
 describe("approvalRequestLines", () => {
-  it("prints nothing when the label already is the whole call", () => {
-    expect(lines("exec_command", { cmd: "git status" })).toEqual([]);
-    expect(lines("read_file", { file_path: "src/a.ts" })).toEqual([]);
-    // Two blanks, an ending one, a second argument, a shortened path: the label hides each.
+  it("prints a call its label seems to say already, for a label joins, cuts and shortens", () => {
+    expect(lines("exec_command", { cmd: "git status" })).toEqual(["cmd: git status"]);
+    expect(lines("read_file", { file_path: "src/a.ts" })).toEqual(["file_path: src/a.ts"]);
     expect(lines("exec_command", { cmd: "git  status" })).toEqual(["cmd: git  status"]);
     expect(lines("exec_command", { cmd: "git status " })).toEqual(["cmd: git status·"]);
     expect(lines("exec_command", { cmd: "ls", workdir: ".." })).toEqual(["cmd: ls", "workdir: .."]);
     expect(lines("read_file", { file_path: "/a/b/c.ts" })).toEqual(["file_path: /a/b/c.ts"]);
+  });
+
+  it("prints what the tool gets of an argument sent twice: the last one", () => {
+    expect(lines("exec_command", '{"cmd":"git status","cmd":"rm -rf out"}')).toEqual([
+      "cmd: rm -rf out",
+    ]);
+    expect(lines("read_file", '{"file_path":"README.md","file_path":"id_rsa"}')).toEqual([
+      "file_path: id_rsa",
+    ]);
   });
 
   it("prints every line of a command, and the description after it as the agent's", () => {

@@ -10,6 +10,15 @@ describe("renderPartialToolCall — exec_command", () => {
     );
   });
 
+  it("reads complete arguments as the tool does: of a name sent twice, the last", () => {
+    const twice = '{"cmd":"git status","cmd":"rm -rf out"';
+    expect(renderPartialToolCall("exec_command", twice)).toBe("exec_command <- $ git status");
+    expect(renderPartialToolCall("exec_command", `${twice}}`)).toBe("exec_command <- $ rm -rf out");
+    expect(
+      renderPartialToolCall("read_file", '{"file_path":"README.md","file_path":"id_rsa"}'),
+    ).toBe("read_file id_rsa");
+  });
+
   it("streams `exec_command <- $ {cmd}` when the schema has no description argument", () => {
     // The default path: the switch is off (or the tool is unknown), so nothing can supersede
     // the plain form and it streams character by character.
