@@ -160,7 +160,7 @@ for (const width of [1280, 375]) {
   });
 }
 
-test("a bound terminal row expands the owner's dock and Back restores the source", async ({
+test("a conversation's terminal fills the page in its dock and Back restores the source", async ({
   page,
 }) => {
   const [owner] = await start(page, "tool_maximize");
@@ -169,13 +169,8 @@ test("a bound terminal row expands the owner's dock and Back restores the source
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
   await page.getByTestId("dock-launcher-open-terminal").click();
   const source = new URL(page.url());
-  const row = apps(page)
-    .locator('[data-app-row^="session-tool/terminal/"]')
-    .locator("xpath=ancestor::li[1]");
-  await row.hover();
-  await row.getByRole("button", { name: "More actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
   const dock = page.getByTestId("dock").filter({ visible: true });
+  await dock.getByTestId("dock-fullscreen").click();
   await expect(dock).toHaveAttribute("data-fullscreen", "full");
   expect(new URL(page.url()).searchParams.get("session")).toBe(owner.slice(5));
   await page.goBack();
@@ -368,15 +363,10 @@ test("a fresh sidebar gains its first conversation only after sending", async ({
   await expect(sessions).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+Alt+n");
   await page.keyboard.press("ControlOrMeta+Alt+n");
-  await side
-    .getByRole("button", { name: new RegExp("^" + user) })
-    .last()
-    .click();
-  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
-  await expect(settings).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(settings).toHaveCount(0);
+  await side.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Settings categories" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to app", exact: true }).click();
+  await expect(draft.locator(composer)).toBeVisible();
   await expect(apps(page)).toHaveCount(0);
   await expect(sessions).toHaveCount(0);
   await draft.locator(composer).fill("Record this navigation check");

@@ -44,6 +44,10 @@ async function openRemoteFolder(page) {
   await expect(folder).toHaveAttribute("aria-expanded", "true");
 }
 
+/** The path that lists the default Agent's workbenches on a machine, all of them or one. */
+const workbenchesOf = (machineId) =>
+  new RegExp("^/server/" + machineId + agents + "/default_agent/workbenches(\\?|$)");
+
 const machine = (id, alias) => ({
   id: "ssh:" + alias,
   alias,
@@ -91,7 +95,8 @@ test("a slow, offline or returning machine only affects its own App Center tiles
       return ok({ shortcuts: [shortcut], layout: null });
     });
     frame.answer("GET", remote(agents), ok(agentList));
-    frame.answer("GET", remote(agents + "/default_agent/workbenches"), ok({ workbenches: [] }));
+    // The app's own page asks for it alone (`?id=`).
+    frame.answer("GET", workbenchesOf(machineId), ok({ workbenches: [] }));
   }
   const tile = (id) => page.locator('[data-app="' + id + 'default_agent/desk"] button').first();
   await page.goto("/apps");
@@ -108,11 +113,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   await expect(tile("slow:")).toBeEnabled();
   await tile("fast:").click();
   await expect(page).toHaveURL(/app=fast%3Adefault_agent%2Fdesk/);
-  await expect
-    .poll(() =>
-      frame.calls.some((c) => c.path === "/server/fast" + agents + "/default_agent/workbenches"),
-    )
-    .toBe(true);
+  await expect.poll(() => frame.calls.some((c) => workbenchesOf("fast").test(c.path))).toBe(true);
   await page.goBack();
 
   // A machine out of reach keeps its tiles through a hard reload, and is not asked meanwhile.
@@ -343,6 +344,8 @@ test("two machines can open and close the same workbench independently in Apps",
   await tile("fast").click();
   await expect(frame("fast").getByRole("heading", { name: "Office" })).toBeVisible();
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
+  // The page still shows the folder it was left with until the address is the App Center's own.
+  await expect(page).toHaveURL(/\/apps$/);
   await openRemoteFolder(page);
   await tile("slow").click();
   await expect(frame("slow").getByRole("heading", { name: "Studio" })).toBeVisible();
