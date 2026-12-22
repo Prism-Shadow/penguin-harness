@@ -276,8 +276,11 @@ async function compileEntry(entry, outfile) {
   // which the CLI bundle inlines): each is written by its plugin's own build, rerun here so a
   // push never carries the one an earlier build left.
   const windows = process.platform === "win32";
-  for (const name of shippedCliPackages(path.join(ROOT, "packages", "cli"))) {
-    execFileSync(windows ? "pnpm.cmd" : "pnpm", ["--filter", name, "run", "build"], {
+  // One pnpm call for all of them: it orders them by their dependencies and runs several at once.
+  const shipped = shippedCliPackages(path.join(ROOT, "packages", "cli"));
+  if (shipped.length > 0) {
+    const filters = shipped.flatMap((name) => ["--filter", name]);
+    execFileSync(windows ? "pnpm.cmd" : "pnpm", [...filters, "run", "build"], {
       cwd: ROOT,
       stdio: "inherit",
       shell: windows,

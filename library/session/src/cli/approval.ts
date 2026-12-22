@@ -121,8 +121,8 @@ function defaultApprovalMessages(): ApprovalMessages {
 
 /**
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
- * tool call has already been streamed above. Input-stream EOF/close is treated as a deny;
- * Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
+ * tool call has already been streamed above. Input-stream EOF/close is treated as a deny, for
+ * this call and for every later one: an input that has ended can answer nothing more. Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
  * readline instance is closed after reading.
  */
 export function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
@@ -131,6 +131,12 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
+  // A stream that ended under an earlier question says so only once: a new readline on it would
+  // wait for an end that has already been.
+  if (hasEnded(input)) {
+    terminal?.release();
+    return Promise.resolve("deny");
+  }
   const rl = createInterface({ input, output });
   return new Promise<ApprovalDecision>((resolve) => {
     let resolved = false;
@@ -155,6 +161,12 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
       finish(parseApprovalAnswer(answer, "allow"));
     });
   });
+}
+
+/** Whether nothing more can come from `input`. */
+function hasEnded(input: NodeJS.ReadableStream): boolean {
+  const { readableEnded, destroyed } = input as { readableEnded?: boolean; destroyed?: boolean };
+  return readableEnded === true || destroyed === true;
 }
 
 /**

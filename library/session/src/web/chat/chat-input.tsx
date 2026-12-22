@@ -978,6 +978,7 @@ export function ChatInput({
   approvalModes,
   sandbox,
   onChangePermission,
+  onReadPermission,
   modeSaving,
   autoFocus,
   agents,
@@ -1198,6 +1199,8 @@ export function ChatInput({
   sandbox: SessionSandbox;
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
+  /** Reads the permission again: given once reading it failed, while `approvalMode` is null. */
+  onReadPermission?: () => void;
   modeSaving: boolean;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
@@ -1422,7 +1425,16 @@ export function ChatInput({
   // blur is judged a task later, after the focus it hands over to has landed; a window that lost
   // focus keeps the composer as it was.
   const stackRef = useRef<HTMLDivElement>(null);
-  const transcript = useTranscriptAway(restAgainst, () => stackRef.current?.offsetHeight ?? 0);
+  const transcript = useTranscriptAway(
+    restAgainst,
+    () => stackRef.current?.offsetHeight ?? 0,
+    savedComposer?.away,
+  );
+  useLayoutEffect(() => {
+    if (!persistUi) return;
+    const snap = ensureSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+    if (snap) snap.composer.away = transcript.away || undefined;
+  }, [persistUi, transcript.away]);
   const [engaged, setEngaged] = useState(false);
   useEffect(hearReaderInput, []);
   const blurTimerRef = useRef<number | null>(null);
@@ -3594,6 +3606,7 @@ export function ChatInput({
                   disabled={modeSaving}
                   direction={direction}
                   machineId={machineId}
+                  {...(onReadPermission ? { onReadAgain: onReadPermission } : {})}
                 />
                 <SkillSelect
                   skills={skills}
@@ -3693,6 +3706,7 @@ export function ChatInput({
       approvalModes,
       sandbox,
       modeSaving,
+      onReadPermission,
       machineId,
       skills,
       selectedSkills,

@@ -14,7 +14,7 @@
  * - Defaults: project/agent from PENGUIN_PROJECT_ID / PENGUIN_AGENT_ID (else
  *   default_project / default_agent); Workspace = the CLI's cwd (resolved locally —
  *   server and CLI share the machine in the default flow); model = the Project default;
- *   approval mode allow-all (the historical run default).
+ *   approval mode = the Project's default, else allow-all (the server's rule).
  * - Every Session it creates is recorded as a `cli` Session (`session_meta.source`), which is
  *   archived until the user unarchives it (the Web App's Settings › Archived chats, `session ls
  *   -a`); `penguin chat` creates `user` Sessions instead.
@@ -27,6 +27,10 @@
  *   (`{"sessionId"}` under `--json`) — the task keeps running on the server.
  * - `--json` (non-background): suppress rendering; print `{sessionId, status, text}`
  *   where `text` joins the main session's assistant text messages of this task.
+ * - An approval is asked on the terminal. Without one, and without `--approve`, nobody here
+ *   chose to be asked and nobody can answer: the run is stopped at the first such call, with exit
+ *   1 and a message naming `--approve`. With `--approve` given, the answers are read from the
+ *   input whatever it is, and one that has ended denies.
  * - Ctrl-C: during an approval prompt → deny that call; otherwise POST /abort and let
  *   the stream wind down (the abort event maps to exit code 1).
  * Docs: /docs/cli § "penguin run".
@@ -63,6 +67,8 @@ import {
   resolveWorkspace,
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
+import type { TaskEnd } from "../task-outcome.js";
+import { hasTerminal, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -171,9 +177,9 @@ export function registerRunCommand(run: Command, t: Messages): void {
       } else {
         // Inside a harness agent, unspecified fields default to the CALLING session's
         // values — the run_subagent inheritance, applied to the CLI surface. Per field:
-        // explicit flag > caller value > the plain fallback (cwd / Project default /
-        // allow-all / no level).
-        const caller = await callerSessionContext(client, t);
+        // explicit flag > caller value > the plain fallback (cwd / the Project's
+        // defaults / no level).
+        const { session: caller, approvalMode } = await callerSessionContext(client, t);
         session = await createServerSession(client, {
           projectId,
           agentId,
@@ -183,12 +189,12 @@ export function registerRunCommand(run: Command, t: Messages): void {
             : caller
               ? { modelId: caller.modelId, provider: caller.provider }
               : {}),
-          // The historical run default is allow-all — also the server default; sent
-          // explicitly only when the user picked a mode (or the caller carries one).
+          // Sent only when the user picked a mode (or the caller carries one): without it the
+          // server applies the Project's default, which this command never reads.
           ...(opts.approve !== undefined
             ? { approvalMode: mode }
-            : caller
-              ? { approvalMode: caller.approvalMode }
+            : approvalMode !== undefined
+              ? { approvalMode }
               : {}),
           source: "cli",
         });
@@ -271,6 +277,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           .catch(() => undefined);
       };
       process.on("SIGINT", onSigint);
+      const unasked = new UnaskedApproval(client, session.sessionId, t);
       try {
         await stream.waitReady();
         await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
@@ -281,7 +288,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          approvalPrompt: (toolCall) =>
+            opts.approve === undefined && !hasTerminal()
+              ? unasked.stop(t.run.approvalNoTerminal(toolCall.payload.name, session.approvalMode))
+              : promptApproval({ t }),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
@@ -289,7 +299,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           },
           ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
         });
-        if (result.timedOut) {
+        if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
           if (json) {
             out.write(
@@ -302,7 +312,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
         }
         // A run that failed (a fatal or exhausted Request, a failed compaction) is no completed
         // one: `failed`, with what its record says, and exit 1 like an aborted run.
-        const { end } = result;
+        const end: TaskEnd =
+          unasked.error === null ? result.end : { status: "aborted", error: unasked.error };
         const status = goalBudget !== null ? (result.goal?.outcome ?? "aborted") : end.status;
         if (json) {
           out.write(
@@ -310,7 +321,9 @@ export function registerRunCommand(run: Command, t: Messages): void {
               sessionId: session.sessionId,
               status,
               text: texts.join("\n"),
-              ...(end.status === "failed" ? { error: end.error } : {}),
+              ...(end.status === "failed" || (end.status === "aborted" && unasked.error !== null)
+                ? { error: end.error }
+                : {}),
             })}\n`,
           );
         }

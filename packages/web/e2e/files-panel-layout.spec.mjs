@@ -1,0 +1,234 @@
+/**
+ * The Files panel's two panes, the tree and the open file, while a person drags one of its edges.
+ *
+ * - The divider between the panes stays under the pointer through the whole drag, stops where the
+ *   file has its least room, and the width it is let go at is kept. Dragged shut, the tree is
+ *   hidden and its toggle says so.
+ * - Under 480 px the panes share one column. A drag of the panel's edge through that width and back
+ *   keeps the open file's element with its scroll, the tree's width, and the keyboard where it was:
+ *   in the composer, in the file being edited at its caret, in the document's find field.
+ */
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+const U = `fileslayout${process.pid}`;
+const P = "password123";
+const README = `# Guide\n\n${["Install", "Configure", "Run", "Extend"]
+  .map((name) => `## ${name}\n\n${"A paragraph of the guide. ".repeat(40)}\n`)
+  .join("\n")}`;
+
+/** Opens a new conversation whose Workspace holds `guide.md`, with that file in the Files panel. */
+async function openGuide(page) {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await provisionAndLogin(page.request, U, P);
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const { projectId } = projects[0];
+  const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: MOCK,
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  const created = await page.request.post(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
+    { data: {} },
+  );
+  expect(created.ok(), "create session").toBeTruthy();
+  const { sessionId } = (await created.json()).session;
+  const up = await page.request.put(
+    `${BASE}/api/sessions/${sessionId}/files/content?path=guide.md`,
+    { data: { dataBase64: Buffer.from(README).toString("base64") } },
+  );
+  expect(up.ok(), "upload guide.md").toBeTruthy();
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  await composer(page).waitFor();
+  await page.getByTestId("dock-toggle-right").click();
+  await page.getByTestId("dock-pick-workspace").click();
+  await expect(panel(page)).toHaveAttribute("data-open", "true");
+  await settled(panel(page));
+  await panel(page).getByText("guide.md").first().click();
+  await expect(reader(page)).toBeVisible();
+}
+
+const composer = (page) => page.getByPlaceholder(/输入消息/);
+const panel = (page) => page.locator('[data-testid="dock"][data-position="right"]');
+const panelEdge = (page) => panel(page).getByTestId("dock-resizer");
+const reader = (page) => panel(page).locator('[data-slot="document-reader-body"]');
+const editor = (page) => panel(page).locator("textarea");
+const divider = (page) => panel(page).getByRole("separator", { name: "调整文件树宽度" });
+const tree = (page) => panel(page).locator("#files-tree");
+const file = (page) => panel(page).locator("#files-preview");
+const widthOf = async (locator) => (await locator.boundingBox()).width;
+
+/** Waits until `locator` has kept its width for a few frames. */
+async function settled(locator) {
+  await expect
+    .poll(() =>
+      locator.evaluate(async (el) => {
+        const before = el.getBoundingClientRect().width;
+        for (let i = 0; i < 6; i += 1) await new Promise(requestAnimationFrame);
+        return Math.abs(el.getBoundingClientRect().width - before);
+      }),
+    )
+    .toBeLessThan(0.1);
+}
+
+/** Presses `handle` at its middle, and returns how to move and let go. */
+async function press(page, handle) {
+  const box = await handle.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  return {
+    by: async (dx, steps = 8) => {
+      await page.mouse.move(x + dx, y, { steps });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r))));
+    },
+    release: () => page.mouse.up(),
+  };
+}
+
+test("the divider follows the pointer through a whole drag, and its width is kept", async ({
+  page,
+}) => {
+  await openGuide(page);
+  const before = await widthOf(tree(page));
+  const room = before + (await widthOf(file(page)));
+  let drag = await press(page, divider(page));
+  for (const dx of [12, 24, 36, 48, 60, 30, -20, 40]) {
+    await drag.by(dx, 2);
+    expect(await widthOf(tree(page)), `the tree with the pointer at ${dx}`).toBeCloseTo(
+      before + dx,
+      0,
+    );
+  }
+  // The file keeps 240 px, however far the pointer goes, and the divider meets the pointer again.
+  await drag.by(900, 4);
+  expect(await widthOf(file(page))).toBeCloseTo(240, 0);
+  await drag.by(40);
+  await drag.release();
+  expect(await widthOf(tree(page))).toBeCloseTo(before + 40, 0);
+  await divider(page).focus();
+  await page.keyboard.press("ArrowRight");
+  const kept = await widthOf(tree(page));
+  expect(kept).toBeGreaterThan(before + 40);
+  expect(kept).toBeLessThan(room - 240);
+  await page.reload();
+  await expect(divider(page)).toBeVisible();
+  await settled(panel(page));
+  expect(Math.abs((await widthOf(tree(page))) - kept)).toBeLessThanOrEqual(1);
+
+  const toggle = panel(page).getByRole("button", { name: "文件树", exact: true });
+  drag = await press(page, divider(page));
+  await drag.by(-kept + 10);
+  await drag.release();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(divider(page)).toBeHidden();
+  await toggle.click();
+  await expect(divider(page)).toBeVisible();
+  await settled(tree(page));
+  expect(Math.abs((await widthOf(tree(page))) - kept)).toBeLessThanOrEqual(1);
+});
+
+/** Drags the panel's edge to one column, does `narrow`, drags back to two and does `wide`. */
+async function throughOneColumn(page, narrow, wide) {
+  const drag = await press(page, panelEdge(page));
+  await drag.by(280, 20);
+  await expect(divider(page)).toBeHidden();
+  await narrow();
+  await drag.by(0, 20);
+  await expect(divider(page)).toBeVisible();
+  await wide();
+  await drag.release();
+}
+
+test.describe("a drag of the panel's edge through one column and back", () => {
+  test("keeps the open file, its scroll and the tree's width", async ({ page }) => {
+    await openGuide(page);
+    const drag = await press(page, divider(page));
+    await drag.by(37);
+    await drag.release();
+    const before = await widthOf(tree(page));
+    await reader(page).evaluate((el) => {
+      el.setAttribute("data-same", "");
+      el.scrollTop = 120;
+    });
+    await throughOneColumn(
+      page,
+      async () => {
+        await expect(reader(page)).toHaveAttribute("data-same", "");
+        await expect(tree(page)).toHaveAttribute("inert", "");
+      },
+      async () => {},
+    );
+    await expect(reader(page)).toHaveAttribute("data-same", "");
+    expect(await reader(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(Math.abs((await widthOf(tree(page))) - before)).toBeLessThanOrEqual(1);
+  });
+
+  test("leaves the keyboard in the composer, beside a document", async ({ page }) => {
+    await openGuide(page);
+    await composer(page).fill("half a ");
+    await throughOneColumn(
+      page,
+      () => page.keyboard.type("mess"),
+      () => page.keyboard.type("age"),
+    );
+    await expect(composer(page)).toHaveValue("half a message");
+    await expect(composer(page)).toBeFocused();
+  });
+
+  test("leaves the keyboard in the composer, beside a file being edited", async ({ page }) => {
+    await openGuide(page);
+    await panel(page).getByRole("button", { name: "编辑", exact: true }).click();
+    await expect(editor(page)).toBeFocused();
+    await composer(page).fill("half a ");
+    await throughOneColumn(
+      page,
+      () => page.keyboard.type("mess"),
+      () => page.keyboard.type("age"),
+    );
+    await expect(composer(page)).toHaveValue("half a message");
+    await expect(editor(page)).toHaveValue(README);
+  });
+
+  test("leaves the keyboard in the file being edited, at its caret", async ({ page }) => {
+    await openGuide(page);
+    await panel(page).getByRole("button", { name: "编辑", exact: true }).click();
+    await editor(page).evaluate((el) => el.setSelectionRange(7, 7));
+    await throughOneColumn(
+      page,
+      () => page.keyboard.type("!"),
+      () => page.keyboard.type("?"),
+    );
+    await expect(editor(page)).toHaveValue(README.replace("# Guide", "# Guide!?"));
+  });
+
+  test("leaves the keyboard in the document's find field", async ({ page }) => {
+    await openGuide(page);
+    await reader(page).click();
+    await page.keyboard.press("ControlOrMeta+f");
+    const find = panel(page).locator('[data-slot="find-bar"] input');
+    await expect(find).toBeFocused();
+    await page.keyboard.type("para");
+    await throughOneColumn(
+      page,
+      () => page.keyboard.type("gr"),
+      () => page.keyboard.type("aph"),
+    );
+    await expect(find).toHaveValue("paragraph");
+    await expect(find).toBeFocused();
+  });
+});

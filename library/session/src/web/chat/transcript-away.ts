@@ -10,12 +10,14 @@
  * also follows the newest line), and folds only past `AWAY_PX`, or past the room the fold gives
  * back plus twice the opening distance when that is more.
  *
- * What is judged: a new transcript element (a conversation opened, history read again), every
- * scroll of it, and every resize of it or of its content. A resize folds the composer only when
- * the reader had already left the end before it (they scrolled up while a reply streams on
- * below): content arriving under a view that follows the end can be measured a moment before the
- * stream follows it down, and must not fold it. The composer opening or folding resizes the
- * scroller without moving its content, which the thresholds above absorb.
+ * What is judged: a new transcript element (a conversation opened, history read again) once the
+ * stream has put it at its place, every scroll of it, and every resize of it or of its content.
+ * As it is mounted a transcript stands at its top, far from its end: judged there, the composer
+ * would be drawn folded for one frame of every switch, and the text jump as it opened. A resize
+ * folds the composer only when the reader had already left the end before it (they scrolled up
+ * while a reply streams on below): content arriving under a view that follows the end can be
+ * measured a moment before the stream follows it down, and must not fold it. The composer opening
+ * or folding resizes the scroller without moving its content, which the thresholds above absorb.
  *
  * `byUser` says whether a change is drawn with motion: a scroll the reader made (any key, press,
  * wheel or touch in the page just before, so the jump-to-latest glide counts) and a fold under a
@@ -93,8 +95,12 @@ export function useTranscriptAway(
   scrollRef: RefObject<HTMLElement | null> | undefined,
   /** The height the composer gives back when it folds (px), read only when a fold is judged. */
   foldRoom: () => number,
+  /** Where the reader left this transcript: the composer's first frame, until its place is read. */
+  leftAway = false,
 ): TranscriptAway {
-  const [state, setState] = useState<TranscriptAway>(AT_END);
+  const [state, setState] = useState<TranscriptAway>(
+    leftAway ? { away: true, byUser: false } : AT_END,
+  );
   const foldRoomRef = useRef(foldRoom);
   foldRoomRef.current = foldRoom;
   const judgeRef = useRef<(cause: JudgeCause) => void>(() => {});
@@ -111,15 +117,23 @@ export function useTranscriptAway(
       const cause = same ? given : "element";
       if (!same) {
         watched.current.ro?.disconnect();
-        const ro = el && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => judge("resize")) : null;
+        // Its first reading comes after the layout of the frame the element appears in, and after
+        // the stream's own observer has scrolled it to its place: that one judges the element.
+        let first = true;
+        const read = () => {
+          judge(first ? "element" : "resize");
+          first = false;
+        };
+        const ro = el && typeof ResizeObserver !== "undefined" ? new ResizeObserver(read) : null;
         if (el && ro) {
           ro.observe(el);
           if (el.firstElementChild) ro.observe(el.firstElementChild);
         }
         watched.current = { el, ro };
+        if (ro) return;
       }
       if (!el || el.clientHeight === 0) {
-        if (!el) setState((prev) => (prev.away ? AT_END : prev));
+        if (!el && !same) setState((prev) => (prev.away ? AT_END : prev));
         return;
       }
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;

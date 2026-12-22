@@ -787,7 +787,7 @@
   transition-timing-function: var(--motion-layout-ease, var(--ease-spring-spatial-fast));
 }
 
-/* Self-only private (`--_*`) and Base UI-owned dynamic custom properties whose every reader is
+/* Self-only private (`--_*`), Base UI- and cmdk-owned dynamic custom properties whose every reader is
    the exact element setting them: registering `inherits: false` prevents mutations (nested dialog
    stacking, collapsible/accordion height animations, scroll-fade mask sizing/frames) from
    triggering descendant style invalidations across Blink's style engine. */
@@ -808,6 +808,11 @@
   inherits: false;
 }
 @property --accordion-panel-width {
+  syntax: "*";
+  inherits: false;
+}
+/* cmdk writes its list's height here on every change; nothing in the kit reads it. */
+@property --cmdk-list-height {
   syntax: "*";
   inherits: false;
 }

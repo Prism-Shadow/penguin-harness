@@ -12,6 +12,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -293,8 +294,12 @@ export function SecurityPolicySection({
     rules.length === saved.defaultRules.length &&
     rules.every((r, i) => sameRule(r, saved.defaultRules[i]!));
 
+  /** What the file states and nobody can read; saving writes the policy shown here in its place. */
+  const unread = saved?.unread;
+  const savable = form.dirty || unread !== undefined;
+
   const save = async () => {
-    if (busy || !form.dirty || saved === null) return;
+    if (busy || !savable || saved === null) return;
     setBusy(true);
     try {
       const stored = await api.putCommandPolicy(projectId, { enabled: saved.enabled, rules });
@@ -348,7 +353,7 @@ export function SecurityPolicySection({
               // stale draft that Apply then writes over the wrong rule.
               <Button
                 size="sm"
-                disabled={busy || !form.dirty || editing !== null || policySwitch.busy}
+                disabled={busy || !savable || editing !== null || policySwitch.busy}
                 onClick={() => void save()}
               >
                 {busy && <Spinner />}
@@ -363,6 +368,9 @@ export function SecurityPolicySection({
       <SwitchField
         label={S.project.commandPolicyEnable}
         info={S.project.commandPolicyEnableInfo}
+        {...(unread?.enabled !== undefined
+          ? { description: S.project.commandPolicySwitchUnread(unread.enabled) }
+          : {})}
         checked={enabled}
         onChange={(next) => void policySwitch.set(next)}
         disabled={!isOwner || busy || policySwitch.busy}
@@ -402,6 +410,14 @@ export function SecurityPolicySection({
         }
       >
         <div className="flex flex-col gap-4">
+          {unread?.rules !== undefined && (
+            <FieldDescription>{S.project.commandPolicyRulesUnread(unread.rules)}</FieldDescription>
+          )}
+          {unread?.noPattern !== undefined && (
+            <FieldDescription>
+              {S.project.commandPolicyRulesNoPattern(unread.noPattern)}
+            </FieldDescription>
+          )}
           {/* The add form opens above the list, right under the Add button, whichever page is
             showing; the rule it applies goes to the head of the list, so the list turns to the
             first page to show it there. The rules are order-independent — a deny match refuses

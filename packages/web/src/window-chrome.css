@@ -30,7 +30,8 @@
   --window-controls-width: 138px;
 }
 :root[data-window-platform="linux"] body {
-  --window-controls-width: 102px;
+  /* The kit's round buttons grow with the text size: three of 6 units, their gaps and end inset. */
+  --window-controls-width: calc(var(--spacing) * 25.5);
 }
 /* WindowNav's right edge: its start, the fold control, back and forward (three icon-sm buttons, two
    gap-1 gaps). Below `md` the fold control is not drawn (the phone bar's trigger opens the sheet). */
@@ -47,15 +48,15 @@
   display: flex;
   justify-content: center;
 }
-/* The pane runs to the window's top edge over a wallpaper and on a phone-width window. */
+/* The pane runs to the window's top edge over a wallpaper and on a phone-width window. The phone's
+   gap is set on the body, for the window's controls too, which are drawn outside the shell. */
 :root[data-window-controls] .pk-app-shell[data-variant="flat"] {
   --window-top-gap: 0px;
   --window-top-row: var(--pane-header-height);
 }
 @media (width < 48rem) {
-  :root[data-window-controls] .pk-app-shell {
+  :root[data-window-controls] body {
     --window-top-gap: 0px;
-    --window-top-row: var(--pane-header-height);
   }
 }
 
@@ -126,9 +127,9 @@
 
 /* While the sidebar is a rail, WindowNav reaches past it over the content pane's top row, and the
    pane's top bar starts after it (the kit's AppShell keeps --window-row-inset-start clear on a
-   ChatHeader and on a PageFrame's first PageHeader, moving on the sidebar's own spring); on a
-   phone-width window the whole of WindowNav is over the pane. At the end, minimize, maximize and
-   close keep --window-row-inset-end clear. */
+   ChatHeader and on a PageHeader, moving on the sidebar's own spring); on a phone-width window the
+   whole of WindowNav is over the pane. At the end, both bars keep --window-row-inset-end clear for
+   minimize, maximize and close. */
 :root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
   --window-row-inset-start: 0px;
   --window-row-inset-end: max(0px, calc(var(--window-controls-width) - var(--window-top-gap)));
@@ -143,9 +144,14 @@
   :root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
     --window-row-inset-start: var(--window-nav-width);
   }
-  /* The phone bar's trigger follows WindowNav, and a page header it lies over keeps room for both. */
+  /* The phone bar's trigger follows WindowNav, and a page header it lies over keeps room for both.
+     Any other page starts under the bar, clear of the window's controls. */
   :root[data-window-controls] [data-slot="sidebar-inset"] .pk-app-shell-header {
     padding-inline-start: var(--window-row-inset-start);
+  }
+  :root[data-window-controls] [data-slot="sidebar-inset"] .pk-page-header {
+    --window-row-inset-start: 0px;
+    --window-row-inset-end: 0px;
   }
   :root[data-window-controls] [data-slot="sidebar-inset"] .pk-chat-header[data-phone-bar] {
     --window-row-pad: 2.75rem;
