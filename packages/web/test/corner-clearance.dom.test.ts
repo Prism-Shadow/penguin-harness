@@ -8,8 +8,8 @@
  *   download window never covers its send button.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, useRef } from "react";
-import { useCornerPlace, useKeepCornerClear } from "../src/lib/corner-clearance";
+import { createElement as h, useEffect, useRef } from "react";
+import { followCornerPlace, useKeepCornerClear } from "../src/lib/corner-clearance";
 import { mount, run, unmountAll } from "./helpers/dom";
 
 vi.mock("../src/components/downloads/downloads-panel", () => ({
@@ -47,7 +47,7 @@ let bottom: number | null = null;
 function Page() {
   const ref = useRef<HTMLDivElement>(null);
   useKeepCornerClear(ref);
-  bottom = useCornerPlace()?.bottom ?? null;
+  useEffect(() => followCornerPlace((place) => (bottom = place?.bottom ?? null)), []);
   return h(
     "div",
     { id: "conversation" },
