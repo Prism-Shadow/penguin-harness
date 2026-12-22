@@ -210,8 +210,9 @@ test("a hint of the row stands under it, and a press beside it lands", async ({ 
   await expect(text).toHaveValue("");
 });
 
-/** The skills list, and the chips over the message that say which are picked. */
+/** The skills list, once it has been read, and the chips over the message that say which are picked. */
 const skillsList = (page) => page.getByRole("dialog", { name: "技能" });
+const skillRows = (page) => skillsList(page).getByRole("checkbox");
 const chip = (box, name) => box.locator(".pk-prompt-input-header").getByText(name, { exact: true });
 
 test("the skills list has the keyboard while it is open, and the message after it", async ({
@@ -225,6 +226,7 @@ test("the skills list has the keyboard while it is open, and the message after i
   await plus.click();
   await page.getByRole("menuitemcheckbox", { name: "技能" }).click();
   await expect(search).toBeFocused();
+  await expect(skillRows(page).nth(1)).toBeVisible();
   await page.waitForTimeout(500);
   await expect(search).toBeFocused();
   await page.keyboard.type("agent-e");
@@ -248,6 +250,7 @@ test("the skills list has the keyboard while it is open, and the message after i
   }).toPass();
   await page.keyboard.press("Enter");
   await expect(search).toBeFocused();
+  await expect(skillRows(page).nth(1)).toBeVisible();
   await page.keyboard.type("agent-");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -282,9 +285,11 @@ test("a subagent's box offers its skills on a button of their own", async ({ pag
   await own.click();
   await expect(skillsList(page)).toBeHidden();
   await own.click();
+  await expect(skillRows(page).nth(1)).toBeVisible();
   await page.keyboard.type("agent-e");
   await page.keyboard.press("Enter");
   await expect(chip(box, "agent-evaluation")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(box.locator("textarea")).toBeFocused();
 });

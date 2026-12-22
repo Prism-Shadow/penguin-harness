@@ -630,6 +630,7 @@ function SkillPicker({
         finalFocus={returnFocus}
         side={direction === "up" ? "top" : "bottom"}
         align="start"
+        collisionAvoidance={{ align: "shift" }}
         aria-label={S.chat.skillsSelect}
         className="w-[26rem] max-w-[calc(100vw-2rem)] p-1.5"
       >
@@ -3822,9 +3823,12 @@ export function ChatInput({
       <SkillPicker
         open={skillsOpen}
         onOpenChange={(open, details) => {
-          // A press on the subagent's own button closes the list by itself.
-          const own = variant !== "session" && details.reason === "outside-press";
-          if (own && plusRef.current?.contains(details.event.target as Node)) return;
+          // A press on the subagent's own button closes the list by itself, not once more here: as
+          // a press outside it, or as the focus going there.
+          const { event } = details;
+          const to = event instanceof FocusEvent ? event.relatedTarget : event.target;
+          if (!open && variant !== "session" && plusRef.current?.contains(to as Node | null))
+            return;
           setSkillsOpen(open);
         }}
         anchor={plusRef}
