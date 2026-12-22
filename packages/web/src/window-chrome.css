@@ -164,6 +164,7 @@
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
     width: calc(100% + 1px);
+    clip-path: inset(0 1px);
     background-color: transparent;
   }
   .ui-shell [data-slot="sidebar-inner"] > * {
