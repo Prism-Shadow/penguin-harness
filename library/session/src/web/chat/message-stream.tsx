@@ -69,6 +69,7 @@ import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
+import { createFlag, useFlag, type Flag } from "./flag-store";
 import { usePresence } from "./presence";
 import { ReplyTableRule } from "./reply-table-box";
 import {
@@ -1275,10 +1276,11 @@ function useTranscriptAnnouncement(
  * tracking the live stream. It fades in and out (DESIGN.md §Motion, presence), out of reach while
  * it leaves, and is the scroller's own child, which the kit's mask band looks for.
  *
- * A component of its own, so the end of its exit (rendered at once, in the frame the fade ends)
- * renders the button and not the transcript.
+ * A component of its own, reading its flag itself, so coming and going (the frame the composer
+ * folds in) renders the button and not the transcript.
  */
-function JumpToLatest({ shown, onJump }: { shown: boolean; onJump: () => void }) {
+function JumpToLatest({ flag, onJump }: { flag: Flag; onJump: () => void }) {
+  const shown = useFlag(flag);
   const ref = useRef<HTMLButtonElement | null>(null);
   if (!usePresence(ref, shown, false)) return null;
   return (
@@ -1480,14 +1482,14 @@ export const MessageStream = memo(function MessageStream({
     followRef.current = nextFollow;
   }
   const follow = followRef.current;
-  // Back-to-bottom button visibility (React state — the follow object mutates outside React):
+  // Back-to-bottom button visibility (a flag beside the follow object, which mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
   // (stream-follow.ts keeps that rule deliberately) but must not surface a "jump to latest"
   // button with nothing to jump to. Synced after every event that can change either input
   // (wheel-up at the very top fires no scroll event, so syncing on scroll alone is not enough)
   // and in the version effect (content growing while unstuck fires no scroll event either).
-  const [showJump, setShowJump] = useState(false);
+  const [jump] = useState(() => createFlag());
   /**
    * Animated-return phase (back-to-bottom clicked, glide in flight). The glide is a
    * self-driven rAF loop rather than native scrollTo({behavior:"smooth"}) for two
@@ -1513,7 +1515,7 @@ export const MessageStream = memo(function MessageStream({
   const lastTopRef = useRef<number | null>(null);
   const syncJump = () => {
     const el = scrollRef.current;
-    setShowJump(
+    jump.set(
       !returningRef.current &&
         !follow.stick &&
         el !== null &&
@@ -1624,7 +1626,7 @@ export const MessageStream = memo(function MessageStream({
       untouched.current = true;
       lastTopRef.current = null;
       follow.resume();
-      setShowJump(false);
+      jump.set(false);
       const el = scrollRef.current;
       persistScrollNow(el);
       if (el) {
@@ -1754,6 +1756,16 @@ export const MessageStream = memo(function MessageStream({
   // following up with whatever arrived meanwhile; the user's own scrolling during the hold still
   // decides whether it was following (see stream-follow.ts).
   const menuOpen = selectionMenu.open;
+  // A native anchor adjustment during reflow looks like the reader scrolling up. Let the browser
+  // anchor history only while automatic follow is paused.
+  useLayoutEffect(() => {
+    const apply = () => {
+      const el = scrollRef.current;
+      if (el) el.style.overflowAnchor = jump.get() || menuOpen ? "auto" : "none";
+    };
+    apply();
+    return jump.subscribe(apply);
+  }, [jump, menuOpen]);
   const prevMenuOpenRef = useRef(menuOpen);
   const followRafRef = useRef<number | null>(null);
   const cancelFollowRaf = () => {
@@ -1798,7 +1810,7 @@ export const MessageStream = memo(function MessageStream({
         untouched.current = true;
         lastTopRef.current = null;
         follow.resume();
-        setShowJump(false);
+        jump.set(false);
       } else {
         const targetTop = savedScrollTopRef.current;
         pendingRestoreTopRef.current = targetTop;
@@ -1841,8 +1853,7 @@ export const MessageStream = memo(function MessageStream({
       const el = scrollRef.current;
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
       // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
-      savedScrollTopRef.current =
-        el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
+      savedScrollTopRef.current = el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
       hiddenRef.current = true;
     };
     // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.
@@ -1957,7 +1968,11 @@ export const MessageStream = memo(function MessageStream({
           contentHeight <= viewportHeight + 0.5 &&
           el.scrollTop === 0
         ) {
-          follow.scrolled({ scrollTop: 0, scrollHeight: contentHeight, clientHeight: viewportHeight });
+          follow.scrolled({
+            scrollTop: 0,
+            scrollHeight: contentHeight,
+            clientHeight: viewportHeight,
+          });
         } else {
           followToBottom(el, follow);
         }
@@ -2088,9 +2103,6 @@ export const MessageStream = memo(function MessageStream({
       // to the scrollport's own top edge, with nothing of the transcript showing above it.
       className="px-4 md:px-6"
       contentClassName="mx-auto max-w-3xl py-4"
-      // A native anchor adjustment during reflow looks like the reader scrolling up.
-      // Let the browser anchor history only while automatic follow is paused.
-      style={{ overflowAnchor: showJump || menuOpen ? "auto" : "none" }}
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}
@@ -2125,7 +2137,7 @@ export const MessageStream = memo(function MessageStream({
           {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
               just above the composer; clicking returns to the bottom and re-enters follow, so the
               view keeps tracking the live stream. */}
-          <JumpToLatest shown={showJump} onJump={jumpToLatest} />
+          <JumpToLatest flag={jump} onJump={jumpToLatest} />
         </>
       }
     >
