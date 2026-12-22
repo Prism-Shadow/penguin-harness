@@ -6240,6 +6240,8 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Toast: a message sent before the new conversation's Agent was known, which never came. */
+    sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */
