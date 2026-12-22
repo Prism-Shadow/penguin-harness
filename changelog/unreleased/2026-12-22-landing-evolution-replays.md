@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `landing`
+- **PR:** [#2357](https://github.com/Prism-Shadow/penguin-harness/pull/2357)
 
 [中文版](2026-12-22-landing-evolution-replays.zh.md)
 
