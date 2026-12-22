@@ -360,6 +360,15 @@ describe("the palette panel", () => {
     expect(count()).toBe(S.commandPalette.count(38, true));
   });
 
+  it("gives no number when nothing is found and a source cannot tell: 0+ says nothing", async () => {
+    told.set("commands", { more: true });
+    await open({ query: "zzzz" });
+    expect(count()).toBe("");
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain(
+      S.commandPalette.noResults,
+    );
+  });
+
   it("says so when a tab lists only the first of its finds", async () => {
     told.set("commands", { total: 235 });
     await open({ scope: "commands" });
@@ -405,7 +414,9 @@ describe("the palette panel", () => {
     // The next one takes its place, under the highlight.
     expect(readRecentQueries("u")).toEqual(["two", "one", "dock"]);
     expect(highlighted()).toBe("recent-query:two");
-    const clear = [...document.querySelectorAll<HTMLElement>("[data-palette-heading] button:not([hidden])")];
+    const clear = [
+      ...document.querySelectorAll<HTMLElement>("[data-palette-heading] button:not([hidden])"),
+    ];
     expect(clear.map((b) => b.textContent)).toEqual([S.commandPalette.clear]);
     await act(async () => clear[0]!.click());
     await settle();

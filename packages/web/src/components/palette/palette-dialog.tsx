@@ -702,7 +702,9 @@ const PaletteResults = memo(function PaletteResults({
     !recent && tab !== "all" && !pending && view.rows.length === 0 && tabs.includes("all")
       ? () => onGo({ tab: "all" })
       : undefined;
-  const says = S.commandPalette.count(total, more);
+  // Nothing found yet with a source that cannot tell: "0+" says nothing the empty list does not.
+  const untold = total === 0 && more;
+  const says = untold ? S.commandPalette.noResults : S.commandPalette.count(total, more);
   link.current = { tabs, run, instead: searchAll };
 
   // Each commit of these results, for a listener that counts them (a test).
@@ -737,7 +739,7 @@ const PaletteResults = memo(function PaletteResults({
           <PlaceSlot />
           <MoveHints idle={view.rows.length === 0} />
           <span data-palette-count="" className="min-w-10 shrink-0 text-end tabular-nums">
-            {pending && total === 0 ? S.commandPalette.searching : says}
+            {pending && total === 0 ? S.commandPalette.searching : untold ? "" : says}
           </span>
         </div>
       </div>
