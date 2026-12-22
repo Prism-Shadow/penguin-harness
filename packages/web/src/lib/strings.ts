@@ -7872,6 +7872,8 @@ export const zh = {
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
      */
+    projectConfigUnreadable: (file: string, line: string) =>
+      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     notTheServer: {
       /** A web page came back: a dev server or reverse proxy in front did not forward the request. */
       page: (status: number) =>

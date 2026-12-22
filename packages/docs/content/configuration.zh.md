@@ -191,6 +191,8 @@ output = 30
 > [!WARNING]
 > 服务运行期间不要手动编辑 `.project_config.toml`。模型无权读写这个文件。
 
+文件不是合法的 TOML 时，其中的内容都不生效：新建 Session、模型列表和 Project 设置都会被拒绝，错误中写明文件和行号。Web App 在页面顶部显示同样的内容。改好那一行，再点 **重试** 即可，不需要重启服务器。
+
 ### 分组连接信息
 
 `[providers.<id>]` 存一个分组的连接信息，以 provider id 为键：内置分组或你创建的分组。新建 Project 的文件为目录给出端点或协议的每个内置分组写好这张表：网关的 base URL 与协议、Penguin Go 的中转 base URL、vLLM 的协议与本地 base URL `http://127.0.0.1:8000/v1`。一方厂商分组与 custom 没有。模型库页面的分组设置与连接分组时都会写入它，不带 `--model-id` 的 `penguin config model add --provider <分组>` 同样写入。自建分组的这张表随该分组最后一个模型一并删除。

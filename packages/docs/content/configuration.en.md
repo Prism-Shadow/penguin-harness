@@ -190,6 +190,8 @@ Edit this file with the CLI (`penguin config model …`) or on the Web App's Mod
 > [!WARNING]
 > Do not edit `.project_config.toml` by hand while the service is running. The model has no right to read or write it.
 
+When the file is not valid TOML, nothing in it applies: new Sessions, the model table and the Project's settings are refused with an error that names the file and the line. The Web App shows the same across the top of the page. Correct the line and choose **Retry**; the server does not need a restart.
+
 ### Group connections
 
 `[providers.<id>]` holds one group's connection, keyed by provider id: a built-in group or one you created. A new Project's file holds one for every built-in group the catalog gives an endpoint or protocol: the gateways' base URL and protocol, Penguin Go's relay base URL, vLLM's protocol and its local base URL `http://127.0.0.1:8000/v1`. The first-party groups and custom get none. The Models page's group settings and connecting a group write it, and so does `penguin config model add --provider <group>` without `--model-id`. A user-created group's table is removed together with the group's last model.

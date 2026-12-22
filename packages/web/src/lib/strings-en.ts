@@ -7553,6 +7553,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
   },
   errors: {
     networkError: "Network error, please check your connection",
+    projectConfigUnreadable: (file: string, line: string) =>
+      `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {
       page: (status: number) =>
         `A web page came back (HTTP ${status}) instead of the server's answer — the dev server or reverse proxy in front of it did not forward this request.`,
