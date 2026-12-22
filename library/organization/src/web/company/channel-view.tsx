@@ -660,7 +660,8 @@ export function ChannelView() {
           }}
         />
         {detailError !== null && detail === null && (
-          <Alert variant="destructive" role="alert" className="rounded-none border-x-0 border-t-0">
+          // A card of the page, clear of the content card's corners.
+          <Alert variant="destructive" role="alert" className="mx-3 mt-3 w-auto shrink-0 md:mx-4">
             <CircleAlertIcon />
             <AlertDescription>
               {S.company.channels.channelLoadFailed} · {detailError}
