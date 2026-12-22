@@ -153,14 +153,16 @@ export async function pluginPackages(root) {
 
 /**
  * Packs a built plugin as npm would publish it (`files` honored, `workspace:` ranges rewritten)
- * into `into` and resolves to the tarball. What its own `prepack` adds to `dist/`, the payloads
- * of other platforms, belongs to the pack alone: the app takes this machine's from `dist/`.
+ * into `into` and resolves to the tarball. What its own `prepack`, if it has one, adds to `dist/`,
+ * the payloads of other platforms, belongs to the pack alone: the app takes this machine's from
+ * `dist/`.
  */
 async function packPlugin({ name, dir }, into, env) {
   const dist = path.join(dir, "dist");
-  const built = new Set(await walk(dist));
+  const { scripts } = JSON.parse(await fsp.readFile(path.join(dir, "package.json"), "utf8"));
+  const built = scripts?.prepack ? new Set(await walk(dist)) : null;
   await run("pnpm", ["pack", "--pack-destination", into], dir, env);
-  for (const rel of await walk(dist)) {
+  for (const rel of built === null ? [] : await walk(dist)) {
     if (!built.has(rel)) await fsp.rm(path.join(dist, rel));
   }
   const tarball = (await fsp.readdir(into)).find((f) => f.endsWith(".tgz"));

@@ -20,6 +20,9 @@
  * meanwhile, when a file of its `dist/` is in no metafile, or when it bundled a package's built
  * files and those are older than its sources (a source map holds the text a file was built from).
  *
+ * WHAT FAILS THE BUILD. A tarball that may lack a file of the plugin's build, because another build
+ * in the same checkout took it away and wrote it again: it is good for nobody, not even once.
+ *
  * TWO PACKS OF THE SAME CONTENT are the same pack to whoever installs them (`content`), though pnpm
  * lists a package's workspace dependencies in another order every time.
  */
@@ -37,8 +40,10 @@ const RECORD = "pack.json";
 /** How many packs of one plugin stay, and for how long one may be in another build's hands. */
 const KEPT_PACKS = 3;
 const IN_USE_MS = 60 * 60_000;
-/** What a plugin's build writes in its directory (.gitignore lists the same), and its tests. */
-const OUTPUTS = new Set(["ifaces.json", "cli-ifaces.json", "docs", "dist", "vendor", "coverage"]);
+/** What a plugin's build writes in its directory (.gitignore lists the same). */
+const BUILT = new Set(["ifaces.json", "cli-ifaces.json", "docs", "dist", "vendor"]);
+/** That, and what its tests write. */
+const OUTPUTS = new Set([...BUILT, "coverage"]);
 
 /** Files of the root that `pnpm pack` reads, or copies into a package that has no such file. */
 const ROOT_FILES = /^(licen[cs]e(\..*)?|package\.json|pnpm-workspace\.yaml|\.npmrc)$/i;
@@ -254,14 +259,55 @@ async function readsOf(root, dir, { importers }) {
   return { answers, importers: [...from].sort() };
 }
 
-/** The hash of what the tarball `packed` unpacks to, in whatever order its manifest lists packages. */
-async function contentOf(packed) {
+/** The files a plugin's build wrote, each with what changes when it is written or replaced. */
+async function builtFiles(dir) {
+  const out = new Map();
+  for (const rel of await filesUnder(dir, (at) => !BUILT.has(at.split("/")[0]))) {
+    const stat = await fsp.stat(path.join(dir, rel), { bigint: true }).catch(() => null);
+    out.set(rel, stat && [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(" "));
+  }
+  return out;
+}
+
+/** A file that the plugin in `dir` has by its manifest or a metafile, and that is not in `built`. */
+async function missingFile(dir, built) {
+  const { main, exports: entries } = await readJson(path.join(dir, "package.json"));
+  const wanted = [main, entries?.["."]?.import].filter((file) => typeof file === "string");
+  for (const rel of built.keys()) {
+    if (!/^dist\/metafile-.*\.json$/.test(rel)) continue;
+    wanted.push(...Object.keys((await readJson(path.join(dir, rel))).outputs));
+  }
+  return wanted.map((file) => path.posix.normalize(file)).find((file) => !built.has(file));
+}
+
+/**
+ * A file of the plugin in `dir` that was not there, the same, all the while its tarball was made:
+ * `before` is `builtFiles` from before that. One that `prepack` wrote again is in the tarball.
+ */
+async function tornFile(dir, before, packed) {
+  const after = await builtFiles(dir);
+  for (const rel of after.keys()) if (!before.has(rel)) return rel;
+  for (const [rel, stamp] of before) {
+    if (stamp !== null && after.get(rel) === stamp) continue;
+    const now = await fsp.readFile(path.join(dir, rel)).catch(() => null);
+    if (now === null || packed.get(`package/${rel}`) !== sha256(now)) return rel;
+  }
+  return undefined;
+}
+
+/**
+ * What the tarball `packed` unpacks to: `files`, path → hash, and `content`, the hash of it all, in
+ * whatever order its manifest lists packages.
+ */
+async function unpacked(packed) {
   // `tar` is the server's dependency, the root declares none.
   const server = path.join(import.meta.dirname, "..", "..", "packages", "server", "package.json");
   const tar = createRequire(server)("tar");
   const entries = [];
+  const files = new Map();
   for await (const entry of tar.entries(packed)) {
     let bytes = await entry.bytes();
+    files.set(entry.path, sha256(bytes));
     if (entry.path === "package/package.json") {
       const manifest = JSON.parse(Buffer.from(bytes).toString("utf8"));
       for (const kind of Object.keys(manifest).filter((k) => /dependencies$/i.test(k))) {
@@ -272,7 +318,7 @@ async function contentOf(packed) {
     }
     entries.push([entry.path, entry.type, entry.mode, entry.linkpath ?? "", sha256(bytes)]);
   }
-  return sha256(JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : 1))));
+  return { files, content: sha256(JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : 1)))) };
 }
 
 /**
@@ -326,6 +372,15 @@ export function pluginPacks({ root, store, facts, typed, build, pack, parallel }
 
   async function make(plugin, workspace) {
     const dir = await fsp.mkdtemp(path.join(store, ".new-"));
+    const whole = (rel, what) => {
+      if (rel === undefined) return;
+      throw new Error(
+        `${plugin.name}: ${rel} ${what}. Does another build run in this checkout? ` +
+          "Let it end, then build again.",
+      );
+    };
+    const built = await builtFiles(plugin.dir);
+    whole(await missingFile(plugin.dir, built), "is missing after the build");
     const file = await pack(plugin, dir);
     for (const name of ["package.json", "ifaces.json"]) {
       const from = path.join(plugin.dir, name);
@@ -333,6 +388,8 @@ export function pluginPacks({ root, store, facts, typed, build, pack, parallel }
     }
     const importer = posix(path.relative(root, plugin.dir));
     const packed = await fsp.readFile(file);
+    const { files, content } = await unpacked(packed);
+    whole(await tornFile(plugin.dir, built, files), "changed while it was packed");
     const reads = await readsOf(root, plugin.dir, workspace);
     const record = {
       name: plugin.name,
@@ -340,7 +397,7 @@ export function pluginPacks({ root, store, facts, typed, build, pack, parallel }
       importer,
       file: path.basename(file),
       integrity: integrityOf(packed),
-      content: await contentOf(packed),
+      content,
       reads,
       locked: reads.unknown ? null : lockedHash(workspace.lock, reads.importers),
       declarations: typed ? await declarationsHash(root, workspace.lock, importer) : null,

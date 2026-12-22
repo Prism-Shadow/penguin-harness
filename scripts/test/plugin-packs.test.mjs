@@ -13,6 +13,9 @@
  * - Given a workspace package a plugin names has another version, then the plugin is packed again.
  * - Given a bundled package whose built files are older than its sources, a table nothing recorded,
  *   or a change during the build, then the pack is used once and not kept.
+ * - Given another build empties a plugin's `dist/` before or while it is packed, and has written it
+ *   again by the end, then the build fails, naming the file, and no pack of it is kept; given a
+ *   plugin's own `prepack` writes a built file again, then the pack is kept.
  * - Given a kept tarball that was damaged, then it is made again.
  * - Given pnpm lists a package's workspace dependencies in another order, then it is the same
  *   content; given any other difference, then it is not.
@@ -143,6 +146,7 @@ async function packs(
   build = async (missing) => {
     for (const { name } of missing) await buildPlugin(name.slice(3));
   },
+  packOne = pack,
 ) {
   built = [];
   const all = pluginPacks({
@@ -151,7 +155,7 @@ async function packs(
     facts: [],
     typed: false,
     build,
-    pack,
+    pack: packOne,
     parallel: 2,
   });
   const made = await all.all(plugins(), await all.kept(plugins()));
@@ -251,6 +255,61 @@ for (const [what, build] of [
     assert.equal(next.reads.unknown, undefined);
   });
 }
+
+/** `pack`, with what another build does in the same checkout before it and after it. */
+const packedDuring =
+  (before, after = () => {}) =>
+  async (plugin, into) => {
+    if (plugin.name === "@p/host") before();
+    const file = await pack(plugin, into);
+    if (plugin.name === "@p/host") after();
+    return file;
+  };
+const BUNDLE = "plugins/host/dist/index.js";
+
+test("a file another build takes away while a plugin is packed fails the build", async () => {
+  let bytes;
+  const takeAway = () => {
+    bytes = read(BUNDLE);
+    fs.rmSync(at(BUNDLE));
+  };
+  const during = packedDuring(takeAway, () => write(BUNDLE, bytes));
+  await assert.rejects(
+    packs(undefined, during),
+    /^Error: @p\/host: dist\/index\.js changed while it was packed\. Does another build run/,
+  );
+  await packs();
+  assert.ok(built.includes("host"));
+  const [, host] = await packs();
+  assert.deepEqual(built, []);
+  const files = [];
+  await tar.t({ file: host.file, onReadEntry: (entry) => files.push(entry.path) });
+  assert.ok(files.includes("package/dist/index.js"));
+});
+
+test("a file another build adds while a plugin is packed fails the build", async () => {
+  const during = packedDuring(() => write("plugins/host/dist/chunk.js", ""));
+  await assert.rejects(packs(undefined, during), /dist\/chunk\.js changed while it was packed/);
+});
+
+test("a file another build took away before a plugin is packed fails the build", async () => {
+  await assert.rejects(
+    packs(async () => {
+      await buildPlugin("alone");
+      await buildPlugin("host");
+      fs.rmSync(at(BUNDLE));
+    }),
+    /^Error: @p\/host: dist\/index\.js is missing after the build\./,
+  );
+});
+
+test("a built file that a plugin's own prepack writes again is no other build's", async () => {
+  const [, host] = await packs(
+    undefined,
+    packedDuring(() => write(BUNDLE, `${read(BUNDLE)} for every platform`)),
+  );
+  assert.equal(host.reads.unknown, undefined);
+});
 
 test("a damaged tarball is made again", async () => {
   const [alone] = await packs();
