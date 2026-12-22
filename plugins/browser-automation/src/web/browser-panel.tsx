@@ -123,7 +123,13 @@ export function BuiltinBrowserPanel({
   active: boolean;
   scope?: SessionWorkbenchScope;
 }) {
-  const live = useSyncExternalStore(subscribeBrowser, browserState, browserState);
+  const now = useSyncExternalStore(subscribeBrowser, browserState, browserState);
+  // The store is the conversation's on screen. A panel drawn for one that is being left keeps that
+  // one's tabs until it is gone, rather than taking on the next one's.
+  const drawn = useRef<BrowserState | null>(null);
+  if (active) drawn.current = now;
+  const live =
+    !active && drawn.current !== null && drawn.current.scope !== now.scope ? drawn.current : now;
   const windowShown = useWindowShown();
   const desktop = live.backends?.some((entry) => entry.backend === "builtin" && entry.available);
   const native = scope !== undefined && desktop && live.supported && live.backend === "builtin";
