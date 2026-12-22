@@ -98,7 +98,7 @@ export function replayAt(recording: Recording, t: number): ReplayFrame {
     if (t < start) {
       // The run's clock crosses a shortened wait at an even pace, up to the next message.
       const from = timing[i - 1]?.end ?? 0;
-      elapsed += (message.at - elapsed) * ((t - from) / (start - from));
+      elapsed += (message.at - elapsed) * (Math.max(0, t - from) / (start - from));
       break;
     }
     const share = end > start ? Math.min(1, (t - start) / (end - start)) : 1;

@@ -152,9 +152,8 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
                 <span className="tabular-nums">
                   {clockText(frame.elapsed)} / {clockText(recording.durationMs)}
                 </span>
-                <span className="truncate">
-                  {recording.model} · {recording.recordedAt.slice(0, 10)}
-                </span>
+                <span className="truncate">{recording.model}</span>
+                <time className="hidden sm:inline">{recording.recordedAt.slice(0, 10)}</time>
                 {recording.sample && <strong className="shrink-0">SAMPLE, NOT A RUN</strong>}
               </>
             )}
