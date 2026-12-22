@@ -13,6 +13,7 @@
  *   another conversation, another account and a page with a text of its own show none of them.
  * - Given a message that was sent, or a file that was removed, then neither comes back.
  * - Given a deleted conversation, then its uploads are taken back from the server.
+ * - Given an upload that is still running in one conversation, then another one's does not wait.
  */
 import { Activity, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
@@ -233,6 +234,21 @@ describe("the attachments of an unsent message", () => {
     expect(attached()).toEqual([]);
     // The sent one is the server's now; only the removed one is taken back.
     expect(dropped()).toEqual(["up-1"]);
+  });
+
+  it("do not wait for what another conversation is still uploading", async () => {
+    const accepts = stage;
+    let started = 0;
+    stage = () => (++started === 1 ? new Promise(() => {}) : accepts());
+    const first = await open("a");
+    await attach("large.txt");
+    await waitFor(() => started === 1);
+    await first.unmount();
+    await open("b");
+    await attach("small.txt");
+    await waitFor(() => staged === 1);
+    await click(button(S.chat.send));
+    expect(files(sent[0])).toEqual([{ type: "file", fileName: "small.txt", uploadId: "up-1" }]);
   });
 
   it("go with a deleted conversation, off the server too", async () => {

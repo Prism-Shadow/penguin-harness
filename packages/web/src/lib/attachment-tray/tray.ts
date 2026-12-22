@@ -27,7 +27,7 @@ import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
 import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";
 import { prepareImage, type PreparedImage } from "./prepare-image";
-import { StageError, stageUpload, unstage, type UploadKind } from "./stage-upload";
+import { StageError, unstage, uploadQueue, type UploadKind } from "./stage-upload";
 import { UPLOAD_ATTEMPTS, waitToRetry } from "./upload-retry";
 
 export type TrayItemState = "processing" | "uploading" | "ready" | "error";
@@ -151,16 +151,16 @@ function readDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-const BROWSER_PORTS: TrayPorts = {
+const browserPorts = (): TrayPorts => ({
   prepare: prepareImage,
-  stage: stageUpload,
+  stage: uploadQueue(),
   unstage,
   revoke: (url) => {
     if (url.startsWith("blob:")) URL.revokeObjectURL(url);
   },
   readDataUrl,
   waitToRetry,
-};
+});
 
 /** Approximate decoded size of a base64 data URL (a restored file's tile; display only). */
 function dataUrlBytes(dataUrl: string): number {
@@ -201,7 +201,7 @@ export class AttachmentTray {
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
 
-  constructor(private readonly ports: TrayPorts = BROWSER_PORTS) {}
+  constructor(private readonly ports: TrayPorts = browserPorts()) {}
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
