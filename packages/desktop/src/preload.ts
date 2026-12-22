@@ -8,6 +8,8 @@
  * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
  * - `setVibrancy(on)`, `isVibrant()` and `onVibrancyChange(listener)`: the macOS material behind
  *   the page's clear parts, which its theme asks for and the shell grants (window-material.ts);
+ * - `setAppearance(mode)`: the page's light/dark choice ("light", "dark" or "system"), which the
+ *   window's appearance, and the material with it, follows (window-material.ts);
  * - `gpuCompositing()` and `onGpuCompositingChange(listener)`: whether Chromium composites on the
  *   GPU, so the page can keep its backdrop blurs off where the CPU would redraw them;
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
@@ -102,6 +104,10 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   setVibrancy: (on: boolean): void =>
     ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setVibrancy, on === true),
   isVibrant: (): boolean => vibrant,
+  setAppearance: (mode: string): void => {
+    if (mode === "light" || mode === "dark" || mode === "system")
+      ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setAppearance, mode);
+  },
   onVibrancyChange: (listener: (vibrant: boolean) => void): (() => void) => {
     vibrancyListeners.add(listener);
     return () => {

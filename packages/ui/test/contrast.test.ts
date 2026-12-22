@@ -36,6 +36,9 @@
  *   there at all — a tint below a floor is named in TINT_SHORTFALLS, as EXCEPTIONS names a pair
  *   — and the accent's wash laid on the canvas landing on the tint, so a bubble on an image the
  *   page's colour looks as it does on the page.
+ * - a pack that lays its navigation column translucent over the macOS sidebar material: the inks
+ *   and the icon hues on what that comes to, over the darkest and the lightest the material gets,
+ *   and that it lands on a native sidebar's own grey.
  *
  * `fg-subtle` has no floor in light — placeholder and disabled ink, which WCAG exempts, and
  * Primer's is the app's — and holds 4.5:1 in dark, where timestamps and meta text read from it.
@@ -413,6 +416,58 @@ describe("theme contrast", () => {
         const names = stale.map((e) => `${e.fg} on ${e.bg} (${e.until})`);
         expect(names, `remove from EXCEPTIONS:\n${names.join("\n")}\n`).toEqual([]);
       });
+    }
+  }
+});
+
+/**
+ * What macOS paints behind a window with Electron's `sidebar` vibrancy, darkest and lightest, per
+ * appearance: measured on macOS 27 over a white, a black and a desktop backdrop, in the active and
+ * the inactive window (light 203 to 235, dark 41 to 86).
+ */
+const SIDEBAR_MATERIAL: Readonly<Record<ThemeModeName, readonly string[]>> = {
+  light: ["#cbcaca", "#ebeae9"],
+  dark: ["#292828", "#565554"],
+};
+/** A native macOS sidebar over the same backdrops: 243 in light, 38 in dark. */
+const NATIVE_SIDEBAR: Readonly<Record<ThemeModeName, string>> = {
+  light: "#f3f2f1",
+  dark: "#262525",
+};
+
+describe("the navigation column over the macOS material", () => {
+  for (const id of THEME_IDS) {
+    const theme = themeAnalysis(id);
+    if (theme === null) continue;
+    for (const mode of THEME_MODES) {
+      const read = (name: TokenName) =>
+        parseColor(resolveThemeValue(name, mode, theme, baseTheme) ?? "");
+      const fill = read("--ui-shell-nav-vibrant");
+      // `none`: the pack keeps the column opaque.
+      if (fill === null) continue;
+      for (const material of SIDEBAR_MATERIAL[mode]) {
+        const column = composite(fill, parseColor(material)!);
+        const seen = `${formatColor(column)} over ${material}`;
+
+        it(`${id} ${mode} over ${material}: inks and icon hues read, at rest and on the current row`, () => {
+          const ink = read("--ui-fg")!;
+          // The kit's rows: the ink at 4% under the pointer, at 14% when current.
+          const hover = composite({ ...ink, a: 0.04 }, column);
+          const current = composite({ ...ink, a: 0.14 }, column);
+          expect(contrastRatio(ink, current), seen).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(read("--ui-fg-muted")!, column), seen).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(read("--ui-fg-muted")!, current), seen).toBeGreaterThanOrEqual(3);
+          expect(contrastRatio(current, hover), seen).toBeGreaterThanOrEqual(1.15);
+          for (const tint of ICON_TINT_NAMES) {
+            const hue = read(`--ui-icon-tint-${tint}` as TokenName)!;
+            expect(contrastRatio(hue, column), `${tint} on ${seen}`).toBeGreaterThanOrEqual(3);
+          }
+        });
+
+        it(`${id} ${mode} over ${material}: reads as a native sidebar`, () => {
+          expect(contrastRatio(column, parseColor(NATIVE_SIDEBAR[mode])!), seen).toBeLessThan(1.1);
+        });
+      }
     }
   }
 });
