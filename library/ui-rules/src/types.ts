@@ -88,6 +88,8 @@ export interface Finding extends Hit {
   readonly path: string;
   readonly line: number;
   readonly column: number;
+  /** How a comment is written on the line above: in code or a stylesheet, in HTML, between JSX tags. */
+  readonly comment: "code" | "html" | "jsx";
 }
 
 /** What one comment excuses, with the reason it gives. */

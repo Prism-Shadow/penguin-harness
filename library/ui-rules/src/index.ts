@@ -7,7 +7,7 @@
  * the same records (./rules), depends on nothing and touches no file: the caller reads the files.
  */
 export { applyFixes, type FixedFile } from "./fix.js";
-export { formatFindings, type FormatOptions } from "./format.js";
+export { formatFindings, formatPlace, type FormatOptions } from "./format.js";
 export { describeRule, describeRules } from "./rule-text.js";
 export { readable } from "./read/source.js";
 export { RULES, ruleOf, rulesFor } from "./rules/index.js";

@@ -2,7 +2,7 @@
  * The scanner as a command, one file with nothing to install: it travels with a skill and runs in
  * plain Node on any page.
  *
- *   ui-rules <file or folder>… [--surface standalone|app-plain|app-tsx|product] [--fix] [--json]
+ *   ui-rules <file or folder>… [--surface standalone|app-plain|app-tsx|product] [--fix] [--all] [--json]
  *   ui-rules --rules [--surface …]
  *
  * Exits 1 when a problem is left, 2 when it could not scan.
@@ -13,13 +13,14 @@ import {
   applyFixes,
   describeRules,
   formatFindings,
+  formatPlace,
   scan,
   SURFACES,
   type Surface,
 } from "./index.js";
 import { readFiles } from "./files.js";
 
-const USAGE = `Usage: ui-rules <file or folder>… [--surface ${SURFACES.join("|")}] [--fix] [--json]
+const USAGE = `Usage: ui-rules <file or folder>… [--surface ${SURFACES.join("|")}] [--fix] [--all] [--json]
        ui-rules --rules [--surface …]`;
 
 export function main(args: readonly string[], print: (line: string) => void = console.log): number {
@@ -33,7 +34,7 @@ export function main(args: readonly string[], print: (line: string) => void = co
       if (!SURFACES.includes(given as Surface))
         throw new Error(`Unknown surface: ${given}\n${USAGE}`);
       surface = given as Surface;
-    } else if (/^--(fix|json|rules)$/.test(arg)) flags.add(arg.slice(2));
+    } else if (/^--(fix|all|json|rules)$/.test(arg)) flags.add(arg.slice(2));
     else if (arg.startsWith("-")) throw new Error(`Unknown option: ${arg}\n${USAGE}`);
     else paths.push(arg);
   }
@@ -57,9 +58,11 @@ export function main(args: readonly string[], print: (line: string) => void = co
   }
   if (flags.has("json")) print(JSON.stringify(result, null, 2));
   else {
-    const command = `ui-rules ${paths.join(" ")} --surface ${surface} --fix`;
-    for (const line of formatFindings(result, flags.has("fix") ? {} : { fix: command }))
-      print(line);
+    const command = `ui-rules ${paths.join(" ")} --surface ${surface}`;
+    const fix = flags.has("fix") ? {} : { fix: `${command} --fix` };
+    if (flags.has("all")) for (const finding of result.findings) print(formatPlace(finding));
+    else
+      for (const line of formatFindings(result, { ...fix, all: `${command} --all` })) print(line);
     for (const e of result.excused) print(`Allowed: ${e.path}:${e.line} ${e.rule}: ${e.reason}`);
     for (const e of result.unused) print(`Not needed: ${e.path}:${e.line} ui-allow ${e.rule}`);
     const problems = result.findings.filter((f) => f.level === "problem").length;

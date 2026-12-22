@@ -233,6 +233,7 @@ export function readScript(source: string, base = 0, jsx = true): Script {
       attributes,
       spread,
       at: base + start,
+      open: base + size,
       parent,
       children,
     };
@@ -247,9 +248,13 @@ export function readScript(source: string, base = 0, jsx = true): Script {
         continue;
       }
       const c = source[i]!;
-      if (c === "/" && source[i + 1] === ">") return i + 2;
+      if (c === "/" && source[i + 1] === ">") {
+        self.open = base + i + 2;
+        return i + 2;
+      }
       if (c === ">") {
         i++;
+        self.open = base + i;
         break;
       }
       if (c === "{") {

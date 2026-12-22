@@ -35,6 +35,48 @@ export function pageSurface(files: readonly ScanFile[]): "app-tsx" | "app-plain"
 /** `ui-allow raw-z-index: the vendored player sets 40`; the reason runs to the comment's end. */
 const ALLOW = /\bui-allow\s+([a-z][a-z-]*(?:\s*,\s*[a-z][a-z-]*)*)\s*(?::\s*([\s\S]*))?/;
 
+/** Which kind of comment the line above a place takes: it depends on what that line starts with. */
+function commentAbove(source: Source, at: number): Finding["comment"] {
+  if (source.kind === "style") return "code";
+  const starts = (place: number) => {
+    const from = place - source.column(place) + 1;
+    return from + /^\s*/.exec(source.text.slice(from, place))![0].length;
+  };
+  let start = starts(at);
+  // Inside a tag over several lines: the comment goes above the whole tag.
+  for (let tag = tagAt(source, start); tag !== undefined; tag = tagAt(source, start)) {
+    if (tag.language === "html") return "html";
+    if (tag.attributes.some((a) => a.code && a.range.at <= start && start < a.range.end))
+      return "code";
+    if (starts(tag.at) >= start) break;
+    start = starts(tag.at);
+  }
+  const between = source.elements.some((e) =>
+    e.children.some((c) =>
+      c.kind === "element"
+        ? c.element.at === start
+        : c.kind === "code"
+          ? c.range.at - 1 === start
+          : c.at <= start && start < c.at + c.text.length,
+    ),
+  );
+  if (between && source.elements.some((e) => e.language === "jsx")) return "jsx";
+  const own = tagAt(source, at + 1);
+  if (own?.language === "html" || (between && source.kind === "script")) return "html";
+  const inCode = source.code.some((p) => at >= p.base && at < p.base + p.code.length);
+  const inSheet = source.declarations.some(
+    (d) => d.rule !== null && d.at <= at && at < d.valueAt + d.value.length,
+  );
+  return inCode || inSheet || source.kind === "script" ? "code" : "html";
+}
+
+/** The element whose opening tag this place is inside of. */
+const tagAt = (source: Source, at: number) =>
+  source.elements.findLast((e) => e.at < at && at < e.open);
+
+/** What a page computes shows as a dot run, not as the character that stands for it. */
+const shown = (text: string) => text.replaceAll(/\u0000+/g, "…");
+
 interface Allowance {
   readonly rules: readonly string[];
   readonly reason: string;
@@ -72,6 +114,15 @@ function allowances(source: Source): Allowance[] {
       }
       do to++;
       while (to < lines.length && /^\s*(\/\/|\/?\*|\{\/\*|<!--|\}?\s*$)/.test(lines[to - 1]!));
+      // A tag over several lines is one thing: no comment fits between its attributes.
+      for (const e of source.elements)
+        if (
+          source.line(e.at) === to &&
+          /^\s*$/.test(lines[to - 1]!.slice(0, source.column(e.at) - 1))
+        ) {
+          to = Math.max(to, source.line(e.open - 1));
+          break;
+        }
       const start = lines[to - 1] ?? "";
       if ((source.kind === "style" ? STYLE_RULE : TABLE).test(start)) {
         const indent = /^\s*/.exec(start)![0];
@@ -141,11 +192,12 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
           else same.count++;
           continue;
         }
-        const found =
-          allowance === undefined ? hit.found : `${hit.found} (its ui-allow gives no reason)`;
+        const found = shown(hit.found);
         findings.push({
           ...hit,
-          found,
+          found: allowance === undefined ? found : `${found} (its ui-allow gives no reason)`,
+          ...(hit.write === undefined ? {} : { write: shown(hit.write) }),
+          comment: commentAbove(source, hit.at),
           rule: rule.id,
           level: rule.level,
           path: source.path,

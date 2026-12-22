@@ -13,10 +13,26 @@ export interface FormatOptions {
   readonly characters?: number;
   /** The command that applies the mechanical fixes, named on a line it settles whole. */
   readonly fix?: string;
+  /** The command that lists every place, named when the message leaves some out. */
+  readonly all?: string;
 }
 
-/** How a false alarm is set aside: the last line of every message. */
-const EXCEPTION = "A false alarm? Say why on the line above: `/* ui-allow <rule>: <reason> */`";
+const COMMENTS: Readonly<Record<Finding["comment"], string>> = {
+  code: "`/* ui-allow <rule>: <reason> */`",
+  html: "`<!-- ui-allow <rule>: <reason> -->`",
+  jsx: "`{/* ui-allow <rule>: <reason> */}`",
+};
+const PLACES = { code: "in code", html: "in HTML", jsx: "between tags" } as const;
+
+/** How a false alarm is set aside, in the comments these places take: the last line of a message. */
+function exception(findings: readonly Finding[], all: string | undefined): string {
+  const kinds = (["code", "jsx", "html"] as const).filter((k) =>
+    findings.some((f) => f.comment === k),
+  );
+  const forms = kinds.map((k) => (kinds.length > 1 ? `${COMMENTS[k]} ${PLACES[k]}` : COMMENTS[k]));
+  const every = all === undefined ? "" : ` Every place: \`${all}\``;
+  return `A false alarm? Say why on the line above: ${forms.join(", ")}.${every}`;
+}
 
 interface Detail {
   readonly files: number;
@@ -33,7 +49,7 @@ const DETAILS: readonly Detail[] = [
 ];
 
 export function formatFindings(result: ScanResult, options: FormatOptions = {}): string[] {
-  const { lines: most = 12, characters = 2000, fix } = options;
+  const { lines: most = 12, characters = 2000, fix, all } = options;
   const small = new Set(
     result.findings.filter((f) => f.rule === "small-text").map((f) => `${f.path}:${f.at}`),
   );
@@ -51,19 +67,34 @@ export function formatFindings(result: ScanResult, options: FormatOptions = {}):
   for (let shown = Math.min(groups.length, most - 1); shown > 0; shown--) {
     const left = groups.slice(shown);
     if (left.length > 0 && shown + 2 > most) continue;
-    const rest = [EXCEPTION];
+    const rest: string[] = [];
     if (left.length > 0)
       rest.unshift(`Also: ${left.map((g) => `${g[0]!.rule} ×${g.length}`).join(", ")}.`);
     for (const detail of DETAILS) {
+      const said = groups.slice(0, shown).map((g) => line(g, result.surface, detail, fix));
+      const partial = left.length > 0 || said.some((l) => / \+\d+( file|,| —)|, …/.test(l));
       const lines = [
-        ...groups.slice(0, shown).map((g) => line(g, result.surface, detail, fix)),
+        ...said,
         ...rest,
+        exception(groups.slice(0, shown).flat(), partial ? all : undefined),
       ];
       if (lines.reduce((sum, l) => sum + l.length + 1, 0) <= characters) return lines;
     }
   }
   return [line(groups[0]!, result.surface, DETAILS[DETAILS.length - 1]!, fix).slice(0, characters)];
 }
+
+/** One finding on a line of its own: `ui/style.css:12:3 px-text: 13px → 0.8125rem`. */
+export const formatPlace = ({
+  path,
+  line: at,
+  column,
+  rule,
+  found,
+  write,
+  todo,
+}: Finding): string =>
+  `${path}:${at}:${column} ${rule}: ${found}${write ? ` → ${write}` : todo ? ` → ${todo}` : ""}`;
 
 function line(
   findings: readonly Finding[],

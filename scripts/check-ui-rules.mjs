@@ -21,7 +21,8 @@ import { tsImport } from "tsx/esm/api";
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
 const load = (path) => tsImport(join(root, "library/ui-rules/src", path), import.meta.url);
-const { applyFixes, formatFindings, pageSurface, readable, scan } = await load("index.ts");
+const { applyFixes, formatFindings, formatPlace, pageSurface, readable, scan } =
+  await load("index.ts");
 const { baselineOf, compare, lowered } = await load("baseline.ts");
 
 const flags = new Set(process.argv.slice(2));
@@ -102,16 +103,13 @@ groups.forEach(({ name, surface, files }, i) => {
     `${name}: ${files.length} files, ${problems.length} problem${problems.length === 1 ? "" : "s"}, ${advice.length} piece${advice.length === 1 ? "" : "s"} of advice`,
   );
   if (flags.has("--all")) {
-    for (const f of [...problems, ...advice])
-      console.log(
-        `  ${f.path}:${f.line}:${f.column} ${f.rule}: ${f.found}${f.write ? ` → ${f.write}` : ""}`,
-      );
+    for (const f of [...problems, ...advice]) console.log(`  ${formatPlace(f)}`);
     return;
   }
-  const fix = "node scripts/check-ui-rules.mjs --fix";
+  const command = "node scripts/check-ui-rules.mjs";
   for (const line of formatFindings(
     { ...result, surface, findings: [...problems, ...advice] },
-    { fix },
+    { fix: `${command} --fix`, all: `${command} --all` },
   ))
     console.log(`  ${line}`);
 });

@@ -33,6 +33,8 @@ export interface Element {
   /** Attributes come in through a spread, so a missing one may be there. */
   readonly spread: boolean;
   readonly at: number;
+  /** Where its opening tag ends. */
+  readonly open: number;
   readonly parent: Element | null;
   readonly children: Child[];
 }
@@ -170,6 +172,7 @@ export function readHtml(html: string, base = 0): HtmlDocument {
       attributes,
       spread,
       at: base + lt,
+      open: base + at,
       parent: top(),
       children: [],
     };
