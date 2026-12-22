@@ -88,6 +88,11 @@ jobs:
         if: matrix.suite == 'Types and app'
         run: pnpm --filter @prismshadow/penguin-ui test
 
+      # Its last step refuses CSS it cannot place; only the production build takes it.
+      - name: Build the Web App for production
+        if: matrix.suite == 'Types and app'
+        run: pnpm --filter @prismshadow/penguin-web build
+
       - name: Build Gallery
         if: matrix.suite == 'Gallery'
         run: pnpm --filter @prismshadow/penguin-ui-gallery build
