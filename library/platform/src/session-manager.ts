@@ -49,6 +49,7 @@ import type {
   RuntimeEntry,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionUnsaved,
   SwitchModelOpts,
   SessionSandbox,
   ApprovalMode,
@@ -279,6 +280,7 @@ export type {
   RuntimeEntry,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionUnsaved,
   SwitchModelOpts,
 };
 
@@ -913,6 +915,15 @@ export class SessionManager {
   }
 
   /**
+   * Why the newest part of a LOADED session is not on disk, and since when (see
+   * SessionInfo.unsaved); undefined when all of it is, or the session is not loaded.
+   */
+  unsavedOf(sessionId: string): SessionUnsaved | undefined {
+    const held = this.entries.get(sessionId)?.session.unsavedTrace?.();
+    return held ? { reason: held.reason, since: held.since } : undefined;
+  }
+
+  /**
    * Whether a Session is quiescent: no Task running, and no background results still owed —
    * no completion notice queued and no reporting command or subagent round still running (core
    * `Session.hasOutstandingBackgroundWork`). A caller that takes a single final answer returns
@@ -1249,7 +1260,8 @@ export class SessionManager {
    *   marks track child rounds structurally instead of parsing tool-output text;
    * - background-task state changes (a command promoted or exited, a subagent promoted,
    *   settling or released), re-counted and published as `session_background` on the user
-   *   channel so every Session list shows which rows still own background work.
+   *   channel so every Session list shows which rows still own background work;
+   * - the disk refusing the Session's Trace, and taking it again (`session_unsaved`).
    */
   private registerNoticeListener(sessionId: string, session: RuntimeSession): void {
     session.setSubagentResolver?.((address) => this.resolveSubagent(sessionId, address));
@@ -1271,6 +1283,7 @@ export class SessionManager {
       this.quiescence.ping(sessionId);
       this.recheckQuiescence(sessionId);
     });
+    session.onUnsavedTrace?.(() => this.publishUnsaved(sessionId));
     // The entry-lifetime approve doubles as the children's fallback approval sink: a child
     // approval with no window and no background-launch standing sink escalates to the user
     // (SSE approval_request) instead of parking until the model's next poll — the parent
@@ -2960,7 +2973,7 @@ export class SessionManager {
       const retired = entry.retired;
       if (retired?.size) {
         for (const [runtime, cleanup] of retired) {
-          if (cleanup || hasBackgroundWork(runtime)) continue;
+          if (cleanup || hasBackgroundWork(runtime) || runtime.unsavedTrace?.()) continue;
           // Keep the cleanup reachable by a deletion racing this sweep.
           retired.set(
             runtime,
@@ -2986,6 +2999,8 @@ export class SessionManager {
       // Undelivered background completion notices pin the entry too: they live in the core
       // Session object, so evicting it would silently drop them.
       if (entry.session.hasPendingBackgroundNotices?.()) continue;
+      // So does a Trace the disk refuses: the turns it lacks are in this runtime alone.
+      if (entry.session.unsavedTrace?.()) continue;
       // An enabled messaging connection pins it for latency rather than correctness: the
       // Session is where a bot lives on this server, and the next chat message after a quiet
       // half hour would otherwise wait for a resume from the Trace (see keepLoaded).
@@ -3150,7 +3165,9 @@ export class SessionManager {
         existing.status !== "idle" ||
         existing.running !== null ||
         existing.approvals.size !== 0 ||
-        existing.queuedModel
+        existing.queuedModel ||
+        // What the disk refuses of it is in this runtime's memory alone.
+        existing.session.unsavedTrace?.()
       ) {
         return existing;
       }
@@ -4000,6 +4017,31 @@ export class SessionManager {
       processes: counts.processes,
       subagents: counts.subagents,
     });
+  }
+
+  /**
+   * Publishes `session_unsaved` on the user channel: the disk began to refuse this Session's
+   * Trace, refuses it for another reason, or has all of it again. Once it has, a client whose
+   * transcript was read in the meantime lacks those turns, so the Session's own channel is told
+   * to read the history again.
+   */
+  private publishUnsaved(sessionId: string): void {
+    const entry = this.entries.get(sessionId);
+    if (!entry) return;
+    const unsaved = this.unsavedOf(sessionId) ?? null;
+    try {
+      this.deps.notifyProjectUsers?.(entry.projectId, {
+        type: "session_unsaved",
+        sessionId,
+        unsaved,
+      });
+    } catch (err) {
+      // As for publishApprovals: a notice is never worth breaking the write it reports on.
+      this.log(
+        `[session] unsaved notice failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    if (unsaved === null) this.publishEvent(entry, { type: "resync_required" });
   }
 
   /**
