@@ -15,7 +15,7 @@
  * never animates: nothing animates on load.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
+import { hasNativeResizeObserver, leavingClip } from "@prismshadow/penguin-web/internal";
 
 type Spring = "effects-fast" | "effects-default" | "spatial-default";
 type Box = HTMLElement | SVGElement;
@@ -119,6 +119,7 @@ export function leaveInPlace(el: HTMLElement): void {
   const t = timing(reducedMotion() ? "effects-fast" : "effects-default");
   if (!t.duration) return;
   const photographed = inViewTransition();
+  const clipPath = photographed ? "none" : leavingClip(el);
   // It leaves the tree transparent and, unless a view transition fades it, comes back at once,
   // before anything paints, under its fade: no frame shows it gone or at 0.
   const opacity = el.style.opacity;
@@ -139,6 +140,7 @@ export function leaveInPlace(el: HTMLElement): void {
       width: `${box.width}px`,
       height: `${box.height}px`,
       margin: "0",
+      clipPath,
       pointerEvents: "none",
     });
     parent.appendChild(el);

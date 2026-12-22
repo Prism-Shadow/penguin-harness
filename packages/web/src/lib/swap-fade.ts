@@ -11,6 +11,7 @@
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { hasNativeRAF } from "./defer-after-paint";
+import { leavingClip } from "./leaving-clip";
 
 const SPRING_TOKENS = [
   "--duration-spring-effects-fast",
@@ -229,6 +230,7 @@ export function leaveInPlace(el: HTMLElement | null): void {
   // Not on screen (hidden, or already faded out): it can just go.
   if (style.visibility === "hidden" || !(from > 0)) return;
   const box = el.getBoundingClientRect();
+  const clipPath = leavingClip(el);
   // It leaves at its fade's end state: nothing paints between here and its return below.
   const opacity = el.style.opacity;
   el.style.opacity = "0";
@@ -251,6 +253,7 @@ export function leaveInPlace(el: HTMLElement | null): void {
       width: `${box.width}px`,
       height: `${box.height}px`,
       margin: "0",
+      clipPath,
       pointerEvents: "none",
       opacity: "0",
     });
