@@ -1,9 +1,10 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type {
   AgentSummary,
   InterruptRequest,
   ModelRefDto,
   SteerRequest,
+  TaskCreateRequest,
 } from "@prismshadow/penguin-server/api";
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
@@ -18,6 +19,7 @@ import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 import { discardUnstartedSession } from "../unstarted-session";
 import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
 import { promptHooksField } from "../prompt-modes";
+import { answerLost, newestSent, sendingMark, sentBody, type SentDraft } from "../sent-draft";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
 
 /** Exact consecutive main ChatPage statements 129..135; called once, in original order. */
@@ -32,33 +34,81 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     models,
     selected,
     discardSessionDraft,
+    markDraftSending,
+    loseDraftAnswer,
+    allItems,
     turnThinkingLevel,
     syncHealedSessionId,
     switches,
   } = scope;
   /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
   const switchesOn = switches.on;
+  const itemsRef = useRef(allItems);
+  itemsRef.current = allItems;
 
-  const onSend = useCallback(
-    async (input: TaskInputPart[], goal: { budget: number } | null): Promise<boolean> => {
+  /** A post failed: the text is a draft again, unless the server may have it. */
+  const notSent = useCallback(
+    (e: unknown) => {
+      if (answerLost(e)) loseDraftAnswer();
+      else markDraftSending(null);
+    },
+    [markDraftSending, loseDraftAnswer],
+  );
+
+  /**
+   * Sends to the conversation the message was written in. Its draft is marked before the request
+   * goes (sent-draft.ts) and gone once it is accepted: a reload in between, or a connection that
+   * dropped the answer, leaves the mark, and the transcript says whether the message arrived. A
+   * refusal makes it a draft again.
+   */
+  const sendHere = useCallback(
+    async <T,>(sent: SentDraft | undefined, posted: string, request: () => Promise<T>) => {
+      if (sent) {
+        const after = newestSent(itemsRef.current);
+        markDraftSending(sendingMark(sent, { body: sentBody(posted), after }));
+      }
+      try {
+        const res = await request();
+        discardSessionDraft();
+        return res;
+      } catch (e) {
+        notSent(e);
+        throw e;
+      }
+    },
+    [markDraftSending, notSent, discardSessionDraft],
+  );
+
+  /** A Task from the composer; false leaves the message in the box, to be fixed and sent again. */
+  const postTask = useCallback(
+    async (
+      input: TaskInputPart[],
+      sent: SentDraft,
+      how: Omit<TaskCreateRequest, "input">,
+    ): Promise<boolean> => {
       if (!selected) return false;
+      const posted = input.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
       try {
         // No thinking level rides a task: the level belongs to the model context (pinned on
         // the Session through PATCH, see applyTurnThinkingLevel).
-        const res = await api.postTask(selected.sessionId, {
-          input,
-          ...(goal ? { goal } : promptHooksField(switchesOn)),
-        });
-        discardSessionDraft();
+        const res = await sendHere(sent, posted, () =>
+          api.postTask(selected.sessionId, { input, ...how }),
+        );
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
       } catch (e) {
-        // Returning false -> the input area keeps the draft, letting the user fix it and resend (the error copy includes the session model's upstream id).
+        // The error copy includes the session model's upstream id.
         toastApiError(e, { modelId: selected.modelId });
         return false;
       }
     },
-    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [selected, sendHere, syncHealedSessionId],
+  );
+
+  const onSend = useCallback(
+    (input: TaskInputPart[], goal: { budget: number } | null, sent: SentDraft) =>
+      postTask(input, sent, goal ? { goal } : promptHooksField(switchesOn)),
+    [postTask, turnThinkingLevel, switchesOn],
   );
 
   // /model switch (handoff-style, mirroring onHandoff exactly): opens a NEW session for the
@@ -72,7 +122,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   // when it needs the context. Returns false on failure, keeping the draft so it can be
   // resent (the empty session that never got its first message is deleted, like handoff).
   const onSwitchModel = useCallback(
-    async (ref: ModelRefDto, input: TaskInputPart[]): Promise<boolean> => {
+    async (ref: ModelRefDto, input: TaskInputPart[], sent: SentDraft): Promise<boolean> => {
       if (!projectId || !selected) return false;
       // The source's latest trace file path comes from the single-session GET (list rows
       // don't carry it); best-effort — a brand-new source has no trace, the block then
@@ -109,6 +159,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             ref,
           );
           if (deskId !== null) {
+            markDraftSending(sendingMark(sent, { to: deskId }));
             const res = await api.postTask(deskId, { input: [origin, ...input] });
             discardSessionDraft();
             void company.reloadOrgChart();
@@ -120,6 +171,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           // The model may be written and the desk renewed by now; the lists say which.
           void company.reloadOrgChart();
           void company.reloadOrgSessions();
+          notSent(e);
           toastApiError(e, { modelId: ref.modelId });
           return false;
         }
@@ -143,6 +195,10 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           machineForSession(selected.sessionId),
         );
         createdId = created.session.sessionId;
+        const machineId = machineForSession(selected.sessionId);
+        markDraftSending(
+          sendingMark(sent, { to: createdId, ...(machineId === null ? {} : { machineId }) }),
+        );
         const res = await api.postTask(createdId, { input: [origin, ...input] });
         addSession(created.session);
         // The remainder text has been carried into the new chat: discard the source session's input draft along with it.
@@ -151,17 +207,28 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
-        if (createdId) {
+        if (createdId && !answerLost(e)) {
           void discardUnstartedSession(createdId, {
             remove: removeSession,
             deleteSession: api.deleteSession,
           });
         }
+        notSent(e);
         toastApiError(e, { modelId: ref.modelId });
         return false;
       }
     },
-    [projectId, selected, addSession, removeSession, discardSessionDraft, navigate, company],
+    [
+      projectId,
+      selected,
+      addSession,
+      removeSession,
+      markDraftSending,
+      notSent,
+      discardSessionDraft,
+      navigate,
+      company,
+    ],
   );
 
   // /agent handoff: doesn't use the current Session — creates a new chat for the picked agent
@@ -171,7 +238,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   // chat once sent.
   // Returns false on failure, keeping the draft so it can be resent (deletes the empty Session that never got its first message sent).
   const onHandoff = useCallback(
-    async (target: AgentSummary, input: TaskInputPart[]): Promise<boolean> => {
+    async (target: AgentSummary, input: TaskInputPart[], sent: SentDraft): Promise<boolean> => {
       if (!projectId || !currentAgent || !selected) return false;
       const origin: TaskInputPart = {
         type: "text",
@@ -194,6 +261,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           null,
         );
         createdId = created.session.sessionId;
+        markDraftSending(sendingMark(sent, { to: createdId }));
         const res = await api.postTask(createdId, { input: [origin, ...input] });
         addSession(created.session);
         // The text body has been handed off into the new chat: discard the current session's input draft along with it.
@@ -202,12 +270,13 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
-        if (createdId) {
+        if (createdId && !answerLost(e)) {
           void discardUnstartedSession(createdId, {
             remove: removeSession,
             deleteSession: api.deleteSession,
           });
         }
+        notSent(e);
         // The new chat uses the project's default model (createSession doesn't specify a model reference), so the error copy's model context follows suit.
         toastApiError(e, models?.defaultModel ? { modelId: models.defaultModel.modelId } : {});
         return false;
@@ -219,6 +288,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       selected,
       addSession,
       removeSession,
+      markDraftSending,
+      notSent,
       discardSessionDraft,
       navigate,
       models,
@@ -259,23 +330,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   // one picked when the follow-up was composed, and the server keeps it with the queued
   // input and applies it at auto-start (see TaskCreateRequest.queueIfBusy).
   const onQueueFollowUp = useCallback(
-    async (input: TaskInputPart[]): Promise<boolean> => {
-      if (!selected) return false;
-      try {
-        const res = await api.postTask(selected.sessionId, {
-          input,
-          queueIfBusy: true,
-          ...promptHooksField(switchesOn),
-        });
-        discardSessionDraft();
-        await syncHealedSessionId(selected.sessionId, res.sessionId);
-        return true;
-      } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
-        return false;
-      }
-    },
-    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, switchesOn],
+    (input: TaskInputPart[], _goal: null, sent: SentDraft) =>
+      postTask(input, sent, { queueIfBusy: true, ...promptHooksField(switchesOn) }),
+    [postTask, turnThinkingLevel, switchesOn],
   );
 
   // Mid-run steering: the message is queued on the server and delivered between turns as a
@@ -292,15 +349,17 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       text: string,
       images: SteerRequest["images"] = [],
       files: SteerRequest["files"] = [],
+      sent?: SentDraft,
     ): Promise<"queued" | "not_running" | "failed"> => {
       if (!selected) return "failed";
       try {
-        await api.postSteer(selected.sessionId, {
-          text,
-          ...(images.length > 0 ? { images } : {}),
-          ...(files.length > 0 ? { files } : {}),
-        });
-        discardSessionDraft();
+        await sendHere(sent, text, () =>
+          api.postSteer(selected.sessionId, {
+            text,
+            ...(images.length > 0 ? { images } : {}),
+            ...(files.length > 0 ? { files } : {}),
+          }),
+        );
         return "queued";
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return "not_running";
@@ -308,7 +367,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return "failed";
       }
     },
-    [selected, discardSessionDraft],
+    [selected, sendHere],
   );
   // The Interrupt link on a queued line: the server stops the run and sends that follow-up or
   // steering message first. A 409 (already started, already delivered) is a toast in its own
@@ -345,23 +404,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   // with the undelivered steering), an idle one just starts it. Same success contract as the
   // queue: the input area clears the draft on true.
   const onInterruptSend = useCallback(
-    async (input: TaskInputPart[]): Promise<boolean> => {
-      if (!selected) return false;
-      try {
-        const res = await api.postTask(selected.sessionId, {
-          input,
-          interrupt: true,
-          ...promptHooksField(switchesOn),
-        });
-        discardSessionDraft();
-        await syncHealedSessionId(selected.sessionId, res.sessionId);
-        return true;
-      } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
-        return false;
-      }
-    },
-    [selected, discardSessionDraft, syncHealedSessionId, switchesOn],
+    (input: TaskInputPart[], _goal: null, sent: SentDraft) =>
+      postTask(input, sent, { interrupt: true, ...promptHooksField(switchesOn) }),
+    [postTask, switchesOn],
   );
   return {
     ...scope,

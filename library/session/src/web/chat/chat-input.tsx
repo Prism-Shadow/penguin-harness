@@ -245,6 +245,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
+import type { SendingMark } from "./draft-cache";
 import { textAfterSend, type DraftRest, type SentDraft } from "./sent-draft";
 import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
 
@@ -1001,6 +1002,8 @@ export function ChatInput({
   onSkillsChange,
   onHandoff,
   initialText,
+  alreadySent = null,
+  onAlreadySent,
   onTextChange,
   history = [],
   initialHandoffTargetId,
@@ -1043,6 +1046,7 @@ export function ChatInput({
     text: string,
     images: SteerRequest["images"],
     files: SteerRequest["files"],
+    sent: SentDraft,
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
    * The subagent panel's only: count of user inputs already visible in the child's stream. A
@@ -1078,7 +1082,7 @@ export function ChatInput({
    * run finishes. Offered as the "follow-up" choice of the mid-run mode switch; when absent,
    * only steering is offered while running.
    */
-  onQueueFollowUp?: (input: TaskInputPart[]) => Promise<boolean>;
+  onQueueFollowUp?: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean>;
   /** Server-reported queued follow-up count (from task_state): renders the "N queued" hint until they auto-send. */
   queuedFollowUps?: number;
   /**
@@ -1095,7 +1099,7 @@ export function ChatInput({
    * comes back to the draft as it does on Stop. Offered as the "interrupt" choice of the
    * mid-run mode switch.
    */
-  onInterruptSend?: (input: TaskInputPart[]) => Promise<boolean>;
+  onInterruptSend?: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean>;
   /** Turns one queued follow-up into an interrupt (the Interrupt link on its line); false when it failed. */
   onInterruptFollowUp?: (followUpId: string) => Promise<boolean>;
   /** Turns one undelivered steering message into an interrupt (the Interrupt on its tray row); false when it failed. */
@@ -1106,7 +1110,11 @@ export function ChatInput({
    * (draft kept on failure). Supplied for an active Session only — a draft has no conversation
    * to hand over, so `/agent` is not offered there (same gating as `/model`'s onSwitchModel).
    */
-  onHandoff?: (target: AgentSummary, input: TaskInputPart[]) => Promise<boolean>;
+  onHandoff?: (
+    target: AgentSummary,
+    input: TaskInputPart[],
+    sent: SentDraft,
+  ) => Promise<boolean>;
   onStop: () => Promise<void>;
   /** Manual context compaction (/compact). Optional: without it the command is not offered (the draft has no Session to compact, and the subagent variant has no compaction surface). */
   onCompact?: () => Promise<void>;
@@ -1128,7 +1136,11 @@ export function ChatInput({
    * (draft kept on failure). Only passed for an active session (the command is additionally
    * gated on not running/compacting); picking the current model is a no-op.
    */
-  onSwitchModel?: (ref: ModelRefDto, input: TaskInputPart[]) => Promise<boolean>;
+  onSwitchModel?: (
+    ref: ModelRefDto,
+    input: TaskInputPart[],
+    sent: SentDraft,
+  ) => Promise<boolean>;
   /**
    * Session state: a pick in the toolbar's model picker, which switches THIS conversation onto
    * the picked model (compacting on the current one first). The parent owns the decision and
@@ -1267,6 +1279,12 @@ export function ChatInput({
   onSkillsChange?: (names: string[], steering?: string[]) => void;
   /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
   initialText?: string;
+  /**
+   * A message still in the box that the conversation turned out to have (sent-draft.ts,
+   * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
+   */
+  alreadySent?: SendingMark | null;
+  onAlreadySent?: () => void;
   /**
    * Callback when the user edits the text body (including paths that rewrite the text such as
    * running a slash command); the clear after a successful send does **not** call back — at
@@ -2389,6 +2407,7 @@ export function ChatInput({
     if (restored && !sameModelRef(restored, modelRef)) setPendingModel(restored);
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
+  const lastSent = useRef<SentDraft | null>(null);
   /** What a message sent now takes from the composer (sent-draft.ts), `skills` included. */
   const takeDraft = (skills: readonly string[]): SentDraft => {
     let handedOver = false;
@@ -2401,8 +2420,9 @@ export function ChatInput({
         skills: now.selectedSkills.filter((name) => !skills.includes(name)),
       };
     };
-    return {
+    const sent: SentDraft = {
       text,
+      skills,
       box: textareaRef.current,
       sentAt: new Date().toISOString(),
       attachments: tray.ids,
@@ -2413,9 +2433,11 @@ export function ChatInput({
         return rest;
       },
     };
+    lastSent.current = sent;
+    return sent;
   };
   /** An accepted message leaves the composer, whose stored copies follow; the rest stays. */
-  const clearSent = (sent: SentDraft, consumedOn: string | null) => {
+  const clearSent = (sent: Pick<SentDraft, "left" | "attachments">, consumedOn: string | null) => {
     const left = sent.left();
     setText(left.text);
     setReferences(left.references);
@@ -2426,6 +2448,27 @@ export function ChatInput({
     if (left.text !== "" && textareaRef.current !== null) onTextChange?.(left.text);
     if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId, left);
   };
+
+  // A message whose answer never came, found in the conversation: its own `sent` when this page
+  // sent it, else what the draft says it took. Before the box is drawn, so a page loaded again
+  // never shows the text beside the message.
+  useLayoutEffect(() => {
+    if (alreadySent === null) return;
+    onAlreadySent?.();
+    const { sentAt, text: gone, skills: used = [] } = alreadySent;
+    if (lastSent.current?.sentAt === sentAt) {
+      clearSent(lastSent.current, machineId);
+      return;
+    }
+    const { text: now, references, selectedSkills } = composerUiMirrorRef.current;
+    const left = (): DraftRest => ({
+      text: textAfterSend(now, gone),
+      references,
+      skills: selectedSkills.filter((name) => !used.includes(name)),
+    });
+    clearSent({ left, attachments: [] }, machineId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alreadySent]);
 
   /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
@@ -2511,11 +2554,12 @@ export function ChatInput({
     try {
       await appendAttachmentParts(input, tray, destination);
       const ok = target
-        ? await onHandoff!(target, input)
+        ? await onHandoff!(target, input, sent)
         : switchModel
           ? await onSwitchModel!(
               { provider: switchModel.provider, modelId: switchModel.modelId },
               input,
+              sent,
             )
           : await post(input, null, sent);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
@@ -2580,7 +2624,7 @@ export function ChatInput({
         const steerImages = imageParts.map((p) =>
           "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
         );
-        res = await onSteer!(steerText, steerImages, steerFiles);
+        res = await onSteer!(steerText, steerImages, steerFiles, sent);
         if (res === "queued") {
           // The subagent panel shows the "queued" hint until the steering message shows up in
           // the child's stream (steeringDeliveredCount increases) — see the effect above.

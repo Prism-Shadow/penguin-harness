@@ -44,6 +44,8 @@ export function createMainChatView(
     stream,
     sessionDraft,
     onDraftTextChange,
+    alreadySent,
+    discardSessionDraft,
     onDraftHandoffChange,
     onDraftPendingModelChange,
     onDraftSkillsChange,
@@ -204,6 +206,8 @@ export function createMainChatView(
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
+      alreadySent={alreadySent}
+      onAlreadySent={discardSessionDraft}
       history={inputHistory}
       {...(sessionDraft.handoffAgentId
         ? { initialHandoffTargetId: sessionDraft.handoffAgentId }

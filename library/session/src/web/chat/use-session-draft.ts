@@ -13,15 +13,26 @@
  * shell per session would bloat localStorage); discard on a successful send cancels the
  * pending timer first, otherwise it would write the just-cleared draft back.
  *
+ * A message sent from here marks the draft until its answer is in (`markSending`, sent-draft.ts):
+ * `unanswered` is the mark of one nobody has heard back about, sent by a page that was loaded
+ * again since or over a connection that went away.
+ *
  * ChatPage keys session content blocks by sessionId, so ChatInput remounts accordingly, but
  * this hook is mounted on ChatPage itself and does not remount — switching sessions is
  * handled by the [key] effect: cleanup flushes the old session via its stale closure, setup
  * resets the refs to the new session's initial values.
  */
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
-import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
+import {
+  clearDraft,
+  loadDraft,
+  saveDraft,
+  sessionDraftKey,
+  type DraftCache,
+  type SendingMark,
+} from "./draft-cache";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -36,6 +47,11 @@ export function useSessionDraft(sessionId: string | null): {
   onSkillsChange: (names: string[], steering?: string[]) => void;
   /** Discard the current session's draft after a successful send. */
   discard: () => void;
+  /** A message goes out (its mark), or was refused (null): the draft is written with it at once. */
+  markSending: (mark: SendingMark | null) => void;
+  /** The message on its way lost its connection: whether it arrived is for the transcript to say. */
+  loseAnswer: () => void;
+  unanswered: SendingMark | null;
 } {
   // No user (shouldn't happen under RequireAuth) disables caching entirely: must not read/write account-agnostic keys (#68).
   const userId = useAuth().user?.userId ?? null;
@@ -48,6 +64,10 @@ export function useSessionDraft(sessionId: string | null): {
   const switchModelRef = useRef<ModelRefDto | null>(initial.switchModelRef ?? null);
   const skillsRef = useRef<string[]>(initial.skills ?? []);
   const steeringSkillsRef = useRef(initial.steeringSkills ?? []);
+  const sendingRef = useRef<SendingMark | null>(initial.sending ?? null);
+  // What this page has learnt since of the mark it found, for the Session it learnt it in.
+  const [learnt, setLearnt] = useState<{ key: string | null; mark: SendingMark | null }>();
+  const unanswered = learnt?.key === key ? learnt.mark : (initial.sending ?? null);
   const timer = useRef<number | null>(null);
 
   const cancelPending = useCallback(() => {
@@ -73,6 +93,7 @@ export function useSessionDraft(sessionId: string | null): {
     if (pendingModel) data.switchModelRef = pendingModel;
     if (skills.length > 0) data.skills = skills;
     if (steeringSkillsRef.current.length) data.steeringSkills = steeringSkillsRef.current;
+    if (sendingRef.current) data.sending = sendingRef.current;
     saveDraft(key, data);
   }, [cancelPending, key]);
 
@@ -87,6 +108,7 @@ export function useSessionDraft(sessionId: string | null): {
       switchModelRef.current = initial.switchModelRef ?? null;
       skillsRef.current = initial.skills ?? [];
       steeringSkillsRef.current = initial.steeringSkills ?? [];
+      sendingRef.current = initial.sending ?? null;
     }
     return () => {
       if (timer.current !== null) {
@@ -148,8 +170,20 @@ export function useSessionDraft(sessionId: string | null): {
     steeringSkillsRef.current = [];
     handoffRef.current = null;
     switchModelRef.current = null;
+    sendingRef.current = null;
+    setLearnt({ key, mark: null });
     if (key) clearDraft(key);
   }, [cancelPending, key]);
+
+  const markSending = useCallback(
+    (mark: SendingMark | null) => {
+      sendingRef.current = mark;
+      setLearnt({ key, mark: null });
+      persistNow();
+    },
+    [key, persistNow],
+  );
+  const loseAnswer = useCallback(() => setLearnt({ key, mark: sendingRef.current }), [key]);
 
   return {
     initial,
@@ -158,5 +192,8 @@ export function useSessionDraft(sessionId: string | null): {
     onPendingModelChange,
     onSkillsChange,
     discard,
+    markSending,
+    loseAnswer,
+    unanswered,
   };
 }

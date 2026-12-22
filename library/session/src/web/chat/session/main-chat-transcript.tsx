@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
@@ -14,6 +14,7 @@ import { useMemoryListing } from "../use-memory-listing";
 import { deletedChangeKeys } from "../memory-nav";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useSessionDraft } from "../use-session-draft";
+import { arrivedHere, whereArrived } from "../sent-draft";
 import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
@@ -74,6 +75,9 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onPendingModelChange: onDraftPendingModelChange,
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
+    markSending: markDraftSending,
+    loseAnswer: loseDraftAnswer,
+    unanswered,
   } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
@@ -111,6 +115,43 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
+  // A message whose answer this page never heard, and which the conversation has: the composer
+  // takes it out of its box (chat-input.tsx).
+  const { pendingSteering, pendingFollowUps, returnedSteering } = stream;
+  const alreadySent = useMemo(
+    () =>
+      unanswered !== null &&
+      arrivedHere(unanswered, allItems, [
+        ...pendingSteering,
+        ...pendingFollowUps,
+        ...returnedSteering,
+      ])
+        ? unanswered
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      unanswered,
+      stream.version,
+      routeSessionId,
+      pendingSteering,
+      pendingFollowUps,
+      returnedSteering,
+    ],
+  );
+  // Handed to another agent or model, it began a conversation of its own: that is where it is.
+  const { navigate } = scope;
+  useEffect(() => {
+    if (unanswered?.to === undefined) return;
+    let current = true;
+    void whereArrived(unanswered).then((id) => {
+      if (!current || id === null) return;
+      discardSessionDraft();
+      navigate(`/chat/${id}`);
+    });
+    return () => {
+      current = false;
+    };
+  }, [unanswered, discardSessionDraft, navigate]);
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,6 +238,9 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onDraftPendingModelChange,
     onDraftSkillsChange,
     discardSessionDraft,
+    markDraftSending,
+    loseDraftAnswer,
+    alreadySent,
     allItems,
     inputHistory,
     outline,
