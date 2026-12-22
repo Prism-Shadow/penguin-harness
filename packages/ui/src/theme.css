@@ -473,22 +473,24 @@
   :root:active-view-transition .ui-shell > [data-slot="title-bar"] {
     view-transition-name: penguin-title-bar;
   }
-  ::view-transition-group(penguin-sidebar),
-  ::view-transition-group(penguin-title-bar),
-  ::view-transition-old(penguin-sidebar),
-  ::view-transition-new(penguin-sidebar),
-  ::view-transition-old(penguin-title-bar),
-  ::view-transition-new(penguin-title-bar) {
+  /* The snapshots belong to the root, and every rule for them names it: a bare
+     `::view-transition-*` is tried on every element on every change in the page. */
+  :root::view-transition-group(penguin-sidebar),
+  :root::view-transition-group(penguin-title-bar),
+  :root::view-transition-old(penguin-sidebar),
+  :root::view-transition-new(penguin-sidebar),
+  :root::view-transition-old(penguin-title-bar),
+  :root::view-transition-new(penguin-title-bar) {
     animation-duration: var(--ui-page-duration);
     animation-timing-function: var(--ease-spring-effects-default, ease-in-out);
   }
   @media (prefers-reduced-motion: reduce) {
-    ::view-transition-group(penguin-sidebar),
-    ::view-transition-group(penguin-title-bar),
-    ::view-transition-old(penguin-sidebar),
-    ::view-transition-new(penguin-sidebar),
-    ::view-transition-old(penguin-title-bar),
-    ::view-transition-new(penguin-title-bar) {
+    :root::view-transition-group(penguin-sidebar),
+    :root::view-transition-group(penguin-title-bar),
+    :root::view-transition-old(penguin-sidebar),
+    :root::view-transition-new(penguin-sidebar),
+    :root::view-transition-old(penguin-title-bar),
+    :root::view-transition-new(penguin-title-bar) {
       animation-duration: var(--duration-spring-effects-fast);
       animation-timing-function: var(--ease-spring-effects-fast, ease-in-out);
     }
@@ -502,7 +504,7 @@
     animation-duration: var(--duration-spring-effects-fast);
     animation-timing-function: var(--ease-spring-effects-fast, ease-in-out);
   }
-  ::view-transition-group(penguin-page) {
+  :root::view-transition-group(penguin-page) {
     overflow: clip;
     animation-duration: var(--ui-page-duration);
   }
@@ -513,29 +515,29 @@
       border-radius: var(--ui-shell-radius);
     }
   }
-  ::view-transition-old(penguin-page),
-  ::view-transition-new(penguin-page) {
+  :root::view-transition-old(penguin-page),
+  :root::view-transition-new(penguin-page) {
     mix-blend-mode: plus-lighter;
   }
-  ::view-transition-old(penguin-page) {
+  :root::view-transition-old(penguin-page) {
     animation: var(--ui-page-exit) var(--ui-page-duration)
       var(--ease-spring-effects-default, ease-in-out) both;
   }
-  ::view-transition-new(penguin-page) {
+  :root::view-transition-new(penguin-page) {
     animation: var(--ui-page-enter) var(--ui-page-duration)
       var(--ease-spring-effects-default, ease-in-out) both;
   }
   /* Reduced motion (the system's, or the app's own setting): a page that a pack moves only
      cross-fades, on the kit's effects.fast spring. */
   @media (prefers-reduced-motion: reduce) {
-    ::view-transition-group(penguin-page) {
+    :root::view-transition-group(penguin-page) {
       animation-duration: var(--duration-spring-effects-fast);
     }
-    ::view-transition-old(penguin-page) {
+    :root::view-transition-old(penguin-page) {
       animation: ui-page-fade-out var(--duration-spring-effects-fast)
         var(--ease-spring-effects-fast) both;
     }
-    ::view-transition-new(penguin-page) {
+    :root::view-transition-new(penguin-page) {
       animation: ui-page-fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
         both;
     }
