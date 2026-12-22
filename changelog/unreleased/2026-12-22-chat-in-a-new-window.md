@@ -11,4 +11,5 @@
 ## Details
 
 - Choosing it again for the same chat brings its window forward.
-- Only a chat's own address opens such a window, and only when a window of the app asks for it. A page shown in a preview window cannot, and links to other sites still open in the browser.
+- A new chat and the sidebar's pages (Agents, App Center, Machines, Plugins) can open in a window of their own as well.
+- Only these addresses open such a window, and only when a window of the app asks for it. A page shown in a preview window cannot, and links to other sites still open in the browser.

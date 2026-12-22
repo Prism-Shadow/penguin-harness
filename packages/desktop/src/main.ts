@@ -552,8 +552,8 @@ function openWindowFor(
           ...APP_WINDOW_OPTIONS,
         },
       };
-    case "conversation":
-      openConversation(target);
+    case "app":
+      openAppPage(target);
       return { action: "deny" };
     case "external":
       void shell.openExternal(target);
@@ -877,12 +877,17 @@ function newAppWindow(page?: string): void {
   );
 }
 
-/** A conversation in a window of its own, or the one it has already. */
-function openConversation(target: string): void {
+/** A page of the App in a window of its own, or the one it has already; a new chat is always new. */
+function openAppPage(target: string): void {
   const { origin, pathname, search } = new URL(target);
   const open = BrowserWindow.getAllWindows().find((other) => {
-    if (other === win || !isAppUrl(other.webContents.getURL(), origin)) return false;
-    return new URL(other.webContents.getURL()).pathname === pathname;
+    const url = other.webContents.getURL();
+    return (
+      pathname !== "/chat/new" &&
+      other !== win &&
+      isAppUrl(url, origin) &&
+      new URL(url).pathname === pathname
+    );
   });
   if (open === undefined) {
     newAppWindow(`${pathname}${search}`);

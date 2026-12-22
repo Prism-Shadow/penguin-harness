@@ -74,6 +74,21 @@ const TERMINAL_PATH = "/terminal";
  */
 const CONVERSATION_PATH = /^\/chat\/session-\d{4}(?:-\d{2}){5}-[0-9a-f]{8}$/;
 
+/** A new chat, and the pages the sidebar lists: their rows offer a window of their own too. */
+const APP_PAGES: ReadonlySet<string> = new Set([
+  "/chat/new",
+  "/agents",
+  "/apps",
+  "/machines",
+  "/plugins",
+]);
+
+/** Whether a path on the app origin is one "Open in a new window" asks for, and nothing beside it. */
+function isOwnWindowPage({ pathname, search, hash }: URL): boolean {
+  if (hash !== "") return false;
+  return CONVERSATION_PATH.test(pathname) || (APP_PAGES.has(pathname) && search === "");
+}
+
 /**
  * Whether a URL may be handed to the operating system: a web page or a mail link. Never a
  * file, a script or a custom protocol handler — a preview window runs Agent-written HTML, and
@@ -90,7 +105,7 @@ export function isExternalScheme(url: string): boolean {
 }
 
 /** What a window-open request may do; see classifyWindowOpen. */
-export type WindowOpenAction = "window" | "conversation" | "external" | "deny";
+export type WindowOpenAction = "window" | "app" | "external" | "deny";
 
 /**
  * Routes a request to open a new window — a `target="_blank"` link or a `window.open` call,
@@ -103,11 +118,12 @@ export type WindowOpenAction = "window" | "conversation" | "external" | "deny";
  *   `window.open` calls land;
  * - the standalone terminal page, `/terminal` on the app origin: the page needs the session.
  *
- * `conversation` is a conversation's own address, which "Open in a new window" asks for. It is the
- * App itself, so the shell opens the window (app-window.ts) and the page that asked gets none to
- * hold: whatever frame asked can neither script it nor hide it. Only the bare address counts; one
- * with a fragment is a footnote's link inside a reply. And only a window that shows the App may
- * ask (`opener` is the address of its page): a preview window's page is Agent-written.
+ * `app` is an address "Open in a new window" asks for: a conversation's own, a new chat's, or a
+ * page of the sidebar's. It is the App itself, so the shell opens the window (app-window.ts) and the
+ * page that asked gets none to hold: whatever frame asked can neither script it nor hide it. Only
+ * the bare address counts; one with a fragment is a footnote's link inside a reply. And only a
+ * window that shows the App may ask (`opener` is the address of its page): a preview window's page
+ * is Agent-written. A running app (`/app/…`) is left out, for the same reason.
  *
  * `external`, the system browser, is for an http(s) or mailto URL that is not this instance —
  * another site, or another port on this machine, such as a dev server a conversation started.
@@ -138,8 +154,7 @@ export function classifyWindowOpen(
   // Parses: isLocalSurfaceUrl answers false for an origin that does not.
   const appHost = new URL(origin).hostname;
   if (target.hostname === appHost) {
-    if (CONVERSATION_PATH.test(target.pathname) && target.hash === "")
-      return isAppUrl(opener, origin) ? "conversation" : "deny";
+    if (isOwnWindowPage(target)) return isAppUrl(opener, origin) ? "app" : "deny";
     return PREVIEW_REDIRECT_PATH.test(target.pathname) || target.pathname === TERMINAL_PATH
       ? "window"
       : "deny";
