@@ -16,9 +16,10 @@
  * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
  *   Session, rather than starting one without the pin; the read of the pin alone failing is
  *   enough, since every other read of the file would refuse it too.
- * - Given a Trace this server has no Session for, the Session adopted from it takes the pin; one of
- *   a Project whose config cannot be read asks, and so does an organization's, until its runtime
- *   gives it the organization's mode (organizations-routes.test.ts).
+ * - Given a Trace this server has no Session for, the Session adopted from it takes the pin, and so
+ *   does one a person imports; one of a Project whose config cannot be read asks, and so does an
+ *   organization's, until its runtime gives it the organization's mode
+ *   (organizations-routes.test.ts).
  *
  * One app for the file; every case works in a Project of its own.
  */
@@ -188,16 +189,28 @@ describe("a Project's pinned approval mode", () => {
     return t.deps.sessionsRepo.findById(sessionId)?.approvalMode;
   };
 
-  it("reaches a Session adopted from its Trace", async () => {
+  /** Has the owner upload such a Trace. */
+  const importTrace = async () => {
+    const sessionId = uniqueSessionId();
+    const content = Buffer.from(`${JSON.stringify(head(sessionId, "user"))}\n`).toString("base64");
+    const res = await owner.post(`${agentUrl()}/traces/import`, { dataBase64: content });
+    expect(res.status).toBe(200);
+    return t.deps.sessionsRepo.findById(sessionId)?.approvalMode;
+  };
+
+  it("reaches a Session adopted from its Trace, and one from an imported Trace", async () => {
     expect(await adopt("user")).toBe("allow-all");
+    expect(await importTrace()).toBe("allow-all");
     await pin("read-only");
     expect(await adopt("user")).toBe("read-only");
+    expect(await importTrace()).toBe("read-only");
   });
 
-  it("is unknown while the Project's config cannot be read: the adopted Session asks", async () => {
+  it("is unknown while the Project's config cannot be read: both ask", async () => {
     const file = path.join(t.root, "projects", projectId, ".project_config.toml");
     await fs.appendFile(file, "\n[default_chat\n");
     expect(await adopt("user")).toBe("always-ask");
+    expect(await importTrace()).toBe("always-ask");
   });
 
   it("is not an organization's: its adopted Session asks", async () => {

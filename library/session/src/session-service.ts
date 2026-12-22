@@ -375,6 +375,15 @@ export class SessionService {
     return pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
   }
 
+  /**
+   * The mode of a Session that comes from its Trace, adopted or imported: the one a new Session of
+   * the Project starts with, since a Trace does not record the one it ran under. A Project whose
+   * config cannot be read may ask for any mode: the Session asks.
+   */
+  tracedApproval(projectId: string): Promise<ApprovalMode> {
+    return this.startApproval({ projectId }).catch(() => "always-ask" as const);
+  }
+
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
   sandboxOf(row: SessionRow): SandboxSettings {
     return row.sandbox ?? this.defaultSandbox();
@@ -1044,8 +1053,7 @@ export class SessionService {
         );
         for (const sessionId of await this.discoverTraces(projectId, agentId)) {
           if (known.has(sessionId)) continue;
-          // A Project whose config cannot be read may ask for any mode: the Session asks.
-          approval ??= this.startApproval({ projectId }).catch(() => "always-ask" as const);
+          approval ??= this.tracedApproval(projectId);
           if (this.adoptTraceSession(projectId, agentId, sessionId, await approval) !== null)
             adopted += 1;
         }
@@ -1058,7 +1066,7 @@ export class SessionService {
    * Adopts a Session that exists only in the Trace directory, from the index's
    * registration-time facts (the reconciler head-read the earliest shard's session_meta
    * once when the file first appeared — adoption itself reads no file). `approvalMode` is the
-   * one a new Session of the Project starts with: a Trace does not record the one it ran under.
+   * Project's (tracedApproval).
    */
   private adoptTraceSession(
     projectId: string,

@@ -4810,6 +4810,7 @@ export class SessionsModule {
           resolveTable,
         ).approvalMode,
     });
+    this.traces.importedApproval = (projectId) => sessionService.tracedApproval(projectId);
     this.manager = manager;
     this.sessionService = sessionService;
     this.env = env;
