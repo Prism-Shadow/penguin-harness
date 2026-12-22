@@ -4,6 +4,7 @@
  * - Both fades start together: no entrance waits, and the page leaving goes on the short
  *   effects.through, inert, under the one arriving.
  * - The page leaving stays drawn until the arriving one has faded in, then hides.
+ * - An app docked beside a conversation leaves from its dock's box, never from the whole page.
  * - When one conversation gives way to another, what leaves is cut (page-switch.ts marks the
  *   area), and a slot dropped in that change leaves no copy. Any other page dropped while on screen
  *   is put back to fade out where it stood.
@@ -118,6 +119,22 @@ describe("PageSlot", () => {
     expect(classes(a)).not.toContain("invisible");
     act(() => void vi.advanceTimersByTime(1));
     expect(classes(a)).toContain("invisible");
+  });
+
+  it("keeps a docked app in its dock's box while it leaves", () => {
+    show(a, [a, b, app], { dock: app });
+    const box = ["left", "top", "width", "height"].map((side) =>
+      slot(app)!.style.getPropertyValue(side),
+    );
+    expect(box).toEqual(["600px", "0px", "400px", "700px"]);
+    show(b, [a, b, app], { pageSwitch: "conversation" });
+    expect(slot(app)!.hasAttribute("inert")).toBe(true);
+    expect(
+      ["left", "top", "width", "height"].map((side) => slot(app)!.style.getPropertyValue(side)),
+    ).toEqual(box);
+    // Once hidden it is an ordinary page again.
+    act(() => void vi.advanceTimersByTime(232));
+    expect(slot(app)!.style.width).toBe("");
   });
 
   it("leaves no copy of a conversation, or the app beside it, dropped for another one", async () => {

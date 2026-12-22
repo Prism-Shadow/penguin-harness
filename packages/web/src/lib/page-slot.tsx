@@ -142,7 +142,10 @@ export function PageSlot({
   }, [standIn]);
   const veiled = standIn && !standInDue;
   const hidden = !shown && !lingering;
-  const box = docked ? bounds : null;
+  // An app docked beside a conversation is drawn in its dock's box, and leaves from that box.
+  const dockBox = useRef<typeof bounds>(null);
+  if (shown) dockBox.current = docked ? bounds : null;
+  const box = hidden ? null : dockBox.current;
   const style: CSSProperties = box
     ? {
         left: box.left,
@@ -154,7 +157,8 @@ export function PageSlot({
         zIndex: layer("raised"),
       }
     : {};
-  // A page leaves under the one arriving (the page area is its own stacking context).
+  // A page leaves under the one arriving (the page area is its own stacking context). A docked app
+  // leaves in front, in its own box: the conversation behind it may be staying.
   if (!shown && !box) style.zIndex = -1;
   if (veiled) style.opacity = 0;
   const activate = () => {
