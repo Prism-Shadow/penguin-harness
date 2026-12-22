@@ -1,10 +1,12 @@
 import {
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
   type ComponentType,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { ChatSessionContext } from "./chat-session";
@@ -85,6 +87,8 @@ interface DockBounds {
   top: number;
   width: number;
   height: number;
+  /** The app stands on the edge the dock is resized by, and covers the inside of its handle. */
+  onEdge: boolean;
 }
 const bounds = new Map<string, DockBounds>();
 const listeners = new Set<() => void>();
@@ -106,12 +110,48 @@ export function useDockBounds(id: string) {
 }
 export const slotDomId = (id: string) => "workspace-page-" + encodeURIComponent(id);
 
+/**
+ * The inside of the dock's resize handle, over an app laid on the dock: the handle is in the Chat
+ * window, a layer of its own under the app's. What the pointer does here is the handle's.
+ */
+export function DockAppEdge({ id }: { id: string }) {
+  const handle = () =>
+    document
+      .querySelector(`[aria-owns="${CSS.escape(slotDomId(id))}"]`)
+      ?.closest('[data-slot="dock"]')
+      ?.querySelector('[data-slot="dock-resize-handle"]');
+  const pass = ({ nativeEvent }: MouseEvent) => {
+    const Kind = nativeEvent.constructor as typeof globalThis.MouseEvent;
+    if (handle()?.dispatchEvent(new Kind(nativeEvent.type, nativeEvent)) === false)
+      nativeEvent.preventDefault();
+  };
+  const lit = useRef<Element>(null);
+  const hover = (on: boolean) => () => {
+    lit.current = handle() ?? null;
+    lit.current?.toggleAttribute("data-hover", on);
+  };
+  // Closed under a resting pointer, the app takes the line's light with it.
+  useEffect(() => () => lit.current?.removeAttribute("data-hover"), []);
+  return (
+    <div
+      aria-hidden
+      data-dock-edge
+      className="absolute inset-y-0 start-0 z-handle w-1.5 cursor-col-resize touch-none"
+      onPointerDown={pass}
+      onDoubleClick={pass}
+      onPointerEnter={hover(true)}
+      onPointerLeave={hover(false)}
+    />
+  );
+}
+
 function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
   const anchor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = anchor.current;
     const host = element?.closest<HTMLElement>("[data-page-viewport]");
     const content = element?.closest<HTMLElement>("[data-dock-content]");
+    const dock = element?.closest<HTMLElement>('[data-slot="dock"]');
     if (!element || !host || !active) return;
     function measure() {
       const rect = element!.getBoundingClientRect();
@@ -132,6 +172,7 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
         top: rect.top - root.top,
         width: rect.width,
         height: rect.height,
+        onEdge: dock?.dataset.side === "right" && !dock.hasAttribute("data-fullscreen"),
       };
       const before = bounds.get(id);
       if (
@@ -139,7 +180,8 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
         next.left === before.left &&
         next.top === before.top &&
         next.width === before.width &&
-        next.height === before.height
+        next.height === before.height &&
+        next.onEdge === before.onEdge
       )
         return;
       bounds.set(id, next);
@@ -150,10 +192,14 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
     observer.observe(element);
     observer.observe(host);
     if (content) observer.observe(content);
+    // Grown over the page and back, it may end at the size it had.
+    const grown = new MutationObserver(measure);
+    if (dock) grown.observe(dock, { attributes: true, attributeFilter: ["data-fullscreen"] });
     content?.addEventListener("transitionend", measure);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      grown.disconnect();
       content?.removeEventListener("transitionend", measure);
       window.removeEventListener("resize", measure);
       bounds.delete(id);
