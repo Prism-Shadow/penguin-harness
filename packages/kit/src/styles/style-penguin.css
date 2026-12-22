@@ -3227,10 +3227,14 @@
     }
   }
 
-  /* The transcript scrolls by keyboard too, so it takes focus: its ring is the kit's inset outline
-     (as MessageScrollerFrame's), never the browser's own. */
+  /* The transcript scrolls by keyboard too, so it takes focus. Its ring is the kit's inset outline,
+     drawn over the frame: the viewport's own would lie under the column and what fills it. */
   .pk-message-scroller-viewport {
-    @apply outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply outline-none;
+  }
+
+  .pk-message-scroller:has(> .pk-message-scroller-viewport:focus-visible)::after {
+    @apply pointer-events-none absolute inset-0 z-2 outline-2 outline-solid -outline-offset-2 outline-ring content-[''];
   }
 
   /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head

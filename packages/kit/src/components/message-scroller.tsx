@@ -448,7 +448,7 @@ function MessageScrollerFrame({
         aria-label={label ?? t.messages}
         tabIndex={0}
         className={cn(
-          "pk-message-scroller-viewport size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+          "pk-message-scroller-viewport size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain",
           className
         )}
         {...viewportProps}
