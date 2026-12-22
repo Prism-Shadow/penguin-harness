@@ -17,7 +17,12 @@
  */
 import { useMemo, type ReactNode } from "react";
 import type { Components } from "react-markdown";
-import { MarkdownProvider, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import {
+  MarkdownProvider,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 
 import { replyLinkBehavior, useAppRouteTest } from "@prismshadow/penguin-web/internal";
 
@@ -58,7 +63,11 @@ export function WorkspaceLinksProvider({
     () => ({
       a: ({ node: _node, href, title, children: label, ...props }) => {
         const behavior = resolve(href);
-        const anchor = <a href={href} {...props} {...behavior}>{label}</a>;
+        const anchor = (
+          <a href={href} {...props} {...behavior}>
+            {label}
+          </a>
+        );
         if (!title) return anchor;
         return (
           <Tooltip>
@@ -70,9 +79,5 @@ export function WorkspaceLinksProvider({
     }),
     [resolve],
   );
-  return (
-    <MarkdownProvider components={components}>
-      {children}
-    </MarkdownProvider>
-  );
+  return <MarkdownProvider components={components}>{children}</MarkdownProvider>;
 }

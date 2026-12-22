@@ -146,10 +146,7 @@ export function FileTree<Row extends FileTreeRow>({
         data-tree-kind={row.kind}
         dropTarget={dropHere}
         aria-busy={loading || undefined}
-        className={cn(
-          row.path === markedPath && "bg-muted",
-          loading && "opacity-60",
-        )}
+        className={cn(row.path === markedPath && "bg-muted", loading && "opacity-60")}
       >
         <FileIcon
           name={row.name}

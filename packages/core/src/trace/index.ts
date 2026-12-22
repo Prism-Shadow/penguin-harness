@@ -6,6 +6,7 @@ export {
   findLatestTraceFile,
   latestSessionId,
   parseTraceLines,
+  parseTraceTolerant,
   readTraceTolerant,
   resumeTrace,
 } from "./resume.js";

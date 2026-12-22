@@ -23,7 +23,9 @@ afterEach(() => {
 });
 
 /** Mounts `node`, recording every element that gained an event listener while it mounted. */
-async function mountRecording(node: React.ReactNode): Promise<{ host: HTMLElement; bound: Set<Element> }> {
+async function mountRecording(
+  node: React.ReactNode,
+): Promise<{ host: HTMLElement; bound: Set<Element> }> {
   const bound = new Set<Element>();
   const add = EventTarget.prototype.addEventListener;
   vi.spyOn(EventTarget.prototype, "addEventListener").mockImplementation(function (
@@ -48,7 +50,11 @@ it.each([
 ])("%s inside a button binds nothing, on its svg or on the button", async (_label, Icon) => {
   for (const trigger of [undefined, "hover", "parent", "auto"] as const) {
     const { host, bound } = await mountRecording(
-      h("button", { type: "button" }, h(Icon, { "aria-hidden": true, ...(trigger ? { trigger } : {}) })),
+      h(
+        "button",
+        { type: "button" },
+        h(Icon, { "aria-hidden": true, ...(trigger ? { trigger } : {}) }),
+      ),
     );
     const svg = host.querySelector("svg")!;
     expect(svg).not.toBeNull();
@@ -59,6 +65,8 @@ it.each([
 });
 
 it("an icon outside any control binds nothing", async () => {
-  const { host, bound } = await mountRecording(h("span", null, h(BotIcon, { "aria-hidden": true })));
+  const { host, bound } = await mountRecording(
+    h("span", null, h(BotIcon, { "aria-hidden": true })),
+  );
   expect(bound.has(host.querySelector("svg")!)).toBe(false);
 });
