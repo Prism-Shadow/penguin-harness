@@ -1085,12 +1085,14 @@ const FootHints = memo(function FootHints({ tabs, idle }: { tabs: boolean; idle:
           for that room go to a second line, out of sight: a hint is whole or not there, and a tab
           is never cut for one. */}
       <div className="flex h-6 flex-row-reverse flex-wrap content-start gap-x-3 overflow-hidden">
+        {/* A line never wraps its first item: this one, which takes no room, lets Enter go too. */}
+        <span className="-ml-3 h-6 w-0" />
         <span className={`flex h-6 items-center gap-1 ${forRows}`}>
           <Kbd>Enter</Kbd>
           <span>{S.commandPalette.keyOpen}</span>
         </span>
         {/* The keys everyone knows make room first for the one they may not. */}
-        <span className={`hidden h-6 items-center gap-1 @sm:flex ${forRows}`}>
+        <span className={`hidden h-6 items-center gap-1 @xs:flex ${forRows}`}>
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd>
           <span>{S.commandPalette.keySelect}</span>
