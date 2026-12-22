@@ -12,7 +12,8 @@
  * file operation and kept for the next ones; it is started over when the confiner's answer
  * changes (the policy was edited), after a crash, and after an abort, which kills it so an
  * operation the sandbox is stalling cannot outlive the call. An aborted write is called off
- * instead: the helper drops it unless its rename has begun, and says which it was.
+ * instead: the helper drops it unless its rename has begun, and says which it was. One that
+ * cannot say so in time takes the helper with it, too.
  *
  * Paths cross as the host spells them. Inside a Linux distro serving a Windows host (the
  * WSL backend), a drive path is mapped to its `/mnt/<drive>` spelling on the way in and
@@ -179,6 +180,9 @@ export function fsWorkerArgv(): string[] {
   return [process.execPath, "-e", FS_WORKER_SOURCE];
 }
 
+/** How long an aborted write may take to say whether it was dropped (ms), before the helper goes with it. */
+const CALL_OFF_MS = 5_000;
+
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
@@ -267,24 +271,30 @@ export class SandboxedFsHost {
     const worker = this.ensure(key, confined);
     const id = this.nextId++;
     return new Promise<unknown>((resolve, reject) => {
+      let callOff: ReturnType<typeof setTimeout> | undefined;
+      // The sandbox may be stalling the operation; the helper goes with the call.
+      const leave = (): void => {
+        if (this.worker === worker) this.stop(abortError());
+      };
       const onAbort = (): void => {
-        if (op === "writeFileAtomic") {
-          // The helper drops the write if it has not come to its rename yet. Its answer is
-          // waited for: until then the file is not free for the next writer.
-          worker.child.stdin!.write(`${JSON.stringify({ cancel: id })}\n`);
-          return;
-        }
-        // The sandbox may be stalling the operation; the helper goes with the call.
-        this.stop(abortError());
+        if (op !== "writeFileAtomic") return leave();
+        // The helper drops the write if it has not come to its rename yet. Its answer is
+        // waited for: until then the file is not free for the next writer.
+        worker.child.stdin!.write(`${JSON.stringify({ cancel: id })}\n`);
+        callOff = setTimeout(leave, CALL_OFF_MS);
+      };
+      const settled = (): void => {
+        clearTimeout(callOff);
+        signal?.removeEventListener("abort", onAbort);
       };
       signal?.addEventListener("abort", onAbort, { once: true });
       worker.pending.set(id, {
         resolve: (value) => {
-          signal?.removeEventListener("abort", onAbort);
+          settled();
           resolve(value);
         },
         reject: (err) => {
-          signal?.removeEventListener("abort", onAbort);
+          settled();
           reject(err);
         },
       });
