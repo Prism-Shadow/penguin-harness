@@ -728,6 +728,7 @@ function PromptInputAttachments({
     <AttachmentGroup
       ref={presenceRef}
       data-slot="prompt-input-attachments"
+      showNewest
       className={cn("pk-prompt-input-attachments -mt-1 w-full", className)}
       {...props}
     >

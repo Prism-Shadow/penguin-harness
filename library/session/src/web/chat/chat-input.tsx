@@ -3250,7 +3250,7 @@ export function ChatInput({
       // fading in: the box's top edge travels, and nothing is laid out again on the way.
       <PromptInputHeader className="gap-0 py-0">
         {attached && (
-          <AttachmentGroup className="mt-1.5 w-full animate-in pt-2 fade-in-0">
+          <AttachmentGroup showNewest className="mt-1.5 w-full animate-in pt-2 fade-in-0">
             {images.map((image) => (
               <StagedTile
                 key={image.id}
