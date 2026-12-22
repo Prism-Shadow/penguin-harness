@@ -552,8 +552,8 @@ const talk: MapNodeInput[] = [
     "world/inbound",
     t("收到的消息", "What comes in"),
     t(
-      "文字、图片和文件；视频会说明不支持。",
-      "Text, images and files; a video gets a polite refusal.",
+      "文字、图片和文件；读不了的会告诉你。",
+      "Text, images and files; it tells you what it could not read.",
     ),
     {
       more: t(
