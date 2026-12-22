@@ -52,18 +52,6 @@ export const ICONS = {
 
 export const COPY_BTN = `<button type="button" docs-copy-source-code aria-label="Copy code" title="Copy code"><svg class="docs-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="docs-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg></button>`;
 
-export const GLOBE_SVG = `<svg class="docs-what-is-angular-svg" width="260" height="220" viewBox="0 0 260 220" fill="none" aria-hidden="true">
-  <g stroke="rgba(255,255,255,0.28)" stroke-width="1.2">
-    <circle cx="170" cy="110" r="92"/>
-    <ellipse cx="170" cy="110" rx="92" ry="38" transform="rotate(-18 170 110)"/>
-    <ellipse cx="170" cy="110" rx="92" ry="68" transform="rotate(-18 170 110)"/>
-    <ellipse cx="170" cy="110" rx="38" ry="92" transform="rotate(-18 170 110)"/>
-    <ellipse cx="170" cy="110" rx="68" ry="92" transform="rotate(-18 170 110)"/>
-    <line x1="78" y1="110" x2="262" y2="110" transform="rotate(-18 170 110)"/>
-    <line x1="170" y1="18" x2="170" y2="202" transform="rotate(-18 170 110)"/>
-  </g>
-</svg>`;
-
 export function esc(s: unknown): string {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -651,7 +639,6 @@ export class RenderContext {
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter+Tight:wght@500;600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 </head>
 <body>
-<div class="adev-top-accent" aria-hidden="true"></div>
 <div class="adev-shell">
   <aside class="adev-secondary-nav-mask sb-sidebar-shell" id="secondary-sidebar" aria-label="Documentation Sidebar">
     <div class="adev-secondary-resizer" id="sidebar-resizer" title="Drag to resize sidebar (double-click to reset)"></div>
