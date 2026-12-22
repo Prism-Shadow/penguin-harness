@@ -1,7 +1,7 @@
 # Harness Map 里关于产品的内容
 
 - **Date:** 2026-12-22
-- **Type:** docs
+- **Type:** feature
 - **Scope:** `docs`
 - **PR:** [#2352](https://github.com/Prism-Shadow/penguin-harness/pull/2352)
 
