@@ -458,6 +458,7 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | GET / PUT | `/api/projects/:projectId/command-policy` | 读取 / 替换沙箱命令策略 |
 | POST | `/api/projects/:projectId/suggest-id` | 为正在创建的对象的显示名提议一个语义化 id |
 
+- 如果 Project 的 `.project_config.toml` 不是合法的 TOML，列表中这一项没有 `name`，而带有 `configFault: {file, line, column, reason}`：文件从哪里开始不是 TOML，以及原因。改好之前，凡是需要其中设置的请求都返回 `500` `project_config_unreadable`，`details` 中是同样的字段。两者都不引用文件内容，因为其中有 API key。
 - `PATCH /api/projects/:projectId` 仅限所有者，且只能修改显示名称（1–100 个字符）。Project id 就是它的目录名，永不改变。
 - `DELETE /api/projects/:projectId` 仅限所有者。`default_project` 与 CLI 共享，无法删除：返回 `409` `cannot_delete_default_project`。
 - 成员的写操作仅限所有者。

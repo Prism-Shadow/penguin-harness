@@ -458,6 +458,7 @@ Projects, their members, and the Project-wide settings stored in `.project_confi
 | GET / PUT | `/api/projects/:projectId/command-policy` | Reads / replaces the sandbox command policy |
 | POST | `/api/projects/:projectId/suggest-id` | Proposes a semantic id for the display name of an object being created |
 
+- A Project whose `.project_config.toml` is not valid TOML is listed without a `name`, with `configFault: {file, line, column, reason}`: where the file stops being TOML and why. Until it is mended, every request that needs one of its settings returns `500` `project_config_unreadable` with the same fields in `details`. Neither quotes the file, which holds the API keys.
 - `PATCH /api/projects/:projectId` is owner only and changes only the display name (1–100 characters). The Project id names its directory and never changes.
 - `DELETE /api/projects/:projectId` is owner only. `default_project` is shared with the CLI and cannot be deleted: `409` `cannot_delete_default_project`.
 - Member writes are owner only.
