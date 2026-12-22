@@ -6,8 +6,8 @@
  *   ends it with status 0.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
  *   typed at the prompt, the server is told `allow` and the run ends with status 0.
- * - Given the same call, when `y` was typed before the prompt was there, then it answers nothing;
- *   an answer that is neither yes nor no is asked for again, and `n` then denies.
+ * - Given a run that asks three times, when a yes is typed before each question is there, then it
+ *   answers nothing; a paste with a blank line and a `y` in it is asked for again, and `n` denies.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -308,15 +308,15 @@ describe("the CLI's prompts in a terminal", () => {
     async () => {
       let run: Terminal | null = null;
       // The terminal echoes the keys itself: once they show, it holds them for the next reader.
-      const early = ["yes", "是"];
+      const early = ["yes", "是", "批准"];
       const typeAhead = async (): Promise<void> => {
         const keys = early.shift()!;
         run!.type(`${keys}\r`);
         await run!.shows(keys);
       };
-      run = runAsking(NODE, typeAhead, 2);
+      run = runAsking(NODE, typeAhead, 3);
       const denied: unknown[] = [];
-      for (const question of [1, 2]) {
+      for (const question of [1, 2, 3]) {
         await run.shows(t.approvePrompt(), question);
         run.type("nein\r\ry");
         await run.shows(t.approvePrompt("ask"), question);
