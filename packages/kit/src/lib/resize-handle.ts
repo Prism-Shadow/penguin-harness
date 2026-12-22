@@ -68,6 +68,11 @@ export function useResizeHandle(options: Options) {
     if (!handle || !box) return
     end.current?.()
     event.preventDefault()
+    // The handle reaches over the scrollbar beside it. The browser gives it a point up to a px before
+    // its box, while the bar, pressed on its own, ends at the whole px: up to there the press is the
+    // bar's, which would scroll along with the drag.
+    const reach = handle.getBoundingClientRect()
+    if (event.clientX < Math.round(reach.left) || event.clientY < Math.round(reach.top)) return
     // At rest a box may be drawn a pixel off its size (a part of a pixel, a margin around it).
     const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
     const grab = start - at(event.nativeEvent)

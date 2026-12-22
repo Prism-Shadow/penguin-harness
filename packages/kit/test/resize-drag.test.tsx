@@ -258,6 +258,17 @@ describe("dragging an edge", () => {
       expect(size()).toBe(before)
     })
 
+    it("leaves a press to the scrollbar it reaches over, up to the px the bar ends at", () => {
+      const { handle, root, at } = edge(which)
+      const line = which === "sidebar" ? 400 : 1200
+      handle.getBoundingClientRect = () => ({ left: line - 1.4, top: 0 }) as DOMRect
+      pointer(handle, "pointerdown", line - 2)
+      expect(root.hasAttribute("data-resizing")).toBe(false)
+      pointer(handle, "pointerdown", line - 1)
+      expect(root.hasAttribute("data-resizing")).toBe(true)
+      pointer(handle, "pointerup", at(400))
+    })
+
     it("lies over every web page in the app until it is over, however it ends", () => {
       const { handle, at, set } = edge(which)
       const rest = document.body.childElementCount
