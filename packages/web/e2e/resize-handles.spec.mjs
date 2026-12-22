@@ -387,6 +387,50 @@ test("a drag of the Files panel's divider goes on over a web page too", async ({
   expect(await page.evaluate((p) => document.elementFromPoint(...p)?.tagName, at)).toBe("IFRAME");
 });
 
+for (const [name, handle] of Object.entries({
+  "the sidebar's edge": sidebarEdge,
+  "the panel's edge": panelEdge,
+  "the Files panel's divider": divider,
+})) {
+  test(`a drag of ${name} leaves the keyboard where it was`, async ({ page }) => {
+    await openChat(page, { files: FILES });
+    await page.getByTestId("dock-toggle-right").click();
+    await CONTENTS["a file"](page, panel(page));
+    await settled(panel(page));
+    const pull = async (dx) => {
+      const before = await middleOf(handle(page));
+      const drag = await press(page, handle(page));
+      await drag.by(dx);
+      await drag.release();
+      await expect.poll(async () => (await middleOf(handle(page))) - before).toBeCloseTo(dx, 0);
+    };
+
+    // In the middle of a word, and the message box hears nothing of the drag.
+    await composer(page).fill("one two");
+    await composer(page).evaluate((el) => {
+      el.focus();
+      el.setSelectionRange(3, 3);
+      window.blurred = 0;
+      el.addEventListener("blur", () => (window.blurred += 1));
+    });
+    await pull(30);
+    await page.keyboard.type("X");
+    await expect(composer(page)).toHaveValue("oneX two");
+    expect(await page.evaluate(() => window.blurred)).toBe(0);
+
+    // A press alone moves neither the edge nor the keyboard.
+    const drag = await press(page, handle(page));
+    await drag.release();
+    await page.keyboard.type("Y");
+    await expect(composer(page)).toHaveValue("oneXY two");
+
+    // Reached by Tab, the edge keeps the keyboard.
+    await handle(page).focus();
+    await pull(-30);
+    await expect(handle(page)).toBeFocused();
+  });
+}
+
 /** What lies over `handle`: asked at every px across it, 39 times along it. */
 const over = (handle) =>
   handle.evaluate((el) => {
