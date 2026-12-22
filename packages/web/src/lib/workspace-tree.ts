@@ -444,7 +444,8 @@ export interface TreePreferenceStorage {
 
 /** Global preferences, not per Session: whether the tree pane is shown, how wide it is, and whether the editor soft-wraps. */
 export const TREE_VISIBLE_KEY = "penguin.files.treeVisible";
-export const TREE_WIDTH_KEY = "penguin.files.treeWidth";
+/** Its earlier name also holds widths that came from a layout and not from a hand; nothing reads it. */
+export const TREE_WIDTH_KEY = "penguin.files.treeWidth.v2";
 /** Soft wrap, shared by the source view and the editor (see parseWrapLines on why one value, and on the key's name). */
 export const EDITOR_WRAP_KEY = "penguin.files.editorWrap";
 

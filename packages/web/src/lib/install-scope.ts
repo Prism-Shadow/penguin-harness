@@ -247,7 +247,7 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.files.treeWidth",
+    key: "penguin.files.treeWidth.v2",
     scope: "browser",
     why: "How wide that tree pane was dragged, in px; the same layout preference, one axis over.",
   },
