@@ -805,7 +805,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it; `是`, `批准`, `否`, `不`, `拒绝` and `不批准` work too, in either language. A bare Enter approves. Any other answer, a paste of several lines included, runs nothing: the prompt says so and asks again, and from then on a bare Enter is no answer. What you typed before the prompt appeared is not its answer. In `penguin chat`, a message you were typing comes back once you have answered, and until then a bare Enter answers nothing. When the input ends at the prompt, the call is denied.
+At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it; `是`, `批准`, `否`, `不`, `拒绝` and `不批准` work too, in either language. A bare Enter approves. Any other answer, a paste of several lines included, runs nothing: the prompt says so and asks again, and from then on a bare Enter is no answer. What you typed before the prompt appeared is not its answer. In `penguin chat`, a message you were typing comes back once you have answered. Until then a bare Enter answers nothing, and what you type on without a pause goes to the message. When the input is a pipe or a file, each line answers one prompt and only a clear yes approves; when the input ends, the call is denied.
 
 ## penguin config
 

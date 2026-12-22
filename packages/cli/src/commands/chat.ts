@@ -58,8 +58,9 @@ import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { BareEnter, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
-  approvalAnswer,
+  answerFrom,
   BARE_ENTER,
+  bareEnterOn,
   confirmed,
   TYPE_AHEAD_MS,
   resolveApprovalMode,
@@ -144,6 +145,12 @@ interface RlInternals {
   cursor: number;
   _refreshLine?: () => void;
 }
+
+/**
+ * How long nothing is typed before somebody writing a message is taken to have looked up. Longer
+ * than the gap between two keys, shorter than reading a question takes.
+ */
+const TYPING_PAUSE_MS = 400;
 
 const MAIN_PROMPT = "> ";
 const CONT_PROMPT = "… ";
@@ -421,6 +428,20 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         );
       };
       let state: ChatState = "idle";
+      /** When a key last came, or the open approval question. */
+      let lastKeyAt = 0;
+      /** At a question over a message being typed: the keys since are still that message's. */
+      let typesOn = false;
+      /** That message, out of the input line until the question is answered. */
+      let aside = { line: "", cursor: 0 };
+      /** Puts what was typed at the question into that message, where its cursor stood. */
+      const typedOn = (text: string): void => {
+        const { line, cursor } = aside;
+        aside = {
+          line: line.slice(0, cursor) + text + line.slice(cursor),
+          cursor: cursor + text.length,
+        };
+      };
       let steeringVisible = false;
       const showSteeringPrompt = (): void => {
         if (
@@ -454,6 +475,16 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         // Readline echoes a printable key immediately, including keys followed by Enter
         // in the same stdin chunk. Establish the prompt before its keypress listener.
         inputStream.prependListener("keypress", (text: string | undefined, key: Key) => {
+          const now = Date.now();
+          if (typesOn && now - lastKeyAt >= TYPING_PAUSE_MS) {
+            // From here on the keys are an answer; what stands in the line is still the message.
+            typesOn = false;
+            typedOn(rli.line);
+            rli.line = "";
+            rli.cursor = 0;
+            rl.prompt();
+          }
+          lastKeyAt = now;
           if (
             (text && !key.ctrl && !key.meta && text >= " ") ||
             key.name === "up" ||
@@ -661,12 +692,14 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
-          const decision = approvalAnswer(line, bareEnter);
+          // Somebody writing "why" when the question comes has typed `y` and Enter after it.
+          if (typesOn) typedOn(line);
+          const decision = typesOn ? null : answerFrom(stdin, line, bareEnter);
           if (decision === null) {
-            // Neither yes nor no: the call goes on waiting, and the question comes again. In a
-            // terminal its Enter alone answers nothing: the line may be the first of several.
+            // Neither yes nor no: the call goes on waiting, and the question comes again. Its
+            // Enter alone answers nothing: the line may be the first of several.
             out.write(`${t.approveUnclear()}\n`);
-            if (isTTY) bareEnter = "ask";
+            bareEnter = "ask";
             rl.setPrompt(t.approvePrompt(bareEnter));
             rl.prompt();
             return;
@@ -795,7 +828,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       // Interactive approval prompt: reuses the persistent readline; the tool call is
       // already rendered above via streaming, so it is not re-rendered here. What was typed before
       // the question is no answer to it: keys still on their way go to the line they were typed
-      // for, and that line steps aside whole and comes back once the question is answered. The
+      // for, and that line steps aside whole and comes back once the question is answered. Its
+      // writer may not have looked up yet: until they pause, what they type goes on with it. The
       // Enter meant to send it may be the next key, so over a waiting message Enter alone answers
       // nothing.
       const interactivePrompt = async (
@@ -805,20 +839,22 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (closed) return "deny";
         return new Promise((resolve) => {
           hideSteeringPrompt();
-          const { line, cursor } = rli;
+          aside = { line: rli.line, cursor: rli.cursor };
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
-          bareEnter = line.length > 0 || composer.hasPending() ? "ask" : BARE_ENTER;
+          typesOn = aside.line.length > 0 || composer.hasPending();
+          lastKeyAt = Date.now();
+          bareEnter = typesOn ? "ask" : bareEnterOn(stdin);
           pendingApproval = (decision) => {
             state = "running";
-            rli.line = line;
-            rli.cursor = cursor;
+            rli.line = aside.line;
+            rli.cursor = aside.cursor;
             // A paste still waiting for Enter holds output again before the screen unlocks
             // and drains what queued during the question.
             syncInputHold();
             resolve(decision);
-            if (!closed && (line.length > 0 || composer.hasPending())) {
+            if (!closed && (aside.line.length > 0 || composer.hasPending())) {
               queueMicrotask(showSteeringPrompt);
             }
           };
