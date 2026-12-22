@@ -29,6 +29,7 @@ import {
   dockScopeOf,
   setDockFullscreen,
   setDockScope,
+  tabHome,
 } from "./dock-state";
 
 export function DockScope() {
@@ -81,7 +82,7 @@ export function DockScope() {
   }, [appId, existingPanel, scope, windowKey]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
-    setDockFullscreen(narrow ? "bottom" : "right");
+    setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
   return null;

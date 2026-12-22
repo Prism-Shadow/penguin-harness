@@ -10,6 +10,8 @@ export {
   openPanel,
   revealDockPage,
   setSessionPanelOpener,
+  showDockPage,
+  tabHome,
 } from "./dock-state";
 
 export { dockWorkspace } from "./dock-terminal";
