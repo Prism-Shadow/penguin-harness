@@ -10,7 +10,6 @@
 import {
   createContext,
   memo,
-  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -69,6 +68,7 @@ import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
+import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
 import { ReplyTableRule } from "./reply-table-box";
 import {
@@ -79,15 +79,27 @@ import {
   type SessionScrollUiState,
 } from "./session-ui-state";
 
+/** The keys of the main transcript's rows and of its turns with a footer, and its last row's. */
+interface RowKeys {
+  /** Where each row stands in the list. */
+  rows: ReadonlyMap<string, number>;
+  feet: ReadonlySet<string>;
+  last: string | null;
+}
+const NO_ROWS: RowKeys = { rows: new Map(), feet: new Set(), last: null };
+
 /**
- * The main stream's entrance: a ref for each top-level row (a prompt, a turn). Called on mount,
- * it lets the row rise in when it was added at the end after the conversation painted; rows
- * present on load, and history prepended above, stay settled. Null outside a MessageStream.
+ * The main stream's entrance: a ref for each top-level row (a prompt, a turn) and one for a
+ * turn's footer. What was not there at the last commit and joins at the end is new and rises in.
+ * Newness is a matter of the message, never of its element: a row that is mounted later or again
+ * (history filled in, a window that moved, a transcript read afresh) stands settled from its
+ * first frame. Null outside a MessageStream.
  */
 interface EnterContextValue {
-  enter: (el: HTMLElement | null) => void;
-  paintedRef: RefObject<boolean>;
-  risingParentsRef: RefObject<WeakSet<HTMLElement>>;
+  row: (el: HTMLElement | null) => void;
+  foot: (el: HTMLElement | null) => void;
+  /** The rows being committed, and those of the commit before. */
+  keys: RefObject<{ now: RowKeys; shown: RowKeys }>;
 }
 const EnterRefContext = createContext<EnterContextValue | null>(null);
 const VirtualScrollContext = createContext<{
@@ -96,62 +108,16 @@ const VirtualScrollContext = createContext<{
   isFollowing: () => boolean;
   savedHeights: Map<string, number> | null;
   initialAnchorKey: string | null;
+  initialAnchorOffsetPx: number;
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
 } | null>(null);
 
-const VIRTUALIZE_MIN_BLOCKS = 20;
-const VIRTUAL_ESTIMATE_PX = 240;
-const VIRTUAL_OVERSCAN_PX = 800;
-/**
- * Floor on the initial screen coverage target (px) committed synchronously on Frame 1.
- * Matches `VirtualizedMessageBlocks`'s 800 px desktop viewport fallback so approximate height
- * estimates never under-fill the scrollport before ResizeObserver reports the real height.
- */
-const FIRST_SCREEN_MIN_VIEWPORT_PX = 800;
-/**
- * Minimum estimated off-screen height (px — two average `VIRTUAL_ESTIMATE_PX` blocks) required
- * before splitting a medium transcript across frames. Below this, the overhead of an extra
- * React commit and spacer swap outweighs rendering the remaining block synchronously.
- */
-const FIRST_SCREEN_MIN_OFFSCREEN_PX = VIRTUAL_ESTIMATE_PX * 2;
-/**
- * Minimum off-screen text volume (characters — roughly one short multi-paragraph reply) that
- * still warrants progressive slicing even when a dense block's height estimate is conservative,
- * keeping heavy off-screen Markdown parsing off Frame 1.
- */
-const FIRST_SCREEN_MIN_OFFSCREEN_CHARS = 1200;
-/** Per-slice text cap (~10–15 ms of Markdown + React commit) to keep each yielded fill ≤ 1 frame. */
-const FILL_SLICE_MAX_CHARS = 4800;
-/** Per-slice block count cap so short consecutive tool/text rows stay inside one frame budget. */
-const FILL_SLICE_MAX_BLOCKS = 6;
 /** Upper bound (≤ 1 s) before an unresolved scroll-anchor restore gives up and falls back to bottom follow. */
 const ANCHOR_RESTORE_TIMEOUT_MS = 800;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
-
-/** Passively tracked viewport height from ResizeObserver (zero layout reads in commit). */
-let lastObservedViewportPx = FIRST_SCREEN_MIN_VIEWPORT_PX;
-
-/** Yields to the browser scheduler between incremental transcript fill slices (≤ 1 frame each). */
-async function yieldToMain(): Promise<void> {
-  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  if (typeof sched?.yield === "function") {
-    await sched.yield();
-    return;
-  }
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
-}
-
-function nextAnimationFrame(): Promise<void> {
-  if (typeof requestAnimationFrame !== "function") return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    requestAnimationFrame(() => resolve());
-  });
-}
 
 /**
  * Measures a transcript block's top/bottom edges relative to the scroll viewport's top edge.
@@ -406,22 +372,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   // Only the main conversation's top level enters; nested renders (a subagent card) have none.
   const enterCtx = useContext(EnterRefContext);
   const virtualCtx = useContext(VirtualScrollContext);
-  const topEnter = ctx.origin.length === 0 ? enterCtx?.enter : undefined;
-  const paintedRef = enterCtx?.paintedRef;
-  const risingParentsRef = enterCtx?.risingParentsRef;
-  // A turn's footer enters on its own only into a turn already there: when the turn arrives with
-  // it, the turn's own rise carries both (children attach first, so this waits a microtask).
-  const footEnter = useCallback(
-    (el: HTMLElement | null) => {
-      if (el === null || topEnter === undefined || !paintedRef?.current) return;
-      queueMicrotask(() => {
-        const parent = el.parentElement;
-        const rising = parent !== null && risingParentsRef?.current.has(parent) === true;
-        if (!rising) topEnter(el);
-      });
-    },
-    [topEnter, paintedRef, risingParentsRef],
-  );
+  const enter = ctx.origin.length === 0 ? enterCtx : null;
   const still =
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
   if (still !== undefined) keptActions.current = still;
@@ -435,7 +386,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   // A stop marker there may also offer Edit: the message the stopped run holds, if any.
   const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
 
-  const renderSeg = (seg: Seg, i: number, suppressEnter = false): ReactNode =>
+  const renderSeg = (seg: Seg, i: number): ReactNode =>
     seg.type === "group" ? (
       <SessionWorkGroup
         key={`wg-${seg.items[0]!.id}`}
@@ -454,11 +405,11 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       >
         <MessageItem item={seg.item} ctx={ctx} />
       </A2uiActionsProvider>
-    ) : seg.item.kind === "task_stats" && topEnter !== undefined && !suppressEnter ? (
+    ) : seg.item.kind === "task_stats" && enter !== null ? (
       // The turn's footer (its stats, copy and the Task's file and memory cards) lands in a turn
       // that is already on screen: it rises in at the end like a new message, where a footer that
-      // mounts with its turn (history) does not.
-      <div key={seg.item.id} ref={footEnter}>
+      // comes with its turn does not.
+      <div key={seg.item.id} ref={enter.foot}>
         <MessageItem item={seg.item} ctx={ctx} last={seg.item === tail} />
       </div>
     ) : (
@@ -496,13 +447,6 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * it is drawn as the person's message, so the reply around it splits into two containers, and
    * the Task's stats row surfaces with the part after it.
    */
-  type TopBlock = {
-    key: string;
-    anchorId?: number;
-    estHeight: number;
-    estChars: number;
-    render: (suppressEnter?: boolean) => ReactNode;
-  };
   const estimateSeg = (seg: Seg): { height: number; chars: number } => {
     if (seg.type === "group") return { height: 52, chars: 120 };
     const item = seg.item;
@@ -522,7 +466,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     if (item.kind === "user_image") return { height: 200, chars: 40 };
     return { height: 48, chars: 60 };
   };
-  const blocks: TopBlock[] = [];
+  const blocks: TranscriptRow[] = [];
+  const feet = new Set<string>();
   let turn: { seg: Seg; i: number }[] = [];
   const flushTurn = () => {
     if (turn.length === 0) return;
@@ -530,6 +475,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     const key = `turn-${first.type === "group" ? first.items[0]!.id : first.item.id}`;
     const body = turn;
     turn = [];
+    const lastSeg = body[body.length - 1]!.seg;
+    if (lastSeg.type === "single" && lastSeg.item.kind === "task_stats") feet.add(key);
     let estHeight = 0;
     let estChars = 0;
     for (const t of body) {
@@ -541,14 +488,14 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       key,
       estHeight: Math.max(48, estHeight),
       estChars,
-      render: (suppressEnter = false) => (
+      render: () => (
         <div
           key={key}
-          ref={suppressEnter ? undefined : topEnter}
+          ref={enter?.row}
           data-stream-block={ctx.origin.length === 0 ? key : undefined}
           className="group"
         >
-          {body.map((t) => renderSeg(t.seg, t.i, suppressEnter))}
+          {body.map((t) => renderSeg(t.seg, t.i))}
         </div>
       ),
     });
@@ -566,19 +513,19 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       const segIdx = i;
       const steer = seg.item;
       const key = `steer-${steer.id}`;
-      const enter = steer.replacesPending === true ? undefined : topEnter;
+      const rise = steer.replacesPending === true ? undefined : enter?.row;
       const cost = estimateSeg(seg);
       blocks.push({
         key,
         estHeight: cost.height,
         estChars: cost.chars,
-        render: (suppressEnter = false) =>
+        render: () =>
           ctx.origin.length === 0 ? (
-            <div key={key} ref={suppressEnter ? undefined : enter} data-stream-block={key}>
-              {renderSeg(seg, segIdx, suppressEnter)}
+            <div key={key} ref={rise} data-stream-block={key}>
+              {renderSeg(seg, segIdx)}
             </div>
           ) : (
-            renderSeg(seg, segIdx, suppressEnter)
+            renderSeg(seg, segIdx)
           ),
       });
       continue;
@@ -593,18 +540,18 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         anchorId: ctx.origin.length === 0 ? seg.item.id : undefined,
         estHeight: cost.height,
         estChars: cost.chars,
-        render: (suppressEnter = false) =>
+        render: () =>
           ctx.origin.length === 0 ? (
             <div
               key={key}
-              ref={suppressEnter ? undefined : topEnter}
+              ref={enter?.row}
               data-outline-anchor={seg.item.id}
               data-stream-block={key}
             >
-              {renderSeg(seg, segIdx, suppressEnter)}
+              {renderSeg(seg, segIdx)}
             </div>
           ) : (
-            renderSeg(seg, segIdx, suppressEnter)
+            renderSeg(seg, segIdx)
           ),
       });
       continue;
@@ -615,586 +562,37 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   }
   flushTurn();
 
-  const canWindow =
-    ctx.origin.length === 0 &&
-    virtualCtx !== null &&
-    !virtualCtx.disabled &&
-    typeof ResizeObserver !== "undefined";
+  // Written for the rows' refs, which a commit attaches before this effect runs: until then the
+  // rows of the commit before are the ones on screen.
+  if (enter !== null) {
+    enter.keys.current.now = {
+      rows: new Map(blocks.map((b, i) => [b.key, i])),
+      feet,
+      last: blocks[blocks.length - 1]?.key ?? null,
+    };
+  }
+  useLayoutEffect(() => {
+    if (enter !== null) enter.keys.current.shown = enter.keys.current.now;
+  });
 
-  if (canWindow && blocks.length > VIRTUALIZE_MIN_BLOCKS) {
+  if (ctx.origin.length === 0 && virtualCtx !== null && typeof ResizeObserver !== "undefined") {
     return (
-      <VirtualizedMessageBlocks
+      <TranscriptRows
         blocks={blocks}
+        showAll={virtualCtx.disabled}
         scrollRef={virtualCtx.scrollRef}
         isFollowing={virtualCtx.isFollowing}
         savedHeights={virtualCtx.savedHeights}
         initialAnchorKey={virtualCtx.initialAnchorKey}
+        initialAnchorOffsetPx={virtualCtx.initialAnchorOffsetPx}
         hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
         restoreEpoch={virtualCtx.restoreEpoch}
-      />
-    );
-  }
-
-  if (canWindow && blocks.length > 1) {
-    return (
-      <FirstScreenFillBlocks
-        blocks={blocks}
-        scrollRef={virtualCtx.scrollRef}
-        isFollowing={virtualCtx.isFollowing}
-        savedHeights={virtualCtx.savedHeights}
-        initialAnchorKey={virtualCtx.initialAnchorKey}
-        hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
         preparePrependAnchor={virtualCtx.preparePrependAnchor}
       />
     );
   }
 
   return <>{blocks.map((b) => b.render())}</>;
-}
-
-/**
- * Computes the minimal initial block range covering one visible viewport around either the
- * bottom of the transcript (when following) or the restored message anchor (when scrolled up).
- * Uses cached measured heights when available and content-based estimates otherwise (zero
- * layout reads inside React commit).
- */
-export function initialScreenRange(
-  blocks: readonly { key: string; estHeight: number; estChars?: number }[],
-  heights: ReadonlyMap<string, number> | null,
-  anchorKey: string | null,
-  viewportPx: number = lastObservedViewportPx,
-): { start: number; end: number } {
-  if (blocks.length === 0) return { start: 0, end: 0 };
-  const target = Math.max(viewportPx, FIRST_SCREEN_MIN_VIEWPORT_PX);
-  const hOf = (i: number) => heights?.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
-  let totalH = 0;
-  for (let i = 0; i < blocks.length; i++) totalH += hOf(i);
-  if (totalH <= target) return { start: 0, end: blocks.length };
-
-  const finalize = (start: number, end: number): { start: number; end: number } => {
-    if (start <= 0 && end >= blocks.length) return { start: 0, end: blocks.length };
-    let offPx = 0;
-    let offChars = 0;
-    for (let i = 0; i < start; i++) {
-      offPx += hOf(i);
-      offChars += blocks[i]!.estChars ?? 0;
-    }
-    for (let i = end; i < blocks.length; i++) {
-      offPx += hOf(i);
-      offChars += blocks[i]!.estChars ?? 0;
-    }
-    // Don't pay an extra fill commit + layout pass for a single tiny off-screen block.
-    if (offPx < FIRST_SCREEN_MIN_OFFSCREEN_PX && offChars < FIRST_SCREEN_MIN_OFFSCREEN_CHARS) {
-      return { start: 0, end: blocks.length };
-    }
-    return { start, end };
-  };
-
-  if (anchorKey !== null) {
-    const idx = blocks.findIndex((b) => b.key === anchorKey);
-    if (idx >= 0) {
-      let start = Math.max(0, idx - 1);
-      let covered = 0;
-      let end = start;
-      while (end < blocks.length && (covered < target || end <= idx + 1)) {
-        covered += hOf(end);
-        end += 1;
-      }
-      while (start > 0 && covered < target) {
-        start -= 1;
-        covered += hOf(start);
-      }
-      return finalize(start, end);
-    }
-  }
-  let covered = 0;
-  let start = blocks.length;
-  while (start > 0 && (covered < target || blocks.length - start < 2)) {
-    start -= 1;
-    covered += hOf(start);
-  }
-  return finalize(start, blocks.length);
-}
-
-/**
- * First-screen-first progressive filler for medium transcripts (2..VIRTUALIZE_MIN_BLOCKS blocks):
- * commits ONLY the visible screen synchronously on mount/switch, then fills the remaining
- * off-screen blocks in ≤ 1-frame idle slices (`scheduler.yield()` + `startTransition`) while
- * keeping the visible viewport anchored with zero layout reads inside commit.
- */
-function FirstScreenFillBlocks({
-  blocks,
-  scrollRef,
-  isFollowing,
-  savedHeights,
-  initialAnchorKey,
-  hasPendingAnchorRestore,
-  preparePrependAnchor,
-}: {
-  blocks: {
-    key: string;
-    anchorId?: number;
-    estHeight: number;
-    estChars: number;
-    render: (suppressEnter?: boolean) => ReactNode;
-  }[];
-  scrollRef: RefObject<HTMLDivElement | null>;
-  isFollowing: () => boolean;
-  savedHeights: Map<string, number> | null;
-  initialAnchorKey: string | null;
-  hasPendingAnchorRestore: () => boolean;
-  preparePrependAnchor: () => void;
-}) {
-  const localHeightsRef = useRef<Map<string, number> | null>(null);
-  const heightsRef = useRef<Map<string, number>>(
-    savedHeights ?? (localHeightsRef.current ??= new Map<string, number>()),
-  );
-  if (savedHeights !== null && heightsRef.current !== savedHeights) {
-    heightsRef.current = savedHeights;
-  }
-  const blocksRef = useRef(blocks);
-  blocksRef.current = blocks;
-
-  const [range, setRange] = useState<{ start: number; end: number }>(() =>
-    initialScreenRange(blocks, heightsRef.current, initialAnchorKey),
-  );
-  // Historical blocks omitted from Frame 1 stay settled (no rise-in) when background fill slices
-  // mount them, while genuinely new live blocks appended afterwards still rise in immediately —
-  // even mid-fill or if this component unmounts mid-fill (e.g. Find reveal or crossing 20 blocks).
-  const [deferredHistoryKeys] = useState<ReadonlySet<string>>(() => {
-    const initial = initialScreenRange(blocks, heightsRef.current, initialAnchorKey);
-    const keys = new Set<string>();
-    for (let i = 0; i < initial.start; i += 1) keys.add(blocks[i]!.key);
-    for (let i = initial.end; i < blocks.length; i += 1) keys.add(blocks[i]!.key);
-    return keys;
-  });
-  const rangeRef = useRef(range);
-  rangeRef.current = range;
-  const filledRef = useRef(range.start === 0 && range.end >= blocks.length);
-  const prevLenRef = useRef(blocks.length);
-
-  // If live items append while already filled (or at the trailing edge), include them immediately.
-  if (blocks.length !== prevLenRef.current) {
-    const prevLen = prevLenRef.current;
-    prevLenRef.current = blocks.length;
-    if (filledRef.current) {
-      if (range.start !== 0 || range.end !== blocks.length) {
-        setRange({ start: 0, end: blocks.length });
-      }
-    } else if (range.end === prevLen && blocks.length > prevLen) {
-      setRange({ start: range.start, end: blocks.length });
-    }
-  }
-
-  // If history arrived while an anchor restore is pending, include the anchor on Frame 1.
-  if (initialAnchorKey !== null && hasPendingAnchorRestore()) {
-    const idx = blocks.findIndex((b) => b.key === initialAnchorKey);
-    if (idx >= 0 && (idx < range.start || idx >= range.end)) {
-      const next = initialScreenRange(blocks, heightsRef.current, initialAnchorKey);
-      setRange(next);
-    }
-  }
-
-  const isFilled = range.start === 0 && range.end >= blocks.length;
-  if (isFilled) filledRef.current = true;
-
-  // Cache rendered ReactNodes per block key for the current `blocks` array so incremental
-  // `setRange` commits return identical element references for already-mounted blocks, letting
-  // React bail out of reconciling them completely.
-  const nodeCacheRef = useRef<{ blocks: typeof blocks; map: Map<string, ReactNode> }>({
-    blocks,
-    map: new Map(),
-  });
-  if (nodeCacheRef.current.blocks !== blocks) {
-    nodeCacheRef.current = { blocks, map: new Map() };
-  }
-  const renderBlock = (b: (typeof blocks)[number]): ReactNode => {
-    const cached = nodeCacheRef.current.map.get(b.key);
-    if (cached !== undefined) return cached;
-    const node = b.render(deferredHistoryKeys.has(b.key));
-    nodeCacheRef.current.map.set(b.key, node);
-    return node;
-  };
-
-  // Idle-time progressive fill: yields between ≤ 1-frame chunks via scheduler.yield()
-  // so the visible screen paints first and no fill slice creates a >50 ms frame.
-  useEffect(() => {
-    if (isFilled) return;
-    let cancelled = false;
-    void (async () => {
-      // Let the first-screen commit paint before scheduling off-screen fill slices.
-      await nextAnimationFrame();
-      let curStart = rangeRef.current.start;
-      let curEnd = rangeRef.current.end;
-      while (!cancelled) {
-        await yieldToMain();
-        if (cancelled) return;
-        const list = blocksRef.current;
-        curStart = Math.min(curStart, rangeRef.current.start);
-        curEnd = Math.max(curEnd, rangeRef.current.end);
-        if (curStart <= 0 && curEnd >= list.length) {
-          filledRef.current = true;
-          return;
-        }
-        let nextStart = curStart;
-        let nextEnd = curEnd;
-        let chars = 0;
-        let count = 0;
-        // Prefer filling upward (above the fold) first, then any trailing blocks below an anchor.
-        if (nextStart > 0) {
-          if (!isFollowing()) preparePrependAnchor();
-          while (nextStart > 0 && count < FILL_SLICE_MAX_BLOCKS) {
-            const candidate = list[nextStart - 1]!;
-            if (count > 0 && chars + candidate.estChars > FILL_SLICE_MAX_CHARS) break;
-            nextStart -= 1;
-            chars += candidate.estChars;
-            count += 1;
-          }
-        } else if (nextEnd < list.length) {
-          while (nextEnd < list.length && count < FILL_SLICE_MAX_BLOCKS) {
-            const candidate = list[nextEnd]!;
-            if (count > 0 && chars + candidate.estChars > FILL_SLICE_MAX_CHARS) break;
-            nextEnd += 1;
-            chars += candidate.estChars;
-            count += 1;
-          }
-        }
-        curStart = nextStart;
-        curEnd = nextEnd;
-        startTransition(() => {
-          setRange((prev) => {
-            const s = Math.min(prev.start, nextStart);
-            const e = Math.max(prev.end, nextEnd);
-            return prev.start === s && prev.end === e ? prev : { start: s, end: e };
-          });
-        });
-        if (curStart <= 0 && curEnd >= list.length) {
-          filledRef.current = true;
-          return;
-        }
-        await nextAnimationFrame();
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isFilled, isFollowing, preparePrependAnchor]);
-
-  // Outline jump flushes remaining blocks immediately so the target anchor exists.
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller || isFilled) return;
-    const onJump = () => {
-      filledRef.current = true;
-      setRange({ start: 0, end: blocksRef.current.length });
-    };
-    scroller.addEventListener("penguin:outline-jump", onJump);
-    return () => scroller.removeEventListener("penguin:outline-jump", onJump);
-  }, [scrollRef, isFilled]);
-
-  // Passively record rendered block heights into savedHeights only after a sliced transcript
-  // finishes filling, avoiding ResizeObserver overhead during the switch frames themselves.
-  const wasSlicedRef = useRef(!isFilled);
-  if (!isFilled) wasSlicedRef.current = true;
-  const shouldMeasureBlocks = savedHeights !== null && wasSlicedRef.current && isFilled;
-  const itemRoRef = useRef<ResizeObserver | null>(null);
-  const observedNodesRef = useRef<WeakSet<Element>>(new WeakSet());
-  useEffect(() => {
-    if (!shouldMeasureBlocks) return;
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const key = (entry.target as HTMLElement).dataset?.streamBlock;
-        if (!key) continue;
-        const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
-        if (h > 0) heightsRef.current.set(key, h);
-      }
-    });
-    itemRoRef.current = ro;
-    const seen = new WeakSet<Element>();
-    observedNodesRef.current = seen;
-    for (const el of scroller.querySelectorAll<HTMLElement>("[data-stream-block]")) {
-      seen.add(el);
-      ro.observe(el);
-    }
-    return () => {
-      ro.disconnect();
-      itemRoRef.current = null;
-    };
-  }, [shouldMeasureBlocks, scrollRef, blocks.length]);
-
-  const start = Math.min(range.start, Math.max(0, blocks.length - 1));
-  const end = Math.min(blocks.length, Math.max(range.end, start + 1));
-
-  if (start === 0 && end >= blocks.length) {
-    return <>{blocks.map(renderBlock)}</>;
-  }
-
-  let topSpacer = 0;
-  for (let i = 0; i < start; i++) {
-    topSpacer += heightsRef.current.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
-  }
-  let bottomSpacer = 0;
-  for (let i = end; i < blocks.length; i++) {
-    bottomSpacer += heightsRef.current.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
-  }
-
-  return (
-    <>
-      {topSpacer > 0 && <div aria-hidden data-stream-spacer="top" style={{ height: topSpacer }} />}
-      {blocks.slice(start, end).map(renderBlock)}
-      {bottomSpacer > 0 && (
-        <div aria-hidden data-stream-spacer="bottom" style={{ height: bottomSpacer }} />
-      )}
-    </>
-  );
-}
-
-function rangeForAnchor(
-  blocks: readonly { key: string }[],
-  anchorKey: string | null,
-): { start: number; end: number } {
-  if (anchorKey !== null) {
-    const idx = blocks.findIndex((b) => b.key === anchorKey);
-    if (idx >= 0) {
-      return {
-        start: Math.max(0, idx - 3),
-        end: Math.min(blocks.length, idx + 12),
-      };
-    }
-  }
-  return {
-    start: Math.max(0, blocks.length - 12),
-    end: blocks.length,
-  };
-}
-
-function VirtualizedMessageBlocks({
-  blocks,
-  scrollRef,
-  isFollowing,
-  savedHeights,
-  initialAnchorKey,
-  hasPendingAnchorRestore,
-  restoreEpoch,
-}: {
-  blocks: { key: string; anchorId?: number; render: (suppressEnter?: boolean) => ReactNode }[];
-  scrollRef: RefObject<HTMLDivElement | null>;
-  isFollowing: () => boolean;
-  savedHeights: Map<string, number> | null;
-  initialAnchorKey: string | null;
-  hasPendingAnchorRestore: () => boolean;
-  restoreEpoch: number;
-}) {
-  const localHeightsRef = useRef<Map<string, number> | null>(null);
-  const heightsRef = useRef<Map<string, number>>(
-    savedHeights ?? (localHeightsRef.current ??= new Map<string, number>()),
-  );
-  if (savedHeights !== null && heightsRef.current !== savedHeights) {
-    heightsRef.current = savedHeights;
-  }
-  const blocksRef = useRef(blocks);
-  blocksRef.current = blocks;
-  const [range, setRange] = useState<{ start: number; end: number }>(() =>
-    rangeForAnchor(blocks, initialAnchorKey),
-  );
-  // If history arrived asynchronously after mount while an anchor restore is pending,
-  // center the window on the anchor block immediately during render so it paints on Frame 1.
-  if (initialAnchorKey !== null && hasPendingAnchorRestore()) {
-    const idx = blocks.findIndex((b) => b.key === initialAnchorKey);
-    if (idx >= 0 && (idx < range.start || idx >= range.end)) {
-      setRange(rangeForAnchor(blocks, initialAnchorKey));
-    }
-  }
-  const [jumpTarget, setJumpTarget] = useState<number | null>(null);
-  const jumpTargetRef = useRef<number | null>(null);
-  jumpTargetRef.current = jumpTarget;
-  const [, bumpMeasure] = useState(0);
-
-  const trailingStart = useCallback(
-    (list: readonly { key: string }[], viewport: number): number => {
-      const target = viewport + VIRTUAL_OVERSCAN_PX;
-      let covered = 0;
-      let start = list.length;
-      while (start > 0 && (covered < target || list.length - start < 12)) {
-        start -= 1;
-        covered += heightsRef.current.get(list[start]!.key) ?? VIRTUAL_ESTIMATE_PX;
-      }
-      return start;
-    },
-    [],
-  );
-
-  const computeRange = useCallback(() => {
-    const scroller = scrollRef.current;
-    const list = blocksRef.current;
-    if (!scroller || list.length === 0) return;
-    if (hasPendingAnchorRestore() && initialAnchorKey !== null) {
-      const next = rangeForAnchor(list, initialAnchorKey);
-      setRange((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
-      return;
-    }
-    const viewport = scroller.clientHeight || 800;
-    // While auto-following at the bottom (including initial mount and <Activity> reveal before
-    // scrollTop snaps to the bottom), stay pinned to a trailing window covering at least the
-    // viewport + overscan (and at least 12 blocks) so short blocks never leave a blank top band.
-    if (isFollowing() && jumpTargetRef.current === null) {
-      const start = trailingStart(list, viewport);
-      const end = list.length;
-      setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-      return;
-    }
-    const top = Math.max(0, scroller.scrollTop - VIRTUAL_OVERSCAN_PX);
-    const bottom = scroller.scrollTop + viewport + VIRTUAL_OVERSCAN_PX;
-    let y = 0;
-    let start = list.length;
-    let end = list.length;
-    for (let i = 0; i < list.length; i++) {
-      const h = heightsRef.current.get(list[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
-      const nextY = y + h;
-      if (start === list.length && nextY >= top) start = i;
-      if (y > bottom) {
-        end = i;
-        break;
-      }
-      y = nextY;
-    }
-    if (start >= list.length) start = Math.max(0, list.length - 8);
-    if (end <= start) end = Math.min(list.length, start + 8);
-    setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-  }, [scrollRef, isFollowing, trailingStart, hasPendingAnchorRestore, initialAnchorKey]);
-
-  const hiddenRef = useRef(false);
-  useLayoutEffect(() => {
-    if (restoreEpoch > 0) computeRange();
-  }, [restoreEpoch, computeRange]);
-  useLayoutEffect(() => {
-    if (hiddenRef.current) {
-      hiddenRef.current = false;
-      if (isFollowing()) {
-        const list = blocksRef.current;
-        const viewport = scrollRef.current?.clientHeight || 800;
-        const start = trailingStart(list, viewport);
-        const end = list.length;
-        setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-      }
-    }
-    return () => {
-      hiddenRef.current = true;
-    };
-  }, [isFollowing, scrollRef, trailingStart]);
-
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    let raf = 0;
-    const schedule = () => {
-      if (raf === 0) {
-        raf = requestAnimationFrame(() => {
-          raf = 0;
-          computeRange();
-        });
-      }
-    };
-    const onJump = (event: Event) => {
-      const id = (event as CustomEvent<{ id?: number }>).detail?.id;
-      if (typeof id !== "number") return;
-      const list = blocksRef.current;
-      const idx = list.findIndex((b) => b.anchorId === id);
-      if (idx < 0) return;
-      let offset = 0;
-      for (let i = 0; i < idx; i++) {
-        offset += heightsRef.current.get(list[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
-      }
-      setJumpTarget(id);
-      setRange({ start: Math.max(0, idx - 3), end: Math.min(list.length, idx + 8) });
-      scroller.scrollTo({ top: Math.max(0, offset - 8) });
-    };
-    scroller.addEventListener("scroll", schedule, { passive: true });
-    scroller.addEventListener("penguin:outline-jump", onJump);
-    const ro = new ResizeObserver(schedule);
-    ro.observe(scroller);
-    return () => {
-      scroller.removeEventListener("scroll", schedule);
-      scroller.removeEventListener("penguin:outline-jump", onJump);
-      ro.disconnect();
-      if (raf !== 0) cancelAnimationFrame(raf);
-    };
-  }, [scrollRef, computeRange]);
-
-  useEffect(() => {
-    if (jumpTarget === null) return;
-    const scroller = scrollRef.current;
-    const anchor = scroller?.querySelector<HTMLElement>(`[data-outline-anchor="${jumpTarget}"]`);
-    if (scroller && anchor) {
-      scroller.scrollTo({ top: Math.max(0, anchor.offsetTop - 8) });
-      setJumpTarget(null);
-    }
-  }, [jumpTarget, range, scrollRef]);
-
-  const itemRoRef = useRef<ResizeObserver | null>(null);
-  const nodeKeysRef = useRef(new Map<Element, string>());
-  useEffect(() => {
-    const ro = new ResizeObserver((entries) => {
-      let changed = false;
-      for (const entry of entries) {
-        const key = nodeKeysRef.current.get(entry.target);
-        if (!key) continue;
-        const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
-        if (h > 0 && heightsRef.current.get(key) !== h) {
-          heightsRef.current.set(key, h);
-          changed = true;
-        }
-      }
-      if (changed) {
-        bumpMeasure((n) => n + 1);
-        if (isFollowing()) computeRange();
-      }
-    });
-    itemRoRef.current = ro;
-    // Observe every block node whose ref attached on the initial render before this effect ran.
-    for (const el of nodeKeysRef.current.keys()) ro.observe(el);
-    return () => {
-      ro.disconnect();
-      itemRoRef.current = null;
-    };
-  }, [isFollowing, computeRange]);
-
-  const start = Math.min(range.start, Math.max(0, blocks.length - 1));
-  const end = Math.min(blocks.length, Math.max(range.end, start + 1));
-
-  let topSpacer = 0;
-  for (let i = 0; i < start; i++) {
-    topSpacer += heightsRef.current.get(blocks[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
-  }
-  let bottomSpacer = 0;
-  for (let i = end; i < blocks.length; i++) {
-    bottomSpacer += heightsRef.current.get(blocks[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
-  }
-
-  return (
-    <>
-      {topSpacer > 0 && <div aria-hidden style={{ height: topSpacer }} />}
-      {blocks.slice(start, end).map((b) => (
-        <div
-          key={b.key}
-          ref={(el) => {
-            if (!el) return;
-            nodeKeysRef.current.set(el, b.key);
-            itemRoRef.current?.observe(el);
-            return () => {
-              nodeKeysRef.current.delete(el);
-              itemRoRef.current?.unobserve(el);
-            };
-          }}
-        >
-          {b.render()}
-        </div>
-      ))}
-      {bottomSpacer > 0 && <div aria-hidden style={{ height: bottomSpacer }} />}
-    </>
-  );
 }
 
 /** Scroll-up backfill wiring (windowed history): state + trigger for the top-of-stream affordance. */
@@ -1313,11 +711,9 @@ export const MessageStream = memo(function MessageStream({
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
-  // Painted: the first frame after the conversation first showed messages. Rows that mount
-  // after it are new and rise in (lib/motion-token.ts riseIn); reset on hide/unmount so
-  // revealing a kept-alive <Activity> never re-runs footer checks or animations for history.
+  // Painted: the first frame after the conversation first showed messages; reset on hide and
+  // unmount, so rows that joined while it was off screen are there when it comes back.
   const paintedRef = useRef(false);
-  const risingParentsRef = useRef(new WeakSet<HTMLElement>());
   const hasItems = items.length > 0;
   useEffect(() => {
     if (!hasItems) return;
@@ -1329,22 +725,27 @@ export const MessageStream = memo(function MessageStream({
       paintedRef.current = false;
     };
   }, [hasItems]);
-  const enterRef = useCallback((el: HTMLElement | null) => {
-    // Appended at the end only: nothing after it among the rows.
-    if (el !== null && paintedRef.current && el.nextElementSibling === null) {
-      const anim = riseIn(el);
-      if (anim) {
-        risingParentsRef.current.add(el);
-        void anim.finished.then(
-          () => risingParentsRef.current.delete(el),
-          () => risingParentsRef.current.delete(el),
-        );
-      }
-    }
-  }, []);
+  const rowKeysRef = useRef({ now: NO_ROWS, shown: NO_ROWS });
   const enterContextValue = useMemo<EnterContextValue>(
-    () => ({ enter: enterRef, paintedRef, risingParentsRef }),
-    [enterRef],
+    () => ({
+      keys: rowKeysRef,
+      row: (el) => {
+        const key = el?.dataset.streamBlock;
+        if (!el || key === undefined || !paintedRef.current) return;
+        const { now, shown } = rowKeysRef.current;
+        const end = shown.last === null ? undefined : now.rows.get(shown.last);
+        if (end !== undefined && now.rows.get(key)! > end) riseIn(el);
+      },
+      // A turn's footer enters on its own only into a turn already there: when the turn arrives
+      // with it, the turn's own rise carries both.
+      foot: (el) => {
+        const turn = el?.closest<HTMLElement>("[data-stream-block]")?.dataset.streamBlock;
+        if (!el || turn === undefined || !paintedRef.current) return;
+        const { shown } = rowKeysRef.current;
+        if (shown.rows.has(turn) && !shown.feet.has(turn)) riseIn(el);
+      },
+    }),
+    [],
   );
   const rawSessionUi = useSessionUiContext();
   const sessionUi = ctx.origin.length === 0 ? rawSessionUi : null;
@@ -1403,6 +804,7 @@ export const MessageStream = memo(function MessageStream({
     !anchorMissingInLoadedItems && pendingRestoreAnchorRef.current !== null
       ? pendingRestoreAnchorRef.current.anchorBlockKey
       : null;
+  const initialAnchorOffsetPx = pendingRestoreAnchorRef.current?.anchorOffsetPx ?? 0;
   const virtualScrollValue = useMemo(
     () => ({
       scrollRef,
@@ -1410,6 +812,7 @@ export const MessageStream = memo(function MessageStream({
       isFollowing,
       savedHeights,
       initialAnchorKey,
+      initialAnchorOffsetPx,
       hasPendingAnchorRestore,
       restoreEpoch,
       preparePrependAnchor,
@@ -1419,6 +822,7 @@ export const MessageStream = memo(function MessageStream({
       isFollowing,
       savedHeights,
       initialAnchorKey,
+      initialAnchorOffsetPx,
       hasPendingAnchorRestore,
       restoreEpoch,
       preparePrependAnchor,
@@ -1883,7 +1287,7 @@ export const MessageStream = memo(function MessageStream({
         const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
         if (entry.target === el) {
           viewportHeight = h;
-          if (h > 0) lastObservedViewportPx = h;
+          noteTranscriptViewport(h);
         } else if (entry.target === el.firstElementChild) {
           contentHeight = h;
         }
@@ -2054,7 +1458,9 @@ export const MessageStream = memo(function MessageStream({
       // The vertical padding is the content's, not the scrollport's: a work group's head sticks
       // to the scrollport's own top edge, with nothing of the transcript showing above it.
       className="px-4 md:px-6"
-      contentClassName="mx-auto max-w-3xl py-4"
+      // At the end the last line stands clear above the composer, whose foot lies over the
+      // scrollport's last 3 units (ComposerFooter).
+      contentClassName="mx-auto max-w-3xl pt-4 pb-7"
       // A native anchor adjustment during reflow looks like the reader scrolling up.
       // Let the browser anchor history only while automatic follow is paused.
       style={{ overflowAnchor: showJump || menuOpen ? "auto" : "none" }}
