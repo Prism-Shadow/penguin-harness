@@ -42,7 +42,7 @@ import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/w
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
-import { acquireServerLock, liveServerLock, releaseServerLock } from "./lock.js";
+import { acquireRootOwner, type RootOwner, type ServerLock } from "./lock.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -75,34 +75,39 @@ async function main(): Promise<void> {
   server.installProxy();
   server.readConfig();
   await server.ensureSoleInstance();
-  server.listen();
-  // The data root's layout, before anything reads a Project of it: the lock is held from here.
-  await server.migrateDataRoot();
-  // Reconcile only after this process owns the root (the lock was acquired in listen):
-  // a start that lost the ownership race exits at ensureSoleInstance before touching the
-  // root, so a reconciling copy can never interleave with a live server's push — the
-  // record a push just committed is never overwritten by a losing start's store.
-  await server.syncCarriedImage();
-  // The HMR layer's entry (packages/hmr's main.ts) owns the frozen operations: which
-  // generation a request goes to, how a push lands, what happens when one fails. The
-  // product hands it the host, what to refresh once a generation is current, and its own
-  // start — everything the platform is comes up inside it.
-  await hmrMain(
-    server.createHost(),
-    (instance) => server.replace(instance),
-    async (hmr) => {
-      await server.loadPlugins();
-      await server.buildDeps(hmr);
-      server.applyPersistedProxy();
-      // Before the App answers: on a fresh root the seed provisions default_project, whose
-      // preinstalled modules re-assemble the App — a window with no modules in the tree.
-      await server.seedAdmin();
-      server.buildApp();
-      server.installProcessHandlers();
-      await server.printFirstLoginNotice();
-    },
-  );
-  await server.announce();
+  try {
+    server.listen();
+    // The data root's layout, before anything reads a Project of it: the lock is held from here.
+    await server.migrateDataRoot();
+    // Reconcile only after this process owns the root (acquired in ensureSoleInstance):
+    // a start that lost the ownership race exits at ensureSoleInstance before touching the
+    // root, so a reconciling copy can never interleave with a live server's push — the
+    // record a push just committed is never overwritten by a losing start's store.
+    await server.syncCarriedImage();
+    // The HMR layer's entry (packages/hmr's main.ts) owns the frozen operations: which
+    // generation a request goes to, how a push lands, what happens when one fails. The
+    // product hands it the host, what to refresh once a generation is current, and its own
+    // start — everything the platform is comes up inside it.
+    await hmrMain(
+      server.createHost(),
+      (instance) => server.replace(instance),
+      async (hmr) => {
+        await server.loadPlugins();
+        await server.buildDeps(hmr);
+        server.applyPersistedProxy();
+        // Before the App answers: on a fresh root the seed provisions default_project, whose
+        // preinstalled modules re-assemble the App — a window with no modules in the tree.
+        await server.seedAdmin();
+        server.buildApp();
+        server.installProcessHandlers();
+        await server.printFirstLoginNotice();
+      },
+    );
+    await server.announce();
+  } catch (err) {
+    server.cleanupInstanceFiles();
+    throw err;
+  }
 }
 
 /**
@@ -133,11 +138,14 @@ class PenguinServer {
   private app!: ReturnType<typeof createApp>;
   /** Assigned by listen(). */
   private httpServer!: ReturnType<typeof serve>;
-  /** Resolves with the port the OS actually bound, once the listener is up. */
+  /** Resolves with the port the OS actually bound, once the listener is up and discovery metadata is published. */
   private bound!: Promise<number>;
   private resolveBound!: (port: number) => void;
+  private rejectBound!: (err: unknown) => void;
+  /** Lifetime OS ownership handle on `<root>/server.owner`; held from ensureSoleInstance() through shutdown. */
+  private rootOwner: RootOwner | null = null;
 
-  /** The `::1` companion listener, when one was opened — see openIpv6Loopback(). */
+  /** The `::1` companion listener, when one was opened — see openIpv6LoopbackIfNeeded(). */
   private ipv6Loopback: ReturnType<typeof serve> | null = null;
 
   private shuttingDown = false;
@@ -232,19 +240,26 @@ class PenguinServer {
   }
 
   /**
-   * Single instance per data root: web.db is single-writer and the scheduler must not run
-   * twice, so refuse to start when a live server already owns this root — BEFORE opening
-   * the database. The CLI and the desktop shell pre-check the same lock for a friendlier
-   * path (open / attach to the existing instance); this is the in-process backstop.
+   * Single instance per data root: acquires the process-lifetime OS lock on `<root>/server.owner`
+   * BEFORE binding or opening the database (with pre-0.3.0 legacy check inside `lock.ts`).
    */
   async ensureSoleInstance(): Promise<void> {
     this.progress.step("check-lock");
-    const existing = await liveServerLock(this.config.root);
-    if (existing === null) return;
+    const claim = await acquireRootOwner(this.config.root);
+    if (!claim.ok) this.exitAlreadyRunning(claim.existing);
+    this.rootOwner = claim.owner;
+  }
+
+  private exitAlreadyRunning(existing: ServerLock | null): never {
+    this.progress.done();
     console.error(
-      `Another PenguinHarness server is already running on this data root (pid ${existing.pid}).`,
+      existing !== null
+        ? `Another PenguinHarness server is already running on this data root (pid ${existing.pid}).`
+        : "Another PenguinHarness server is already running on this data root.",
     );
-    console.error(`Existing instance: http://localhost:${existing.port}/`);
+    if (existing !== null) {
+      console.error(`Existing instance: http://localhost:${existing.port}/`);
+    }
     process.exit(EXIT_ALREADY_RUNNING);
   }
 
@@ -421,12 +436,9 @@ class PenguinServer {
    * ephemeral one) waits for onListening().
    */
   listen(): void {
-    // The listener's callback records this process as the root's server (the lock); the
-    // root has to exist for that, and the database that used to create it is now opened
-    // later, inside start.
-    fs.mkdirSync(this.config.root, { recursive: true });
-    this.bound = new Promise((resolve) => {
+    this.bound = new Promise((resolve, reject) => {
       this.resolveBound = resolve;
+      this.rejectBound = reject;
     });
     this.httpServer = serve(
       {
@@ -436,8 +448,16 @@ class PenguinServer {
         port: this.config.port,
         serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
       },
-      (info) => this.onListening(info.port),
+      (info) => {
+        try {
+          this.onListening(info.port);
+        } catch (err) {
+          this.httpServer.close();
+          this.rejectBound(err);
+        }
+      },
     );
+    this.httpServer.once("error", (err) => this.rejectBound(err));
     answerStartingUpgrades(this.httpServer as unknown as HttpServer, () => this.app !== undefined);
   }
 
@@ -494,8 +514,20 @@ class PenguinServer {
     });
   }
 
-  /** Everything derived from the actual bound port, run once the listener is up. */
+  /** Publish the bound port discovery metadata now that the listener is bound. */
   private onListening(port: number): void {
+    this.rootOwner!.publish({
+      pid: process.pid,
+      port,
+      startedAt: new Date().toISOString(),
+    });
+    this.reportListening(port);
+    this.config.port = port; // With PORT=0, preview URLs need the port the OS chose.
+    this.openIpv6LoopbackIfNeeded(port);
+    this.resolveBound(port);
+  }
+
+  private reportListening(port: number): void {
     console.log(`penguin-server started: http://${this.appHost()}:${port}`);
     console.log(`Data root: ${this.config.root}`);
     console.log(`SQLite: ${this.config.dbPath}`);
@@ -509,23 +541,6 @@ class PenguinServer {
           `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
       );
     }
-    // PORT=0 asked for an ephemeral port: record the real one so everything derived from
-    // the server's own port is correct — Workspace preview URLs above all, which are built
-    // from the bind port on purpose (see resolvePreviewTarget) and would otherwise point at
-    // port 0 and fail to load. deps.config is this same object, so both route call sites
-    // (me.ts, sessions.ts) observe the update.
-    this.config.port = port;
-    // The root exists by now (openDatabase created it), and the pre-start check found no
-    // live owner — record ourselves as this root's server.
-    acquireServerLock(this.config.root, {
-      pid: process.pid,
-      port,
-      startedAt: new Date().toISOString(),
-    });
-    if (this.config.host === "127.0.0.1" || this.config.host === "localhost") {
-      this.openIpv6Loopback(port);
-    }
-    this.resolveBound(port);
   }
 
   /**
@@ -574,7 +589,8 @@ class PenguinServer {
    * PORT=0 both listeners resolving 0 independently would land on two different ports and
    * every preview URL (same port, counterpart host) would refuse connections.
    */
-  private openIpv6Loopback(port: number): void {
+  private openIpv6LoopbackIfNeeded(port: number): void {
+    if (this.config.host !== "127.0.0.1" && this.config.host !== "localhost") return;
     const loopback = serve({
       fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
       hostname: "::1",
@@ -671,10 +687,17 @@ class PenguinServer {
     }, 1000).unref();
   }
 
-  /** Removes the instance lock and port file (best-effort; runs on both exit paths). */
-  private cleanupInstanceFiles(): void {
-    releaseServerLock(this.config.root);
-    if (this.config.portFile === null) return;
+  /** Releases root ownership (discovery file + OS lock fd), open listeners, progress, and port file. */
+  cleanupInstanceFiles(): void {
+    this.progress?.done();
+    if (this.ipv6Loopback?.listening) this.ipv6Loopback.close();
+    if (this.httpServer?.listening) this.httpServer.close();
+    if (this.rootOwner !== null) {
+      const owner = this.rootOwner;
+      this.rootOwner = null;
+      owner.release();
+    }
+    if (this.config?.portFile == null) return;
     try {
       fs.rmSync(this.config.portFile, { force: true });
     } catch {
