@@ -8,6 +8,7 @@ import {
   createStreamModel,
   finalizeHistory,
   pushMessage,
+  requestModelSettings,
   toastApiError,
   toastFailure,
   toldFailure,
