@@ -1026,6 +1026,32 @@ describe("a Session that becomes active", () => {
     expect(ids(store)).toEqual([]);
   });
 
+  it("the person's own archived conversation joins the rows once it waits for an approval", async () => {
+    const waits = (sessionId: string): ServerEvent => ({
+      type: "session_approvals",
+      sessionId,
+      count: 1,
+    });
+    const mine = session("mine", { source: "user", archived: true, lastActiveAt: NOW });
+    const scheduled = session("scheduled", { source: "schedule", archived: true });
+    served.set(key(null, "a1"), [mine, scheduled]);
+    const store = boot();
+    applyUserEvent(store, [], sessionState("mine", NOW), () => undefined);
+    applyUserEvent(store, [], sessionState("scheduled", NOW), () => undefined);
+    // Both asks fall while the lookup of the run is under way, which read no wait yet.
+    applyUserEvent(store, [], waits("mine"), () => undefined);
+    applyUserEvent(store, [], waits("scheduled"), () => undefined);
+    await vi.waitFor(() => expect(sessionLookups()).toHaveLength(3));
+    await store.getState().adoptLiveSession("mine", null);
+    expect(ids(store)).toEqual([]);
+
+    mine.pendingApprovalCount = scheduled.pendingApprovalCount = 1;
+    applyUserEvent(store, [], waits("mine"), () => undefined);
+    applyUserEvent(store, [], waits("scheduled"), () => undefined);
+    await vi.waitFor(() => expect(ids(store)).toEqual(["mine"]));
+    expect(sessionLookups().filter((r) => r.path.endsWith("/scheduled"))).toHaveLength(1);
+  });
+
   it("a reload already running when it was fetched keeps it", async () => {
     const rows = activeRun("r", 3);
     served.set(key(null, "a1"), rows);

@@ -109,6 +109,7 @@ import {
   isSidebarRow,
   sessionCategory,
   splitPage,
+  waitsForPerson,
   workspaceGroupKey,
   workspaceGroupMachine,
   workspaceGroupQuery,
@@ -453,13 +454,15 @@ interface SessionsStoreState {
    * of the list's own — an active conversation of a listed Agent, not deleted here (an archived
    * or subagent Session running stays where it is listed: nowhere in the sidebar). Flips that
    * arrive while the lookup runs share it, and the newest of them is applied to the row it
-   * returns. Settles once the lookup has; never rejects.
+   * returns. Without a status it is asked for because it started to wait for an approval: an
+   * archived conversation then joins the rows too (`waitsForPerson`), for the line that says who
+   * waits. Settles once the lookup has; never rejects.
    */
   adoptLiveSession: (
     sessionId: string,
     source: string | null,
-    status: SessionStatus,
-    row: LiveRowFields,
+    status?: SessionStatus,
+    row?: LiveRowFields,
   ) => Promise<void>;
   /**
    * Live background-task counts of one row, from the user channel's `session_background`;
@@ -603,7 +606,7 @@ export function createSessionsStore() {
   /** Ids being looked up for adoption → the lookup, and the newest flip the channel reported meanwhile. */
   const adopting = new Map<
     string,
-    { done: Promise<void>; latest: { status: SessionStatus; row: LiveRowFields } }
+    { done: Promise<void>; latest: { status: SessionStatus; row: LiveRowFields } | null }
   >();
   /** Ids looked up and found not to be this list's — never asked about again (DECLINED_IDS_MAX). */
   const declined = new Set<string>();
@@ -1385,9 +1388,13 @@ export function createSessionsStore() {
       },
 
       adoptLiveSession: (sessionId, source, status, row) => {
+        const flip = status !== undefined && row !== undefined ? { status, row } : null;
         const running = adopting.get(sessionId);
         if (running !== undefined) {
-          running.latest = { status, row };
+          // A lookup under way may have read the row before it started to wait: asked again.
+          if (flip === null)
+            return running.done.then(() => get().adoptLiveSession(sessionId, source));
+          running.latest = flip;
           return running.done;
         }
         const state = get();
@@ -1400,7 +1407,10 @@ export function createSessionsStore() {
         ) {
           return Promise.resolve();
         }
-        const entry = { done: Promise.resolve(), latest: { status, row } };
+        const entry: { done: Promise<void>; latest: typeof flip } = {
+          done: Promise.resolve(),
+          latest: flip,
+        };
         adopting.set(sessionId, entry);
         entry.done = (async () => {
           let fetched: SessionInfo | null = null;
@@ -1420,13 +1430,16 @@ export function createSessionsStore() {
           if (now.projectId !== projectId) return;
           // Only the sidebar's own rows join it: an archived Session that runs (a schedule, an
           // API caller, a kept Session archived again) and a subagent stay where they are listed.
+          // The person's own archived one joins while it waits, so it is not declined for good.
           if (
             fetched === null ||
-            isOrgSession(fetched) ||
             fetched.projectId !== projectId ||
-            sessionCategory(fetched) !== "active"
+            !(isSidebarRow(fetched) || waitsForPerson(fetched))
           ) {
-            if (fetched !== null || gone) decline(sessionId);
+            const mayWait =
+              fetched?.projectId === projectId &&
+              waitsForPerson({ ...fetched, pendingApprovalCount: 1 });
+            if ((fetched !== null && !mayWait) || gone) decline(sessionId);
             return;
           }
           // An Agent no page of this list is asked about (reload's jobs) has no group to show
@@ -1445,7 +1458,7 @@ export function createSessionsStore() {
           insert(fetched);
           adoptedAt.set(sessionId, ++adoptSeq);
           // The row is as the lookup read it; a flip reported after that read is newer.
-          if (latest.row.lastActiveAt >= fetched.lastActiveAt) {
+          if (latest !== null && latest.row.lastActiveAt >= fetched.lastActiveAt) {
             get().setStatus(sessionId, latest.status, latest.row);
           }
         })();
@@ -1749,9 +1762,14 @@ export function applyUserEvent(
     return;
   }
   // A Session's count of tool calls waiting for approval changed. Like the background counts,
-  // the event carries the count as it now stands, so the row's mark follows without a fetch.
+  // the event carries the count as it now stands, so the row's mark follows without a fetch. One
+  // that starts to wait and has no row here may be a conversation archived while it worked.
   if (ev.type === "session_approvals") {
-    store.getState().setPendingApprovals(ev.sessionId, ev.count);
+    const state = store.getState();
+    state.setPendingApprovals(ev.sessionId, ev.count);
+    if (ev.count > 0 && !state.sessions.some((s) => s.sessionId === ev.sessionId)) {
+      void state.adoptLiveSession(ev.sessionId, source);
+    }
     return;
   }
   // The reconnect landed outside the channel's replay buffer, so an unknown number of the flips

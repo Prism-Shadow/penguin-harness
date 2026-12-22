@@ -1,11 +1,11 @@
 /**
  * The conversations that wait for the person: a tool call of theirs asks for an approval. Pure
  * rules; the sidebar's line, the phone's menu button and the system notification read them through
- * state/use-waiting-sessions.ts and state/use-completion-notifications.ts. Only the sidebar's own
- * conversations count (isSidebarRow): what opens is always a conversation the list shows.
+ * state/use-waiting-sessions.ts and state/use-completion-notifications.ts. Which conversations
+ * count is `waitsForPerson`'s to say.
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { isSidebarRow } from "./session-grouping";
+import { waitsForPerson } from "./session-grouping";
 
 /**
  * Those waiting, the one that has waited longest first, but for the open one. If that waits too,
@@ -16,7 +16,7 @@ export function waitingSessions(
   openId: string | null = null,
 ): SessionInfo[] {
   const all = sessions
-    .filter((s) => s.pendingApprovalCount > 0 && isSidebarRow(s))
+    .filter(waitsForPerson)
     .sort(
       (a, b) =>
         a.lastActiveAt.localeCompare(b.lastActiveAt) || a.sessionId.localeCompare(b.sessionId),

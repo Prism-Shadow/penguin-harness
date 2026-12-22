@@ -8,7 +8,8 @@
  *   wait; the folded sidebar says the same in the name of its hourglass. A click opens that one, and
  *   the line goes on to the next, round to the first; with one left it says no number; with none it
  *   is gone.
- * - Given only the open conversation waits, or an archived one or a subagent's, there is no line.
+ * - One the person archived while it worked counts like any other. Given only the open conversation
+ *   waits, or a subagent's or one a program opened and nobody kept, there is no line.
  * - A screen reader hears of a conversation once, as it starts to wait: not again as others come and
  *   go, and not as the reader leaves the one that was open.
  * - Given the window is not in front and notifications are on, a conversation that starts to wait
@@ -163,15 +164,22 @@ it("names the conversation that waited longest, opens it, and goes on to the nex
   expect(lines()).toEqual([null, null]);
 });
 
-it("leaves out the open conversation, an archived one and a subagent's", async () => {
+it("leaves out the open conversation, a subagent's and a program's", async () => {
   await open("a", session("a", 1));
   await now(
     session("a", 1),
-    session("b", 2, { archived: true }),
+    session("b", 2, { archived: true, source: "schedule" }),
     session("c", 3, { source: "subagent" }),
   );
   expect(lines()).toEqual([null, null]);
   expect(said()).toBe("");
+});
+
+it("counts one the person archived while it worked", async () => {
+  await open("a", session("a", 1));
+  await now(session("a", 1), session("b", 2, { archived: true, source: "user" }));
+  expect(words()).toEqual([waiting("b", 1), waiting("b", 1)]);
+  expect(said()).toBe(waiting("b", 1));
 });
 
 it("tells a screen reader once of each conversation that starts to wait", async () => {
