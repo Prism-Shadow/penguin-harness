@@ -32,22 +32,21 @@ describe("the pairs an answer can name", () => {
     [25, 70, 150, 250, 310].map((h) => ink(h)),
   );
 
-  it.each(["app-plain", "app-tsx", "product"] as const)("can all be read: %s", (surface) => {
-    const poor = FILLS.flatMap((fill) =>
-      INKS.flatMap((from) => {
-        const text = textOn(fill, from, surface);
-        const { ratio, look } = least(text, background(fill, surface), surface);
-        // The dark default theme's own danger text on its own card: 4.2, as in the app itself.
-        const known =
-          fill === "surface" && /danger|destructive/.test(text) && look === "modern dark";
-        return ratio >= (known ? 4.2 : 4.5)
-          ? []
-          : [`${text} on ${fill}: ${ratio.toFixed(2)} ${look}`];
-      }),
-    );
-    expect([...new Set(poor)]).toEqual([]);
-    // Some 500 pairs under every look: seconds, on a machine with other work.
-  }, 60_000);
+  it.each(["app-plain", "app-tsx", "product"] as const)(
+    "can all be read: %s",
+    (surface) => {
+      const poor = FILLS.flatMap((fill) =>
+        INKS.flatMap((from) => {
+          const text = textOn(fill, from, surface);
+          const { ratio, look } = least(text, background(fill, surface), surface);
+          return ratio >= 4.5 ? [] : [`${text} on ${fill}: ${ratio.toFixed(2)} ${look}`];
+        }),
+      );
+      expect([...new Set(poor)]).toEqual([]);
+      // Some 500 pairs under every look: seconds, on a machine with other work.
+    },
+    60_000,
+  );
 });
 
 /** A background with its text, the way pages write them. */
