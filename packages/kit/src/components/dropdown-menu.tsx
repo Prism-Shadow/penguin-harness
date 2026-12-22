@@ -4,6 +4,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "../lib/utils"
+import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
 
@@ -50,6 +51,7 @@ function DropdownMenuContent({
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          onKeyDownCapture={runMenuHotkey}
           data-anchor-footprint={footprint?.footprint}
           className={cn(
             "pk-dropdown-menu-content pk-menu-target z-50 max-h-(--available-height) w-max max-w-(--available-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none data-closed:overflow-hidden",
@@ -91,11 +93,19 @@ function DropdownMenuItem({
   className,
   inset,
   variant = "default",
+  hotkey,
+  children,
   ...props
 }: Omit<MenuPrimitive.Item.Props, "onSelect"> & {
   onSelect?: MenuSelectHandler
   inset?: boolean
   variant?: "default" | "destructive"
+  /**
+   * The key that runs this entry while the menu is open, shown at its end: a letter (`"r"`), or
+   * `"backspace"` for removing. The same letter stands for the same verb in every menu. An app-wide
+   * shortcut (⌘N) is not one of these: show it with `DropdownMenuShortcut`.
+   */
+  hotkey?: string
 }) {
   return (
     <MenuPrimitive.Item
@@ -107,8 +117,12 @@ function DropdownMenuItem({
         className
       )}
       onClick={selectToClick(onSelect, onClick)}
+      {...hotkeyProps(hotkey)}
       {...props}
-    />
+    >
+      {children}
+      {hotkey && <MenuHotkey hotkey={hotkey} className="pk-dropdown-menu-shortcut" />}
+    </MenuPrimitive.Item>
   )
 }
 

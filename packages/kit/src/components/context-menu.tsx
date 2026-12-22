@@ -4,6 +4,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { cn } from "../lib/utils"
+import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
@@ -80,6 +81,7 @@ function ContextMenuContent({
       >
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
+          onKeyDownCapture={runMenuHotkey}
           className={cn(
             "pk-context-menu-content pk-menu-target z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
             className
@@ -120,11 +122,19 @@ function ContextMenuItem({
   className,
   inset,
   variant = "default",
+  hotkey,
+  children,
   ...props
 }: Omit<ContextMenuPrimitive.Item.Props, "onSelect"> & {
   onSelect?: MenuSelectHandler
   inset?: boolean
   variant?: "default" | "destructive"
+  /**
+   * The key that runs this entry while the menu is open, shown at its end: a letter (`"r"`), or
+   * `"backspace"` for removing. The same letter stands for the same verb in every menu. An app-wide
+   * shortcut (⌘N) is not one of these: show it with `ContextMenuShortcut`.
+   */
+  hotkey?: string
 }) {
   return (
     <ContextMenuPrimitive.Item
@@ -136,8 +146,12 @@ function ContextMenuItem({
         className
       )}
       onClick={selectToClick(onSelect, onClick)}
+      {...hotkeyProps(hotkey)}
       {...props}
-    />
+    >
+      {children}
+      {hotkey && <MenuHotkey hotkey={hotkey} className="pk-context-menu-shortcut" />}
+    </ContextMenuPrimitive.Item>
   )
 }
 
