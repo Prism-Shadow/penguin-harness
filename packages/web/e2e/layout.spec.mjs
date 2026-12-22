@@ -513,7 +513,7 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // panel switcher. ---
   const EN = ["Project", "New chat", "Agents", "App Center", "Search", "Last chat"];
   const attrs = (name) =>
-    entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
+    entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n) || null), name);
   // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
   // what is waiting. The order is about the names.
   const names = async () =>
