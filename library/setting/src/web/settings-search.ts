@@ -1,9 +1,10 @@
 /**
  * Settings search: one row per setting, in both languages, so a Chinese query finds it in the
  * English interface and the reverse. A row is found by its name in either dictionary, by its
- * synonyms (the words someone would type instead: "dark mode", "镜像", "hotkey"), and by the
- * pinyin initials of its Chinese name ("zt" finds 主题). A result is a place: the category, a
- * sub-page and the row's anchor, which the page scrolls to and lights.
+ * synonyms (the words someone would type instead: "dark mode", "镜像", "hotkey"), by a query that
+ * goes on from either ("permissions", "退出登录"), and by the pinyin initials of its Chinese name
+ * ("zt" finds 主题). A result is a place: the category, a sub-page and the row's anchor, which the
+ * page scrolls to and lights.
  *
  * Project, Agent, Model and Machine settings live on their own screens; they are rows here too, and
  * choosing one opens that screen rather than a Settings page.
@@ -447,7 +448,17 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "project-settings",
     category: "general",
     label: (d) => d.project.settingsTitle,
-    also: ["项目", "project", "成员", "默认模型", "安全策略"],
+    also: [
+      "项目",
+      "project",
+      "成员",
+      "默认模型",
+      "安全策略",
+      "审批",
+      "权限",
+      "approval",
+      "permission",
+    ],
     outside: "?projectSettings=general",
   },
   {
@@ -500,7 +511,19 @@ export function pinyinInitials(text: string): string {
     .join("");
 }
 
-const fold = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+/** Without case, spaces and hyphens: "Log out", "log-out" and "logout" are one word. */
+const fold = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s-]+/g, "");
+
+/**
+ * The query begins with the word and says more: "permissions", "退出登录", "外观设置". A short word
+ * begins too many others ("MB", "npm"), so it takes four letters, or two Han characters.
+ */
+const goesOnFrom = (word: string, query: string) =>
+  word.length >= (/[一-鿿]/.test(word) ? 2 : 4) && query.startsWith(word);
 
 export interface SearchResult {
   row: SearchRow;
@@ -524,7 +547,9 @@ function scoreOf(row: SearchRow, query: string): number {
   if (names.some((n) => n === query)) return 100;
   if (names.some((n) => n.startsWith(query))) return 80;
   if (names.some((n) => n.includes(query))) return 60;
-  if ((row.also ?? []).some((w) => fold(w).includes(query))) return 40;
+  const also = (row.also ?? []).map(fold);
+  if (also.some((w) => w.includes(query))) return 40;
+  if ([...names, ...also].some((w) => goesOnFrom(w, query))) return 35;
   if (/^[a-z]+$/.test(query) && pinyinInitials(own.zh).startsWith(query)) return 30;
   // The page it is on: a plugin's settings by the plugin's name, a category's by the category's.
   if (row.within !== undefined) {

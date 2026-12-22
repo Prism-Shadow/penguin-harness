@@ -4,6 +4,8 @@
  * - Given a Chinese query in the English interface, or an English one in the Chinese interface,
  *   the row is found and named in the interface's language.
  * - Given the pinyin initials of a Chinese name ("zt"), the row is found.
+ * - Given a name or synonym written together or apart ("logout", "log out"), or with more after it
+ *   ("permissions", "退出登录"), the row is found; a short word does not find by what follows it.
  * - Given a word only a synonym holds ("dark mode", "镜像"), the row is found.
  * - Given a member, no row of a server category is found, nor the password where none can be
  *   changed; an admin finds them.
@@ -161,6 +163,20 @@ describe("settings search", () => {
   it("finds a row by the pinyin initials of its Chinese name", () => {
     expect(pinyinInitials("公司模式")).toBe("gsms");
     expect(searchSettings("gsms", admin).map((r) => r.row.id)).toContain("company-mode");
+  });
+
+  it("finds a row whether its words are written apart, together or longer than listed", () => {
+    const ids = (query: string) => searchSettings(query, admin).map((r) => r.row.id);
+    for (const query of ["logout", "log out", "log-out", "signout", "退出", "退出登录"])
+      expect(ids(query)[0], query).toBe("logout");
+    for (const query of ["permission", "permissions", "权限", "权限设置"])
+      expect(ids(query).slice(0, 2), query).toEqual([
+        "notification-permission",
+        "project-settings",
+      ]);
+    expect(ids("外观设置")[0]).toBe("category-appearance");
+    // A short word begins too many others: "MB" is one of the upload limits' words.
+    expect(ids("mbps")).toEqual([]);
   });
 
   it("finds a row by a synonym", () => {
