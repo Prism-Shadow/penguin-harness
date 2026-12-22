@@ -379,16 +379,17 @@ export class Chat {
 
   /** What the main Agent says after a command: the text it was handed, or the finished report. */
   reply(printed: string): string {
-    const parts = [...printed.matchAll(/<<<\n([\s\S]*?)\n>>>/g)].map((m) => m[1]!);
-    if (printed.includes("PART 2") && this.forgetful > 0) {
+    const text = /below this line, .*\n\n([\s\S]*)$/.exec(printed)?.[1] ?? "Done.";
+    const last = printed.includes("Write your final message now");
+    if (last && this.forgetful > 0) {
       this.forgetful -= 1;
-      return parts[0]!;
+      return text.split("\n\n")[0]!;
     }
-    if (printed.includes("PART 1, the user") && this.rewording > 0) {
+    if (last && this.rewording > 0) {
       this.rewording -= 1;
-      return [parts[0]!.replace("answer", "reply"), ...parts.slice(1)].join("\n\n");
+      return text.replace("The answer", "The reply");
     }
-    return parts.join("\n\n") || "Done.";
+    return text;
   }
 
   /** One finished subagent, and everything the main Agent does until its turn may end. */

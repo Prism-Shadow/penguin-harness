@@ -54,6 +54,7 @@ const TEXT = {
     effect: (r) =>
       `New conversations use version ${r.agent.to} from now on; this one does after its context is next compacted.`,
     judged: (names) => `Scored by opinion, not against a fact: ${names.join(", ")}.`,
+    inFile: (file) => `The complete answer is in the Workspace, in \`${file}\`.`,
     open: (names) =>
       `Not verified, because nobody could open a source or run anything for it: ${names.join(", ")}.`,
     untested: (r) =>
@@ -110,6 +111,7 @@ const TEXT = {
     lessonAgents: () => "经验已保存到 AGENTS.md。",
     effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；本对话在下一次压缩上下文之后使用。`,
     judged: (names) => `以下各项由评委判断，没有可核对的事实：${names.join("、")}。`,
+    inFile: (file) => `完整的答案在 Workspace 的 \`${file}\` 里。`,
     open: (names) => `以下各项未经核实，没有人能找到依据或实际验证：${names.join("、")}。`,
     untested: (r) => `版本 ${r.agent.from} 通过之后，有 ${r.untested} 个文件未经测试就改动过。`,
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
@@ -288,23 +290,21 @@ const partsOf = (run) => [
   reportText(run),
 ];
 
-/** The last instruction of a run. */
+/**
+ * Text for the main Agent to pass on. It stands last and without an end mark: a model copies a
+ * mark into its message now and then.
+ */
+export const say = (text) =>
+  `Say to the user everything that stands below this line, copied character by character, not in a code block, and nothing else.\n\n${text}`;
+
+/** The last instruction of a run: the user's answer and the report, which are its whole last message. */
 export function finalInstruction(run) {
   const { files, file } = run.delivered;
-  const [answer, report] = file ? [null, partsOf(run)[0]] : partsOf(run);
-  const first = file
-    ? `PART 1, one sentence: the complete answer is in the Workspace, in \`${file}\`.`
-    : `PART 1, the user's answer. Copy it; do not shorten, correct or improve a single word:\n<<<\n${answer}\n>>>`;
+  const parts = partsOf(run);
+  const text = file ? [TEXT[run.language].inFile(file), ...parts] : parts;
   const beside =
-    files.length > 0 ? `\n(Its files are in the Workspace already: ${files.join(", ")}.)` : "";
-  return `Write your final message now, in two parts and nothing else. The lines <<< and >>> only mark where a text begins and ends.
-
-${first}${beside}
-
-PART 2, the report. Copy it character by character, tags included, NOT in a code block:
-<<<
-${report}
->>>`;
+    files.length > 0 ? ` Its files are in the Workspace already: ${files.join(", ")}.` : "";
+  return `Write your final message now. It begins with the user's answer: do not shorten, correct or improve a word of it.${beside} ${say(text.join("\n\n"))}`;
 }
 
 /** The first place where a message left the text it had to hold; null when it holds all of it. */

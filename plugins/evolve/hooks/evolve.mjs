@@ -17,6 +17,7 @@ import {
   finalInstruction,
   phaseLine,
   progressLine,
+  say,
   standardText,
 } from "./report.mjs";
 import {
@@ -30,8 +31,6 @@ import {
   stopRun,
 } from "./run.mjs";
 import { readSession } from "./trace.mjs";
-
-const say = (text) => `Say this to the user, as it is, and nothing else:\n<<<\n${text}\n>>>`;
 
 const JOB_TITLES = {
   work: "Do the task",
@@ -72,13 +71,13 @@ function bestSoFar(run) {
   return base ? `: ${visiblePath(path.join(base.dir, "answer.md"))}` : ": do the task yourself";
 }
 
-/** The last instruction of a run: the answer, then the report. */
+/** The last instruction of a run. */
 const reportInstruction = (run) =>
-  `The run is over. ${finalInstruction(run)}${
+  `The run is over. ${
     run.outcome === "improved"
-      ? `\n\nIf the user later asks to take this upgrade back, run \`${run.command} undo\`.`
+      ? `If the user later asks to take this upgrade back, run \`${run.command} undo\`. `
       : ""
-  }`;
+  }${finalInstruction(run)}`;
 
 function nextText(run, phaseBefore) {
   if (run.reported) {
@@ -89,11 +88,11 @@ function nextText(run, phaseBefore) {
   const start = toStart(run);
   const again = `Do not wait or poll: a notice arrives by itself when a subagent is finished. Then run \`${run.command} next\` again.`;
   if (run.phase === phaseBefore && !start) {
-    return `Nothing to do now, ${atWork(run)} subagent(s) are at work. End your turn. ${say(progressLine(run))}\n${again}`;
+    return `Nothing to do now, ${atWork(run)} subagent(s) are at work. ${again} End your turn. ${say(progressLine(run))}`;
   }
   const line = phaseLine(run);
   const card = run.phase !== phaseBefore && (run.phase === "optimize" || run.phase === "verify");
-  const end = `Then end your turn. ${say(card ? `${line}\n\n${evolutionBlock(run)}` : line)}\n${again}`;
+  const end = `${again} End your turn. ${say(card ? `${line}\n\n${evolutionBlock(run)}` : line)}`;
   return start ? `${start}\n\n${end}` : end;
 }
 
@@ -124,7 +123,7 @@ function runCommand(scratchpad, command, id) {
     beginRun(run, readJson(path.join(scratchpad, "evolve", run.run, "setup.json")));
     advance(run);
     if (run.status !== "running") return endText(run);
-    return `The standard is frozen.\n\n${toStart(run)}\n\nThen end your turn. ${say(standardText(run))}\nDo not wait or poll: a notice arrives by itself when one is finished. Then run \`${run.command} next\`.`;
+    return `The standard is frozen.\n\n${toStart(run)}\n\nDo not wait or poll: a notice arrives by itself when one is finished. Then run \`${run.command} next\`. End your turn. ${say(standardText(run))}`;
   }
   if (command === "status") {
     if (run.status === "running") return `${phaseLine(run)} ${atWork(run)} subagent(s) at work.`;
