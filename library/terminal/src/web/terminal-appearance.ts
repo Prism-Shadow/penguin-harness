@@ -32,7 +32,7 @@ export interface TerminalChrome {
  * resolved there, so their light values are spelled out here too.
  */
 // ui-allow fixed-color: the light values themselves, for a light terminal inside a dark app
-const LIGHT_TOKENS = {
+export const LIGHT_TOKENS = {
   colorScheme: "light",
   "--background": "oklch(1 0 0)",
   "--foreground": "oklch(0.145 0 0)",
@@ -44,7 +44,7 @@ const LIGHT_TOKENS = {
   "--secondary-foreground": "oklch(0.205 0 0)",
   "--muted": "oklch(0.97 0 0)",
   "--muted-foreground": "oklch(0.54 0 0)",
-  "--accent": "oklch(0.97 0 0)",
+  "--accent": "oklch(0 0 0 / 0.04)",
   "--accent-foreground": "oklch(0.205 0 0)",
   "--border": "oklch(0.922 0 0)",
   "--input": "oklch(0.922 0 0)",
