@@ -876,10 +876,8 @@ describe("the palette panel", () => {
       `${S.commandPalette.tabs.conversations}, ${S.commandPalette.count(CONVERSATIONS.length)}`,
     );
     await type(field(), "dock");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 700));
-    });
-    expect(region.textContent).toBe(S.commandPalette.count(1));
+    // Said once typing pauses.
+    await vi.waitFor(() => expect(region.textContent).toBe(S.commandPalette.count(1)), 10_000);
   });
 
   it("counts what there is, not what is listed, and goes to the rest from its heading", async () => {
