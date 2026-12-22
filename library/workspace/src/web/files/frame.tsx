@@ -210,6 +210,7 @@ export function FilesToggle({
   onPressedChange,
   disabled,
   className,
+  ref,
   children,
 }: {
   label: string;
@@ -218,6 +219,8 @@ export function FilesToggle({
   onPressedChange: (pressed: boolean) => void;
   disabled?: boolean;
   className?: string;
+  /** The button itself, to give it the keyboard. */
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
   return (
@@ -225,6 +228,7 @@ export function FilesToggle({
       <TooltipTrigger
         render={
           <Button
+            ref={ref}
             variant="ghost"
             size="icon-sm"
             aria-label={label}
@@ -287,6 +291,8 @@ export interface FilesToolbarProps {
   onBack: () => void;
   treeVisible: boolean;
   onTreeVisibleChange: (visible: boolean) => void;
+  /** The tree's toggle: where the keyboard goes when the divider folds the tree away. */
+  treeToggleRef?: Ref<HTMLButtonElement>;
   labels: {
     /** The way back to the tree in one column. */
     back: string;
@@ -311,6 +317,7 @@ export function FilesToolbar({
   onBack,
   treeVisible,
   onTreeVisibleChange,
+  treeToggleRef,
   labels,
   crumbs,
   crumbTitle,
@@ -362,6 +369,7 @@ export function FilesToolbar({
           )}
           {!layout.narrow && (
             <FilesToggle
+              ref={treeToggleRef}
               label={labels.tree}
               pressed={treeVisible}
               onPressedChange={onTreeVisibleChange}
@@ -416,8 +424,11 @@ export interface FilesPanesProps {
   dividerLabel: string;
   /** The width to keep once a drag or a key is done with, already within bounds. */
   onTreeWidthCommit?: (px: number) => void;
-  /** The tree was dragged shut past its narrowest width. */
-  onTreeCollapsed?: () => void;
+  /**
+   * The divider was drawn or keyed past the tree's narrowest width, and leaves with the tree.
+   * `focused` says whether it held the keyboard, which then needs another place.
+   */
+  onTreeCollapsed?: (focused: boolean) => void;
   /** Drawn over both panes: drop feedback. */
   children?: ReactNode;
 }
@@ -678,7 +689,8 @@ function TreeSplit({
         if (!isUserInteraction) return;
         const px = Math.round(shareOf(shares));
         if (px <= 0) {
-          onTreeCollapsed?.();
+          const divider = handleEl.current;
+          onTreeCollapsed?.(divider !== null && divider === divider.ownerDocument.activeElement);
           return;
         }
         given.current = clampTreeWidth(px, layout.width.value ?? 0);

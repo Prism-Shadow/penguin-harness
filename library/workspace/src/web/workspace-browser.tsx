@@ -838,6 +838,7 @@ export function WorkspaceBrowser({
       : 0,
   );
   const layout = useFilesLayout(rootRef, treeWidth, initialDockWidth);
+  const treeToggle = useRef<HTMLButtonElement>(null);
   const narrow = layout.narrow;
 
   // --------------------------------------------------------------------------- loading
@@ -2871,6 +2872,7 @@ export function WorkspaceBrowser({
             onBack={backToTree}
             treeVisible={treeVisible}
             onTreeVisibleChange={setTree}
+            treeToggleRef={treeToggle}
             labels={{ back: S.files.backToList, tree: S.files.treeLabel }}
             crumbs={crumbSegments}
             crumbTitle={crumbPath}
@@ -2890,7 +2892,10 @@ export function WorkspaceBrowser({
           preview={previewPane}
           dividerLabel={S.files.treeWidth}
           onTreeWidthCommit={writeTreeWidth}
-          onTreeCollapsed={() => setTree(false)}
+          onTreeCollapsed={(focused) => {
+            setTree(false);
+            if (focused) treeToggle.current?.focus();
+          }}
         >
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,

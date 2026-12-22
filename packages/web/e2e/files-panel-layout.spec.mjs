@@ -3,7 +3,7 @@
  *
  * - The divider between the panes stays under the pointer through the whole drag, stops where the
  *   file has its least room, and the width it is let go at is kept. Dragged shut, the tree is
- *   hidden and its toggle says so.
+ *   hidden and its toggle says so. Shut from the keyboard, the toggle takes the focus.
  * - One layout of the panel at a new width puts both panes where they stay: nothing moves them
  *   again in the same frame.
  * - Under 480 px the panes share one column. A drag of the panel's edge through that width and back
@@ -142,6 +142,22 @@ test("the divider follows the pointer through a whole drag, and its width is kep
   await expect(divider(page)).toBeVisible();
   await settled(tree(page));
   expect(Math.abs((await widthOf(tree(page))) - kept)).toBeLessThanOrEqual(1);
+});
+
+test("the keyboard goes to the tree's toggle when the divider folds the tree away", async ({
+  page,
+}) => {
+  await openGuide(page);
+  const toggle = panel(page).getByRole("button", { name: "文件树", exact: true });
+  for (const key of ["Home", "Enter"]) {
+    await divider(page).focus();
+    await page.keyboard.press(key);
+    await expect(toggle, key).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle, key).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(divider(page), key).toBeVisible();
+    await settled(tree(page));
+  }
 });
 
 test("a new width of the panel lays its panes out once", async ({ page }) => {
