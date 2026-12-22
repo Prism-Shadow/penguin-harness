@@ -138,9 +138,16 @@ import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-pe
 import { useAgentSkills } from "../use-agent-skills";
 
 import { FilesPanelToggle } from "../dock-toggles";
+import { toastError } from "@prismshadow/penguin-ui";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
 const DRAFT_SAVE_DEBOUNCE_MS = 300;
+
+/**
+ * How long a message sent before the draft knows its Agent waits for it. The Agent list and the
+ * Project's defaults are two requests; past this the draft is kept and the person told.
+ */
+const SEND_READY_WAIT_MS = 15_000;
 
 /**
  * "Applied" markers for the route-state overrides (one slot per field, holding the last
@@ -862,8 +869,10 @@ export function DraftView({
   // First message sent: only now is the Session created (Agent / Workspace / Model / approval
   // mode are all locked in together), then the route jumps once sent; returns false on any
   // failure, so the input area keeps the draft and can resend.
-  const onSend = useCallback(
+  const sendNow = useCallback(
     async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
+      // Reached only through onSend below, which waits for the Agent and model; the in-flight
+      // guard holds because the composer stays busy until this returns.
       if (!agentId || !modelInfo || sendingRef.current) return false;
       sendingRef.current = true;
       // The draft's own docks, named now: the send takes round trips, and the user may be on
@@ -950,6 +959,55 @@ export function DraftView({
       discardDraft,
       navigate,
     ],
+  );
+
+  // The Agent is only named once the Agent list and the Project's defaults are in (the
+  // resolution effect above), and the composer can offer Send before then: the text and a model
+  // are all it checks. A message sent in that moment waits for the Agent, the composer busy
+  // meanwhile, then goes out as it would have; it is never dropped without a word. Should the
+  // Agent not come (no Agent to offer, a list that never loads), the draft stays as typed and a
+  // toast says why.
+  const ready = !!agentId && !!modelInfo;
+  const sendNowRef = useRef(sendNow);
+  sendNowRef.current = sendNow;
+  const readyWaiters = useRef(new Set<(ready: boolean) => void>());
+  useEffect(() => {
+    if (!ready) return;
+    for (const resolve of readyWaiters.current) resolve(true);
+    readyWaiters.current.clear();
+  }, [ready]);
+  useEffect(() => {
+    const waiters = readyWaiters.current;
+    return () => {
+      // Left before the Agent came: the composer the message waited in is gone with the page.
+      for (const resolve of waiters) resolve(false);
+      waiters.clear();
+    };
+  }, []);
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  const onSend = useCallback(
+    async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
+      if (!readyRef.current) {
+        const came = await new Promise<boolean>((resolve) => {
+          const done = (ok: boolean) => {
+            window.clearTimeout(timer);
+            readyWaiters.current.delete(done);
+            resolve(ok);
+          };
+          const timer = window.setTimeout(() => {
+            if (openRef.current) toastError(S.chat.sendAgentNotReady);
+            done(false);
+          }, SEND_READY_WAIT_MS);
+          readyWaiters.current.add(done);
+        });
+        if (!came) return false;
+      }
+      // The render that named the Agent has run (the effect above resolves after it), so this
+      // is the send that knows it.
+      return sendNowRef.current(input, goal);
+    },
+    [],
   );
 
   /**
