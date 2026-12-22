@@ -76,11 +76,10 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.goto("/");
   await expect(page.getByText("General Agent").first()).toBeVisible();
 
-  // The mode switch sits above the Project switcher; company mode shows the organization switcher.
-  const modeSwitch = page.getByRole("group", { name: "工作模式" });
-  await expect(modeSwitch).toBeVisible();
+  // The work mode is a choice in the account menu; company mode shows the organization switcher.
+  await page.locator('aside [data-sidebar="footer"] button[aria-haspopup="menu"]').first().click();
   // The option's accessible name carries the beta tag as a suffix ("公司 · 内测版").
-  await modeSwitch.getByRole("button", { name: /^公司/ }).click();
+  await page.getByRole("menuitemradio", { name: /^公司/ }).click();
   await expect(page).toHaveURL(/\/org/);
   // With no organization yet, the landing page offers creation directly (the switcher does too).
   await page.getByRole("button", { name: "新建组织", exact: true }).first().click();
@@ -185,7 +184,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
 
   // A click anywhere on a card opens its ticket in place.
   const board = `/org/${projectId}/${ORG}/tickets`;
-  const card = (title) => page.locator("[data-ticket-column] button", { hasText: title }).first();
+  const card = (title) => page.locator("[data-ticket-card]", { hasText: title }).first();
   await card("Build the marketplace site").click();
   const siteDialog = page.getByRole("dialog", { name: "Build the marketplace site" });
   await expect(siteDialog).toBeVisible();
