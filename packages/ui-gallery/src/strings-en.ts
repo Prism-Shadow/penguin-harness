@@ -238,8 +238,8 @@ export const en: GalleryStrings = {
     "settings-storage": {
       title: "Storage",
       description:
-        "Settings on Conversations & storage, at the storage section: what the data root holds with its usage bar by category, the breakdowns by Project and by folder, and the review dialogs that clean up temporary files and old chats.",
-      how: "The account menu at the bottom of the sidebar › Settings › Storage.",
+        "Settings on Conversations & storage, at the storage section: what the data root holds with its usage bar by category, the breakdowns by Project and by folder, and the reviews that clean up temporary files and old chats.",
+      how: "The account menu at the bottom of the sidebar › Settings › Conversations & storage.",
     },
     "desktop-window": {
       title: "Desktop window",

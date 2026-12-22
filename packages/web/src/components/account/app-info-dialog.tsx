@@ -22,7 +22,7 @@
  *
  * The flow and the actions live in `use-update-flow.ts`; this file only renders.
  */
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 
 import {
   Button,
@@ -144,15 +144,15 @@ export function AppInfoBody(props: AppInfoBodyProps) {
   const { mode, flow, currentVersion } = props;
   const step = nextStep(mode, flow);
   return (
-    <div className="flex flex-col gap-10">
+    <>
       <InsetGroup>
         <InsetGroupContent data-settings-anchor="version">
           <Item size="sm">
             <ItemMedia>
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-10 rounded-lg" />
+              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle className="text-base">{S.appName}</ItemTitle>
+              <ItemTitle className="text-base @max-xs:text-sm">{S.appName}</ItemTitle>
               {currentVersion !== null && (
                 <ItemDescription>
                   <VersionStamp
@@ -169,15 +169,12 @@ export function AppInfoBody(props: AppInfoBodyProps) {
       <InsetGroup>
         <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="updates">
-          <Item
-            size="sm"
-            className={`flex-wrap ${isOneLine(flow) ? "items-center" : "items-start"}`}
-          >
+          <Item size="sm">
             <RowIcon icon={RotateCwIcon} />
-            <ItemContent className="min-w-0 basis-64 gap-2">
+            <ItemContent className="gap-1.5">
               <Body mode={mode} flow={flow} />
             </ItemContent>
-            {step !== null && <ItemActions className="ms-auto">{step}</ItemActions>}
+            {step !== null && <ItemActions>{step}</ItemActions>}
           </Item>
         </InsetGroupContent>
         <InsetGroupFootnote>{S.update.unresponsiveHint}</InsetGroupFootnote>
@@ -203,7 +200,16 @@ export function AppInfoBody(props: AppInfoBodyProps) {
         onToggle={props.onToggleLicenses}
         panelId={props.licensesPanelId}
       />
-    </div>
+    </>
+  );
+}
+
+/** A row's name, which wraps into even lines rather than ending in an ellipsis. */
+function RowName({ children }: { children: ReactNode }) {
+  return (
+    <ItemTitle className="font-normal">
+      <span className="min-w-0 text-balance">{children}</span>
+    </ItemTitle>
   );
 }
 
@@ -213,7 +219,7 @@ function LinkRow({ icon, label, href }: { icon: KubaiIconComponent; label: strin
     <Item size="sm">
       <RowIcon icon={icon} />
       <ItemContent>
-        <ItemTitle className="font-normal">{label}</ItemTitle>
+        <RowName>{label}</RowName>
       </ItemContent>
       <ItemActions>
         <AddressLink href={href} />
@@ -226,11 +232,26 @@ function LinkRow({ icon, label, href }: { icon: KubaiIconComponent; label: strin
  * A link out of the app that shows the address it opens, without the scheme. The kit's `Link
  * external` draws it: a new tab isolated from this one, and the external-link glyph after the
  * text. Because that glyph is decorative, the accessible name also says the link opens in a new tab.
+ * An address too long for the line breaks after a slash, never inside a name.
  */
 function AddressLink({ href }: { href: string }) {
   return (
-    <Link href={href} external variant="standalone">
-      {href.replace(/^https:\/\//, "").replace(/\/$/, "")}
+    <Link
+      href={href}
+      external
+      // On a phone the arrow may hang past the line rather than take one of its own.
+      className="no-underline hover:underline @max-2xs:[&>svg]:-me-5"
+    >
+      {href
+        .replace(/^https:\/\//, "")
+        .replace(/\/$/, "")
+        .split(/(?<=\/)/)
+        .map((part) => (
+          <Fragment key={part}>
+            <span className="whitespace-nowrap">{part}</span>
+            <wbr />
+          </Fragment>
+        ))}
       <span className="sr-only"> · {S.appInfo.opensInNewTab}</span>
     </Link>
   );
@@ -365,22 +386,6 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
   }
 }
 
-/** Whether a state's body is a single line of text, which its button sits level with. */
-function isOneLine(flow: UpdateFlow): boolean {
-  switch (flow.kind) {
-    case "unknown":
-    case "unlinked":
-    case "checking":
-    case "up-to-date":
-    case "restarting":
-      return true;
-    case "error":
-      return flow.message === null && flow.detail === null;
-    default:
-      return false;
-  }
-}
-
 function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
   const check = (
     <Button size="sm" variant="outline" onClick={() => void checkForUpdates()}>
@@ -456,10 +461,10 @@ function Credits({
           <Item size="sm">
             <RowIcon icon={ScaleIcon} />
             <ItemContent>
-              <ItemTitle className="font-normal">{S.appInfo.copyright}</ItemTitle>
+              <RowName>{S.appInfo.copyright}</RowName>
             </ItemContent>
             <ItemActions>
-              <FoldTrigger>{S.appInfo.licenses}</FoldTrigger>
+              <FoldTrigger className="-me-2.75">{S.appInfo.licenses}</FoldTrigger>
             </ItemActions>
           </Item>
           <FoldContent keepMounted id={panelId} className="px-4 pb-4">

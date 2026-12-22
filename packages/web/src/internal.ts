@@ -59,6 +59,7 @@ export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
+export * from "./lib/arrived";
 export * from "./lib/instant-setting";
 export * from "./lib/local-first";
 export * from "./lib/machine-agent-lists";

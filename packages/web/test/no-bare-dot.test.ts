@@ -36,6 +36,11 @@ const EXPLAINED: Record<string, { most: number; why: string }> = {
     most: 1,
     why: "beside the words of the group's state",
   },
+  // To go: a card is to say how many wait, and to wear a window for a running app.
+  "library/workbench/src/web/app-center/app-tile.tsx": {
+    most: 2,
+    why: "a card's update and running marks, which its hint and its name put into words",
+  },
   "library/trace/src/web/traces/timeline-chart.tsx": {
     most: 1,
     why: "the live end of a bar in a chart",

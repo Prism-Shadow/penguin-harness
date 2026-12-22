@@ -467,7 +467,7 @@ function SidebarSeparator({
     <Separator
       data-slot="sidebar-separator"
       data-sidebar="separator"
-      className={cn("pk-sidebar-separator data-horizontal:w-auto", className)}
+      className={cn("pk-sidebar-separator bg-sidebar-border data-horizontal:w-auto", className)}
       {...props}
     />
   )

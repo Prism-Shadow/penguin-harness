@@ -32,6 +32,7 @@ import {
 import { FileDocument } from "@prismshadow/penguin-library-workspace/web/files/reader-tools";
 import { PathCapsulesProvider } from "@prismshadow/penguin-library-organization/web";
 import { ReplyMarkdown } from "@prismshadow/penguin-library-session/web/chat/reply-markdown";
+import { SessionUiStateProvider } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
 import { uiStringsFor } from "../src/lib/ui-strings";
 import { documentGrammar } from "../src/lib/document-grammar";
 
@@ -579,5 +580,74 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
         });
       }
     }
+  });
+});
+
+/**
+ * The theme's reveal (`data-reveal`, which the UI package's `ui-reveal` keys on) belongs to a reply
+ * arriving while the reader watches (the motion audit's F2):
+ * - Given a finished reply rendered again (history, a conversation switch), it carries no
+ *   `data-reveal`, so nothing blurs back in.
+ * - Given a reply streaming under a fading theme, it carries `data-reveal="fade"` (the reader sheet
+ *   keys its veil on it) and drops it once settled.
+ * - Given a theme that shows the stream at once, the block's own reveal plays once: the attribute
+ *   goes after `ui-reveal` ends, and a reply mounted again mid-stream (its conversation was left and
+ *   opened again) does not replay it.
+ */
+describe("ReplyMarkdown reveals only what arrives live", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("renders a finished reply with no reveal", async () => {
+    document.documentElement.style.setProperty("--ui-stream-reveal", "fade");
+    const { container, rerender } = mountDom(React.createElement("div"));
+    await rerender(React.createElement(ReplyMarkdown, { text: "Done already.", streaming: false }));
+    const hostEl = container.querySelector('[data-slot="markdown"]')!;
+    expect(hostEl.getAttribute("data-state")).toBe("done");
+    expect(hostEl.hasAttribute("data-reveal")).toBe(false);
+  });
+
+  it("reveals a streaming reply under its theme's style", async () => {
+    document.documentElement.style.setProperty("--ui-stream-reveal", "fade");
+    const { container, rerender } = mountDom(React.createElement("div"));
+    await rerender(React.createElement(ReplyMarkdown, { text: "Arriving", streaming: true }));
+    const hostEl = container.querySelector('[data-slot="markdown"]')!;
+    expect(hostEl.getAttribute("data-reveal")).toBe("fade");
+  });
+
+  it("plays an instant theme's block reveal once, also across a remount mid-stream", async () => {
+    document.documentElement.style.setProperty("--ui-stream-reveal", "instant");
+    const { container, rerender } = mountDom(React.createElement("div"));
+    const reply = (key: string, persistKey: string) =>
+      rerender(
+        React.createElement(
+          SessionUiStateProvider,
+          { scopeKey: "reveal-test", sessionId: "s1" } as never,
+          React.createElement(ReplyMarkdown, {
+            key,
+            text: "Arriving",
+            streaming: true,
+            persistKey,
+          }),
+        ),
+      );
+    const revealed = () =>
+      container.querySelector('[data-slot="markdown"]')!.getAttribute("data-reveal");
+    await reply("first", "reveal-1");
+    expect(revealed()).toBe("instant");
+    // jsdom has no AnimationEvent, where React may listen under the prefixed name.
+    for (const type of ["animationend", "webkitAnimationEnd"]) {
+      const end = new Event(type, { bubbles: true });
+      Object.defineProperty(end, "animationName", { value: "ui-reveal" });
+      await act(async () => {
+        container.querySelector('[data-slot="markdown"]')!.dispatchEvent(end);
+      });
+    }
+    expect(revealed()).toBeNull();
+    await reply("again", "reveal-1");
+    expect(revealed()).toBeNull();
+    await reply("another reply", "reveal-2");
+    expect(revealed()).toBe("instant");
   });
 });
