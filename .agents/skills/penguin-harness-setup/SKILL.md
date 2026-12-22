@@ -46,18 +46,17 @@ the `pnpm install` line; it shares no `node_modules` with the first checkout.
 ## 3. Build
 
 ```sh
-pnpm build
+node scripts/ci-build.mjs "@prismshadow/penguin-cli...,@prismshadow/penguin-web..."
 ```
 
-Build before anything else: packages import each other's `dist/`. The build needs the network for
-the plugins it stages, and its last step links this checkout's CLI as the global `penguin`. On a
-machine where the user already has a `penguin` they rely on, leave that step out:
-
-```sh
-pnpm -r build
-```
+Packages import each other's `dist/`, so build before testing or type checking. This builds the
+CLI, the server, the Web App and all they depend on, and nothing outside the checkout changes.
 
 Check: `node packages/cli/dist/penguin.js --version` prints the version in the root `package.json`.
+
+`pnpm build` builds everything, the public sites too. It clones other repositories from github.com
+for them and links this checkout's CLI as the global `penguin`, replacing one the user may rely
+on. Run it only when the task needs a site, and say so first.
 
 ## 4. Run it on a throwaway data root
 
@@ -67,7 +66,8 @@ Set the two variables on the one command; never export them.
 PENGUIN_HOME="$(mktemp -d)" PENGUIN_SEED_ADMIN_PASSWORD=penguin-setup-check pnpm dev > dev.log 2>&1 &
 ```
 
-Check, once the first start has settled (it prebuilds, so allow a few minutes):
+Check, once the first start has settled (it checks its own prebuild first, so allow a few
+minutes):
 
 ```sh
 curl --noproxy '*' -s -o /dev/null -w '%{http_code}\n' http://localhost:7365/
