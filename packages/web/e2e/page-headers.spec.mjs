@@ -27,11 +27,12 @@ const WIDTHS = [
   ]),
 ].sort((a, b) => b - a);
 
-/** What is wrong with the header now, and the names of its actions. */
+const nameOf = (el) =>
+  (el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent).trim().slice(0, 40);
+
+/** What is wrong with the header now, and the names of the actions on it. */
 function header(phone) {
   const seen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  const nameOf = (el) =>
-    (el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent).trim().slice(0, 40);
   const CONTROL = "button, a[href], input, select, [role=combobox], [role=tab], [role=radio]";
   const head =
     [...document.querySelectorAll('[data-slot="page-header"], [data-session-toolbar]')].find(
@@ -101,10 +102,7 @@ function header(phone) {
   const page = document.scrollingElement;
   if (page.scrollWidth > innerWidth + 1) faults.push("the window scrolls sideways");
   const actions = head?.querySelector('[data-slot="page-header-actions"]');
-  const names = [
-    ...(actions?.querySelectorAll(CONTROL) ?? []),
-    ...document.querySelectorAll(`.pk-page-header-menu :is(${CONTROL})`),
-  ].map(nameOf);
+  const names = [...(actions?.querySelectorAll(CONTROL) ?? [])].filter(seen).map(nameOf);
   return {
     faults,
     cut,
@@ -136,6 +134,27 @@ async function survey(widths) {
     window.frameElement.style.width = `${width}px`;
     await drawn();
   };
+  /** The actions that are neither on the row nor in its menu; each set of them is looked up once. */
+  const looked = new Map();
+  const missing = async (whole, names) => {
+    const away = whole.filter((name) => !names.includes(name));
+    const key = away.join("|");
+    if (away.length > 0 && !looked.has(key)) {
+      const more = [...document.querySelectorAll('[data-slot="page-header-actions"] button')].find(
+        (el) => /^(更多操作|More actions)$/.test(el.ariaLabel) && el.checkVisibility(),
+      );
+      more?.click();
+      await drawn();
+      const held = [...document.querySelectorAll(".pk-page-header-menu *")].map(nameOf);
+      more?.click();
+      await drawn();
+      looked.set(
+        key,
+        away.filter((name) => !held.includes(name)),
+      );
+    }
+    return looked.get(key) ?? [];
+  };
   const wrong = {};
   let whole = null;
   let cut = null;
@@ -148,7 +167,7 @@ async function survey(widths) {
       await at(width);
       const now = header(phone);
       whole ??= now.names;
-      const gone = whole.filter((name) => !now.names.includes(name));
+      const gone = await missing(whole, now.names);
       for (const fault of [...now.faults, ...gone.map((name) => `${name} is gone`)])
         (wrong[fault] ??= []).push(`${width}${folded ? " folded" : ""}`);
       if (now.cut !== null && !phone) cut ??= { width, text: now.cut };
@@ -181,7 +200,7 @@ for (const [platform, locale, textSize] of [
     await page.setViewportSize({ width: WIDTHS[0], height: 900 });
     const pages = await shellPages(page, `heads_${platform}`, "password123");
     await setAccountPrefs(page.request, { lang: locale, textSize });
-    const script = `(${standInBridge})("${platform}"); (${still})(); ${header} window.survey = ${survey};`;
+    const script = `(${standInBridge})("${platform}"); (${still})(); const nameOf = ${nameOf}; ${header} window.survey = ${survey};`;
     const visit = async (app, entry) => {
       const { wrong, cut } = await app.evaluate((widths) => window.survey(widths), WIDTHS);
       expect.soft(wrong, entry.name).toEqual({});
