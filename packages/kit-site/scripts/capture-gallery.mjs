@@ -47,7 +47,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 // Pure data, read by Node's type stripping (the module documents that it carries no value import).
-import { settled } from "../../ui-gallery/scripts/settled.mjs";
+import { fixDate, settled } from "../../ui-gallery/scripts/still-picture.mjs";
 import { CAPTURE_CLOCK, SURFACE_IDS, surfaceById } from "../../ui-gallery/src/app/surfaces.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -216,7 +216,7 @@ try {
       timezoneId: CAPTURE_CLOCK.timezoneId,
     });
     const page = await context.newPage();
-    await page.clock.setFixedTime(new Date(CAPTURE_CLOCK.time));
+    await fixDate(page, CAPTURE_CLOCK.time);
     for (const mode of modes) {
       for (const lang of langs) {
         const dir = path.join(root, view, `${mode}-${lang}`);
