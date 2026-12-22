@@ -8,6 +8,10 @@
  * - Given a Chinese word being composed when the Session is ready, home stays until the word is
  *   committed. Given another one being composed when the conversation is drawn, it is committed
  *   whole, and both words are in the composer with the focus.
+ * - Given the conversation still loading, when the person opens New chat with its keys, or another
+ *   conversation from Search, the next keys go to that one's composer; what was typed for the
+ *   first waits in its own.
+ * - Given its history cannot be read, nothing out of sight keeps the keyboard.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -17,15 +21,28 @@ const MESSAGE = "the first message";
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
 const isHistory = (call) => /\/sessions\/[^/]+\/history(\?|$)/.test(call.path);
 
+/** The title of a conversation that is there before the message goes, with nothing said in it. */
+const EARLIER = "Chart the northern harbour";
+async function earlierConversation(page, project) {
+  const made = await page.request.post(`${project}/agents/default_agent/sessions`, {
+    data: { provider: "custom", modelId: "claude-4-8" },
+  });
+  const { sessionId } = (await made.json()).session;
+  const api = `${project.split("/projects/")[0]}/sessions/${sessionId}`;
+  const titled = await page.request.patch(api, { data: { title: EARLIER } });
+  expect(titled.ok(), "title the earlier conversation").toBeTruthy();
+  return sessionId;
+}
+
 /** Sends MESSAGE from home; the first Task and the new Session's history wait for their release. */
 async function sendFromHome(page, user) {
-  await mockProject(page, user);
+  const earlier = await earlierConversation(page, await mockProject(page, user));
   const frames = await watchSocket(page);
   const task = Promise.withResolvers();
   const history = Promise.withResolvers();
   frames.slowDown(async (call) => {
     if (isTask(call)) await task.promise;
-    if (isHistory(call)) await history.promise;
+    if (isHistory(call) && !call.path.includes(earlier)) await history.promise;
     return 0;
   });
   await page.goto("/chat/new");
@@ -68,6 +85,59 @@ test("every key typed after Enter is in the conversation's composer, in order", 
   await page.keyboard.type("v");
   await expect(box).toHaveValue("abc def ghi jkl mno\npqr svu");
   await expect(sentMessages(page)).toHaveText(MESSAGE);
+});
+
+/** The two ways to another page that leave the focus where it was, or give it back there. */
+const LEAVE = {
+  "New chat's keys": async (page) => {
+    await page.keyboard.press("ControlOrMeta+Alt+n");
+    await expect(page).toHaveURL(/\/chat\/new/);
+  },
+  Search: async (page) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    const search = page.getByRole("dialog");
+    await expect(search.getByRole("combobox")).toBeFocused();
+    await page.keyboard.type("northern harbour");
+    await expect(search.getByRole("option", { selected: true })).toContainText(EARLIER);
+    await page.keyboard.press("Enter");
+    await expect(search).toHaveCount(0);
+  },
+};
+for (const [way, leave] of Object.entries(LEAVE)) {
+  test(`leaving the conversation while it loads takes the keyboard along: ${way}`, async ({
+    page,
+  }) => {
+    const { frames, task, history } = await sendFromHome(page, "homesendleave");
+    await page.keyboard.type("for the first");
+    task.resolve();
+    await conversationLoading(page, frames);
+    const first = page.url();
+
+    await leave(page);
+    const box = composer(page).filter({ visible: true });
+    await expect(box).toBeFocused();
+    expect(page.url()).not.toBe(first);
+    await page.keyboard.type("something new");
+    await expect(box).toHaveValue("something new");
+
+    history.resolve();
+    await page.goBack();
+    await expect(page).toHaveURL(first);
+    await expect(box).toHaveValue("for the first");
+    await expect(sentMessages(page)).toHaveText(MESSAGE);
+  });
+}
+
+test("a conversation that cannot be read keeps no hidden box in use", async ({ page }) => {
+  const { frames, task } = await sendFromHome(page, "homesendgone");
+  await page.keyboard.type("for later");
+  task.resolve();
+  await conversationLoading(page, frames);
+  const read = frames.calls.find(isHistory);
+  frames.emit(read.path, "error", { code: "internal", message: "no history" });
+  await expect(page.getByRole("button", { name: /重试|Retry/ })).toBeVisible();
+  await expect(page.locator("textarea[data-next-message]")).toHaveCount(0);
+  await expect(page.locator("body")).toBeFocused();
 });
 
 test("a word being composed is never cut off by the change of page", async ({ page }) => {

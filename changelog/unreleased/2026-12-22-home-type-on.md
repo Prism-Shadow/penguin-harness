@@ -13,4 +13,5 @@ After the first message was sent from the home page, keys typed without a click 
 - A word being composed with an input method, as in Chinese, is never cut off: the change of page and of text box waits until it is committed.
 - Enter pressed before the conversation has loaded sends nothing, and the text stays. Shift+Enter starts a new line.
 - If you click elsewhere meanwhile, the text still arrives, and the focus stays where you put it.
+- If you open another page before the conversation has loaded, you type there. What you wrote for the conversation waits in its composer.
 - On a touch screen nothing changes: the on-screen keyboard closes with the page.

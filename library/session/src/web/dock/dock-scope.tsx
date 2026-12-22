@@ -15,12 +15,15 @@ import {
  * send creates; pages with no Session scope to a placeholder. A Session's paired tool page takes
  * its tab here; it brings a dock the user put away back only when the user asked for it. The
  * modules listening on `DockModule.scopeListeners` hear of each change first (dock-listeners.ts).
+ * A message begun for a conversation that is still loading (type-ahead.ts) ends here too, once
+ * that conversation is no longer the one on screen.
  * Layout effect, not a plain one: it has to land before the chat page's docks paint, or the
  * outgoing conversation's docks flash on the incoming one.
  */
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useMatch } from "react-router";
 
+import { endTyping } from "../chat/type-ahead";
 import { announceDockScope } from "./dock-listeners";
 
 import { setDockScope, attachDockPage, detachDockPage, setDockFullscreen } from "./dock-state";
@@ -61,6 +64,8 @@ export function DockScope() {
     announceDockScope({ scope: dockScope, projectId });
     setDockScope(dockScope, windowKey);
   }, [scope, windowKey, currentProject?.projectId]);
+  const onScreen = sessionRoute ?? scope;
+  useLayoutEffect(() => endTyping((id) => id !== onScreen), [onScreen, location.pathname]);
   useLayoutEffect(() => {
     const owner = windowKey ?? scope;
     const sameScope = previousScope.current === owner;

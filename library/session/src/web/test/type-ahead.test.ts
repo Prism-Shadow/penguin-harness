@@ -10,6 +10,9 @@
  * - Given a word being composed when the composer comes on screen, it takes over only once the
  *   word is committed.
  * - Given the person clicked elsewhere meanwhile, the composer gets the text and not the focus.
+ * - Given the person moved on to another page before the composer was on screen, or its history
+ *   could not be read, nothing out of sight has the keyboard any more, and the composer still gets
+ *   the text once it is on screen. Moving to the conversation itself changes nothing.
  * - Given the person was not typing in home's box, or the primary pointer is a finger, nothing
  *   takes the keyboard.
  */
@@ -17,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Activity, createElement as h, useRef, useState } from "react";
 import {
   composed,
+  endTyping,
   holdTyping,
   typingHeld,
   useTypeAhead,
@@ -132,6 +136,25 @@ describe("typing on after a send from home", () => {
     await run(() => show(true));
     await waitFor(() => composer().value === "for later");
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it.each([
+    ["another page is opened", () => endTyping(() => true)],
+    ["another conversation is opened", () => endTyping((id) => id !== "session-other")],
+    ["the history could not be read", () => endTyping((id) => id === SESSION)],
+  ])("gives the keyboard up when %s, and keeps the text", async (_, leave) => {
+    pointer(false);
+    await mount(h(Conversation));
+    holdTyping(homeBox(""), SESSION, "", () => {});
+    endTyping((id) => id !== SESSION);
+    expect(typingHeld()).toBe(true);
+    type(standIn()!, "for later");
+
+    leave();
+    expect(typingHeld()).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+    await run(() => show(true));
+    await waitFor(() => composer().value === "for later");
   });
 
   it("takes no keyboard nobody types on", () => {

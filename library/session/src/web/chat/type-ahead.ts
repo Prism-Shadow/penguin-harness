@@ -9,6 +9,10 @@
  * lies where home's box was, so an input method opens its candidates there; whatever stands in for
  * the composer on screen can show its text (`textarea[data-next-message]`).
  *
+ * It has the keyboard only while its conversation is on screen and still being read: it gives it
+ * up when the person moves on to another page, or the history could not be read
+ * ({@link endTyping}). The text is the conversation's draft, and its composer still takes it.
+ *
  * A word being composed (Chinese, Japanese, Korean input) lives in the box it was begun in, and
  * moving the focus would cut it off: both changes wait until it is committed ({@link composed}).
  *
@@ -113,6 +117,11 @@ export function holdTyping(
   document.body.append(box);
   box.focus({ preventScroll: true });
   box.setSelectionRange(caret(from.selectionStart), caret(from.selectionEnd));
+}
+
+/** Takes the keyboard from the stand-ins of the Sessions `of` picks. What they hold is kept. */
+export function endTyping(of: (sessionId: string) => boolean): void {
+  for (const [sessionId, box] of held) if (of(sessionId)) box.remove();
 }
 
 /**
