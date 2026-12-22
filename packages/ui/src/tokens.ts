@@ -353,6 +353,8 @@ export const TOKEN_GROUPS = [
       // halo). The kit builds every step from them; the four above override whole steps.
       "--ui-shadow-ambient",
       "--ui-shadow-key",
+      // A layer over the page is solid and blurs nothing: the first three are read nowhere, and stay
+      // because an installed pack that sets a name outside the contract is refused.
       "--ui-glass-bg",
       "--ui-glass-blur",
       "--ui-glass-saturate",
