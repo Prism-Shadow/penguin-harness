@@ -9,9 +9,9 @@
  * The mark is set on the element, not rendered: it describes the change, not the page, and taking
  * it away must not render the pages again.
  */
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useInsertionEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useNavigationType } from "react-router";
-import { pageSessionId, type OpenPage } from "@prismshadow/penguin-web/internal";
+import { pageSessionId, sessionAppPair, type OpenPage } from "@prismshadow/penguin-web/internal";
 import {
   DRAFT_SESSION_ID,
   parkedDraftIdOf,
@@ -20,6 +20,14 @@ import { timing } from "../motion";
 import { holdComposer } from "./composer-hold";
 
 type Page = Pick<OpenPage, "kind" | "path" | "sessionHost" | "id">;
+
+/** The page a change is told by: a conversation, also while an app docked beside it has the focus. */
+export function pageOnScreen(
+  layout: Parameters<typeof sessionAppPair>[0],
+  current: OpenPage | null,
+): OpenPage | null {
+  return sessionAppPair(layout)?.session ?? current;
+}
 
 function isDraft(page: Page): boolean {
   const id = pageSessionId(page as OpenPage);
@@ -45,21 +53,30 @@ export function usePageSwitch(area: RefObject<HTMLElement | null>, current: Open
   const latest = useRef({ current, replaced });
   latest.current = { current, replaced };
   const shown = useRef(current);
+  const change = useRef<{ kind: "conversation" | "sent"; from: string } | null>(null);
   const id = current?.id;
-  useLayoutEffect(() => {
+  // Before any layout effect: one inside a page that measures something makes the browser start
+  // the slots' transitions there and then, so the mark they are timed by must already be on.
+  useInsertionEffect(() => {
     const { current: to, replaced: byReplace } = latest.current;
     const from = shown.current;
     shown.current = to;
-    const el = area.current;
     const kind = pageSwitch(from, to, byReplace);
-    if (!el || !from || !kind) return;
-    el.dataset.pageSwitch = kind;
-    const release = kind === "sent" ? holdComposer(el, from.id) : undefined;
-    const end = () => delete el.dataset.pageSwitch;
-    const timer = setTimeout(end, Number(timing("effects-default").duration) || 0);
+    change.current = from && kind ? { kind, from: from.id } : null;
+    if (kind && area.current) area.current.dataset.pageSwitch = kind;
+    else delete area.current?.dataset.pageSwitch;
+  }, [area, id]);
+  useLayoutEffect(() => {
+    const el = area.current;
+    const made = change.current;
+    if (!el || !made) return;
+    const release = made.kind === "sent" ? holdComposer(el, made.from) : undefined;
+    const timer = setTimeout(
+      () => delete el.dataset.pageSwitch,
+      Number(timing("effects-default").duration) || 0,
+    );
     return () => {
       clearTimeout(timer);
-      end();
       release?.();
     };
   }, [area, id]);

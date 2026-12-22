@@ -21,7 +21,7 @@ import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
 import { fadeIn, timing, usePresence } from "../motion";
 import { HOLDING } from "./composer-hold";
-import { usePageSwitch } from "./page-switch";
+import { pageOnScreen, usePageSwitch } from "./page-switch";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
@@ -143,7 +143,7 @@ export function PageArea({
     };
   }, []);
   const mainRef = useRef<HTMLElement>(null);
-  usePageSwitch(mainRef, current);
+  usePageSwitch(mainRef, workspace.exitFullScreen ? current : pageOnScreen(layout, current));
   // The full-page exit fades in with the full page and out when it ends; it keeps its last way
   // out while it leaves.
   const ballBox = useRef<HTMLDivElement>(null);

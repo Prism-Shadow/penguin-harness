@@ -2,20 +2,22 @@
 /**
  * The page area's changes of page that the slots time differently (page-workspace/page-switch.ts)
  * and the composer that stays through the first send (composer-hold.ts), through a real router:
- * - One conversation giving way to another marks the area "conversation", from the very commit of
- *   the change until the new page has faded in, and no longer: a later close is not part of it.
+ * - One conversation giving way to another marks the area "conversation" until the new page has
+ *   faded in, and no longer: a later close is not part of it. The mark is on before any page's
+ *   layout effect runs, since one that measures starts the slots' transitions.
+ * - A conversation with an app docked beside it gives way as a conversation, the app focused or not.
  * - New chat becoming the conversation it created (the route is replaced) is marked "sent". Opening
  *   another conversation from New chat is an ordinary switch. Any other change has no mark.
  * - After a first send there is a composer at full strength in every frame: a still picture of New
  *   chat's, inert, with its typed text, until the conversation draws its own; then only that one.
  * - A conversation that never draws one, or another change of page, lets the picture go.
  */
-import { act, createElement as h, useRef } from "react";
+import { act, createElement as h, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
-import { usePageSwitch } from "../page-workspace/page-switch";
+import { pageOnScreen, pageSwitch, usePageSwitch } from "../page-workspace/page-switch";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,6 +33,15 @@ const foot = (id: string) =>
     { "data-slot": "composer-footer", id: `foot-${id}` },
     h("textarea", { defaultValue: "" }),
   );
+
+/** The mark as a page's own layout effect found it. */
+let found: string | undefined;
+function Measures({ on }: { on: boolean }) {
+  useLayoutEffect(() => {
+    if (on) found = area().dataset.pageSwitch;
+  }, [on]);
+  return null;
+}
 
 /** A page area as PageArea draws it: a slot per page, the one on screen with `data-pane`. */
 function Area() {
@@ -58,6 +69,7 @@ function Area() {
           "data-pane": id === current?.id ? "full" : undefined,
         },
         (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
+        h(Measures, { on: id === current?.id }),
       ),
     ),
   );
@@ -113,6 +125,7 @@ describe("the page area's mark", () => {
     await mount("/chat/a");
     expect(mark()).toBeUndefined();
     await visit("/chat/b");
+    expect(found).toBe("conversation");
     expect(mark()).toBe("conversation");
     await pass(231);
     expect(mark()).toBe("conversation");
@@ -128,6 +141,23 @@ describe("the page area's mark", () => {
     expect(mark()).toBeUndefined();
     await visit("/agents");
     expect(mark()).toBeUndefined();
+  });
+
+  it("takes a conversation with a focused app docked beside it for the conversation", () => {
+    const [a, b, app] = [
+      { id: "chat:a", kind: "session", title: "", path: "/chat/a" },
+      { id: "chat:b", kind: "session", title: "", path: "/chat/b" },
+      { id: "catalog", kind: "catalog", title: "", path: "/apps", catalogDock: true },
+    ] as OpenPage[] as [OpenPage, OpenPage, OpenPage];
+    const pages = [a, b, app];
+    const showing = (current: OpenPage, ...visible: OpenPage[]) =>
+      pageOnScreen(
+        { pages, visible: visible.map((page) => page.id), focus: current.id } as never,
+        current,
+      );
+    expect(pageSwitch(showing(app, a, app), showing(b, b), false)).toBe("conversation");
+    // Shown alone, the app is the page.
+    expect(showing(app, app)).toBe(app);
   });
 
   it("goes when the next change is an ordinary one", async () => {
