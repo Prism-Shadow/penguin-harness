@@ -20,7 +20,6 @@ import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
 import { UpdateDot } from "./account-avatar";
 import { DestinationIcon } from "./nav-icon";
-import { projectDisplayName } from "../../state/project";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
@@ -211,24 +210,12 @@ export function createMainSidebarNavigation(
   };
 
   /**
-   * The column's foot (account-footer.tsx): the account's avatar and the current Project's name,
-   * opening the account menu, then help, the archived chats and Settings. In company mode the
-   * Project rows are not in the menu (the organization switcher heads the column), so the row
-   * names the account instead. A note a plugin contributed for the account is named on the
-   * anchor (hint and accessible name).
+   * The column's foot (account-footer.tsx): the account's row. A note a plugin contributed for
+   * the account is named on it (hint and accessible name).
    */
-  const accountNote = notes.get("account") ?? null;
-  const accountName = user?.displayName ?? user?.userId ?? "";
-  const footerLabel =
-    currentMode < 0 && scope.currentProject
-      ? projectDisplayName(scope.currentProject)
-      : accountName;
   const accountMarks = marksFor(slotBadges, "account").map(({ id, Mark }) => <Mark key={id} />);
   const footer = {
-    user,
-    label: footerLabel,
-    accountName,
-    note: accountNote,
+    note: notes.get("account") ?? null,
     marks: accountMarks.length > 0 ? accountMarks : undefined,
   };
   return {

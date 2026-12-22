@@ -26,7 +26,7 @@
     "./web/projects/project-dialogs/project-settings-dialog": "./src/web/projects/project-dialogs/project-settings-dialog.tsx",
     "./web/projects/project-dialogs/security-policy-section": "./src/web/projects/project-dialogs/security-policy-section.tsx",
     "./web/projects/project-settings-layer": "./src/web/projects/project-settings-layer.tsx",
-    "./web/projects/project-menu": "./src/web/projects/project-menu.tsx",
+    "./web/projects/project-switcher": "./src/web/projects/project-switcher.tsx",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

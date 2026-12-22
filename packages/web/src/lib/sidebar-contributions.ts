@@ -27,9 +27,16 @@ export interface SidebarSection {
   Scope?: ComponentType<SidebarScopeProps>;
   /** Mounted in the column's overlay slot for as long as the column is, inside every scope. */
   Overlays?: ComponentType;
-  /** The block itself, mounted only while its mode is current. */
-  Full: ComponentType<{ onNavigate?: () => void }>;
-  /** The rail's form of the block, below the rail's page entries; absent = not on the rail. */
+  /**
+   * The block itself, mounted only while its mode is current. `modes`, given to a `header`
+   * section: the work mode's choice, a `DropdownMenuGroup` the switcher's menu ends with; absent
+   * while there is only one mode.
+   */
+  Full: ComponentType<{ onNavigate?: () => void; modes?: ReactNode }>;
+  /**
+   * The rail's form of the block: a `header` section's is the rail's first entry, a `body`
+   * section's stands below the page entries; absent = not on the rail.
+   */
   Rail?: ComponentType;
 }
 

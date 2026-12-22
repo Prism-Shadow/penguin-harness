@@ -12,7 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@prismshadow/penguin-kit";
-import { ArchiveIcon, HistoryIcon, SettingsIcon, SquarePenIcon } from "kubai-icons-react/line";
+import { HistoryIcon, SquarePenIcon } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
 import { CommandKbd } from "../../components/ui/chord-kbd";
@@ -24,14 +24,12 @@ import { navPagesOf, pageTitle, useWebAppPages } from "../index";
 import { useAuth } from "../../state/auth";
 import { useProject } from "../../state/project";
 import { useSessions } from "../../state/sessions";
-import { requestSettings } from "../../lib/settings-request";
 
 import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
 import { AccountAvatar, UpdateDot } from "./account-avatar";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
-import { HelpMenu } from "./account-footer";
 import { SidebarToggle } from "../window-chrome";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
@@ -44,12 +42,11 @@ const RAIL_ITEM = "justify-center";
 
 /**
  * The folded navigation column: the unfold button on top (in the desktop window it is the top
- * row's sidebar toggle instead, and the rail has none); below it, in product-specified order,
- * last conversation / new chat / Agents / App Center (the system apps are the App Center's tiles,
+ * strip's sidebar toggle instead, and the rail has none); below it, in product-specified order,
+ * the Project switcher / last conversation / new chat / Agents / App Center (the system apps are the App Center's tiles,
  * and its entry is lit on their pages); the user avatar at the bottom, opening the same account
- * menu the pinned sidebar's footer row does (its Projects, without the work mode), with Settings
- * above it and the update button above that while the software update has something to do or
- * something moving. No logo.
+ * menu the pinned sidebar's footer row does, with the update button above it while the software
+ * update has something to do or something moving. No logo.
  *
  * In company mode the top slot is the organization's all-hands channel, the slot after it stays
  * empty, the organization's pages replace the development ones, and its other channels, desks
@@ -152,13 +149,10 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
     (notes.get("account") ?? null) !== null
       ? `${accountName ?? ""} · ${notes.get("account") ?? null}`
       : (accountName ?? S.auth.admin);
-  // What the avatar opens: the account and its Projects, or (company mode, whose menu has no
-  // Project rows) the account alone.
-  const avatarSays = inCompany ? S.nav.account : S.nav.userSettings;
   const avatarTooltip =
     (notes.get("account") ?? null) !== null
-      ? `${avatarSays} · ${notes.get("account") ?? null}`
-      : avatarSays;
+      ? `${S.nav.account} · ${notes.get("account") ?? null}`
+      : S.nav.account;
 
   return (
     <>
@@ -173,6 +167,14 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
         <SidebarGroup>
           <nav aria-label={S.nav.mainNav}>
             <SidebarMenu indicator="soft">
+              {/* The switcher's mark, where the pinned sidebar has its row. */}
+              {sectionsIn(sections, modeKey, "header").map(({ id, section: { Rail: Switcher } }) =>
+                Switcher ? (
+                  <SidebarMenuItem key={id}>
+                    <Switcher />
+                  </SidebarMenuItem>
+                ) : null,
+              )}
               {/* 1. Last conversation: a history mark (a clock read backwards) — the entry goes
                 BACK to where the user was. Lit on any non-draft conversation. Disabled (tooltip
                 kept) only once the list has settled with no non-archived Session — while it is
@@ -276,33 +278,6 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
           {/* The software update's one prompt, above the avatar it sits beside in the pinned
               sidebar; there only while the update has something to do or something moving. */}
           <RailUpdate className={RAIL_ITEM} />
-          {/* The pinned footer's three buttons, one per row: help (its menu holds About), the
-              archived chats and Settings, since the account menu holds none of them. */}
-          <SidebarMenuItem>
-            <HelpMenu
-              trigger={<SidebarMenuButton aria-label={S.nav.help} className={RAIL_ITEM} />}
-            />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              aria-label={S.nav.archivedChats}
-              tooltip={S.nav.archivedChats}
-              className={RAIL_ITEM}
-              onClick={() => requestSettings({ section: "archived" })}
-            >
-              <ControlIcon icon={ArchiveIcon} />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              aria-label={S.settings.title}
-              tooltip={S.settings.title}
-              className={RAIL_ITEM}
-              onClick={() => requestSettings()}
-            >
-              <ControlIcon icon={SettingsIcon} />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
           <SidebarMenuItem>
             {/* The account menu opens here, on the rail, off its outer edge, instead of the
                 avatar expanding the sidebar first: Settings, the App info row and signing out all
@@ -311,9 +286,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                 menu is open. */}
             <UserMenu
               tooltip={avatarTooltip}
-              groups={sectionsIn(sections, modeKey, "menu").map(({ id, section: { Full } }) => (
-                <Full key={id} />
-              ))}
+              rail
               trigger={({ open }) => (
                 <SidebarMenuButton
                   size="lg"

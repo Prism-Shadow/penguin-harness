@@ -108,8 +108,9 @@ test("archived chats live on the Settings page, and an archived URL shows its st
     page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
   ).toHaveCount(0);
 
-  // Settings › 已归档对话, from the sidebar foot's archive button.
-  await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();
+  // Settings › 已归档对话, from the account menu at the sidebar's foot.
+  await sidebar.locator('[data-sidebar="footer"] button[aria-haspopup="menu"]').click();
+  await page.getByRole("menuitem", { name: "已归档对话", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/conversations\/archived/);
   const dialog = page.locator('[data-slot="sidebar-inset"]');
   for (const title of [

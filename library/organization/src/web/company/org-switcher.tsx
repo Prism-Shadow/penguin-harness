@@ -12,7 +12,7 @@
  * Beside it lives what the sidebar shows in place of a channel list while the user has no
  * organization at all — the same create dialog, reached from the slot where the list would be.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
   Badge,
@@ -81,9 +81,12 @@ export function OrgMark({ orgKey: key }: { orgKey: string | null }) {
  */
 export function OrgSwitcher({
   onNavigate,
+  modes,
   rail = false,
 }: {
   onNavigate?: () => void;
+  /** The work mode's choice (the frame's), which the menu ends with. */
+  modes?: ReactNode;
   rail?: boolean;
 }) {
   const navigate = useNavigate();
@@ -248,6 +251,12 @@ export function OrgSwitcher({
               <SettingsIcon />
               {S.company.orgSettings}
             </DropdownMenuItem>
+          )}
+          {modes !== undefined && (
+            <>
+              <DropdownMenuSeparator />
+              {modes}
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

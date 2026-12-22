@@ -1,14 +1,14 @@
 /**
  * The pinned sidebar's column, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering):
  *
- *   SidebarHeader   the SidebarTrigger outside the desktop window (whose top row carries its
- *                   own); in company mode the organization switcher beside it
+ *   SidebarHeader   the switcher, one row naming the current Project (company mode: the
+ *                   organization), its menu ending with the work mode; outside the desktop
+ *                   window, whose top strip carries its own, the SidebarTrigger before it
  *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
  *                   (Agents, the App Center, and whatever a module contributes), Search — whose
  *                   current row is one soft fill sliding between them (`indicator="soft"`)
  *   SidebarContent  the Session list, or company mode's rows and lists
- *   SidebarFooter   the account and Project row with help, archived chats and Settings
- *                   (account-footer.tsx); its menu holds the Projects and the work mode
+ *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu
  *
  * The fixed block never scrolls and no entry in it can be starred, dragged or folded away
  * (PRFC-0033). Company mode has no New chat or Search — a channel is made rarely, from the
@@ -158,14 +158,15 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   );
 
   /**
-   * The work mode, in the account menu: Development | Company, offered only while company mode is
-   * available (the admin master switch and the user's own switch both on); the choice persists
-   * per user. It is a rare switch, so it sits with the account rather than over the nav. The beta
-   * tag rides on Company — the mark stands on the word it qualifies.
+   * The work mode, at the end of the switcher's menu: Development | Company, offered only while
+   * company mode is available (the admin master switch and the user's own switch both on); the
+   * choice persists per user. It says which kind of place the switcher names, and it is a rare
+   * switch, so it sits in that menu rather than over the nav. The beta tag rides on Company — the
+   * mark stands on the word it qualifies.
    */
   const modeGroup =
     offeredModes.length > 0 ? (
-      <DropdownMenuGroup key="mode">
+      <DropdownMenuGroup>
         <DropdownMenuLabel>{S.company.workMode}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={modeKey} onValueChange={switchMode}>
           <DropdownMenuRadioItem value="dev" closeOnClick>
@@ -186,25 +187,28 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
-    ) : null;
-  const menuGroups = [
-    ...sectionsIn(sections, modeKey, "menu").map(({ id, section: { Full } }) => (
-      <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
-    )),
-    ...(modeGroup ? [modeGroup] : []),
-  ];
+    ) : undefined;
 
   const headerSections = sectionsIn(sections, modeKey, "header");
   const frame = (
     <ModeFrame rootRef={rootRef} modeKey={modeKey}>
       {(onCollapse || headerSections.length > 0) && (
-        <SidebarHeader className="gap-2">
+        // In the desktop window the strip above is the pane header's row, so this one is as tall
+        // as its switcher; in a browser it is that row, with the toggle in it.
+        <SidebarHeader className={onCollapse ? undefined : "min-h-0! pb-0"}>
           <div className="flex min-w-0 items-center gap-1">
             {/* Half a unit in, so its centre is the rail's centre line, where the rail's own
                 toggle stands: folding leaves the control in place. */}
             {onCollapse && <SidebarToggle side="right" className="ms-0.5" />}
-            {/* The organization switcher in company mode. */}
-            <div className="min-w-0 flex-1">{renderSections("header")}</div>
+            <div className="min-w-0 flex-1">
+              {headerSections.map(({ id, section: { Full } }) => (
+                <Full
+                  key={id}
+                  {...(onNavigate ? { onNavigate } : {})}
+                  {...(modeGroup ? { modes: modeGroup } : {})}
+                />
+              ))}
+            </div>
           </div>
         </SidebarHeader>
       )}
@@ -229,7 +233,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
           </MainSidebarFragments.Provider>
         )}
       </SidebarContent>
-      <SidebarAccountFooter {...footer} groups={menuGroups} />
+      <SidebarAccountFooter {...footer} />
       {dialogs}
       {sections.map(({ id, section: { Overlays } }) => (Overlays ? <Overlays key={id} /> : null))}
     </ModeFrame>
