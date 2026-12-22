@@ -3,6 +3,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -438,20 +440,29 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // it runs on, and only its own are listed. While drafting there is no Session and DraftView
   // publishes the draft's Workspace instead (a child effect runs before this one, so this must
   // yield rather than clobber it).
-  useEffect(() => {
+  const dockSession = useMemo(
+    () =>
+      draft || selected === null
+        ? null
+        : {
+            projectId: selected.projectId,
+            agentId: selected.agentId,
+            sessionId: selected.sessionId,
+            machineId: pageMachineId,
+            ...(selected.workspace?.trim() ? { workspace: selected.workspace } : {}),
+          },
+    [draft, selected, pageMachineId],
+  );
+  // Before the paint: what the docks offer depends on it, and the first frame shows it.
+  useLayoutEffect(() => {
     if (draft || !paneFocused) return;
     setDockConversation({
-      projectId: selected?.projectId,
-      sessionId: selected?.sessionId ?? null,
-      workspace: selected?.workspace ?? null,
-      machineId:
-        selected === null
-          ? null
-          : scopedHost
-            ? scopedHost.machineId
-            : machineForSession(selected.sessionId),
+      projectId: dockSession?.projectId,
+      sessionId: dockSession?.sessionId ?? null,
+      workspace: dockSession?.workspace ?? null,
+      machineId: dockSession?.machineId ?? null,
     });
-  }, [draft, selected, paneFocused]);
+  }, [draft, dockSession, paneFocused]);
 
   // Currently effective model (session state, the model reference comes from the Session DTO): model selection in draft state is handled internally by DraftView.
   const activeModelRef = selected
@@ -464,6 +475,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     ...scope,
     paneFocused,
     hostsAppPanel,
+    dockSession,
     scopedHost,
     routeSessionId,
     fileOpenRequest,

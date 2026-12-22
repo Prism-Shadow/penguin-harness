@@ -646,7 +646,7 @@ for (const width of [1920, 1440, 1024]) {
   });
 }
 
-test("a scrollbar that takes room leaves a wide page centred, and takes it once from a narrow one", async ({
+test("a scrollbar that takes room leaves a page centred, wide or narrow, and takes it once", async ({
   playwright,
   page,
 }) => {
@@ -664,19 +664,22 @@ test("a scrollbar that takes room leaves a wide page centred, and takes it once 
     const measure = () =>
       frame.evaluate((el) => {
         const [f, c] = [el, el.firstElementChild].map((e) => e.getBoundingClientRect());
+        // What the page shows stands inside the column's gutter.
+        const { paddingLeft, paddingRight } = getComputedStyle(el.firstElementChild);
         return {
           taken: el.offsetWidth - el.clientWidth,
-          before: c.left - f.left,
-          after: f.right - c.right,
+          before: c.left + parseFloat(paddingLeft) - f.left,
+          after: f.right - c.right + parseFloat(paddingRight),
         };
       });
     const wide = await measure();
     expect(wide.taken).toBeGreaterThan(0);
-    expect(Math.abs(wide.before - wide.after) / 2).toBeLessThan(0.6);
+    expect(Math.abs(wide.before - wide.after)).toBeLessThan(0.6);
     await shown.setViewportSize({ width: 390, height: 700 });
-    const bar = wide.taken / 2;
-    await expect.poll(async () => (await measure()).before).toBeLessThan(0.6);
-    expect(Math.abs((await measure()).after - bar)).toBeLessThan(0.6);
+    await expect.poll(async () => (await measure()).before).toBeLessThan(wide.before);
+    const narrow = await measure();
+    expect(narrow.taken).toBe(wide.taken);
+    expect(Math.abs(narrow.before - narrow.after)).toBeLessThan(0.6);
   } finally {
     await browser.close();
   }
