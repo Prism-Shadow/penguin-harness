@@ -44,7 +44,7 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 
 ## 撑满宽度与禁用 \{#full-width-and-disabled\}
 
-加 `className="w-full"` 撑满整行。行很窄时，标签会换行而不是溢出。在 `SegmentedItem` 上设置 `disabled` 可以关闭单个选项。
+加 `className="w-full"` 撑满整行。选项的文字不会被拆开或截断：在 [Item](/docs/components/item) 里与标签并排、一行放不下时，它移到标签下方并占满整行；一行仍放不下时，在选项之间换行，排成整齐的几行。在 `SegmentedItem` 上设置 `disabled` 可以关闭单个选项。
 
 <ComponentPreview name="segmented-full-width" />
 

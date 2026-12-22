@@ -25,11 +25,47 @@ const segmentedVariants = cva(
 const SegmentedContext = React.createContext<{ size: "default" | "sm" | "lg" }>({ size: "default" })
 
 /**
+ * Wraps the options into even rows (`data-wrap`, `--cols`) while one row is too narrow for their
+ * whole labels, and puts them back on one row once it is not. Each measure starts from that one
+ * row, so the answer never depends on what stood there before; it runs when the control resizes or
+ * its labels change, before that frame paints, and writes nothing where one row fits.
+ */
+function useWrap(root: React.RefObject<HTMLElement | null>) {
+  const measured = React.useRef<string | null>(null)
+  const fit = React.useCallback(() => {
+    const el = root.current
+    if (!el) return
+    el.removeAttribute("data-wrap")
+    const room = el.clientWidth
+    if (el.scrollWidth <= room) return
+    const items = [...el.querySelectorAll("[data-slot=segmented-item]")]
+    const { columnGap, paddingLeft } = getComputedStyle(el)
+    const gap = parseFloat(columnGap) || 0
+    const widest = Math.max(...items.map((item) => item.getBoundingClientRect().width)) + gap
+    const most = Math.max(1, Math.floor((room - 2 * parseFloat(paddingLeft) + gap) / widest))
+    el.style.setProperty("--cols", `${Math.ceil(items.length / Math.ceil(items.length / most))}`)
+    el.setAttribute("data-wrap", "")
+  }, [root])
+  React.useLayoutEffect(() => {
+    const labels = root.current?.textContent ?? null
+    if (labels === measured.current) return
+    measured.current = labels
+    fit()
+  })
+  React.useLayoutEffect(() => {
+    if (!root.current || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(fit)
+    ro.observe(root.current)
+    return () => ro.disconnect()
+  }, [root, fit])
+}
+
+/**
  * A 2- to 5-way choice drawn as one control: the options sit in a well and the chosen one is a
  * raised chip that slides to the option chosen, by a click or the arrow keys. Exactly one option is on. Built on Base UI's RadioGroup: the group is one tab stop
  * that rests on the chosen option, and the arrow keys choose the next one. Options share the width
- * evenly while it allows; in a narrower row a label wraps between its words rather than pushing
- * the control past its container, and an option is never narrower than its longest word.
+ * evenly while it allows, and a label is never broken or cut: beside a label the control moves
+ * under it once both do not fit, and where one row is still too narrow it wraps between options.
  */
 function Segmented({
   className,
@@ -49,6 +85,7 @@ function Segmented({
   const ctx = React.useMemo(() => ({ size: size ?? "default" }), [size])
   const root = React.useRef<HTMLDivElement>(null)
   const fill = React.useRef<HTMLSpanElement>(null)
+  useWrap(root)
   useIndicator(root, fill, "[data-checked]")
   return (
     <SegmentedContext.Provider value={ctx}>

@@ -7,7 +7,7 @@
     @apply scroll-fade-y;
   }
 
-  :is(.pk-table-container, .pk-segmented, .pk-page-frame-bleed, .pk-dock-tab-list) {
+  :is(.pk-table-container, .pk-page-frame-bleed, .pk-dock-tab-list) {
     @apply scroll-fade-x;
   }
 
@@ -1620,16 +1620,15 @@
 
   /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
      at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
-     and never runs past the card (the tile's room is taken off its width). A lone switch is not
-     moved: it wraps under the text only when the text needs the whole line. */
+     and never runs past the card (the tile's room is taken off its width). Switches and icon
+     buttons are not moved: they wrap under the text only when the text needs the whole line. */
   @container (width < 28rem) {
-    .pk-inset-group-content .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+    .pk-inset-group-content .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon])) {
       flex-basis: 100%;
       justify-content: flex-start;
-
     }
 
-    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon])) {
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }
@@ -3298,11 +3297,30 @@
 
   /* MARK: Segmented */
   /* The well is the muted tabs list; the chosen option is the raised chip of the default tabs. */
-  /* An option is never narrower than its longest word (its label never spills over its chip). Where
-     even those minimums do not fit the row, the well scrolls sideways, fading out at the edge where
-     options continue, rather than pushing options out of it. */
+  /* An option keeps its label whole, on one line. Where the row is too narrow for all of them, the
+     component wraps between options (`data-wrap`, even rows of --cols across the full width); only
+     an option wider than that whole width breaks its label, between words. */
   .pk-segmented {
-    @apply inline-grid w-fit max-w-full auto-cols-[minmax(auto,1fr)] grid-flow-col items-stretch bg-muted no-scrollbar relative isolate overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
+    @apply inline-grid w-fit max-w-full min-w-0 auto-cols-[minmax(auto,1fr)] grid-flow-col items-stretch bg-muted relative isolate rounded-lg p-[3px] gap-[3px];
+  }
+
+  .pk-segmented[data-wrap] {
+    @apply w-full grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))] *:whitespace-normal;
+  }
+
+  /* Beside a label in a row, the label asks for 12rem. Where that and the options do not fit one
+     line, the control goes under the label and spans the row: in a settings card from the text's
+     start, past the icon tile (the clamp is that indent under the label and 0 beside it). */
+  .pk-item-content:has(+ .pk-item-actions > .pk-segmented) {
+    flex: 9999 1 min(12rem, 100% - var(--spacing) * 11) !important;
+  }
+
+  .pk-item-actions:has(> .pk-segmented), .pk-item-actions > .pk-segmented {
+    flex-grow: 1;
+  }
+
+  .pk-inset-group-content .pk-item-media ~ * > .pk-segmented {
+    margin-inline-start: clamp(0px, (100% - 100cqi + 14rem) * 999, var(--spacing) * 11);
   }
 
   .pk-segmented-size-sm {
@@ -3318,7 +3336,7 @@
   }
 
   .pk-segmented-item {
-    @apply inline-flex items-center justify-center text-center text-pretty wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
+    @apply inline-flex items-center justify-center text-center break-keep wrap-break-word whitespace-nowrap outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* The chosen option is one raised chip that slides to it (lib/indicator.ts), on spatial.fast;
