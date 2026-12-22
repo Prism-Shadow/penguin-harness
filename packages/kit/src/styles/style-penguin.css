@@ -507,9 +507,9 @@
 
   .pk-button-variant-destructive {
     /* Hover deepens the fill, so the label steps 20% toward ink (snow in dark) to stay above 4.5:1.
-       In dark the resting fill is already 20% on a card, so the label starts 15% toward snow (4.35:1
-       before, on the cleanup-review and delete-impact blocks). */
-    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:text-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
+       In dark the resting fill is already 20% on a card, so the label takes that step from the
+       start (4.45:1 at 15%, on a Settings card). */
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
   }
 
   .pk-button-variant-link {
