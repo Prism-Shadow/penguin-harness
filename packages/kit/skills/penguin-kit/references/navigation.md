@@ -796,3 +796,5 @@ DestinationGrid
 ```
 
 Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](data-display.md#item) list or an [Entity Card](data-display.md#entity-card) grid instead.
+
+The grid shows a cut name whole in a tooltip, so do not wrap a card in a `Tooltip` of your own.

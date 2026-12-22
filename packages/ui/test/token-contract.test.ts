@@ -477,7 +477,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     ]) {
       expect(TOKEN_NAMES).toContain(name);
     }
-    expect(TOKEN_GROUPS.find((group) => group.id === "shell")?.names.length).toBe(8);
+    expect(TOKEN_GROUPS.find((group) => group.id === "shell")?.names.length).toBe(9);
     // 215, plus the integration round's four (the emphasis ink and the switch's three), plus
     // the chart round's nine (two more series, the reference line, six geometry names), plus
     // the bar outline's three, plus the knob's hairline edge (2026-09-30), plus the update
@@ -493,8 +493,8 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     // plate a site's icon stands on in the browser's start page (2026-12-11), plus the Agent
     // cursor's ink, edge and two shadows (2026-12-11), plus the Fluent 2 shadow ramp's ambient
     // and key colours (2026-12-15), plus the navigation column's fill over the desktop window's
-    // own material (2026-12-21).
-    expect(TOKEN_NAMES.length).toBe(264);
+    // own material (2026-12-21), and the muted ink while that material is on (2026-12-22).
+    expect(TOKEN_NAMES.length).toBe(265);
   });
 
   it("adds the structure group behind the tree and field hooks (round 2)", () => {
