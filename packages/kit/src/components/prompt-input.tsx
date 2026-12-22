@@ -484,7 +484,7 @@ function PromptInputStack({
 function PromptInputDock({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
     <div data-slot="prompt-input-dock" className={cn("pk-prompt-input-dock relative", className)} {...props}>
-      <div aria-hidden="true" data-slot="prompt-input-dock-fill" className="pk-prompt-input-dock-fill absolute inset-x-0 bottom-0 bg-background" />
+      <div aria-hidden="true" data-slot="prompt-input-dock-fill" className="pk-prompt-input-dock-fill absolute inset-0 bg-background" />
       {children}
     </div>
   )
@@ -765,7 +765,7 @@ function PromptInputAttachments({
     <AttachmentGroup
       ref={presenceRef}
       data-slot="prompt-input-attachments"
-      className={cn("pk-prompt-input-attachments w-full", className)}
+      className={cn("pk-prompt-input-attachments -mt-1 w-full", className)}
       {...props}
     >
       {files.map((file) => (

@@ -3700,10 +3700,6 @@
     @apply px-2 pt-2 pb-0 gap-2;
   }
 
-  .pk-prompt-input-attachments {
-    @apply -mt-1;
-  }
-
   /* The 3-unit inset above the text is a transparent top border, not padding: a border sits
      outside the scrollport, so a scrolled line is cut at the inset's lower edge and never slides
      up into the composer's rounded top. At rest the first line sits where padding put it. */
@@ -3865,9 +3861,8 @@
       inset: auto -1px -1px;
       height: calc(var(--spacing) * 11);
       border-radius: 0 0 var(--bar-radius) var(--bar-radius);
-      /* The fill starts a pixel above the seam, so no gap can show in it; the edge and the shadow
-         beside it start on the seam, where the upper half's end. */
-      clip-path: polygon(-1rem 50%, 0 50%, 0 calc(50% - 1px), 100% calc(50% - 1px), 100% 50%, calc(100% + 1rem) 50%, calc(100% + 1rem) calc(100% + 1rem), -1rem calc(100% + 1rem));
+      /* From a pixel above the seam, so no gap can show between the two pieces. */
+      clip-path: inset(calc(50% - 1px) -1rem -1rem);
       visibility: visible;
     }
 
@@ -3930,7 +3925,17 @@
        page. Hover only where a pointer hovers (Tailwind's `hover:`): a tap would leave it filled on
        a touch screen. */
     & > :is(button, a) {
-      @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
+      &:is([aria-expanded="true"], [aria-pressed="true"]) {
+        background: var(--muted);
+        color: var(--foreground);
+      }
+
+      @media (hover: hover) {
+        &:hover {
+          background: var(--muted);
+          color: var(--foreground);
+        }
+      }
     }
 
     /* A class's weight (`:is` takes its heaviest), not the element's: the mark's size must
@@ -4007,19 +4012,17 @@
     inset: auto auto calc(var(--spacing) * 1.5 - 1px) calc(var(--spacing) * 11.5 - 1px);
   }
 
-  .pk-prompt-input-stack[data-moved] {
-    & :is(.pk-prompt-input-pills-frame, .pk-prompt-input-extras) {
-      transition: opacity var(--motion-layout-duration, var(--duration-spring-effects-default)) var(--motion-layout-ease, var(--ease-spring-effects-default)), visibility var(--motion-layout-duration, var(--duration-spring-effects-default));
-    }
+  .pk-prompt-input-stack[data-moved] :is(.pk-prompt-input-pills-frame, .pk-prompt-input-extras) {
+    transition: var(--motion-layout-duration, var(--duration-spring-effects-default)) var(--motion-layout-ease, var(--ease-spring-effects-default));
+    transition-property: opacity, visibility;
+  }
 
-    & .pk-prompt-input-extras {
-      transition-delay: calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
-    }
+  .pk-prompt-input-stack[data-moved]:not([data-resting]) .pk-prompt-input-extras {
+    transition-delay: calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
+  }
 
-    &[data-resting] :is(.pk-prompt-input-pills-frame, .pk-prompt-input-extras) {
-      transition-delay: 0s;
-      transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
-    }
+  .pk-prompt-input-stack[data-moved][data-resting] :is(.pk-prompt-input-pills-frame, .pk-prompt-input-extras) {
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
   }
 
   /* MARK: Prompt Input Dock
@@ -4041,12 +4044,8 @@
       height: var(--prompt-input-rise, 0px);
     }
 
-    & > .pk-prompt-input-dock-fill {
-      top: 0;
-    }
-
     &[data-resting] > .pk-prompt-input-dock-fill {
-      top: var(--prompt-input-rise, 0px);
+      margin-top: var(--prompt-input-rise, 0px);
     }
   }
 
