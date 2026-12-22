@@ -25,6 +25,9 @@ import { provisionAndLogin } from "./auth.mjs";
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const U = "filesfolders";
+
+// Room for the tree with its whole header beside the file: a narrower panel shows one of them.
+test.use({ viewport: { width: 1920, height: 1000 } });
 const P = "password123";
 
 /** A Workspace directory of the test's own, named so its sidebar group can be found. */
@@ -77,6 +80,14 @@ async function openFiles(page, sessionId) {
   return page.getByTestId("dock");
 }
 
+/** "Browse files" in the menu of the sidebar's newest Workspace group called `name`. */
+async function browseGroup(page, name) {
+  const group = page.getByRole("button", { name, exact: true }).first();
+  await group.hover();
+  await group.locator('xpath=following::button[@aria-label="工作区选项"][1]').click();
+  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+}
+
 test("new folders and text files are made where asked, and a taken name changes nothing", async ({
   page,
 }) => {
@@ -103,13 +114,13 @@ test("new folders and text files are made where asked, and a taken name changes 
   expect(fs.readFileSync(path.join(dir, "drafts", "plan.txt"), "utf8")).toBe("");
 
   // The blank space under the tree creates at the root; a taken name is refused there.
-  const tree = await dock.locator('[role="tree"]').boundingBox();
+  const tree = await dock.locator("[data-tree-scroll]").boundingBox();
   await page.mouse.click(tree.x + 30, tree.y + tree.height - 12, { button: "right" });
   await page.getByRole("menuitem", { name: "新建文本文件" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("README.md");
   await page.getByRole("dialog").getByRole("button", { name: "创建" }).click();
   await expect(page.getByText("README.md 已存在，未做改动。").first()).toBeVisible();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("textbox")).toBeVisible();
   expect(fs.readFileSync(path.join(dir, "README.md"), "utf8")).toBe("# hi\n");
 });
 
@@ -128,7 +139,10 @@ test("renaming a folder moves its files and the open file follows", async ({ pag
   await page.getByRole("dialog").getByRole("button", { name: "移动" }).click();
 
   const moved = dock.locator('[data-tree-path="handbook/docs-2026/guide/intro.txt"]');
-  await expect(moved).toHaveAttribute("aria-selected", "true");
+  await expect(moved.locator('xpath=ancestor::*[@role="treeitem"][1]')).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(dock.getByText("intro text")).toBeVisible();
   expect(
     fs.readFileSync(path.join(dir, "handbook", "docs-2026", "guide", "intro.txt"), "utf8"),
@@ -213,12 +227,7 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await page.goto(`${BASE}/chat/${sBeta}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
 
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "alpha-proj" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await browseGroup(page, "alpha-proj");
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await expect(dock.locator('[data-tree-path="README.md"]')).toBeVisible();
@@ -247,13 +256,7 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   const other = workspace("other-preview", {});
   const [, session] = await setUp(page, [alpha, other]);
   await page.goto(`${BASE}/chat/${session}`);
-  await page.getByText("presentation-preview", { exact: true }).first().hover();
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "presentation-preview" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await browseGroup(page, "presentation-preview");
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await dock.locator('[data-tree-path="short.html"]').click();
@@ -270,18 +273,18 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   await expect(
     frame.contentFrame().getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
-  await dock.getByRole("button", { name: "源码", exact: true }).click();
+  await dock.getByRole("radio", { name: "源码", exact: true }).click();
   await expect(dock.getByText(/预览已截断/)).toBeVisible();
   await expect(dock.getByRole("button", { name: `编辑 ${largePage}`, exact: true })).toHaveCount(0);
   const content = (url) =>
     url.searchParams.get("path") === largePage && url.pathname.endsWith("/content");
   await page.route(content, (route) => route.fulfill({ status: 503 }));
-  await dock.getByRole("button", { name: "预览", exact: true }).click();
+  await dock.getByRole("radio", { name: "预览", exact: true }).click();
   await expect(dock.getByRole("paragraph").filter({ hasText: "加载失败" })).toBeVisible();
   await expect(frame).toHaveCount(0);
   await page.unroute(content);
-  await dock.getByRole("button", { name: "源码", exact: true }).click();
-  await dock.getByRole("button", { name: "预览", exact: true }).click();
+  await dock.getByRole("radio", { name: "源码", exact: true }).click();
+  await dock.getByRole("radio", { name: "预览", exact: true }).click();
   await expect(
     frame.contentFrame().getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
