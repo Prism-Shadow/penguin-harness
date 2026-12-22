@@ -10,6 +10,8 @@
  * - Given a message sent into a conversation, it has arrived when the transcript holds its words
  *   and is newer than what was there when it was sent, or when they wait for the run; the same
  *   words said before do not count.
+ * - Given New chat opened again while its message is on its way, it learns where the message went,
+ *   and the page that sent it knows that there is one to go on there; once left, there is none.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
@@ -25,9 +27,15 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import {
   arrivedHere,
+  followSend,
+  isUnderWay,
+  latestMark,
   newestSent,
+  notePosted,
+  sendUnderWay,
   sendingMark,
   takeSentFromDraft,
+  whereArrived,
   whereUnsent,
 } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
 
@@ -108,5 +116,39 @@ describe("a message sent into a conversation, its answer never heard", () => {
     expect(arrivedHere(first, [said("yes", 10)], [])).toBe(true);
     // Never posted here: there is nothing to look for.
     expect(arrivedHere(sendingMark(sent), [said("fix", 10)], [])).toBe(false);
+  });
+});
+
+describe("New chat opened again while its message is on its way", () => {
+  it("goes on with the message, unless it was left again", async () => {
+    write("fix and more", true);
+    const mark = slot().sending!;
+    expect(isUnderWay(mark)).toBe(false);
+    const sending = sendUnderWay(sent);
+    expect(isUnderWay(mark)).toBe(true);
+    expect(sending.followed()).toBe(false);
+    const release = followSend(mark);
+    expect(sending.followed()).toBe(true);
+    const where = whereArrived(mark);
+
+    // Posted meanwhile: what this page writes from its older mark must not forget where.
+    const posted = sendingMark(sent, { to: "session-1" });
+    notePosted(USER, PROJECT, undefined, posted, storage);
+    expect(latestMark(mark)).toEqual(posted);
+
+    const landed = { sessionId: "session-1", attachments: ["tray-1"] };
+    sending.end(landed);
+    expect(await where).toEqual(landed);
+    expect(isUnderWay(mark)).toBe(false);
+    release();
+    expect(sending.followed()).toBe(false);
+  });
+
+  it("keeps the text when the message was never created", async () => {
+    const never = { ...sent, sentAt: "2026-12-22T11:00:00.000Z" };
+    const sending = sendUnderWay(never);
+    const where = whereArrived(sendingMark(never));
+    sending.end(null);
+    expect(await where).toBeNull();
   });
 });

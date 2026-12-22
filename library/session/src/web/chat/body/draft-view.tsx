@@ -149,11 +149,13 @@ import {
 } from "../draft-permission";
 import {
   answerLost,
+  followSend,
+  isUnderWay,
+  latestMark,
   notePosted,
   sendUnderWay,
   sendingMark,
   takeSentFromDraft,
-  textAfterSend,
   whereArrived,
   whereUnsent,
   type SentDraft,
@@ -356,6 +358,8 @@ export function DraftView({
    * successful send, kept on failure so it can be resent.
    */
   const skillsRef = useRef<string[]>(cached.skills ?? []);
+  const ownComposerRef = useRef<ComposerControl | null>(null);
+  const composerRef = pageComposerRef ?? ownComposerRef;
   /** The message on its way out of this draft: written with it until it is answered. */
   const markRef = useRef(cached.sending ?? null);
 
@@ -699,7 +703,7 @@ export function DraftView({
     // Carried through every write, so a reload finds the prefill still marked as composed
     // rather than resuming it as if it had been typed here.
     if (aiPrefillRef.current) data.aiPrefill = true;
-    if (markRef.current) data.sending = markRef.current;
+    if (markRef.current) data.sending = latestMark(markRef.current);
     // A parked draft writes back into its own list entry; the active draft into its slot.
     if (draftId !== undefined) saveDraftSession(userId, projectId, draftId, data);
     else saveDraft(draftKey(userId, projectId), data);
@@ -932,25 +936,59 @@ export function DraftView({
     };
   }, []);
 
+  /** This page is on its way to that Session: its box still shows the text, and sends nothing. */
+  const goneOnRef = useRef(false);
+  /**
+   * The draft's message is in the Session `id`. The draft now has an id of its own, so its docks
+   * move with it: anything left behind under the draft's scope would surface in the NEXT new
+   * conversation instead (dock-state.ts). Only someone still on this draft is taken to the new
+   * Session; whoever moved to another conversation stays there, and the Session waits in the
+   * sidebar.
+   */
+  const goOn = (sent: SentDraft, id: string, dockScope: string) => {
+    const follows = adoptDockScope(dockScope, id, openRef.current);
+    settleDraft(sent, id, follows);
+    if (!follows) return;
+    goneOnRef.current = true;
+    navigate(`/chat/${id}`, { replace: true });
+  };
+  const goOnRef = useRef(goOn);
+  goOnRef.current = goOn;
+
   /**
    * Whether the message this draft is marked with arrived. Then the draft has become that
-   * conversation: the message leaves it, and whoever is on this page goes on to it.
+   * conversation, and whoever is on this page goes on to it. Asked once at a time: the page asks
+   * as it opens, and an Enter meanwhile waits for the same answer.
    */
-  const arrived = useCallback(async (): Promise<boolean> => {
-    const mark = markRef.current;
-    if (mark === null) return false;
-    const id = await whereArrived(mark);
-    if (id === null || !userId || markRef.current !== mark) return false;
-    // What was typed since stays; a save still due would bring the message back.
-    if (saveTimer.current !== null) persistRef.current();
-    markRef.current = null;
-    textRef.current = textAfterSend(textRef.current, mark.text);
-    takeSentFromDraft(userId, projectId, draftId, mark);
-    if (openRef.current) navigate(`/chat/${id}`, { replace: true });
-    return true;
-  }, [userId, projectId, draftId, navigate]);
+  const askingRef = useRef<Promise<boolean> | null>(null);
+  const arrived = useCallback((): Promise<boolean> => {
+    const ask = async (): Promise<boolean> => {
+      const mark = markRef.current;
+      const landed = mark === null ? null : await whereArrived(mark);
+      if (mark === null || landed === null || !userId) return false;
+      const sent = openRef.current ? composerRef.current?.sentBefore(mark) : undefined;
+      if (sent === undefined) {
+        markRef.current = null;
+        takeSentFromDraft(userId, projectId, draftId, mark);
+        return true;
+      }
+      const dockScope = currentDockScope();
+      await composed(sent.box);
+      goOnRef.current({ ...sent, attachments: landed.attachments }, landed.sessionId, dockScope);
+      return true;
+    };
+    askingRef.current ??= ask().finally(() => (askingRef.current = null));
+    return askingRef.current;
+  }, [userId, projectId, draftId, composerRef]);
   // The page was loaded again, or left and opened again, while the message was on its way.
-  useEffect(() => void arrived(), [arrived]);
+  const [following, setFollowing] = useState(() => isUnderWay(cached.sending));
+  useEffect(() => {
+    const release = followSend(markRef.current);
+    void arrived().then((went) => {
+      if (!went) setFollowing(false);
+    });
+    return release;
+  }, [arrived]);
   /** The create is on its way with the permission it was given: a pick now would be lost. */
   const [creating, setCreating] = useState(false);
 
@@ -975,7 +1013,7 @@ export function DraftView({
       if (!resolvedAgentId || !modelInfo || sendingRef.current) return false;
       sendingRef.current = true;
       setCreating(true);
-      const ended = sendUnderWay(sent);
+      const sending = sendUnderWay(sent);
       // The draft's own docks, named now: the send takes round trips, and the user may be on
       // another conversation by the time it has a Session to hand them to. It is also the scope
       // whatever other modules keep for the draft hands over from (`ChatModule.sessionHandovers`).
@@ -1026,15 +1064,8 @@ export function DraftView({
         add(fresh?.session ?? { ...created.session, sessionId: res.sessionId });
         // A word still being composed belongs to this page's box: the change waits for it.
         await composed(sent.box);
-        // The draft now has an id of its own, so its docks move with it: anything left
-        // behind under the draft's scope would surface in the NEXT new conversation
-        // instead (dock-state.ts). Only someone still on this draft is taken to the new
-        // Session; whoever moved to another conversation stays there, and the Session waits
-        // in the sidebar.
-        const follows = adoptDockScope(dockScope, res.sessionId, openRef.current);
-        settleDraft(sent, res.sessionId, follows);
-        ended(res.sessionId);
-        if (follows) navigate(`/chat/${res.sessionId}`, { replace: true });
+        if (!sending.followed()) goOnRef.current(sent, res.sessionId, dockScope);
+        sending.end({ sessionId: res.sessionId, attachments: sent.attachments });
         return true;
       } catch (e) {
         // The Session was created but its first Task was refused or failed (postTask failed):
@@ -1048,7 +1079,7 @@ export function DraftView({
           void discardUnstartedSession(createdId, { remove, deleteSession: api.deleteSession });
         }
         toastApiError(e, modelRef ? { modelId: modelRef.modelId } : {});
-        ended(null);
+        sending.end(null);
         if (!lost) draftAgain();
         return false;
       } finally {
@@ -1074,8 +1105,6 @@ export function DraftView({
       userId,
       add,
       remove,
-      settleDraft,
-      navigate,
     ],
   );
 
@@ -1138,7 +1167,7 @@ export function DraftView({
       goal: { budget: number } | null,
       sent: SentDraft,
     ): Promise<boolean> => {
-      if (await arrived()) return false;
+      if (goneOnRef.current || (await arrived())) return false;
       // Sent, a composed prompt is the person's message: a page left now must not drop it. Saved
       // at once, so the text is safe however long the message takes to go.
       aiPrefillRef.current = false;
@@ -1180,8 +1209,6 @@ export function DraftView({
    * prompt goes when text is already typed, focus, the caret — is the composer's, reached
    * through this handle.
    */
-  const ownComposerRef = useRef<ComposerControl | null>(null);
-  const composerRef = pageComposerRef ?? ownComposerRef;
   const fillComposer = useCallback((prompt: string, skills: readonly string[]) => {
     requestedExample.current = prompt;
     composerRef.current?.fillPrompt(prompt, skills);
@@ -1347,7 +1374,7 @@ export function DraftView({
         status="idle"
         controlRef={composerRef}
         onSend={onSend}
-        sendWaiting={sendWaiting}
+        sendWaiting={sendWaiting || following}
         modelsPending={models === null}
         onStop={async () => undefined}
         modelRef={modelRef}
@@ -1367,7 +1394,7 @@ export function DraftView({
         approvalModes={APPROVAL_MODES}
         sandbox={{ ...(target.answer?.sandbox ?? UNCONFINED), ...sandboxPick }}
         onChangePermission={changePermission}
-        modeSaving={creating}
+        modeSaving={creating || following}
         autoFocus
         agents={agents}
         agentsMachineId={workspaceMachine}

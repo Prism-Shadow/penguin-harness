@@ -99,6 +99,12 @@ export function whereUnsent(
   return stored === null ? null : stored.id === null ? "new-chat" : "drafts";
 }
 
+/** Where this page posted its first messages: another page of the draft holds the mark before. */
+const posted = new Map<string, SendingMark>();
+
+/** `mark` with what this page has learned about its message since. */
+export const latestMark = (mark: SendingMark): SendingMark => posted.get(mark.sentAt) ?? mark;
+
 /** Writes in the draft a message is leaving that it was posted, wherever that draft is by now. */
 export function notePosted(
   userId: string,
@@ -107,6 +113,7 @@ export function notePosted(
   mark: SendingMark,
   storage?: DraftStorage,
 ): void {
+  posted.set(mark.sentAt, mark);
   const stored = storedSent(userId, projectId, draftId, mark, storage);
   if (stored === null) return;
   const draft = { ...stored.draft, sending: mark };
@@ -176,32 +183,66 @@ export function arrivedHere(
 /** Whether a post ended without an answer: the server may have the message all the same. */
 export const answerLost = (e: unknown): boolean => e instanceof ApiError && e.status === 0;
 
-/** The first messages this page is sending: where each one ended up, null when it did not go. */
-const underWay = new Map<string, Promise<string | null>>();
+/** The Session a first message began, and the staged images and files that went along. */
+export interface Landed {
+  sessionId: string;
+  attachments: readonly string[];
+}
 
-/** Announces a first message this page sends; the returned function says what became of it. */
-export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): (id: string | null) => void {
-  let ended = (_id: string | null): void => {};
-  underWay.set(sentAt, new Promise((resolve) => (ended = resolve)));
-  return (id) => {
-    underWay.delete(sentAt);
-    ended(id);
+/** The first messages being sent from here, by their mark's time. */
+const underWay = new Map<string, { ended: Promise<Landed | null>; followers: number }>();
+
+/** Announces a first message on its way out of a new chat. */
+export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): {
+  /**
+   * Whether the new chat was left and opened again meanwhile (Back, then Forward): the one on
+   * screen (followSend) then goes on to the Session, not the one that sent the message.
+   */
+  followed: () => boolean;
+  /** What became of it: null when it did not go. */
+  end: (landed: Landed | null) => void;
+} {
+  let settle = (_landed: Landed | null): void => {};
+  const sending = {
+    ended: new Promise<Landed | null>((resolve) => (settle = resolve)),
+    followers: 0,
+  };
+  underWay.set(sentAt, sending);
+  return {
+    followed: () => sending.followers > 0,
+    end: (landed) => {
+      underWay.delete(sentAt);
+      settle(landed);
+    },
   };
 }
 
+/** Whether the message `mark` stands for is being sent from here right now. */
+export const isUnderWay = (mark: SendingMark | null | undefined): boolean =>
+  mark != null && underWay.has(mark.sentAt);
+
+/** For a new chat opened while that message is on its way: takes it over until released. */
+export function followSend(mark: SendingMark | null): () => void {
+  const sending = mark === null ? undefined : underWay.get(mark.sentAt);
+  if (sending === undefined) return () => {};
+  sending.followers += 1;
+  return () => void (sending.followers -= 1);
+}
+
 /**
- * The new Session that has the message `mark` stands for: as this page's own send ends, or, when
- * another page sent it, as the server has it now. Null when it did not arrive, and while nobody
- * can say: the text then stays where it is.
+ * The new Session that has the message `mark` stands for: as the send under way here ends, else
+ * as the server has it now. Null when it did not arrive, and while nobody can say: the text then
+ * stays where it is.
  */
-export async function whereArrived(mark: SendingMark): Promise<string | null> {
-  const sending = underWay.get(mark.sentAt);
-  if (sending !== undefined) return sending;
-  if (mark.to === undefined) return null;
+export async function whereArrived(mark: SendingMark): Promise<Landed | null> {
+  const landed = await underWay.get(mark.sentAt)?.ended;
+  if (landed) return landed;
+  const { to, machineId } = latestMark(mark);
+  if (to === undefined) return null;
   try {
-    const { session } = await api.getSession(mark.to, mark.machineId ?? null);
+    const { session } = await api.getSession(to, machineId ?? null);
     const started = session.hasTrace || session.title !== undefined || session.status !== "idle";
-    return started ? session.sessionId : null;
+    return started ? { sessionId: session.sessionId, attachments: [] } : null;
   } catch {
     return null;
   }

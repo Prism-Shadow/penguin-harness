@@ -132,7 +132,7 @@ test("defaults that cannot be read keep the message, and send it once they can",
   );
   await typed(page);
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/没能读取这个 Project 的新对话默认值/)).toBeVisible({
+  await expect(page.getByText(/消息没有发出，还在输入框里/)).toBeVisible({
     timeout: 30_000,
   });
   expect(frames.calls.filter(isCreate)).toHaveLength(0);

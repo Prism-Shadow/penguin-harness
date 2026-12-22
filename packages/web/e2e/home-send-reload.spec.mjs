@@ -1,17 +1,21 @@
 /**
- * The page is loaded again after a message went out and before its answer came. The server has
- * the message, so it must not be in the box again, where the next Enter would send it twice.
+ * The page is loaded again after a message went out and before its answer came, or New chat is
+ * left and opened again. The server has the message, or is about to, so it must not be in the box
+ * again, where the next Enter would send it twice.
  *
  * - Given a message sent into a conversation, the box is empty after the reload, and the message is
  *   in the conversation once.
  * - Given the first message sent from home, the reloaded page goes to the conversation it began,
  *   and New chat is empty.
  * - Given a message the server never got, it is still in the box.
+ * - Given the first message sent from home and slow to go, Send says so, before and after Back and
+ *   Forward; another Enter sends nothing, and what was typed meanwhile goes to the conversation.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
 import { composer, mockProject, send, sentMessages } from "./home-send.mjs";
 
+const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
 
 /** Home, or a conversation with one message and its answer; `frames` steers the page's calls. */
@@ -85,4 +89,37 @@ test("a message the server never got is still in the box", async ({ page }) => {
   await page.reload();
   await expect(sentMessages(page)).toHaveText("the first message");
   await expect(box).toHaveValue("and the second");
+});
+
+test("New chat opened again while its message is on its way goes on with it", async ({ page }) => {
+  const { frames, box } = await open(page, "reloadback", { conversation: true });
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await expect(page).toHaveURL(/\/chat\/new/);
+  await expect(box).toBeFocused();
+  const created = Promise.withResolvers();
+  frames.slowDown(async (call) => {
+    if (isCreate(call)) await created.promise;
+    return 0;
+  });
+  await write(page, "newer");
+  const asked = frames.nextCall(isCreate);
+  await page.keyboard.press("Enter");
+  await asked;
+  await page.keyboard.type(" plus");
+  const sendButton = send(page).filter({ visible: true });
+  await expect(sendButton).toHaveAttribute("aria-busy", "true");
+
+  await page.goBack();
+  await expect(sentMessages(page)).toHaveText("the first message");
+  await page.goForward();
+  await expect(box).toHaveValue("newer plus");
+  await expect(sendButton).toHaveAttribute("aria-busy", "true");
+  await box.press("Enter");
+
+  created.resolve();
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(sentMessages(page)).toHaveText("newer");
+  await expect(box).toHaveValue("plus");
+  // The conversation at the start, and this one.
+  expect(frames.calls.filter(isCreate)).toHaveLength(2);
 });

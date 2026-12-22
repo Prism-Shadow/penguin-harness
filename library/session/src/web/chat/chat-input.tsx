@@ -931,6 +931,8 @@ export interface ComposerControl {
    * nothing changed, while a send is in flight: that send is about to clear the draft.
    */
   restoreMessage: (message: RestoredMessage) => boolean;
+  /** What a message this composer did not send itself, named by its draft's mark, takes from it. */
+  sentBefore: (mark: SendingMark) => SentDraft;
 }
 
 /**
@@ -941,6 +943,9 @@ export interface ComposerControl {
  * side deserves a fresh answer.
  */
 const dismissedNotices = new Set<string>();
+
+/** How long a send goes without a sign of it on the button. */
+const SLOW_SEND_MS = 400;
 
 export function ChatInput({
   status,
@@ -1223,7 +1228,10 @@ export function ChatInput({
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   /** Reads the permission again: given once reading it failed, while `approvalMode` is null. */
   onReadPermission?: () => void;
-  /** A sent message waits for what it needs (a new chat's Agent, model, defaults): Send says so. */
+  /**
+   * A sent message is not away yet: it waits for what it needs (a new chat's Agent, model,
+   * defaults), or left from another page of this draft. Send says so, and sends nothing more.
+   */
   sendWaiting?: boolean;
   /** The models are not in yet: a message may be sent all the same, and `onSend` waits for them. */
   modelsPending?: boolean;
@@ -1422,6 +1430,17 @@ export function ChatInput({
     savedComposer?.references ? [...savedComposer.references] : [],
   );
   const [busy, setBusy] = useState(false);
+  // A send that takes its time shows on the button; most are over before anyone could read it.
+  const [slowSend, setSlowSend] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setTimeout(() => setSlowSend(true), SLOW_SEND_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSlowSend(false);
+    };
+  }, [busy]);
+  const onItsWay = sendWaiting || slowSend;
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
@@ -1613,6 +1632,7 @@ export function ChatInput({
     !running &&
     !compacting &&
     !busy &&
+    !sendWaiting &&
     (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
@@ -1985,9 +2005,17 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  // Set each render, below: it reads the box and what is staged as they are when it is called.
+  const sentBeforeRef = useRef<ComposerControl["sentBefore"]>(null!);
   useImperativeHandle(
     controlRef,
-    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    () => ({
+      fillPrompt,
+      addReference,
+      focus: focusBody,
+      restoreMessage,
+      sentBefore: (mark) => sentBeforeRef.current(mark),
+    }),
     [fillPrompt, addReference, focusBody, restoreMessage],
   );
 
@@ -2408,24 +2436,24 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   const lastSent = useRef<SentDraft | null>(null);
-  /** What a message sent now takes from the composer (sent-draft.ts), `skills` included. */
-  const takeDraft = (skills: readonly string[]): SentDraft => {
+  /** What a message takes from the composer (sent-draft.ts), `quoted` included. */
+  const sentDraft = (
+    took: Pick<SentDraft, "text" | "skills" | "sentAt" | "attachments">,
+    quoted: readonly ComposerReference[],
+  ): SentDraft => {
     let handedOver = false;
     const left = (): DraftRest => {
       if (handedOver) return { text: "", references: [], skills: [] };
       const now = composerUiMirrorRef.current;
       return {
-        text: textAfterSend(now.text, text),
-        references: now.references.filter((r) => !references.includes(r)),
-        skills: now.selectedSkills.filter((name) => !skills.includes(name)),
+        text: textAfterSend(now.text, took.text),
+        references: now.references.filter((r) => !quoted.includes(r)),
+        skills: now.selectedSkills.filter((name) => !took.skills.includes(name)),
       };
     };
-    const sent: SentDraft = {
-      text,
-      skills,
+    return {
+      ...took,
       box: textareaRef.current,
-      sentAt: new Date().toISOString(),
-      attachments: tray.ids,
       left,
       handOver: () => {
         const rest = left();
@@ -2433,9 +2461,16 @@ export function ChatInput({
         return rest;
       },
     };
-    lastSent.current = sent;
-    return sent;
   };
+  /** What a message sent now takes, with these of the selected skills. */
+  const takeDraft = (skills: readonly string[]): SentDraft =>
+    (lastSent.current = sentDraft(
+      { text, skills, sentAt: new Date().toISOString(), attachments: tray.ids },
+      references,
+    ));
+  const sentBefore = ({ sentAt, text: gone, skills = [] }: SendingMark): SentDraft =>
+    sentDraft({ sentAt, text: gone, skills, attachments: [] }, []);
+  sentBeforeRef.current = sentBefore;
   /** An accepted message leaves the composer, whose stored copies follow; the rest stays. */
   const clearSent = (sent: Pick<SentDraft, "left" | "attachments">, consumedOn: string | null) => {
     const left = sent.left();
@@ -2455,18 +2490,8 @@ export function ChatInput({
   useLayoutEffect(() => {
     if (alreadySent === null) return;
     onAlreadySent?.();
-    const { sentAt, text: gone, skills: used = [] } = alreadySent;
-    if (lastSent.current?.sentAt === sentAt) {
-      clearSent(lastSent.current, machineId);
-      return;
-    }
-    const { text: now, references, selectedSkills } = composerUiMirrorRef.current;
-    const left = (): DraftRest => ({
-      text: textAfterSend(now, gone),
-      references,
-      skills: selectedSkills.filter((name) => !used.includes(name)),
-    });
-    clearSent({ left, attachments: [] }, machineId);
+    const own = lastSent.current?.sentAt === alreadySent.sentAt ? lastSent.current : null;
+    clearSent(own ?? sentBefore(alreadySent), machineId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alreadySent]);
 
@@ -2576,6 +2601,7 @@ export function ChatInput({
   };
 
   const send = async () => {
+    if (busy || sendWaiting) return;
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
@@ -3082,7 +3108,7 @@ export function ChatInput({
     ? S.chat.stop
     : running
       ? midRunSendLabel
-      : sendWaiting
+      : onItsWay
         ? S.chat.sendWaiting
         : S.chat.send;
 
@@ -3765,28 +3791,28 @@ export function ChatInput({
           </FadeSwap>
           {dictation.trigger}
           <span role="status" data-slot="send-wait" className="sr-only">
-            {sendWaiting ? S.chat.sendWaiting : ""}
+            {onItsWay ? S.chat.sendWaiting : ""}
           </span>
           <ToolbarTip
             label={actionLabel}
-            {...(stopAction || sendWaiting ? {} : { keys: "Enter" })}
+            {...(stopAction || onItsWay ? {} : { keys: "Enter" })}
           >
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
               onStop={() => void liveRef.current.onStop()}
               aria-label={actionLabel}
-              {...(sendWaiting ? { "aria-busy": true } : {})}
-              disabled={actionDisabled && !sendWaiting}
+              {...(onItsWay ? { "aria-busy": true } : {})}
+              disabled={actionDisabled && !onItsWay}
               onClick={(e) => {
                 if (stopAction) return;
                 e.preventDefault();
                 void liveRef.current.send();
               }}
             >
-              <FadeSwap swapKey={sendWaiting ? "wait" : stopAction} className="flex">
+              <FadeSwap swapKey={onItsWay ? "wait" : stopAction} className="flex">
                 {stopAction ? (
                   <SquareIcon className="fill-current" />
-                ) : sendWaiting ? (
+                ) : onItsWay ? (
                   <Spinner />
                 ) : (
                   <ArrowUpIcon />
@@ -3817,7 +3843,7 @@ export function ChatInput({
       sandbox,
       modeSaving,
       onReadPermission,
-      sendWaiting,
+      onItsWay,
       machineId,
       skills,
       selectedSkills,

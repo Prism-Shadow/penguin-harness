@@ -143,10 +143,10 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   useEffect(() => {
     if (unanswered?.to === undefined) return;
     let current = true;
-    void whereArrived(unanswered).then((id) => {
-      if (!current || id === null) return;
+    void whereArrived(unanswered).then((landed) => {
+      if (!current || landed === null) return;
       discardSessionDraft();
-      navigate(`/chat/${id}`);
+      navigate(`/chat/${landed.sessionId}`);
     });
     return () => {
       current = false;
