@@ -100,7 +100,8 @@ export function QueuedMessageLine({
 }) {
   return (
     <Item size="xs" variant="muted">
-      <ItemMedia variant="icon">
+      {/* One line and no title: the clock stands on that line's centre, not at a title's top. */}
+      <ItemMedia variant="icon" className="translate-y-0! self-center!">
         <Clock3Icon />
       </ItemMedia>
       <ItemContent>

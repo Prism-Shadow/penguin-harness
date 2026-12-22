@@ -3312,9 +3312,11 @@ export function ChatInput({
 
   const headerChipsNode = useMemo(
     () => (
-      <PromptInputHeader className="gap-0 pt-0">
+      // The rows stand as far from the card's top as from its sides (the attachments bring half of
+      // it, room for a focus ring), and the text's own inset is all the room under them.
+      <PromptInputHeader className="gap-0 py-0">
         <Presence show={images.length > 0 || attachments.length > 0} className="flow-root w-full">
-          <AttachmentGroup className="mt-2 w-full">
+          <AttachmentGroup className="mt-1 w-full">
             {images.map((image) => (
               <StagedTile
                 key={image.id}
@@ -3807,7 +3809,7 @@ export function ChatInput({
           not drawn, inert), keeping what was typed, staged or picked. The form is a size
           container, so the toolbar collapses by the composer's own width (the Files panel
           squeezes it as much as the viewport does). */}
-      {/* The floating composer: the raised card (shadow-4) under a quiet line of where the
+      {/* The floating composer: the raised card (shadow-4) under a row of capsules saying where the
           message goes, with what can be pressed there (Files, the context gauge) floating as
           capsules (shadow-2), and no plane beneath them. Under a transcript read away from its
           end it rests as one low bar (`collapsed`, above). */}
