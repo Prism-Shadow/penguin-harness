@@ -150,6 +150,7 @@ import {
 } from "./dock-state";
 import { ShortcutKeys, useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
+  dockWidthCss,
   maxWidthFor,
   persistPanelWidth,
   resetPanelWidth,
@@ -744,6 +745,7 @@ export function DockPanel({
   );
 
   const settledSize = horizontal ? bottomHeight : sideWidth;
+  const boxSize = horizontal ? `${bottomHeight}px` : dockWidthCss(preferredWidth);
 
   // While the strip is dragged it holds the pointer, so a tap on a tab lands as the drag's end
   // (which selects it); the kit's own selection reports keyboard moves.
@@ -795,7 +797,7 @@ export function DockPanel({
     <DockFrame
       position={horizontal ? "bottom" : "right"}
       open={open}
-      size={open ? settledSize : 0}
+      size={boxSize}
       contentSize={settledSize}
       animate={!snap}
       animateEntrance={animateEntrance}
