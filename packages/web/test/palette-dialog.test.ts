@@ -1008,7 +1008,7 @@ describe("the palette panel", () => {
     expect(lead()).toBeUndefined();
   });
 
-  it("names the keys at the foot: a row's with rows, the tabs' unless the row has a second", async () => {
+  it("names the keys at the foot: the tabs' always, a row's with rows, its second while it has one", async () => {
     await open();
     const hints = () => document.querySelector("[data-palette-foot] [data-palette-hints]")!;
     const shown = (words: string) =>
@@ -1026,7 +1026,8 @@ describe("the palette panel", () => {
     await key("ArrowDown");
     expect(highlighted()).toBe("agents:Code Reviewer");
     expect(shown("page")).toBe(true);
-    expect(shown(S.commandPalette.keyTabs)).toBe(false);
+    // Tab switches here as well.
+    expect(shown(S.commandPalette.keyTabs)).toBe(true);
     await type(field(), "qqqq");
     await settle();
     expect(shown(S.commandPalette.keySelect)).toBe(false);

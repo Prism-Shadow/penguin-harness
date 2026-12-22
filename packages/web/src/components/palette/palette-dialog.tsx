@@ -53,8 +53,8 @@ import {
 import { HistoryIcon, SearchIcon } from "kubai-icons-react/line";
 import { LineIcon } from "../ui/group-list";
 import { S } from "../../lib/strings";
-import { currentPlatform } from "../../lib/shortcuts/platform";
 import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
+import type { Chord } from "../../lib/shortcuts/types";
 import { afterPaint } from "../../lib/palette/frames";
 import {
   arrangeSections,
@@ -88,6 +88,7 @@ import {
   type PaletteSourceResult,
   type PaletteTab,
 } from "../../lib/palette/palette-types";
+import { ChordKbd } from "../ui/chord-kbd";
 import { PaletteRows, type PaletteListHandle } from "./palette-rows";
 
 /** Rows per group: a few of each source in All, the whole answer (to a bound) on a source's own tab. */
@@ -539,9 +540,6 @@ function PalettePanel({
     second.hidden = label === "";
     const words = second.querySelector("[data-palette-secondary-label]");
     if (words !== null && words.textContent !== label) words.textContent = label;
-    // One hint at a time: the row's own takes the place of the tabs' key, which never changes.
-    const tabs = hints.querySelector<HTMLElement>("[data-palette-tab-hint]");
-    if (tabs !== null) tabs.hidden = label !== "";
   }, []);
 
   const picker = useMemo(
@@ -1066,14 +1064,16 @@ const TabButton = memo(function TabButton({
   );
 });
 
+const ENTER: Chord = { code: "Enter", mod: false, ctrl: false, alt: false, shift: false };
+const MOD_ENTER: Chord = { ...ENTER, mod: true };
+
 /**
- * Every key that works now, beside the tabs: Enter and the arrows at the right edge, which stay
- * where they are, and left of them "⌘Enter <second action>" while the lit row has one, the tabs'
- * own otherwise. The panel shows, hides and names those two as the highlight moves; nothing
- * renders here for it.
+ * Every key that works now: the tabs' own beside them, Enter and the arrows at the right edge, and
+ * left of those "⌘↩ <second action>" while the lit row has one. The panel shows, hides and
+ * names that one as the highlight moves; nothing renders here for it, and nothing else moves.
  */
 const FootHints = memo(function FootHints({ tabs, idle }: { tabs: boolean; idle: boolean }) {
-  // Without rows the keys for them go but their room stays: the hint beside them keeps still.
+  // Without rows the keys for them go, and no other hint moves.
   const forRows = idle ? "invisible" : "";
   return (
     <div
@@ -1088,7 +1088,7 @@ const FootHints = memo(function FootHints({ tabs, idle }: { tabs: boolean; idle:
         {/* A line never wraps its first item: this one, which takes no room, lets Enter go too. */}
         <span className="-ml-3 h-6 w-0" />
         <span className={`flex h-6 items-center gap-1 ${forRows}`}>
-          <Kbd>Enter</Kbd>
+          <ChordKbd chord={ENTER} />
           <span>{S.commandPalette.keyOpen}</span>
         </span>
         {/* The keys everyone knows make room first for the one they may not. */}
@@ -1098,12 +1098,11 @@ const FootHints = memo(function FootHints({ tabs, idle }: { tabs: boolean; idle:
           <span>{S.commandPalette.keySelect}</span>
         </span>
         <span className="flex h-6 items-center gap-1" data-palette-secondary="" hidden>
-          <Kbd>{currentPlatform() === "mac" ? "⌘" : "Ctrl"}</Kbd>
-          <Kbd>Enter</Kbd>
+          <ChordKbd chord={MOD_ENTER} />
           <span data-palette-secondary-label="" />
         </span>
         {tabs && (
-          <span className="flex h-6 items-center gap-1" data-palette-tab-hint="">
+          <span className="mr-auto flex h-6 items-center gap-1">
             <Kbd>Tab</Kbd>
             <span>{S.commandPalette.keyTabs}</span>
           </span>
