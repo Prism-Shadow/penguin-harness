@@ -1504,7 +1504,11 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   });
 
   // Dock click: the window may be hidden in the tray rather than gone, so show before recreate.
-  app.on("activate", () => showMainWindow());
+  // With some other window on screen macOS brings that forward by itself, and the main window
+  // stays where the user put it away.
+  app.on("activate", (_event, hasVisibleWindows) => {
+    if (!hasVisibleWindows) showMainWindow();
+  });
 
   // Quit path, in two steps. before-quit — or, for an update's restart, the updater's own
   // announcement, which on macOS comes INSTEAD of it until every window is gone — only marks

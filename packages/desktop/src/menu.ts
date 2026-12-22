@@ -4,7 +4,7 @@
  *
  * macOS shows it at the top of the screen, and there it is a full menu bar: what is in it is data
  * (app-menu.ts), in the app's language and with the page's own keys, and it is drawn again when
- * either changes.
+ * either changes. The Dock icon's menu, drawn with it, has the two entries that start something.
  *
  * On Windows and Linux the menu bar itself stays hidden (main.ts) — F10 brings it up — and it holds
  * the standard roles and the native-only shell actions: installing the bundled `penguin` command,
@@ -23,7 +23,7 @@
  */
 import { app, Menu, shell } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
-import { appMenu } from "./app-menu.js";
+import { appMenu, dockMenu } from "./app-menu.js";
 import type { AppMenuAction, AppMenuEntry } from "./app-menu.js";
 import { MENU_COMMANDS } from "./menu-channel.js";
 import type { MenuCommand } from "./menu-channel.js";
@@ -116,7 +116,7 @@ export function installAppMenu(opts: AppMenuOptions): AppMenuHandle {
     return { redraw: () => undefined, refresh: () => undefined };
   }
   let drawn = "";
-  let menu: Menu | null = null;
+  let menus: Menu[] = [];
   const redraw = (): void => {
     const bar = appMenu({
       appName: app.name,
@@ -128,7 +128,7 @@ export function installAppMenu(opts: AppMenuOptions): AppMenuHandle {
     const text = JSON.stringify(bar);
     if (text === drawn) return;
     drawn = text;
-    menu = Menu.buildFromTemplate(
+    const menu = Menu.buildFromTemplate(
       bar.map(({ label, role, submenu }) => ({
         label,
         ...(role !== undefined ? { role } : {}),
@@ -136,14 +136,21 @@ export function installAppMenu(opts: AppMenuOptions): AppMenuHandle {
       })),
     );
     Menu.setApplicationMenu(menu);
+    const dock = Menu.buildFromTemplate(
+      dockMenu(opts.locale()).map((entry) => nativeEntry(entry, opts)),
+    );
+    app.dock?.setMenu(dock);
+    menus = [menu, dock];
   };
   const refresh = (): void => {
-    for (const id of Object.keys(MENU_COMMANDS) as MenuCommand[]) {
-      const item = menu?.getMenuItemById(id);
-      if (item) item.enabled = opts.enabled(id);
+    for (const menu of menus) {
+      for (const id of Object.keys(MENU_COMMANDS) as MenuCommand[]) {
+        const item = menu.getMenuItemById(id);
+        if (item) item.enabled = opts.enabled(id);
+      }
+      const newWindow = menu.getMenuItemById(NEW_WINDOW_ID);
+      if (newWindow) newWindow.enabled = opts.canOpenWindow();
     }
-    const newWindow = menu?.getMenuItemById(NEW_WINDOW_ID);
-    if (newWindow) newWindow.enabled = opts.canOpenWindow();
   };
   redraw();
   return { redraw, refresh };

@@ -8,9 +8,10 @@
  * - Reload and the developer tools are nowhere but in the developer submenu.
  * - Given an install that cannot put the `penguin` command on the PATH, there is no entry for it;
  *   given one that cannot update, its entry is disabled.
+ * - The Dock icon starts a chat or a window, in the menu bar's own words for them.
  */
 import { describe, expect, it } from "vitest";
-import { appMenu } from "../src/app-menu.js";
+import { appMenu, dockMenu } from "../src/app-menu.js";
 import type { AppMenuEntry, AppMenuInput } from "../src/app-menu.js";
 import { MENU_COMMANDS } from "../src/menu-channel.js";
 import type { MenuCommand } from "../src/menu-channel.js";
@@ -86,5 +87,16 @@ describe("the macOS menu bar", () => {
     const neither = actions({ installsCli: false, updates: false });
     expect(neither.map((entry) => entry.action)).not.toContain("install-cli");
     expect(neither.find((entry) => entry.action === "check-updates")?.enabled).toBe(false);
+  });
+
+  it("offers the Dock icon a new chat and a new window, in the bar's words", () => {
+    for (const locale of ["en", "zh"] as const) {
+      const inBar = entries(bar({ locale })).flatMap(({ entry }) =>
+        "command" in entry || "action" in entry ? [entry.label] : [],
+      );
+      const dock = dockMenu(locale);
+      expect(dock).toHaveLength(2);
+      for (const entry of dock) expect(inBar).toContain("label" in entry && entry.label);
+    }
   });
 });

@@ -354,3 +354,15 @@ export function appMenu(input: AppMenuInput): AppMenu[] {
     },
   ];
 }
+
+/**
+ * The Dock icon's own entries, above the open windows and the ones macOS adds itself. No keys: the
+ * Dock shows none.
+ */
+export function dockMenu(locale: TrayLocale): AppMenuEntry[] {
+  const t = APP_MENU_LABELS[locale];
+  return [
+    { command: "chat.new", label: t.newChat, accelerator: null },
+    { action: "new-window", label: t.newWindow },
+  ];
+}
