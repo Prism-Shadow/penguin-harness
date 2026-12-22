@@ -975,6 +975,25 @@ describe("Session first-run bootstrap events", () => {
     }
   });
 
+  it("a call that is waiting for a cancelled connect ends as a failed call", async () => {
+    const env = new Environment({
+      workspaceDir: tmp,
+      toolConfig: { customTools: [], mcpServers: [fixtureEntry()] },
+    });
+    try {
+      const messages = runTool(env, "mcp__fx__echo", { text: "hi" });
+      // The call is under way, waiting for its server: the first step of the stream is out.
+      await new Promise((resolve) => setImmediate(resolve));
+      env.cancelMcpConnect();
+      const last = (await messages).at(-1)!.payload as { output: string; status: string };
+      expect(last.status).toBe("fatal");
+      expect(last.output).toMatch(/^\[tool error\] .*cancelled/);
+      expect(streamedText(await messages)).toBe(last.output);
+    } finally {
+      await env.dispose();
+    }
+  });
+
   it("records per-server connect outcomes, including failures", async () => {
     const provider = new McpToolProvider(
       [
