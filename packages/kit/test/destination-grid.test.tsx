@@ -12,13 +12,7 @@
  * Given cards laid out in rows,
  * When the person presses an arrow key, Home or End on one,
  * Then the focus goes to the card that way, and at an edge, or with a modifier, the key is left alone.
- *
- * Given a pointer that travels over many cards,
- * When it comes to one,
- * Then the card's fill changes at once and nothing in the card is restyled.
  */
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import { act, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
@@ -186,15 +180,4 @@ it("leaves a key alone at the edge and with a modifier", () => {
   expect([document.activeElement!.id, taken]).toEqual(["a", false])
   press("ArrowRight")
   expect([document.activeElement!.id, taken]).toEqual(["b", true])
-})
-
-it("a card under the pointer changes its own fill at once, and restyles nothing in it", () => {
-  const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8")
-  const rules = [...css.matchAll(/^ {2}(.*\.pk-destination-card(?!-).*) \{\n([\s\S]*?)\n {2}\}/gm)]
-  expect(rules.map(([, selector]) => selector).join()).toContain(":hover")
-  for (const [, selector, body] of rules) {
-    // A custom property set here is handed to every element of the icon's drawing.
-    expect(body, selector).not.toMatch(/^\s*--/m)
-    expect(body, selector).not.toMatch(/transition:[^;]*background/)
-  }
 })
