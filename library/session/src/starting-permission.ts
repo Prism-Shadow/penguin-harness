@@ -4,20 +4,13 @@
  * between the page's read of them and the create: the request says what the page showed
  * (`SessionCreateRequest.noLooserThan`), and the stricter of the two holds.
  */
+import { stricterMode } from "./approval-order.js";
 import type { ApprovalMode, SessionSandbox } from "./session.js";
 import { aboveSandboxCeiling, type SandboxLevel } from "./sandbox-ceiling.js";
 
-/** How much a mode lets the Agent do without a person: the higher, the more. */
-const APPROVAL_RANK: Record<ApprovalMode, number> = {
-  "deny-all": 0,
-  "always-ask": 1,
-  "read-only": 2,
-  "allow-all": 3,
-};
-
 /** `mode`, or `limit` when that is stricter. */
 export const stricterApproval = (mode: ApprovalMode, limit?: ApprovalMode): ApprovalMode =>
-  limit !== undefined && APPROVAL_RANK[limit] < APPROVAL_RANK[mode] ? limit : mode;
+  limit === undefined ? mode : stricterMode(mode, limit);
 
 /** The halves of `limit` that are stricter than `level`: what tightens it to `limit`. */
 export function stricterSandbox(
