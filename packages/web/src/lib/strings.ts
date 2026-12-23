@@ -1763,7 +1763,7 @@ export const zh = {
       grouped: (group: string) => `已新建分组「${group}」`,
       ungrouped: (group: string) => `已解散分组「${group}」`,
       renamed: (group: string) => `分组已改名为「${group}」`,
-      hidden: (name: string) => `已隐藏「${name}」`,
+      hidden: (name: string) => `已在整个项目中隐藏「${name}」`,
       restored: "已恢复默认排列",
     },
     restoreTitle: "恢复默认排列",

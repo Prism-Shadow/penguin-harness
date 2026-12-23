@@ -6,7 +6,8 @@
  * What an action does to a card is told before it (`follow`), with the cards that may take the
  * focus, first choice first. The focus moves once that card is gone: on the page's own update, or,
  * when the action was in a menu or a dialog, as that closes and hands the focus back (`next`). A
- * person who has gone to another card meanwhile stays there.
+ * person who has gone to another card meanwhile stays there. An Undo is an action like the others:
+ * when it takes away the card that has the focus, the focus goes to what it brought back (`back`).
  */
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
@@ -20,23 +21,32 @@ export const cardsIn = (root: HTMLElement): HTMLElement[] =>
 /** A card, or its element's id. */
 type CardRef = HTMLElement | string | null | undefined;
 
-const stillThere = (card: CardRef): HTMLElement | null =>
-  card instanceof HTMLElement && card.isConnected
-    ? card
-    : document.getElementById(typeof card === "string" ? card : (card?.id ?? ""));
+const stillThere = (card: CardRef): HTMLElement | null => {
+  const found =
+    card instanceof HTMLElement && card.isConnected
+      ? card
+      : document.getElementById(typeof card === "string" ? card : (card?.id ?? ""));
+  return found?.closest("[inert]") === null ? found : null;
+};
 
-/** The cards beside `card` in its list, the next one first. */
-export const besides = (card: HTMLElement | null): CardRef[] => {
+/** The cards nearest to `card`: beside it in its list, then on the page, the next one first. */
+export const besides = (card: HTMLElement | null, page: HTMLElement | null): CardRef[] => {
   const item = card?.closest("li");
-  return [item?.nextElementSibling, item?.previousElementSibling].map((beside) =>
-    beside?.querySelector<HTMLElement>(":scope > button"),
-  );
+  const cards = page === null ? [] : cardsIn(page);
+  const at = cards.findIndex((other) => other === card);
+  return [
+    ...[item?.nextElementSibling, item?.previousElementSibling].map((beside) =>
+      beside?.querySelector<HTMLElement>(":scope > button"),
+    ),
+    ...(at < 0 ? [] : [...cards.slice(at + 1), ...cards.slice(0, at).reverse()]),
+  ];
 };
 
 export function useCardFocus() {
-  const waiting = useRef<{ card: HTMLElement; to: CardRef[] } | null>(null);
+  /** `card` null: nothing has the focus now. */
+  const waiting = useRef<{ card: HTMLElement | null; to: CardRef[] } | null>(null);
   const next = useCallback((): HTMLElement | null => {
-    if (waiting.current === null || waiting.current.card.isConnected) return null;
+    if (waiting.current === null || waiting.current.card?.isConnected) return null;
     const { to } = waiting.current;
     waiting.current = null;
     for (const card of to) {
@@ -46,7 +56,7 @@ export function useCardFocus() {
     return null;
   }, []);
   useLayoutEffect(() => {
-    if (waiting.current === null || waiting.current.card.isConnected) return;
+    if (waiting.current === null || waiting.current.card?.isConnected) return;
     const at = document.activeElement;
     if (at === null || at === document.body) next()?.focus();
     else if (at.matches(CARD)) waiting.current = null;
@@ -54,5 +64,11 @@ export function useCardFocus() {
   const follow = useCallback((card: HTMLElement | null, ...to: CardRef[]) => {
     waiting.current = card && { card, to };
   }, []);
-  return useMemo(() => ({ follow, next }), [follow, next]);
+  const back = useCallback((...to: CardRef[]) => {
+    const at = document.activeElement;
+    const card = at instanceof HTMLElement && at.matches(CARD) ? at : null;
+    const free = at === null || at === document.body;
+    waiting.current = card !== null || free ? { card, to } : null;
+  }, []);
+  return useMemo(() => ({ follow, next, back }), [follow, next, back]);
 }

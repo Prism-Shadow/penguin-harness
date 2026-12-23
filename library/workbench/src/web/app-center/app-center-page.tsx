@@ -472,18 +472,36 @@ export function AppCenterPage() {
   const titleOf = (shortcut: AppCenterShortcut) =>
     localizedText(locale, shortcut.title, shortcut.titleZh);
 
+  /** The card the menu or a key acts on, and where the focus goes when that takes it away. */
+  const acted = useRef<HTMLElement | null>(null);
+  const { follow, next: focusNext, back } = useCardFocus();
+  const pageRoot = useRef<HTMLDivElement>(null);
+  /** The cards nearest to that one, and with none left the search box. */
+  const beside = () => [...besides(acted.current, pageRoot.current), searchBox.current];
+
   const nameOf = (item: GridItem) => (item.type === "app" ? titleOf(item.shortcut) : item.name);
 
+  /** The card an Undo brings back for `item` as the grid is now: its own, or its group's. */
+  const cardsOf = (item: GridItem): string[] => {
+    if (item.type === "folder") return [folderTriggerId(item.id)];
+    const holder = grid === null ? null : folderOf(grid, item.id);
+    return [appTriggerId(item.id), ...(holder === null ? [] : [folderTriggerId(holder.id)])];
+  };
+
   /**
-   * Shows a new arrangement and stores it, with a line that says what was done and takes it back;
-   * one that changes nothing writes and says nothing.
+   * Shows a new arrangement, `item` moved in it, and stores it, with a line that says what was done
+   * and takes it back; one that changes nothing writes and says nothing.
    */
-  const commit = (next: GridItem[], said: string, leaveFolder = false) => {
-    if (openFolderId !== null && (leaveFolder || !next.some((item) => item.id === openFolderId)))
+  const commit = (next: GridItem[], said: string, item: GridItem, leaveFolder = false) => {
+    if (openFolderId !== null && (leaveFolder || !next.some(({ id }) => id === openFolderId)))
       setOpenFolderId(null);
     if (grid === null || sameArrangement(grid, next)) return;
+    const cards = cardsOf(item);
     saveLayout(keepUnseenApps(layoutOf(next), layout, awaitedApp));
-    offerUndo(said, () => saveLayout(layout));
+    offerUndo(said, () => {
+      back(...cards);
+      saveLayout(layout);
+    });
   };
 
   const onDrop = (dragged: Dragged, drop: Drop) => {
@@ -492,7 +510,7 @@ export function AppCenterPage() {
     const moved = S.appCenter.done.moved(nameOf(item));
     switch (drop.kind) {
       case "beside":
-        commit(moveBeside(grid, item.id, drop.targetId, drop.side), moved);
+        commit(moveBeside(grid, item.id, drop.targetId, drop.side), moved, item);
         return;
       case "into": {
         const target = findItem(grid, drop.targetId);
@@ -501,26 +519,25 @@ export function AppCenterPage() {
           commit(
             moveIntoFolder(grid, item.id, target.id),
             S.appCenter.done.movedInto(nameOf(item), target.name),
+            item,
           );
         else if (target?.type === "app")
           commit(
             makeFolder(grid, item.id, target.id, { id: newFolderId(grid), name }),
             S.appCenter.done.grouped(name),
+            item,
           );
         return;
       }
       case "end":
-        commit(moveToEnd(grid, item.id), moved);
+        commit(moveToEnd(grid, item.id), moved, item);
         return;
       case "outOfFolder":
-        commit(takeOutOfFolder(grid, item.id), moved, true);
+        commit(takeOutOfFolder(grid, item.id), moved, item, true);
         return;
     }
   };
   const dragProps = useTileDrag(onDrop);
-  /** The card the menu or a key acts on, and where the focus goes when that takes it away. */
-  const acted = useRef<HTMLElement | null>(null);
-  const { follow, next: focusNext } = useCardFocus();
 
   // The running apps of this Project; the window of the one the query names covers the grid.
   const running = useRunningApps();
@@ -604,17 +621,19 @@ export function AppCenterPage() {
           grid,
           customized: layout !== null,
           step: (item, delta) =>
-            commit(stepItem(grid, item.id, delta), S.appCenter.done.moved(nameOf(item))),
+            commit(stepItem(grid, item.id, delta), S.appCenter.done.moved(nameOf(item)), item),
           moveInto: (app, folder) => {
             follow(acted.current, folderTriggerId(folder.id));
             commit(
               moveIntoFolder(grid, app.id, folder.id),
               S.appCenter.done.movedInto(nameOf(app), folder.name),
+              app,
             );
           },
           takeOut: (app) => {
-            follow(acted.current, ...besides(acted.current), appTriggerId(app.id));
-            commit(takeOutOfFolder(grid, app.id), S.appCenter.done.moved(nameOf(app)));
+            const [next, previous] = besides(acted.current, null);
+            follow(acted.current, next, previous, appTriggerId(app.id));
+            commit(takeOutOfFolder(grid, app.id), S.appCenter.done.moved(nameOf(app)), app);
           },
           open: launch,
           isRunning: (app) => runningIds.has(app.id),
@@ -632,7 +651,8 @@ export function AppCenterPage() {
               ),
             ),
           removeFromAppCenter: (app) => {
-            follow(acted.current, ...besides(acted.current));
+            follow(acted.current, ...beside());
+            const cards = cardsOf(app);
             const { stored, undo } = hide(app.shortcut);
             // Its group lets go of it, and takes it back as it was.
             const regroup = () => {
@@ -640,8 +660,10 @@ export function AppCenterPage() {
             };
             const offer = () =>
               offerUndo(S.appCenter.done.hidden(titleOf(app.shortcut)), () => {
+                back(...cards);
+                const shown = undo();
                 regroup();
-                return undo();
+                return shown;
               });
             // A machine's app is there until its machine has answered.
             const later = app.shortcut.machineId !== undefined;
@@ -656,7 +678,11 @@ export function AppCenterPage() {
           renameFolder: setRenaming,
           dissolveFolder: (folder) => {
             follow(acted.current, appTriggerId(folder.apps[0]!.id));
-            commit(dissolveFolder(grid, folder.id), S.appCenter.done.ungrouped(folder.name));
+            commit(
+              dissolveFolder(grid, folder.id),
+              S.appCenter.done.ungrouped(folder.name),
+              folder,
+            );
           },
           restoreDefault: () => setRestoring(true),
         };
@@ -809,7 +835,6 @@ export function AppCenterPage() {
 
   // The page opens with the search box unfocused; typing on the grid starts a search
   // (type-to-search.ts), while the grid shows rather than an app's window.
-  const pageRoot = useRef<HTMLDivElement>(null);
   useTypeToSearch(pageRoot, searchBox, (character) => setQuery((q) => q + character), {
     enabled: grid !== null && !windowShown,
     ownsPage: !docked,
@@ -1088,7 +1113,7 @@ export function AppCenterPage() {
         onClose={() => setRenaming(null)}
         onSave={(name) => {
           if (renaming !== null && grid !== null)
-            commit(renameFolder(grid, renaming.id, name), S.appCenter.done.renamed(name));
+            commit(renameFolder(grid, renaming.id, name), S.appCenter.done.renamed(name), renaming);
         }}
       />
       {grid !== null && (
@@ -1100,7 +1125,9 @@ export function AppCenterPage() {
           onCreate={(name, apps) => {
             const id = newFolderId(grid);
             follow(acted.current, folderTriggerId(id));
-            commit(groupApps(grid, apps, { id, name }), S.appCenter.done.grouped(name));
+            const [first] = apps.flatMap((app) => findItem(grid, app) ?? []);
+            if (first !== undefined)
+              commit(groupApps(grid, apps, { id, name }), S.appCenter.done.grouped(name), first);
           }}
           focusNext={focusNext}
         />

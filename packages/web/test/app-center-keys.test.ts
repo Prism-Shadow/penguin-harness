@@ -19,6 +19,13 @@
  * Given an app dropped beside another,
  * When the person takes the move back,
  * Then the order is the one before.
+ *
+ * Given two apps hidden in a row,
+ * When the person undoes twice,
+ * Then both are back, the last one first.
+ *
+ * Given a card that an Undo takes away while it has the focus,
+ * Then the focus goes to what came back; and with no card left to go to, to the search box.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -29,7 +36,16 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent-app";
-import { button, click, menuItem, settle, unmountAll, waitFor, waitForMotion } from "./helpers/dom";
+import {
+  button,
+  click,
+  menuItem,
+  settle,
+  type,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 
@@ -106,15 +122,17 @@ const pressOn = async (element: HTMLElement, name: string) => {
   await press(name);
   await settle();
 };
-const fromMenu = async (element: HTMLElement, row: string) => {
+const openMenu = async (element: HTMLElement) => {
   act(() => element.focus());
   await act(async () => {
     const press = { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 60 };
     element.dispatchEvent(new MouseEvent("contextmenu", press));
   });
   await settle();
-  const rows = [...document.querySelectorAll('[role="menuitem"]')];
-  await click(rows.find((found) => found.textContent?.trim() === row)!);
+};
+const fromMenu = async (element: HTMLElement, row: string) => {
+  await openMenu(element);
+  await click(menuItem(row));
   await waitForMotion(() => document.querySelector('[role="menu"]') === null);
   await settle();
 };
@@ -169,6 +187,36 @@ it("puts an app hidden out of a group of two back into it", async () => {
   await waitFor(() => shown().includes("Work"));
   expect(shown()).toEqual(["alpha", "Work", "delta"]);
   expect(server.appCenterLayout()).toEqual(GROUPED);
+  // The card that had the focus is in the group again.
+  expect(focused()).toBe("f1");
+});
+
+it("brings back two apps hidden in a row, the last one first", async () => {
+  await open();
+  await pressOn(card("beta"), "Delete");
+  await pressOn(card("gamma"), "Delete");
+  expect(shown()).toEqual(["alpha", "delta"]);
+  await undo();
+  await waitFor(() => shown().length === 3);
+  expect(shown()).toEqual(["alpha", "gamma", "delta"]);
+  await undo();
+  await waitFor(() => shown().length === 4);
+  expect(shown()).toEqual(["alpha", "beta", "gamma", "delta"]);
+  expect(focused()).toBe("delta");
+});
+
+it("goes to the search box when the only match is hidden", async () => {
+  await open();
+  const box = document.querySelector<HTMLInputElement>(
+    `[aria-label="${en.appCenter.searchLabel}"]`,
+  )!;
+  await type(box, "beta");
+  const match = () =>
+    document.querySelector<HTMLElement>(`[data-search-results] [data-app-copy="${key("beta")}"]`);
+  await waitFor(() => match() !== null);
+  await pressOn(match()!.querySelector("button")!, "Delete");
+  await waitFor(() => match() === null);
+  expect(document.activeElement).toBe(box);
 });
 
 it("has sent an Undo whole before the server answers the hiding", async () => {
@@ -204,6 +252,18 @@ it("ungroups the focused group with Delete, goes to its first app, and Undo grou
   await undo();
   expect(shown()).toEqual(["alpha", "Work", "delta"]);
   expect(server.appCenterLayout()).toEqual(GROUPED);
+  expect(focused()).toBe("f1");
+});
+
+it("goes back to the group when an app taken out of it returns", async () => {
+  await open(GROUPED);
+  await click(group());
+  await fromMenu(card("beta"), en.appCenter.menu.removeFromFolder);
+  await waitFor(() => shown().includes("beta"));
+  act(() => card("beta").focus());
+  await undo();
+  await waitFor(() => !shown().includes("beta"));
+  expect(["beta", "f1"]).toContain(focused());
 });
 
 it("goes to the group's first app when it is ungrouped from its menu", async () => {
@@ -217,6 +277,9 @@ it("asks for the focused group's new name on F2", async () => {
   await open(GROUPED);
   await pressOn(group(), "F2");
   expect(topDialog().textContent).toContain(en.appCenter.renameTitle);
+  // The old name is chosen, so typing replaces it.
+  const field = document.activeElement as HTMLInputElement;
+  expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Work", 0, 4]);
 });
 
 it("takes a move back", async () => {

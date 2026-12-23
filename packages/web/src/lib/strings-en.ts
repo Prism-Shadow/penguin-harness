@@ -1615,7 +1615,7 @@ export const en: Strings = {
       grouped: (group: string) => `Created the group “${group}”`,
       ungrouped: (group: string) => `Ungrouped “${group}”`,
       renamed: (group: string) => `Renamed the group to “${group}”`,
-      hidden: (name: string) => `Hid “${name}”`,
+      hidden: (name: string) => `Hid “${name}” for the whole project`,
       restored: "Default order restored",
     },
     restoreTitle: "Restore default order",
