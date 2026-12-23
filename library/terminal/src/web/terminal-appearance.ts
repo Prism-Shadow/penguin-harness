@@ -97,9 +97,7 @@ const WIDE_RANGE =
   "U+AC00-D7A3, U+F900-FAFF, U+FE30-FE6F, U+FF00-FF60, U+FFE0-FFE6, U+20000-3FFFD";
 
 export function terminalFontFamily(wide: boolean): string {
-  return wide
-    ? `${BASE_FONT_FAMILY}, "${WIDE_FACE}", monospace`
-    : `${BASE_FONT_FAMILY}, monospace`;
+  return wide ? `${BASE_FONT_FAMILY}, "${WIDE_FACE}", monospace` : `${BASE_FONT_FAMILY}, monospace`;
 }
 
 /**
