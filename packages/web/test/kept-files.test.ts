@@ -15,6 +15,8 @@
  * - Given a file whose bytes were not kept (no room, too old, crowded out by newer ones, a page
  *   closed before they were read), then the draft says its name, and nothing of it can be sent.
  * - Given a draft of another data root behind the same address, then its files stay away.
+ * - Given files that are still being written, then whoever waits for them goes on once they are
+ *   down, or once it is known that there is no room.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -146,6 +148,38 @@ describe("the files of an unsent message", () => {
     // By name, for a message whose composer is gone.
     await kept.forgetSent(tray.ids);
     expect(shown((await open()).tray)).toEqual([]);
+  });
+
+  it("are waited for until they are written, or can't be", async () => {
+    const written: Array<() => void> = [];
+    const slow: KeptStore = {
+      ...store,
+      put: async (row) => {
+        await new Promise<void>((resolve) => written.push(resolve));
+        await store.put(row);
+      },
+    };
+    const kept = new KeptFiles(slow, () => now);
+    const tray = new AttachmentTray(ports);
+    kept.attach(tray, DRAFT);
+    await kept.settled();
+    tray.restore({
+      images: [],
+      files: [{ fileName: "back.txt", dataUrl: "data:text/plain,back" }],
+    });
+    let down = false;
+    const waited = kept.settled().then(() => (down = true));
+    await settle();
+    expect(down).toBe(false);
+    written[0]!();
+    await waited;
+    expect([...rows.values()].map((row) => row.name)).toEqual(["back.txt"]);
+
+    room = 0;
+    const full = await open("conversation 2");
+    full.tray.addFiles([file("big.csv")], CTX);
+    await full.kept.settled();
+    expect([...rows.values()].find((row) => row.name === "big.csv")?.blob ?? null).toBeNull();
   });
 
   it("upload again once the server no longer holds them", async () => {

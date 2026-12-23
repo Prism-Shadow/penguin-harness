@@ -211,6 +211,7 @@ import {
   S,
   agentDisplayName,
   buildSkillsMessage,
+  filesSettled,
   formatBytes,
   humanizeTokens,
   isImageFile,
@@ -259,6 +260,7 @@ import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
 import { textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
+import { inOneWindow, type ReturnedMessages } from "./use-returned-messages";
 
 import { PermissionSelect } from "./permission-select";
 import { DetailTip } from "./body/detail-tip";
@@ -1041,6 +1043,7 @@ export function ChatInput({
   steeringDeliveredCount,
   pendingSteering = [],
   returnedSteering = [],
+  returned,
   onRecallSteering,
   onQueueFollowUp,
   queuedFollowUps = 0,
@@ -1157,10 +1160,11 @@ export function ChatInput({
   /**
    * Steering a finished run never delivered — an interrupt while a tool was running is the
    * ordinary way to produce one. This component takes each back into the draft as soon as it
-   * sees it, through the same recall channel a queued row's Recall uses, so the typed message
-   * lands in the input box instead of disappearing with the run.
+   * sees it, so the typed message lands in the input box instead of disappearing with the run.
    */
   returnedSteering?: PendingSteeringInfo[];
+  /** How it does so (use-returned-messages.ts); absent, `returnedSteering` is left alone. */
+  returned?: ReturnedMessages;
   /**
    * Recall an undelivered steering message (#287): resolves to its original content, which
    * this component restores into the draft (text / images / files), or null when the recall
@@ -1864,7 +1868,7 @@ export function ChatInput({
   // every recall button disables while one is in flight.
   const [recallingId, setRecallingId] = useState<string | null>(null);
   /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first), attachments likewise; caret parked at the end, applyHistory-style. */
-  const applyRecalled = (r: RecalledMessageResponse) => {
+  const applyRecalled = (r: RecalledMessageResponse): string => {
     // The recall round-trip may have taken keystrokes: read the live value off the controlled
     // textarea rather than this closure's render-time `text`, or anything typed while the
     // DELETE was in flight would be overwritten by the merge.
@@ -1888,6 +1892,7 @@ export function ChatInput({
       el.setSelectionRange(el.value.length, el.value.length);
       el.scrollTop = el.scrollHeight;
     });
+    return merged;
   };
   const recallQueued = async (
     id: string,
@@ -1949,21 +1954,55 @@ export function ChatInput({
    * without this the message — and the text the user had already typed into it — would simply
    * disappear. A server that stopped hands back everything it had queued the same way.
    *
-   * It goes through the same recall channel a queued row's Recall uses, so the merge into
-   * the draft, the attachment restore and the one-at-a-time guard are all the existing ones.
-   * Ids are marked BEFORE the request, not after: a recall that loses the race to another tab
-   * answers 409, and a retry on the next render would spin.
+   * The merge into the draft, the attachment restore and the one-at-a-time guard are those of a
+   * queued row's Recall. The message stays on the server until this browser has all of it
+   * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
+   * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
+   * and a retry on the next render would spin.
    */
   const autoRecalledIds = useRef<Set<string>>(new Set());
+  const mounted = useRef(false);
   useEffect(() => {
-    if (!onRecallSteering || leaving || recallingId !== null) return;
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+  const leavingRef = useRef(leaving);
+  leavingRef.current = leaving;
+  const takeReturned = async (
+    id: string,
+    { read, isInDraft, putInDraft, letGo }: ReturnedMessages,
+  ) => {
+    const message = await read(id);
+    if (message === null || !mounted.current) return;
+    if (leavingRef.current) {
+      // A message is on its way out of the box: this one is asked for again when that has ended.
+      autoRecalledIds.current.delete(id);
+      return;
+    }
+    if (!isInDraft(id)) putInDraft(id, applyRecalled(message));
+    else {
+      // Read before, and the page went before the server heard so. Its words came back with the
+      // draft; its files did unless they were still being written.
+      await filesSettled();
+      const words = textareaRef.current?.value ?? "";
+      if (mounted.current && tray.isEmpty && words.startsWith(message.text)) tray.restore(message);
+    }
+    setRecallingId(null);
+    await filesSettled();
+    await letGo(id);
+  };
+  const takeReturnedRef = useRef(takeReturned);
+  takeReturnedRef.current = takeReturned;
+  useEffect(() => {
+    if (!returned || leaving || recallingId !== null) return;
     const next = nextReturned(returnedSteering, autoRecalledIds.current);
     if (!next) return;
     autoRecalledIds.current.add(next.id);
-    void recallQueued(next.id, onRecallSteering);
-    // recallQueued is re-created every render; depending on it would re-run this on each one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [returnedSteering, onRecallSteering, leaving, recallingId]);
+    setRecallingId(next.id);
+    void inOneWindow(next.id, () => takeReturnedRef.current(next.id, returned)).finally(() =>
+      setRecallingId((id) => (id === next.id ? null : id)),
+    );
+  }, [returnedSteering, returned, leaving, recallingId]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(

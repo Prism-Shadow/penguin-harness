@@ -501,9 +501,14 @@ function recallStore(
  * a second copy when the user resends), and hand the composer-shaped content back.
  */
 async function recalledResponse(recall: RecallStore): Promise<RecalledMessageResponse> {
-  const files = await readRecalledFiles(recall.files);
+  const message = await messageOf(recall);
   await removeAttachments(recall.files.map((f) => f.path));
-  return { text: recall.text, images: recall.images, files };
+  return message;
+}
+
+/** The message as the composer sent it, its files read from the disk and left there. */
+async function messageOf(recall: RecallStore): Promise<RecalledMessageResponse> {
+  return { text: recall.text, images: recall.images, files: await readRecalledFiles(recall.files) };
 }
 
 /**
@@ -1554,7 +1559,21 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.delete("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
     const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"));
+    // `read=1`: the caller has the content from the GET below, and is not sent it again.
+    if (c.req.query("read") === "1") {
+      await removeAttachments(recall.files.map((f) => f.path));
+      return c.body(null, 204);
+    }
     return c.json((await recalledResponse(recall)) satisfies RecalledMessageResponse);
+  });
+
+  // A message no run delivered comes back into the composer in two steps, so that one that goes
+  // away in between loses nothing: this reads it, and the DELETE above follows once the composer
+  // has it. 409 not_pending when it is not there any more.
+  app.get("/:sessionId/steer/:steerId", async (c) => {
+    const row = resolveSession(c);
+    const recall = deps.manager.returnedMessage(row.sessionId, pathParam(c, "steerId"));
+    return c.json((await messageOf(recall)) satisfies RecalledMessageResponse);
   });
 
   app.get("/:sessionId/subagents", async (c) => {

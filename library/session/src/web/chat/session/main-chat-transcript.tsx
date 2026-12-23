@@ -12,6 +12,7 @@ import { buildInputHistory } from "../input-history";
 import { buildOutline } from "../outline-model";
 import { useDeletedMemories, useMemoryListing } from "../use-memory-listing";
 import { isPanelOpen, panelDock } from "../../dock";
+import { useReturnedMessages } from "../use-returned-messages";
 import { useSessionDraft } from "../use-session-draft";
 import type { SendingMark } from "../draft-cache";
 import {
@@ -89,7 +90,10 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     keyFor: messageKeyFor,
     unanswered,
     isOpen: isDraftOpen,
+    ...takingBack
   } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
+  /** How the composer takes back what no run delivered. */
+  const returned = useReturnedMessages(selected?.sessionId ?? null, takingBack);
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
   // of the live tail model's items. Keyed on the prefix's identity as well as the stream
@@ -285,6 +289,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     loseDraftAnswer,
     messageKeyFor,
     isDraftOpen,
+    returned,
     unanswered,
     alreadySent,
     waitingHere,

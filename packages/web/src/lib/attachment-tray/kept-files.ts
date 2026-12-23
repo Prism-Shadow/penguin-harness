@@ -91,6 +91,8 @@ function installId(): string | null {
 export class KeptFiles {
   /** Drafts whose rows are still being read back. */
   readonly #reading = new WeakSet<TrayKeep>();
+  /** Reads and writes of attachments under way; none of them rejects. */
+  readonly #busy = new Set<Promise<void>>();
 
   constructor(
     private readonly store: KeptStore,
@@ -110,7 +112,17 @@ export class KeptFiles {
     const read = before === null ? tray.isEmpty : this.#reading.has(before);
     if (read) this.#reading.add(keep);
     tray.keepIn(keep);
-    if (read) void this.#bringBack(tray, keep, written, before?.draft ?? null);
+    if (read) this.#track(this.#bringBack(tray, keep, written, before?.draft ?? null));
+  }
+
+  /** Once what is attached by now is kept, and what the open drafts had is back. */
+  async settled(): Promise<void> {
+    await Promise.all(this.#busy);
+  }
+
+  #track(work: Promise<void>): void {
+    this.#busy.add(work);
+    void work.finally(() => this.#busy.delete(work));
   }
 
   async #bringBack(
@@ -177,7 +189,7 @@ export class KeptFiles {
         url,
         upload,
       };
-      void this.#put(row);
+      this.#track(this.#put(row));
     });
     if (gone.size > 0) {
       for (const id of gone) written.delete(id);
@@ -257,6 +269,7 @@ const ignored = () => {};
 export function keepFiles(tray: AttachmentTray, draft: string): void {
   browserFiles.attach(tray, draft);
 }
+export const filesSettled = (): Promise<void> => browserFiles.settled();
 export function moveKeptFiles(from: string, to: string): void {
   browserFiles.move(from, to).catch(ignored);
 }

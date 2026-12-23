@@ -247,6 +247,7 @@ export {
   AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
+  filesSettled,
   keepFiles,
   sessionFilesDraft,
 } from "./lib/attachment-tray";

@@ -2651,7 +2651,8 @@ export class SessionManager {
    * id is unknown — all the same outcome for the caller: nothing left to take back.
    *
    * A message its run never delivered is handed back the same way, whether that run ended in this
-   * process or in one before it (see `returnedSteeringOf`).
+   * process or in one before it (see `returnedSteeringOf`). Nothing else holds it from then on, so
+   * a composer reads it with `returnedMessage` first.
    */
   recallSteering(sessionId: string, steerId: string): RecallStore {
     const entry = this.entries.get(sessionId);
@@ -2692,6 +2693,17 @@ export class SessionManager {
       "not_pending",
       "This steering message was already delivered to the model and can no longer be recalled.",
     );
+  }
+
+  /**
+   * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
+   * `not_pending` when it is not there to be taken back.
+   */
+  returnedMessage(sessionId: string, id: string): RecallStore {
+    const returned = this.entries.get(sessionId)?.returnedSteering ?? this.leftBehind(sessionId);
+    const message = returned.find((p) => p.info.id === id);
+    if (message !== undefined) return message.recall;
+    throw new HttpError(409, "not_pending", "This message is no longer here to be taken back.");
   }
 
   /**
@@ -4485,6 +4497,11 @@ export abstract class Sessions {
    * id is unknown — all the same outcome for the caller: nothing left to take back.
    */
   abstract recallSteering(sessionId: string, steerId: string): RecallStore;
+  /**
+   * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
+   * `not_pending` when it is not there to be taken back.
+   */
+  abstract returnedMessage(sessionId: string, id: string): RecallStore;
   /**
    * Recall a queued follow-up task (#287): remove it from the queue before it auto-starts,
    * re-broadcast state, and hand back its original content (plus the thinking level it was
