@@ -8,7 +8,8 @@
  * only then, whatever gives it: a mouse, a finger or a key.
  *
  * The buttons look the same all the while. A press that comes too early decides nothing, and the
- * card says so: it is ringed, and takes the focus unless that is in it already.
+ * card says so: it is ringed. A press on the card itself also brings the focus to it, unless that is
+ * in it already; a key from elsewhere leaves it, as somebody may be writing there.
  *
  * It always comes to be answered. Text that arrives above a card at the conversation's end does not
  * move its buttons, a person's own scrolling does not count as a move, and buttons that never come
@@ -86,7 +87,7 @@ export const EARLY_RING =
 /** The cards that say a press came too early, each until it can be answered. */
 const early = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
-/** Shows on `card` that a press came too early: `data-early` for its ring, and the focus. */
+/** Shows on `card` that a press came too early: `data-early`, for its ring. */
 export function sayEarly(card: HTMLElement): void {
   clearTimeout(early.get(card));
   card.dataset.early = "";
@@ -94,7 +95,6 @@ export function sayEarly(card: HTMLElement): void {
     card,
     setTimeout(() => delete card.dataset.early, STOOD_MS),
   );
-  if (!card.contains(document.activeElement)) card.focus({ preventScroll: true });
 }
 
 /** Whether the buttons are in another place than before. */
@@ -175,7 +175,10 @@ export function useStood(card: RefObject<HTMLElement | null>, asked: unknown, he
       brought.current = bring(el, head, at === null);
       if (brought.current) return false;
     }
-    if (!rests) sayEarly(el);
+    if (!rests) {
+      sayEarly(el);
+      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    }
     return rests;
   }, [card, head]);
 }

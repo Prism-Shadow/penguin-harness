@@ -28,7 +28,8 @@
  *   700 ms and no other, whatever the card was that stood there before (lib/stood.ts): the second
  *   press of a double one, however slow, never answers the next question, nor the same call asked
  *   again. The buttons look the same all along; the card shows a press that came too early by a
- *   ring and the focus, which stays on the button where the keyboard had it.
+ *   ring, and a click by the focus, too, which stays on the button where the keyboard had it.
+ * - Given somebody writing a message, a key that comes too early leaves the focus with the message.
  * - Given text arrives above the card, or the person scrolls, the 700 ms go on; given the buttons
  *   never come to rest, they answer after 2 s.
  * - Given the start of a card is above the edge, a click brings the card into view whole, and the
@@ -522,6 +523,16 @@ describe("a press on the buttons", () => {
       expect(onApprove.mock.calls).toEqual([["a", decision, [], "question-a"]]);
     },
   );
+
+  it("leaves the focus with the message being written when a key comes too early", async () => {
+    await mount(h(Page, { waits: ["a"] }));
+    box().focus();
+    await pass(300);
+    await press("KeyY");
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(isRinged()).toBe(true);
+    expect(document.activeElement).toBe(box());
+  });
 
   it("leaves the keyboard on the button it was on when a press comes too early", async () => {
     await mount(h(Page, { waits: ["a"] }));
