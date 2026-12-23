@@ -32,8 +32,9 @@
  *   --commit    with --base, the commit the served app was built from (default: this checkout's HEAD)
  *   --settle    ms the page must have stood still before its picture (default 1500)
  *
- * Every shot is taken at one moment and in one timezone (`CAPTURE_CLOCK`), as the comparison that
- * holds the app to the `after` set is (packages/ui-gallery/e2e/kit-snapshots.spec.mjs).
+ * Every shot is taken at one moment and in one timezone (`CAPTURE_CLOCK`). The pictures are for
+ * the site alone: Kit Checks compares the app with sets it draws itself
+ * (packages/ui-gallery/scripts/check-pictures.mjs).
  *
  * Sizes: the desktop window is shot at 1× (1440 × 900): the page shows it at most ~1100 CSS px
  * wide, so 1× is already more pixels than a 1× screen shows, and a 2× set would triple the
@@ -47,7 +48,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 // Pure data, read by Node's type stripping (the module documents that it carries no value import).
-import { fixDate, settled } from "../../ui-gallery/scripts/still-picture.mjs";
+import { holdStill, settled } from "../../ui-gallery/scripts/still-picture.mjs";
 import { CAPTURE_CLOCK, SURFACE_IDS, surfaceById } from "../../ui-gallery/src/app/surfaces.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -216,7 +217,7 @@ try {
       timezoneId: CAPTURE_CLOCK.timezoneId,
     });
     const page = await context.newPage();
-    await fixDate(page, CAPTURE_CLOCK.time);
+    await holdStill(page, CAPTURE_CLOCK.time);
     for (const mode of modes) {
       for (const lang of langs) {
         const dir = path.join(root, view, `${mode}-${lang}`);

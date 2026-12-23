@@ -621,6 +621,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       flushTurn();
       const segIdx = i;
       const key = `anchor-${seg.item.id}`;
+      const inPlace = seg.item.kind === "user_text" && seg.item.replacesPending === true;
+      const rise = inPlace ? undefined : enter?.row;
       const cost = estimateSeg(seg);
       blocks.push({
         key,
@@ -629,12 +631,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         estChars: cost.chars,
         render: () =>
           ctx.origin.length === 0 ? (
-            <div
-              key={key}
-              ref={enter?.row}
-              data-outline-anchor={seg.item.id}
-              data-stream-block={key}
-            >
+            <div key={key} ref={rise} data-outline-anchor={seg.item.id} data-stream-block={key}>
               {renderSeg(seg, segIdx)}
             </div>
           ) : (

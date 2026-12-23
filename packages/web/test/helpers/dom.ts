@@ -208,6 +208,18 @@ export async function type(field: Element, value: string): Promise<void> {
   });
 }
 
+/** Pastes `value` over all of a field's text in one step. The browser says where before it does. */
+export async function pasteOver(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+): Promise<void> {
+  await run(() => {
+    field.setSelectionRange(0, field.value.length);
+    field.dispatchEvent(new Event("beforeinput", { bubbles: true, cancelable: true }));
+  });
+  await type(field, value);
+}
+
 /**
  * Picks `file` in a file input the way the browser's chooser hands it over: the input's `files`
  * hold it, then the `change` event its `onChange` listens to fires.
