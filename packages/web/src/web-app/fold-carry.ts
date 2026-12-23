@@ -15,7 +15,7 @@
  */
 import { fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
-import { readSeen, regrid, type Place, type Seen } from "./fold-grid";
+import { readGrids, regrid, type Grids, type Place } from "./fold-grid";
 
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
@@ -25,8 +25,8 @@ export class Snapshot extends Map<HTMLElement, Place> {
   readonly atEnd: HTMLElement[] = [];
   /** The titles that find their place by the fold's rules, and where their room ended. */
   readonly titles = new Map<HTMLElement, number>();
-  /** What one sees of the cards of a grid that were turning into others. */
-  seen: ReadonlyMap<HTMLElement, Seen> = new Map();
+  /** The grids of cards, whose cards were turning into others. */
+  grids: Grids = { columns: new Map(), seen: new Map() };
 }
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
@@ -137,7 +137,7 @@ export function snapshot(shell: HTMLElement): Snapshot {
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
     if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
       if (el.querySelector(HELD) === null) places.atEnd.push(el);
-  places.seen = readSeen(shell);
+  places.grids = readGrids(shell);
   return places;
 }
 
@@ -352,7 +352,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     // has just taken its width.
     for (const root of roots) fitPromptInputDetails(root);
     for (const root of roots) {
-      const grids = regrid(root, before, placeOf, before.seen);
+      const grids = regrid(root, before, placeOf, before.grids);
       copies.push(...grids.copies);
       for (const { el, from, to, begin, end } of grids.fades) {
         const at = (fold: number) => {
@@ -414,7 +414,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     for (const { el, width } of charts)
       if ([...resized].some((box) => box.contains(el)))
         go(el, () => ({ minWidth: width, maxWidth: width, overflow: "visible" }));
-    const insets = found.cutters.map(({ el }) => getComputedStyle(el).paddingInlineStart);
+    const boxes = found.cutters.map(({ el }) => {
+      const { paddingInlineStart, marginInlineStart, marginInlineEnd } = getComputedStyle(el);
+      const margins = parseFloat(marginInlineStart) + parseFloat(marginInlineEnd);
+      return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px` };
+    });
     const own = found.moves.map(({ el, more = 0, round }) => ({
       translate: getComputedStyle(el).translate,
       cuts: more >= STILL && round === undefined ? [0, ...lineEnds(el)] : [],
@@ -459,7 +463,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         clipPath: `inset(-100vh -100vw -100vh ${Math.abs(back) * fold}px)`,
       }));
     found.cutters.forEach(({ el, back }, i) => {
-      el.style.setProperty("--fold-inset", insets[i]!);
+      const { inset, margin, over } = boxes[i]!;
+      el.style.setProperty("--fold-inset", inset);
+      // A box that runs over its page's gutter goes on doing so.
+      el.style.setProperty("--fold-margin", margin);
+      el.style.setProperty("--fold-over", over);
       el.style.setProperty("--fold-back", `${back}px`);
       el.setAttribute("data-fold-reach", "");
       reaching.add(el);
@@ -528,6 +536,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       for (const el of reaching) {
         el.removeAttribute("data-fold-reach");
         el.style.removeProperty("--fold-inset");
+        el.style.removeProperty("--fold-margin");
+        el.style.removeProperty("--fold-over");
         el.style.removeProperty("--fold-back");
       }
     },

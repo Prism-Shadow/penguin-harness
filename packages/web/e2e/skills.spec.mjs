@@ -174,7 +174,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
   await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
-  const guide = page.getByRole("dialog", { name: "安装 数据分析" });
+  const guide = page.getByRole("dialog", { name: "安装数据分析" });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
   await expect(defaultRow).toBeDisabled();
@@ -195,7 +195,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "卸载 数据分析" });
+  const uninstall = page.getByRole("dialog", { name: "卸载数据分析" });
   await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
@@ -220,26 +220,34 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // Escape closes the detail.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The page has not heard of a deletion made behind its back.
+  await page.reload();
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example
   // prefilled and never sent.
   await openAction.click();
   await page.waitForURL(/\/chat\/new$/);
-  const ta = page.getByRole("textbox", { name: /输入消息/ });
+  const ta = page.getByRole("textbox", { name: "消息", exact: true });
   // Quick invoke inserts the Chinese example exactly as the library supplied it.
   await expect(ta).toHaveValue(brief);
   // The draft belongs to default_agent (display name General Agent).
-  await expect(page.getByLabel("选择 Agent")).toContainText("General Agent");
+  await expect(page.getByRole("button", { name: /选择 Agent$/ })).toContainText("General Agent");
 
-  // The toolbar's skill dropdown button: the selected-count badge is 1 (chips no longer exist; the badge is the only visible rendering).
-  const skillsBtn = page.getByRole("button", { name: "技能", exact: true });
-  await expect(skillsBtn).toBeVisible();
-  await expect(skillsBtn).toContainText("1");
+  // Each skill picked stands over the message as a chip that takes it out again.
+  const chips = page.getByRole("button", { name: /^移除技能/ });
+  const chip = (name) => page.getByRole("button", { name: `移除技能 ${name}`, exact: true });
+  await expect(chips).toHaveCount(1);
+  await expect(chip("data-analysis")).toBeVisible();
 
   // The default Agent receives the bundled skills. Other RSI methods require a separate install.
-  const row = (name) => page.getByRole("button", { name: new RegExp(`^${name}`) });
-  await skillsBtn.click();
+  const list = page.getByRole("dialog", { name: "技能" });
+  const row = (name) => list.getByRole("checkbox", { name: new RegExp(`^${name}`) });
+  const openList = async () => {
+    await page.getByRole("button", { name: "更多输入方式" }).click();
+    await page.getByRole("menuitem", { name: "技能" }).click();
+  };
+  await openList();
   for (const s of SKILLS) {
     await expect(row(s)).toBeVisible();
   }
@@ -256,7 +264,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   ]) {
     await expect(row(method + "-rsi-toolkit")).toHaveCount(0);
   }
-  await expect(row("data-analysis")).toHaveAttribute("aria-pressed", "true");
+  await expect(row("data-analysis")).toBeChecked();
 
   // Search filter: typing "sdk" leaves only penguin-sdk.
   await page.getByPlaceholder("搜索技能").fill("sdk");
@@ -264,24 +272,25 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await expect(row("data-analysis")).toHaveCount(0);
   await page.getByPlaceholder("搜索技能").fill("");
 
-  // Clicking a row toggles its selection **without closing the menu**: select penguin-sdk, then deselect it.
+  // Clicking a row toggles its selection **without closing the list**: select penguin-sdk, then deselect it.
   await row("penguin-sdk").click();
-  await expect(row("penguin-sdk")).toHaveAttribute("aria-pressed", "true");
-  await expect(skillsBtn).toContainText("2");
+  await expect(row("penguin-sdk")).toBeChecked();
+  await expect(chips).toHaveCount(2);
 
-  // —— Survives a reload (#74 comment): checking the dropdown writes into the draft immediately, so both the body and the selection persist after a reload ——
+  // —— Survives a reload (#74 comment): a pick is written into the draft at once, so both the body and the selection persist after a reload ——
   await page.reload();
   await expect(ta).toHaveValue(brief);
-  await expect(skillsBtn).toContainText("2");
-  await skillsBtn.click();
-  await expect(row("penguin-sdk")).toHaveAttribute("aria-pressed", "true");
+  await expect(chips).toHaveCount(2);
+  await expect(chip("penguin-sdk")).toBeVisible();
+  await openList();
+  await expect(row("penguin-sdk")).toBeChecked();
 
   await row("penguin-sdk").click();
-  await expect(row("penguin-sdk")).toHaveAttribute("aria-pressed", "false");
-  await expect(skillsBtn).toContainText("1");
-  // Escape closes the menu (built into the Dropdown).
+  await expect(row("penguin-sdk")).not.toBeChecked();
+  await expect(chips).toHaveCount(1);
+  // Escape closes the list.
   await page.keyboard.press("Escape");
-  await expect(row("data-analysis")).toHaveCount(0);
+  await expect(list).toHaveCount(0);
 
   // —— Sending the prefilled body directly -> "使用技能" ("Use skills") banner + invoke text lands in the message ——
   await page.getByRole("button", { name: "发送" }).click();
@@ -290,29 +299,30 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
 
   // Message stream: the block collapses into a "使用技能" ("Use skills") banner, and the
   // full brief still renders normally; the selection clears once
-  // sending succeeds (the dropdown button's badge disappears).
+  // sending succeeds (its chip goes).
   await expect(page.getByText(/使用技能.*data-analysis/)).toBeVisible();
   await expect(page.getByText(brief, { exact: true })).toBeVisible();
-  await expect(skillsBtn).not.toContainText("1");
+  await expect(chips).toHaveCount(0);
 
   // The mock LLM's fallback reply completes a full round (allow-all auto-approves exec_command).
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
   // —— Slash invocation: typing /agent-opt shows a skill command item; pressing Enter selects it and clears the input box (without sending) ——
   await ta.fill("/agent-opt");
-  await expect(page.getByRole("button", { name: /\/agent-optimization/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^\/agent-optimization/ })).toBeVisible();
   await ta.press("Enter");
   await expect(ta).toHaveValue("");
-  await expect(skillsBtn).toContainText("1");
-  await skillsBtn.click();
-  await expect(row("agent-optimization")).toHaveAttribute("aria-pressed", "true");
+  await expect(chips).toHaveCount(1);
+  await expect(chip("agent-optimization")).toBeVisible();
+  await openList();
+  await expect(row("agent-optimization")).toBeChecked();
   await page.keyboard.press("Escape");
 
   // The session-state selection is likewise written into the draft (keyed by user x Session): the selection persists after a reload.
   await page.reload();
-  await expect(skillsBtn).toContainText("1");
-  await skillsBtn.click();
-  await expect(row("agent-optimization")).toHaveAttribute("aria-pressed", "true");
+  await expect(chips).toHaveCount(1);
+  await openList();
+  await expect(row("agent-optimization")).toBeChecked();
   await page.keyboard.press("Escape");
 
   // The stored message really does start with the [use_skills] block (the banner is only a
