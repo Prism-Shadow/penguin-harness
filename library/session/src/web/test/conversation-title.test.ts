@@ -7,7 +7,7 @@
  * - A company desk's title offers what a desk's row offers: its name and its end are the company's.
  * - A right-click reaches the title in the desktop app, where the bar drags the window.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, type ReactElement } from "react";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
@@ -73,7 +73,7 @@ async function openMenuOn(row: SessionInfo) {
   });
   const providers = [MemoryRouter, LocaleProvider, AuthProvider, ProjectProvider];
   await mount(
-    providers.reduceRight(
+    providers.reduceRight<ReactElement>(
       (inner, Provider) => h(Provider as typeof LocaleProvider, null, inner),
       h(ConversationTitle, { session: row }),
     ),
