@@ -395,6 +395,21 @@ export function readDocumentTheme(doc: Document, overWallpaper = false): Workben
   return theme;
 }
 
+/**
+ * Calls `stamp` in the moment the app's document takes another look, so that the page in `frame`
+ * changes with the window and not after it. Light and dark land some frames after the switch was
+ * made, inside its cross-fade (theme-cross-fade.ts). A page that comes back into sight, which took
+ * no part meanwhile, is stamped before it is seen.
+ */
+export function followAppearance(frame: HTMLIFrameElement | null, stamp: () => void): () => void {
+  if (frame?.contentDocument?.documentElement?.hasAttribute(WORKBENCH_FRAME_ATTR)) stamp();
+  const looks = new MutationObserver(stamp);
+  looks.observe(document.documentElement, {
+    attributeFilter: ["class", ...WORKBENCH_THEME_ATTRS],
+  });
+  return () => looks.disconnect();
+}
+
 /** The theme each frame document was last stamped with, so a repeat stamps nothing. */
 const stampedByDocument = new WeakMap<Document, WorkbenchTheme>();
 

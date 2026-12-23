@@ -129,7 +129,7 @@ export interface FrameTarget {
   remote?: boolean;
   /** Company mode on, in the company work mode, with the demo organization (mock/company-demo.ts). */
   company?: boolean;
-  /** For a still picture: a demo that plays on a loop plays once and rests on its end. */
+  /** For a still picture: a demo that plays on a loop shows its end instead. */
   still?: boolean;
 }
 

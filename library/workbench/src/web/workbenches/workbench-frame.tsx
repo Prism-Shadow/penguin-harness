@@ -21,12 +21,13 @@
  * as it always was. Its sound counts for its app, and its app's mute reaches it
  * (lib/frame-audio.ts).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
+  followAppearance,
   FILL_APP_MESSAGE,
   workbenchUiUrl,
   type WorkbenchTab,
@@ -100,6 +101,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     projectId,
     tab.uiRev,
   ]);
+  useLayoutEffect(() => followAppearance(frameRef.current, applyTheme), [applyTheme]);
 
   // Until it has loaded and been themed the page paints the browser's white canvas, then its own
   // unstyled markup: it stays invisible over the app's background until the theme is on it, and

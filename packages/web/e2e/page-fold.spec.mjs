@@ -13,6 +13,7 @@
  *   another, and in a grid of a few cards no place ever shows two names.
  * - And its title goes with the card's edge and ends before what stands beside it on its line, in a
  *   browser window too, whether the find bar is shut, on a line of its own or beside the title.
+ *   Where the bar has the title's place, the title is back once the bar is out of it.
  * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
  *   as beside the open one.
  */
@@ -413,6 +414,8 @@ test("a conversation's title goes with the card's edge in a browser window, the 
       const [from, over] = [[], []];
       const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
       const read = () => {
+        const block = row.querySelector("[data-fold-title]");
+        if (!block.checkVisibility() || Number(getComputedStyle(block).opacity) < 0.01) return;
         const at = box(row.querySelector("h1"));
         const beside = [
           ...row.querySelectorAll('[data-slot="chat-header-actions"] button, [role="search"]'),
@@ -455,6 +458,14 @@ test("a conversation's title goes with the card's edge in a browser window, the 
       }
     }
   }
+  // Here the open bar has the title's place beside the open sidebar: the title is back when that is free.
+  await page.setViewportSize({ width: 1240, height: 860 });
+  await foldSidebar(page, false);
+  const block = page.locator("[data-session-toolbar] [data-fold-title]");
+  await expect.poll(() => block.evaluate((el) => el.checkVisibility())).toBe(false);
+  const { frames, over } = await turn();
+  expect(frames, "frames with the title at 1240").toBeGreaterThan(1);
+  expect.soft(over, "folding at 1240: over the find bar").toBeLessThanOrEqual(STILL);
 });
 
 test("the title bar shows the run's figures wherever they have the room", async ({ page }) => {

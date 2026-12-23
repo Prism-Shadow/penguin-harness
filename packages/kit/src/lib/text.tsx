@@ -105,7 +105,7 @@ export function ShimmerText({ children }: { children?: React.ReactNode }) {
 }
 
 // The box that cuts `el`'s text: its own, or the one of the text under a running shimmer.
-function textBox(el: HTMLElement) {
+export function textBox(el: HTMLElement) {
   const text = el.querySelector<HTMLElement>(":scope > [data-shimmer] > [data-shimmer]")
   return text && text.offsetWidth > 0 ? text : el
 }

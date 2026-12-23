@@ -992,7 +992,7 @@ export const zh = {
       },
       developer: {
         title: "开发者",
-        description: "是否允许通过 API 调用 Agent。",
+        description: "Agent 的 API，以及由什么保存它们的历史版本。",
       },
       about: {
         title: "关于",
@@ -1015,6 +1015,20 @@ export const zh = {
     agentApiOffConfirm:
       "这个服务端上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
     agentApiOff: "关闭",
+    /** Developer: which Git keeps the versions of every Agent's Workbench. */
+    versionEngine: {
+      card: "历史版本",
+      label: "保存工作台版本的 Git",
+      hint: "Agent 的工作台每保存一个版本，都由它写入。两种 Git 写出的文件相同，可以随时切换。",
+      auto: "自动",
+      gitoxide: "gitoxide",
+      systemGit: "系统 Git",
+      inUse: (version: string): string => `正在使用 ${version}。`,
+      standsIn: (chosen: string, version: string): string =>
+        `${chosen} 在此服务端上不可用，暂由 ${version} 代替。`,
+      none: "此服务端上没有可用的 Git，现在无法保存版本。",
+      switching: "正在切换…",
+    },
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "个人",
     groupServer: "服务端",
@@ -1513,7 +1527,11 @@ export const zh = {
     trayIcon: "托盘图标",
     trayIconInfo:
       "关闭后，关窗不再收进托盘：macOS 上应用留在 Dock，Windows 和 Linux 上关窗即退出。",
-    currencyInfo: "价格显示币种；存储始终为美元。",
+    currencyFollowLanguage: "跟随语言",
+    currencyInfo: "跟随语言时，中文界面显示人民币，英文界面显示美元。价格始终以美元存储。",
+    sendShortcut: "发送消息",
+    sendShortcutInfo: (modified: string) =>
+      `选用 ${modified} 后，单按 Enter 即可换行。Shift+Enter 始终换行。`,
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
@@ -3484,22 +3502,24 @@ export const zh = {
       `已检测为 ${protocol}，base URL 已整理为 ${url}`,
     /** The ONE failure toast: 所有失败情形共用，只讲用户能动手改的两件事。 */
     detectFailedBody: "无法检测接口协议，请检查 API 密钥与 base URL。",
-    /** The vision probe learned nothing (auth, network, an unrelated 400): not a protocol problem, so it must not send the reader to the key or the URL. */
-    detectVisionFailed: "无法判断该模型是否接受图片输入，视觉保持不变",
     /** 保存时检测无结果：按兼容协议继续保存。 */
     detectFellBack: "未检测到协议，已按 OpenAI Chat Completions 保存",
     /** Add-dialog note for custom / user-defined groups (protocol selectable): replaces the fixed-OpenAI wording. */
     addProtocolHintDetect:
       "在 base URL 输入框右端选择协议。「检测协议」支持 OpenAI Responses、Anthropic Messages、OpenAI Chat Completions 和 Google GenAI。请手动选择 MMSP。未选协议时，保存会先运行检测。",
-    /** Switch label only — the dialog carries no explanation text for it (per owner). */
     vision: "支持视觉",
-    /** Detect action beside the vision switch. */
-    detectVision: "检测",
-    detectingVision: "测试中…",
-    detectVisionHint: "发送一张极小的测试图片，判断该模型是否接受图片输入（会消耗 API 密钥额度）",
-    detectVisionNeedsId: "请先填写模型 id，再进行检测。",
-    detectVisionOk: "该模型接受图片输入，已开启视觉",
-    detectVisionNo: "该模型不接受图片输入，视觉保持关闭",
+    audioInput: "音频输入",
+    detectInput: "检测",
+    detectVision: "检测视觉支持",
+    detectAudio: "检测音频输入",
+    detectInputHint: "每次检测会发送一张合成图片或一段合成音频，服务商可能会收取费用。",
+    detectInputNeedsId: "请先填写模型 ID，再检测输入能力。",
+    detectVisionOk: "该模型接受图片输入，已开启视觉。",
+    detectVisionNo: "该模型不接受图片输入，视觉已关闭。",
+    detectVisionFailed: "无法判断该模型是否接受图片输入，视觉设置保持不变。",
+    detectAudioOk: "检测通过，已开启音频输入。",
+    detectAudioNo: "当前连接不支持音频输入，已关闭此选项。",
+    detectAudioFailed: "无法判断该模型是否接受音频输入，音频输入设置保持不变。",
     /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
     visionOffProxyHint: "使用视觉代理模型读图",
     /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
@@ -3533,6 +3553,8 @@ export const zh = {
     /** Badge on a model row whose fast mode is on: a standing premium-billing choice should be visible without opening the dialog. */
     fastModeBadge: "快速",
     visionBadge: "视觉",
+    /** Badge on a model that supports audio input (PRFC-0041). */
+    audioBadge: "音频",
     /** Light-yellow badge on zero-cost models (all three price buckets 0, e.g. the :free variants and openrouter/free). */
     freeBadge: "免费",
     /**
@@ -3688,15 +3710,12 @@ export const zh = {
     disconnectConfirm: (label: string): string =>
       `断开 ${label}？将删除分组密钥；使用分组密钥的模型将无法调用，单独设置了密钥的模型不受影响。`,
     disconnected: (label: string): string => `已断开 ${label}`,
-    /**
-     * The question after connecting TokenDance or Penguin Go, when the Project's default model is
-     * in another group (`current`, modelInGroup's answer) or unset: make that group's DeepSeek
-     * V4.1 Flash (`model`, its name alone) the default? The unset case's dialog name is
-     * confirmDefaultTitle.
-     */
+    /** A connection offer names the current and proposed defaults with their groups. */
     connectDefaultSwitchTitle: "更换默认模型",
-    connectDefaultOffer: (group: string, current: string, model: string): string =>
-      `已连接 ${group}。当前默认模型 ${current} 不在这个分组里，要换成 ${model}吗？更换后，新建的 Session 将默认使用它。`,
+    connectDefaultOffer: (current: string, model: string): string =>
+      `新对话的默认模型要从 ${current}换成 ${model}吗？`,
+    connectDefaultTools: (group: string): string =>
+      `语音识别、语音合成、网页搜索和网页读取也会切换到 ${group} 可用的 DeepSeek 模型。`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `已连接 ${group}。要把 ${model} 设为默认模型吗？新建的 Session 将默认使用它。`,
     connectDefaultSwitch: "更换",
@@ -3757,6 +3776,8 @@ export const zh = {
     oauthCodeRequired: "请粘贴授权页面上显示的授权码。",
     oauthTimedOut: "没有等到授权结果。可以改为手动填写授权码，或重新开始。",
     oauthRetry: "重新开始",
+    /** The key has arrived and only its saving failed: this saves it again. */
+    oauthSaveAgain: "重试",
     oauthErrors: {
       invalid_request: "授权请求被拒绝，请重新开始。",
       code_rejected: "该授权已失效：可能已过期或被用过，请重新开始。",
@@ -4235,7 +4256,7 @@ export const zh = {
     changesUpdatable: (updated: number): string => `检测到变更：${updated} 个可更新`,
     updateNow: "现在更新",
     builtin: "内置",
-    builtinHint: "随本次构建自带，不能从服务端卸载：启用它不需要下载，但仍需你点启用才会加载。",
+    builtinHint: "随本次构建自带，安装不需要下载。移除时会保留内置文件。",
     installedRestart: "待重启",
     stateFailed: "加载失败",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
@@ -4281,7 +4302,7 @@ export const zh = {
       apps: (n: number) => `${n} 个应用`,
       tools: (n: number) => `${n} 个工具（MCP）`,
       hooks: (n: number) => `${n} 个钩子`,
-      module: "服务端模块",
+      module: "1 个服务端模块",
       back: "上一步",
       locationLabel: "安装到",
       locationList: "安装位置",
@@ -4290,18 +4311,20 @@ export const zh = {
       alreadyInstalled: "已安装",
       noAgents: "当前项目还没有可用的智能体。",
       installingTitle: (name: string) => `正在安装 ${name}`,
+      /** Where a running install stands, beside its title. */
+      stepOf: (step: number, total: number) => `第 ${step} 步，共 ${total} 步`,
       agentFailed: "失败",
       remoteQueued: "已交给那台机器，它会自行下载并安装。",
     },
     run: {
       stepsLabel: "安装进度",
       fetch: "下载插件包",
-      modules: "启动服务端模块",
-      enable: "启用服务端模块",
+      modules: "启动插件的服务",
+      enable: "为当前 Project 启用它的服务",
       handoff: (machine: string) => cjk`交给 ${machine}`,
       machineLibrary: (machine: string) => cjk`等待 ${machine} 的插件库`,
-      agent: (name: string) => `添加到「${name}」`,
-      newAgent: (name: string) => `新建智能体「${name}」并添加`,
+      agent: (name: string) => `安装到「${name}」`,
+      newAgent: (name: string) => `新建 Agent「${name}」并安装`,
       apps: "准备应用",
       retryHint: "重试会从失败的那一步接着做，已完成的步骤不再重做。",
       showLog: "显示日志",
@@ -4310,7 +4333,7 @@ export const zh = {
       libraryTimeout: "服务端已装好，但插件库还没有读到它。请重试。",
       machineTimeout:
         "那台机器还没有报告它的插件库里有这款插件：它可能仍在下载，或连不上自己的插件源。可以稍后重试。",
-      nothingForAgents: "它不含给智能体的内容，所选的智能体不需要添加。",
+      nothingForAgents: "这款插件不需要安装到 Agent。",
       blocked: "另一项安装正在进行，等它完成后再重试。",
       log: {
         start: (name: string, version: string | null, agents: string) =>
@@ -4318,11 +4341,11 @@ export const zh = {
         serverFailed: (why: string) => `服务端安装失败：${why}`,
         waitLibrary: "等待插件库读到它…",
         libraryRead: "插件库已读到它。",
-        agentStart: (name: string) => `正在添加到「${name}」…`,
+        agentStart: (name: string) => `正在安装到「${name}」…`,
         agentCreating: (name: string) => `正在新建智能体「${name}」…`,
         agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
-        agentDone: (name: string) => `已添加到「${name}」。`,
-        agentFailed: (name: string, why: string) => `添加到「${name}」失败：${why}`,
+        agentDone: (name: string) => `已安装到「${name}」。`,
+        agentFailed: (name: string, why: string) => `安装到「${name}」失败：${why}`,
         appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
         appFailed: (app: string, agent: string, why: string) =>
           cjk`应用 ${app}（${agent}）加载失败：${why}`,
@@ -4342,25 +4365,32 @@ export const zh = {
       },
     },
     uninstallRun: {
-      flowTitle: (name: string) => cjk`卸载 ${name}`,
-      confirmTitle: (name: string) => cjk`卸载 ${name}`,
-      runningTitle: (name: string) => cjk`正在卸载 ${name}`,
-      doneTitle: (name: string) => cjk`${name} 已卸载`,
-      failedTitle: (name: string) => cjk`${name} 未能卸载完`,
+      /** What a removal reaches: the server and every Agent there, this Project alone, one Agent. */
+      fromServer: "从服务端卸载",
+      fromProject: "从当前 Project 移除",
+      fromAgent: "从 Agent 移除",
+      flowTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`从服务端卸载 ${name}` : cjk`从 Agent 移除 ${name}`,
+      runningTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`正在从服务端卸载 ${name}` : cjk`正在从 Agent 移除 ${name}`,
+      doneTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`${name} 已从服务端卸载` : cjk`${name} 已从 Agent 移除`,
+      failedTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`${name} 未能从服务端完全卸载` : cjk`${name} 未能从 Agent 完全移除`,
       stepsLabel: "卸载进度",
       logLabel: "卸载日志",
       running: "正在卸载…",
+      removing: "正在移除…",
       agent: (name: string) => `从「${name}」移除`,
-      library: "从插件库移除",
+      library: "从服务端卸载",
       machineList: (machine: string) => cjk`从 ${machine} 的插件列表移除`,
-      server: "从各智能体移除并从服务端删除",
-      alsoLibrary: "同时从插件库移除",
-      alsoLibraryHint: "没有其他智能体在用它。从插件库移除后，再装需要重新下载。",
+      server: "从各 Agent 移除并从服务端删除",
+      alsoLibrary: "同时从服务端卸载",
+      alsoLibraryHint:
+        "没有其他 Agent 在用它。服务端上的所有 Project 都不再有这款插件，插件包也会删除，再次安装需要重新下载。",
       log: {
-        start: (name: string) => cjk`开始卸载 ${name}`,
         retry: (step: string) => `重试：${step}`,
         failed: (step: string, why: string) => `「${step}」失败：${why}`,
-        done: "卸载完成。",
         agentRemoved: (name: string) => `已从「${name}」移除。`,
         nothingLeft: (name: string) => `「${name}」上已经没有它了。`,
         partFailed: (part: string, why: string) => cjk`未能移除 ${part}：${why}`,
@@ -4386,16 +4416,10 @@ export const zh = {
       empty: "还没有智能体装有它。",
     },
     installModel: {
-      enableTitle: (name: string) => cjk`启用 ${name} 的服务端模块`,
       enableBody: (name: string) =>
-        cjk`将为本 Project 启用 ${name} 的服务端模块。它随构建自带，不需要下载。`,
-      disableTitle: (name: string) => cjk`停用 ${name} 的服务端模块`,
+        cjk`${name} 是内置插件。安装后，当前 Project 就能使用它的服务。`,
       disableBody: (name: string) =>
-        cjk`将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
-      installServer: "安装到服务端",
-      uninstallServer: "从服务端卸载",
-      enableModule: "启用服务端模块",
-      disableModule: "停用服务端模块",
+        cjk`只在当前 Project 中停用 ${name} 的服务。内置文件和 Agent 上已有的内容会保留，其他 Project 仍可使用。`,
       /** A member's server control: held, saying why. */
       adminOnly: "只有管理员能改动服务端",
       installAgent: "安装到 Agent",
@@ -4406,8 +4430,6 @@ export const zh = {
       ready: "服务端已准备好",
       /** Where the plugin installs, under its name, when no machine is selected. */
       thisServer: "本机",
-      /** The primary button of a plugin the server already carries. */
-      enableNow: "启用",
       installDetails: "对服务端的影响",
       chooseAgent: "选择 Agent",
       chooseAgentHelp: "选择要使用这款插件的 Agent。你可以依次添加给多个 Agent。",
@@ -4415,7 +4437,7 @@ export const zh = {
       chooseAfterInstall: "插件已经装好。选一个 Agent 来使用它；添加之前，没有 Agent 会用到它。",
       chooseLater: "以后再选",
       addAnother: "添加给其他 Agent",
-      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给 Agent。",
+      projectServiceOff: "当前 Project 尚未启用这项服务。你仍可将插件安装到 Agent。",
       projectReady: "当前项目已启用这款插件的服务。",
       add: "添加",
       addToAgent: (name: string) => cjk`添加给 ${name}`,
@@ -4453,7 +4475,7 @@ export const zh = {
       background: "在后台继续",
       /** The sheet once everything it started is complete. */
       doneTitle: (name: string) => cjk`${name} 可以用了`,
-      doneAgents: (agents: string) => cjk`已添加给 ${agents}。`,
+      doneAgents: (agents: string) => cjk`已安装到 ${agents}。`,
       doneService: "它已经装到本服务端，当前项目现在就能使用。",
       /** The sheet when the server install failed. */
       failedTitle: (name: string) => cjk`没能装上 ${name}`,
@@ -4537,8 +4559,8 @@ export const zh = {
       uninstallTitle: (name: string) => cjk`从服务端卸载 ${name}`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? cjk`将从服务端卸载 ${name}。没有 Agent 装有它。`
-          : cjk`将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
+          ? cjk`将为服务端上的所有 Project 卸载 ${name}。没有 Agent 装有它。`
+          : cjk`将为服务端上的所有 Project 卸载 ${name}，并从 ${agents} 个 Agent 移除。`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的数据与历史。",
       uninstallCopiesKeep: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的历史。",
@@ -4599,7 +4621,6 @@ export const zh = {
       ].join("\n\n"),
     replacesLabel: "替换",
     restartPending: "有已列出但未运行的插件，且本服务器无法免重启应用：重启服务器后加载。",
-    uninstall: "移除",
     install: "安装",
     installing: "安装中…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -4617,11 +4638,11 @@ export const zh = {
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
     applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
-    applyConfirmRemove: (name: string) => cjk`移除 ${name}`,
+    applyConfirmRemove: (name: string) => cjk`从当前 Project 移除 ${name}`,
     applyConfirmInstallBody: (name: string) =>
-      cjk`将把 ${name} 安装到整个服务端，所有 Project 共用。`,
+      cjk`安装后，服务端上的所有 Project 都可以使用 ${name}。`,
     applyConfirmRemoveBody: (name: string) =>
-      cjk`将从服务端移除 ${name}；仍有其他 Project 使用它时会保留。`,
+      cjk`将从当前 Project 移除 ${name}。如果没有其他 Project 在用它，也会从服务端删除。`,
     applyConfirmWarning: (install: boolean) =>
       cjk`${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
     pageTitle: "插件市场",
@@ -4914,6 +4935,8 @@ export const zh = {
     /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
     updateOutdated: (n: number): string => cjk`更新 ${n} 个 Agent`,
+    /** The same offer in the detail, where there is room to say what is updated. */
+    updateOnAgents: (n: number): string => cjk`更新 ${n} 个 Agent 上的副本`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
       cjk`更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
@@ -4922,7 +4945,7 @@ export const zh = {
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      cjk`确定从 ${agent} 卸载 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
+      cjk`确定从 ${agent} 移除 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
     /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
     mcpNeedsSetup: (keys: string[]): string => cjk`待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
@@ -5032,8 +5055,7 @@ export const zh = {
       "工作台的数据和历史版本会一起删除。只想暂时不用的话，关掉它的开关即可。",
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "以下内容保留在 Agent 上：",
-    keptDataLine: (workbench: string, path: string, size: string) =>
-      cjk`${workbench} 的数据：${path}（${size}）`,
+    keptDataLine: (workbench: string, size: string) => cjk`${workbench} 的数据（${size}）`,
     keptDataNote: "重新安装该插件即可找回这些数据。工作台的历史版本会一起删除。",
     deleteDataOption: (size: string) => cjk`同时删除其数据（${size}）`,
     dataMeasuring: "正在统计工作台数据…",
@@ -6021,6 +6043,24 @@ export const zh = {
     toolImageAlt: "工具输出的图片",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
+    /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
+    audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
+    /** The "+" menu's record entry (PRFC-0041), and why it is off when the model cannot hear audio. */
+    recordAudio: "录音",
+    recordAudioUnsupported: "当前模型不支持音频",
+    /** Under "Upload file" in the "+" menu, on a model that hears audio. */
+    uploadFileAudioDesc: "WAV 和 MP3 会由模型直接听取",
+    recordingFull: "录音满十分钟，已停止并附加到消息。",
+    recordingSilent: "麦克风没有收到声音。",
+    /** The cancel control of a running clip recording. */
+    cancelRecording: "取消录音",
+    /** Toast when the browser refuses the microphone for a clip recording. */
+    recordDenied: "请在浏览器或系统设置中允许使用麦克风，才能录音。",
+    /** Play / pause on an audio tile. */
+    playAudio: "播放",
+    pauseAudio: "暂停",
+    /** On an attached recording that cannot be played: its file was removed, or its machine is out of reach. */
+    audioUnplayable: "无法在此播放",
     infoPanel: "会话信息",
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
@@ -6251,6 +6291,7 @@ export const zh = {
     removeImage: "移除图片",
     /** File summary card at the end of a message (Codex-style): title, inline preview action, and collapsed row. */
     filesInMessage: (n: number) => `${n} 个文件`,
+    audioInMessage: (n: number) => `${n} 段音频`,
     imagesInMessage: (n: number) => `${n} 张图片`,
     openPreview: "点击预览",
     showMoreFiles: (n: number) => `显示其余 ${n} 个文件`,
@@ -8427,6 +8468,15 @@ export const zh = {
     chooseDefaultModel: { text: "这个 Project 还没有默认模型", label: "选择模型" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      model_oauth_flow_not_found: "这次授权已经过期。请重新开始，再粘贴新的授权码。",
+      model_oauth_flow_used: "这次授权已经用过。请重新开始，再粘贴新的授权码。",
+      platform_auth_flow_not_found: "这次授权已经过期。请重新开始。",
+      platform_unreachable: "无法连接 Penguin Go。请检查网络，然后再试一次。",
+      platform_start_failed: "Penguin Go 未能开始授权。请稍后重新开始。",
+      modelscope_auth_flow_not_found: "这次授权已经过期。请重新开始。",
+      modelscope_unreachable: "无法连接魔搭的授权服务。请检查网络，然后重新开始。",
+      modelscope_rate_limited: "魔搭授权请求过于频繁，请等待倒计时结束后重新开始。",
+      modelscope_start_failed: "魔搭未能开始授权。请稍后重新开始。",
       invalid_credentials: "用户名或密码错误。",
       too_many_attempts: "登录失败次数过多，请稍后重试。",
       password_mismatch: "当前密码不正确。",

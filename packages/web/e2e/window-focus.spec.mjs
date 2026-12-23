@@ -129,9 +129,45 @@ test("the words go on in the message box after a row's … button was pressed", 
   await expect(entry(page, "Rename")).toBeVisible();
   await page.mouse.down();
   await page.mouse.up();
+  // A press closes it a frame later, unlike Escape.
+  await expect(page.locator('[role="menu"][data-open]')).toHaveCount(0);
   expect(await typesOn(page, " a")).toEqual([]);
   await expect(message).toHaveValue("Hello is all and more a a a a");
   await expect(row(page, id)).toBeVisible();
+});
+
+test("the words go on in the message box after a window or list opened with the mouse", async ({
+  page,
+}) => {
+  await open(page, "focuswindows");
+  const composer = page.locator('[data-pane] [data-slot="composer"]');
+  const message = composer.locator("textarea");
+  const popup = page.locator('[role="dialog"][data-open]');
+  const escape = () => page.keyboard.press("Escape");
+  const workspace = sidebar(page).getByRole("button", { name: "New workspace" });
+  const ways = [
+    [workspace, escape],
+    [workspace, () => popup.getByRole("button", { name: "Cancel" }).click()],
+    [sidebar(page).getByRole("button", { name: /^Search/ }), escape],
+    [page.locator("[data-pane]").getByRole("button", { name: /claude-4-8/ }), escape],
+  ];
+  await message.fill("Hello");
+  for (const [button, close] of ways) {
+    const before = await message.inputValue();
+    await button.click();
+    await expect(popup).toBeVisible();
+    await expect(message).not.toBeFocused();
+    await close();
+    await expect(popup).toHaveCount(0);
+    expect(await typesOn(page, " a")).toEqual([]);
+    await expect(message).toHaveValue(before + " a");
+  }
+  // Opened by a key, its button has the focus again, and a Space there opens it.
+  await workspace.focus();
+  await page.keyboard.press("Enter");
+  await expect(popup).toBeVisible();
+  await escape();
+  await expect(workspace).toBeFocused();
 });
 
 test("what is typed after a row's … button presses nothing without a field", async ({ page }) => {
@@ -213,7 +249,10 @@ test("after deleting a conversation the focus is on the next row", async ({ page
   const [id, other] = await open(page, "focusdelete");
   // A button pressed before: the focus must not come back to it.
   await sidebar(page).getByRole("button", { name: "List options" }).click();
+  const menu = page.locator('[role="menu"][data-open]');
+  await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   await more(page, id).focus();
   await page.keyboard.press("Enter");
   await entry(page, "Delete").press("Enter");

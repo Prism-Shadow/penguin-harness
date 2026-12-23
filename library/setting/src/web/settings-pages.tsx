@@ -26,6 +26,7 @@ import { ProxySection } from "./proxy-section";
 import { UploadsSection } from "./uploads-section";
 import { CompanySection } from "./company-section";
 import { AgentApiSection } from "./agent-api-section";
+import { AgentStateEngineCard } from "./agent-state-engine-row";
 import { PluginsDirectory, SandboxPages } from "./plugins-pages";
 import type { ContributedSection } from "./contributed-sections";
 import { useContributionsSettled } from "./contributions-settled";
@@ -226,7 +227,12 @@ export function CategoryBody({
         />
       );
     case "developer":
-      return page(<AgentApiSection />);
+      return page(
+        <>
+          <AgentApiSection />
+          <AgentStateEngineCard />
+        </>,
+      );
     case "about":
       return page(<AboutPage />);
   }

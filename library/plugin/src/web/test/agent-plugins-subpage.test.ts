@@ -277,7 +277,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await pressRowMenu("Charts", en.skills.uninstall);
     await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
     const body = topDialog().textContent ?? "";
-    expect(body).toContain(en.agentPlugins.keptDataLine("board", where, size));
+    expect(body).toContain(en.agentPlugins.keptDataLine("board", size));
+    expect(body).toContain(where);
     expect(body).not.toContain(en.agentPlugins.uninstallWorkbenchData);
     expect((field(en.agentPlugins.deleteDataOption(size)) as HTMLInputElement).checked).toBe(false);
     await click(buttonIn(topDialog(), en.skills.uninstall));

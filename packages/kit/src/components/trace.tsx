@@ -1,7 +1,9 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
-import { ShimmerText, useComposedRefs, useOverflowTitle } from "../lib/text"
+import { type HeldLine, readPress, useHeldLine } from "../lib/held-line"
+import { measureTextsFirst } from "../lib/measure-order"
+import { ShimmerText, textBox, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import {
@@ -42,15 +44,39 @@ function metaWraps({
   return need > room + 0.5
 }
 
-/** The extent of an element's text in fractional px (a cut title's whole width). */
+/**
+ * The extent of an element's text in fractional px (a cut title's whole width). Under a running
+ * shimmer the light's band is far wider than the words: only the words count.
+ */
 function textExtent(el: HTMLElement) {
   if (typeof document.createRange === "function") {
     const range = document.createRange()
-    range.selectNodeContents(el)
+    range.selectNodeContents(textBox(el))
     const width = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect().width : 0
     if (width > 0) return width
   }
   return el.scrollWidth
+}
+
+// The room the parts of `el` take beside each other, whatever the width of its own box. A range over
+// all of it would count words for a screen reader too, which stand outside the row at full length.
+function partsExtent(el: HTMLElement) {
+  let left = Infinity
+  let right = -Infinity
+  for (const part of el.childNodes) {
+    let box: DOMRect | undefined
+    if (part instanceof HTMLElement) {
+      if (part.getClientRects().length > 0 && getComputedStyle(part).position !== "absolute") box = part.getBoundingClientRect()
+    } else if (part.textContent?.trim()) {
+      const range = document.createRange()
+      range.selectNodeContents(part)
+      box = range.getBoundingClientRect?.()
+    }
+    if (!box) continue
+    left = Math.min(left, box.left)
+    right = Math.max(right, box.right)
+  }
+  return right > left ? right - left : textExtent(el)
 }
 
 /** The head line of a group of rows (a turn's work), whose title is never cut for its meta. */
@@ -114,6 +140,9 @@ function readMetaWrap(line: HTMLElement): MetaWrap {
   if (!yielding || !meta || !(keep > 0)) return found
   const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
   const fixed: number[] = []
+  // On a line of its own the meta's box is as wide as the row: what it takes beside the title is its
+  // parts and the padding it has there, half a gap.
+  const wrapped = line.hasAttribute("data-meta-wrap")
   for (const child of line.children) {
     if (
       child instanceof HTMLElement &&
@@ -121,7 +150,7 @@ function readMetaWrap(line: HTMLElement): MetaWrap {
       child.getClientRects().length > 0 &&
       getComputedStyle(child).position !== "absolute"
     ) {
-      fixed.push(child.getBoundingClientRect().width)
+      fixed.push(wrapped && child === meta ? partsExtent(meta) + gap / 2 : child.getBoundingClientRect().width)
     }
   }
   return { ...found, wrap: metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut }) }
@@ -135,12 +164,11 @@ function setFlag(el: HTMLElement | null, name: string, on: boolean) {
 /**
  * All the lines of a pass together: every line is read before one is written. Line by line, each
  * line's flags would have the browser lay the page out again for the next one's widths, a hundred
- * times over as a long run of steps opens.
+ * times over as a long run of steps opens. A second line stays while it is measured: without it the
+ * page would be shorter for a moment, and the browser would pull a view at its end up.
  */
 function updateMetaWrap(lines: Iterable<HTMLElement>) {
   const shown = [...lines].filter((line) => line.isConnected && line.getClientRects().length > 0)
-  // The widths are read on one line, whatever the last pass decided.
-  for (const line of shown) setFlag(line, "data-meta-wrap", false)
   for (const { line, hasTarget, hasMeta, hasLeadIcon, wrap, group } of shown.map(readMetaWrap)) {
     setFlag(line, "data-has-target", hasTarget)
     setFlag(line, "data-has-meta", hasMeta)
@@ -159,6 +187,7 @@ function getSharedMetaWrapRO(): ResizeObserver | null {
   if (sharedMetaWrapROImpl !== ResizeObserver) {
     sharedMetaWrapRO?.disconnect()
     sharedMetaWrapROImpl = ResizeObserver
+    measureTextsFirst()
     sharedMetaWrapRO = new ResizeObserver((entries) => {
       updateMetaWrap(
         entries ? entries.map((entry) => entry.target as HTMLElement).filter((el) => metaWrapLines.has(el)) : metaWrapLines
@@ -168,8 +197,30 @@ function getSharedMetaWrapRO(): ResizeObserver | null {
   return sharedMetaWrapRO
 }
 
+// A time that arrives, or a text that changes, leaves the line's own box as it was, so its size
+// observer says nothing. Watched anew, the line is measured with the others before the next paint.
+let sharedMetaWrapMO: MutationObserver | null = null
+
+function watchMetaWrapContents(line: HTMLElement) {
+  if (typeof MutationObserver === "undefined") return
+  sharedMetaWrapMO ??= new MutationObserver((records) => {
+    const changed = new Set<HTMLElement>()
+    for (const { target } of records) {
+      const el = target instanceof Element ? target : target.parentElement
+      const owner = el?.closest<HTMLElement>(".pk-trace-line")
+      if (owner && metaWrapLines.has(owner)) changed.add(owner)
+    }
+    for (const owner of changed) {
+      sharedMetaWrapRO?.unobserve(owner)
+      sharedMetaWrapRO?.observe(owner)
+    }
+  })
+  sharedMetaWrapMO.observe(line, { childList: true, characterData: true, subtree: true })
+}
+
 function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: boolean, hasMeta: boolean) {
-  React.useEffect(() => {
+  // A layout effect, as in Truncate: the observer then answers before the line is first painted.
+  React.useLayoutEffect(() => {
     const line = ref.current
     if (!line || typeof ResizeObserver === "undefined") return
     const hasNativeRO = String(ResizeObserver).includes("[native code]")
@@ -189,6 +240,7 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: bo
     if (!ro) return
     metaWrapLines.add(line)
     ro.observe(line)
+    watchMetaWrapContents(line)
     if (!sharedMetaWrapFontsAttached) {
       sharedMetaWrapFontsAttached = true
       document.fonts?.addEventListener?.("loadingdone", onMetaWrapFonts)
@@ -354,12 +406,15 @@ type TraceCollapsibleContextValue = {
   /** False once the collapsible has mounted with no content part: its line is then not a button. */
   disclosing: boolean
   registerContent: () => () => void
+  /** What keeps the line in its place while a press on it closes the row. */
+  line: HeldLine
 }
 
 const TraceCollapsibleContext = React.createContext<TraceCollapsibleContextValue>({
   sticky: false,
   disclosing: true,
   registerContent: () => () => {},
+  line: { open: false, body: { current: null }, press: { current: null } },
 })
 
 /** True inside a row that wraps the trigger (a header with actions): the row is the sticky head. */
@@ -386,6 +441,7 @@ function TraceCollapsible({
   variant = "default",
   sticky = true,
   ref,
+  onOpenChange,
   ...props
 }: Omit<React.ComponentProps<typeof Collapsible>, "open"> & {
   variant?: "default" | "group"
@@ -433,9 +489,20 @@ function TraceCollapsible({
     "data-has-disclosing-trace",
     disclosing,
   )
+  const [ownOpen, setOwnOpen] = React.useState(props.defaultOpen ?? false)
+  const open = props.open ?? ownOpen
+  const body = React.useRef<HTMLDivElement>(null)
+  const press: HeldLine["press"] = React.useRef(null)
+  const change: React.ComponentProps<typeof Collapsible>["onOpenChange"] = (next, details) => {
+    press.current = next ? null : readPress(localRef.current, body.current)
+    // A press that closes nothing (a caller that keeps the row open) leaves nothing behind.
+    if (!next) requestAnimationFrame(() => (press.current = null))
+    setOwnOpen(next)
+    onOpenChange?.(next, details)
+  }
   const context = React.useMemo(
-    () => ({ sticky, disclosing, registerContent }),
-    [sticky, disclosing, registerContent]
+    () => ({ sticky, disclosing, registerContent, line: { open, body, press } }),
+    [sticky, disclosing, registerContent, open]
   )
   return (
     <TraceCollapsibleContext.Provider value={context}>
@@ -449,6 +516,7 @@ function TraceCollapsible({
           className
         )}
         {...props}
+        onOpenChange={change}
       />
     </TraceCollapsibleContext.Provider>
   )
@@ -509,16 +577,26 @@ function TraceCollapsibleContent({
       className="pk-trace-collapsible-content min-w-0"
       {...props}
     >
-      <div
-        data-slot="trace-collapsible-content-inner"
-        className={cn(
-          "pk-trace-collapsible-content-inner min-w-0 wrap-break-word text-muted-foreground",
-          className
-        )}
-      >
-        {children}
-      </div>
+      <TraceCollapsibleBody className={className}>{children}</TraceCollapsibleBody>
     </CollapsibleContent>
+  )
+}
+
+/** The body's own box, below the collapsible's part: its layout effects run before that part measures. */
+function TraceCollapsibleBody({ className, children }: Pick<React.ComponentProps<typeof CollapsibleContent>, "className" | "children">) {
+  const { line } = React.useContext(TraceCollapsibleContext)
+  useHeldLine(line)
+  return (
+    <div
+      ref={line.body}
+      data-slot="trace-collapsible-content-inner"
+      className={cn(
+        "pk-trace-collapsible-content-inner min-w-0 wrap-break-word text-muted-foreground",
+        className
+      )}
+    >
+      {children}
+    </div>
   )
 }
 

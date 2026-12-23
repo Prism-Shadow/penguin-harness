@@ -1,13 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
-import {
-  decoratorCall,
-  ifaceKeyOverrideOf,
-  isInterfaceClassDecl,
-  unwrap,
-  type LiteralReaders,
-} from "./literals.js";
+import { decoratorCall, isInterfaceClassDecl, unwrap, type LiteralReaders } from "./literals.js";
+import type { ExternalIfaceResolver } from "./external-ifaces.js";
 import type { TypeProjector } from "./type-projector.js";
 import type { GenState, ManifestEntry, RefToken } from "./types.js";
 
@@ -79,17 +74,16 @@ export function collectModuleClasses(
     state.moduleNameBySymbol.set(sym, nodeName);
     moduleNameByClassName.set(className, nodeName);
     // `export default class X` names its symbol "default"; the class keeps its own name.
-    // An explicit `key` pins the manifest key the component keeps while its declaration
-    // moves between packages (`pkg#Name`), the way `@Interface("pkg#Name")` does.
     if (kind === "component") {
-      if (meta.key !== undefined && (typeof meta.key !== "string" || !meta.key.includes("#"))) {
-        errors.push(`${file}: @Component key must be a 'pkg#Name' string on '${className}'`);
+      if (meta.key !== undefined) {
+        errors.push(
+          `${file}: @Component key override is not allowed on '${className}'; namespace is owned by the declaring package`,
+        );
         continue;
       }
       componentKeyBySymbol.set(
         sym,
-        (meta.key as string | undefined) ??
-          `${names.moduleNameOf(node.getSourceFile().fileName)}#${className}`,
+        `${names.namespaceOf(node.getSourceFile().fileName)}#${className}`,
       );
     }
   }
@@ -199,6 +193,7 @@ export function buildModuleManifests(
   literals: LiteralReaders,
   projector: TypeProjector,
   componentKeyBySymbol: ReadonlyMap<ts.Symbol, string>,
+  externalIfaces: ExternalIfaceResolver,
 ): void {
   const {
     ts: tsMod,
@@ -222,6 +217,10 @@ export function buildModuleManifests(
       sym0 && sym0.flags & tsMod.SymbolFlags.Alias ? checker.getAliasedSymbol(sym0) : sym0;
     if (sym && componentKeyBySymbol.has(sym)) return componentKeyBySymbol.get(sym)!;
     const decl = sym?.declarations?.find((d) => isInterfaceClassDecl(tsMod, d));
+    if (!decl && sym) {
+      const ext = externalIfaces.resolve(sym);
+      if (ext !== null) return externalIfaces.importInto(ext);
+    }
     if (!decl || !sym) {
       errors.push(
         `${file}: a @Use/@Provide field's type must be a @Component class or an interface class (@Interface(), or extends Interface<…>()) (got '${typeNode?.getText() ?? "?"}')`,
@@ -232,9 +231,7 @@ export function buildModuleManifests(
     if (state.isExternalHostSource(declFile)) {
       return projector.keyOf(sym, decl);
     }
-    return (
-      ifaceKeyOverrideOf(tsMod, decl) ?? `${names.moduleNameOf(declFile.fileName)}#${sym.getName()}`
-    );
+    return `${names.namespaceOf(declFile.fileName)}#${sym.getName()}`;
   };
 
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */
@@ -266,6 +263,13 @@ export function buildModuleManifests(
           const s0 = checker.getSymbolAtLocation(t.expression);
           const isym = s0 && s0.flags & tsMod.SymbolFlags.Alias ? checker.getAliasedSymbol(s0) : s0;
           const idecl = isym?.declarations?.find((d) => isInterfaceClassDecl(tsMod, d));
+          if (!idecl && isym) {
+            const ext = externalIfaces.resolve(isym);
+            if (ext !== null) {
+              m.provides[ext.ifaceName] = externalIfaces.importInto(ext);
+              continue;
+            }
+          }
           if (!idecl || !isym) {
             errors.push(
               `${file}: ${className} implements '${t.getText()}', which is not an interface class (extends Interface<…>())`,
@@ -320,6 +324,14 @@ export function buildModuleManifests(
     for (const exp of (meta.exports as RefToken[] | undefined) ?? []) {
       const isym = exp?.$id;
       const idecl = isym?.declarations?.find((d) => isInterfaceClassDecl(tsMod, d));
+      if (!idecl && isym) {
+        const ext = externalIfaces.resolve(isym);
+        if (ext !== null) {
+          m.provides[ext.ifaceName] = externalIfaces.importInto(ext);
+          (m.exports ??= []).push(ext.ifaceName);
+          continue;
+        }
+      }
       if (!idecl || !isym) {
         errors.push(
           `${file}: exports: an entry is not an interface class (extends Interface<…>())`,
@@ -369,38 +381,73 @@ export function resolveDeferredChildrenAndWiring(state: GenState): void {
 
   // Wire every requirement that names no module to the module that will provide it —
   // the one visible provider declaring that very interface (siblings, or an ancestor's
-  // siblings; never an ancestor).
-  const childOf = new Map<string, string>();
+  // siblings; never an ancestor). A module mounted in multiple parent trees (e.g. shared
+  // between L1Root and PlatformModule) only pins `from` when every mounting resolves to
+  // the exact same provider; otherwise the booter resolves it against the active tree.
+  const parentsOf = new Map<string, Set<string>>();
   for (const m of Object.values(manifests)) {
     for (const c of m.children) {
-      if (typeof c === "string" && c !== "*") childOf.set(c, m.name);
+      if (typeof c === "string" && c !== "*") {
+        let parents = parentsOf.get(c);
+        if (parents === undefined) {
+          parents = new Set();
+          parentsOf.set(c, parents);
+        }
+        parents.add(m.name);
+      }
     }
   }
-  const visibleOf = (name: string): Set<string> => {
+  const visibleVia = (name: string, firstParent: string): Set<string> | null => {
     const out = new Set<string>();
-    const ancestors = new Set<string>();
-    let cur = name;
-    for (;;) {
-      const parent = childOf.get(cur);
-      if (parent === undefined) break;
+    const ancestors = new Set<string>([name]);
+    let parent: string | undefined = firstParent;
+    while (parent !== undefined) {
+      if (ancestors.has(parent)) break;
       ancestors.add(parent);
       for (const s of manifests[parent]!.children) {
         if (typeof s === "string" && s !== "*" && s !== name) out.add(s);
       }
-      cur = parent;
+      const nextParents = parentsOf.get(parent);
+      if (nextParents === undefined || nextParents.size === 0) break;
+      if (nextParents.size > 1) return null; // ambiguous ancestor mounting: let the booter decide
+      parent = [...nextParents][0];
     }
     for (const a of ancestors) out.delete(a); // an ancestor's exports face outward, not down
     return out;
   };
   for (const m of Object.values(manifests)) {
-    if (!childOf.has(m.name)) continue; // roots and extension modules: the booter decides
-    const visible = visibleOf(m.name);
+    const parents = parentsOf.get(m.name);
+    if (parents === undefined || parents.size === 0) continue; // roots and extension modules: the booter decides
+    const visibleSets: Set<string>[] = [];
+    let ambiguousAncestor = false;
+    for (const p of parents) {
+      const v = visibleVia(m.name, p);
+      if (v === null) {
+        ambiguousAncestor = true;
+        break;
+      }
+      visibleSets.push(v);
+    }
+    if (ambiguousAncestor) continue;
     for (const [, req] of Object.entries(m.requires)) {
       if (req.from !== undefined) continue;
-      const declaring = [...visible].filter((v) =>
-        Object.values(manifests[v]?.provides ?? {}).includes(req.iface),
-      );
-      if (declaring.length === 1) req.from = declaring[0];
+      let agreed: string | undefined;
+      let ok = true;
+      for (const visible of visibleSets) {
+        const declaring = [...visible].filter((v) =>
+          Object.values(manifests[v]?.provides ?? {}).includes(req.iface),
+        );
+        if (declaring.length !== 1) {
+          ok = false;
+          break;
+        }
+        if (agreed === undefined) agreed = declaring[0];
+        else if (agreed !== declaring[0]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok && agreed !== undefined) req.from = agreed;
     }
   }
 }

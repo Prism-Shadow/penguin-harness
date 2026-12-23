@@ -51,7 +51,7 @@ import { useOutlineRailFit } from "../conversation-outline";
 import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
 import { useReplyReady } from "../reply-ready";
-import { isReloadedVisit } from "./reloaded-visit";
+import { useListedVisit } from "./listed-visit";
 import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
@@ -64,7 +64,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     reloadAgents,
     agents,
     projectId,
-    sessions,
+    listRows,
+    allConversations,
     sessionsLoading,
     machineLabels,
     machinesUnreachable,
@@ -180,34 +181,23 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const selectedOrgId = selected?.orgId ?? null;
   const selectedTitle = selected?.title ?? "";
   // An organization session joined by any route — a deep link, a ticket dialog, the history —
-  // joins the company sidebar's Temporary group here, once per VISIT: the ref marks the
-  // conversation entered, so the caches refreshing while the reader stays (the roster, the
-  // title) do not write again, and an entry the reader dismissed is not written back. Reloading
-  // the page is the same visit. Leaving and coming back is a new one, and lists it again, the
-  // way opening it from its ticket does. Whether the session is a desk is the sidebar's
-  // draw-time call (org-session-groups filters the rows by the live roster on every render),
-  // and this is the list's one writer — the dialog that opens a session from a ticket only
-  // navigates.
-  const routedVisitRef = useRef<string | null>(null);
-  useEffect(() => {
-    const visit =
-      projectId && selectedSessionId && selectedAgentId && selectedOrgId
-        ? `${user?.userId ?? ""}|${projectId}|${selectedOrgId}|${selectedSessionId}`
-        : null;
-    if (visit === routedVisitRef.current) return;
-    routedVisitRef.current = visit;
-    if (visit === null || !projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId)
-      return;
-    if (isReloadedVisit(`/chat/${selectedSessionId}`)) return;
-    openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
-      sessionId: selectedSessionId,
-      agentId: selectedAgentId,
-      title: selectedTitle,
-    });
-    // The visit is the conversation entered, not its caches or its title: the sidebar names
-    // the row from the organization's sessions route once that route has read the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.userId, projectId, selectedSessionId, selectedAgentId, selectedOrgId]);
+  // joins the company sidebar's Temporary group here, once per visit (listed-visit.ts). Whether the
+  // session is a desk is the sidebar's draw-time call (org-session-groups filters the rows by the
+  // live roster on every render), and this is the list's one writer — the dialog that opens a
+  // session from a ticket only navigates. The sidebar names the row from the organization's
+  // sessions route once that route has read the session.
+  useListedVisit(
+    routeSessionId,
+    projectId && selectedAgentId && selectedOrgId ? selectedSessionId : null,
+    () => {
+      if (!projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId) return;
+      openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
+        sessionId: selectedSessionId,
+        agentId: selectedAgentId,
+        title: selectedTitle,
+      });
+    },
+  );
 
   useEffect(() => {
     if (!draft && selectedSessionId && routeSessionId && routeSessionId !== selectedSessionId) {
@@ -493,7 +483,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         },
       },
     );
-    // `selected` rather than `sessions`: while the routed row stays unloaded, list churn
+    // `selected` rather than the list's rows: while the routed row stays unloaded, list churn
     // (status flips, new pages) keeps it null and leaves the in-flight lookup alone —
     // depending on the array identity cancelled and re-issued it on every user event.
   }, [
@@ -515,10 +505,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const row = addWhenListed.current;
     if (sessionsLoading || row === null) return;
     addWhenListed.current = null;
-    if (row.sessionId !== routeSessionId || sessions.some((s) => s.sessionId === row.sessionId))
+    if (row.sessionId !== routeSessionId || listRows.some((s) => s.sessionId === row.sessionId))
       return;
     addSession(row);
-  }, [sessionsLoading, sessions, routeSessionId, addSession]);
+  }, [sessionsLoading, listRows, routeSessionId, addSession]);
 
   /**
    * What becomes of the routed Session (session-project.ts): shown, still being looked for, or
@@ -550,9 +540,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // An organization's desk or ticket Session is never auto-opened: landing in one by default
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
-    const last = latestConversation(withoutOrgSessions(sessions));
+    const last = latestConversation(withoutOrgSessions(allConversations()));
     navigate(last ? `/chat/${last.sessionId}` : `/chat/${DRAFT_SESSION_ID}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, sessions, navigate]);
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, allConversations, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //

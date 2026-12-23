@@ -13,6 +13,10 @@
  * Docs: packages/docs/content/server-api.{zh,en}.md (site path /docs/server-api) is the
  * public route/SSE reference for this contract — keep it in sync when changing DTOs.
  */
+import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
+import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
+import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
+
 // The machines domain's vocabulary moved to the machines package
 // (@prismshadow/penguin-library-machine/contract, machines restack S16); these re-exports keep
 // the server's own import paths and every reader of this file unchanged.
@@ -25,7 +29,9 @@ import type {
   MachineConfigSync,
   MachineDiagnosis,
   MachineEnvOnly,
-  MachineEvent,
+  MachineEvent as MachineEventEnvelope,
+  MachinesChangedEvent,
+  MachineRelayEvent,
   MachineInfo,
   MachineJob,
   MachinePhase,
@@ -68,7 +74,6 @@ export type {
   MachineConfigSync,
   MachineDiagnosis,
   MachineEnvOnly,
-  MachineEvent,
   MachineInfo,
   MachineJob,
   MachinePhase,
@@ -104,14 +109,9 @@ import type {
   ChatDefaultsDto,
   MemberInfo,
   ProjectSummary,
-  ScheduleServerEvent,
-  ServerEvent,
   CommandPolicyDto,
-  GoalServerEvent,
   ProjectRole,
-  CompanyServerEvent,
   SessionTracesResponse,
-  MachineServerEvent,
 } from "@prismshadow/penguin-library-project";
 import type { CompactionMode, AmspRecord, SessionSource, ToolCallPayload } from "@prismshadow/amsp";
 import type {
@@ -167,6 +167,8 @@ import type {
   ModelUpdateEntry,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelVisionOutcome,
   ModelsResponse,
   ModelsUpdateRequest,
@@ -179,6 +181,8 @@ import type {
   ModelEffectiveConnection,
   ModelThinkingDto,
   CredentialInfo,
+  CredentialsUpdatedEvent,
+  ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model";
 import type {
   ContextToolShare,
@@ -262,9 +266,12 @@ import type {
   ApprovalMode,
   SessionBackgroundTasks,
   SessionUnsaved,
+  GoalServerEvent,
+  SessionServerEvent,
 } from "@prismshadow/penguin-library-session";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
+  CompanyServerEvent,
   Employment,
   UnreadableChart,
   OrgCalendarOutcome,
@@ -584,6 +591,8 @@ export interface UiPrefs {
   launcherHidden?: boolean | null;
   /** Mid-run send mode: steer or queue as a follow-up. */
   steerMode?: string | null;
+  /** The send key in chats and channels: Enter or the platform modifier plus Enter. */
+  sendShortcut?: string | null;
   /** Whether the composer sends picked images at original quality rather than normalized. */
   uploadOriginalImages?: boolean | null;
   /** The plugin market's view: the list (the default) or the cover cards. */
@@ -615,6 +624,49 @@ export const BACKGROUND_IMAGE_MAX_CHARS = 1024 * 1024;
 export interface PrefsResponse {
   prefs: UiPrefs;
 }
+
+// Server event stream
+type HostServerEvent =
+  /** The served web assets were hot-swapped by a platform upgrade: clients reload to pick them up. */
+  | { type: "web_updated"; rev: string }
+  /**
+   * The server's imported theme packs changed (one was imported, replaced or removed): every
+   * signed-in tab re-reads `GET /api/themes`. No payload; on the user channel of everyone online.
+   */
+  | { type: "themes_changed" }
+  /**
+   * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
+   * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
+   * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
+   * see the Project. A file edited by hand raises no event.
+   */
+  | { type: "agent_installs_changed"; projectId: string; agentId: string }
+  /**
+   * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
+   * `GET /api/contributions` answers may have changed — the plugin server modules it lists in
+   * `modules` among it, which decide whether a plugin's web half is drawn. Every signed-in tab
+   * re-reads it. Published once the new App answers. No payload; on the user channel of
+   * everyone online.
+   */
+  | { type: "contributions_changed" };
+
+// Keep the historical public alias, including workbench notifications.
+type ScheduleServerEvent = ScheduleNotification | WorkbenchServerEvent;
+
+// Only the API boundary knows every domain carried by the stream.
+type ServerEvent =
+  | StreamControlEvent
+  | HostServerEvent
+  | SessionServerEvent
+  | ScheduleServerEvent
+  | CredentialsUpdatedEvent
+  | ToolBindingsChangedEvent
+  | PluginModulesChangedEvent
+  | CompanyServerEvent
+  | BuiltinBrowserServerEvent
+  | MachineServerEvent;
+type MachineServerEvent = MachinesChangedEvent | MachineRelayEvent<ServerEvent>;
+export type MachineEvent = MachineEventEnvelope<ServerEvent>;
 
 // ---------------------------------------------------------------------------
 // Penguin Go key authorization (/api/projects/:p/platform-auth, owner)
@@ -849,6 +901,8 @@ export type {
   ModelUpdateEntry,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelVisionOutcome,
   ModelsResponse,
   ModelsUpdateRequest,
@@ -960,7 +1014,10 @@ export type {
   ProjectSchedulesResponse,
   ScheduleUpsertRequest,
 } from "@prismshadow/penguin-library-session/schedules";
-import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import type {
+  ScheduleNotification,
+  ScheduleStatus,
+} from "@prismshadow/penguin-library-session/schedules";
 
 export type { HarnessHistoryEntry, IfacesSummary } from "@prismshadow/penguin-core";
 export type {

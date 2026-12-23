@@ -55,6 +55,11 @@ export function revealCollapsedIn(
   for (const listener of listeners) listener();
 }
 
+/** Whether every row of these regions is open to the search: a count before that is not the whole. */
+export function isRevealed(regions: readonly HTMLElement[]): boolean {
+  return regions.every((region) => revealed.has(region));
+}
+
 /**
  * What the find bar has open in a region: nothing, every collapsed group ("all"), or the groups
  * of what is drawn ("drawn"). The last is for a region that comes on screen while the bar searches

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useInsertionEffect, useRef, useState, type ReactNode } from "react";
 import type { DefaultModelOffer } from "@prismshadow/penguin-server/api";
 import type {
   PlatformAuthFlowErrorCode,
@@ -112,7 +112,9 @@ export function KeyAuthDialog({
     });
   };
 
-  useEffect(
+  // An insertion effect ends as the dialog is closed. The others also end as its page is left, and
+  // the start under way goes on through that.
+  useInsertionEffect(
     () => () => {
       startGenerationRef.current += 1;
     },
@@ -257,19 +259,29 @@ export function KeyAuthDialog({
         onAppliedRef.current(nextApplied, next.defaultOffer);
       }
     } catch (cause) {
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      // It is saved already, or being saved: an earlier try got through and its answer was lost.
+      // Asking for the state tells which.
+      if (code?.endsWith("_auth_not_retryable")) {
+        setPhase("waiting");
+        return;
+      }
       setError(failureNode(cause, { what: "a provider key could not be saved" }));
-      setRetryableApply(true);
+      const gone = code === endpoints.flowNotFoundCode;
+      if (gone) setFlow(null);
+      setRetryableApply(!gone);
       setPhase("failed");
     }
   };
 
   const primary =
     phase === "failed" && retryableApply ? (
-      <Button onClick={() => void retryApply()}>{S.models.oauthRetry}</Button>
+      <Button onClick={() => void retryApply()}>{S.models.oauthSaveAgain}</Button>
     ) : (
       <Button
         disabled={
-          phase === "starting" || phase === "waiting" || phase === "applying" || retrySeconds > 0
+          // While it waits the button opens the same page again: its tab may have been closed.
+          phase === "starting" || phase === "applying" || retrySeconds > 0
         }
         onClick={() => {
           if (flow !== null) {
