@@ -82,7 +82,7 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
   const sessionId = await openSessionWithNotes(page, "sheetuser");
   // The conversation's record is here once its folder is named over the message box. Until then a
   // picked tool opens as a plain panel, without an address of its own.
-  await expect(page.getByText(/^tmp-/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Temporary workspace,/ })).toBeVisible();
   // Below 1024 px both docks are one surface at the bottom, with one button in the toolbar. Its
   // start page opens the Files tool.
   await page.getByTestId("dock-toggle-bottom").click();
