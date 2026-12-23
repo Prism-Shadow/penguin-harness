@@ -477,7 +477,11 @@ describe("the focus after a field in the page", () => {
   })
 
   // Base UI does this to what has the focus in an open window and leaves the page.
-  it("is on the button in a window that takes the focus itself, twice", async () => {
+  it.each([
+    ["key", false],
+    ["key", true],
+    ["mouse", false],
+  ])("in a window that takes the focus itself, twice (%s, button stays: %s)", async (how, stays) => {
     const take = () => by("window").focus()
     function InWindow() {
       React.useLayoutEffect(
@@ -491,9 +495,22 @@ describe("the focus after a field in the page", () => {
       useFieldReturnFocus()
       return <input id="field" autoFocus />
     }
+    // A browser takes the focus from a button that is disabled; jsdom does not.
+    function Disabled() {
+      React.useInsertionEffect(() => by("find").blur(), [])
+      return null
+    }
     function Page() {
       const [editing, setEditing] = React.useState(false)
       setOpen = setEditing
+      if (stays)
+        return (
+          <div role="dialog" id="window" tabIndex={-1}>
+            <button id="find" disabled={editing} onClick={() => setEditing(true)} />
+            {editing && <Disabled />}
+            {editing && <InWindow />}
+          </div>
+        )
       return (
         <div role="dialog" id="window" tabIndex={-1}>
           <button>Close</button>
@@ -506,13 +523,20 @@ describe("the focus after a field in the page", () => {
       )
     }
     await React.act(async () => root.render(<Page />))
+    if (how === "mouse")
+      await React.act(async () => {
+        by("find").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+      })
     await focus("find")
-    await React.act(async () => by("find").click())
+    await React.act(async () => {
+      by("find").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: how === "mouse" ? 1 : 0 }))
+    })
     expect(document.activeElement).toBe(by("field"))
     await close()
-    expect(document.activeElement).toBe(by("find"))
     await settle()
-    expect(document.activeElement).toBe(by("find"))
+    // Space would press it again after the mouse.
+    if (how === "mouse") expect(document.activeElement).not.toBe(by("find"))
+    else expect(document.activeElement).toBe(by("find"))
   })
 
   it("rests on the list when the button has another name now", async () => {

@@ -113,8 +113,11 @@ if (typeof document !== "undefined")
 const openerOf = (popup: Element) =>
   popup.id ? standOf(document.querySelector(`[aria-controls="${popup.id}"]`)) : null
 
-/** What has the focus, or had it until it left the page. */
-const present = () => standOf(document.activeElement) ?? (last?.path[0]?.isConnected ? null : last)
+/** What has the focus, or had it until it left the page or was disabled. */
+function present() {
+  const [was] = last?.path ?? []
+  return standOf(document.activeElement) ?? (was?.isConnected && !was.matches(":disabled") ? null : last)
+}
 
 /** A place without a key of its own that holds the focus for something that has left it. */
 let resting: HTMLElement | null = null
@@ -202,6 +205,12 @@ function toPlace(from: Stand, was: HTMLElement) {
   back(again ? { ...from, path: [again, ...from.path] } : from)
 }
 
+// Pressed by the mouse, its button gets no focus, in a window either: Space would open the field again.
+function beforeField(): Stand | null {
+  const from = present()
+  return from && { ...from, pressed: mouse && from.path[0]!.matches(BUTTON) }
+}
+
 /**
  * For a field that stands in the page, not in a window, and takes a button's place or opens beside
  * it: once the component that calls this has gone, the focus is on that button again.
@@ -210,7 +219,7 @@ function useFieldReturnFocus() {
   const before = React.useRef<Stand | null>(null)
   // Runs before React gives the field its `autoFocus`.
   React.useInsertionEffect(() => {
-    before.current = present()
+    before.current = beforeField()
   }, [])
   React.useLayoutEffect(
     () => () => {
@@ -307,6 +316,7 @@ function WindowPopup({
 export {
   backFromPopover,
   backInPlace,
+  beforeField,
   dropHeldKey,
   giveFocus,
   mouseInHand,

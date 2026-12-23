@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { ArrowDownIcon, ArrowUpIcon, CaseSensitiveIcon, SearchIcon, XIcon } from "lucide-react"
-import { backInPlace, present, standOf, type Stand } from "../lib/return-focus"
+import { backInPlace, beforeField, standOf, type Stand } from "../lib/return-focus"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -262,7 +262,7 @@ function FindBar({
   const before = React.useRef<Stand | null>(null)
   // Opened in the place of its button: that has left by the time the query box has the focus.
   React.useInsertionEffect(() => {
-    before.current = present()
+    before.current = beforeField()
   }, [])
   const close = React.useMemo(
     () =>
