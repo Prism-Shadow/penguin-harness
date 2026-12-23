@@ -64,6 +64,7 @@ import {
   type TerminalModifiers,
 } from "./terminal-keys";
 import { TouchScroll } from "./terminal-touch";
+import { followScreen } from "./terminal-follow";
 export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/internal";
 
 /**
@@ -103,6 +104,24 @@ export interface TerminalInfo {
  * swallow a soft keyboard's animation, short enough that a deliberate drag lands promptly.
  */
 const RESIZE_SETTLE_MS = 120;
+
+/**
+ * While the box is moving under a mouse, the screen is refitted this often at most, and no more
+ * than an eighth of the time goes into it: wrapping a long scrollback again and drawing the
+ * screen takes a few ms, which every frame of the drag would pay. In between the edge cuts it.
+ */
+const FOLLOW_GAP_MS = 70;
+const FOLLOW_SHARE = 8;
+/** The same for a full-screen program, which has to draw its screen again each time. */
+const FOLLOW_PROGRAM_GAP_MS = 100;
+
+/** Lines kept above the screen. */
+const SCROLLBACK = 5000;
+/**
+ * And while the box is moving: a narrow screen wraps the same lines into more rows, and the ones
+ * past the limit would be gone when it is wide again.
+ */
+const SCROLLBACK_MOVING = 100_000;
 
 /**
  * `reconnecting` is its own word on purpose: it is the state a mobile link spends most of
@@ -248,6 +267,8 @@ export function TerminalView({
   // effect publishes once a terminal is live, the sticky modifiers it arms (spent on the
   // data path below), and whether xterm holds focus (which way the keyboard cap points).
   const coarsePointer = useCoarsePointer();
+  const coarseRef = useRef(coarsePointer);
+  coarseRef.current = coarsePointer;
   const control = useRef<TerminalControl | null>(null);
   const [modifiers, setModifiers] = useState<TerminalModifiers>(NO_MODIFIERS);
   const modifiersRef = useRef(modifiers);
@@ -304,6 +325,8 @@ export function TerminalView({
       const [{ Terminal }, { FitAddon }, { ClipboardAddon }] = await loadXterm();
       let disposed = false;
       let exited = false;
+      /** Whether anything was written to the screen since the shell last heard of a size. */
+      let redrawn = true;
 
       const report = (status: TerminalStatus, detail = ""): void => {
         if (!disposed) callbacks.current.onStatus?.(status, detail);
@@ -319,7 +342,7 @@ export function TerminalView({
         fontFamily: terminalFontFamily(false),
         fontSize: 13,
         lineHeight: 1.2,
-        scrollback: 5000,
+        scrollback: SCROLLBACK,
         theme: terminalTheme(darkRef.current, container),
         // OSC 8 hyperlinks — how a program that knows the terminal is capable writes a link.
         // The providers only REPORT links here; the click itself is resolved below by
@@ -337,6 +360,7 @@ export function TerminalView({
         if (loaded && !disposed) term.options.fontFamily = terminalFontFamily(true);
       });
       const fit = new FitAddon();
+      const screen = followScreen(term);
       term.loadAddon(fit);
       term.registerLinkProvider(terminalUrlProvider(term, links));
       term.loadAddon(programCopies(ClipboardAddon, writeClipboard));
@@ -621,7 +645,10 @@ export function TerminalView({
       // another window attaches this one could never win its geometry back.
       container.addEventListener(
         "focusin",
-        () => connection.send(encodeResize(term.cols, term.rows, "claim")),
+        () => {
+          screen.tell();
+          connection.send(encodeResize(term.cols, term.rows, "claim"));
+        },
         { signal },
       );
 
@@ -668,8 +695,10 @@ export function TerminalView({
         // and was reaped while this page was away.
         recheck: async (id) =>
           (await probeJson<TerminalInfo>(`/api/terminals/${encodeURIComponent(id)}`)) !== null,
-        open: (id, handlers) =>
-          openTerminalStream(streamUrl(id, term.cols, term.rows, userId), handlers),
+        open: (id, handlers) => {
+          screen.tell();
+          return openTerminalStream(streamUrl(id, term.cols, term.rows, userId), handlers);
+        },
         onFrame: (frame, parsed) => {
           switch (frame.opcode) {
             // The restore stream is self-contained (reset + clear + repaint + cursor), so
@@ -677,6 +706,8 @@ export function TerminalView({
             // with xterm's parser instead.
             case TerminalOpcode.Restore:
             case TerminalOpcode.Output:
+              redrawn = true;
+              screen.beforeWrite();
               term.write(frame.text, parsed);
               break;
             case TerminalOpcode.Exit: {
@@ -712,28 +743,51 @@ export function TerminalView({
       // Geometry changes are `update`s: this connection claimed the size when it attached
       // (?cols/?rows on the stream URL, and again on focusin above); an update only
       // applies while this connection still holds ownership.
-      // Settled, not per pixel. A phone resizes this container constantly — the address bar
-      // collapses, the soft keyboard opens, the dock is dragged — and each size that reaches
-      // the pty costs a SIGWINCH and a full repaint from whatever is running, which on a slow
-      // link is the most expensive thing the terminal can do. So fit on the trailing edge,
-      // and only tell the server when the GRID actually changed; most pixel changes do not
-      // move it.
+      // The shell hears of a size once it has settled, not per pixel. A phone resizes this
+      // container constantly — the address bar collapses, the soft keyboard opens, the dock is
+      // dragged — and each size that reaches the pty costs a SIGWINCH and a full repaint from
+      // whatever is running, which on a slow link is the most expensive thing the terminal can
+      // do. So fit on the trailing edge, and only tell the server when the GRID actually
+      // changed; most pixel changes do not move it.
       let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-      let sentCols = term.cols;
-      let sentRows = term.rows;
-      const observer = new ResizeObserver(() => {
+      const settle = (): void => {
+        fit.fit();
+        term.options.scrollback = SCROLLBACK;
+        if (!screen.tell()) return;
+        redrawn = false;
+        connection.send(encodeResize(term.cols, term.rows, "update"));
+      };
+      // Under a mouse the screen itself does not wait for that: it follows the edge being
+      // dragged, or its text would be cut off there until the hand rests. A full-screen program
+      // lays its own screen out, so it is told as it goes, one size for each time it draws.
+      let followAt = 0;
+      const follow = (): void => {
+        const from = performance.now();
+        if (from < followAt) return;
+        if (term.buffer.active.type === "alternate") {
+          if (!redrawn) return;
+          settle();
+          followAt = from + FOLLOW_PROGRAM_GAP_MS;
+          return;
+        }
+        const wanted = fit.proposeDimensions();
+        if (wanted === undefined || Number.isNaN(wanted.cols) || Number.isNaN(wanted.rows)) return;
+        term.options.scrollback = SCROLLBACK_MOVING;
+        if (!screen.follow(wanted)) return;
+        const spent = performance.now() - from;
+        followAt = from + Math.max(FOLLOW_GAP_MS, spent * FOLLOW_SHARE);
+      };
+      const observer = new ResizeObserver(([entry]) => {
         if (disposed) return;
+        // A pooled view off the page has no box to follow.
+        if (!coarseRef.current && entry !== undefined && entry.contentRect.width > 0) follow();
         if (resizeTimer !== null) clearTimeout(resizeTimer);
         resizeTimer = setTimeout(() => {
           resizeTimer = null;
           if (disposed) return;
           // A pooled view comes back onto the page here: its surface can be read again.
           term.options.theme = terminalTheme(darkRef.current, container);
-          fit.fit();
-          if (term.cols === sentCols && term.rows === sentRows) return;
-          sentCols = term.cols;
-          sentRows = term.rows;
-          connection.send(encodeResize(term.cols, term.rows, "update"));
+          settle();
         }, RESIZE_SETTLE_MS);
       });
       observer.observe(container);

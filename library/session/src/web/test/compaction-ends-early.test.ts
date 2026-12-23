@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement as h, type ReactNode } from "react";
+import { createElement as h, type ReactElement } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -37,7 +37,7 @@ afterEach(unmountAll);
 
 type ItemsProps = Parameters<typeof MessageItems>[0];
 
-const page = (items: unknown[]): ReactNode =>
+const page = (items: unknown[]): ReactElement =>
   h(
     MemoryRouter,
     null,

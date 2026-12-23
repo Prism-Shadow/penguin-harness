@@ -13,9 +13,15 @@
  * streaming ticks never re-fire this. Read from the server the conversation's Agent lives on
  * (`machineId`; null for this server): an Agent of the same id elsewhere is another Agent.
  */
-import { useEffect, useState, type ReactNode } from "react";
-import { api, failureNode, type MemoryChangeRow } from "@prismshadow/penguin-web/internal";
-import type { ScopeFiles } from "./memory-nav";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  api,
+  failureNode,
+  memoryRowKey,
+  type MemoryChangeRow,
+} from "@prismshadow/penguin-web/internal";
+import { deletedChangeKeys, type ScopeFiles } from "./memory-nav";
+import { ensureSessionUiSnapshot, readSessionUiSnapshot } from "./session-ui-state";
 
 export function useMemoryListing(
   projectId: string | null,
@@ -75,4 +81,40 @@ export function useMemoryListing(
     error: state.error,
     settled: state.changes === changes,
   };
+}
+
+/**
+ * The changed files (memoryRowKey) the listing no longer carries, whose rows the card leaves out;
+ * undefined while nobody has said. Kept with the Session: a page that shows the conversation again
+ * goes by the last answer until its own is here, but not for a file changed since.
+ */
+export function useDeletedMemories(
+  listing: Pick<ReturnType<typeof useMemoryListing>, "scopes" | "settled">,
+  changes: readonly MemoryChangeRow[],
+  scopeKey: string | null,
+  sessionId: string | null,
+): ReadonlySet<string> | undefined {
+  const { scopes, settled } = listing;
+  const deleted = useMemo(
+    () => deletedChangeKeys(settled ? scopes : null, changes),
+    [settled, scopes, changes],
+  );
+  useEffect(() => {
+    const snapshot = deleted && ensureSessionUiSnapshot(scopeKey, sessionId);
+    if (snapshot)
+      snapshot.deletedMemories = changes.filter((change) => deleted.has(memoryRowKey(change)));
+  }, [deleted, changes, scopeKey, sessionId]);
+  const before = readSessionUiSnapshot(scopeKey, sessionId)?.deletedMemories;
+  const stillDeleted = useMemo(
+    () =>
+      before &&
+      new Set(
+        changes
+          .map((change) => ({ key: memoryRowKey(change), at: change.atMs }))
+          .filter(({ key, at }) => before.some((b) => memoryRowKey(b) === key && b.atMs === at))
+          .map(({ key }) => key),
+      ),
+    [before, changes],
+  );
+  return deleted ?? stillDeleted;
 }
