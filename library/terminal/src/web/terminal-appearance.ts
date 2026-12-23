@@ -55,11 +55,16 @@ const LIGHT_TOKENS = {
   "--warning": "oklch(0.66 0.16 52)",
 } as CSSProperties;
 
-export function useTerminalChrome(): TerminalChrome {
-  const { dark, terminalDark } = useTheme();
+/** The chrome of a terminal that paints `terminalDark`, in an app that paints `dark`. */
+export function terminalChrome(dark: boolean, terminalDark: boolean): TerminalChrome {
   if (terminalDark)
     return { dark: true, root: { className: dark ? "" : "dark", style: undefined } };
   return { dark: false, root: { className: "", style: dark ? LIGHT_TOKENS : undefined } };
+}
+
+export function useTerminalChrome(): TerminalChrome {
+  const { dark, terminalDark } = useTheme();
+  return terminalChrome(dark, terminalDark);
 }
 
 /** The screen's face: the code faces, then whatever the system has. */
@@ -92,9 +97,7 @@ const WIDE_RANGE =
   "U+AC00-D7A3, U+F900-FAFF, U+FE30-FE6F, U+FF00-FF60, U+FFE0-FFE6, U+20000-3FFFD";
 
 export function terminalFontFamily(wide: boolean): string {
-  return wide
-    ? `${BASE_FONT_FAMILY}, "${WIDE_FACE}", monospace`
-    : `${BASE_FONT_FAMILY}, monospace`;
+  return wide ? `${BASE_FONT_FAMILY}, "${WIDE_FACE}", monospace` : `${BASE_FONT_FAMILY}, monospace`;
 }
 
 /**

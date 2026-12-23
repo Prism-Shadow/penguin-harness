@@ -129,6 +129,8 @@ test("the words go on in the message box after a row's … button was pressed", 
   await expect(entry(page, "Rename")).toBeVisible();
   await page.mouse.down();
   await page.mouse.up();
+  // A press closes it a frame later, unlike Escape.
+  await expect(page.locator('[role="menu"][data-open]')).toHaveCount(0);
   expect(await typesOn(page, " a")).toEqual([]);
   await expect(message).toHaveValue("Hello is all and more a a a a");
   await expect(row(page, id)).toBeVisible();
@@ -213,7 +215,10 @@ test("after deleting a conversation the focus is on the next row", async ({ page
   const [id, other] = await open(page, "focusdelete");
   // A button pressed before: the focus must not come back to it.
   await sidebar(page).getByRole("button", { name: "List options" }).click();
+  const menu = page.locator('[role="menu"][data-open]');
+  await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   await more(page, id).focus();
   await page.keyboard.press("Enter");
   await entry(page, "Delete").press("Enter");

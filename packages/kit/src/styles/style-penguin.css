@@ -3208,13 +3208,14 @@
 
   /* A row's body clips only while its height moves. Open and at rest it clips nothing, so a focus
      ring, a menu placed inside it or a stuck head's fill (below) can reach past its box. The switch
-     is the last step of the height's own duration. */
+     is the last step of the height's own duration. Only `overflow` is discrete: a discrete height
+     keeps its number for half a duration more when the opening has ended and lets go of it. */
   .pk-trace-collapsible-content[data-open]:not([data-starting-style], [data-ending-style]) {
     overflow: visible;
     transition-property: height, opacity, overflow;
     transition-duration: var(--duration-spring-spatial-default), var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
     transition-timing-function: var(--ease-spring-spatial-default), var(--ease-spring-effects-default), step-end;
-    transition-behavior: allow-discrete;
+    transition-behavior: normal, normal, allow-discrete;
   }
 
   /* The head of a group of rows (a turn's work) is the one medium line of the list, on one line. */

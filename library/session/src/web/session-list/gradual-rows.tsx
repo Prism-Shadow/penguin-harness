@@ -14,15 +14,7 @@
  * into view. The group's own row stays outside: it sticks, and sticky-heads.tsx measures it on
  * every scroll.
  */
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
 
 import { drawQueue } from "../draw-later";
@@ -112,6 +104,6 @@ export function useDrawn(): { drawn: boolean; waited: boolean } {
 }
 
 /** The place of a row that is not drawn yet: a compact row's height. */
-export function WaitingRow({ ref }: { ref?: Ref<HTMLLIElement> | undefined }) {
-  return <SidebarMenuItem ref={ref} aria-hidden data-row-waiting className="h-(--sidebar-row)" />;
+export function WaitingRow() {
+  return <SidebarMenuItem aria-hidden data-row-waiting className="h-(--sidebar-row)" />;
 }

@@ -26,6 +26,7 @@ import { useMainSidebarAgentNameById } from "./main-sidebar-agent-name-by-id";
 import { useMainSidebarRenderRows } from "./main-sidebar-render-rows";
 import { useMainSidebarShowMore } from "./main-sidebar-show-more";
 import { useMainSidebarRenderGroupBody } from "./main-sidebar-render-group-body";
+import { useMainSidebarFolderActs } from "./main-folder";
 
 export function useMainSidebarController(
   props: MainSidebarProps,
@@ -52,6 +53,6 @@ export function useMainSidebarController(
   const scope16 = useMainSidebarRenderRows(scope15);
   const scope17 = useMainSidebarShowMore(scope16);
   const scope18 = useMainSidebarRenderGroupBody(scope17);
-  return scope18;
+  return useMainSidebarFolderActs(scope18);
 }
 export type MainSidebarState = ReturnType<typeof useMainSidebarController>;

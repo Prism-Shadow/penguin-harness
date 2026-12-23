@@ -62,6 +62,7 @@ import { PanelLeftOpenIcon } from "kubai-icons-react/line";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
+import { useCodeFontEarly } from "../lib/code-font";
 import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
 import { onCommand } from "../lib/shortcuts/dispatcher";
@@ -279,6 +280,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   }, []);
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
+  useCodeFontEarly();
   const background = useBackground();
   const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
