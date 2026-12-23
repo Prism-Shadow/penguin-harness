@@ -204,6 +204,7 @@
     "./web/chat/agent-topology": "./src/web/chat/agent-topology.ts",
     "./web/chat/agents-low-bar": "./src/web/chat/agents-low-bar.tsx",
     "./web/chat/approval-mode": "./src/web/chat/approval-mode.ts",
+    "./web/chat/audio-clips": "./src/web/chat/audio-clips.ts",
     "./web/chat/body/composer-footer": "./src/web/chat/body/composer-footer.tsx",
     "./web/chat/body/draft-view": "./src/web/chat/body/draft-view.tsx",
     "./web/chat/body/folder-gone-line": "./src/web/chat/body/folder-gone-line.tsx",

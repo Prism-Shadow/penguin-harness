@@ -15,6 +15,7 @@
  */
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import type { SavedLine } from "./reading-line";
+import type { Edges } from "./stream-follow";
 import { createContext, createElement, useContext, useMemo, type Key, type ReactNode } from "react";
 import type {
   AttachmentTray,
@@ -46,6 +47,8 @@ export interface SessionScrollUiState {
   anchorBlockKey: string | null;
   /** Offset (px) of the anchor block's top relative to the scroll viewport's top edge. */
   anchorOffsetPx: number;
+  /** Where the transcript stood then: under another header the text keeps its place on the screen. */
+  edges?: Edges;
   /**
    * The line in that block the reader was at, and whether the find bar had its groups open. The
    * offset holds only while they stand the same way.

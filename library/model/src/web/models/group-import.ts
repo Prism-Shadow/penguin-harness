@@ -59,9 +59,7 @@ function importedRow(provider: string, modelId: string): RowState {
     provider,
     modelId,
     original: null,
-    // No vision claim until it is probed or switched on by hand — the same start a model
-    // added to a user-defined group by hand gets, and the safe one: a text-only model
-    // marked vision-capable is handed images directly instead of through the vision proxy.
+    // Imported models use the vision proxy and carry no audio override.
     vision: false,
     // The default the add-model dialog's save writes for a custom model left blank (see
     // custom-context.ts). Without it the entry has no window at all, and the rest of the app

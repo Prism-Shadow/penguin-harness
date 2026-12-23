@@ -16,7 +16,7 @@
  *   closed.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Activity, act, createElement as h } from "react";
+import { Activity, act, createElement as h, Fragment } from "react";
 import { ApiError, en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import { KeyAuthDialog } from "../models/key-auth-dialog";
 import {
@@ -84,7 +84,7 @@ describe("the sign-in of a group whose key the server fetches", () => {
 
   it("is cancelled when it is taken down during the start", async () => {
     const { endpoints, tab, rerender, answer } = await startSlowly();
-    await rerender(null);
+    await rerender(h(Fragment));
     await answer();
     expect(endpoints.cancel).toHaveBeenCalledWith("p1", FLOW.flowId);
     expect(tab.close).toHaveBeenCalled();

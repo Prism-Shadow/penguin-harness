@@ -15,7 +15,8 @@ export type Look = Pick<
   Theme,
   "mode" | "themeId" | "accent" | "textSize" | "fontLatin" | "fontCjk" | "terminalMode"
 > & {
-  image: Background["image"];
+  /** The reader's own picture; which one shows is the background's `picture`. */
+  image: Background["own"];
   background: Background["settings"];
 };
 
@@ -30,7 +31,7 @@ export function useLook(): {
   undo: () => void;
 } {
   const theme = useTheme();
-  const { image, settings, setImage, setSettings } = useBackground();
+  const { own, settings, setImage, setSettings } = useBackground();
   const { mode, themeId, accent, textSize, fontLatin, fontCjk, terminalMode } = theme;
   const look: Look = {
     mode,
@@ -40,7 +41,7 @@ export function useLook(): {
     fontLatin,
     fontCjk,
     terminalMode,
-    image,
+    image: own,
     background: settings,
   };
   const [before, setBefore] = useState<Before<Look>>({});

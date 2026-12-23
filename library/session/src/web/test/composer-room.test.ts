@@ -166,8 +166,10 @@ describe("fitComposer", () => {
             seen.set(height, first);
             expect(text(), `the text at ${height} px`).toBeGreaterThanOrEqual(LINE + EDGE);
             // The panel gives way to its row of tabs, under a finger to its own minimum.
-            const room = height - TOP - UNDER - (touch ? 140 : 46);
-            if (around + LINE + EDGE <= room) expect(cut(), `out of sight at ${height} px`).toBe(0);
+            const all = height - TOP - UNDER;
+            const panel = touch ? Math.max(140, Math.min(188, all - 188)) : 46;
+            if (around + LINE + EDGE <= all - panel)
+              expect(cut(), `out of sight at ${height} px`).toBe(0);
           };
           for (const [tall, step] of [
             [860, 40],

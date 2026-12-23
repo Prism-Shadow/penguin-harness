@@ -1,16 +1,10 @@
 /**
- * 封面陈列: the plugin market's shared modules (`components/showcase/`) under the theme being
- * previewed. The one cover every plugin wears, for a row of shipped plugins; the three kinds of
- * icon on its tile (a line icon, a picture icon, none); cover cards in their grid: short words, overlong words with
- * the machine they came from, the full foot, a foot without controls, the Web App market's card
- * (its version chip and its bar of text actions), and the placeholder, then four market cards as
- * the Web App lays them out — all switched between cards and the list by the layout toggle (in
- * the list, a market card is one row, two abreast where two fit); the selected carousel with three
- * slides, with its thumbnail rail and with its controls alone; and a product page's parts. The
- * public sites' rendering of the same modules is the 公开站点 board's.
+ * Showcase board for covers, cover cards, store rows, the carousel and the product page.
+ * The separate site board shows the same parts in the public site's palette.
  */
 import type { ReactNode } from "react";
 import {
+  AppTileIcon,
   Badge,
   Button,
   Cover,
@@ -35,6 +29,7 @@ import {
   ShowcaseLayoutToggle,
   StatusMark,
   StepTrail,
+  STORE_ROW_ICON_PX,
   StoreList,
   StoreRow,
   StoreRowAction,
@@ -237,6 +232,15 @@ export function ShowcaseBoard() {
               { key: "quick", label: t.quickStart, hint: t.barQuickHint, disabled: true },
             ]}
           />
+          <CoverCard
+            cover={
+              <Cover art={pluginArtOf("data-analysis")} icon={plugIcon(ICONS_BY_PLUGIN.data)} />
+            }
+            title={t.plainTitle}
+            description={t.plainDescription}
+            meta="v0.2.18"
+            actions={[<StoreRowAction key="install">{t.barInstall}</StoreRowAction>]}
+          />
           <CoverCardSkeleton />
         </ShowcaseGrid>
         <div className="mt-6">
@@ -272,13 +276,15 @@ export function ShowcaseBoard() {
                 key={card.seed}
                 data-plugin={card.seed}
                 icon={
-                  <span className="grid size-11 shrink-0 place-items-center rounded-[var(--ui-radius-md)] border border-line text-fg-muted">
-                    <GlyphIcon d={ICONS.puzzle} size={ICON_SIZE.rowLead} />
-                  </span>
+                  <AppTileIcon
+                    art={pluginArtOf(card.seed)}
+                    image={plugIcon(card.svg)}
+                    size={STORE_ROW_ICON_PX}
+                  />
                 }
                 title={t[card.title]}
                 description={t[card.description]}
-                {...(card.agents > 0 ? { meta: t.storeMeta(card.agents) } : {})}
+                meta={card.agents > 0 ? t.storeMeta(card.agents) : card.version}
                 action={
                   i === 3 ? (
                     <StoreRowState>{t.storeInstalled}</StoreRowState>

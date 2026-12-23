@@ -167,6 +167,10 @@ export function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) 
       calls.push({ method: "detectVision", args });
       return overrides.detectVision ? overrides.detectVision(...args) : { outcome: "unsupported" };
     },
+    detectAudio: async (...args) => {
+      calls.push({ method: "detectAudio", args });
+      return overrides.detectAudio ? overrides.detectAudio(...args) : { outcome: "unsupported" };
+    },
     getGroupBalanceConnection: async (...args) => {
       calls.push({ method: "getGroupBalanceConnection", args });
       return overrides.getGroupBalanceConnection

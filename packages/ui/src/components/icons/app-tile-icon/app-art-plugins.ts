@@ -60,16 +60,18 @@ const AGENT_DEVELOPMENT_ART: AppArt = {
   ],
 };
 
-/** Agent State Git — native Git for an Agent's history: a white branch leaving its line. */
-const AGENT_STATE_GIT_ART: AppArt = {
-  tile: "orange",
-  hue: "orange",
-  layers: [
-    { d: polyline(15, 9, 15, 39) + "M15 31C15 23 33 25 33 15", fill: W, stroke: 4.2 },
-    { d: circle(15, 10, 5) + circle(15, 38, 5) + circle(33, 14, 5), fill: porcelain("orange") },
-    { d: circle(15, 10, 2) + circle(15, 38, 2) + circle(33, 14, 2), fill: t("orange", 500) },
-  ],
-};
+/** Agent State Git engines — an Agent's version history: a white branch leaving its line. */
+function agentStateGitArt(pigment: "orange" | "blue"): AppArt {
+  return {
+    tile: pigment,
+    hue: pigment,
+    layers: [
+      { d: polyline(15, 9, 15, 39) + "M15 31C15 23 33 25 33 15", fill: W, stroke: 4.2 },
+      { d: circle(15, 10, 5) + circle(15, 38, 5) + circle(33, 14, 5), fill: porcelain(pigment) },
+      { d: circle(15, 10, 2) + circle(15, 38, 2) + circle(33, 14, 2), fill: t(pigment, 500) },
+    ],
+  };
+}
 
 /** Backup — this server's data kept safe elsewhere: a white safe, its dial yellow. */
 const BACKUP_ART: AppArt = {
@@ -400,7 +402,8 @@ const HUMANIZER_ART: AppArt = {
 export const PLUGIN_ART: ReadonlyMap<string, AppArt> = new Map<string, AppArt>([
   ["agent-company", COMPANY_ART],
   ["agent-development", AGENT_DEVELOPMENT_ART],
-  ["agent-state-git", AGENT_STATE_GIT_ART],
+  ["agent-state-gitcl", agentStateGitArt("blue")],
+  ["agent-state-gix", agentStateGitArt("orange")],
   ["backup", BACKUP_ART],
   ["browser-automation", BROWSER_ART],
   ["computer-use", COMPUTER_USE_ART],

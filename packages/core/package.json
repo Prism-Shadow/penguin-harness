@@ -57,6 +57,22 @@
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",
       "default": "./dist/kernel/index.js"
+    },
+    "./runtime-env": {
+      "types": "./dist/runtime-env.d.ts",
+      "import": "./dist/runtime-env.js"
+    },
+    "./plugin-host": {
+      "types": "./dist/plugin/host.d.ts",
+      "import": "./dist/plugin/host.js"
+    },
+    "./atomic-write": {
+      "types": "./dist/internal/atomic-write.d.ts",
+      "import": "./dist/internal/atomic-write.js"
+    },
+    "./version": {
+      "types": "./dist/internal/version.d.ts",
+      "import": "./dist/internal/version.js"
     }
   },
   "main": "./dist/index.js",

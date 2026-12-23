@@ -20,8 +20,8 @@ export function humanizeTokens(n: number): string {
   if (abs < 1000) return `${n}`;
   // The unit is picked from the rounded value, as formatBytes does: 999950 renders as `1000.0` k
   // at one decimal, which has to carry into `1M` rather than print `1000k`.
-  if (fitsUnit(n / 1000, 1000)) return `${trimZero(n / 1000)}k`;
-  if (fitsUnit(n / 1_000_000, 1000)) return `${trimZero(n / 1_000_000)}M`;
+  if (fitsUnit(n / 1000)) return `${trimZero(n / 1000)}k`;
+  if (fitsUnit(n / 1_000_000)) return `${trimZero(n / 1_000_000)}M`;
   return `${trimZero(n / 1_000_000_000)}B`;
 }
 
@@ -179,16 +179,16 @@ function moneyDigits(abs: number): number {
   return 3;
 }
 
-/** True while the one-decimal rendering of `v` still fits under `limit`: 1023.9 does, 1023.99 does not. */
-function fitsUnit(v: number, limit = 1024): boolean {
-  return Math.abs(Number(v.toFixed(1))) < limit;
+/** True while the one-decimal rendering of `v` has three figures before the point: 999.9 has, 999.96 has not. */
+function fitsUnit(v: number): boolean {
+  return Math.abs(Number(v.toFixed(1))) < 1000;
 }
 
 /** Abbreviate a byte count: `812B`, `3.4KB`, `1.2MB`. */
 export function formatBytes(n: number): string {
-  if (n < 1024) return `${n}B`;
-  // The unit is picked from the rounded value, not the raw one: 1048570 renders as `1024.0`
-  // KB at one decimal, which has to carry into `1MB` rather than print an out-of-range unit.
+  if (n < 1000) return `${n}B`;
+  // The unit is picked from the figure as it is written: one that would reach 1,000 goes on in the
+  // next unit, so 1000.5 MB reads `1GB`.
   const kb = n / 1024;
   if (fitsUnit(kb)) return `${trimZero(kb)}KB`;
   const mb = kb / 1024;

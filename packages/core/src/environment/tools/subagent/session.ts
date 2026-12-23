@@ -181,9 +181,32 @@ export class ManagedSubagentSession {
     this.isRunning = true;
     this.exitInfo = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
+    this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
     this.notifyState();
     this.settled = this.pump(messages, this.runCtrl);
+  }
+
+  /** The text the current (or last) round was started with; empty before any round or for a round started without text. */
+  private roundText = "";
+
+  /**
+   * What the current (or last) round was asked to do: the text it was started with. A
+   * completion report armed by a call that did not start the round (a poll moved to the
+   * background) labels the report with it, so the notice names the work, not the poll.
+   */
+  get roundPrompt(): string {
+    return this.roundText;
+  }
+
+  /**
+   * Makes the round in flight report its completion even though the host started it (see
+   * startRun's suppressDoneReport): the model has just put its own stake in it — steered it,
+   * or was waiting on it when the user moved the wait to the background — and was told the
+   * result will arrive on its own. No-op when idle; an abort later still silences it.
+   */
+  claimRoundReport(): void {
+    if (this.isRunning) this.reportCurrentRun = true;
   }
 
   /** Resolves once the current round has finished writing, its release after a kill included. */
@@ -314,6 +337,15 @@ export class ManagedSubagentSession {
   /** Disarms the completion-report watcher (deliberate kill / dispose). */
   clearSettleWatcher(): void {
     this.settleWatcher = null;
+  }
+
+  /**
+   * Whether the round in flight will end with a completion report: running, with the watcher
+   * armed and this round not silenced (a host-started round, see startRun). The parent is
+   * then still owed a result, so it is not quiescent (see Session.hasOutstandingBackgroundWork).
+   */
+  get reportsRound(): boolean {
+    return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
   }
 
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
@@ -585,6 +617,16 @@ export class ManagedSubagentSession {
       this.pumpingApprovals = false;
     }
   }
+}
+
+/** The text of a round's input records (a text payload's `text`, joined); other payloads carry none. */
+function roundInputText(messages: readonly AmspRecord[]): string {
+  const parts: string[] = [];
+  for (const m of messages) {
+    const p = m.payload as { type?: string; text?: unknown };
+    if (p.type === "text" && typeof p.text === "string") parts.push(p.text);
+  }
+  return parts.join("\n");
 }
 
 /** The arguments a sink is consulted with: the call, and its context — what the child's wrapper attached, and the signal that closes the question. */

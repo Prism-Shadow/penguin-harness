@@ -868,7 +868,7 @@ function OverviewTab({
                 label: S.agent.authors[author],
               }))}
               onChange={(author) => form.patch({ author })}
-              className="sm:w-64"
+              className="w-full sm:max-w-64"
             />
           </Field>
         </FieldGroup>
@@ -876,7 +876,7 @@ function OverviewTab({
       </div>
 
       <AgentStateSection data={data}>
-        <div className="flex flex-wrap items-center gap-2">
+        <>
           <Button variant="outline" size="sm" onClick={() => setExportOpen(true)}>
             {S.agent.exportOpen}
           </Button>
@@ -885,7 +885,7 @@ function OverviewTab({
               {S.agent.replaceOpen}
             </Button>
           )}
-        </div>
+        </>
       </AgentStateSection>
 
       {/* The kernel: the defaults generation the config is based on, with its two maintenance

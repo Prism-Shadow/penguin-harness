@@ -25,7 +25,7 @@ import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 
 /**
  * The loader reads the platform's facts (a push's assets, the platform's interface table)
- * through the ports; the server's plugin import paths bind them at boot, and a test binds
+ * through the ports; the server's startup and platform entry points bind them, and a test binds
  * its own: the assets dir stands in as is, and the interface table stays empty — a fixture
  * package's ifaces are its own, so the loader asks the platform nothing.
  */
@@ -255,6 +255,26 @@ describe("plugin loading", () => {
     // The good one still loads: failure is per entry.
     expect(result.loaded.map((entry) => entry.specifier)).toEqual([good]);
     expect(result.failed.get("@nope/definitely-not-installed")).toBeTruthy();
+  });
+
+  it("a plugin that earlier builds shipped is passed over in silence, unless it is installed here", async () => {
+    const former = "@penguinharness/agent-state-git";
+    await writeConfig({ plugins: [former] });
+    const listed = await readFile(path.join(root, "projects", "p1", PLUGINS_FILE), "utf8");
+    const result = await loadPlugins(root);
+    expect(result).toEqual({ loaded: [], failed: new Map() });
+    // An older build that opens the data again finds it listed.
+    expect(await readFile(path.join(root, "projects", "p1", PLUGINS_FILE), "utf8")).toBe(listed);
+
+    const prefix = path.join(root, "plugins");
+    await writeClassPackage(path.join(prefix, "node_modules", ...former.split("/")), {
+      name: former,
+      module: "Kept",
+    });
+    await writeFile(path.join(prefix, "package.json"), '{"private":true}');
+    const installed = await loadPlugins(root);
+    expect([...installed.failed]).toEqual([]);
+    expect(installed.loaded.map((p) => p.specifier)).toEqual([former]);
   });
 
   it("a default export that is not a list of classes is a load failure that says so", async () => {

@@ -268,17 +268,19 @@ describe("a subagent's Session's approval mode", { timeout: 30_000 }, () => {
     expect(await mode(chain[9]!)).toBe("always-ask");
   });
 
-  it("tells another Session that sends it a Task that it waits for a person", async () => {
+  it("tells another Session that sent it a Task, and then asks, that it waits for a person", async () => {
     const res = await api.post(`${AGENT_URL}/sessions`, { approvalMode: "allow-all" });
     const sender = ((await res.json()) as SessionCreateResponse).session.sessionId;
-    for (const text of [`continue ${child}`, `poll ${child}`]) {
-      await run(sender, text);
-      const told = JSON.stringify(mock.requests.at(-1)?.messages?.at(-1));
-      expect(told).toContain(child);
-      expect(told).toContain("approve");
-      expect(pending(child)).toHaveLength(1);
-      expect(pending(sender)).toEqual([]);
-    }
+    // The message goes out without a wait, so its answer comes before the question.
+    await run(sender, `continue ${child}`);
+    await waitFor(() => pending(child).length === 1);
+
+    await run(sender, `poll ${child}`);
+    const told = JSON.stringify(mock.requests.at(-1)?.messages?.at(-1));
+    expect(told).toContain(child);
+    expect(told).toContain("approve");
+    expect(pending(child)).toHaveLength(1);
+    expect(pending(sender)).toEqual([]);
     await api.post(`/api/sessions/${child}/abort`);
     await waitFor(() => t.deps.manager.statusOf(child) === "idle", 20_000);
   });

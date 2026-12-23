@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -13,7 +14,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await provisionAndLogin(page.request, U, P);
   // Compact mode lets the reader close and reopen a group during an approval.
   // Standard mode keeps it open until a decision is made.
-  await setAccountPrefs(page.request, { activityDisplayMode: "compact" });
+  await setAccountPrefs(page.request, { activityDisplayMode: "compact", currency: "USD" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;

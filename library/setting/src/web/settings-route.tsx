@@ -219,11 +219,11 @@ function SettingsFrame({
       {/* The page leans 40% toward the recessed plane (surface), about 251 under 255 cards in
           light, as the reference, so a card lifts off it by more than its ring; in dark the
           recessed plane is darker still, so the cards stand further above it. The shell's content
-          card carries the tone (module.ts, `recessed`); this one is for a phone and a wallpaper,
-          which have no card. */}
+          card carries the tone (module.ts, `recessed`), over a wallpaper too; this one is for a
+          phone, which has no card. */}
       <div
         data-page-top=""
-        className="flex h-full min-h-0 flex-col max-md:bg-surface/40 [[data-wallpaper]_&]:bg-surface/40"
+        className="flex h-full min-h-0 flex-col max-md:bg-surface/40"
         data-settings-page={category}
       >
         {/* The window's top row over the page: back and forward through the history. In the

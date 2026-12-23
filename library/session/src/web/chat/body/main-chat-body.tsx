@@ -324,7 +324,15 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <PaneState icon={<MessageSquareIcon />} title={S.chat.emptyGreeting} />
+                            // Whole or not at all: with too little room over the message box the
+                            // mark goes first, then the words, instead of standing cut.
+                            <div className="@container-[size]/empty-chat h-full">
+                              <PaneState
+                                className="[@container_empty-chat_(height<4.5rem)]:hidden [@container_empty-chat_(height<8rem)]:[&_[data-slot=empty-icon]]:hidden"
+                                icon={<MessageSquareIcon />}
+                                title={S.chat.emptyGreeting}
+                              />
+                            </div>
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a

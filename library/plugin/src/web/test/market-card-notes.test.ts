@@ -22,7 +22,7 @@ it("a word with a hover note lies over the card's title, and a press on it opens
       icon: null,
       onOpen,
       detailsLabel: "step-notes",
-      action: { quiet: "Installed" },
+      action: { mark: "Installed" },
       meta: "Office",
       metaHint: "This machine cannot run all of it",
       state: { label: "Incompatible", tone: "warning", hint: "Needs a newer version" },

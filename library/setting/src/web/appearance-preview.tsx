@@ -137,7 +137,8 @@ function Ground({ stuck }: { stuck: boolean }) {
     <div
       data-sticky-head=""
       data-stuck={stuck ? "" : undefined}
-      className="absolute -inset-x-px top-0 isolate hidden h-[32px] bg-background [@media(min-height:640px)]:data-stuck:block"
+      // Cut at its own edge: what it paints of the wallpaper reaches a pixel past it.
+      className="absolute -inset-x-px top-0 isolate hidden h-[32px] overflow-clip bg-background [@media(min-height:640px)]:data-stuck:block"
     >
       {/* The tone a Settings page stands on (settings-route.tsx). */}
       <div className="absolute inset-0 bg-surface/40" />
