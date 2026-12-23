@@ -64,6 +64,10 @@
       "types": "./dist/table.d.ts",
       "import": "./dist/table.js"
     },
+    "./terminal-color": {
+      "types": "./dist/terminal-color.d.ts",
+      "import": "./dist/terminal-color.js"
+    },
     "./zip-folder": {
       "types": "./dist/zip-folder.d.ts",
       "import": "./dist/zip-folder.js"

@@ -9,7 +9,6 @@ import type { CliCommandRecord, CliOption, ComponentRecord, ModuleRecord } from 
 const CLI_SLOT_KEYS = [
   "CliCommandsModule.commands",
   "ShippedCommandsModule.commands",
-  "CompanyCommandsModule.commands",
   "PluginCliCommandsProvider.commands",
 ] as const;
 

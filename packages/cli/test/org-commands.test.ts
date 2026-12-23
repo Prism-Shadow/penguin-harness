@@ -10,10 +10,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/index.js";
+import { orgEn, type OrgMessages } from "@penguinharness/agent-company/cli";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
-const t = getMessages("en");
+// Typed as the bundle the command reads: a word missing from the CLI's own table fails here.
+const t: OrgMessages = { ...getMessages("en"), ...orgEn };
 
 /** The control environment a desk or ticket session carries: every test starts without it and restores what was there. */
 const ENV_KEYS = ["PENGUIN_ORG_ID", "PENGUIN_AGENT_ID", "PENGUIN_SESSION_ID", "PENGUIN_PROJECT_ID"];

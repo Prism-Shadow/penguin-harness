@@ -13,6 +13,7 @@ export default defineConfig({
     "src/server-lock.ts",
     "src/stored-sign-in.ts",
     "src/table.ts",
+    "src/terminal-color.ts",
     "src/zip-folder.ts",
   ],
   format: ["esm"],

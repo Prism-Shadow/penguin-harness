@@ -201,8 +201,16 @@ async function bundleInputsHash(dir, into) {
 }
 
 /**
- * Every plugin package under `plugins/` with a code entry (`main` or `exports`) ships in the prefix.
+ * Whether a package carries code a server or a Skill's script loads from the prefix: `main`, or
+ * an `exports` subpath other than `./cli`, which the CLI's build compiles into the CLI, and
+ * `./package.json`.
  */
+function hasCodeEntry(pkg) {
+  if (pkg.main !== undefined || typeof pkg.exports === "string") return true;
+  return Object.keys(pkg.exports ?? {}).some((key) => key !== "./cli" && key !== "./package.json");
+}
+
+/** Every plugin package under `plugins/` with a code entry ships in the prefix. */
 export async function pluginPackages(root) {
   const out = [];
   const src = path.join(root, "plugins");
@@ -215,7 +223,7 @@ export async function pluginPackages(root) {
     // A package with a code entry is built and packed; one without (skills, hooks) carries no code.
     // Private packages (e.g. native addons without cross-platform release prebuilds) are omitted.
     if (pkg.private === true) continue;
-    if (pkg.main === undefined && pkg.exports === undefined) continue;
+    if (!hasCodeEntry(pkg)) continue;
     const unbundled = Object.keys(pkg.dependencies ?? {}).filter(
       (d) => !NATIVE_DEPENDENCIES.has(d),
     );
@@ -329,7 +337,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         }
         // A package without one carries content alone: the library reads it from the hosts'
         // node_modules (scripts/library-payload.mjs), and the prefix holds server modules.
-        if (manifest.main === undefined && manifest.exports === undefined) {
+        if (!hasCodeEntry(manifest)) {
           log(`plugin ${pin.name}@${pin.version}: ${source}, no code entry: library only`);
           continue;
         }

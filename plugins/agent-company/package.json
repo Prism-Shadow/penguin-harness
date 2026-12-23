@@ -17,11 +17,16 @@
     "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
     "directory": "plugins/agent-company"
   },
+  "exports": {
+    "./cli": "./src/cli/index.ts",
+    "./package.json": "./package.json"
+  },
   "files": [
     "icon.svg",
     "skills",
     "hooks",
     "ifaces.json",
+    "cli-ifaces.json",
     "LICENSE",
     "docs"
   ],
@@ -29,12 +34,20 @@
     "access": "public"
   },
   "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.library.json --out ifaces.json && node ../../scripts/penguin-kit.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.library.json --project tsconfig.cli.json --sources src --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
+    "@prismshadow/penguin-library-organization": "workspace:*",
+    "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/skills": "workspace:*",
+    "@types/node": "^24.0.0",
+    "commander": "^13.0.0",
+    "supports-color": "^10.2.2",
+    "typescript": "^5.6.0",
     "vitest": "^4.1.12"
   }
 }

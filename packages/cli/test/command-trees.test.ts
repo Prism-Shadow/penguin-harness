@@ -4,9 +4,9 @@
  * checks — each class against its manifest in the generated table, each entry against the slot's
  * data type, each code half bound — is checked here, on the classes this build ships.
  *
- * - Given the generated tables, booting `CliCommandsModule`, `CompanyCommandsModule` and
- *   `ShippedCommandsModule` (once per shipped module) succeeds, and each tree collects the
- *   commands the CLI reads: the same ids, keys and summaries, in the same order.
+ * - Given the generated tables, booting `CliCommandsModule` and `ShippedCommandsModule` (once per
+ *   shipped module) succeeds, and each tree collects the commands the CLI reads: the same ids,
+ *   keys and summaries, in the same order.
  */
 import { describe, expect, it } from "vitest";
 import { bootModules, moduleDefOf } from "@prismshadow/penguin-core/kernel";
@@ -17,7 +17,6 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { contributedCommands, type ContributedCommand } from "@prismshadow/penguin-core/cli";
-import { bootCompanyCommands, companyCommands } from "@prismshadow/penguin-server/cli";
 import { builtinCommands, CliCommandsModule } from "../src/cli-commands.js";
 import type { CliCommands } from "../src/cli-commands.js";
 import { cliCommandComponents } from "../src/cli-commands.gen.js";
@@ -62,12 +61,6 @@ describe("the commands the CLI reads off the classes are the ones their module t
     const tree = await booted(CliCommandsModule, "cliCommands", cliCommandComponents);
     expect(tree.length).toBeGreaterThan(0);
     expect(data(await builtinCommands())).toEqual(data(tree));
-  });
-
-  it("the company module's", async () => {
-    const tree = await bootCompanyCommands();
-    expect(tree.length).toBeGreaterThan(0);
-    expect(data(await companyCommands())).toEqual(data(tree));
   });
 
   it.each(shippedCliModules().map((entry) => [entry.package, entry] as const))(

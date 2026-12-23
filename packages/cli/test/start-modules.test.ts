@@ -5,11 +5,11 @@
  * modules, half a second and 120 MB, so the packages a start may load are listed here: the ones
  * a command needs only when it runs are imported in its action (`await import(…)`).
  *
- * - Given `penguin --help`, `penguin version`, `penguin run` and `penguin chat` against a running
- *   server, and the process that watches over `penguin server`, when each has done its work, it
- *   has loaded no package but the listed ones: not the SDK, no provider's client, no schema
- *   checker. What it loaded is small: a listed package that brings a big file, such as a generated
- *   interface table, shows in the bytes.
+ * - Given `penguin --help`, `penguin version`, `penguin run`, `penguin chat` and `penguin org`
+ *   against a running server, and the process that watches over `penguin server`, when each has
+ *   done its work, it has loaded no package but the listed ones: not the SDK, no provider's
+ *   client, no schema checker. What it loaded is small: a listed package that brings a big file,
+ *   such as a generated interface table, shows in the bytes.
  * - Given the CLI a hot push compiles into one file, the same holds for the modules it evaluates
  *   before a command runs.
  * - Given `penguin server`, the service it starts gets the memory arguments serve.test.ts measures.
@@ -116,6 +116,7 @@ describe("what a start of the CLI loads", () => {
       partialText("stop"),
       assistantText("hello from the model"),
     ];
+    server.addOrg({ orgId: "acme", name: "Acme" });
     ({ url, close: closeServer } = await server.listen());
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-start-modules-"));
   });
@@ -181,6 +182,11 @@ describe("what a start of the CLI loads", () => {
       args: () => ["chat", "--server", url],
       typed: "say hi",
       shows: "hello from the model",
+    },
+    {
+      command: "penguin org",
+      args: () => ["org", "ls", "--server", url],
+      shows: "Acme",
     },
     {
       command: "the process that watches over penguin server",

@@ -66,7 +66,6 @@ import {
   costZh,
 } from "@prismshadow/penguin-library-observability/cli/cost.messages";
 import { type PluginText, pluginEn, pluginZh } from "@prismshadow/penguin-library-plugin/cli";
-import { type OrgText, orgEn, orgZh } from "@prismshadow/penguin-library-organization/cli";
 
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import {
@@ -137,7 +136,6 @@ export interface Messages
     RunText,
     SessionText,
     ScheduleText,
-    OrgText,
     ServeText,
     UpdateText,
     VersionText,
@@ -301,7 +299,6 @@ const en: Messages = {
   ...serveEn,
   ...updateEn,
   ...versionEn,
-  org: orgEn.org,
 };
 
 const zh: Messages = {
@@ -398,7 +395,6 @@ const zh: Messages = {
   ...serveZh,
   ...updateZh,
   ...versionZh,
-  org: orgZh.org,
 };
 
 /** Get the message set for a language. */
