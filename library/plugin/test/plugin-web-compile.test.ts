@@ -152,7 +152,7 @@ export default { modules: [ValidPetWebModule] } as const;
     const host = new PluginHost();
     host.use({ specifier: "@example/valid-pet", file: entryFile, modules: [], replaces: [] });
 
-    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot, null);
+    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state.manifest.unsatisfied).toEqual([]);
     expect(state.manifest.modules).toHaveLength(1);
     const entry = state.manifest.modules[0]!;
@@ -176,7 +176,7 @@ export default { modules: [ValidPetWebModule] } as const;
     expect(fs.existsSync(path.join(outDir, "server", "index.js"))).toBe(false);
 
     // Warm cache hit via latest.json (same hash, zero recompilation)
-    const state2 = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot, null);
+    const state2 = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state2.manifest.modules[0]?.hash).toBe(entry.hash);
   });
 
@@ -237,7 +237,7 @@ export default { modules: [InstalledPetWebModule] } as const;
       replaces: [],
     });
 
-    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot, null);
+    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state.manifest.unsatisfied).toEqual([]);
     expect(state.manifest.modules).toHaveLength(1);
     const entry = state.manifest.modules[0]!;
@@ -256,12 +256,7 @@ export default { modules: [InstalledPetWebModule] } as const;
       path.join(pkgDir, "src", "shared", "helper.ts"),
       `export const label = (s: string): number => s.toUpperCase();`,
     );
-    const badState = await buildPluginWebState(
-      host,
-      { kind: "dir", dir: WEB_DIST },
-      cacheRoot,
-      null,
-    );
+    const badState = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(badState.manifest.modules).toEqual([]);
     expect(badState.manifest.unsatisfied).toEqual([
       expect.objectContaining({
@@ -298,7 +293,6 @@ export const X = () => <NonExistentHostWidget />;
         typesHash: types.hash,
         allowedImports: types.imports,
         cacheRoot,
-        assetsDir: null,
       }),
     ).rejects.toThrow(PluginWebCompileError);
 
@@ -315,7 +309,6 @@ export const X = () => <NonExistentHostWidget />;
         typesHash: types.hash,
         allowedImports: types.imports,
         cacheRoot,
-        assetsDir: null,
       }),
     ).rejects.toThrow(/imports 'node:fs'/);
 
@@ -332,7 +325,6 @@ export const X = () => <NonExistentHostWidget />;
         typesHash: types.hash,
         allowedImports: types.imports,
         cacheRoot,
-        assetsDir: null,
       }),
     ).rejects.toThrow(/imports 'lodash'/);
 
@@ -349,7 +341,6 @@ export const X = () => <NonExistentHostWidget />;
         typesHash: types.hash,
         allowedImports: types.imports,
         cacheRoot,
-        assetsDir: null,
       }),
     ).rejects.toThrow(/#1935/);
 
@@ -367,7 +358,6 @@ export const X = () => <NonExistentHostWidget />;
         typesHash: types.hash,
         allowedImports: types.imports,
         cacheRoot,
-        assetsDir: null,
       }),
     ).rejects.toThrow(/must stay inside src\//);
 
@@ -396,7 +386,7 @@ export const X = () => <NonExistentHostWidget />;
       modules: [],
       replaces: [],
     });
-    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot, null);
+    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state.manifest.modules).toEqual([]);
     expect(state.manifest.unsatisfied.map((u) => u.specifier)).toEqual([
       "@example/bad-types",
@@ -461,7 +451,7 @@ export default { modules: [MemPetWebModule] } as const;
     });
     const host = new PluginHost();
     host.use({ specifier: "@example/mem-pet", file: entryFile, modules: [], replaces: [] });
-    const state = await buildPluginWebState(host, { kind: "mem", files }, cacheRoot, null);
+    const state = await buildPluginWebState(host, { kind: "mem", files }, cacheRoot);
     expect(state.manifest.unsatisfied).toEqual([]);
     expect(state.manifest.modules).toHaveLength(1);
     expect(state.manifest.modules[0]!.specifier).toBe("@example/mem-pet");
@@ -481,7 +471,7 @@ export default { modules: [InstalledPetWebModule] } as const;
     });
     const host = new PluginHost();
     host.use({ specifier: "@example/installed-pet", file: entryFile, modules: [], replaces: [] });
-    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot, null);
+    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state.manifest.unsatisfied).toEqual([]);
     expect(state.manifest.modules).toHaveLength(1);
     const entry = state.manifest.modules[0]!;
@@ -515,7 +505,7 @@ export default { modules: [LinkedPetWebModule] } as const;
       modules: [],
       replaces: [],
     });
-    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot, null);
+    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state.manifest.unsatisfied).toEqual([]);
     expect(state.manifest.modules).toHaveLength(1);
     const entry = state.manifest.modules[0]!;
@@ -572,13 +562,12 @@ export default { modules: [O1PetWebModule] } as const;
     });
     const host = new PluginHost();
     host.use({ specifier: "@example/o1-pet", file: entryFile, modules: [], replaces: [] });
-    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot, null);
+    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     const mod = state.manifest.modules[0]!;
     const resolvedJs = await resolveStaticModuleFile(
       host,
       { kind: "dir", dir: WEB_DIST },
       cacheRoot,
-      null,
       mod.specifier,
       mod.hash,
       "web/index.js",
@@ -587,7 +576,6 @@ export default { modules: [O1PetWebModule] } as const;
       host,
       { kind: "dir", dir: WEB_DIST },
       cacheRoot,
-      null,
       mod.specifier,
       mod.hash,
       "ifaces.json",

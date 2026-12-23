@@ -675,11 +675,8 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       await deps.hmr.ensure();
       return deps.hmr.resolveWebSource() ?? { kind: "dir", dir: deps.config.webDist };
     },
-    {
-      host: () => pluginHostFrom(deps.hmr.resources),
-      cacheDir: path.join(deps.config.root, ".cache", "plugin-web"),
-      assetsDir: () => deps.hmr.assetsDir(),
-    },
+    () => pluginHostFrom(deps.hmr.resources),
+    path.join(deps.config.root, ".cache", "plugin-web"),
   );
 
   return app;
@@ -929,8 +926,8 @@ function withWorkbenchManifestLink(content: Buffer, reqPath: string, machineId?:
 function registerStaticRoutes(
   app: Hono<AppEnv>,
   resolveSource: () => Promise<WebSource>,
-  /** What the installed plugins' web parts are compiled from, with and into. */
-  pluginWeb: { host: () => PluginHost; cacheDir: string; assetsDir: () => string | null },
+  resolvePluginHost?: () => PluginHost,
+  pluginWebCacheDir?: string,
 ): void {
   // The machine query rides the app page's URL (`/app/...?machine=<id>`) and must reach the
   // manifest-link rewrite; the request path alone does not carry it.
@@ -943,12 +940,15 @@ function registerStaticRoutes(
     if (reqPath.startsWith("/api/")) {
       return c.json(errorBody("not_found", "Endpoint does not exist."), 404);
     }
-    if (reqPath === MODULES_MANIFEST_PATH || reqPath.startsWith(`${MODULES_STATIC_PREFIX}/`)) {
+    if (
+      resolvePluginHost !== undefined &&
+      pluginWebCacheDir !== undefined &&
+      (reqPath === MODULES_MANIFEST_PATH || reqPath.startsWith(`${MODULES_STATIC_PREFIX}/`))
+    ) {
       const source = await resolveSource();
-      const host = pluginWeb.host();
-      const assetsDir = pluginWeb.assetsDir();
+      const host = resolvePluginHost();
       if (reqPath === MODULES_MANIFEST_PATH) {
-        const state = await getCachedPluginWebState(host, source, pluginWeb.cacheDir, assetsDir);
+        const state = await getCachedPluginWebState(host, source, pluginWebCacheDir);
         const body = Buffer.from(JSON.stringify(state.manifest), "utf8");
         return staticResponse(c, body, "assets/modules.json", etagOfBuffer(body));
       }
@@ -959,8 +959,7 @@ function registerStaticRoutes(
       const assetFile = await resolveStaticModuleFile(
         host,
         source,
-        pluginWeb.cacheDir,
-        assetsDir,
+        pluginWebCacheDir,
         parsed.specifier,
         parsed.hash,
         parsed.relPath,

@@ -39,7 +39,12 @@ export const DEFAULT_LIBRARIES = [
   "lib.dom.iterable.d.ts",
 ] as const;
 
-let loading: Promise<TypeScript> | null = null;
+/**
+ * The compilers this process has loaded, by the assets directory they were asked for with. One for
+ * all would be the first caller's: a pushed build's compiler is read from the build's assets, which
+ * are deleted a few pushes later, and the program's own has to work after that.
+ */
+const loading = new Map<string | null, Promise<TypeScript>>();
 
 /**
  * Where the compiler is looked for, in order; each is a file a `require` resolves from. A
@@ -115,16 +120,19 @@ async function resolveAndImport(assets: string | null): Promise<TypeScript> {
 }
 
 /**
- * `assets` is the pushed build's assets directory (the hmr capability's `assetsDir()`), null when
- * nothing was pushed. It has no default: the first caller decides which compiler this process
- * keeps, and any caller can be the first.
+ * `assets` is the pushed build's assets directory (the hmr capability's `assetsDir()`), null for
+ * the program's own compiler. It has no default, so that every caller says which one it means.
  */
 export function loadTypeScript(assets: string | null): Promise<TypeScript> {
-  loading ??= resolveAndImport(assets).catch((err) => {
-    loading = null;
-    throw err;
-  });
-  return loading;
+  let compiler = loading.get(assets);
+  if (compiler === undefined) {
+    compiler = resolveAndImport(assets).catch((err) => {
+      loading.delete(assets);
+      throw err;
+    });
+    loading.set(assets, compiler);
+  }
+  return compiler;
 }
 
 let nodeTypes: string | null | undefined;

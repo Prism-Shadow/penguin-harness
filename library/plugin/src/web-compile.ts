@@ -382,8 +382,6 @@ export interface CompilePluginWebOptions {
   typesHash: string;
   allowedImports: readonly string[];
   cacheRoot: string;
-  /** The pushed build's assets (hmr.assetsDir()), whose compiler comes first; null when nothing was pushed. */
-  assetsDir: string | null;
   /** Trimmed browser interface subset emitted alongside JS as `<outDir>/ifaces.json`. */
   browserIfaces?: TrimmedBrowserIfaces;
 }
@@ -441,7 +439,10 @@ export async function compilePluginWeb(
   const rootDir = inside(srcDir, entryAbs) ? srcDir : path.dirname(entryAbs);
   const typesReal = realOr(opts.typesDir);
 
-  const ts = await loadTypeScript(opts.assetsDir);
+  // The program's own compiler, not a push's: the routes that serve web parts belong to the program,
+  // which outlives the assets of any build pushed onto it (the store keeps two), and the compiler
+  // reads its default libraries from disk at every compile.
+  const ts = await loadTypeScript(null);
   const staging = path.join(specCacheDir, `.staging-${process.pid}-${Date.now()}`);
   const options: import("typescript").CompilerOptions = {
     strict: true,
@@ -698,7 +699,6 @@ export async function buildPluginWebState(
   host: PluginHost,
   source: WebFiles,
   cacheRoot: string,
-  assetsDir: string | null,
 ): Promise<BuiltPluginWebState> {
   const empty: BuiltPluginWebState = {
     manifest: { imports: {}, modules: [], unsatisfied: [] },
@@ -746,7 +746,6 @@ export async function buildPluginWebState(
         typesHash: typesBundle.hash,
         allowedImports: typesBundle.imports,
         cacheRoot,
-        assetsDir,
         browserIfaces: read.ifaces,
       });
       compiledDirs.set(`${plugin.specifier}\0${compiled.hash}`, compiled.outDir);
@@ -802,7 +801,6 @@ export async function getCachedPluginWebState(
   host: PluginHost,
   source: WebFiles,
   cacheRoot: string,
-  assetsDir: string | null,
 ): Promise<BuiltPluginWebState> {
   const typesBundle = ensureHostWebPluginTypes(source, cacheRoot);
   if (typesBundle === null) {
@@ -818,7 +816,7 @@ export async function getCachedPluginWebState(
   if (inflight && inflight.key === key) {
     return inflight.promise;
   }
-  const promise = buildPluginWebState(host, source, cacheRoot, assetsDir)
+  const promise = buildPluginWebState(host, source, cacheRoot)
     .then((state) => {
       snapshotByCacheRoot.set(rootKey, { key, state });
       return state;
@@ -841,7 +839,6 @@ export async function resolveStaticModuleFile(
   host: PluginHost,
   source: WebFiles,
   cacheRoot: string,
-  assetsDir: string | null,
   specifier: string,
   hash: string,
   relPath: string,
@@ -851,7 +848,7 @@ export async function resolveStaticModuleFile(
   const mapKey = `${specifier}\0${hash}`;
   let outDir = snapshotByCacheRoot.get(rootKey)?.state.compiledDirs.get(mapKey);
   if (outDir === undefined) {
-    const state = await getCachedPluginWebState(host, source, cacheRoot, assetsDir);
+    const state = await getCachedPluginWebState(host, source, cacheRoot);
     outDir = state.compiledDirs.get(mapKey);
   }
   if (outDir === undefined) return null;
