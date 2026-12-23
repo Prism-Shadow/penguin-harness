@@ -1,11 +1,12 @@
 /**
  * Settings → Appearance → Customize: a theme of the reader's own. It starts from the theme the
  * page wears and changes a few values of it: four colours in light and in dark, the fonts, the
- * corners and the spacing. The page wears it while it is edited, in the mode being edited, and
- * goes back to what it wore when the reader leaves without saving. Every row that differs from the
+ * corners and the spacing. The picture at the top follows the hand; the window takes a value on
+ * when the hand lets go, in the mode being edited, since dressing all of it takes longer than a
+ * frame. It goes back to what it wore when the reader leaves without saving. Every row that differs from the
  * base has its own way back.
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   Button,
@@ -47,7 +48,6 @@ import {
   settingsPath,
   ownThemeValues,
   shownColors,
-  unreadableIn,
   themeName,
   themesWithoutFonts,
   useLocale,
@@ -90,10 +90,60 @@ const FONT_ICONS: Readonly<Record<OwnFontKind, RowIcon>> = {
   mono: BracesIcon,
 };
 
+/** Longer than the pause between two repeats of a held key. */
+const REST_MS = 120;
+
+/** `value` as it was when the hand last rested: with no pointer down and no key repeating. */
+function useAtRest<T>(value: T): T {
+  const [rested, setRested] = useState(value);
+  const latest = useRef(value);
+  const pressed = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [wait] = useState(() => () => {
+    clearTimeout(timer.current);
+    if (!pressed.current) timer.current = setTimeout(() => setRested(latest.current), REST_MS);
+  });
+  useEffect(() => {
+    latest.current = value;
+    wait();
+  }, [value, wait]);
+  useEffect(() => {
+    const down = () => void (pressed.current = true);
+    const up = () => {
+      pressed.current = false;
+      wait();
+    };
+    const events = new AbortController();
+    const options = { capture: true, signal: events.signal };
+    window.addEventListener("pointerdown", down, options);
+    window.addEventListener("pointerup", up, options);
+    window.addEventListener("pointercancel", up, options);
+    // Let go outside the window.
+    window.addEventListener("blur", up, options);
+    return () => {
+      events.abort();
+      clearTimeout(timer.current);
+    };
+  }, [wait]);
+  return rested;
+}
+
 /** `theme` without one of its keys. */
 function without<Key extends "radius" | "spacing" | "fonts">(theme: OwnTheme, key: Key): OwnTheme {
   const { [key]: _gone, ...rest } = theme;
   return rest as OwnTheme;
+}
+
+/** That a choice made for every theme shows in place of this one's, and the way back from it. */
+function Covered({ text, onUncover }: { text: string; onUncover: () => void }) {
+  return (
+    <>
+      {text}{" "}
+      <Button variant="link" size="xs" className="h-auto p-0 align-baseline" onClick={onUncover}>
+        {S.settings.customize.uncover}
+      </Button>
+    </>
+  );
 }
 
 function Reset({ name, onClick }: { name: string; onClick: () => void }) {
@@ -120,7 +170,8 @@ export function OwnThemePage() {
   const [bringing, setBringing] = useState<OwnFontKind | null>(null);
   const [before, setBefore] = useState<OwnTheme | null>(null);
 
-  useEffect(() => editTheme(draft, mode, baseLook), [editTheme, draft, mode, baseLook]);
+  const rested = useAtRest(draft);
+  useEffect(() => editTheme(rested, mode, baseLook), [editTheme, rested, mode, baseLook]);
   useEffect(() => () => editTheme(null), [editTheme]);
   const [saved, setSaved] = useState(false);
   const dirty = !saved && JSON.stringify(draft) !== JSON.stringify(start);
@@ -135,11 +186,8 @@ export function OwnThemePage() {
     () => (base === undefined ? null : shownColors(draft, mode, base)),
     [draft, mode, base],
   );
-  const unread = useMemo(
-    () =>
-      baseLook !== null && unreadableIn(draft, baseLook).includes(mode)
-        ? ownThemeValues(draft, mode, baseLook)
-        : null,
+  const values = useMemo(
+    () => (baseLook === null ? undefined : ownThemeValues(draft, mode, baseLook)),
     [draft, mode, baseLook],
   );
   const checks = shown === null ? null : checkColors(shown);
@@ -249,12 +297,8 @@ export function OwnThemePage() {
           </Button>
         </div>
       </SettingsActions>
-      {/* Colours nobody could read show here alone; the page keeps the base's. */}
-      <AppearancePreview
-        label={words.preview(baseName)}
-        stage={NO_STAGE}
-        values={unread ?? undefined}
-      />
+      {/* Colours nobody could read show here alone; the window keeps the base's. */}
+      <AppearancePreview label={words.preview(baseName)} stage={NO_STAGE} values={values} />
       {full && (
         <p role="status" className="text-sm text-muted-foreground">
           {words.full(OWN_THEMES_MAX)}
@@ -282,6 +326,11 @@ export function OwnThemePage() {
             label={words.color[key]}
             description={words.colorInfo[key]}
             error={warning(key)}
+            status={
+              key === "accent" && theme.accent !== "neutral" ? (
+                <Covered text={words.accentCovered} onUncover={() => theme.setAccent("neutral")} />
+              ) : undefined
+            }
           >
             {(describedBy) => (
               <div className="flex items-center gap-1">
@@ -315,19 +364,7 @@ export function OwnThemePage() {
               label={fontName[kind]}
               description={own?.name ?? words.themeFont(themeFont(kind))}
               status={
-                uncover === null ? undefined : (
-                  <>
-                    {words.covered}{" "}
-                    <Button
-                      variant="link"
-                      size="xs"
-                      className="h-auto p-0 align-baseline"
-                      onClick={uncover}
-                    >
-                      {words.uncover}
-                    </Button>
-                  </>
-                )
+                uncover === null ? undefined : <Covered text={words.covered} onUncover={uncover} />
               }
             >
               <div className="flex items-center gap-1">

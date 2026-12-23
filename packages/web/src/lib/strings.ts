@@ -1370,6 +1370,7 @@ export const zh = {
       themeFont: (name: string) => `随主题 · ${name}`,
       covered: "“外观”里选的字体盖过了这里。",
       uncover: "改回随主题",
+      accentCovered: "“外观”里选的强调色盖过了这里。",
       change: "更换",
       changeFont: (kind: string) => `更换${kind}`,
       shape: "形状与间距",

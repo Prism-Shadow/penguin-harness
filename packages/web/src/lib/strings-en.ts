@@ -1234,6 +1234,7 @@ export const en: Strings = {
       themeFont: (name: string) => `Theme's own: ${name}`,
       covered: "The font chosen under Appearance shows instead.",
       uncover: "Use the theme's",
+      accentCovered: "The accent chosen under Appearance shows instead.",
       change: "Change",
       changeFont: (kind: string) => `Change ${kind.toLowerCase()}`,
       shape: "Shape and spacing",

@@ -89,6 +89,8 @@ const KIT_TOKENS: Readonly<Record<string, string>> = {
   "--secondary-foreground": "var(--ui-fg)",
   "--muted": "var(--ui-surface-muted)",
   "--muted-foreground": "var(--ui-fg-muted)",
+  "--accent": "var(--ui-accent-muted)",
+  "--highlight": "var(--accent)",
   "--border": "var(--ui-line)",
   "--input": "var(--ui-line-emphasis)",
   "--sidebar": "var(--chrome)",
@@ -97,6 +99,13 @@ const KIT_TOKENS: Readonly<Record<string, string>> = {
   "--sidebar-accent-foreground": "var(--ui-fg)",
   "--code-string": "var(--ui-tone-info-fg)",
   "--code-comment": "var(--muted-foreground)",
+  "--radius": "var(--ui-radius-md)",
+  "--radius-xs": "calc(var(--ui-radius-md) * 0.4)",
+  "--radius-sm": "calc(var(--ui-radius-md) * 0.6)",
+  "--radius-md": "calc(var(--ui-radius-md) * 0.8)",
+  "--radius-lg": "var(--ui-radius-md)",
+  "--radius-xl": "calc(var(--ui-radius-md) * 1.4)",
+  "--radius-2xl": "calc(var(--ui-radius-md) * 1.8)",
 };
 
 export function AppearancePreview({

@@ -1,7 +1,8 @@
 /**
  * Settings → Appearance: a theme of one's own.
  *
- * - Given a colour is changed, the whole app wears it at once; leaving asks, and gives it back.
+ * - Given a colour is changed, the whole app wears it; leaving asks, and gives it back.
+ * - Given a colour is dragged, the preview follows, and the rest of the app once it is let go.
  * - Given the theme is saved, it stands among the pictures and shows, also after a reload.
  * - Given another theme is chosen, nothing of the own one stays on the page.
  * - Given text nobody could read, the app keeps the base's colours and the row offers a way out.
@@ -88,6 +89,26 @@ test("a colour shows at once, leaving gives it back, saving keeps it", async ({ 
   expect(
     await page.evaluate(() => [...document.documentElement.style].filter((n) => /^--ui-/.test(n))),
   ).toEqual([]);
+});
+
+test("a dragged colour shows in the preview, then everywhere", async ({ page }) => {
+  await open(page);
+  await customize(page);
+  await page.getByRole("button", { name: /^#[0-9a-f]{6}, Accent$/ }).click();
+  const area = await page.locator("[data-slot=color-picker-area]").boundingBox();
+  const preview = () =>
+    page
+      .locator("[data-slot=appearance-preview] > [inert]")
+      .evaluate((el) => el.style.getPropertyValue("--ui-accent"));
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height * 0.9);
+  await page.mouse.down();
+  await page.mouse.move(area.x + area.width - 6, area.y + area.height * 0.7, { steps: 5 });
+  await expect.poll(preview).toMatch(/^#/);
+  await page.waitForTimeout(400);
+  expect(await value(page, "--ui-accent")).toBe("");
+  const dragged = await preview();
+  await page.mouse.up();
+  await expect.poll(() => value(page, "--ui-accent")).toBe(dragged);
 });
 
 test("text nobody could read stays in the preview", async ({ page }) => {
