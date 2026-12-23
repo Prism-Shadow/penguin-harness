@@ -17,9 +17,9 @@
  * replaces theirs, and one we do not hold is left as it is there.
  *
  * A key on one of our models that moves to its group, or gives way to the group's, leaves the copy
- * an earlier sync wrote on the machine's model. That copy is cleared where it is provably ours
- * (isOurCopy); any other key a machine's model has of its own stays, and the outcome names the
- * model (`ownKeys`), since it goes on using that key whatever is set here.
+ * an earlier sync wrote on the machine's model. That copy is cleared where it is ours as far as a
+ * masked key tells (isOurCopy); any other key a machine's model has of its own stays, and the
+ * outcome names the model (`ownKeys`), since it goes on using that key whatever is set here.
  *
  * The tool-model bindings (`[tools]`) travel in the same PUT, as a whole table: the machine's
  * bindings follow ours exactly, so a binding cleared here is cleared there, and one whose model the

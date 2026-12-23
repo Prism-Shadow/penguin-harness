@@ -26,6 +26,7 @@ A new API key is stored once, on the model's group (`[providers.<id>]` in `.proj
 
 - A key replaced here for the whole group also replaces the copy that a config sync wrote on a machine's model. Copies of the key the group still holds are cleared as well.
 - Any other key that a model has of its own on a machine stays. The machine's details list these models, and the sync's log names them: they go on using that key, not the one set here.
+- A sync compares keys by their first and last four characters, which is all a machine reports. A key typed on the machine that matches the group's in both is cleared too, without being listed, and so is one typed there in the moment a sync is replacing an older copy.
 - After this server restarts, it no longer knows which copies it wrote. A key replaced before the next sync then stays on the machine, and its model is listed.
 
 ## Existing keys
