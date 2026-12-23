@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3f463d5222da */}
+{/* en: sha256:48ddcd22f7bf */}
 
 <ComponentPreview
   name="find-bar-demo"
@@ -69,7 +69,7 @@ FindBar
 
 ### 自己实现搜索 \{#your-own-search\}
 
-不用 `useFind` 时，自己传入 `query`、`index`、`count` 和各个处理函数。
+不用 `useFind` 时，自己传入 `query`、`index`、`count` 和各个处理函数。搜索还没结束时传入 `searching`。
 
 <ComponentPreview
   name="find-bar-custom"
@@ -103,6 +103,7 @@ FindBar
 | `onQueryChange`     | `(query: string) => void`     | -       | 用户输入时调用。 |
 | `index`             | `number`                      | -       | 当前匹配项，从 0 开始；没有时为 -1。 |
 | `count`             | `number`                      | -       | 匹配项数量。 |
+| `searching`         | `boolean`                     | `false` | 计数还不是最终结果：暂时没有匹配时，计数处留空，不显示“无结果”。 |
 | `onNext`            | `() => void`                  | -       | 跳到下一个匹配项。 |
 | `onPrevious`        | `() => void`                  | -       | 跳到上一个匹配项。 |
 | `onClose`           | `() => void`                  | -       | 关闭时调用，同时显示关闭按钮。 |

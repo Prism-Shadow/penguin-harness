@@ -5,9 +5,9 @@
  * staged: the "+" menu, the text, the expand button, the microphone and the action button (the up
  * arrow, or Stop) in a row. Text that no longer fits, a line break, an attachment or a chip gives
  * the text the box's whole width and the controls a row under it; the content decides, never the
- * scroll position. Enter sends, Shift+Enter inserts a newline, pasted images are staged. The expand
- * button at the top right gives long writing the conversation's whole room; it, Escape and sending
- * put the box back.
+ * scroll position. Enter sends and Shift+Enter inserts a newline (Settings, "Send with", can give
+ * sending to ⌘Enter); pasted images are staged. The expand button at the top right gives long
+ * writing the conversation's whole room; it, Escape and sending put the box back.
  *
  * The row under it says where the message goes and what answers it: the parent's `details` (the
  * Agent, the folder, the machine), the permission (saved immediately on change), then the model
@@ -99,7 +99,6 @@ import type {
   ApprovalMode,
   ModelInfo,
   ModelRefDto,
-  PendingFollowUpInfo,
   PendingSteeringInfo,
   RecalledMessageResponse,
   SessionSandbox,
@@ -114,6 +113,7 @@ import type {
 import {
   AnchorIcon,
   ArrowUpIcon,
+  AudioLinesIcon,
   BookOpenIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -200,6 +200,7 @@ import {
   TooltipTrigger,
   Truncate,
   cn,
+  useCloseWithPage,
   useKitStrings,
 } from "@prismshadow/penguin-kit";
 // Non-visual helpers (the app's toasts, focus across the machine cover).
@@ -211,16 +212,19 @@ import {
   S,
   agentDisplayName,
   buildSkillsMessage,
+  currentPlatform,
   filesSettled,
   formatBytes,
   humanizeTokens,
   isImageFile,
   isLongPaste,
   isPhotoFile,
+  isSendShortcut,
   localizedShortText,
   longPasteFileName,
   onCommand,
   readPaste,
+  sendShortcutLabel,
   skillSlashItems,
   splitDroppedFiles,
   TEXT_ONLY_BOX,
@@ -230,6 +234,7 @@ import {
   usePageSession,
   useKeepCornerClear,
   useLocale,
+  useSendShortcut,
   rememberRecentModel,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
@@ -257,14 +262,18 @@ import type {
   PermissionPick,
   TrayFile,
   TrayImage,
+  WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
+import { useClipRecording } from "./voice/clip-recording";
 import { useDictation } from "./voice/dictation";
+import { isAudioFileName, splitAudioClips } from "./audio-clips";
+import { AudioTile } from "./audio-tile";
 import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
-import { textAfterSend, type SentDraft } from "./sent-draft";
+import { noteEdit, noteResent, textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
-import { ASK_AGAIN_MS, type ReturnedMessages } from "./use-returned-messages";
+import { ASK_AGAIN_MS, ASK_SOON_MS, type ReturnedMessages } from "./use-returned-messages";
 
 import { PermissionSelect } from "./permission-select";
 import { DetailTip } from "./body/detail-tip";
@@ -312,6 +321,7 @@ import {
   readSessionUiSnapshot,
   resolveHealedSessionUiId,
   useSessionUiContext,
+  type SessionUiContextValue,
 } from "./session-ui-state";
 
 /** One staged chip above the text body: a mark, a name, an optional control, and its ×. */
@@ -976,8 +986,8 @@ function StagedTile({
 }
 
 /**
- * Appends the draft's attachments to a task input — images first (in pick order), then files —
- * as a message to `target` names them: by upload id where they are staged there, inline
+ * Appends the draft's attachments to a task input — images first (in pick order), then the clips
+ * the model hears, then files — as a message to `target` names them: by upload id where they are staged there, inline
  * otherwise. One place, because every send path submits the same draft: the normal send, the
  * follow-up queue, the @ handoff and the `/model` switch.
  */
@@ -987,8 +997,13 @@ async function appendAttachmentParts(
   target: string | null,
 ): Promise<void> {
   // Both read the tray now: what is staged while an inline picture is encoded is the next message's.
-  const [images, files] = await Promise.all([tray.imageParts(target), tray.fileParts(target)]);
+  const [images, clips, files] = await Promise.all([
+    tray.imageParts(target),
+    tray.audioParts(),
+    tray.fileParts(target),
+  ]);
   for (const part of images) input.push({ type: "image_url", ...part });
+  for (const dataUrl of clips) input.push({ type: "audio", dataUrl });
   for (const part of files) input.push({ type: "file", ...part });
 }
 
@@ -1124,6 +1139,7 @@ export function ChatInput({
   sessionId,
   onLeaveTray,
   vision,
+  audio = false,
   approvalMode,
   approvalModes,
   sandbox,
@@ -1194,6 +1210,7 @@ export function ChatInput({
     images: SteerRequest["images"],
     files: SteerRequest["files"],
     sent: SentDraft,
+    audio?: string[],
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
    * The subagent panel's only: count of user inputs already visible in the child's stream. A
@@ -1238,7 +1255,7 @@ export function ChatInput({
    * with a recall button — instead of the bare count; empty on old servers (the count hint
    * stays as the fallback).
    */
-  pendingFollowUps?: PendingFollowUpInfo[];
+  pendingFollowUps?: readonly WaitingFollowUp[];
   /** Recall a queued follow-up (#287): same contract as onRecallSteering, for the follow-up queue. */
   onRecallFollowUp?: (followUpId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -1350,6 +1367,11 @@ export function ChatInput({
   onLeaveTray?: (tray: AttachmentTray) => boolean;
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
+  /**
+   * Whether the current model hears audio (as the server reports it, PRFC-0041). WAV and MP3 files
+   * then go to it as sound, and the "+" menu can record; otherwise a sound is a file like any other.
+   */
+  audio?: boolean;
   /** Null while it is not known yet (a draft whose server has not answered): no level is drawn. */
   approvalMode: ApprovalMode | null;
   /**
@@ -1441,7 +1463,7 @@ export function ChatInput({
    * that point the parent has already cleared the draft cache entirely, and calling back would
    * resurrect it.
    */
-  onTextChange?: (text: string) => void;
+  onTextChange?: (text: string, editedAt?: number) => void;
   /**
    * This session's previous composer inputs (oldest → newest) for shell-style ↑/↓ recall
    * (see input-history.ts for what qualifies). Omitted in draft state — a draft has no
@@ -1538,6 +1560,8 @@ export function ChatInput({
   const trayGivenAway = useRef<AttachmentTray | null>(null);
   /** The tray went on with the conversation (sent-draft.ts `passOn`), which keeps it from then on. */
   const trayGone = useRef(false);
+  /** Whether a recording is under way (clipRecording, below). */
+  const recordsRef = useRef((): boolean => false);
   const takeTrayRef = useRef(onLeaveTray);
   takeTrayRef.current = onLeaveTray;
   useEffect(() => {
@@ -1552,9 +1576,9 @@ export function ChatInput({
         const targetId = resolveHealedSessionUiId(latestUi.scopeKey, latestUi.sessionId);
         const released =
           targetId !== null && getSessionReleaseGen(targetId) !== mountReleaseGenRef.current.gen;
-        const snap = tray.getSnapshot();
         const kept = !released && trayGivenAway.current !== tray;
-        if (kept && targetId && (snap.images.length > 0 || snap.files.length > 0)) {
+        // A recording that ends as the page goes still comes to this tray.
+        if (kept && targetId && (!tray.isEmpty || recordsRef.current())) {
           const uiSnap = ensureSessionUiSnapshot(latestUi.scopeKey, targetId);
           if (uiSnap && (uiSnap.composer.tray === undefined || uiSnap.composer.tray === tray)) {
             uiSnap.composer.tray = tray;
@@ -1571,7 +1595,11 @@ export function ChatInput({
   }, [tray, draftUploads]);
   // A draft's files are kept by the store its tray comes from (draft-uploads.ts).
   useKeptFiles(tray, variant === "session" && !draftUploads ? sessionId : undefined);
-  const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
+  const {
+    images,
+    audio: clips,
+    files: attachments,
+  } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Preserved across in-session eviction in the in-memory
    * UI state store, or with the draft's files, and dropped on reload or send.
@@ -1656,6 +1684,7 @@ export function ChatInput({
   const draftHasContent =
     text.trim().length > 0 ||
     images.length > 0 ||
+    clips.length > 0 ||
     attachments.length > 0 ||
     references.length > 0 ||
     target !== null ||
@@ -1789,13 +1818,36 @@ export function ChatInput({
     [goalBudgetText, cancelGoalBudgetRefocus, commitGoalBudget],
   );
 
-  /** Cancel without committing, keeping the last committed budget. */
-  const cancelGoalBudget = useCallback(() => {
+  /** Close without committing, keeping the last committed budget. */
+  const dropGoalBudgetDraft = useCallback(() => {
     cancelGoalBudgetRefocus();
     setGoalBudgetShowError(false);
     setGoalBudgetOpen(false);
-    textareaRef.current?.focus();
   }, [cancelGoalBudgetRefocus]);
+
+  /**
+   * The limit that a press beside the emptied field took away, until the person's next press or
+   * key: if that same press leaves the page, the limit stands again.
+   */
+  const goalBudgetEmptiedRef = useRef<string | null>(null);
+  useCloseWithPage(
+    () => goalBudgetEmptiedRef.current !== null,
+    () => {
+      setGoalBudgetText(goalBudgetEmptiedRef.current ?? "");
+      goalBudgetEmptiedRef.current = null;
+    },
+  );
+  const rememberEmptiedGoalBudget = () => {
+    if (goalBudgetDraft.trim() !== "" || goalBudgetText === "") return;
+    goalBudgetEmptiedRef.current = goalBudgetText;
+    const forget = () => {
+      goalBudgetEmptiedRef.current = null;
+      window.removeEventListener("pointerdown", forget, true);
+      window.removeEventListener("keydown", forget, true);
+    };
+    window.addEventListener("pointerdown", forget, true);
+    window.addEventListener("keydown", forget, true);
+  };
 
   /** Commit only valid input; Enter and the check button share this path. */
   const saveGoalBudget = useCallback(() => {
@@ -1872,7 +1924,7 @@ export function ChatInput({
     hasPendingModel: pendingModel !== null,
     hasText: text.trim().length > 0 || steeringSkills.some((name) => selectedSkills.includes(name)),
     hasImages: images.length > 0,
-    hasFiles: attachments.length > 0,
+    hasFiles: attachments.length > 0 || clips.length > 0,
     hasContent: draftHasContent,
   });
   const steerAction = running && midRun === "steer";
@@ -1942,14 +1994,15 @@ export function ChatInput({
   // returns its original content. One recall at a time; the id doubles as the busy flag so
   // every recall button disables while one is in flight.
   const [recallingId, setRecallingId] = useState<string | null>(null);
-  /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first), attachments likewise; caret parked at the end, applyHistory-style. */
-  const applyRecalled = (r: RecalledMessageResponse): string => {
+  /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first) but below the words `above` that were sent before it, attachments likewise; caret parked at the end, applyHistory-style. */
+  const applyRecalled = (r: RecalledMessageResponse, above?: string): string => {
     // The recall round-trip may have taken keystrokes: read the live value off the controlled
     // textarea rather than this closure's render-time `text`, or anything typed while the
     // DELETE was in flight would be overwritten by the merge.
     const { text: merged, dropGoal } = mergeRecalledDraft({
       recalledText: r.text,
       currentText: textareaRef.current?.value ?? text,
+      above,
       recalledFiles: r.files.length,
       goalOn,
     });
@@ -1959,7 +2012,7 @@ export function ChatInput({
     // A goal draft cannot carry the restored files — release the staged chip rather than
     // strand them behind a dead Send (why: see mergeRecalledDraft).
     if (r.files.length > 0 && dropGoal) toggleGoal(false);
-    tray.restore({ images: r.images, files: r.files });
+    tray.restore(r);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
       if (!el) return;
@@ -1980,11 +2033,66 @@ export function ChatInput({
     setRecallingId(id);
     try {
       const r = await recall(id);
-      if (r) applyRecalled(r);
+      if (r && (textareaRef.current !== null || !persistUi)) applyRecalled(r);
+      else if (r) keepRecalled(r, persistUi!);
     } finally {
       setRecallingId(null);
     }
   };
+
+  /**
+   * A recalled message whose conversation was left before it came: for the box that shows it by
+   * now, or the next one to. The server no longer has it, so the stored draft does until then.
+   */
+  const keepRecalled = (
+    r: RecalledMessageResponse,
+    { scopeKey, sessionId }: SessionUiContextValue,
+  ) => {
+    const snap = ensureSessionUiSnapshot(scopeKey, resolveHealedSessionUiId(scopeKey, sessionId));
+    if (!snap) return;
+    const { recalled, composer } = snap;
+    const { text } = mergeRecalledDraft({
+      recalledText: r.text,
+      currentText: recalled?.text ?? composer.text ?? "",
+      recalledFiles: r.files.length,
+      goalOn: false,
+    });
+    const first = recalled?.message;
+    snap.recalled = {
+      message: {
+        ...r,
+        text: [r.text, first?.text].filter(Boolean).join("\n"),
+        images: [...r.images, ...(first?.images ?? [])],
+        audio: [...(r.audio ?? []), ...(first?.audio ?? [])],
+        files: [...r.files, ...(first?.files ?? [])],
+      },
+      text,
+    };
+    if (snap.takeRecalled) snap.takeRecalled();
+    else onTextChange?.(text);
+  };
+  const applyRecalledRef = useRef(applyRecalled);
+  applyRecalledRef.current = applyRecalled;
+  useLayoutEffect(() => {
+    // One that is leaving goes first: what is put in front of it would stay with it.
+    if (persistUi === null || leaving) return undefined;
+    const snap = ensureSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+    if (!snap) return undefined;
+    const take = () => {
+      const { recalled } = snap;
+      if (!recalled) return;
+      snap.recalled = undefined;
+      // A box that began with the stored draft has its words already.
+      const { message, text } = recalled;
+      const there = textareaRef.current?.value === text;
+      applyRecalledRef.current(there ? { ...message, text: "" } : message);
+    };
+    snap.takeRecalled = take;
+    take();
+    return () => {
+      if (snap.takeRecalled === take) snap.takeRecalled = undefined;
+    };
+  }, [persistUi, leaving]);
 
   /**
    * A sent message put back for editing (ComposerControl.restoreMessage): the recall's own
@@ -2034,12 +2142,26 @@ export function ChatInput({
    * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
    * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
    * and a retry on the next render would spin. One that did not get through is asked for again with
-   * the next list the server sends, or in a minute.
+   * the next list the server sends, or in some seconds and then every minute; the older ones do not
+   * wait for it, and it finds its place below them. They do wait while another page is taking it
+   * (nextReturned).
    */
-  const asked = useRef({ of: returnedSteering, ids: new Set<string>() });
+  const asked = useRef({
+    of: returnedSteering,
+    ids: new Set<string>(),
+    awaited: new Set<string>(),
+  });
   /** Of these, the ones this box has been given, and the ones the server is done with. */
   const givenIds = useRef(new Set<string>());
   const doneIds = useRef(new Set<string>());
+  /** All that were offered here, oldest first, each with its words once the box has them. */
+  const offered = useRef(new Map<string, string>());
+  /** The words in the box of those that were sent before `id`. */
+  const wordsBefore = (id: string) => {
+    const ids = [...offered.current.keys()];
+    const older = ids.slice(0, ids.indexOf(id)).map((one) => offered.current.get(one));
+    return older.filter(Boolean).join("\n");
+  };
   const [minutes, askAgain] = useReducer((n: number) => n + 1, 0);
   const mounted = useRef(false);
   useEffect(() => {
@@ -2048,12 +2170,18 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
-  const askLater = (id: string) =>
+  const askLater = (id: string, ms = ASK_AGAIN_MS) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
       asked.current.ids.delete(id);
+      asked.current.awaited.delete(id);
       askAgain();
-    }, ASK_AGAIN_MS);
+    }, ms);
+  /** Another page is taking it, and will take the older ones. */
+  const awaitIt = (id: string) => {
+    asked.current.awaited.add(id);
+    askLater(id);
+  };
   const takeReturned = async (
     id: string,
     { read, whereIs, putInDraft, letGo }: ReturnedMessages,
@@ -2066,6 +2194,8 @@ export function ChatInput({
     if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
       const message = await read(id);
       if (message === null) return done();
+      if (message === "taken") return awaitIt(id);
+      if (message === "soon") return void askLater(id, ASK_SOON_MS);
       if (message === "later") return void askLater(id);
       await filesSettled();
       if (!mounted.current) return;
@@ -2075,10 +2205,12 @@ export function ChatInput({
         return;
       }
       const missing = notInTray(message, tray.getSnapshot());
-      if (whereIs(id) === null) putInDraft(id, applyRecalled({ ...message, ...missing }));
+      if (whereIs(id) === null)
+        putInDraft(id, applyRecalled({ ...message, ...missing }, wordsBefore(id)));
       // Read before, and the page went before the server heard so: its words came back with the draft,
       // and its files did unless they were still being written.
       else tray.restore(missing);
+      offered.current.set(id, message.text);
       givenIds.current.add(id);
     }
     setRecallingId(null);
@@ -2090,15 +2222,21 @@ export function ChatInput({
   takeReturnedRef.current = takeReturned;
   useEffect(() => {
     if (!returned || leaving || recallingId !== null) return;
+    for (const { id } of returnedSteering ?? [])
+      if (!offered.current.has(id)) offered.current.set(id, "");
     if (asked.current.of !== returnedSteering)
-      asked.current = { of: returnedSteering, ids: new Set(doneIds.current) };
-    const next = nextReturned(returnedSteering, asked.current.ids);
+      asked.current = {
+        of: returnedSteering,
+        ids: new Set(doneIds.current),
+        awaited: new Set<string>(),
+      };
+    const next = nextReturned(returnedSteering, asked.current.ids, asked.current.awaited);
     if (!next) return;
     asked.current.ids.add(next.id);
     setRecallingId(next.id);
     void returned
       .alone(next.id, () => takeReturnedRef.current(next.id, returned))
-      .then((ours) => void (ours || askLater(next.id)))
+      .then((ours) => ours || awaitIt(next.id))
       .finally(() => setRecallingId((id) => (id === next.id ? null : id)));
   }, [returnedSteering, returned, leaving, recallingId, minutes]);
 
@@ -2190,7 +2328,7 @@ export function ChatInput({
       text: textRef.current,
       references,
       skills: selectedSkills,
-      tray: tray.isEmpty ? null : tray,
+      tray: tray.isEmpty && !recordsRef.current() ? null : tray,
     };
     if (given.tray !== null) {
       trayGivenAway.current = given.tray;
@@ -2602,6 +2740,28 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   const lastSent = useRef<SentDraft | null>(null);
+  // Whoever changes the words of a message on its way writes the next one: seen here, so that it
+  // holds for every box, and from the moment of sending on. A key that changes nothing (Backspace
+  // at the start) is no `input`; words pasted over the same words are.
+  const editedAt = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const editor = editorRef.current;
+    const onEdit = ({ type, target }: Event) => {
+      const box = textareaRef.current;
+      if (box === null || target !== box) return;
+      if (type === "beforeinput") editedAt.current = box.selectionStart;
+      else if (lastSent.current !== null) noteEdit(lastSent.current, box.value, editedAt.current);
+    };
+    editor?.addEventListener("beforeinput", onEdit);
+    editor?.addEventListener("input", onEdit);
+    return () => {
+      editor?.removeEventListener("beforeinput", onEdit);
+      editor?.removeEventListener("input", onEdit);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (lastSent.current !== null) noteEdit(lastSent.current, text);
+  }, [text]);
   /** What a message takes from the composer (sent-draft.ts), `quoted` included. */
   const sentDraft = (
     took: Pick<SentDraft, "text" | "skills" | "goal" | "sentAt" | "attachments">,
@@ -2613,7 +2773,7 @@ export function ChatInput({
       const now = composerUiMirrorRef.current;
       const { text = "", references = [] } = kept ?? now;
       return {
-        text: textAfterSend(text, took.text),
+        text: textAfterSend(text, took),
         references: references.filter((r) => !quoted.includes(r)),
         skills: now.selectedSkills.filter((name) => !took.skills.includes(name)),
       };
@@ -2700,9 +2860,11 @@ export function ChatInput({
   // `post` never gets a goal: those go out through onSend itself, above.
   const sendNormal = async (
     post: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean> = onSend,
+    first?: SentDraft,
   ) => {
     const t = text.trim();
     const sent = takeDraft(selectedSkills);
+    if (first !== undefined) noteResent(first, sent);
     // Goal mode: the trimmed text is the objective (no file attachments, no staged switch —
     // both are cleared when the chip goes on). Selected skills prefix the round-1 message as a
     // [use_skills] block, exactly like a normal send — the server strips leading marker blocks
@@ -2712,13 +2874,11 @@ export function ChatInput({
       // from being added since), so there is nothing to carry here.
       setBusy(true);
       try {
-        // Attached images ride the round-1 message (see the goalOn declaration above).
+        // Attached images and clips ride the round-1 message (see the goalOn declaration above).
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
-        for (const part of await tray.imageParts(machineId)) {
-          goalInput.push({ type: "image_url", ...part });
-        }
+        await appendAttachmentParts(goalInput, tray, machineId);
         const ok = await onSend(goalInput, { budget: goalBudget! }, sent);
         if (ok) {
           rememberRecentModel(projectId, modelRef);
@@ -2847,14 +3007,15 @@ export function ChatInput({
       setBusy(true);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
-        const [imageParts, steerFiles] = await Promise.all([
+        const [imageParts, steerClips, steerFiles] = await Promise.all([
           tray.imageParts(machineId),
+          tray.audioParts(),
           tray.fileParts(machineId),
         ]);
         const steerImages = imageParts.map((p) =>
           "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
         );
-        res = await onSteer!(steerText, steerImages, steerFiles, sent);
+        res = await onSteer!(steerText, steerImages, steerFiles, sent, steerClips);
         if (res === "queued") {
           // The subagent panel shows the "queued" hint until the steering message shows up in
           // the child's stream (steeringDeliveredCount increases) — see the effect above.
@@ -2863,7 +3024,6 @@ export function ChatInput({
             setSteerPending(true);
           }
           setSteeringSkills([]);
-          if (selectedSkills.length > 0) onSkillsChange?.(sent.left().skills, []);
           clearSent(sent, machineId);
         }
       } finally {
@@ -2876,7 +3036,7 @@ export function ChatInput({
       // seam: it starts immediately when idle, or queues behind the last sliver of the old run.
       // A plain Task POST could race the manager's idle flip and return 409, stranding the draft
       // on a reloaded page (#89).
-      if (res === "not_running") await sendNormal(onQueueFollowUp ?? onSend);
+      if (res === "not_running") await sendNormal(onQueueFollowUp ?? onSend, sent);
       return;
     }
     if (!canSend) return;
@@ -2907,8 +3067,13 @@ export function ChatInput({
     });
   };
 
+  const clipRecording = useClipRecording({
+    onClip: () => (file) => tray.addAudio(file, "audio/wav"),
+    onEnd: backToText,
+  });
+  recordsRef.current = clipRecording.running;
   const dictation = useDictation({
-    disabled: busy,
+    disabled: busy || clipRecording.active,
     insert: (spoken) => {
       const el = textareaRef.current;
       const current = el?.value ?? text;
@@ -2938,10 +3103,16 @@ export function ChatInput({
     },
   });
 
+  /** The microphone is on, or what it heard is on its way into the message: Send waits. */
+  const capturing = dictation.active || clipRecording.active;
+
   const { tall: tallDraft, onResizeKey } = useDraftHeight(textareaRef, text, resizableDraft);
+  const sendShortcut = useSendShortcut();
+  const sends = (e: KeyboardEvent<HTMLTextAreaElement>) =>
+    isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform());
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (onResizeKey(e)) return;
-    if (dictation.active && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (capturing && sends(e)) {
       e.preventDefault();
       return;
     }
@@ -3005,7 +3176,7 @@ export function ChatInput({
       clearSwitchTarget();
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (sends(e)) {
       e.preventDefault();
       // Held since it opened this conversation from its row, it was never meant for the draft here.
       if (!e.repeat) void send();
@@ -3071,10 +3242,15 @@ export function ChatInput({
    * feed the chip; the server decides the on-disk name. Oversize files are refused from
    * `File.size` before anything is read; the chips — and the `[attached file: …]` lines the
    * message ends up with — follow the order the files were picked in.
+   *
+   * What the model hears stays here instead, as a clip, and rides a goal's first message as images do.
    */
-  const addAttachments = (files: Iterable<File>) => {
-    if (goalOn) return; // a goal takes no file attachments: the server refuses them
-    tray.addFiles(files, intake());
+  const addAttachments = (files: File[]) => {
+    const { clips: heard, rest } = audio ? splitAudioClips(files) : { clips: [], rest: files };
+    for (const { file, mime } of heard) tray.addAudio(file, mime);
+    if (rest.length === 0) return;
+    if (goalOn) toastInfo(S.chat.dropFilesGoalHint);
+    else tray.addFiles(rest, intake());
   };
 
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
@@ -3103,10 +3279,7 @@ export function ChatInput({
     if (variant !== "session") return; // Text-only surface: drops have nowhere to go.
     const batch = splitDroppedFiles(dropped);
     if (batch.images.length > 0) addFiles(batch.images);
-    if (batch.files.length > 0) {
-      if (goalOn) toastInfo(S.chat.dropFilesGoalHint);
-      else addAttachments(batch.files);
-    }
+    if (batch.files.length > 0) addAttachments(batch.files);
   };
   /**
    * The image picker moved into the "+" menu, so the file input can no longer be a `<label>`
@@ -3121,6 +3294,7 @@ export function ChatInput({
     cover?.(
       text.trim() !== "" ||
         images.length > 0 ||
+        clips.length > 0 ||
         attachments.length > 0 ||
         references.length > 0 ||
         selectedSkills.length > 0 ||
@@ -3231,14 +3405,22 @@ export function ChatInput({
   /**
    * The goal chip's budget: a value button whose editor opens as an upward popover, so it never
    * covers the objective typed below. A press outside saves a valid draft (an invalid one keeps
-   * the editor open); Escape cancels it.
+   * the editor open); Escape cancels it, and so does leaving the page.
    */
   const goalBudgetPicker = goalOn ? (
     <Popover
       open={goalBudgetOpen}
       onOpenChange={(next, details) => {
-        if (!next && details.reason === "escape-key") cancelGoalBudget();
-        else setGoalBudgetEditorOpen(next);
+        if (next) return setGoalBudgetEditorOpen(true);
+        // "imperative-action": the kit closes it because the page is left, which saves nothing.
+        if (details.reason === "imperative-action") return dropGoalBudgetDraft();
+        if (details.reason === "escape-key") {
+          dropGoalBudgetDraft();
+          textareaRef.current?.focus();
+          return;
+        }
+        rememberEmptiedGoalBudget();
+        setGoalBudgetEditorOpen(false);
       }}
     >
       <PopoverTrigger
@@ -3399,6 +3581,7 @@ export function ChatInput({
     onPickSessionModel,
     onStop,
     send,
+    record: clipRecording.start,
     applyFill,
   });
   liveRef.current = {
@@ -3427,6 +3610,7 @@ export function ChatInput({
     onPickSessionModel,
     onStop,
     send,
+    record: clipRecording.start,
     applyFill,
   };
 
@@ -3455,7 +3639,10 @@ export function ChatInput({
   );
 
   const hasImages = images.length > 0;
-  const hasAttachments = attachments.length > 0;
+  const hasAttachments = attachments.length > 0 || clips.length > 0;
+  /** A sound this model cannot hear: it goes as a file, which the Agent opens by path. */
+  const soundAsFile =
+    !audio && (clips.length > 0 || attachments.some((file) => isAudioFileName(file.name)));
   const hasOpenAgentSettings = onOpenAgentSettings !== undefined;
   const hasRecallSteering = onRecallSteering !== undefined;
   const hasInterruptSteering = onInterruptSteering !== undefined;
@@ -3558,6 +3745,10 @@ export function ChatInput({
           <BoxHint>{S.chat.imagesAsPathHint}</BoxHint>
         </Presence>
 
+        <Presence show={soundAsFile} className="flow-root">
+          <BoxHint>{S.chat.audioAsFileHint}</BoxHint>
+        </Presence>
+
         <Presence show={stagedRoute === "blocked"} className="flow-root">
           <BoxHint>{S.chat.modelSwitchBusyHint}</BoxHint>
         </Presence>
@@ -3603,7 +3794,7 @@ export function ChatInput({
                       ? S.chat.interruptQueuedItem(queuedSummary(p))
                       : S.chat.followUpQueuedItem(queuedSummary(p))
                   }
-                  disabled={recallingId !== null || leaving}
+                  disabled={recallingId !== null || leaving || p.starting === true}
                   {...(hasRecallFollowUp
                     ? {
                         onRecall: () => {
@@ -3637,6 +3828,7 @@ export function ChatInput({
       goalGate.status,
       vision,
       hasImages,
+      soundAsFile,
       stagedRoute,
       pendingSteering,
       recallingId,
@@ -3651,7 +3843,7 @@ export function ChatInput({
     ],
   );
 
-  const attached = images.length > 0 || attachments.length > 0;
+  const attached = hasImages || hasAttachments;
   const headerChipsNode = useMemo(
     () => (
       // Empty, it is no part of the box, which is one line again. Its rows come and go at once,
@@ -3692,6 +3884,19 @@ export function ChatInput({
                 removeLabel={S.chat.removeImage}
                 onRemove={() => {
                   tray.remove(image.id);
+                  backToText();
+                }}
+              />
+            ))}
+            {clips.map((clip) => (
+              <AudioTile
+                key={clip.id}
+                name={clip.name}
+                src={clip.src}
+                size={formatBytes(clip.size)}
+                className="rounded-lg"
+                onRemove={() => {
+                  tray.remove(clip.id);
                   backToText();
                 }}
               />
@@ -3775,6 +3980,7 @@ export function ChatInput({
     [
       attached,
       images,
+      clips,
       attachments,
       tray,
       uploadLimits,
@@ -3793,7 +3999,7 @@ export function ChatInput({
     ],
   );
 
-  const actionDisabled = (!stopAction && dictation.active) || (running ? !canMidRunSend : !canSend);
+  const actionDisabled = (!stopAction && capturing) || (running ? !canMidRunSend : !canSend);
   const hasChangeCompactionLimit = onChangeCompactionLimit !== undefined;
   const hasChangeModel = onChangeModel !== undefined;
   const hasChangeThinkingLevel = onChangeThinkingLevel !== undefined;
@@ -3895,13 +4101,13 @@ export function ChatInput({
   // The skills list stands on the "+" button, or on the subagent's own.
   const plusRef = useRef<HTMLButtonElement>(null);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const strip = clipRecording.strip ?? dictation.strip;
+  const trigger = clipRecording.trigger ?? dictation.trigger;
   const footerNode = useMemo(
     () => (
       <PromptInputFooter>
-        <PromptInputTools
-          className={cn("overflow-x-visible", dictation.strip ? "shrink-0" : "flex-none")}
-        >
-          {dictation.strip ??
+        <PromptInputTools className={cn("overflow-x-visible", strip ? "shrink-0" : "flex-none")}>
+          {strip ??
             (variant === "session" ? (
               <PlusMenu
                 items={[
@@ -3917,9 +4123,19 @@ export function ChatInput({
                     key: "file",
                     icon: <PaperclipIcon />,
                     label: S.chat.uploadFile,
+                    ...(audio ? { desc: S.chat.uploadFileAudioDesc } : {}),
                     active: hasAttachments,
                     disabled: goalOn,
                     onSelect: () => attachmentInputRef.current?.click(),
+                  },
+                  {
+                    key: "record",
+                    icon: <AudioLinesIcon />,
+                    label: S.chat.recordAudio,
+                    ...(audio ? {} : { desc: S.chat.recordAudioUnsupported }),
+                    active: false,
+                    disabled: !audio || busy || capturing,
+                    onSelect: () => void liveRef.current.record(),
                   },
                   {
                     key: "skills",
@@ -4002,11 +4218,14 @@ export function ChatInput({
             ))}
         </PromptInputTools>
         <div className="relative ms-auto flex items-center gap-1">
-          {dictation.trigger}
+          {trigger}
           <span role="status" data-slot="send-wait" className="sr-only">
             {onItsWay ? waitLabel : ""}
           </span>
-          <ToolbarTip label={actionLabel} {...(stopAction || onItsWay ? {} : { keys: "Enter" })}>
+          <ToolbarTip
+            label={actionLabel}
+            {...(stopAction || onItsWay ? {} : { keys: sendShortcutLabel(sendShortcut) })}
+          >
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
               onStop={() => {
@@ -4037,10 +4256,12 @@ export function ChatInput({
       </PromptInputFooter>
     ),
     [
-      dictation.strip,
-      dictation.trigger,
+      strip,
+      trigger,
+      capturing,
       variant,
       vision,
+      audio,
       hasImages,
       hasAttachments,
       goalOn,
@@ -4057,6 +4278,7 @@ export function ChatInput({
       actionLabel,
       stopAction,
       actionDisabled,
+      sendShortcut,
       skillsOpen,
     ],
   );
@@ -4322,7 +4544,8 @@ export function ChatInput({
                       caretNow = Math.max(0, caretNow - prefix[0].length);
                     }
                     setText(value);
-                    onTextChange?.(value);
+                    onTextChange?.(value, editedAt.current);
+                    editedAt.current = undefined;
                     // Caret state only drives slash matching: skip state updates when no `/` is present.
                     if (value.includes("/")) {
                       setCaret(caretNow);
@@ -4343,6 +4566,7 @@ export function ChatInput({
                       setCaret(e.currentTarget.selectionStart ?? 0);
                   }}
                   onKeyDown={onKeyDown}
+                  sends={sends}
                   onPaste={onPaste}
                 />
               </PromptInputBody>

@@ -12,7 +12,7 @@
  * moves and `onNavigate` its requests to go elsewhere in the app. The frame of an app (`appKey`)
  * counts the page's sound for the app and keeps it told of the app's mute (lib/frame-audio.ts).
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { documentLangFor, useLocale } from "../state/locale";
 import { useWallpaper } from "../state/background";
 import { useTheme } from "../state/theme";
@@ -23,6 +23,7 @@ import {
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
+  followAppearance,
   themeWorkbenchFrame,
 } from "./workbench-theme";
 
@@ -68,6 +69,7 @@ export function PageFrame({ src, title, projectId, appKey, ...location }: PageFr
     lang,
     projectId,
   ]);
+  useLayoutEffect(() => followAppearance(frameRef.current, stamp), [stamp]);
 
   const detachKeys = useRef<() => void>(() => undefined);
   useEffect(() => () => detachKeys.current(), []);

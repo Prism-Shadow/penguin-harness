@@ -78,6 +78,8 @@ import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import {
   createStreamFollow,
+  edgeShift,
+  fillUpToPixel,
   followToBottom,
   holdPlace,
   placeOf,
@@ -88,7 +90,7 @@ import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./r
 import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
-import type { Place, StreamFollow } from "./stream-follow";
+import type { Edges, Place, StreamFollow } from "./stream-follow";
 import { WayToEndContext } from "./way-to-end";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
@@ -175,6 +177,24 @@ function measureBlockRelativeTop(
   const bRect = block.getBoundingClientRect();
   const cRect = scroller.getBoundingClientRect();
   return { top: bRect.top - cRect.top, bottom: bRect.bottom - cRect.top };
+}
+
+/**
+ * The frame's edges, which are the scroller's own: while the message box grows or shrinks the
+ * scroller is drawn on its way along with it, and that is no change of its place.
+ */
+const edgesOf = (scroller: HTMLElement): Edges => {
+  const { top, bottom } = (scroller.parentElement ?? scroller).getBoundingClientRect();
+  return { top, bottom };
+};
+
+/**
+ * How far a held line is from where the reader had it on the screen. The find bar gives its line in
+ * the header back as the groups fold, and the transcript's top edge goes up without the text.
+ */
+function driftOnScreen(scroller: HTMLElement, line: ReadingLine & { edges: Edges }): number | null {
+  const drift = driftOf(scroller, line);
+  return drift === null ? null : drift + edgeShift(edgesOf(scroller), line.edges);
 }
 
 /**
@@ -348,6 +368,12 @@ export interface StreamRenderContext {
   onOpenFile?: (path: string) => void;
   /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
   onOpenSubagent?: (sessionId: string, origin: string[]) => void;
+  /**
+   * The server's subagent listing of the open Session (session id → running, read from each
+   * child's Trace by the rule the page applies to the records it holds). A chip falls back to
+   * it only for a child whose records this page does not hold (agent-topology.ts childRunning).
+   */
+  listedSubagents?: ReadonlyMap<string, boolean>;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
   onOpenMemory?: () => void;
   /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */
@@ -601,6 +627,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       flushTurn();
       const segIdx = i;
       const key = `anchor-${seg.item.id}`;
+      const inPlace = seg.item.kind === "user_text" && seg.item.replacesPending === true;
+      const rise = inPlace ? undefined : enter?.row;
       const cost = estimateSeg(seg);
       blocks.push({
         key,
@@ -609,12 +637,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         estChars: cost.chars,
         render: () =>
           ctx.origin.length === 0 ? (
-            <div
-              key={key}
-              ref={enter?.row}
-              data-outline-anchor={seg.item.id}
-              data-stream-block={key}
-            >
+            <div key={key} ref={rise} data-outline-anchor={seg.item.id} data-stream-block={key}>
               {renderSeg(seg, segIdx)}
             </div>
           ) : (
@@ -782,11 +805,17 @@ export const MessageStream = memo(function MessageStream({
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts), around the line
   // the reader is at.
-  const heldLineRef = useRef<(ReadingLine & { until: number }) | null>(null);
+  // `put`: the position the view was given to hold it.
+  const heldLineRef = useRef<(ReadingLine & { until: number; edges: Edges; put: number }) | null>(
+    null,
+  );
   const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
     const el = scrollRef.current;
     const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
-    heldLineRef.current = line === null ? null : { ...line, until: Infinity };
+    heldLineRef.current =
+      el === null || line === null
+        ? null
+        : { ...line, until: Infinity, edges: seenEdges(el), put: el.scrollTop };
   });
   const revealedForFind = revealed !== null;
   const revealedForFindRef = useRef(revealedForFind);
@@ -948,6 +977,8 @@ export const MessageStream = memo(function MessageStream({
     followRef.current = nextFollow;
   }
   const follow = followRef.current;
+  const writingRef = useRef(ctx.taskRunning);
+  writingRef.current = ctx.taskRunning;
   // Back-to-bottom button visibility (a flag beside the follow object, which mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -981,6 +1012,14 @@ export const MessageStream = memo(function MessageStream({
   const lastTopRef = useRef<number | null>(null);
   /** Where the view stands on the page, to hold the text there when something above it goes. */
   const placeRef = useRef<Place | null>(null);
+  /**
+   * The edges the text on screen goes with: the last ones it was placed by. As a page is left its
+   * header has given the find bar's line back already, and the text has not been moved yet.
+   */
+  const seenEdges = (el: HTMLElement): Edges => {
+    const { top, bottom } = placeRef.current ?? edgesOf(el);
+    return { top, bottom };
+  };
   const syncJump = () => {
     const el = scrollRef.current;
     jump.set(
@@ -1072,6 +1111,7 @@ export const MessageStream = memo(function MessageStream({
       following: false,
       anchorBlockKey: captured.anchorBlockKey,
       anchorOffsetPx: captured.anchorOffsetPx,
+      edges: seenEdges(el),
     };
     const at = readingLine(el);
     const row = at?.line.closest<HTMLElement>("[data-stream-block]");
@@ -1154,22 +1194,24 @@ export const MessageStream = memo(function MessageStream({
     );
     if (!node) return false;
     // Its groups may stand another way than when it was left: with the find bar opened or closed.
-    const { line } = pending;
+    const { line, edges } = pending;
     const again =
       line !== undefined && line.found !== revealedForFindRef.current
         ? lineAgain(node, line)
         : null;
     const drift =
-      again !== null
-        ? driftOf(el, again)
-        : measureBlockRelativeTop(el, node).top - pending.anchorOffsetPx;
-    const targetTop = Math.max(0, el.scrollTop + drift);
+      (again !== null ? driftOf(el, again) : null) ??
+      measureBlockRelativeTop(el, node).top - pending.anchorOffsetPx;
+    const now = edgesOf(el);
+    const shift = edges === undefined ? 0 : edgeShift(now, edges);
+    const targetTop = Math.max(0, el.scrollTop + drift + shift);
     // Clear pending restore BEFORE setting scrollTop so any scroll event fired by this assignment
     // is never misclassified as user scroll cancelling a pending restore.
     pendingRestoreAnchorRef.current = null;
     clearRestoreTimeout();
     el.scrollTop = targetTop;
     lastTopRef.current = targetTop;
+    placeRef.current = placeOf(el, now);
     // Seed stream-follow's previous position and immediately keep follow paused so the async
     // scroll event for this programmatic assignment cannot re-engage follow near the bottom.
     follow.scrolled({
@@ -1231,9 +1273,12 @@ export const MessageStream = memo(function MessageStream({
     if (pendingRestoreAnchorRef.current !== null) {
       dropPendingAnchorRestore(false);
     }
-    // Moved by the reader, or to a hit: the line the groups open and fold around is let go.
+    // Moved by the reader, or to a hit: the line the groups open and fold around is let go. Not when
+    // the view is where it was put to hold that line: the groups have gone on folding since. Their
+    // last step is a little over a pixel, and the browser may answer it by itself.
     const line = heldLineRef.current;
-    if (line !== null && Math.abs(driftOf(el, line)) > 1) heldLineRef.current = null;
+    const isMoved = line !== null && Math.abs(el.scrollTop - line.put) > 1;
+    if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) heldLineRef.current = null;
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
@@ -1316,8 +1361,8 @@ export const MessageStream = memo(function MessageStream({
   // unfollowed.
   const hiddenRef = useRef(false);
   const wasFollowingOnHideRef = useRef(true);
-  const savedScrollTopRef = useRef<number | null>(null);
-  const pendingRestoreTopRef = useRef<number | null>(null);
+  const savedScrollTopRef = useRef<{ top: number; edges: Edges | null } | null>(null);
+  const pendingRestoreTopRef = useRef<{ top: number; edges: Edges | null } | null>(null);
   useLayoutEffect(() => {
     const revealed = hiddenRef.current;
     if (revealed) {
@@ -1337,8 +1382,8 @@ export const MessageStream = memo(function MessageStream({
         pendingRestoreTopRef.current = targetTop;
         const el = scrollRef.current;
         if (el && targetTop !== null) {
-          el.scrollTop = targetTop;
-          lastTopRef.current = targetTop;
+          el.scrollTop = targetTop.top;
+          lastTopRef.current = targetTop.top;
         }
         syncJump();
       }
@@ -1409,13 +1454,15 @@ export const MessageStream = memo(function MessageStream({
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
       // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
       // Hidden before it was put back at the message it was left at, it is not at its place yet:
-      // its offset says nothing, and that message still does.
-      savedScrollTopRef.current =
-        pendingRestoreAnchorRef.current !== null
+      // its offset says nothing, and that message still does. One that follows its end comes back
+      // there: to read its offset would style and lay out a page that is about to go.
+      const top =
+        follow.stick || pendingRestoreAnchorRef.current !== null
           ? null
           : el && el.scrollHeight > 0
             ? el.scrollTop
             : lastTopRef.current;
+      savedScrollTopRef.current = top === null ? null : { top, edges: placeRef.current };
       hiddenRef.current = true;
     };
     // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.
@@ -1518,10 +1565,12 @@ export const MessageStream = memo(function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
-      // The frame's edges, which are the scroller's own: while the message box grows or shrinks the
-      // scroller is drawn on its way along with it, and that is no change of its place.
-      const edges = (el.parentElement ?? el).getBoundingClientRect();
+      const edges = edgesOf(el);
+      const isShown = edges.bottom > edges.top;
       let held: Place | null = null;
+      const line = heldLineRef.current;
+      const drift = line === null ? null : driftOnScreen(el, line);
+      if (drift === null) heldLineRef.current = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
       } else if (pendingSliceAnchorRef.current !== null && !follow.snaps) {
@@ -1538,14 +1587,11 @@ export const MessageStream = memo(function MessageStream({
             lastTopRef.current = el.scrollTop;
           }
         }
-      } else if (heldLineRef.current !== null && !follow.snaps) {
-        const line = heldLineRef.current;
+      } else if (line !== null && drift !== null && !follow.snaps) {
         const now = performance.now();
         if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
-        const drift = driftOf(el, line);
         if (Math.abs(drift) >= 0.5) {
           el.scrollTop = Math.max(0, el.scrollTop + drift);
-          lastTopRef.current = el.scrollTop;
           follow.placed({
             scrollTop: el.scrollTop,
             scrollHeight: el.scrollHeight,
@@ -1553,10 +1599,15 @@ export const MessageStream = memo(function MessageStream({
             clientWidth: el.clientWidth,
           });
         }
+        // Also where the browser itself has taken the view along with the text.
+        lastTopRef.current = el.scrollTop;
+        line.put = el.scrollTop;
         if (now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
-        const restore = pendingRestoreTopRef.current;
+        const { top, edges: left } = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
+        // Left under another header than it comes back to (the find bar's line): the text stays.
+        const restore = Math.max(0, top + (left === null ? 0 : edgeShift(edges, left)));
         el.scrollTop = restore;
         lastTopRef.current = restore;
       } else if (!returningRef.current && follow.snaps) {
@@ -1572,16 +1623,19 @@ export const MessageStream = memo(function MessageStream({
             clientHeight: viewportHeight,
           });
         } else {
+          if (contentHeight !== null && !writingRef.current) {
+            fillUpToPixel(el.firstElementChild as HTMLElement, contentHeight);
+          }
           followToBottom(el, follow);
         }
-      } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {
+      } else if (!returningRef.current && placeRef.current !== null && isShown) {
         // The reader is parked here: a notice above the page moves the header, not the text.
         const frame = Number(document.timeline?.currentTime ?? Number.NaN);
         held = holdPlace(el, follow, edges, placeRef.current, frame);
         lastTopRef.current = el.scrollTop;
       }
       // A hidden page stands nowhere.
-      placeRef.current = edges.height > 0 ? (held ?? placeOf(el, edges)) : null;
+      placeRef.current = isShown ? (held ?? placeOf(el, edges)) : null;
       recordAnchor(el);
       syncJump();
     });
@@ -1613,6 +1667,8 @@ export const MessageStream = memo(function MessageStream({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       dropPendingAnchorRestore(false);
+      // While the groups fold, a slow scroll would be taken back pixel by pixel.
+      if (e.deltaY !== 0) heldLineRef.current = null;
       follow.wheel(e.deltaY);
       if (e.deltaY < 0) cancelReturn(); // user takes over: the glide stops within a frame
       syncJump();
@@ -1753,6 +1809,7 @@ export const MessageStream = memo(function MessageStream({
       }}
       onTouchMove={(e) => {
         dropPendingAnchorRestore(false);
+        heldLineRef.current = null;
         const t = e.touches[0];
         if (t) follow.touchMove(t.clientY);
         if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control

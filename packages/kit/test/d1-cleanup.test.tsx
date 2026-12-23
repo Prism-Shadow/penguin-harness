@@ -94,7 +94,8 @@ describe("Trace", () => {
     expect(at).toBeGreaterThan(0)
     const body = css.slice(at, css.indexOf("}", at))
     expect(body).toContain("overflow: visible")
-    expect(body).toContain("transition-behavior: allow-discrete")
+    // A discrete height would keep its number for half a duration after the opening has let go of it.
+    expect(body).toContain("transition-behavior: normal, normal, allow-discrete")
   })
 
   it("paints a stuck head's fill and hairline across the scroller", () => {

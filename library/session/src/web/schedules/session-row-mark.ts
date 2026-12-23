@@ -9,7 +9,7 @@ import {
   useConversationId,
   useLocalShown,
   useProject,
-  useSessions,
+  useSessionsBase,
   type RowAction,
 } from "@prismshadow/penguin-web/internal";
 import { pendingScheduleSessions } from "./schedule-panel-state";
@@ -17,7 +17,7 @@ import { useSchedulesAcross } from "./schedule-store";
 
 function useScheduledLabel(): (s: SessionInfo) => string | null {
   const { currentProject } = useProject();
-  const { machineIds } = useSessions();
+  const { machineIds } = useSessionsBase();
   const localShown = useLocalShown();
   const activeSessionId = useConversationId();
   // The Project's scheduled tasks, shared with the dock's schedules panel through one store, so

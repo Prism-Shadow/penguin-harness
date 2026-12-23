@@ -70,18 +70,22 @@ test("a malformed tool_call settles unpaired; the retry line shows and the retry
   expect(itsEnd?.payload.status, "its Request ended retryable").toBe("retryable");
   expect(itsEnd?.payload.error_code, "coded malformed").toBe("malformed");
 
-  // UI: the retry stays inside the single work group rather than splitting it; after expanding
-  // the group, the retry line and the settled broken tool card are both inside it.
-  await expect(page.getByRole("button", { name: /运行完毕/ })).toHaveCount(1);
-  await page.getByRole("button", { name: /运行完毕/ }).click();
-  const group = page.locator(".anim-msg.my-2").first();
-  await expect(group.getByText(/已发起第 2\/10 次请求/)).toBeVisible();
-  // The broken call never ran and gets no result: its status icon names it aborted (the icon's
-  // aria-label and tooltip), the only explanation a touch user can reach.
-  await expect(
-    group.locator('[role="img"][aria-label="aborted"]'),
-    "the broken tool card is settled as aborted",
-  ).toHaveCount(1);
-  // A running spinner has role=status; none should remain after the turn ends.
-  await expect(page.locator('[role="status"]:not([data-retry-phase])')).toHaveCount(0);
+  // UI: the retry stays inside the single work group rather than splitting it. Opened, the group
+  // has the broken call, the line about the retry and the call that ran, in this order.
+  const group = page.getByRole("button", { name: /运行完毕/ });
+  await expect(group).toHaveCount(1);
+  await group.click();
+  // The broken call never ran and gets no result: its status names it cancelled.
+  const broken = page.getByRole("button", { name: /^已取消 执行命令/ });
+  const retried = page.locator('[data-pane] [data-retry-phase="retried"]');
+  const ran = page.getByRole("button", { name: /^已完成 执行命令/ });
+  await expect(broken).toHaveCount(1);
+  await expect(retried).toHaveText(/已重试.*这是第 2 次尝试/);
+  await expect(ran).toHaveCount(1);
+  const tops = await Promise.all(
+    [broken, retried, ran].map(async (row) => (await row.boundingBox()).y),
+  );
+  expect(tops, "one under the other").toEqual(tops.toSorted((a, b) => a - b));
+  // Nothing spins on once the turn has ended.
+  await expect(page.locator('[data-slot="spinner"]').filter({ visible: true })).toHaveCount(0);
 });

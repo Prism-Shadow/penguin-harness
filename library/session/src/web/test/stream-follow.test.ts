@@ -25,15 +25,50 @@
  *   A transcript that moves as a whole, or changes at its bottom edge, keeps its position; near
  *   its top it goes as far as it can. A notice that goes at once, taller than what is left below
  *   the reader, moves nothing either, though the browser pulls the position to the new end first.
+ * - Whatever fraction its rows' heights add up to, a followed transcript is whole pixels high.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createStreamFollow,
+  fillUpToPixel,
   followToBottom,
   holdPlace,
   placeOf,
   stickToBottom,
 } from "@prismshadow/penguin-library-session/web/chat/stream-follow";
+
+it.each([1, 1.25, 1.5, 2])("fills a transcript up to whole pixels of a %sx screen", (scale) => {
+  vi.stubGlobal("devicePixelRatio", scale);
+  const content = { style: { marginTop: "" } } as HTMLElement;
+  for (const height of [2616.046875, 2290.21875, 2181.609375, 2074]) {
+    fillUpToPixel(content, height);
+    const margin = parseFloat(content.style.marginTop);
+    expect(margin).toBeGreaterThanOrEqual(0);
+    expect(margin * scale).toBeLessThan(1);
+    const pixels = (height + margin) * scale;
+    expect(Math.abs(pixels - Math.round(pixels))).toBeLessThan(0.005);
+  }
+  vi.unstubAllGlobals();
+});
+
+it("a following view half a pixel short of its end goes to it", () => {
+  // Two device pixels to one of the page: the end can move by half a pixel.
+  const el = {
+    top: 2999.5,
+    get scrollTop() {
+      return this.top;
+    },
+    set scrollTop(top: number) {
+      this.top = Math.min(top, 3000);
+    },
+    scrollHeight: 3460,
+    clientHeight: 460,
+  };
+  const follow = createStreamFollow();
+  followToBottom(el, follow);
+  expect(el.scrollTop).toBe(3000);
+  expect(follow.stick).toBe(true);
+});
 
 /** Short scroll area: content 500px, viewport 460px, scrollable slack only 40px (always under the 80px threshold). */
 const SHORT = { scrollHeight: 500, clientHeight: 460 };

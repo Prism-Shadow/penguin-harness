@@ -1,17 +1,10 @@
 # Profile: perspective posts
 
-Loaded for `--profile blog-perspectives` (blog category `perspectives`). The `prompt` block is sent
-to the model as `{{PROFILE}}` after the style guide; a `prompt zh` block, when present, replaces it
-for Chinese text. `## Check settings` is read by `prose.mjs` and never sent: the ranges are
-`floor-cap`, English in words and Chinese in characters of body text (figure blocks, headings,
-frontmatter and the references list do not count). The outline's plan is held to the caps, and
-`check` makes a section above its cap (or above 1.1 × its planned size) an error and one below its
-floor a warning. `emphasis` turns on the one marked key sentence per section that `emphasize`
-adds, `check` holds to its cap, and `pair` matches between the languages. `sources` counts the
-entries of the reference list
-(`[^n]:`) a published post ends with, or the sources strip would cite from a draft read with
-`--facts`: above the cap is an error, below the floor a warning. `body-lists: none` makes a list
-outside the TL;DR an error, since the post is an essay written in paragraphs.
+For `--profile blog-perspectives` (category `perspectives`), read the guidance for the
+target language. Follow [the publishing guide](publishing.md) for citations and figures.
+The local checker counts English words or Chinese characters in the body. It excludes
+headings, frontmatter, figures and references. Exceeding a cap is an error and falling
+below a floor is a warning.
 
 <!-- prompt -->
 A perspective post argues one thesis.

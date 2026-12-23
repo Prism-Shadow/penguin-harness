@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#2334](https://github.com/Prism-Shadow/penguin-harness/pull/2334)
 
 [English](2026-12-22-thinking-migration-keeps-default-chat.md)
 

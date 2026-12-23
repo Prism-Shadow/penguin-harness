@@ -1,3 +1,5 @@
+<!-- AI authors: Apply .agents/skills/penguin-harness-writing/SKILL.md when drafting or updating this PR. -->
+
 ## What this changes
 
 <!--

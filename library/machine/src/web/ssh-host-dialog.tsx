@@ -51,7 +51,14 @@ import {
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  api,
+  ApiError,
+  S,
+  apiErrorText,
+  failureNode,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** A hint whose `command` spans are set in the code face, as UI text sets a command. */
@@ -158,15 +165,6 @@ export const hasErrors = (errors: HostErrors) =>
  */
 export function shownErrors(found: HostErrors, submitted: boolean): HostErrors {
   return submitted ? { ...found } : {};
-}
-
-/** Puts the caret in the dialog's first field marked wrong, once this render has marked it. */
-export function focusFirstInvalid() {
-  requestAnimationFrame(() =>
-    document
-      .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-      ?.focus(),
-  );
 }
 
 /**

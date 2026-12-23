@@ -243,22 +243,22 @@ describe("the running states", () => {
     expect(store.session(id)?.status).toBe("running");
   });
 
-  it("held still for a picture, the streaming reply plays once and rests on the complete answer", () => {
+  it("held still for a picture, the streaming reply is complete from the start and nothing plays", () => {
     vi.useFakeTimers();
     const store = resetStore({ lang: "en", signedIn: true, still: true, now: NOW });
-    const id = IDS.sessions.streaming;
-    const answer = streamingAnswer("en");
-    const sub = collector();
-    store.channel(id)!.subscribe(sub);
-    store.onSubscribe(id, sub);
-    vi.advanceTimersByTime(60_000);
-    // A page that subscribes again afterwards finds the answer, not a new round.
-    store.onSubscribe(id, sub);
-    vi.advanceTimersByTime(60_000);
-    expect(textDeltas(sub.messages).join("")).toBe(answer);
-    expect(store.transcript(id)!.history.at(-1)!.payload).toMatchObject({ text: answer });
-    expect(sub.events).not.toContainEqual({ type: "resync_required" });
-    expect(store.session(id)?.status).toBe("running");
+    for (const id of [IDS.sessions.streaming, IDS.sessions.thinking]) {
+      const before = structuredClone(store.transcript(id)!);
+      const sub = collector();
+      store.channel(id)!.subscribe(sub);
+      store.onSubscribe(id, sub);
+      vi.advanceTimersByTime(60_000);
+      expect(sub.messages).toEqual([]);
+      expect(store.transcript(id)).toEqual(before);
+      expect(store.session(id)?.status).toBe("running");
+    }
+    expect(store.transcript(IDS.sessions.streaming)!.history.at(-1)!.payload).toMatchObject({
+      text: streamingAnswer("en"),
+    });
   });
 
   it("an approval pending: the subscription is told, and a decision runs the command and settles", () => {

@@ -54,7 +54,7 @@ afterEach(unmountAll);
 
 it("lets the other users' row span the bar column, and keeps one bar track on every other row", async () => {
   const { container } = await mount(
-    h(LocaleProvider, null, h(ProjectBreakdown, { usage: USAGE, kept: new Map() })),
+    h(LocaleProvider, null, h(ProjectBreakdown, { usage: USAGE, waiting: false, kept: new Map() })),
   );
   const rows = [...container.querySelectorAll<HTMLElement>("div.grid")];
   const others = rows.find((r) => r.textContent?.includes(S.storage.otherProjects(2)))!;

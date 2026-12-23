@@ -66,6 +66,7 @@ import {
   readThemePrefs,
 } from "./theme-prefs";
 import { shownTheme, type ThemeEntry } from "./theme-entries";
+import { useResolvedLocale } from "./locale";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
 import { useThemePackList } from "../lib/account-sync/theme-packs";
 import { syncOwnFonts } from "../lib/own-fonts";
@@ -88,6 +89,7 @@ export type Accent = AccentChoice;
 export type TerminalThemeMode = "light" | "dark" | "app";
 /** Display currency (prices are always stored as USD/million Tokens; conversion happens only for display and input). */
 export type Currency = "USD" | "CNY";
+export type CurrencyPref = Currency | "language";
 export { USD_TO_CNY } from "./theme-prefs";
 
 const MODE_KEY = THEME_STORAGE_KEYS.mode;
@@ -141,7 +143,8 @@ interface ThemeContextValue {
   setAccent: (accent: Accent) => void;
   /** Display currency for prices (shared by Cost Center and Model Library; always stored as USD). */
   currency: Currency;
-  setCurrency: (currency: Currency) => void;
+  currencyPref: CurrencyPref;
+  setCurrency: (currency: CurrencyPref) => void;
   terminalMode: TerminalThemeMode;
   setTerminalMode: (mode: TerminalThemeMode) => void;
   /** How work groups show thinking and tool steps: Standard, Expanded or Compact. */
@@ -180,8 +183,9 @@ function initialActivityDisplayMode(): ActivityDisplayMode {
   );
 }
 
-function initialCurrency(): Currency {
-  return localStorage.getItem(CURRENCY_KEY) === "CNY" ? "CNY" : "USD";
+function initialCurrencyPref(): CurrencyPref {
+  const stored = localStorage.getItem(CURRENCY_KEY);
+  return stored === "USD" || stored === "CNY" ? stored : "language";
 }
 
 function systemDark(): boolean {
@@ -209,7 +213,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [fontMono, setFontMonoState] = useState<FontMono>(initial.fontMono);
   const [ownFonts, setOwnFontsState] = useState(() => readOwnFonts(localStorage));
   const [accent, setAccentState] = useState<Accent>(initial.accent);
-  const [currency, setCurrencyState] = useState<Currency>(initialCurrency);
+  const locale = useResolvedLocale();
+  const [currencyPref, setCurrencyPref] = useState(initialCurrencyPref);
+  const currency = currencyPref === "language" ? (locale === "zh" ? "CNY" : "USD") : currencyPref;
   const [terminalMode, setTerminalModeState] = useState<TerminalThemeMode>(initialTerminalMode);
   const [activityDisplayMode, setActivityDisplayModeState] = useState(initialActivityDisplayMode);
   const [toolAliases, setToolAliasesState] = useState<boolean>(initialToolAliases);
@@ -228,7 +234,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setFontMonoState(next.fontMono);
         setOwnFontsState(readOwnFonts(localStorage));
         setAccentState(next.accent);
-        setCurrencyState(initialCurrency());
+        setCurrencyPref(initialCurrencyPref());
         setTerminalModeState(initialTerminalMode());
         setToolAliasesState(initialToolAliases());
         setActivityDisplayModeState(initialActivityDisplayMode());
@@ -369,9 +375,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setAccentState(next);
   }, []);
 
-  const setCurrency = useCallback((next: Currency) => {
-    writeCached(CURRENCY_KEY, next);
-    setCurrencyState(next);
+  const setCurrency = useCallback((next: CurrencyPref) => {
+    // Clear the override so each device can follow its own resolved interface language.
+    writeCached(CURRENCY_KEY, next === "language" ? null : next);
+    setCurrencyPref(next);
   }, []);
 
   const setTerminalMode = useCallback((next: TerminalThemeMode) => {
@@ -414,6 +421,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         accent,
         setAccent,
         currency,
+        currencyPref,
         setCurrency,
         terminalMode,
         setTerminalMode,

@@ -27,6 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { renderDts } from "@prismshadow/penguin-library-http/iface-check";
+import { digest } from "./source-host.js";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
@@ -78,8 +79,8 @@ running harness's types afresh.
 ## Files
 
 - \`package.json\` — \`"type": "module"\`, and the manifest under \`penguin.modules\`: a module named
-  \`Workbench\` that requires \`host\` (\`@prismshadow/penguin-server#WorkbenchHost\`, from \`Host\`),
-  provides \`main\` (\`@prismshadow/penguin-server#WorkbenchMain\`) and contributes its tabs.
+  \`Workbench\` that requires \`host\` (\`penguin#WorkbenchHost\`, from \`Host\`),
+  provides \`main\` (\`penguin#WorkbenchMain\`) and contributes its tabs.
 - \`index.ts\` — TypeScript, never JavaScript. \`export default { modules: { Workbench: { create(ctx) {
   … } } } } satisfies WorkbenchPackage\`, types imported from \`@prismshadow/penguin-server/plugin\`
   (it resolves to \`.harness/plugin.d.ts\`; nothing to install).
@@ -258,6 +259,17 @@ export function installHarnessTypes(
   );
   fs.renameSync(staging, target);
   writeReadme(target);
+}
+
+/** The types and the table a workbench was written against, as a text that differs when they do; null without them. */
+export function harnessIdentity(dir: string): string | null {
+  try {
+    return [TYPES_FILE, TABLE_FILE]
+      .map((name) => digest(fs.readFileSync(path.join(dir, HARNESS_DIR, name))))
+      .join(":");
+  } catch {
+    return null;
+  }
 }
 
 /** The table the workbench was written against, or why it cannot be read. */
