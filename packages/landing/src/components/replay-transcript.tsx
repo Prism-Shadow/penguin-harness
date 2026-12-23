@@ -60,15 +60,21 @@ export default function ReplayTranscript({
   useLayoutEffect(() => {
     const box = view.current;
     if (!box || taken.current) return;
-    const card = [...box.querySelectorAll("[data-message]")]
-      .at(-1)
-      ?.querySelector('[data-floe="Evolution"]');
-    const bottom = box.scrollHeight - box.clientHeight;
+    box.style.paddingBottom = "";
+    const top = (element: Element) =>
+      element.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    const message = [...box.querySelectorAll("[data-message]")].at(-1);
+    const card = message?.querySelector('[data-floe="Evolution"]');
     const pinned = [...box.querySelectorAll<HTMLElement>("[data-pinned]")].at(-1);
-    const cardTop = card
-      ? card.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
-      : Infinity;
-    box.scrollTop = Math.min(bottom, cardTop - CARD_TOP - (pinned?.offsetHeight ?? 0));
+    const hidden = pinned?.offsetHeight ?? 0;
+    const bottom = box.scrollHeight - box.clientHeight;
+    const held = card ? top(card) - CARD_TOP - hidden : Infinity;
+    // The replay does not come to rest on a line cut in half: then the short card goes to the top too.
+    if (message && card && frame.done && held > bottom && top(message) - hidden < bottom) {
+      const padding = parseFloat(getComputedStyle(box).paddingBottom);
+      box.style.paddingBottom = `${padding + Math.ceil(held - bottom)}px`;
+    }
+    box.scrollTop = Math.min(box.scrollHeight - box.clientHeight, held);
   });
 
   const takeOver = () => {
