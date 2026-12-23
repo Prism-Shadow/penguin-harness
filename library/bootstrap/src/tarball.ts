@@ -662,8 +662,7 @@ async function resolveRootEsm(
   destDir: string,
   manifest: PackageManifest,
 ): Promise<
-  | { ok: true; abs: string; rel: string; ext: string; realRoot: string }
-  | { ok: false; reason: string }
+  { ok: true; abs: string; rel: string; realRoot: string } | { ok: false; reason: string }
 > {
   const realRoot = await fs.realpath(path.resolve(destDir)).catch(() => null);
   if (realRoot === null) {
@@ -687,7 +686,7 @@ async function resolveRootEsm(
       reason: `root entry ${JSON.stringify(`./${rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
     };
   }
-  return { ok: true, abs: confined.path, rel, ext, realRoot };
+  return { ok: true, abs: confined.path, rel, realRoot };
 }
 
 /**
@@ -742,19 +741,18 @@ async function verifyEntryStaticImports(
   if (!root.ok) return [root.reason];
   const packageIsEsm = manifest.type === "module";
   await initEsmLexer;
-  const visited = new Set<string>([root.rel]);
   const unresolved: string[] = [];
-  const queue = [{ abs: root.abs, rel: root.rel, ext: root.ext }];
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    if (current.ext === ".json") continue;
+  const canonicalRoot = path.resolve(destDir) === root.realRoot;
+  const files = new Set([root.abs]);
+  for (const file of files) {
+    if (path.extname(file).toLowerCase() === ".json") continue;
+    const rel = path.relative(root.realRoot, file).split(path.sep).join("/");
     let imports: ReturnType<typeof parseEsm>[0];
     try {
-      [imports] = parseEsm(await fs.readFile(current.abs, "utf8"));
+      [imports] = parseEsm(await fs.readFile(file, "utf8"));
     } catch (err) {
       unresolved.push(
-        `${current.rel} could not be parsed (${err instanceof Error ? err.message : String(err)})`,
+        `${rel} could not be parsed (${err instanceof Error ? err.message : String(err)})`,
       );
       continue;
     }
@@ -762,15 +760,18 @@ async function verifyEntryStaticImports(
       if (imp.d !== -1) continue;
       const spec = imp.n;
       if (spec === undefined) {
-        unresolved.push(`unparseable static import in ${current.rel}`);
+        unresolved.push(`unparseable static import in ${rel}`);
       } else if (isBuiltin(spec)) {
         continue;
       } else if (spec.startsWith("./") || spec.startsWith("../")) {
         if (/[\0\\?#]/.test(spec)) {
-          unresolved.push(`disallowed local import ${JSON.stringify(spec)} (from ${current.rel})`);
+          unresolved.push(`disallowed local import ${JSON.stringify(spec)} (from ${rel})`);
           continue;
         }
-        const local = resolveConfinedFile(path.resolve(path.dirname(current.abs), spec), destDir, {
+        const candidate = path.resolve(path.dirname(file), spec);
+        // Aliases still need their own lexical check for a shadowing package.json.
+        if (canonicalRoot && files.has(candidate)) continue;
+        const local = resolveConfinedFile(candidate, destDir, {
           rootReal: root.realRoot,
           explicitEntry: true,
           rejectNodeModules: true,
@@ -778,19 +779,13 @@ async function verifyEntryStaticImports(
         const ext = local.status === "ok" ? path.extname(local.path).toLowerCase() : "";
         if (local.status !== "ok" || (ext !== ".json" && !isEsmCodeExtension(ext, packageIsEsm))) {
           unresolved.push(
-            `missing or uncontained local import ${JSON.stringify(spec)} (from ${current.rel})`,
+            `missing or uncontained local import ${JSON.stringify(spec)} (from ${rel})`,
           );
           continue;
         }
-        const rel = path.relative(root.realRoot, local.path).split(path.sep).join("/");
-        if (!visited.has(rel)) {
-          visited.add(rel);
-          queue.push({ abs: local.path, rel, ext });
-        }
+        files.add(local.path);
       } else {
-        unresolved.push(
-          `unresolved external dependency ${JSON.stringify(spec)} (from ${current.rel})`,
-        );
+        unresolved.push(`unresolved external dependency ${JSON.stringify(spec)} (from ${rel})`);
       }
     }
   }
