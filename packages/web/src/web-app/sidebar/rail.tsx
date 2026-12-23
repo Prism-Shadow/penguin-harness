@@ -47,10 +47,10 @@ function LastConversation() {
       aria-disabled={!last && !loading ? true : undefined}
       className={cn(SIDEBAR_ROW, ROW_MENU_MARK, "aria-disabled:opacity-50")}
       onClick={() => {
-        if (page === null) return;
+        if (!last) return;
         // The current Agent follows the opened conversation's.
         setCurrentAgentId(last.agentId);
-        navigate(page);
+        navigate(`/chat/${last.sessionId}`);
       }}
     >
       <RowIcon>
