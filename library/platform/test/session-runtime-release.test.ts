@@ -268,6 +268,26 @@ describe("a runtime dropped from the active table", () => {
     expect(disposed).toEqual(["stranded"]);
   });
 
+  it("still counts as owing a report after a reload replaced it", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    let running = true;
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        hasRunningBackgroundSubagents: () => running,
+        hasOutstandingBackgroundWork: () => running,
+      }),
+    );
+    loader = { load: async (loaded) => fakeSession(loaded.sessionId) };
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+
+    expect(manager.isQuiescent(row.sessionId)).toBe(false);
+    running = false;
+    expect(manager.isQuiescent(row.sessionId)).toBe(true);
+  });
+
   it.each([
     ["at once", "afterwards"],
     ["later", "afterwards"],

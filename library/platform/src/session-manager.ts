@@ -924,7 +924,7 @@ export class SessionManager {
   isQuiescent(sessionId: string): boolean {
     if (this.statusOf(sessionId) !== "idle") return false;
     const entry = this.entries.get(sessionId);
-    return !(entry?.session.hasOutstandingBackgroundWork?.() ?? false);
+    return entry === undefined || this.quiescentNow(entry);
   }
 
   /**
@@ -947,9 +947,15 @@ export class SessionManager {
     return this.quiescence.end(sessionId);
   }
 
-  /** Whether the entry's Session owes no background report right now (see isQuiescent). */
+  /**
+   * Whether the entry's Session owes no background report right now (see isQuiescent): neither
+   * its runtime nor one a reload replaced, whose reports it hands over too.
+   */
   private quiescentNow(entry: RuntimeEntry): boolean {
-    return !(entry.session.hasOutstandingBackgroundWork?.() ?? false);
+    if (entry.session.hasOutstandingBackgroundWork?.()) return false;
+    for (const [runtime, cleanup] of entry.retired ?? [])
+      if (!cleanup && runtime.hasOutstandingBackgroundWork?.()) return false;
+    return true;
   }
 
   /**
