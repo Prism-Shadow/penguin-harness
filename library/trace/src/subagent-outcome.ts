@@ -38,14 +38,39 @@ const USER_ABORTS: ReadonlySet<string> = new Set([
   "compaction_interrupted",
 ]);
 
+/** What tells a user's stop of a round from a server shutdown recorded as one. */
+export interface StopContext {
+  /** The parent's own Task records (`task_begin`, `task_end`, `abort`) in file order. */
+  parentTasks: readonly AmspRecord[];
+  /** When this process began to write Traces (epoch ms). */
+  startedAtMs: number;
+}
+
+/**
+ * Whether an interruption recorded as the user's at `atMs` surely was: a process that names its
+ * shutdown wrote it. That is this one, or the one that ended the parent's Task which was open at
+ * the time with such a name. (With no Task open, the live report had been delivered.)
+ */
+function surelyTheUsers(atMs: number, { parentTasks, startedAtMs }: StopContext): boolean {
+  if (atMs >= startedAtMs) return true;
+  let beganAt = Number.NaN;
+  for (const record of parentTasks) {
+    const { type, error_code } = record.payload as { type?: string; error_code?: string };
+    if (type === "task_begin") beganAt = Date.parse(record.timestamp);
+    else if (error_code === "server_shutdown" && beganAt <= atMs) {
+      if (atMs <= Date.parse(record.timestamp)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * The outcome of the latest round in `records` (the child's main-layer records in file order).
- * `stopIsUsers` answers whether a user's interruption recorded at that time (epoch ms) was
- * surely one, and not a server shutdown.
+ * Without a `context`, a user's stop reads as an interruption that may have been a restart.
  */
 export function lastRoundOutcome(
   records: readonly AmspRecord[],
-  stopIsUsers: (atMs: number) => boolean = () => false,
+  context?: StopContext,
 ): SubagentRoundOutcome {
   const main = records.filter((r) => !r.origin?.length);
   let begin = -1;
@@ -105,7 +130,12 @@ export function lastRoundOutcome(
       detail: `[subagent interrupted: the server restarted before it finished; ${CONTINUE_HINT}]`,
     };
   }
-  if (abortCode !== null && USER_ABORTS.has(abortCode) && stopIsUsers(abortedAt)) {
+  if (
+    abortCode !== null &&
+    USER_ABORTS.has(abortCode) &&
+    context &&
+    surelyTheUsers(abortedAt, context)
+  ) {
     // What a live report of the stop says.
     return { status: "stopped", prompt, lastText, detail: "stopped by the user" };
   }
@@ -140,21 +170,6 @@ export function lastRoundOutcome(
     lastText,
     detail: lastText ? "" : "[subagent finished without a text answer]",
   };
-}
-
-/** When each of a Session's own Tasks that a server shutdown ended began and ended (epoch ms). */
-export function tasksCutByShutdown(
-  records: readonly AmspRecord[],
-): { beganAt: number; endedAt: number }[] {
-  const out: { beganAt: number; endedAt: number }[] = [];
-  let beganAt = Number.NaN;
-  for (const record of records) {
-    if (payloadType(record) === "task_begin") beganAt = Date.parse(record.timestamp);
-    else if ((record.payload as { error_code?: string }).error_code === "server_shutdown") {
-      out.push({ beganAt, endedAt: Date.parse(record.timestamp) });
-    }
-  }
-  return out;
 }
 
 function payloadType(record: AmspRecord): string | undefined {
