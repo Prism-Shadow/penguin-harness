@@ -72,6 +72,18 @@ ${reportButtons(t, true)}`,
 
 ${reportButtons(t, false)}`,
     },
+    ...(
+      [
+        ["attempts-apart", t.attemptsApart, [79.4, 65.8, 55.7]],
+        ["attempts-tied", t.attemptsTied, [91, 74.3, 74.3]],
+        ["attempts-level", t.attemptsLevel, [90, 90, 90]],
+      ] as const
+    ).map(([id, caption, values]) => ({
+      id,
+      caption,
+      reply: `<Evolution phase="done" outcome="rolled_back" agent={{ from: 1, to: 1 }} versions={["V1", "V2", "V3"]}
+  scores={${js([{ name: total, values, max: 100, total: true }])}} />`,
+    })),
     {
       id: "rolled-back-check",
       caption: t.rolledBackCheck,
