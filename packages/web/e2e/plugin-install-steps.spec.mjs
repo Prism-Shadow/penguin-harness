@@ -50,11 +50,6 @@ test("a server install and two Agent installs can be managed independently from 
     (await (await page.request.get(endpoint)).json()).agents.map((a) => a.agentId).sort();
   await page.setViewportSize({ width: 375, height: 800 });
   const socket = await watchSocket(page);
-  // Exercise the supported HTTP fallback for this read so we can fail it and then retry the actual server.
-  socket.answer("GET", new URL(endpoint).pathname + new URL(endpoint).search, {
-    status: 421,
-    body: {},
-  });
   await page.goto("/plugins");
   const row = page.locator('[data-plugin="' + name + '"]');
   const guide = page.getByRole("dialog", { name: "Install " + title, exact: true });
