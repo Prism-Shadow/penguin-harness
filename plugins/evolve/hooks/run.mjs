@@ -202,7 +202,15 @@ export function goOn(run) {
     minutes: Math.ceil(spent.duration_s / 60) + LIMIT.minutes,
     tokens: spentTokens(spent) + LIMIT.tokens,
   };
-  for (const key of ["outcome", "finished_at", "reported", "asked_report", "corrected", "fault", "passed_on"])
+  for (const key of [
+    "outcome",
+    "finished_at",
+    "reported",
+    "asked_report",
+    "corrected",
+    "fault",
+    "passed_on",
+  ])
     delete run[key];
   run.status = "running";
   searchOn(run.cases[run.at]);
