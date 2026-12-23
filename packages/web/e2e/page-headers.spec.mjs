@@ -217,7 +217,7 @@ async function survey(widths) {
       let now = header(phone);
       // The sidebar beside an open panel answers a width once it has lasted (WIDTH_LASTS_MS, 150),
       // and the panel answers the room the sidebar has left. What stays wrong is wrong.
-      for (let i = 0; i < 4 && (now.faults.length > 0 || (i === 0 && now.cut !== null)); i++) {
+      for (let i = 0; i < 4 && (now.faults.length > 0 || now.cut !== null); i++) {
         await new Promise((done) => setTimeout(done, 200));
         await drawn();
         now = header(phone);
