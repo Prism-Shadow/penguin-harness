@@ -204,6 +204,8 @@ describe("settings search", () => {
     ["切换到英文", "language"],
     ["切换到深色", "color-mode"],
     ["改成深色", "color-mode"],
+    ["调成大字号", "text-size"],
+    ["设成大字号", "text-size"],
     ["换头像", "avatar"],
     ["关闭通知", "category-notifications"],
     ["设置代理", "proxy-address"],
