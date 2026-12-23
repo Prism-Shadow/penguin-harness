@@ -160,6 +160,26 @@ describe("the message box's layouts", () => {
   })
 })
 
+it("reads nothing of a page that goes together with the box", () => {
+  show(
+    <div data-prompt-input-room="">
+      <div data-prompt-input-page="">
+        <p>Text</p>
+      </div>
+      <PromptInputDock>
+        <PromptInput>
+          <PromptInputTextarea hints={["Message"]} />
+        </PromptInput>
+      </PromptInputDock>
+    </div>
+  )
+  const read = vi.spyOn(Element.prototype, "getBoundingClientRect")
+  act(() => root!.unmount())
+  root = null
+  expect(read).not.toHaveBeenCalled()
+  read.mockRestore()
+})
+
 describe("a list open over the text", () => {
   // jsdom lays nothing out: the heights a low window would give, the list's own by its limit.
   const heights = (room: number, beside: number, list: number) => {

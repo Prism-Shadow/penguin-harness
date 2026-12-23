@@ -11,12 +11,12 @@ import { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ProjectEvents } from "@prismshadow/penguin-library-project";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config, Db, Hmr, Log, Reassembly } from "../../hmr/capabilities.js";
+import type { Config, Db, Hmr, Log, ReassemblyChange } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
-import { pluginBases, readPluginClosure } from "../../plugin/loader.js";
+import { pluginBases, readPluginClosure } from "@prismshadow/penguin-library-plugin/loader";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import { installsChanged } from "../../services/installs-changed.js";
@@ -38,11 +38,16 @@ export { adminPluginRoutes } from "@prismshadow/penguin-library-plugin/routes/ad
   },
 })
 export class AdminPluginRoutes {
+  readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
+
+  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+    this.#apply = apply;
+  }
+
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly db!: Db;
   @Use() private readonly log!: Log;
-  @Use() private readonly reassembly!: Reassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly library!: PluginLibrary;
@@ -76,7 +81,7 @@ export class AdminPluginRoutes {
         },
         agentName: async (projectId, agentId) =>
           (await agentConfig.readCardMeta(projectId, agentId)).name,
-        apply: (change) => this.reassembly.reassemble(change),
+        apply: this.#apply,
         closure: () => readPluginClosure(root, machineId),
         removePackage: (name) => this.packages.remove(root, name),
         invalidate: (projectId, agentId) => {

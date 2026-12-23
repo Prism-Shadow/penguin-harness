@@ -67,7 +67,7 @@ Pass `open` to `useFind` and `onClose` to the bar. `Escape` closes the bar but n
 
 ### Your Own Search
 
-Without `useFind`, pass `query`, `index`, `count` and the handlers yourself.
+Without `useFind`, pass `query`, `index`, `count` and the handlers yourself. Pass `searching` while your search is still running.
 
 <ComponentPreview
   name="find-bar-custom"
@@ -101,6 +101,7 @@ The row. It accepts the props of [Input Group](/docs/components/input-group), an
 | `onQueryChange`     | `(query: string) => void`     | -       | Called as the user types.                         |
 | `index`             | `number`                      | -       | The current match, from 0; -1 for none.           |
 | `count`             | `number`                      | -       | The number of matches.                            |
+| `searching`         | `boolean`                     | `false` | The count isn't final yet: with no match so far, the counter stays empty instead of saying "No results". |
 | `onNext`            | `() => void`                  | -       | Go to the next match.                             |
 | `onPrevious`        | `() => void`                  | -       | Go to the previous match.                         |
 | `onClose`           | `() => void`                  | -       | Called on close. Also shows the close button.     |

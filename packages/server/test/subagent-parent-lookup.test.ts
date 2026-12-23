@@ -16,7 +16,7 @@
  * - Given a Session that names the subagent without having spawned it, it is not its parent.
  */
 import fs from "node:fs/promises";
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionMeta, subagentEvent, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
@@ -120,26 +120,30 @@ describe("the parents of subagents' Sessions stored without them", () => {
   async function rowsRead(fn: () => Promise<unknown>): Promise<number> {
     let rows = 0;
     const db: DatabaseSync = t.deps.db;
-    const prepare = db.prepare.bind(db);
-    const spy = vi.spyOn(db, "prepare").mockImplementation((sql) => {
-      const statement = prepare(sql);
-      const { get, all } = statement;
-      statement.get = ((...args: Parameters<typeof get>) => {
-        const row = get.apply(statement, args);
-        if (row !== undefined) rows++;
-        return row;
-      }) as typeof get;
-      statement.all = ((...args: Parameters<typeof all>) => {
-        const found = all.apply(statement, args);
-        rows += found.length;
-        return found;
-      }) as typeof all;
-      return statement;
+    // Every statement's: the modules hold the connection's `prepare` from before any test ran.
+    const statements = Object.getPrototypeOf(db.prepare("SELECT 1")) as StatementSync;
+    const { get, all } = statements;
+    const one = vi.spyOn(statements, "get").mockImplementation(function (
+      this: StatementSync,
+      ...args: Parameters<typeof get>
+    ) {
+      const row = get.apply(this, args);
+      if (row !== undefined) rows++;
+      return row;
+    });
+    const list = vi.spyOn(statements, "all").mockImplementation(function (
+      this: StatementSync,
+      ...args: Parameters<typeof all>
+    ) {
+      const found = all.apply(this, args);
+      rows += found.length;
+      return found;
     });
     try {
       await fn();
     } finally {
-      spy.mockRestore();
+      one.mockRestore();
+      list.mockRestore();
     }
     return rows;
   }

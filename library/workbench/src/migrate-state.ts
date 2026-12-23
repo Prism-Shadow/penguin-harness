@@ -36,8 +36,16 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
-import { isWorkbenchId, readFolder, readLoadedSource, type WorkbenchFolder } from "./store.js";
+import {
+  DISABLED_MARKER,
+  isWorkbenchId,
+  readFolder,
+  readLoadedSource,
+  writeSwitch,
+  type WorkbenchFolder,
+} from "./store.js";
 
 /** How long an entry must have been left alone before it is moved. */
 export const SETTLE_MS = 10 * 60 * 1000;
@@ -51,6 +59,10 @@ export interface StateMigrationOptions {
   log?: (line: string) => void;
   /** The old folders were just written by the server itself, so none needs to settle. */
   settled?: boolean;
+  /** Files with mtimeMs <= settledBefore were written by workflow conversion and need not wait. */
+  settledBefore?: number;
+  /** The deployment's Agent State engine (or lazy getter), resolved only when legacy history exists. */
+  engine?: GitEngine | (() => GitEngine);
 }
 
 /** One version a `versions.json` lists, readable, with the time it was recorded. */
@@ -96,34 +108,42 @@ export async function ensureWorkbenchLinkTarget(agentDir: string): Promise<void>
 
 export async function migrateWorkbenchesIntoState(
   agentDir: string,
-  opts: StateMigrationOptions = {},
-): Promise<void> {
+  opts: StateMigrationOptions,
+): Promise<string[]> {
   const old = path.join(agentDir, "workbenches");
   const target = path.join(agentDir, "agent_state", "workbenches");
-  let kind: import("node:fs").Stats;
-  try {
-    kind = await fs.lstat(old);
-  } catch (err) {
-    if (codeOf(err) === "ENOENT") return;
-    throw err;
-  }
-  if (kind.isSymbolicLink()) {
-    await fs.mkdir(target, { recursive: true });
-    return;
-  }
-  if (!kind.isDirectory()) return;
-
   const log = opts.log ?? ((line: string) => console.log(line));
   const once = (key: string, line: string) => {
     if (reported.has(key)) return;
     reported.add(key);
     log(line);
   };
+  let kind: import("node:fs").Stats;
+  try {
+    kind = await fs.lstat(old);
+  } catch (err) {
+    if (codeOf(err) === "ENOENT") return [];
+    throw err;
+  }
+  if (kind.isSymbolicLink()) {
+    await fs.mkdir(target, { recursive: true });
+    return [];
+  }
+  if (!kind.isDirectory()) return [];
+
+  // Carry the Agent-wide off marker forward BEFORE publishing any migrated workbench into State.
+  const legacyDisabled = path.join(old, DISABLED_MARKER);
+  if (await exists(legacyDisabled)) {
+    await fs.mkdir(target, { recursive: true });
+    await writeSwitch(target, false);
+    await fs.rm(legacyDisabled, { force: true });
+  }
   const taken = new Set(
     (await fs.readdir(target).catch(() => [] as string[])).map((name) => folded(name)),
   );
   const ready: WorkbenchFolder[] = [];
   const others: string[] = [];
+  const pending: string[] = [];
   for (const entry of (await fs.readdir(old, { withFileTypes: true })).sort((a, b) =>
     a.name.localeCompare(b.name),
   )) {
@@ -135,8 +155,15 @@ export async function migrateWorkbenchesIntoState(
       continue;
     }
     // Still being written: a later access looks again.
-    if (opts.settled !== true && !(await (folder ? sourceSettled(folder) : entrySettled(dir))))
+    if (
+      opts.settled !== true &&
+      !(await (folder
+        ? sourceSettled(folder, opts.settledBefore)
+        : entrySettled(dir, opts.settledBefore)))
+    ) {
+      if (entry.isDirectory() && isWorkbenchId(entry.name)) pending.push(entry.name);
       continue;
+    }
     if (folder === null) {
       others.push(dir);
       continue;
@@ -156,26 +183,64 @@ export async function migrateWorkbenchesIntoState(
   }
   const history = path.join(agentDir, "workbenches-history");
   if (ready.length > 0) {
-    const repo = new AgentStateRepo({
-      gitdir: agentStateRepoDir(agentDir),
-      now: () => new Date(),
-      log: (line) => log(`[workbenches] ${line}`),
-    });
+    let repo: AgentStateRepo | null = null;
+    const resolveRepo = (): AgentStateRepo | null => {
+      if (repo !== null) return repo;
+      if (opts.engine === undefined) return null;
+      const resolved = typeof opts.engine === "function" ? opts.engine() : opts.engine;
+      repo = new AgentStateRepo({
+        gitdir: agentStateRepoDir(agentDir),
+        now: () => new Date(),
+        log: (line) => log(`[workbenches] ${line}`),
+        engine: resolved,
+      });
+      return repo;
+    };
     await fs.mkdir(target, { recursive: true });
     for (const folder of ready) {
+      const copies = path.join(history, folder.id);
+      let hasHistory = false;
       try {
-        await importVersions(repo, folder, path.join(history, folder.id), log);
+        hasHistory = await exists(copies);
       } catch (err) {
-        log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
+        log(
+          `[workbenches] ${copies} could not be checked; keeping ${folder.id} pending to preserve legacy history: ${messageOf(err)}`,
+        );
+        pending.push(folder.id);
+        continue;
+      }
+      if (hasHistory) {
+        if (opts.engine === undefined) {
+          // Leave history-bearing folders pending until a caller with an engine runs.
+          pending.push(folder.id);
+          continue;
+        }
+        let activeRepo: AgentStateRepo | null;
+        try {
+          activeRepo = resolveRepo();
+        } catch (err) {
+          log(`[workbenches] ${folder.id}: engine unavailable, keeping pending: ${messageOf(err)}`);
+          pending.push(folder.id);
+          continue;
+        }
+        if (activeRepo !== null) {
+          try {
+            await importVersions(activeRepo, folder, copies, log);
+          } catch (err) {
+            // Best-effort legacy import: still move the live workbench and back up the old copies
+            // so a broken repo never strands the workbench (pinned by workbench-state-migration.test.ts).
+            log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
+          }
+        }
       }
       try {
         await fs.rename(folder.dir, path.join(target, folder.id));
       } catch (err) {
         log(`[workbenches] ${folder.dir} not moved: ${messageOf(err)}`);
+        pending.push(folder.id);
         continue;
       }
-      const copies = path.join(history, folder.id);
-      if (!(await exists(copies))) continue;
+      if (!hasHistory) continue;
       await backUp(copies, path.join(backupDir, "workbenches-history")).catch((err) => {
         log(`[workbenches] ${copies} kept in place: ${messageOf(err)}`);
       });
@@ -183,6 +248,7 @@ export async function migrateWorkbenchesIntoState(
     await fs.rmdir(history).catch(() => undefined);
   }
   await linkOldPlace(old, target, once);
+  return pending;
 }
 
 /** Replaces the emptied old directory with a link to the new one; a real directory otherwise. */
@@ -191,14 +257,13 @@ async function linkOldPlace(
   target: string,
   once: (key: string, line: string) => void,
 ): Promise<void> {
-  if (reported.has(`link:${old}`)) return;
+  await fs.mkdir(target, { recursive: true });
   try {
     // Fails while anything is left in it, which then waits for a later access.
     await fs.rmdir(old);
   } catch {
     return;
   }
-  await fs.mkdir(target, { recursive: true });
   try {
     // A junction needs no privilege on Windows and takes an absolute target; elsewhere a
     // relative one keeps the link valid wherever the data root is moved.
@@ -214,22 +279,31 @@ async function linkOldPlace(
  * Whether no source file of the workbench changed for SETTLE_MS. Its `state.json` and dot entries
  * are the server's own writes, not an Agent's, and do not count.
  */
-async function sourceSettled(folder: WorkbenchFolder): Promise<boolean> {
+async function sourceSettled(folder: WorkbenchFolder, settledBefore?: number): Promise<boolean> {
   const since = Date.now() - SETTLE_MS;
   for (const rel of folder.files) {
     const stat = await fs.lstat(path.join(folder.dir, rel)).catch(() => null);
-    if (stat === null || stat.mtimeMs > since) return false;
+    if (stat === null) return false;
+    if (stat.mtimeMs > since && (settledBefore === undefined || stat.mtimeMs > settledBefore)) {
+      return false;
+    }
   }
   return true;
 }
 
 /** Whether nothing in `file` (itself, and everything under it) changed for SETTLE_MS. */
-async function entrySettled(file: string): Promise<boolean> {
+async function entrySettled(file: string, settledBefore?: number): Promise<boolean> {
   const stat = await fs.lstat(file).catch(() => null);
-  if (stat === null || stat.mtimeMs > Date.now() - SETTLE_MS) return false;
+  if (stat === null) return false;
+  if (
+    stat.mtimeMs > Date.now() - SETTLE_MS &&
+    (settledBefore === undefined || stat.mtimeMs > settledBefore)
+  ) {
+    return false;
+  }
   if (!stat.isDirectory()) return true;
   for (const name of await fs.readdir(file).catch(() => [] as string[])) {
-    if (!(await entrySettled(path.join(file, name)))) return false;
+    if (!(await entrySettled(path.join(file, name), settledBefore))) return false;
   }
   return true;
 }

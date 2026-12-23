@@ -31,9 +31,9 @@
  * - Given an admin uninstalling the last Agent's copy with the library's removal ticked, the
  *   uninstall dialog stays on top to its end, and the lists are read again only once it closes.
  * - Given a module the build ships that another Project's shared table lists, the detail's
- *   Disable server module is held and described by the shared tag and its hint.
+ *   Remove from this Project is held and described by the shared tag and its hint.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSummary, PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import {
@@ -279,7 +279,7 @@ describe("the guide of a plugin not on the server", () => {
       }
       const flow = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
       expect(flow.textContent).toContain(words.askBody);
-      expect(buttonWithText(words.installServer, flow)).toBeUndefined();
+      expect(buttonWithText(en.skills.install, flow)).toBeUndefined();
       await click(buttonWithText(words.askAdmin, flow)!);
       expect(onAskAdmin).toHaveBeenCalledOnce();
       expect(onInstallServer).not.toHaveBeenCalled();
@@ -313,6 +313,43 @@ function deferredInstall() {
 }
 
 describe("the install this guide ran, once the server has the plugin", () => {
+  it("retries a library timeout without downloading or starting the service again", async () => {
+    const server = deferredInstall();
+    const refresh = vi.fn();
+    const before = props({ onInstallServer: server.fn, onRefreshLibrary: refresh });
+    const page = await show(before);
+    await click(installControl(en.skills.install)!);
+    await install();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      await act(async () => server.settle(true));
+      expect(runSteps()).toEqual(["fetch:done", "modules:done", "agent:helper:current"]);
+      expect(buttonWithText(en.common.cancel, dialog()!)).toBeUndefined();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(32_000);
+      });
+      expect(refresh).toHaveBeenCalled();
+      expect(runSteps()).toEqual(["fetch:done", "modules:done", "agent:helper:failed"]);
+      expect(dialog()!.textContent).toContain(en.plugins.run.libraryTimeout);
+      expect(before.onToggleInstall).not.toHaveBeenCalled();
+      refresh.mockClear();
+      await click(buttonWithText(en.common.retry, dialog()!)!);
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(server.fn).toHaveBeenCalledOnce();
+      expect(runSteps()).toEqual(["fetch:done", "modules:done", "agent:helper:current"]);
+      await page.rerender(h(LocaleProvider, null, h(PluginCard, { ...before, row: installedRow })));
+      expect(trailDone()).toBe(true);
+      expect(before.onToggleInstall).toHaveBeenCalledExactlyOnceWith(
+        "helper",
+        LIBRARY,
+        true,
+        quiet,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("installs on the chosen Agent, then says the plugin is ready and who has it", async () => {
     const server = deferredInstall();
     const before = props({ onInstallServer: server.fn });
@@ -367,6 +404,7 @@ describe("the install as one run", () => {
     // Not read yet, so the guide asks where it goes.
     await install();
     expect(runSteps()).toEqual(["fetch:current", "agent:helper:pending", "apps:pending"]);
+    expect(dialog()!.textContent).toContain(guide.stepOf(1, 3));
     server.settle(true);
     const installs = new Map([
       [
@@ -499,6 +537,21 @@ describe("cancelling an install", () => {
     }
     return fold.querySelector('[role="log"]')!.textContent!;
   };
+
+  it("undoes a completed download when cancelled while waiting for the library", async () => {
+    const server = deferredInstall();
+    const onRemoveFromLibrary = vi.fn(async () => null);
+    const p = props({ row: flashRow, onInstallServer: server.fn, onRemoveFromLibrary });
+    await show(p);
+    await click(installControl(en.skills.install)!);
+    await install();
+    await act(async () => server.settle(true));
+    expect(runSteps()).toEqual(["fetch:done", "agent:helper:current", "apps:pending"]);
+    await click(cancelButton()!);
+    expect(onRemoveFromLibrary).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
+    expect(runSteps()).toEqual(["fetch:pending", "agent:helper:stopped", "apps:pending"]);
+  });
 
   it("cancels during the download: the server rolls back, the guide says so, and a second install lands", async () => {
     const server = deferredInstall();
@@ -755,6 +808,42 @@ describe("a plugin on the server", () => {
     expect(p.onToggleInstall).toHaveBeenCalledWith("writer", LIBRARY, true, quiet);
   });
 
+  it("reopens a background Agent step without starting a second install", async () => {
+    let finish!: (ok: boolean) => void;
+    const onToggleInstall = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const { container } = await show(threeAgents({ onToggleInstall }));
+    await click(installControl(en.skills.install)!);
+    await install();
+    expect(runSteps()).toEqual(["agent:default_agent:current"]);
+    // One step needs no count.
+    expect(dialog()!.textContent).not.toContain(guide.stepOf(1, 1));
+    await click(buttonWithText(words.background, dialog()!)!);
+    const busy = () => container.querySelector<HTMLElement>('[data-market-action="busy"]');
+    expect(busy()!.textContent).toBe(words.stepShort.installing);
+    await click(busy()!);
+    expect(runSteps()).toEqual(["agent:default_agent:current"]);
+    finish(true);
+    await waitFor(trailDone);
+    expect(onToggleInstall).toHaveBeenCalledOnce();
+    expect(busy()).toBeNull();
+  });
+
+  it("says how an install it only watched has ended", async () => {
+    const p = props({ busy: true, stage: { stage: "checking" } });
+    const shown = await show(p);
+    await click(installControl(words.stepShort.checking)!);
+    const heading = () => dialog()!.querySelector("h3")!.textContent!;
+    expect(heading()).toContain(guide.installingTitle("computer-use"));
+    const end = (over: Partial<PluginCardProps>) =>
+      shown.rerender(h(LocaleProvider, null, h(PluginCard, { ...p, busy: false, ...over })));
+    await end({
+      failure: { failure: { text: "no", report: null }, stage: null, progress: null },
+    });
+    expect(heading()).toBe(words.failedTitle("computer-use"));
+    await end({ row: installedRow, status: "installed" });
+    expect(heading()).toBe(words.doneTitle("computer-use"));
+  });
+
   it("creates a blank Agent as a step of the run when that, the last choice, is chosen", async () => {
     const fetch = stubFetch(() =>
       json({ agent: { agentId: "computer_use", name: "computer-use" } }),
@@ -852,7 +941,7 @@ describe("the detail of a plugin an admin put on the server", () => {
     const onServerUninstall = vi.fn();
     await show(props({ row: installedRow, status: "installed", onServerUninstall }));
     await click(opener());
-    await click(buttonNamed(`${words.uninstallServer} computer-use`)!);
+    await click(buttonNamed(`${en.plugins.uninstallRun.fromServer} · computer-use`)!);
     expect(onServerUninstall).toHaveBeenCalledTimes(1);
   });
 
@@ -889,7 +978,7 @@ describe("the detail of a plugin an admin put on the server", () => {
     });
     await show(p);
     await click(opener());
-    await click(buttonNamed(`${en.skills.uninstall} helper`)!);
+    await click(buttonNamed(`${en.plugins.uninstallRun.fromAgent} · helper`)!);
     const also = await vi.waitFor(() => {
       const box = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
         (input) =>
@@ -901,11 +990,12 @@ describe("the detail of a plugin an admin put on the server", () => {
       return box!;
     });
     await click(also);
-    await click(buttonWithText(en.skills.uninstall, dialog()!)!);
+    // The box widens what the button does, and its words with it.
+    await click(buttonWithText(en.plugins.uninstallRun.fromServer, dialog()!)!);
     await vi.waitFor(() => expect(trailDone()).toBe(true));
     expect(removed).toHaveBeenCalledOnce();
     // Done, and still the dialog on top: nothing has been read again under it.
-    expect(dialogName()).toBe(en.plugins.uninstallRun.flowTitle("computer-use"));
+    expect(dialogName()).toBe(en.plugins.uninstallRun.flowTitle("computer-use", "server"));
     expect(reload).not.toHaveBeenCalled();
     await click(buttonWithText(words.finish, dialog()!)!);
     expect(reload).toHaveBeenCalledOnce();
@@ -916,7 +1006,7 @@ describe("the detail of a plugin an admin put on the server", () => {
       props({ row: installedRow, status: "installed", isAdmin: false, onServerUninstall: vi.fn() }),
     );
     await click(opener());
-    expect(buttonNamed(`${words.uninstallServer} computer-use`)).toBeUndefined();
+    expect(buttonNamed(`${en.plugins.uninstallRun.fromServer} · computer-use`)).toBeUndefined();
   });
 });
 
@@ -954,7 +1044,6 @@ describe("a shipped Skill with a Project server module", () => {
     await show(props({ row: row("none"), isAdmin: false }));
     await click(installControl(en.skills.install)!);
     expect(dialog()!.textContent).toContain(words.projectServiceOff);
-    expect(buttonWithText(words.enableNow, dialog()!)).toBeUndefined();
     expect(dialog()!.querySelector("[data-guide-location]")).not.toBeNull();
     expect(dialog()!.querySelector<HTMLButtonElement>("[data-guide-install]")!.disabled).toBe(
       false,
@@ -971,7 +1060,7 @@ describe("a shipped Skill with a Project server module", () => {
 });
 
 describe("a shipped module another Project shares", () => {
-  it("holds the detail's Disable server module, described by the shared tag and its hint", async () => {
+  it("holds the detail's Remove from this Project, described by the shared tag and its hint", async () => {
     const shared: PluginRow = {
       key: "module:@penguinharness/sandbox-bwrap",
       name: "sandbox-bwrap",
@@ -987,7 +1076,7 @@ describe("a shipped module another Project shares", () => {
     };
     await show(props({ row: shared, status: "installed", layout: "row", marketCard: false }));
     await click(document.querySelector<HTMLElement>("[data-plugin] button")!);
-    const disable = buttonNamed(`${words.disableModule} sandbox-bwrap`)!;
+    const disable = buttonNamed(`${en.plugins.uninstallRun.fromProject} · sandbox-bwrap`)!;
     // Held with a reason, it keeps the pointer for it: `aria-disabled` rather than `disabled`.
     expect(disable.getAttribute("aria-disabled")).toBe("true");
     const ids = disable.getAttribute("aria-describedby")!.split(" ");

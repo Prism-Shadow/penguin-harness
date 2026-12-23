@@ -36,7 +36,7 @@ describe("installed plugins", () => {
   /**
    * Ships a package the way the build does: under the installation's `plugins/` prefix,
    * named in that prefix's manifest. The installation is what `process.argv[1]` points
-   * into (plugin/loader.ts pluginBases), so the test app's program entry is pointed at a
+   * into (pluginBases), so the test app's program entry is pointed at a
    * directory of the temp root for the file's duration.
    */
   const ship = async (pkg: ClassPackage) => {
@@ -160,6 +160,23 @@ describe("installed plugins", () => {
     // A specifier with no package on the machine is a configuration error, not a pending restart.
     expect(res.plugins[0]!.error).toMatch(/not installed on this machine/);
     expect(res.restartPending).toBe(false);
+  });
+
+  it("does not show a listed plugin that only earlier builds shipped, and a rewrite keeps the entry", async () => {
+    const former = "@penguinharness/agent-state-git";
+    await fs.writeFile(
+      listFile(),
+      `models = []\n[plugins]\n"${former}" = "*"\n"@acme/not-installed" = "*"\n`,
+    );
+    const names = async () => (await view()).plugins.map((p) => p.specifier);
+    expect(await names()).toEqual(["@acme/not-installed"]);
+    const res = await admin.delete(
+      "/api/projects/default_project/plugins/installed?specifier=@acme/not-installed",
+    );
+    expect(res.status).toBe(200);
+    expect(await names()).toEqual([]);
+    // An older build that opens the data again finds it listed.
+    expect(await fs.readFile(listFile(), "utf8")).toContain(`"${former}" = "*"`);
   });
 
   it("rewrites the list for an admin, and refuses everyone else", async () => {

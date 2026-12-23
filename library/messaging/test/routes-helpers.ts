@@ -8,6 +8,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
@@ -57,9 +58,12 @@ export function stubBridge(): MessagingRouteDeps["messaging"] {
 /** The repos and the access decision one suite shares, on one in-memory database. */
 export function makeStores() {
   const db = openDatabase(":memory:");
+  db.exec(SCOPE_SCHEMA_SQL);
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  scopeNodes.setup();
   const sessionsRepo = wire(SessionsRepo, { db });
   const messagingRepo = wire(MessagingBindingsRepo, { db });
-  const projects = wire(ProjectsRepo, { db });
+  const projects = wire(ProjectsRepo, { db, scopeNodes });
   const members = wire(MembersRepo, { db });
   // Display names only reach listProjects, which no route test here asks for.
   const projectConfig = wire(ProjectConfigService, {

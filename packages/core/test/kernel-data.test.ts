@@ -1,4 +1,5 @@
 /** TS assignability over data definitions — the rules arktype's intersection-based `extends` does not give. */
+import { type } from "arktype";
 import { describe, expect, it } from "vitest";
 import { dataExtends } from "../src/kernel/index.js";
 import type { TypeTable } from "../src/kernel/index.js";
@@ -119,5 +120,45 @@ describe("named types and $ref", () => {
   it("a dangling reference fits nothing and takes nothing", () => {
     expect(dataExtends({ $ref: "nope" }, "unknown", {})).toBe(true); // unknown takes anything
     expect(dataExtends("string", { $ref: "nope" }, {})).toBe(false);
+  });
+
+  // Plain primitives, literals and literal unions are decided without compiling them, and the
+  // answer has to be arktype's own for every pair, including the ones that fall back to it.
+  it("leaf answers match arktype's for primitives, literals and literal unions", () => {
+    const leaves = [
+      "string",
+      "number",
+      "boolean",
+      "null",
+      "undefined",
+      "bigint",
+      "symbol",
+      "object",
+      "unknown",
+      "never",
+      "true",
+      "false",
+      "'a'",
+      '"a"',
+      "'b'",
+      "''",
+      "0",
+      "1",
+      "-1",
+      "1.5",
+      "'a'|'b'",
+      "'a' | 'c'",
+      "true|false",
+      "string|number",
+      "'a'|number",
+      "1|2",
+      "null|undefined",
+      "string > 0",
+      "number.integer",
+      "string[]",
+    ];
+    for (const a of leaves)
+      for (const b of leaves)
+        expect(dataExtends(a, b), `${a} ⊆ ${b}`).toBe(type.raw(a).extends(type.raw(b)));
   });
 });

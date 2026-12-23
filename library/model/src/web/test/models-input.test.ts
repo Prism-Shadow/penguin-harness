@@ -5,7 +5,7 @@
  *   characters from paste/IME input are stripped and never reach the form);
  * - DTO -> row edit state (toRow): provider and modelId are both plain entry
  *   fields with no prefix parsing; the loaded identity (original) is a paired
- *   reference;
+ *   reference. A saved audio capability is never sent as an override, even on rename;
  * - Ownership of the default/vision-agent model pointers after save
  *   (nextPointers): always compared as pairs; renaming (either provider or
  *   model_id changes) moves the pointer along.
@@ -30,7 +30,7 @@
  *   the add dialog shows only the model id, display name and group, folding
  *   the connection, the test and the rest; the settings dialog keeps the API
  *   key, base URL and actions in view and folds the limits, prices and
- *   capability switches; a wrong field inside the closed fold is what opens it
+ *   fast mode; a wrong field inside the closed fold is what opens it
  *   (Save waits on every field, so the reason it waits must be in view).
  */
 import { createElement } from "react";
@@ -350,6 +350,15 @@ describe("toRow (DTO → row edit state)", () => {
     expect(rowToEntry(narrowed).thinkingLevels).toEqual(["none", "max"]);
     const plain = toRow(dto({ provider: "deepseek", modelId: "deepseek-v4-pro" }));
     expect(rowToEntry(plain)).not.toHaveProperty("thinkingLevels");
+  });
+
+  it("shows the connection's audio capability without submitting it as a setting", () => {
+    const row = toRow(dto({ provider: "openai", modelId: "gpt-6.3-astra", audio: true }));
+    expect(row.audioInput).toBe(true);
+    expect(rowToEntry(row)).not.toHaveProperty("audio");
+    expect(rowToEntry(row)).not.toHaveProperty("audioInput");
+    expect(rowToEntry({ ...row, provider: "custom" })).not.toHaveProperty("audioInput");
+    expect(toRow(dto({ provider: "custom", modelId: "local-qwen" })).audioInput).toBe(false);
   });
 });
 

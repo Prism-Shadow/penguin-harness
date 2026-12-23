@@ -44,7 +44,8 @@ export interface UninstallRunDialogProps extends DialogPresenceProps {
   iconSize: number;
   /** The confirmation: what goes, what stays, and its choices. */
   body: ReactNode;
-  confirmLabel: string;
+  /** What it reaches, in every title and on the button: one Agent, or the server and all of them. */
+  scope: "agent" | "server";
   confirmDisabled?: boolean;
   /** The steps the confirmed choices come to, read when the reader confirms. */
   plan: () => UninstallStep[];
@@ -57,6 +58,7 @@ type Phase = "confirm" | "running" | "failed" | "done";
 
 export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const words = S.plugins.uninstallRun;
+  const { title: name, scope } = props;
   const [phase, setPhase] = useState<Phase>("confirm");
   const [steps, setSteps] = useState<readonly UninstallStep[]>([]);
   const [at, setAt] = useState(0);
@@ -87,7 +89,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
       }
     }
     setAt(plan.length);
-    write(words.log.done);
+    write(words.doneTitle(name, scope));
     if (!finished.current) {
       finished.current = true;
       props.onFinished?.();
@@ -98,7 +100,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const confirm = () => {
     const plan = props.plan();
     setSteps(plan);
-    write(words.log.start(props.title));
+    write(words.runningTitle(name, scope));
     void runFrom(plan, 0);
   };
   const retry = () => {
@@ -123,21 +125,21 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
         ? { onOpenChangeComplete: props.onOpenChangeComplete }
         : {})}
     >
-      {/* Named 「卸载 <plugin>」 throughout (the hidden span); the title says where the run stands. */}
+      {/* One name throughout (the hidden span); the title says where the run stands. */}
       <DialogContent showCloseButton={!running} aria-labelledby={nameId} className="sm:max-w-md">
         <span id={nameId} hidden>
-          {words.flowTitle(props.title)}
+          {words.flowTitle(name, scope)}
         </span>
         <DialogHeader className="flex-row items-center gap-3">
           <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
           <DialogTitle className="min-w-0 flex-1 break-words">
             {phase === "confirm"
-              ? words.confirmTitle(props.title)
+              ? words.flowTitle(name, scope)
               : phase === "done"
-                ? words.doneTitle(props.title)
+                ? words.doneTitle(name, scope)
                 : phase === "failed"
-                  ? words.failedTitle(props.title)
-                  : words.runningTitle(props.title)}
+                  ? words.failedTitle(name, scope)
+                  : words.runningTitle(name, scope)}
           </DialogTitle>
         </DialogHeader>
         <DialogBody>
@@ -187,14 +189,14 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
                 disabled={props.confirmDisabled === true}
                 onClick={confirm}
               >
-                {props.confirmLabel}
+                {scope === "server" ? words.fromServer : words.fromAgent}
               </Button>
             </>
           )}
           {running && (
             <Button variant="outline" disabled>
               <Spinner />
-              {words.running}
+              {scope === "server" ? words.running : words.removing}
             </Button>
           )}
           {phase === "failed" && (

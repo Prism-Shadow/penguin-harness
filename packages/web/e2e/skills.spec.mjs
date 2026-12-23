@@ -10,7 +10,7 @@
  *   the default app icon);
  * - the install guide's location step ("Install on Agent"): an Agent that has it reads Installed,
  *   the helper is ticked and installed; the detail's 「已安装到」 then offers an owner-only,
- *   confirmed Uninstall; the step's first row, 「新建空白 Agent」, opens Create Agent over it
+ *   confirmed Remove from Agent; the step's first row, 「新建空白 Agent」, opens Create Agent over it
  *   prefilled with the plugin, and the Agent it creates joins the list installed;
  * - the row's Open (data-analysis has no workbench) navigates to /chat/new (default_agent), **prefilling** the invoke text in the
  *   UI language and preselecting its declared skill — the toolbar's skill dropdown
@@ -192,11 +192,11 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     })
     .toContain("data-analysis");
   // The detail's 「已安装到」 lists it; an explicit confirmation removes only that Agent's copy.
-  const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
+  const uninstallHelper = detailOf.getByRole("button", { name: "从 Agent 移除 · Helper Agent" });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "卸载数据分析" });
-  await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
+  const uninstall = page.getByRole("dialog", { name: "从 Agent 移除数据分析" });
+  await uninstall.getByRole("button", { name: "从 Agent 移除", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
   // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
@@ -220,8 +220,17 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // Escape closes the detail.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // The page has not heard of a deletion made behind its back.
+  // The API queues deletion with 202. Wait for it to finish, then refresh the market
+  // after the out-of-band change so Open has exactly one eligible Agent.
+  await expect
+    .poll(async () =>
+      (
+        await page.request.get(`${BASE}/api/projects/${projectId}/agents/data_analysis/skills`)
+      ).status(),
+    )
+    .toBe(404);
   await page.reload();
+  await expect(facts).toContainText("1 个 Agent 已装");
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example

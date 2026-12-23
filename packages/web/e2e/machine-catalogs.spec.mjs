@@ -296,9 +296,12 @@ test("the market writes a machine's server modules into this server's Project ta
   await expect(only).toContainText("Office");
   await only.locator("[data-store-open]").click();
   await page
-    .getByRole("button", { name: "Uninstall from server office-only", exact: true })
+    .getByRole("button", { name: "Uninstall from server · office-only", exact: true })
     .click();
-  const confirm = page.getByRole("dialog", { name: "Uninstall office-only", exact: true });
+  const confirm = page.getByRole("dialog", {
+    name: "Uninstall office-only from the server",
+    exact: true,
+  });
   await confirm.getByRole("button", { name: "Uninstall from server", exact: true }).click();
   await expect.poll(() => listedFor("@example/office-only")).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);
@@ -373,6 +376,9 @@ test("two machines can open and close the same workbench independently in Apps",
   }
   await tile("fast").click();
   await expect(frame("fast").getByRole("heading", { name: "Office" })).toBeVisible();
+  // The folder's panel goes with its page and leaves the app's address alone.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/folder=(%7E|~)remote&app=/);
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
   // The page still shows the folder it was left with until the address is the App Center's own.
   await expect(page).toHaveURL(/\/apps$/);

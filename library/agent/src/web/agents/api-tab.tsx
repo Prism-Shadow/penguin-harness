@@ -85,6 +85,7 @@ import {
   SelectTrigger,
   SelectValue,
   Spinner,
+  useFieldReturnFocus,
   useHighlightedCode,
 } from "@prismshadow/penguin-kit";
 import { BookOpenIcon, KeyRoundIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
@@ -443,6 +444,12 @@ export interface ApiTabViewProps {
   onDeleteKey: (record: AgentApiKeyInfo) => void;
 }
 
+/** The key's name has the place of the "New key" button, which has the focus again after it. */
+function BackToNewKey() {
+  useFieldReturnFocus();
+  return null;
+}
+
 /**
  * The tab as it reads for one state of the settings: no state of its own. A settings page: the
  * switch, then how a program reaches the Agent (the address, the keys), how its conversations
@@ -512,6 +519,7 @@ export function ApiTabView(p: ApiTabViewProps) {
                     if (nameTyped && !p.busy) p.onCreateKey();
                   }}
                 >
+                  <BackToNewKey />
                   <Field data-invalid={p.draftError ? true : undefined}>
                     <FieldLabel htmlFor={draftId}>{S.agent.apiKeyName}</FieldLabel>
                     <div className="flex flex-wrap items-center gap-2">
