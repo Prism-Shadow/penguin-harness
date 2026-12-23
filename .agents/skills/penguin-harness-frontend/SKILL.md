@@ -148,9 +148,11 @@ before any request. The helpers decide, so a call site never does:
   layer of your own that Esc closes registers with `useEscLayer`.
 - **Nothing blurs what is behind it** (owner, 2026-12-22): a menu or a bar is solid, and the page behind a
   dialog is dimmed. `packages/web/test/no-backdrop-blur.test.ts` holds it.
-- A z-index is a layer with a name, never a number: `z-sticky`, `z-raised`, `z-menu`.
+- A z-index is a layer with a name, never a number: `z-sticky`, `z-raised`, `z-handle`.
   `packages/ui/src/layers.css` lists them with what each is for. Pick by what the element is for, not by
-  what it should beat.
+  what it should beat. The kit's own dialogs, sheets, menus and popovers stand at 50, outside that list:
+  what you fix over the whole app and a dialog must cover takes `z-handle` or a lower layer, never
+  `z-menu`.
 - The chat window and each Workbench window are their own stacking contexts, so nothing inside one rises
   over another. Something drawn over a window from outside it must be told when that window hides; what a
   hidden window holds reads `useWindowShown()` for what doesn't stop by itself.
