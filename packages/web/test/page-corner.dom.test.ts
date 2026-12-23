@@ -2,8 +2,8 @@
 /**
  * What a panel in the page's corner tells the page's content (lib/page-corner.ts), in a page.
  *
- * - Given a panel standing in the messages' column, the column is told, so that its last message
- *   can end above the panel; once the panel is gone, it is not.
+ * - Given a panel standing in the messages' column, the column is told, and how tall the panel is,
+ *   so that its last message can end above it; once the panel is gone, it is told neither.
  * - Given something of the page's open over it, the panel has no corner until that is closed.
  * - Given a row marked by its parts, a panel may stand in the row's empty side, not over a part.
  * - Given a panel beside the column, or one that is hidden, the column is told nothing.
@@ -65,6 +65,7 @@ function page(panel: { hidden: boolean } | null, columnWidth = 390, menu = false
 }
 /** The corner is measured again a moment after the page changes. */
 const settled = () => run(() => new Promise<void>((done) => setTimeout(done, 250)));
+const room = () => document.getElementById("messages")!.style.getPropertyValue("--corner-room");
 const told = () => document.getElementById("messages")!.hasAttribute("data-corner-over");
 
 beforeEach(() => {
@@ -80,8 +81,10 @@ describe("the content a corner panel stands over", () => {
   it("is told for as long as the panel is there", async () => {
     const { rerender } = await mount(page({ hidden: false }));
     expect(told()).toBe(true);
+    expect(room()).toBe("36px");
     await rerender(page(null));
     expect(told()).toBe(false);
+    expect(room()).toBe("");
   });
 
   it("has no panel over it while something of the page's is open", async () => {

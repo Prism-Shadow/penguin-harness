@@ -15,8 +15,9 @@
  * - It takes the lowest free space that holds it, whole or with its body scrolling
  *   (`minHeight`). When none does without covering content, it is told that it does not fit, and
  *   given a place that covers content only: it can fold itself, or stand there if asked for.
- * - Content it stands over sideways is marked `data-corner-over`, so a page can leave room at its
- *   end and the last line is never stuck behind the panel. Sideways only: the room itself moves the
+ * - Content it stands over sideways is marked `data-corner-over` and told the panel's height
+ *   (`--corner-room`), so a page can leave that room at its end and the last line is never stuck
+ *   behind the panel. Sideways only: the room itself moves the
  *   content up and down, and must not undo the mark.
  * - There is no corner while an app's window is in front, a dock is full screen, something of the
  *   page's own is open over it (`data-corner-keep="clear"`: the launcher's shortcuts), or company
@@ -222,8 +223,15 @@ export function usePageCorner(
           : kept(main, "content").filter((element) =>
               sharesColumn(element.getBoundingClientRect(), right - panel.offsetWidth, right),
             );
-      for (const element of over) if (!now.includes(element)) delete element.dataset.cornerOver;
-      for (const element of now) element.dataset.cornerOver = "";
+      for (const element of over) {
+        if (now.includes(element)) continue;
+        delete element.dataset.cornerOver;
+        element.style.removeProperty("--corner-room");
+      }
+      for (const element of now) {
+        element.dataset.cornerOver = "";
+        element.style.setProperty("--corner-room", `${panel?.offsetHeight ?? 0}px`);
+      }
       over = now;
     };
     const update = () => {

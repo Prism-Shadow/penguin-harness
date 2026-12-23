@@ -22,11 +22,13 @@ import { composerMayTakeFocus, focusHolder, type FocusMoment } from "./composer-
 /**
  * Focuses `ref`'s text box, caret at the end, whenever the calling component comes on screen
  * (its mount, and each reveal of an `<Activity>` around it), if {@link composerMayTakeFocus}
- * allows it at that moment. Off when `enabled` is false.
+ * allows it at that moment. Off when `enabled` is false. With `keepCaret` the caret stays where
+ * the box has it: a prepared prompt is read from its first line.
  */
 export function useComposerAutoFocus(
   ref: RefObject<HTMLTextAreaElement | null>,
   enabled: boolean,
+  keepCaret = false,
 ): void {
   const paneFocused = usePaneFocus();
   // Read when the composer comes on screen, not a reason to refocus it: a click that brings a
@@ -48,9 +50,10 @@ export function useComposerAutoFocus(
       };
       if (!composerMayTakeFocus(moment)) return;
       el.focus({ preventScroll: true });
+      if (keepCaret) return;
       const end = el.value.length;
       el.setSelectionRange(end, end);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ref, enabled]);
+  }, [ref, enabled, keepCaret]);
 }

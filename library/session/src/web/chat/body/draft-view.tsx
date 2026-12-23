@@ -1043,6 +1043,7 @@ export function DraftView({
         {...(noDefaultBanner ? { banner: noDefaultBanner } : {})}
         onSkillsChange={onSkillsChange}
         initialText={cached.text ?? ""}
+        initialTextPrepared={cached.aiPrefill === true}
         onTextChange={onTextChange}
       />
 
