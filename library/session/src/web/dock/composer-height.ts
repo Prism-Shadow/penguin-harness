@@ -111,7 +111,7 @@ function keepEditingLine(editor: HTMLTextAreaElement, oldTop: number, oldHeight:
 export function measureMergedComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
   const content = element.firstElementChild;
-  const chat = element.parentElement;
+  const chat = element.closest<HTMLElement>("[data-prompt-input-room]");
   const area = element.closest<HTMLElement>("[data-dock-area]");
   const host = element.closest<HTMLElement>("[data-dock-host]");
   const editor = element.querySelector<HTMLTextAreaElement>('[data-slot="composer"] textarea');
