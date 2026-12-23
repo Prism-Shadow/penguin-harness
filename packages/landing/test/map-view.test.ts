@@ -9,6 +9,11 @@ import { homeOf } from "../src/lib/map/views/home";
 const { index } = splitAtlas(fixtureAtlas);
 const nodes = new Map(index.nodes.map((node) => [node.id, node]));
 
+const read = (href: string) => {
+  const { pathname, search } = new URL(href, "https://example.com");
+  return readAddress(pathname, search);
+};
+
 describe("an address", () => {
   it("brings back what it was written from", () => {
     const nothing = { id: null, view: null, at: null, example: null, step: 0 };
@@ -19,14 +24,22 @@ describe("an address", () => {
       { ...nothing, id: "libraries/session" },
       { ...nothing, id: "libraries/session", view: "architecture" as const },
       { ...nothing, id: "capabilities/chat", example: "first-chat", step: 2 },
-    ]) {
-      const { pathname, search } = new URL(writeAddress(address), "https://example.com");
-      expect(readAddress(pathname, search)).toEqual(address);
-    }
+    ])
+      expect(read(writeAddress(address))).toEqual(address);
   });
 
   it("opens the first view when it names one that does not exist", () => {
-    expect(readAddress("/map/", "?view=size&at=x")).toMatchObject({ view: null, at: null });
+    expect(read("/map/?view=size&at=x")).toMatchObject({ view: null, at: null });
+  });
+
+  it("starts an example at its first step when the step makes no sense", () => {
+    for (const step of ["", "&step=0", "&step=-2", "&step=x"])
+      expect(read(`/map/capabilities/chat/?example=a${step}`).step).toBe(1);
+  });
+
+  it("is the same with and without the last slash", () => {
+    expect(read("/map/capabilities/chat")).toEqual(read("/map/capabilities/chat/"));
+    expect(read("/map")).toEqual(read("/map/"));
   });
 });
 

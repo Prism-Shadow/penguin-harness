@@ -263,9 +263,7 @@
 .map-about {
   margin-top: 1rem;
 }
-.map-about p + p,
-.map-about ul,
-.map-about ol {
+.map-about * + :is(p, ul, ol) {
   margin-top: 0.625rem;
 }
 .map-about :is(ul, ol) {
