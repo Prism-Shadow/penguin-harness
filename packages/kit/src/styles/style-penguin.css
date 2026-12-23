@@ -1223,6 +1223,23 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
+  /* A finger needs more room than a pointer, and there are no keys to press. */
+  @media (pointer: coarse) {
+    .pk-context-menu-item,
+    .pk-context-menu-checkbox-item,
+    .pk-context-menu-radio-item,
+    .pk-context-menu-sub-trigger,
+    .pk-dropdown-menu-item,
+    .pk-dropdown-menu-checkbox-item,
+    .pk-dropdown-menu-radio-item,
+    .pk-dropdown-menu-sub-trigger {
+      @apply py-2.5;
+    }
+    [data-slot="menu-hotkey"] {
+      display: none;
+    }
+  }
+
   .pk-dropdown-menu-sub-content {
     @apply min-w-[96px];
   }
