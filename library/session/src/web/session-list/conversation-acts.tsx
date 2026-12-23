@@ -9,7 +9,7 @@
  * opened from. They hold their own state, so opening one renders nothing of that surface.
  */
 import { useRef, useState, type ReactNode, type RefObject } from "react";
-import { useMatch, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -33,6 +33,7 @@ import {
   toastFailure,
   toldFailure,
   useAuth,
+  useConversationId,
   useProject,
   useSessionsStore,
 } from "@prismshadow/penguin-web/internal";
@@ -333,7 +334,7 @@ export function useConversationActs(onNavigate?: () => void): ConversationActs {
     setCurrentAgentId,
     onNavigate,
     store: useSessionsStore(),
-    activeSessionId: useMatch("/chat/:sessionId")?.params.sessionId ?? null,
+    activeSessionId: useConversationId(),
   };
   const [desk] = useState<Desk>(() => createStore(() => ({ ask: null })));
   const [run] = useState(() => (session: SessionInfo, options: ConversationActOptions = {}) => {
