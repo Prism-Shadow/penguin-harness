@@ -1715,7 +1715,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
     tray = null;
     link?.close();
     link = null;
-    // A log-out is held for the server alone, as before.
+    // A log-out waits for the server this shell started, and up to a second more for the disk. With
+    // nothing to stop it is not held at all.
     const hardEnd = mayEndHard({ platform: process.platform, updating: draining });
     if (stopPromise === null && (server !== null || (hardEnd && !leave.systemIsLeaving()))) {
       event.preventDefault();
