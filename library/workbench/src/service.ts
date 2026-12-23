@@ -149,6 +149,7 @@ import {
   listFolders,
   readFolder,
   readLoadedSource,
+  readSettledFolder,
   readState,
   isSourcePath,
   restoreSourceFromDir,
@@ -1453,7 +1454,7 @@ export class WorkbenchService implements Workbenches {
       .then(async () => {
         if (this.disposed) throw new Error("workbench service disposed");
         if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
-        const current = await readFolder(folder.dir, folder.id);
+        const current = await readSettledFolder(folder.dir, folder.id);
         if (current === null) throw new WorkbenchNotFound("no such workbench");
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
@@ -1815,7 +1816,11 @@ export class WorkbenchService implements Workbenches {
       const files = await readLoadedSource(folder);
       if (files === null) {
         this.log.line(
-          `[workbenches] ${k}@${folder.revision}: version not recorded: the files changed after they were read`,
+          `[workbenches] ${k}@${folder.revision}: version not recorded: ${
+            folder.unread.length > 0
+              ? `could not read ${folder.unread.join(", ")}`
+              : "the files changed after they were read"
+          }`,
         );
         return;
       }
