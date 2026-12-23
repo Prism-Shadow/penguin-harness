@@ -31,7 +31,11 @@
     {
       "from": "agent",
       "at": 787000,
-      "text": "第一版得 52 分（满分 100）。失分主要因为：样例失分原因。现在开始改进。"
+      "text": "第一版得 52 分（满分 100）。失分主要因为：样例失分原因。现在开始改进。",
+      "standing": {
+        "score": [52],
+        "version": [1]
+      }
     },
     {
       "from": "agent",
@@ -57,12 +61,20 @@
       "from": "agent",
       "at": 3522000,
       "text": "# 样例回答（第 3 轮）\n\n**结论：样例数值 200。** 这是一份样例，只用来排版，不是运行结果。\n\n## 样例步骤\n\n1. 样例步骤一，写得长一些，好让这份回答有真实的长度。\n2. 样例步骤二，同样写得长一些。\n3. 样例步骤三。\n\n```bash\npython3 sample.py\n```\n\n## 样例说明\n\n这一段是样例说明，没有内容，只占真实回答会占的位置。这一段是样例说明，没有内容，只占真实回答会占的位置。这一段是样例说明，没有内容，只占真实回答会占的位置。这一段是样例说明，没有内容，只占真实回答会占的位置。这一段是样例说明，没有内容，只占真实回答会占的位置。这一段是样例说明，没有内容，只占真实回答会占的位置。这一段是样例说明，没有内容，只占真实回答会占的位置。这一段是样例说明，没有内容，只占真实回答会占的位置。\n\n**你的结果从 52 分提高到 91 分（满分 100）**。\n\n<Evolution\n  phase=\"verify\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"初版\",\"第 1 轮\",\"第 2 轮\",\"第 3 轮\"]}\n  best=\"第 3 轮\"\n  scores={[{\"name\":\"总分\",\"values\":[52,74,66,91],\"max\":100,\"total\":true},{\"name\":\"样例标准一\",\"values\":[25,40,30,50],\"max\":50,\"measured\":true},{\"name\":\"样例标准二\",\"values\":[17,20,22,24],\"max\":30,\"judged\":true},{\"name\":\"样例标准三\",\"values\":[10,14,14,17],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[5,8,6,10],\"total\":10}}\n  better={[{\"what\":\"样例改进一\",\"before\":\"样例：原来没有写\",\"after\":\"样例：现在写清楚了\"},{\"what\":\"样例改进二\",\"before\":\"样例：数值 100\",\"after\":\"样例：数值 200\"}]}\n  rejected={[{\"version\":\"第 2 轮\",\"reason\":\"得 66 分，此前最好的是 74 分\"}]}\n  causes={[\"样例失分原因一\",\"样例失分原因二\"]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- 结果用留到最后才拿出来的测试实际运行过，以下得分就是答对的比例：样例标准一。\n- 其余的得分是评委的看法，他们不知道自己读的是哪一版。\n\n</Details>",
-      "answer": [0, 369]
+      "answer": [0, 369],
+      "standing": {
+        "score": [52, 91],
+        "version": [1]
+      }
     },
     {
       "from": "agent",
       "at": 4043000,
-      "text": "**智能体从版本 1 升级到版本 2**：这次有效的做法放到另一道同类题上也有帮助。新对话从现在起使用版本 2；这个对话要等较早的内容压缩之后才会使用。\n\n<Evolution\n  phase=\"done\"\n  outcome=\"improved\"\n  agent={{\"from\":1,\"to\":2}}\n  versions={[\"初版\",\"第 1 轮\",\"第 2 轮\",\"第 3 轮\"]}\n  best=\"第 3 轮\"\n  check={{\"name\":\"样例同类任务\",\"from\":70,\"to\":80,\"max\":100,\"kind\":\"sibling\"}}\n  lesson={{\"kind\":\"skill\",\"name\":\"sample-lesson\",\"summary\":\"样例经验：先做这一步，再做那一步。\"}}\n/>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"评分标准漏了：\" />\n\n<Button label={{\"en\":\"Undo this upgrade\",\"zh\":\"撤销这次升级\"}} send=\"撤销这次升级（v1 → v2，sample）\" anytime />"
+      "text": "**智能体从版本 1 升级到版本 2**：这次有效的做法放到另一道同类题上也有帮助。新对话从现在起使用版本 2；这个对话要等较早的内容压缩之后才会使用。\n\n<Evolution\n  phase=\"done\"\n  outcome=\"improved\"\n  agent={{\"from\":1,\"to\":2}}\n  versions={[\"初版\",\"第 1 轮\",\"第 2 轮\",\"第 3 轮\"]}\n  best=\"第 3 轮\"\n  check={{\"name\":\"样例同类任务\",\"from\":70,\"to\":80,\"max\":100,\"kind\":\"sibling\"}}\n  lesson={{\"kind\":\"skill\",\"name\":\"sample-lesson\",\"summary\":\"样例经验：先做这一步，再做那一步。\"}}\n/>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"评分标准漏了：\" />\n\n<Button label={{\"en\":\"Undo this upgrade\",\"zh\":\"撤销这次升级\"}} send=\"撤销这次升级（v1 → v2，sample）\" anytime />",
+      "standing": {
+        "score": [52, 91],
+        "version": [1, 2]
+      }
     }
   ]
 }

@@ -221,6 +221,7 @@ export const en: Strings = {
     runTime: "Real run time",
     firstAnswer: "First answer",
     finalAnswer: "Final answer",
+    points: "points",
     showAll: "Show all",
     showLess: "Show less",
     recorded:

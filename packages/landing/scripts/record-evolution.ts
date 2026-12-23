@@ -23,7 +23,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import type { RecordedMessage, Recording } from "../src/lib/replay";
+import type { RecordedMessage, Recording, Standing } from "../src/lib/replay";
 
 interface TraceRecord {
   timestamp: string;
@@ -70,6 +70,8 @@ export interface EvolveRun {
       score?: Score;
     }[];
     confirmed?: { scores: Record<string, Score> };
+    /** Only once two judges have confirmed that a later answer is better. */
+    gain?: object;
   }[];
 }
 
@@ -112,6 +114,16 @@ const shownTotals = (text: string) =>
     (row) => row.total,
   )?.values;
 
+/** The total of the result a card names as the one in use. */
+function shownBest(text: string): number {
+  const total =
+    shownTotals(text)?.[
+      (shown(text, "versions") as string[]).indexOf(shown(text, "best") as string)
+    ];
+  if (total === undefined) throw new Error("the card does not say how the better answer scored");
+  return total;
+}
+
 /**
  * The totals the run comes to: the first result and each scored round. Where the two judges who
  * confirm a gain have scored a result, theirs count.
@@ -141,6 +153,32 @@ export function placeOf(answer: string, text: string): [number, number] | undefi
   return words === "" || from < 0
     ? undefined
     : [places[from]!, places[from + words.length - 1]! + 1];
+}
+
+/** Whether a text names this number, and not only a longer one that contains it. */
+const names = (text: string, n: number) =>
+  new RegExp(`(?<![\\d.])${String(n).replace(".", "\\.")}(?!\\.?\\d)`).test(text);
+
+/**
+ * Marks from which message on the person knew what: the first answer's points when they are first
+ * told, the later one's with that answer, the version at the end. A later answer whose gain was not
+ * confirmed has its own points and no rise. Points of a harder task are not this answer's, so they
+ * are left out.
+ */
+function markStanding(run: EvolveRun, messages: RecordedMessage[], scored: RecordedMessage): void {
+  const version = [...new Set([Number(run.agent!.from), Number(run.agent!.to)])];
+  const first = run.cases[0]!.first!.score.total;
+  const totals = run.outcome === "kept" || (run.at ?? 0) > 0 ? [first] : totalsOf(run);
+  const later = run.best !== undefined && run.best !== "base" ? [shownBest(scored.text)] : [];
+  const score = later.length > 0 && !run.cases[0]!.gain ? later : [totals[0]!, ...later];
+  const at = messages.findIndex((m) => m.answer);
+  const told = messages.find((m, i) => i > at && m.from === "agent" && names(m.text, first));
+  const stands = (message: RecordedMessage | undefined, standing: Standing) => {
+    if (message) message.standing = standing;
+  };
+  stands(told, { score: [first], version: version.slice(0, 1) });
+  if (later.length > 0) stands(scored, { score, version: version.slice(0, 1) });
+  stands(messages.at(-1), { score, version });
 }
 
 /** `answers` holds the answers the run froze, by step. */
@@ -190,6 +228,7 @@ export function toRecording(
     if (!place) throw new Error(`the conversation does not show the answer "${step}" as it was`);
     message.answer = place;
   }
+  markStanding(run, messages, scored);
   const found = messages.flatMap((m) => PRIVATE.flatMap((p) => m.text.match(p) ?? []));
   if (found.length > 0) {
     throw new Error(`the conversation cannot be published as it is: ${found.join(", ")}`);

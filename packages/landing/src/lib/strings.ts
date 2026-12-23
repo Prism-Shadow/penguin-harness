@@ -230,6 +230,7 @@ export const zh = {
     runTime: "真实用时",
     firstAnswer: "初版答案",
     finalAnswer: "最终答案",
+    points: "分",
     showAll: "展开全文",
     showLess: "收起",
     recorded: "真实运行的回放。缩短了等待，略去了工具调用，文字和分数都是原样。",

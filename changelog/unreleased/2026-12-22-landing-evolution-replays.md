@@ -13,6 +13,7 @@ A section after “RSI” on the home page replays real runs of Self-Evolution M
 
 - Seven runs are recorded, all with DeepSeek Flash on 2026-12-23. The two refund bots ended with an upgraded agent; the other five lost no points in the review and changed nothing. The day trip has no English recording, because the test machine cannot open the railway's site.
 - The answer stays pinned at the top, folded to its beginning, while the rest goes by below it: first the first answer, then the final one. So a replay ends with the answer and the card in view, and either can be opened in full.
+- The pinned answer's line gives its points, from the first score to the better one, and the agent's version, as soon as the run had told them. A run without a gain shows one score.
 - Waits are shortened, and the window's title bar states how long the run really took.
 - A replay plays once while it is on screen. It can be paused, replayed and scrolled; reduced motion shows the finished conversation.
 - The renderer and the recordings load when the section comes near. The replay window has a fixed size, so the page does not move.

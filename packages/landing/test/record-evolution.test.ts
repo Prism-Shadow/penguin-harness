@@ -45,11 +45,13 @@ const run: EvolveRun = {
       ],
       // Two others scored the first result and the better one again; their points count.
       confirmed: { scores: { base: { total: 62 }, "round-2": { total: 90 } } },
+      gain: { step: "round-2" },
     },
   ],
 };
+const NAMED = { versions: ["First", "Round 1", "Round 2"], best: "Round 2" };
 const better = (totals = [62, 50, 90]) =>
-  `Better:\n60,000.\n\n**Your result went up.**\n\n${card({ phase: "verify", agent: stays, scores: scores(totals) })}`;
+  `Better:\n60,000.\n\n**Your result went up.**\n\n${card({ phase: "verify", agent: stays, ...NAMED, scores: scores(totals) })}`;
 const version = card({ phase: "done", outcome: "improved", agent: up });
 const trace = (...last: string[]) => [
   { timestamp: at(0), type: "session_meta", payload: { model_id: "a-model" } },
@@ -123,6 +125,43 @@ describe("recording a run", () => {
     };
     const end = card({ phase: "done", outcome: "kept", agent: stays, scores: scores([100]) });
     expect(record(trace(end), kept).outcome).toBe("kept");
+  });
+
+  /** What the replay says of the answer in force, by the minute it was known. */
+  const standing = ({ messages }: ReturnType<typeof record>) =>
+    messages.flatMap((m) =>
+      m.standing ? [[m.at / 60_000, m.standing.score, m.standing.version]] : [],
+    );
+
+  it("tells the first score when the person was told it, the gain with its card, then the version", () => {
+    expect(standing(record())).toEqual([
+      [30, [60], [1]],
+      [40, [62, 90], [1]],
+      [50, [62, 90], [1, 2]],
+    ]);
+  });
+
+  it("claims no rise where none was confirmed, or where it was on a harder task", () => {
+    const [own] = run.cases;
+    const refused = {
+      ...run,
+      outcome: "rolled_back",
+      agent: stays,
+      cases: [{ ...own!, gain: undefined }],
+    };
+    const end = { phase: "done", outcome: "rolled_back", agent: stays, ...NAMED };
+    const one = `Better:\n60,000.\n\n${card({ ...end, scores: scores([62, 50, 90]) })}`;
+    expect(standing(record(trace(one), refused)).at(-1)).toEqual([40, [90], [1]]);
+
+    const full = { base: "base", first: { score: { total: 100 } } };
+    const harder = { ...run, best: "base", at: 1, cases: [full, own!] };
+    const report = card({
+      phase: "done",
+      outcome: "improved",
+      agent: up,
+      scores: scores([62, 50, 90]),
+    });
+    expect(standing(record(trace(report), harder)).at(-1)).toEqual([40, [100], [1, 2]]);
   });
 
   it("says a repeated message once, as a compaction leaves two copies in the Trace", () => {

@@ -148,10 +148,12 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
         className="flex h-[36rem] min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white lg:row-span-2 lg:h-[40rem] dark:border-gray-800 dark:bg-gray-900"
       >
         <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 dark:border-gray-800">
-          <p className="flex min-w-0 gap-x-3 truncate text-sm text-gray-600 dark:text-gray-400">
+          {/* What does not fit wraps out of sight as a whole: the date first, then the model. */}
+          <p className="flex h-6 min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden text-sm leading-6 whitespace-nowrap text-gray-600 dark:text-gray-400">
             {frame && (
               <>
-                <span className="shrink-0">
+                {import.meta.env.DEV && recording.sample && <strong>SAMPLE</strong>}
+                <span>
                   {T.runTime}{" "}
                   <span
                     className="inline-block tabular-nums"
@@ -162,11 +164,8 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
                     {clockText(recording.durationMs)}
                   </span>
                 </span>
-                <span className="truncate">{recording.model}</span>
-                <time className="hidden sm:inline">{recording.recordedAt.slice(0, 10)}</time>
-                {import.meta.env.DEV && recording.sample && (
-                  <strong className="shrink-0">SAMPLE, NOT A RUN</strong>
-                )}
+                <span>{recording.model}</span>
+                <time>{recording.recordedAt.slice(0, 10)}</time>
               </>
             )}
           </p>

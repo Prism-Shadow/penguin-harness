@@ -17,6 +17,15 @@ export interface RecordedMessage {
   text: string;
   /** Where in `text` an answer to the task stands: the first one, or the better one. */
   answer?: readonly [start: number, end: number];
+  /** What was known of the answer in force once this message was read. */
+  standing?: Standing;
+}
+
+export interface Standing {
+  /** Points of 100: the first answer's, then the better one's once the person has it. */
+  score: readonly number[];
+  /** The Agent's version, then the one it moved up to. */
+  version: readonly number[];
 }
 
 export interface Recording {

@@ -6,7 +6,8 @@
  *
  * One thing is not the app's. The answer in force, first the first one and then the better one, stays
  * pinned to the top while what follows goes by below it, and is folded to its beginning. So the
- * reader sees what is being improved, and at the end the answer and the card of the run together.
+ * reader sees what is being improved, and at the end the answer and the card of the run together. Its
+ * line also says how many points it has, against the first one's, and the Agent's version.
  *
  * The app's blocks read the app's theme tokens. The site has no theme on its root, so Primer's
  * token sheet is served here with its selector pointed at this conversation instead.
@@ -21,7 +22,7 @@ import { A2uiActionsProvider, FloeMarkdownProvider, FloeReply } from "@prismshad
 import type { FloeMarkdownProps } from "@prismshadow/penguin-ui/floe";
 import themeTokens from "@prismshadow/penguin-ui/themes/github/tokens.css?inline";
 import { clockText } from "../lib/replay";
-import type { ReplayFrame, ReplayMessage } from "../lib/replay";
+import type { ReplayFrame, ReplayMessage, Standing } from "../lib/replay";
 import type { S } from "../lib/strings";
 
 const TOKENS = themeTokens
@@ -34,7 +35,7 @@ function Text({ text }: FloeMarkdownProps) {
 
 type Words = Pick<
   typeof S.evolution,
-  "replayLabel" | "mode" | "firstAnswer" | "finalAnswer" | "showAll" | "showLess"
+  "replayLabel" | "mode" | "firstAnswer" | "finalAnswer" | "points" | "showAll" | "showLess"
 >;
 
 /** Space kept above a card when it is held at the top, px. */
@@ -119,6 +120,7 @@ export default function ReplayTranscript({
                     message={message}
                     label={p === 1 ? words.firstAnswer : words.finalAnswer}
                     words={words}
+                    standing={part.findLast((m) => m.standing && !m.streaming)?.standing}
                   />
                 ),
               )}
@@ -163,10 +165,13 @@ function Said({
   message: { at, text, streaming, answer },
   label,
   words,
+  standing,
 }: {
   message: ReplayMessage;
   label: string;
   words: Words;
+  /** Of the answer in this message, as far as it is known by now. */
+  standing: Standing | undefined;
 }) {
   if (!answer) {
     return (
@@ -179,7 +184,7 @@ function Said({
   const [start, end] = answer;
   return (
     <>
-      <Pinned at={at} label={label} words={words}>
+      <Pinned at={at} label={label} words={words} standing={standing}>
         <Reply text={text.slice(start, end)} streaming={streaming && text.length < end} />
       </Pinned>
       <div data-message>
@@ -189,16 +194,34 @@ function Said({
   );
 }
 
+/** One value, or two with the later one strong; a score that rose is green, as on the card. */
+function Steps({ values }: { values: readonly (number | string)[] }) {
+  const [was, now = was] = values;
+  const rose = typeof was === "number" && typeof now === "number" && now > was;
+  return (
+    <>
+      {values.length > 1 && `${was} → `}
+      <strong
+        className={`text-sm font-semibold ${rose ? "text-emerald-700 dark:text-emerald-400" : "text-gray-900 dark:text-white"}`}
+      >
+        {now}
+      </strong>
+    </>
+  );
+}
+
 /** An answer, held at the top and folded to its beginning, unless the reader opens it. */
 function Pinned({
   at,
   label,
   words,
+  standing,
   children,
 }: {
   at: number;
   label: string;
   words: Words;
+  standing: Standing | undefined;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -214,14 +237,26 @@ function Pinned({
       className={`-mx-4 border-b border-gray-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6 dark:border-gray-800 dark:bg-gray-900 ${open ? "" : "sticky top-0 z-10"}`}
     >
       <div className="mb-1 flex h-5 items-center gap-3 text-xs">
-        <span className="font-semibold text-gray-900 dark:text-white">{label}</span>
+        <span className="font-semibold whitespace-nowrap text-gray-900 dark:text-white">
+          {label}
+        </span>
         <Time at={at} />
+        {standing && (
+          <span className="flex items-baseline gap-3 whitespace-nowrap text-gray-600 tabular-nums dark:text-gray-400">
+            <span data-points>
+              <Steps values={standing.score} /> {words.points}
+            </span>
+            <span>
+              <Steps values={standing.version.map((version) => `v${version}`)} />
+            </span>
+          </span>
+        )}
         {long && (
           <button
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="ml-auto font-medium text-brand-700 hover:underline dark:text-brand-300"
+            className="ml-auto font-medium whitespace-nowrap text-brand-700 hover:underline dark:text-brand-300"
           >
             {open ? words.showLess : words.showAll}
           </button>

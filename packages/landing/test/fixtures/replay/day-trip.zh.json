@@ -27,7 +27,11 @@
     {
       "from": "agent",
       "at": 1102000,
-      "text": "第一版得 52 分（满分 100）。失分主要因为：样例失分原因。现在开始改进。"
+      "text": "第一版得 52 分（满分 100）。失分主要因为：样例失分原因。现在开始改进。",
+      "standing": {
+        "score": [52],
+        "version": [1]
+      }
     },
     {
       "from": "agent",
@@ -42,7 +46,11 @@
     {
       "from": "agent",
       "at": 3683000,
-      "text": "上面给出的第一版结果就是最终结果。\n\n**这次运行没有能确认的提高，智能体保持版本 1**。\n\n<Evolution\n  phase=\"done\"\n  outcome=\"rolled_back\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"初版\",\"第 1 轮\",\"第 2 轮\"]}\n  best=\"初版\"\n  scores={[{\"name\":\"总分\",\"values\":[52,45,45],\"max\":100,\"total\":true},{\"name\":\"样例标准一\",\"values\":[25,20,20],\"max\":50,\"measured\":true},{\"name\":\"样例标准二\",\"values\":[17,15,15],\"max\":30,\"judged\":true},{\"name\":\"样例标准三\",\"values\":[10,10,10],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[5,4,4],\"total\":10}}\n  rejected={[{\"version\":\"第 1 轮\",\"reason\":\"得 45 分，此前最好的是 52 分\"},{\"version\":\"第 2 轮\",\"reason\":\"得 45 分，此前最好的是 52 分\"}]}\n  causes={[\"样例失分原因一\",\"样例失分原因二\"]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- 结果用留到最后才拿出来的测试实际运行过，以下得分就是答对的比例：样例标准一。\n- 其余的得分是评委的看法，他们不知道自己读的是哪一版。\n\n</Details>\n\n<Button label={{\"en\":\"Keep improving\",\"zh\":\"继续改进\"}} send=\"继续找可以提高的地方\" />\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"评分标准漏了：\" />"
+      "text": "上面给出的第一版结果就是最终结果。\n\n**这次运行没有能确认的提高，智能体保持版本 1**。\n\n<Evolution\n  phase=\"done\"\n  outcome=\"rolled_back\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"初版\",\"第 1 轮\",\"第 2 轮\"]}\n  best=\"初版\"\n  scores={[{\"name\":\"总分\",\"values\":[52,45,45],\"max\":100,\"total\":true},{\"name\":\"样例标准一\",\"values\":[25,20,20],\"max\":50,\"measured\":true},{\"name\":\"样例标准二\",\"values\":[17,15,15],\"max\":30,\"judged\":true},{\"name\":\"样例标准三\",\"values\":[10,10,10],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[5,4,4],\"total\":10}}\n  rejected={[{\"version\":\"第 1 轮\",\"reason\":\"得 45 分，此前最好的是 52 分\"},{\"version\":\"第 2 轮\",\"reason\":\"得 45 分，此前最好的是 52 分\"}]}\n  causes={[\"样例失分原因一\",\"样例失分原因二\"]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- 结果用留到最后才拿出来的测试实际运行过，以下得分就是答对的比例：样例标准一。\n- 其余的得分是评委的看法，他们不知道自己读的是哪一版。\n\n</Details>\n\n<Button label={{\"en\":\"Keep improving\",\"zh\":\"继续改进\"}} send=\"继续找可以提高的地方\" />\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"评分标准漏了：\" />",
+      "standing": {
+        "score": [52],
+        "version": [1]
+      }
     }
   ]
 }

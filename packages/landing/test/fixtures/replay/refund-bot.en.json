@@ -31,7 +31,11 @@
     {
       "from": "agent",
       "at": 787000,
-      "text": "The first version scored 52 of 100. It lost points mainly because of a sample cause. The rounds of improvement start now."
+      "text": "The first version scored 52 of 100. It lost points mainly because of a sample cause. The rounds of improvement start now.",
+      "standing": {
+        "score": [52],
+        "version": [1]
+      }
     },
     {
       "from": "agent",
@@ -57,12 +61,20 @@
       "from": "agent",
       "at": 3522000,
       "text": "# Sample answer (round 3)\n\n**Conclusion: the sample figure is 200.** This is a sample for the layout, not the result of a run.\n\n## Sample steps\n\n1. Sample step one, written a little longer so that this answer has a real length.\n2. Sample step two, a little longer as well.\n3. Sample step three.\n\n```bash\npython3 sample.py\n```\n\n## Sample notes\n\nThis is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. \n\n**Your result went from 52 to 91 of 100 points.**\n\n<Evolution\n  phase=\"verify\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"First\",\"Round 1\",\"Round 2\",\"Round 3\"]}\n  best=\"Round 3\"\n  scores={[{\"name\":\"Total\",\"values\":[52,74,66,91],\"max\":100,\"total\":true},{\"name\":\"Sample one\",\"values\":[25,40,30,50],\"max\":50,\"measured\":true},{\"name\":\"Sample two\",\"values\":[17,20,22,24],\"max\":30,\"judged\":true},{\"name\":\"Sample three\",\"values\":[10,14,14,17],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[5,8,6,10],\"total\":10}}\n  better={[{\"what\":\"Sample gain one\",\"before\":\"sample: was missing\",\"after\":\"sample: is written out\"},{\"what\":\"Sample gain two\",\"before\":\"sample: figure 100\",\"after\":\"sample: figure 200\"}]}\n  rejected={[{\"version\":\"Round 2\",\"reason\":\"Scored 66, against 74 before it\"}]}\n  causes={[\"Sample cause one\",\"Sample cause two\"]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- The result was run on tests kept back until the end; these points are the share it got right: Sample one.\n- The other points are the opinion of judges who did not know which version they were reading.\n\n</Details>",
-      "answer": [0, 842]
+      "answer": [0, 842],
+      "standing": {
+        "score": [52, 91],
+        "version": [1]
+      }
     },
     {
       "from": "agent",
       "at": 4043000,
-      "text": "**The Agent went from version 1 to version 2**: what worked here also helped on another task of this kind. New conversations use version 2 from now on; this one does after its older part has been compacted.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"improved\"\n  agent={{\"from\":1,\"to\":2}}\n  versions={[\"First\",\"Round 1\",\"Round 2\",\"Round 3\"]}\n  best=\"Round 3\"\n  check={{\"name\":\"Sample sibling task\",\"from\":70,\"to\":80,\"max\":100,\"kind\":\"sibling\"}}\n  lesson={{\"kind\":\"skill\",\"name\":\"sample-lesson\",\"summary\":\"Sample lesson: do this step first, then that one.\"}}\n/>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"The standard missed: \" />\n\n<Button label={{\"en\":\"Undo this upgrade\",\"zh\":\"撤销这次升级\"}} send=\"Undo this upgrade (v1 → v2, sample)\" anytime />"
+      "text": "**The Agent went from version 1 to version 2**: what worked here also helped on another task of this kind. New conversations use version 2 from now on; this one does after its older part has been compacted.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"improved\"\n  agent={{\"from\":1,\"to\":2}}\n  versions={[\"First\",\"Round 1\",\"Round 2\",\"Round 3\"]}\n  best=\"Round 3\"\n  check={{\"name\":\"Sample sibling task\",\"from\":70,\"to\":80,\"max\":100,\"kind\":\"sibling\"}}\n  lesson={{\"kind\":\"skill\",\"name\":\"sample-lesson\",\"summary\":\"Sample lesson: do this step first, then that one.\"}}\n/>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"The standard missed: \" />\n\n<Button label={{\"en\":\"Undo this upgrade\",\"zh\":\"撤销这次升级\"}} send=\"Undo this upgrade (v1 → v2, sample)\" anytime />",
+      "standing": {
+        "score": [52, 91],
+        "version": [1, 2]
+      }
     }
   ]
 }

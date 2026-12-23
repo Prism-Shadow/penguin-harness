@@ -27,7 +27,11 @@
     {
       "from": "agent",
       "at": 1583000,
-      "text": "The first result I showed you above stands.\n\n**Your result was already good (100 of 100 points), and so were the Agent's on 3 harder tasks of the same kind; the Agent stays at version 1.**\n\n<Evolution\n  phase=\"done\"\n  outcome=\"kept\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"First\"]}\n  best=\"First\"\n  scores={[{\"name\":\"Total\",\"values\":[100],\"max\":100,\"total\":true},{\"name\":\"Sample one\",\"values\":[50],\"max\":50,\"measured\":true},{\"name\":\"Sample two\",\"values\":[30],\"max\":30,\"judged\":true},{\"name\":\"Sample three\",\"values\":[20],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[10],\"total\":10}}\n  causes={[]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- The result was run on tests kept back until the end; these points are the share it got right: Sample one.\n- The other points are the opinion of judges who did not know which version they were reading.\n\n</Details>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"The standard missed: \" />"
+      "text": "The first result I showed you above stands.\n\n**Your result was already good (100 of 100 points), and so were the Agent's on 3 harder tasks of the same kind; the Agent stays at version 1.**\n\n<Evolution\n  phase=\"done\"\n  outcome=\"kept\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"First\"]}\n  best=\"First\"\n  scores={[{\"name\":\"Total\",\"values\":[100],\"max\":100,\"total\":true},{\"name\":\"Sample one\",\"values\":[50],\"max\":50,\"measured\":true},{\"name\":\"Sample two\",\"values\":[30],\"max\":30,\"judged\":true},{\"name\":\"Sample three\",\"values\":[20],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[10],\"total\":10}}\n  causes={[]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- The result was run on tests kept back until the end; these points are the share it got right: Sample one.\n- The other points are the opinion of judges who did not know which version they were reading.\n\n</Details>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"The standard missed: \" />",
+      "standing": {
+        "score": [100],
+        "version": [1]
+      }
     }
   ]
 }

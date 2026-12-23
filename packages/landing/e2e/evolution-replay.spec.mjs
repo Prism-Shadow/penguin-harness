@@ -55,6 +55,9 @@ test("a run plays to its result by itself, and can be paused and replayed", asyn
   expect(await messages.count()).toBe(shown);
 
   await section.getByRole("button", { name: "Play", exact: true }).click();
+  // The first answer's points stand beside it as soon as they are told.
+  const score = section.locator("[data-points]");
+  await expect(score).toHaveText("52 points", { timeout: 30_000 });
   // The better answer takes the first one's place, and its card has the scores.
   await expect(section.getByText("Final answer")).toBeVisible({ timeout: 40_000 });
   await expect(card(section)).toBeInViewport({ timeout: 40_000 });
@@ -62,6 +65,10 @@ test("a run plays to its result by itself, and can be paused and replayed", asyn
   await expect(replay).toBeVisible({ timeout: 20_000 });
   await expect(card(section)).toContainText("sample-lesson");
   await expect(passed).toBeVisible();
+  // The gain is in view with the answer, though the card with the scores has scrolled away.
+  expect(await inView(section, score.last())).toBe(true);
+  await expect(score.last()).toHaveText("52 → 91 points");
+  await expect(section.getByText("v1 → v2").last()).toBeVisible();
   // It is much shorter than the run, and says how long that took.
   await expect(section.getByText("Real run time 1:07:23")).toBeVisible();
   expect(await inView(section, section.getByText("Conclusion: the sample figure is 200"))).toBe(
@@ -81,22 +88,43 @@ test("reduced motion shows each run finished, whatever came of it", async ({ pag
   });
   const section = await open(page, "zh");
   await expect(section.getByRole("button", { name: /播放|暂停|重播/ })).toHaveCount(0);
-  for (const [tab, outcome, answer] of [
-    ["退票客服机器人", "improved", "最终答案"],
-    ["离职结算", "rolled_back", "最终答案"],
-    ["机票燃油费", "kept", "初版答案"],
-    ["苏州无锡一日游", "rolled_back", "初版答案"],
+  for (const [tab, outcome, answer, score] of [
+    ["退票客服机器人", "improved", "最终答案", "52 → 91 分"],
+    ["离职结算", "rolled_back", "最终答案", "52 → 91 分"],
+    ["机票燃油费", "kept", "初版答案", "100 分"],
+    ["苏州无锡一日游", "rolled_back", "初版答案", "52 分"],
   ]) {
     await section.getByRole("tab", { name: tab }).click();
     await expect(card(section).locator("[data-outcome]")).toHaveAttribute("data-outcome", outcome);
     expect(await inView(section, card(section))).toBe(true);
     expect(await inView(section, section.getByText(answer, { exact: true }))).toBe(true);
+    await expect(section.locator("[data-points]").last()).toHaveText(score);
     // Only a bot is run against check conversations; the page says how many it passed.
     await expect(section.getByText("通过了 12 段检验对话中的 10 段")).toHaveCount(
       tab === "退票客服机器人" ? 1 : 0,
     );
   }
   expect(asked).toEqual([]);
+});
+
+test("the title bar leaves out what does not fit, and never cuts a word", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const section = await open(page);
+  const bar = section.getByText("Real run time").locator("..");
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cut = await bar.evaluate((p) => {
+      const box = p.getBoundingClientRect();
+      return [...p.children].flatMap((child) => {
+        const { top, bottom, right } = child.getBoundingClientRect();
+        const out = top >= box.bottom - 1;
+        return out || (bottom <= box.bottom + 1 && right <= box.right + 1)
+          ? []
+          : [child.textContent];
+      });
+    });
+    expect(cut, `cut at ${width}px`).toEqual([]);
+  }
 });
 
 test("a folded answer can be opened and read to its end", async ({ page }) => {
