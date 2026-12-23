@@ -21,6 +21,7 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -1192,7 +1193,7 @@ export default defineConfig({
     penguinUi({ workbenchRuntime: true }),
     penguinSharedRuntime(),
     react(),
-    tailwindcss(),
+    minifySurely(tailwindcss({ optimize: false }), import.meta.url),
     katexWoff2Only(),
     patchBaseUiPerf(),
     optimizeBlinkCss(),
