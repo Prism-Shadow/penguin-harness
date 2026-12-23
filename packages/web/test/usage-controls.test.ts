@@ -174,9 +174,9 @@ describe("entitySlots", () => {
   const order = ["claude", "deepseek-flash", "deepseek-search", "gpt-image"];
 
   it("an entity's slot is its place in the Project-wide order, not among the drawn ones", () => {
-    expect(entitySlots(["deepseek-flash", "claude", "gpt-image", "deepseek-search"], order)).toEqual(
-      [1, 0, 3, 2],
-    );
+    expect(
+      entitySlots(["deepseek-flash", "claude", "gpt-image", "deepseek-search"], order),
+    ).toEqual([1, 0, 3, 2]);
   });
 
   it("a filter that removes one entity leaves every other entity's slot where it was", () => {
@@ -188,11 +188,11 @@ describe("entitySlots", () => {
   });
 
   it("two drawn entities on one slot (more entities than colours): the later in the order moves to a free slot", () => {
-    const wide = ["a", "b", "c", "d", "e", "f", "g"];
-    // a → 0, f → 5 % 5 = 0 taken, so f moves on to 1 (b is not drawn).
-    expect(entitySlots(["f", "a", "c"], wide)).toEqual([1, 0, 2]);
+    const wide = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    // a → 0, g → 6 % 6 = 0 taken, so g moves on to 1 (b is not drawn).
+    expect(entitySlots(["g", "a", "c"], wide)).toEqual([1, 0, 2]);
     // Distinct slots for every drawn entity, up to the palette size.
-    const slots = entitySlots(["a", "f", "b", "g"], wide);
+    const slots = entitySlots(["a", "g", "b", "h"], wide);
     expect(new Set(slots).size).toBe(4);
     expect(slots.every((s) => s >= 0 && s < CHART_SLOTS)).toBe(true);
   });
@@ -224,11 +224,9 @@ describe("entitySlots", () => {
     );
     expect(folded.map((s) => s.label)).toEqual(["claude", "flash", "search", "gpt", "other:2"]);
     expect(folded.map((s) => s.slot)).toEqual([0, 1, 2, 3, undefined]);
-    expect(foldEntitySeries([c("b"), c("a"), c("c")], (n) => `other:${n}`).map((s) => s.label)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
+    expect(
+      foldEntitySeries([c("b"), c("a"), c("c")], (n) => `other:${n}`).map((s) => s.label),
+    ).toEqual(["b", "a", "c"]);
   });
 });
 

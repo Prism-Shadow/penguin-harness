@@ -203,6 +203,9 @@ function mentionsOf(text: string): string[] {
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value !== "";
 
+/** An error answer of the server. */
+type Refusal = { status: number; code: string; message: string };
+
 export class FakeServer {
   /**
    * Every request, in order: the path without its query, the query on its own, the parsed body,
@@ -309,7 +312,7 @@ export class FakeServer {
         session: FakeSessionState,
         toolCallId: string,
         body: Json | undefined,
-      ) => void | { status: number; code: string; message: string })
+      ) => Refusal | void | Promise<Refusal | void>)
     | null = null;
   /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
   password = "fake-password";
@@ -477,6 +480,7 @@ export class FakeServer {
   latencyMs = 0;
   private readonly subscribers = new Map<string, Subscriber[]>();
   private savedFetch: typeof globalThis.fetch | null = null;
+  private gone = false;
   private savedEnv = new Map<string, string | undefined>();
   private scratch: string | null = null;
 
@@ -546,6 +550,10 @@ export class FakeServer {
       else process.env[key] = value;
     }
     if (this.scratch) fs.rmSync(this.scratch, { recursive: true, force: true });
+    this.closeStreams();
+  }
+
+  private closeStreams(): void {
     for (const subs of this.subscribers.values()) {
       for (const sub of subs) {
         if (!sub.closed) {
@@ -558,6 +566,12 @@ export class FakeServer {
         }
       }
     }
+  }
+
+  /** The server is gone, as after a crash: its streams end, and no request reaches it any more. */
+  vanish(): void {
+    this.gone = true;
+    this.closeStreams();
   }
 
   /**
@@ -1989,6 +2003,7 @@ export class FakeServer {
   }
 
   private async handle(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    if (this.gone) throw new TypeError("fetch failed");
     // An optional answering delay: with one set, a request waits it out — slow enough
     // for a `--timeout` budget to expire.
     if (this.latencyMs > 0) {
@@ -2531,7 +2546,7 @@ export class FakeServer {
       }
       if (/^\/approvals\//.test(rest) && method === "POST") {
         const callId = decodeURIComponent(rest.slice("/approvals/".length));
-        const refused = this.onApproval?.(session, callId, body);
+        const refused = await this.onApproval?.(session, callId, body);
         if (refused) return this.error(refused.status, refused.code, refused.message);
         return new Response(null, { status: 204 });
       }

@@ -82,7 +82,11 @@ import type {
   TokenModalities,
 } from "@prismshadow/penguin-core";
 import { distinctPromptLabels, promptLabel } from "./trace-prompt-label.js";
-import type { ApprovalMode } from "@prismshadow/penguin-library-session";
+import type {
+  ApprovalMode,
+  SessionIndex,
+  SessionOrigins,
+} from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -141,7 +145,6 @@ import type { ServedForm, SubtreeFact } from "./subtree-facts.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { TracePricing, TracePaths } from "./ports.js";
-import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
 
 /**
  * session_id an imported Trace file may declare: same alphabet as resource ids plus a length

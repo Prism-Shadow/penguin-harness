@@ -128,8 +128,8 @@ const fileIconVariants = cva("pk-file-icon shrink-0", {
 /**
  * The icon of a file, picked from its name (`index.ts`, `package.json`, `.env.local`) or its
  * `kind`. `type="folder"` draws a folder, open with `open`. It is decoration beside the file's
- * name; pass `aria-label` for one that stands alone. With `variant="color"` the kinds take quiet
- * chart hues, so a long listing scans by kind.
+ * name; pass `aria-label` for one that stands alone. With `variant="color"` the kinds take a
+ * few hues, so a long listing scans by kind.
  */
 function FileIcon({
   name = "",
