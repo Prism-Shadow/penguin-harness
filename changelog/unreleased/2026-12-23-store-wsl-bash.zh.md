@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`
+- **PR:** [#2459](https://github.com/Prism-Shadow/penguin-harness/pull/2459)
 
 [English](2026-12-23-store-wsl-bash.md)
 
