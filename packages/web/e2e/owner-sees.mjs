@@ -116,7 +116,17 @@ export const OWNER_SEES = [
   // Words that go elsewhere.
   { spec: "deleted-chat", breaks: "Words typed after a deletion land in another conversation" },
   { spec: "home-send-typing", breaks: "Words typed right after the first message are lost" },
-  { spec: "window-focus", breaks: "The keyboard is on the wrong thing once a window has closed" },
+  {
+    spec: "window-focus",
+    breaks: "The keyboard is on the wrong thing once a window has closed",
+    known: [
+      {
+        title: "after deleting a conversation the focus is on the next row",
+        says: ["expect(locator).toBeFocused() failed"],
+        branch: "kit/typing-presses-nothing-2",
+      },
+    ],
+  },
   // Pictures.
   { spec: "files-images", breaks: "A picture is invisible in the Files panel or in a reply" },
 ];
