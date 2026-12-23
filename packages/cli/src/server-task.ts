@@ -18,7 +18,12 @@ import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { denyActivePrompt, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import {
+  ApiError,
+  denyActivePrompt,
+  ServerClient,
+  humanizeTokens,
+} from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
@@ -143,6 +148,9 @@ export class SessionStream {
   }
 
   private async backoff(err?: unknown): Promise<void> {
+    // Answered and refused (no such Session, a token that does not count): asking again gets the
+    // same answer, and nothing was lost.
+    if (err instanceof ApiError && err.status < 500) throw err;
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");

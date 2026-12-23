@@ -703,6 +703,21 @@ describe("--json when the command itself fails", () => {
     20_000,
   );
 
+  it.each([
+    ["run", ["run", "--session", ID, "-m", "hello", "--json"]],
+    ["session input", ["session", "input", ID, "-m", "hello", "--json"]],
+    ["session input without -m", ["session", "input", ID, "--json"]],
+  ])(
+    "%s names the refusal, not a lost connection, when there is no such Session",
+    async (_which, argv) => {
+      expect(await cli(argv)).toBe(1);
+      expect(JSON.parse(out())).toMatchObject({
+        status: "failed",
+        error: { code: "session_not_found" },
+      });
+    },
+  );
+
   it("says `failed` when nothing answers before the message is sent", async () => {
     server.vanish();
     expect(await cli(run)).toBe(1);
@@ -711,6 +726,12 @@ describe("--json when the command itself fails", () => {
       text: "",
       error: { code: "connection_lost" },
     });
+  });
+
+  it("prints no object for a value it refuses before it starts", async () => {
+    expect(await cli([...run, "--timeout", "abc"])).toBe(1);
+    expect(out()).toBe("");
+    expect(stderr.join("")).toContain("abc");
   });
 
   it("prints no object without --json, nor for the command after it", async () => {

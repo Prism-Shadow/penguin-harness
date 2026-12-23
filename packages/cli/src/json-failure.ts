@@ -1,7 +1,8 @@
 /**
  * What `penguin run --json` and `penguin session input --json` print when the command itself
  * fails: one object, so a script that reads stdout learns there what went wrong, as it does for a
- * run that failed. The words for a person still go to stderr, and the exit code is 1.
+ * run that failed. The words for a person still go to stderr, and the exit code is 1. An option or
+ * a value refused before the command starts prints to stderr only.
  *
  * `status` is `failed`, or `unknown` when the connection was lost after the message was sent: the
  * run may be going on, and `penguin session input <id>` tells once PenguinHarness answers again.
