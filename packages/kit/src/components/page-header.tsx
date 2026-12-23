@@ -273,12 +273,19 @@ const FIELD_WIDTH = 12
 const FIELD =
   ':is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow])'
 
-/** The width of what `el` holds; `el` itself has no box (`display: contents`). */
+/** The boxes on the row in `el`, which has none itself. A select's hidden input is fixed elsewhere. */
+function boxesIn(el: Element): DOMRect[] {
+  return [...el.children].flatMap((child) => {
+    const { display, position } = getComputedStyle(child)
+    if (display === "contents") return boxesIn(child)
+    const box = child.getBoundingClientRect()
+    return box.width && !/absolute|fixed/.test(position) ? [box] : []
+  })
+}
+
 function widthIn(el: Element) {
-  const range = document.createRange()
-  range.selectNodeContents(el)
-  // jsdom lays nothing out, and has no box for a range.
-  return range.getBoundingClientRect?.().width ?? 0
+  const boxes = boxesIn(el)
+  return Math.max(0, Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left)))
 }
 
 let pen: CanvasRenderingContext2D | null | undefined
@@ -387,6 +394,8 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
   }, [inBar, seen])
 
   React.useLayoutEffect(measure)
+  // Out of sight the words and the text size may change: a page that comes back measures anew.
+  React.useLayoutEffect(() => () => seen.clear(), [seen])
   React.useLayoutEffect(() => {
     const row = box.current
     const header = row?.closest('[data-slot="page-header"]')

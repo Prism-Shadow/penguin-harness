@@ -73,7 +73,7 @@ const FOCUSABLE =
  * focus still on the page this one replaces, inert from this commit on, is not anywhere else: the
  * browser is about to drop it.
  */
-function focusControl(target: HTMLElement, scroller: HTMLElement): boolean {
+export function focusControl(target: HTMLElement, scroller: HTMLElement): boolean {
   const active = document.activeElement;
   const leaving = active?.closest("[inert]") != null;
   if (active !== null && active !== document.body && !leaving && !scroller.contains(active)) {

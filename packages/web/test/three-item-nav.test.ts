@@ -6,8 +6,8 @@
  * - Given development mode, an administrator's column holds New chat, Agents and the App Center
  *   in its fixed block, and nothing to star, drag or fold; the scroll area holds no nav rows.
  *   Folded, the same rows stand in the same order, and the way back to the last conversation
- *   comes after them, in the lists' place. The system apps are not among them, though an
- *   administrator may open every one.
+ *   comes after them, in the lists' place, then the foot's help, archived chats and Settings. The
+ *   system apps are not among them, though an administrator may open every one.
  * - Given company mode, the organization's rows are plain links in the same fixed block,
  *   above the mode's channel list, with nothing to star or fold.
  * - Given the favourites and fold choices an earlier build stored in this browser, the nav is the
@@ -150,6 +150,10 @@ it("shows New chat, Agents, the App Center and Search, and folded the same rows 
     en.appCenter.title,
     en.nav.search,
     en.nav.lastConversation,
+    // The foot's three, over the account's picture (sidebar-foot.test.tsx).
+    en.nav.help,
+    en.nav.archivedChats,
+    en.settings.title,
   ]);
 });
 

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { restOutOfSight } from "../lib/out-of-sight"
 
 /**
  * Every user-visible default string the kit renders on its own: sr-only labels, aria-labels and
@@ -801,6 +802,7 @@ function KitProvider({
     () => (strings ? { ...kitStrings[locale], ...strings } : kitStrings[locale]),
     [locale, strings]
   )
+  React.useEffect(restOutOfSight, [])
   return (
     <KitLocaleContext.Provider value={locale}>
       <KitStringsContext.Provider value={value}>{children}</KitStringsContext.Provider>

@@ -7,7 +7,7 @@
  * --check only verifies the committed artifact. Both paths emit dist for consumers and check:limits.
  */
 
-import { missingKeyframes } from "./check-keyframes.mjs";
+import { endlessPaints, missingKeyframes } from "./check-keyframes.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,8 +140,9 @@ async function compilePrebuiltCss() {
     // `color-mix()`, then the real one in an `@supports` block. Every colour token is `oklch()`,
     // and a browser that reads those and runs Tailwind 4 (Chrome 111, Safari 16.4, Firefox 128)
     // has `color-mix()`, so the first is never seen. The web build drops it too
-    // (packages/web/scripts/optimize-web-css.mjs).
-    polyfills: Polyfills.AtProperty,
+    // (packages/web/scripts/optimize-web-css.mjs). The initial values it repeats for browsers
+    // without `@property` stand behind a condition that all three fail.
+    polyfills: Polyfills.None,
     onDependency() {},
   });
   const rawCss = compiler.build([]);
@@ -165,6 +166,13 @@ async function compilePrebuiltCss() {
     throw new Error(
       `Compiled dist/prebuilt.css names animations with no @keyframes: ${missing.join(", ")}. ` +
         "Keyframes must sit at a stylesheet's top level.",
+    );
+  }
+  const paints = endlessPaints(code);
+  if (paints.length > 0) {
+    throw new Error(
+      `Compiled dist/prebuilt.css has endless animations that paint in every frame: ${paints.join("; ")}. ` +
+        "Let them move by transform or opacity.",
     );
   }
 

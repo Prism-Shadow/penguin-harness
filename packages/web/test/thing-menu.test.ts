@@ -14,17 +14,17 @@ afterEach(unmountAll);
 describe("ThingMenuButton", () => {
   it("stays the same button while its menu opens and closes", async () => {
     const getItems = () => [
-      { id: "edit", label: "Edit", group: "change" as const, onSelect: () => {} },
+      { id: "edit", label: "Edit", icon: null, group: "change" as const, onSelect: () => {} },
     ];
     const { container } = await mount(
       h(
         TooltipProvider,
         null,
-        h(
-          ThingMenu,
-          { getItems, render: h(Item) },
-          h(ThingMenuButton, { label: "Actions for Deploy key" }),
-        ),
+        h(ThingMenu, {
+          getItems,
+          render: h(Item),
+          children: h(ThingMenuButton, { label: "Actions for Deploy key" }),
+        }),
       ),
     );
     const find = () => container.querySelector('[aria-label="Actions for Deploy key"]')!;

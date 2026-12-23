@@ -2,10 +2,9 @@
  * Text that comes from a model, a tool or a file, on its way to a terminal.
  *
  * To a terminal some characters are orders: turn line wrapping off, draw letters as line pieces,
- * scroll only the upper half, move up and write over what is there. Printed as it came, a reply or
- * a file an agent reads could change how everything after it looks, the call a person is asked to
- * approve included. So everything this CLI prints of a conversation loses its orders here. Colours
- * stay, tools use them, and so do tabs and carriage returns, which reach no other row.
+ * scroll only the upper half, move up and write over what is there. Everything this CLI prints of a
+ * conversation loses its orders here. Colours stay, tools use them, and so do tabs and carriage
+ * returns, which reach no other row.
  *
  * Each write is taken by itself: an order that arrives in two pieces loses its beginning, and the
  * rest prints as the letters it is made of.

@@ -53,6 +53,7 @@ export type {
   RuntimeEntry,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionUnsaved,
   SwitchModelOpts,
 } from "./session.js";
 export type {
@@ -68,5 +69,6 @@ export type {
   SessionTitleEvent,
   SessionStateEvent,
   SessionBackgroundEvent,
+  SessionUnsavedEvent,
   SessionApprovalsEvent,
 } from "./ports.js";

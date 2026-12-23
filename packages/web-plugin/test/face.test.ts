@@ -62,6 +62,7 @@ function standInHost(calls: unknown[][]): WebHost {
     requestSettings: record("requestSettings"),
     navigate: record("navigate"),
     openPanel: record("openPanel"),
+    offerPanel: record("offerPanel"),
     isTabShown: () => false,
     currentDockScope: () => "~none",
     isOpenPageDrag: () => false,

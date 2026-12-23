@@ -21,8 +21,8 @@
  * - **Invalidation, not polling.** A write marks the key `stale` (or hands its answer to
  *   `accept`); readers on screen read again at once, a reader mounting later reads on mount.
  *
- * `use-project-todos.ts` has the same shape for one pair of probes, `use-fresh-read.ts` for one
- * key without sharing; this is the general form, without a library.
+ * `use-project-todos.ts` has the same shape for one pair of probes; this is the general form,
+ * without a library.
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { apiErrorText } from "./api-error";
@@ -60,8 +60,8 @@ export interface ReadStore<T> {
   /** `stale = true`; readers re-read; nothing shown changes. */
   invalidate(key: string): void;
   forget(key: string): void;
-  /** Every key under a prefix (a Project's, a machine's), for forget/invalidate sweeps. */
-  keys(prefix: string): string[];
+  /** Every key under a prefix (a Project's, a machine's), or every key, for forget/invalidate sweeps. */
+  keys(prefix?: string): string[];
 }
 
 /** What a key reads as before anything is known about it. One identity, frozen. */
@@ -165,6 +165,9 @@ export function createReadStore<T>(
   const kept = (e: Entry<T>, answer: T): T =>
     e.state.value !== null && equal(e.state.value, answer) ? e.state.value : answer;
 
+  /** The time of an answer landing now: later than the last one's, so that a reader can tell them apart. */
+  const timeOf = (e: Entry<T>): number => Math.max(Date.now(), (e.state.at ?? 0) + 1);
+
   /** Whether `e` is still the key's entry and `ask` its newest ask. */
   const owns = (key: string, e: Entry<T>, ask: number): boolean =>
     entries.get(key) === e && e.ask === ask;
@@ -201,7 +204,7 @@ export function createReadStore<T>(
             save(key, value);
             set(key, e, {
               value,
-              at: Date.now(),
+              at: timeOf(e),
               fresh: true,
               stale: ask <= e.invalidatedAt,
               reading: false,
@@ -247,7 +250,7 @@ export function createReadStore<T>(
       save(key, value);
       set(key, e, {
         value,
-        at: Date.now(),
+        at: timeOf(e),
         fresh: true,
         stale: false,
         reading: false,
@@ -278,7 +281,9 @@ export function createReadStore<T>(
     },
 
     keys: (prefix) =>
-      [...entries.keys()].filter((key) => key === prefix || key.startsWith(prefix + SEP)),
+      [...entries.keys()].filter(
+        (key) => prefix === undefined || key === prefix || key.startsWith(prefix + SEP),
+      ),
   };
 }
 
@@ -356,19 +361,34 @@ export function useReads<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, enabledId, minAgeMs]);
 
-  /** The stale keys as last read for: a key is read again each time it turns stale. */
-  const staleAsked = useRef(new Set<string>());
+  /**
+   * The stale keys as last read for, each with the time of the answer that is stale: a key is read
+   * again each time it turns stale, and when an answer lands that a later change outdated already.
+   */
+  const staleAsked = useRef(new Map<string, number | null>());
   const staleId = JSON.stringify(
-    requests.filter((r, i) => r.enabled !== false && states[i]?.stale === true).map((r) => r.key),
+    requests.flatMap((r, i) =>
+      r.enabled !== false && states[i]?.stale === true ? [[r.key, states[i].at]] : [],
+    ),
   );
   useEffect(() => {
-    const stale = new Set(JSON.parse(staleId) as string[]);
-    for (const key of stale) {
-      if (!staleAsked.current.has(key)) void store.read(key, runOf(key));
+    const stale = new Map(JSON.parse(staleId) as Array<[string, number | null]>);
+    for (const [key, at] of stale) {
+      if (staleAsked.current.get(key) !== at) void store.read(key, runOf(key));
     }
     staleAsked.current = stale;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, staleId]);
+
+  // Leaving the screen ends the visit, for a page kept hidden too (<Activity>): back on screen,
+  // what it reads is asked for as on a mount.
+  useEffect(
+    () => () => {
+      asked.current = new Set();
+      staleAsked.current = new Map();
+    },
+    [],
+  );
 
   return states;
 }

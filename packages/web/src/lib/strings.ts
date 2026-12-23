@@ -14,6 +14,7 @@ import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
+import type { CommandId } from "./shortcuts/types";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
@@ -574,7 +575,7 @@ export const zh = {
       "find.all": "在所有区域查找",
       "approval.allow": "允许等待批准的步骤",
       "approval.deny": "拒绝等待批准的步骤",
-      undo: "撤销上一步",
+      "notice.undo": "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -605,7 +606,9 @@ export const zh = {
     resetRow: "恢复默认",
     resetAll: "全部恢复默认",
     resetAllBody: (n: number): string => `将 ${n} 条快捷键恢复为默认值？`,
-    conflictSame: (other: string): string => `与「${other}」使用同一个快捷键，只有排在前面的生效`,
+    /** Two commands with the same keys: on the row that fires, and on the one that does not. */
+    conflictWins: (other: string): string => `与「${other}」重复`,
+    conflictLoses: (other: string): string => `已被「${other}」占用`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
@@ -730,6 +733,8 @@ export const zh = {
     resize: "调整面板大小",
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
     rightDock: "右侧栏",
+    /** Appended to it where this conversation has it open but the window has no room for it. */
+    rightDockKept: "此对话已打开，窗口较窄，暂时收起",
     bottomDock: "下侧栏",
     /** A session-bound panel's body on the draft page, where no Session exists yet. */
     draftEmpty: "发送第一条消息后可用",
@@ -884,6 +889,7 @@ export const zh = {
       proxyAddress: "形如 http://127.0.0.1:7890；留空则跟随系统代理。",
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
+      proxyProbe: "按已保存的设置测；改过地址，先保存再测。",
       traceProject: "只列出你拥有的 Project。",
       traceAgent: "导入的对话归到这个 Agent 名下。",
       traceFile: "一个 .jsonl 文件，选好就开始导入。",
@@ -894,13 +900,26 @@ export const zh = {
     /** Keyboard: what a command does, where its name alone does not say. */
     commandHints: {
       "palette.toggle": "搜索并运行任意命令，或跳到一个页面。",
+      "search.open": "查找对话、Agent、工作区里的文件或设置。",
       "sessions.search": "在你所有的对话里查找。",
+      "chat.new": "打开一个空白对话。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
-      "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
-      "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
-      undo: "出现带“撤销”的提示时可用。",
-    } as Partial<Record<string, string>>,
+      "sidebar.toggle": "左侧的对话列表和页面入口。",
+      "dock.toggleRight": "对话右侧的工具区。",
+      "dock.toggleBottom": "对话下方的工具区。",
+      "dock.closeTab": "在面板里操作时有效。",
+      "terminal.toggle": "当前对话的终端。",
+      "terminal.new": "在当前对话的工作区里再开一个终端。",
+      "terminal.close": "结束你正在输入的终端，结束前会先询问。",
+      "editor.save": "保存你正在编辑的文件。",
+      "settings.open": "外观、键盘、账户等所有选项。",
+      "approval.allow": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
+      "approval.deny": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
+      "notice.undo": "出现带“撤销”的提示时可用。",
+    } satisfies Record<CommandId, string>,
+    /** A plugin's row in Settings, where the plugin does not say what it is. */
+    pluginOptions: "这个插件的选项。",
     /** A row's button to a screen outside Settings. */
     open: "打开",
     /** General: the chat card's caption. */
@@ -1025,18 +1044,19 @@ export const zh = {
     importTraceTooLarge: "文件超过 14MB 上限。",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "代理选项",
-    proxyInfo:
-      "服务端全局设置，保存即生效，无需重启。测速测的是已保存的设置，改过地址请先保存再测。",
+    proxyInfo: "服务端全局设置，保存即生效，无需重启。",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
-    proxyAddressPlaceholder: "留空 = 跟随系统代理",
+    proxyAddressPlaceholder: "系统代理",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "连通性测速",
+    /** The row of its button: every provider listed under it is asked. */
+    proxyProbeAll: "全部 Provider",
     proxyProbeRun: "测速",
     proxyProbeRunning: "测速中…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
@@ -1434,6 +1454,10 @@ export const zh = {
     tabsLabel: "筛选结果",
     /** Group headings in the result list. */
     headings: {
+      underWay: "进行中",
+      underWayElsewhere: "其他项目正在进行",
+      /** A group's heading when it lists only the first of what there is. */
+      ofMany: (heading: string, n: number) => `${heading}（共 ${n} 个）`,
       recentQueries: "最近搜索",
       conversations: "对话",
       agents: "Agent",
@@ -1466,6 +1490,8 @@ export const zh = {
     /** Under a tab's rows, when it lists only the first of what there is. */
     latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
     firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
+    /** A conversation's state where the panel is narrow. */
+    waitsShort: "等你审批",
     keySelect: "选择",
     keyOpen: "打开",
     keyTabs: "切换",
@@ -1537,8 +1563,25 @@ export const zh = {
   },
   modelPicker: {
     clearAssignment: "取消指定",
-    /** The item after the models while those without a key are listed: turns the listing back off. */
-    hideModelsWithoutKey: "隐藏未配置密钥的模型",
+    /** The search box's placeholder: how much there is to search. */
+    search: (n: number): string => `搜索 ${n} 个模型`,
+    /** The left side: every provider together, then one entry each. */
+    providers: "Provider",
+    all: "全部",
+    recent: "最近使用",
+    /** Over what a search found. It goes through every provider, whichever one was chosen. */
+    matches: (n: number): string => `有 ${n} 个匹配`,
+    matchesInAll: (n: number): string => `全部 Provider 中有 ${n} 个匹配`,
+    matchesIn: (n: number, provider: string): string => `${provider} 中有 ${n} 个匹配`,
+    modelsWithoutKey: "未配置密钥的模型",
+    backToKeyed: "返回可用的模型",
+    setKey: "配置密钥",
+    setKeyOf: (provider: string): string => `配置密钥：${provider}`,
+    manage: "管理模型",
+    /** The same where there is room for one word. */
+    manageShort: "管理",
+    readsImages: "支持图像输入",
+    fastMode: "快速模式",
     /** The picker's empty state when no model in the list has an API key configured. */
     noKeyTitle: "尚未配置可用的模型",
     noKeyHint: "请前往模型库连接模型 Provider 或配置 API 密钥",
@@ -2341,7 +2384,7 @@ export const zh = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "昵称",
     displayNameInfo: "1–32 个字符，留空即清除",
-    displayNamePlaceholder: "留空则显示用户名",
+    displayNamePlaceholder: "用户名",
   },
 
   account: {
@@ -3649,8 +3692,6 @@ export const zh = {
      * which is what identifies the key to the reader.
      */
     readFromEnv: "读取自环境变量",
-    /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
-    showModelsWithoutKey: (n: number): string => `显示未配置密钥的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
     /** Under an empty model id, after Add or Save: what to put there. */
     modelIdRequired: "请填写服务商使用的模型 id，例如 deepseek-chat。",
@@ -5826,7 +5867,11 @@ export const zh = {
     sessionRefusedHint: "对话仍在那台机器上，但它拒绝了本服务端的读取。",
     /** The routed conversation does not exist (a stale link, or deleted elsewhere): said in place, never swapped for another conversation. */
     sessionNotFound: "会话不存在或已被删除",
-    sessionNotFoundHint: "这个链接指向的会话已经不在了，或者你没有访问它的权限。",
+    sessionNotFoundHint: "它已经不在了，或者你没有访问它的权限。",
+    /** The open conversation has gone: what its page says, over what was typed in it and not sent. */
+    sessionDeleted: "这个对话已被删除",
+    typedBefore: "你写好但没有发送的内容",
+    newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
     historyLoadFailed: "历史消息加载失败",
     /**
@@ -5880,6 +5925,15 @@ export const zh = {
         (drafted ? "连上之前不能发送消息，已输入的内容会保留。" : "连上之前不能发送消息。"),
       /** Over the dock's panels: they stay as they were underneath, and resume once it is back. */
       dockNote: "连上后面板自动恢复。",
+    },
+    /** Above the composer while the disk refuses the conversation's Trace, by the reason. */
+    unsaved: {
+      disk_full:
+        "这段对话有一部分没有保存：运行 PenguinHarness 的电脑磁盘已满。请保持 PenguinHarness 运行，腾出空间后会自动保存。",
+      no_permission:
+        "这段对话有一部分没有保存：PenguinHarness 没有写入数据文件夹的权限。请保持它运行，恢复权限后会自动保存。",
+      other:
+        "这段对话有一部分没有保存：PenguinHarness 无法写入数据文件夹。请保持它运行，原因见它的日志。",
     },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
@@ -6136,6 +6190,8 @@ export const zh = {
     compactionHandoverTrace: (tracePath: string): string => `Trace 文件：${tracePath}`,
     /** The degraded reason's first line for a switch whose current model could not be reached: it sent no compaction request. */
     compactionHandoverUnasked: "原模型不可用，没有请求摘要",
+    /** The line in the place of a part the disk refused: it goes once that is saved, and stays in a fork made before. */
+    partMissing: "这里缺少一部分对话，因为它没有保存。",
     /** The marker between two contexts on different models (an in-session model switch), naming both by model id. */
     modelChanged: (from: string, to: string): string => `模型已切换 · ${from} → ${to}`,
     /** The same marker when the switch handed the history over by Trace path instead of a summary; the compaction row above it holds the hand-over (`compactionHandover`). */
@@ -8101,6 +8157,7 @@ export const zh = {
       machine_answered: "机器给出的应答无法使用，请重试。",
       trace_changed: "读取期间这个对话的 Trace 一再变化，请重试。",
       internal: "服务器内部错误，请稍后重试。",
+      disk_full: "运行 PenguinHarness 的电脑磁盘已满，请腾出空间后重试。",
       agent_not_found: "该 Agent 已不存在。",
       job_running: "这台机器上有任务在执行，请等它完成。",
       password_refused:

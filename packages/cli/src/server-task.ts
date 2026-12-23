@@ -285,6 +285,12 @@ export interface WatchTaskOptions {
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
   renderer?: StreamRenderer;
   /**
+   * Prints each question's call before it is asked, and the decision after it: the renderer, when
+   * omitted. A `--json` run renders nothing and still has to show what it asks about, and output
+   * that goes to a file is seen by nobody. The renderer holds still while this one asks.
+   */
+  asker?: StreamRenderer;
+  /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals. Answering null does the
@@ -365,7 +371,7 @@ export async function watchTask(
   stream: SessionStream,
   opts: WatchTaskOptions,
 ): Promise<WatchTaskResult> {
-  const { t, renderer } = opts;
+  const { t, renderer, asker = renderer } = opts;
   // The Session this run is of: a switch's handoff names it before any session_meta does.
   renderer?.followSession(opts.sessionId);
   let tally = new TaskOutcome();
@@ -394,7 +400,7 @@ export async function watchTask(
 
   /** A line about a question. */
   const say = (line: string): void => {
-    if (renderer !== undefined) renderer.note(line);
+    if (asker !== undefined) asker.note(line);
     else process.stderr.write(`${dim(line)}\n`);
   };
 
@@ -434,7 +440,8 @@ export async function watchTask(
       let shown = false;
       const show = (): void => {
         shown = true;
-        renderer?.beginUserPrompt(tc, ev.outside);
+        if (asker !== renderer) renderer?.setInputHold(true);
+        asker?.beginUserPrompt(tc, ev.outside);
       };
       try {
         const decision = await prompt(tc, {
@@ -446,12 +453,11 @@ export async function watchTask(
         if (question.closed !== null) {
           swapped = true;
           if (!shown) return;
-          // The cursor stands behind the question; without a renderer (--json) that is on stderr.
-          (renderer === undefined ? process.stderr : process.stdout).write("\n");
+          asker?.leaveQuestion();
           if (question.closed === "stopped") say(t.approveStopped());
           else if (question.closed !== "over") {
             say(t.approveElsewhere());
-            renderer?.noteApprovalDecision(tc, question.closed);
+            asker?.noteApprovalDecision(tc, question.closed);
           }
           return;
         }
@@ -464,10 +470,11 @@ export async function watchTask(
         }
         // The decision shows once it is one, before the screen unlocks: call → prompt → result.
         const refused = await refusal(decision);
-        if (refused === null) renderer?.noteApprovalDecision(tc, decision);
+        if (refused === null) asker?.noteApprovalDecision(tc, decision);
         else say(refused);
       } finally {
-        if (shown) renderer?.endUserPrompt();
+        if (shown) asker?.endUserPrompt();
+        if (shown && asker !== renderer) renderer?.setInputHold(false);
       }
     };
     promptChain = promptChain.then(run, run);

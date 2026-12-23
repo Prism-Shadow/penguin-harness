@@ -745,6 +745,11 @@ export class StreamRenderer {
     redraw?.();
   }
 
+  /** The question on the screen gets no answer: the cursor goes on from behind it. */
+  leaveQuestion(): void {
+    this.out.write("\n");
+  }
+
   /**
    * One line beside what is being typed or asked, which stays: about a question (between it and
    * what was decided while it is open) or the connection. A locked screen stays locked.

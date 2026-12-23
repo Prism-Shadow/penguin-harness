@@ -246,6 +246,7 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
           )}
           {approval?.pending === true && (
             <TryApproval
+              asked={approval.toolCallId}
               labels={{ title: S.agent.apiTryApproval, allow: S.chat.approve, deny: S.chat.deny }}
               onDecide={(decision) => onApprove(approval.toolCallId, decision)}
             />
