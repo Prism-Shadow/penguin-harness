@@ -3847,16 +3847,19 @@
      nearer: a firmer edge and one wide, faint shadow, mostly downward, faded in by the group's own
      transition. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
+    --near: var(--edge);
     --lift: color-mix(in srgb, var(--shadow-key) 36%, transparent);
     background: var(--card);
     box-shadow: 0 0 0 1px var(--edge-soft), 0 4px 20px transparent;
 
+    /* A shadow says little on a dark ground: there the edge says it. */
     .dark & {
+      --near: color-mix(in srgb, var(--foreground) 18%, transparent);
       --lift: var(--shadow-key);
     }
 
     &:has(textarea:focus-visible) {
-      box-shadow: 0 0 0 1px var(--edge), 0 4px 20px var(--lift);
+      box-shadow: 0 0 0 1px var(--near), 0 4px 20px var(--lift);
     }
   }
 
