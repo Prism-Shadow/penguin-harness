@@ -2,13 +2,10 @@
  * The `rowActions` contributions as the list reads them (pure, unit tested, apart from the one
  * composed hook): the conversation-row entries, the Workspace-group entries, and the row marks.
  *
- * Contributed conversation-row entries sit after rename and before archive, in `order` — among
- * the actions that change the Session, ahead of the ones that file or end it
- * (components/ui/session-row-menu.tsx gives the built-in order).
+ * Where a contributed entry stands in a menu, and with which key, is the menu's to say (menus.tsx).
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type {
-  RowActionItem,
   RowAction,
   SessionRowEntry,
   SessionRowMark,
@@ -87,16 +84,6 @@ export function rowExtensionsOf(contributions: readonly Contributed[]): RowExten
     workspaceEntries: actions.flatMap((a) => a.workspaceEntry ?? []),
     marks: actions.flatMap((a) => a.sessionMark ?? []),
   };
-}
-
-/** The built-in menu items with the contributed ones after rename (at the end when there is no rename). */
-export function withEntries(
-  builtIn: readonly RowActionItem[],
-  contributed: readonly RowActionItem[],
-): RowActionItem[] {
-  const at = builtIn.findIndex((item) => item.id === "rename");
-  const cut = at < 0 ? builtIn.length : at + 1;
-  return [...builtIn.slice(0, cut), ...contributed, ...builtIn.slice(cut)];
 }
 
 /**

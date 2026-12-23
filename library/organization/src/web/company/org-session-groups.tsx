@@ -66,7 +66,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  toast,
 } from "@prismshadow/penguin-kit";
 import {
   ChevronDownIcon,
@@ -79,13 +78,14 @@ import {
 import {
   api,
   S,
+  copyAndSay,
   sessionActivityLabel,
   useAuth,
   useProject,
   useLiveSessionStatuses,
-  writeClipboard,
   orgKey,
   toastApiError,
+  CornerStatus,
 } from "@prismshadow/penguin-web/internal";
 
 import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
@@ -233,9 +233,7 @@ function DeskRow({
       onMessaging(sessionId);
       return;
     }
-    // The menu closes under the click, so the confirmation is a toast, shown once the write
-    // has landed.
-    void writeClipboard(sessionId).then((ok) => ok && toast.success(S.common.copied));
+    void copyAndSay(sessionId);
   };
 
   const hint = row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name;
@@ -466,7 +464,7 @@ function FoldGroup({
 
 /**
  * The collapsed rail's Temporary entries, after the desks and a hairline: avatars with their
- * running dots, drawn the way the desks are.
+ * running marks, drawn the way the desks are.
  */
 export function TempSessionRailRows({ projectId, orgId }: { projectId: string; orgId: string }) {
   const company = useCompany();
@@ -491,7 +489,7 @@ export function TempSessionRailRows({ projectId, orgId }: { projectId: string; o
                 className="relative justify-center overflow-visible"
               >
                 <EmployeeAvatar id={row.agentId} size={18} className="rounded" />
-                {row.activity !== null && <RailRunDot />}
+                {row.activity !== null && <RailRunMark />}
               </SidebarMenuButton>
             </SidebarMenuItem>
           );
@@ -501,17 +499,9 @@ export function TempSessionRailRows({ projectId, orgId }: { projectId: string; o
   );
 }
 
-/**
- * The running mark on a rail entry's corner, still (running is quiet); the entry's name says it
- * in words.
- */
-function RailRunDot() {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-muted-foreground"
-    />
-  );
+/** The open row's running mark, on a rail entry's corner; the entry's name says it in words. */
+function RailRunMark() {
+  return <CornerStatus status="running" className="-end-0.5 -top-0.5 bg-sidebar" />;
 }
 
 export function OrgSessionGroups({
@@ -642,7 +632,7 @@ export function OrgSessionGroups({
   );
 }
 
-/** The collapsed rail's desks: the same rows as avatars, each with its running dot. */
+/** The collapsed rail's desks: the same rows as avatars, each with its running mark. */
 export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: string }) {
   const company = useCompany();
   const live = useLiveSessionStatuses();
@@ -675,7 +665,7 @@ export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: s
                   rail's face size: wider than the button's content box, it overhangs both sides
                   of it equally instead of pushing off one. */}
               <EmployeeAvatar id={d.agentId} size={FACE_PX.rail} className="shrink-0 rounded-md" />
-              {running && <RailRunDot />}
+              {running && <RailRunMark />}
             </SidebarMenuButton>
           </SidebarMenuItem>
         );

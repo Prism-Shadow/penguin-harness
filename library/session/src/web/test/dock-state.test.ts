@@ -71,7 +71,8 @@
  *   overwrites an existing Session's fullscreen. A new draft starts at normal size.
  * - Given fullscreen docks, reloading restores their tabs and sizes at normal size.
  * - Given fullscreen docks in several Sessions, crossing the narrow breakpoint clears all of
- *   them; fullscreen chosen in the merged view still survives switching Sessions.
+ *   them; fullscreen chosen in the merged view still survives switching Sessions. The docks land
+ *   at once there, as after any other move of a tab to the other edge.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -795,7 +796,9 @@ describe("fullscreen", () => {
     responsive.openPanel("memory", "bottom");
     responsive.setDockFullscreen("bottom");
 
+    const before = responsive.instantVersion();
     change({ matches: true });
+    expect(responsive.instantVersion()).toBe(before + 1);
     expect(responsive.fullscreenDock()).toBeNull();
     responsive.setDockScope(a);
     expect(responsive.fullscreenDock()).toBeNull();

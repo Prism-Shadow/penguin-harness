@@ -236,6 +236,7 @@ function Sidebar(
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   const mobileWidth = React.useContext(SidebarMobileWidthContext)
   const sidebarRef = React.useRef<HTMLDivElement>(null)
+  const sheetRef = React.useRef<HTMLDivElement>(null)
   useAncestorFlag(sidebarRef, '[data-slot="sidebar-wrapper"]', "data-has-inset", variant === "inset")
 
   if (collapsible === "none") {
@@ -270,6 +271,10 @@ function Sidebar(
             } as React.CSSProperties
           }
           side={side}
+          ref={sheetRef}
+          // The sheet itself, not its first row: a row's tooltip opens with the keyboard's focus,
+          // and would cover the rows beside it before anyone asked.
+          initialFocus={sheetRef}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t.sidebar}</SheetTitle>
@@ -731,7 +736,7 @@ function SidebarMenuAction(
         className: cn(
           "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0",
           showOnHover &&
-            "group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
+            "group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
           className
         ),
       },
@@ -926,9 +931,10 @@ function SidebarMenuSubButton({
 /**
  * Lets the reader size the open sidebar by dragging its end edge (or with the arrow keys while it
  * has focus; Home and End go to the bounds, a double click back to the width it started with).
- * Put it inside `Sidebar`, in place of `SidebarRail`. It writes `--sidebar-width` on the provider
- * while it moves, so nothing re-renders per frame, and reports the width in px: `onValueChange`
- * on every move, `onValueCommitted` once per gesture, which is when to store it. Hand the stored
+ * Put it inside `Sidebar`, in place of `SidebarRail`. While it moves it writes `--sidebar-width` on
+ * the sidebar alone, so nothing renders and the page beside it is not restyled per frame; let go, it
+ * writes it on the provider. It reports the width in px: `onValueChange` on every move,
+ * `onValueCommitted` once per gesture, which is when to store it. Hand the stored
  * width back through the provider's `style={{ "--sidebar-width": "280px" }}`.
  * It is hidden while the sidebar is collapsed and on phones, where the sidebar is a sheet.
  */
@@ -973,6 +979,7 @@ function SidebarResizeHandle({
     ref,
     shown: !isMobile && state === "expanded",
     root: '[data-slot="sidebar-wrapper"]',
+    moving: '[data-slot="sidebar"]',
     property: "--sidebar-width",
     settled: '[data-slot="sidebar-resize-size"]',
     axis: "width",

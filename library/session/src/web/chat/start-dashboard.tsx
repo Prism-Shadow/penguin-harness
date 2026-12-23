@@ -36,6 +36,7 @@ import {
   useLocale,
   useProject,
   useSessions,
+  waitsForPerson,
 } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
@@ -134,7 +135,7 @@ function WaitingRow() {
   const navigate = useNavigate();
   const avatarSrc = useAgentAvatarSrc();
   const waiting = sessions
-    .filter((s) => s.pendingApprovalCount > 0 && !s.archived)
+    .filter(waitsForPerson)
     .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
   const open = (id: string) => navigate(`/chat/${encodeURIComponent(id)}`);
   const first = waiting[0];

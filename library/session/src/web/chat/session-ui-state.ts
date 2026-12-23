@@ -17,6 +17,7 @@ import { createContext, createElement, useContext, useMemo, type Key, type React
 import type {
   AttachmentTray,
   ComposerReference,
+  MemoryChangeRow,
   MemoryLocateTarget,
 } from "@prismshadow/penguin-web/internal";
 import type { ActivityDisplayMode } from "./body/activity-card";
@@ -82,6 +83,8 @@ export interface SessionUiSnapshot {
   files: Map<string, boolean>;
   /** The server's clock at the last answer that came with the messages. */
   filesAsOf?: number;
+  /** The memories that were gone when last listed, with their last change (use-memory-listing.ts). */
+  deletedMemories?: readonly MemoryChangeRow[];
   /** When the newest reply they answer for ended. */
   filesUntil?: number;
   composer: SessionComposerUiState;
