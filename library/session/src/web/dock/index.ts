@@ -96,10 +96,10 @@ export { LAUNCHER_HIDDEN_KEY } from "./dock-launcher-state";
 
 export {
   createShell,
+  emptyTerminal,
+  noteShells,
   ownTerminals,
   selectTerminal,
-  shellEndedAway,
-  shellShown,
   shownTerminalId,
   terminalMachineOf,
   useDockSessionId,

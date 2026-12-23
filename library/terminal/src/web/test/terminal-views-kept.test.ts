@@ -25,6 +25,8 @@
  *   at the size it was written for, and the shell hears of the new one after it.
  * - Given its panel leaves in the middle of a drag, it settles at the size it left with, also after
  *   what was written meanwhile, and its scrollback has the usual limit again.
+ * - Given the page takes another theme while a terminal is on screen, the terminal takes its colours
+ *   with it, however late the page gets them.
  * - Given the reader leaves and is back before the page has faded, the terminal has the keyboard
  *   again if it had it, before the message box asks for it.
  * - Given the link of the shell on screen goes down, the panel says so after a second, beside its
@@ -607,6 +609,28 @@ it("settles at the size it left with, after leaving in the middle of a drag", as
   expect(read).toEqual([80]);
   expect(stream!.told).toEqual([100]);
   expect(terminal.options.scrollback).toBe(usual);
+});
+
+it("takes the colours of a page that changes its theme", async () => {
+  const { Terminal } = await import("@xterm/xterm");
+  const write = vi.spyOn(Terminal.prototype, "write");
+  const colours = document.head.appendChild(document.createElement("style"));
+  colours.textContent =
+    "* { background-color: rgb(255, 255, 255); color: rgb(0, 0, 0) }" +
+    ".dark * { background-color: rgb(16, 16, 16); color: rgb(240, 240, 240) }";
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1 && write.mock.contexts.length > 0);
+  const terminal = write.mock.contexts[0] as XTerminal;
+  const surface = () => terminal.options.theme?.background;
+  await waitForMotion(() => surface() === "#ffffff");
+
+  document.documentElement.classList.add("dark");
+  await settle();
+  document.documentElement.classList.remove("dark");
+  colours.remove();
+  expect(surface()).toBe("#101010");
 });
 
 it("has the keyboard again after a return so quick that its page never hid", async () => {
