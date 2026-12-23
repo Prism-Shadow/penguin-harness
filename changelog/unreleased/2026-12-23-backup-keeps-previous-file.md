@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `backup`, `docs`
+- **PR:** [#2461](https://github.com/Prism-Shadow/penguin-harness/pull/2461)
 
 [中文版](2026-12-23-backup-keeps-previous-file.zh.md)
 
