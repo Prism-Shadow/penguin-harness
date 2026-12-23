@@ -1,4 +1,4 @@
-import { backgroundStyle, useBackground } from "../state/background";
+import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/background";
 /**
  * The app's layout route, the kit's app-shell block bound to the app's state:
  *
@@ -326,12 +326,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             (p4-r1-a11y-005). The target is PageArea's <main>. */}
       <AppShellSkipLink target={PAGE_MAIN_ID} />
       {background.image !== null && (
-        <div
-          aria-hidden="true"
-          data-wallpaper-layer
-          className="pointer-events-none absolute inset-0"
-          style={backgroundStyle(background.image, background.settings)}
-        />
+        <>
+          <style>{pinnedHeadsRule(background.image, background.settings)}</style>
+          <div
+            aria-hidden="true"
+            data-wallpaper-layer
+            className="pointer-events-none absolute inset-0"
+            style={backgroundStyle(background.image, background.settings)}
+          />
+        </>
       )}
       {!fullScreen && <WindowNav />}
       <AppShellBody>

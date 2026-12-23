@@ -2261,6 +2261,9 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `The Project's config file has settings this version does not know, so they have no effect: ${keys.join(", ")}. Saving removes them.`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
@@ -3248,6 +3251,9 @@ export const en: Strings = {
       upstream_failed: "the provider returned no balance",
       unsupported: "this group has no balance to read",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `No balance: this group's requests go to another address, not to ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -5316,6 +5322,29 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) =>
+      `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) =>
+      `Unusual: given more than once, only the last counts: ${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "The agent says:",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) =>
+      count === 1
+        ? "1 character here would not be seen. It is shown as a mark."
+        : `${count} characters here would not be seen. They are shown as marks.`,
+    approvalStart: "Starts above",
+    approvalNoArguments: "Called without arguments",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "arguments, as sent",
+    approvalEmpty: "empty",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+    showWhole: "Show all",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "Approved",
     approvedByYou: "Approved by you",
@@ -6006,6 +6035,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "Waiting to send",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady:
+      "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "Checking whether your message arrived",
+    answerLost: "Connection lost. Checking whether your message arrived.",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "Your message did not arrive. It is still in the message box.",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent:
+      "Connection lost, so your message may have arrived. You can send it again: it will not go twice.",
+    notSentInNewChat: "Your message was not sent. It is still in New chat.",
+    notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady:
       "This conversation's Agent hasn't loaded; your message is still in the box. Send it again in a moment.",

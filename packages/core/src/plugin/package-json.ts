@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parsePenguinCompatibility, type PenguinCompatibility } from "./compatibility.js";
+import { noteUnread } from "./kept-read.js";
 
 /** Character rule for plugin, skill and hook names (directory names): prevents path traversal (exported for the server's archive-install validation). */
 export const PLUGIN_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -203,6 +204,7 @@ export function readPackageJson(dir: string): { manifest: NpmPackage; warnings: 
   try {
     raw = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (err) {
+    noteUnread(err);
     const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
     throw new PluginManifestError(
       file,

@@ -3,8 +3,8 @@ import { Field, FieldDescription, FieldLabel, Input } from "@prismshadow/penguin
 export function InputDemo() {
   return (
     <Field>
-      <FieldLabel htmlFor="input-demo-api-key">API key</FieldLabel>
-      <Input id="input-demo-api-key" type="password" placeholder="sk-…" />
+      <FieldLabel htmlFor="input-demo-base-url">Base URL</FieldLabel>
+      <Input id="input-demo-base-url" type="url" placeholder="https://…" />
       <FieldDescription>Used by every session in this Project.</FieldDescription>
     </Field>
   )
