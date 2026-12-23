@@ -92,8 +92,8 @@ export function modelCredentialMissing(modelId: string): HttpError {
 }
 
 /** Whether a write failed because the disk is full: a file's error, or SQLite's code for it. */
-function isDiskFull(err: Error): boolean {
-  const { code, errcode } = err as { code?: unknown; errcode?: unknown };
+export function isDiskFull(err: unknown): boolean {
+  const { code, errcode } = (err ?? {}) as { code?: unknown; errcode?: unknown };
   return (
     code === "ENOSPC" || code === "EDQUOT" || (typeof errcode === "number" && errcode % 256 === 13)
   );

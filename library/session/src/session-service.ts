@@ -37,6 +37,7 @@ import type {
 import type { SandboxDimension, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import {
   HttpError,
+  isDiskFull,
   isMissingCredential,
   modelCredentialMissing,
 } from "@prismshadow/penguin-library-http/errors";
@@ -956,6 +957,8 @@ export class SessionService {
       // by code); other core errors (the pair naming no configured entry, Workspace
       // not existing, etc.) are collapsed to 400 — the guard already blocks most cases.
       if (isMissingCredential(err)) throw modelCredentialMissing(modelId);
+      // Nothing is wrong with the request: `handleError` says what is.
+      if (isDiskFull(err)) throw err;
       throw new HttpError(
         400,
         "session_create_failed",
