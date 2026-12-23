@@ -6,4 +6,4 @@
 
 [中文版](2026-12-24-pinned-folder-touch.zh.md)
 
-With a background image on a touch screen, a conversation could show through the name of the folder pinned at the top of the list. The conversations now end below the name.
+With a background image on a touch screen, a conversation could show through the name of the folder pinned at the top of the list. A folder's name could show through the list's heading in the same way. Both now end below what is pinned above them.
