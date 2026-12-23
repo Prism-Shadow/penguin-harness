@@ -194,7 +194,7 @@ test("the page of a conversation whose Agent was deleted says so", async ({ page
 test("deleting the open conversation beside a tool opens the next one, without its keyboard", async ({
   page,
 }) => {
-  const { open, other } = await seed(page, "deletedhere");
+  const { open, other, pilot } = await seed(page, "deletedhere");
   await page.goto(`${BASE}/chat/${other}`);
   await expect(box(page)).toBeFocused();
   await row(page, open).click();
@@ -207,9 +207,19 @@ test("deleting the open conversation beside a tool opens the next one, without i
   await deleteFromList(page, open);
   await expect(page).toHaveURL(new RegExp(other));
   await expect(gone(page)).toHaveCount(0);
+  await expect(box(page)).toBeVisible();
   await expect(box(page)).toHaveValue("");
+  // A box takes the keyboard a few frames after its page has come up, if it does.
+  await page.waitForTimeout(500);
   await page.keyboard.type("more");
   await expect(box(page)).toHaveValue("");
+  // Opened by the person, the same conversation has the keyboard again.
+  await row(page, pilot).click();
+  await expect(page).toHaveURL(new RegExp(pilot));
+  await expect(box(page)).toBeFocused();
+  await row(page, other).click();
+  await expect(page).toHaveURL(new RegExp(other));
+  await expect(box(page)).toBeFocused();
 });
 
 test("Back to a conversation that was deleted from the list says so and has the words", async ({
