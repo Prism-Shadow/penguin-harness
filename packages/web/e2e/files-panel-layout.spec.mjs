@@ -434,9 +434,7 @@ test("a slow scroll just after the panel's edge is let go goes as far as it was 
         addEventListener("pointerup", () => ((first = out()), frame()), { once: true });
       });
     });
-    const drag = await press(page, panelEdge(page));
-    for (let i = 1; i <= 16; i += 1) await drag.by((dx * i) / 16, 1);
-    await drag.release();
+    await dragAtOnce(page, dx);
     const stood = await page.evaluate(() => window.stood);
     expect(Math.abs(stood[0] - stood.at(-1) - 60), `${dx} px`).toBeLessThan(1);
     const back = stood.slice(1).map((y, i) => y - stood[i]);
@@ -477,9 +475,7 @@ test("a jump just after the panel's edge is let go arrives where it goes", async
         ),
       );
     });
-    const drag = await press(page, panelEdge(page));
-    for (let i = 1; i <= 16; i += 1) await drag.by((dx * i) / 16, 1);
-    await drag.release();
+    await dragAtOnce(page, dx);
     expect(await page.evaluate(() => window.jumped), "blocks left out").toBeGreaterThan(10);
     await page.waitForTimeout(1200);
     const landed = await fromTop(text, "p52w7");
@@ -529,6 +525,31 @@ function fromTop(text, word) {
     range.setEnd(walk.currentNode, at + word.length);
     return range.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }, word);
+}
+
+/**
+ * Drags the panel's edge by `dx` px in 16 frames and lets go. The page moves the pointer itself: a
+ * move sent to it may come so late on a busy machine that the width has rested before the next.
+ */
+async function dragAtOnce(page, dx) {
+  const drag = await press(page, panelEdge(page));
+  await panelEdge(page).evaluate(async (edge, dx) => {
+    const { left, top, width, height } = edge.getBoundingClientRect();
+    const send = (type, by) =>
+      edge.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          clientX: left + width / 2 + by,
+          clientY: top + height / 2,
+        }),
+      );
+    for (let i = 1; i <= 16; i += 1) {
+      send("pointermove", (dx * i) / 16);
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    }
+    send("pointerup", dx);
+  }, dx);
+  await drag.release();
 }
 
 /** Drags the panel's edge to and fro, a few px each frame, until it is told to stop: then back. */
