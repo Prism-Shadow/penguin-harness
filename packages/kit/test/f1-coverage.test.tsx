@@ -61,6 +61,14 @@ describe("PasswordInput", () => {
     expect(toggle.getAttribute("aria-label")).toBe("Hide password")
   })
 
+  // A browser ignores "off" in a password field and fills in the saved login.
+  it("keeps the saved login out of a secret that is no login", () => {
+    const input = render(<PasswordInput autoComplete="off" />).querySelector("input")!
+    expect(input.autocomplete).toBe("new-password")
+    for (const name of ["data-1p-ignore", "data-lpignore", "data-bwignore", "data-form-type"])
+      expect(input.hasAttribute(name), name).toBe(true)
+  })
+
   it("follows a controlled visible prop and reports presses", () => {
     const calls: boolean[] = []
     const el = render(

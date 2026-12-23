@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- a plain .mjs build script, without declarations
 import { dropDeadDeclarations } from "../scripts/dedupe-declarations.mjs";
 // @ts-expect-error -- a plain .mjs build script, without declarations
+import { classWordsUsed } from "../scripts/not-classes.mjs";
+// @ts-expect-error -- a plain .mjs build script, without declarations
 import { withoutComments } from "../scripts/without-comments.mjs";
 
 const dedupe = (css: string) =>
@@ -45,6 +47,13 @@ describe("dropping dead declarations from the built CSS", () => {
     );
   });
 
+  it("reads an escaped quote in a class name as part of the name, not as a string", () => {
+    const rule = String.raw`.content-\[\'\'\]{content:"";color:var(--c);color:var(--c)}`;
+    expect(dedupe(`${rule}.b{color:var(--c);color:var(--c)}`)).toBe(
+      String.raw`.content-\[\'\'\]{content:"";color:var(--c)}.b{color:var(--c)}`,
+    );
+  });
+
   it("never splits strings or parentheses", () => {
     const css = '.a:after{content:"a;b}c";background:url("x;y")}';
     expect(dedupe(css)).toBe(css);
@@ -71,5 +80,40 @@ export const A = () => <div className="px-2" />{/* motion-indicator */}`);
       "const a = `gap-2 ${b ? 'w-8' : \"h-8\"}`; export const B = () => <p className={a + ' text-sm'} />",
     );
     for (const c of ["gap-2", "w-8", "h-8", "text-sm"]) expect(found).toContain(c);
+  });
+});
+
+describe("words of the code that are also utilities", () => {
+  const used = (source: string) => classWordsUsed("x.tsx", source) as string[];
+
+  it("lets a prop's value, a slot, an event and a comparison pass", () => {
+    expect(
+      used(`const v = cva("px-2", { defaultVariants: { variant: "outline" } });
+        addEventListener("resize", f);
+        export const A = ({ variant = "outline" }) => (
+          <Table data-slot="table" variant="outline" className={cn("px-2", variant === "outline" && "border")} />
+        );`),
+    ).toEqual([]);
+  });
+
+  it("finds one that a component uses as a class", () => {
+    expect(used('const A = () => <p className="table w-full" />')).toEqual(["table"]);
+    expect(used('const A = () => <p className={cn("w-full", on && "visible")} />')).toEqual([
+      "visible",
+    ]);
+    expect(used('const B = part("div", "pk-b", "static flex")')).toEqual(["static"]);
+  });
+
+  it("finds one in a constant, a table of sizes, twMerge and an object's className", () => {
+    expect(used('const ROW = "table w-full"; const A = () => <p className={ROW} />')).toEqual([
+      "table",
+    ]);
+    expect(
+      used('const S = { sm: "static h-6", lg: "h-8" }; const A = ({ size }) => <p className={cn(S[size])} />'),
+    ).toEqual(["static"]);
+    expect(used('const A = () => <p className={twMerge("visible", c)} />')).toEqual(["visible"]);
+    expect(used('mergeProps({ className: "table", title: "outline" }, props)')).toEqual(["table"]);
+    // One that no className names stays a plain word.
+    expect(used('const KIND = "outline"; const A = () => <Button variant={KIND} />')).toEqual([]);
   });
 });

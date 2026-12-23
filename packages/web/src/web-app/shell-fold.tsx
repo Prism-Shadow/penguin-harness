@@ -1,0 +1,179 @@
+/**
+ * The page's side of the sidebar's fold. The fold is one number, `--fold` (window-chrome.css: 1
+ * open, 0 folded), which moves the content card's edge over the sidebar's labels. Two things keep
+ * its frames short, whatever is on the page:
+ *
+ * - The press is answered by the card and the sidebar alone: the frame it lands in sets the state
+ *   those two follow, and nothing of the page. The page over the card takes its final width in the
+ *   next frame, in one go, so a long transcript is laid out once, and not on the frame that answers.
+ * - What that puts elsewhere is then carried from where it stood (fold-carry.ts), with a
+ *   `translate` on the card's own curve and clock, which the compositor plays. A page that gets its
+ *   frame only when the card is nearly there goes the same way on a clock of its own. A fold turned
+ *   back halfway starts from where everything stands on screen.
+ */
+import { useLayoutEffect, useRef } from "react";
+import { useSidebar } from "@prismshadow/penguin-kit";
+import { carry, snapshot, type Carried, type Snapshot } from "./fold-carry";
+import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
+import { runParts } from "./fold-parts";
+
+/** With less than this part of the edge's way left, the page takes its own time. */
+const LATE = 0.5;
+
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** One shell's fold. `turn` starts it, or turns a running one back. */
+class Fold {
+  private edge: Edge | null = null;
+  private parts: Animation[] = [];
+  private carried: Carried | null = null;
+  /** The page came late and is on a clock of its own. */
+  private late = false;
+  /** Where everything on the page stood when the press was answered. */
+  private before: Snapshot | null = null;
+  private frame = 0;
+  private task = 0;
+  /** Counts the turns, so what an earlier one still waits for is known to be over. */
+  private turns = 0;
+
+  constructor(
+    private readonly shell: HTMLElement,
+    private readonly card: HTMLElement,
+    private folded: boolean,
+    private alone: boolean,
+  ) {
+    this.place();
+  }
+
+  /** A full page stands beside neither the sidebar nor its rail. */
+  setAlone(alone: boolean): void {
+    this.alone = alone;
+    this.place();
+  }
+
+  /** Puts the page beside the sidebar or its rail, at its final width. */
+  private place(): void {
+    if (this.alone) this.shell.removeAttribute("data-page-beside");
+    else this.shell.setAttribute("data-page-beside", this.folded ? "rail" : "sidebar");
+  }
+
+  /** The state has turned (`data-sidebar`), and the card and the sidebar with it: the page is next. */
+  turn(folded: boolean): void {
+    const turn = ++this.turns;
+    this.folded = folded;
+    this.stop();
+    if (reducedMotion()) {
+      this.rest();
+      this.place();
+      return;
+    }
+    this.shell.setAttribute("data-folding", "");
+    const edge = (this.edge = edgeOf(this.card));
+    const before = this.parts;
+    this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
+    for (const part of before) part.cancel();
+    if (edge !== null && !this.late) this.carried?.turn(edge);
+    // The first callback runs in the frame that answers the press, the second in the next. The page
+    // is read in between, once that frame is drawn; one that is moving is read where it has come to.
+    this.frame = requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(() => this.follow(turn));
+      if (this.carried === null && edge !== null)
+        this.task = window.setTimeout(() => (this.before = snapshot(this.shell)));
+    });
+  }
+
+  /** The page's turn: its final width, and what it shows on its way there. */
+  private follow(turn: number): void {
+    clearTimeout(this.task);
+    // Nothing is read here before the page is turned, so its style is worked out once.
+    const edge = this.edge;
+    if (edge === null) {
+      this.rest();
+      this.place();
+      return;
+    }
+    const before = this.before ?? snapshot(this.shell);
+    this.before = null;
+    this.carried?.end();
+    this.shell.setAttribute("data-page-folding", "");
+    this.place();
+    const now = edgeNow(edge);
+    const onTime = now !== null && (now.now - now.to) / (now.from - now.to) >= LATE;
+    this.late = !onTime;
+    const way = onTime ? now : begunNow(edge);
+    this.carried = carry(before, way);
+    void way.animation.finished.then(
+      // Everything stands where it belongs; the frame after next has the time to let go of it.
+      () => this.turns === turn && this.later(() => this.rest()),
+      // Cancelled: turned back, or the card is gone. What did that has seen to the rest.
+      () => undefined,
+    );
+  }
+
+  private later(then: () => void): void {
+    this.frame = requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(then);
+    });
+  }
+
+  private stop(): void {
+    cancelAnimationFrame(this.frame);
+    clearTimeout(this.task);
+    this.before = null;
+  }
+
+  /** Everything is where it belongs. */
+  private rest(): void {
+    this.shell.removeAttribute("data-folding");
+    this.shell.removeAttribute("data-page-folding");
+    for (const part of this.parts) part.cancel();
+    this.parts = [];
+    this.carried?.end();
+    this.carried = null;
+    this.late = false;
+  }
+
+  /** The card is gone, and the fold with it. */
+  end(): void {
+    this.turns++;
+    this.stop();
+    this.rest();
+  }
+}
+
+/**
+ * The content card's surface: the page is laid over it, so its edges move without the page's.
+ * `alone`: a full page, with no sidebar beside it.
+ */
+export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boolean }) {
+  const folded = useSidebar().state === "collapsed";
+  const ref = useRef<HTMLDivElement>(null);
+  const fold = useRef<Fold | null>(null);
+  const was = useRef({ folded, alone });
+  useLayoutEffect(() => {
+    const card = ref.current;
+    const shell = card?.closest<HTMLElement>('[data-slot="app-shell"]') ?? null;
+    if (card === null || shell === null) return;
+    const own = (fold.current = new Fold(shell, card, was.current.folded, was.current.alone));
+    return () => {
+      own.end();
+      fold.current = null;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = { folded, alone };
+    if (before.alone !== alone) fold.current?.setAlone(alone);
+    if (before.folded !== folded) fold.current?.turn(folded);
+  }, [folded, alone]);
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      data-slot="shell-card"
+      data-beside-sidebar=""
+      data-recessed={recessed ? "" : undefined}
+      className="shell-card rounded-xl bg-background shadow-sheet ring-1 ring-edge-soft"
+    />
+  );
+}

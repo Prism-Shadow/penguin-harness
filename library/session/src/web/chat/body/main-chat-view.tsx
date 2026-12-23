@@ -41,6 +41,8 @@ export function createMainChatView(
     user,
     modeSaving,
     models,
+    modelsRead,
+    agentsRead,
     usageBuckets,
     selected,
     pageAgentId,
@@ -48,6 +50,10 @@ export function createMainChatView(
     stream,
     sessionDraft,
     onDraftTextChange,
+    alreadySent,
+    sendWaiting,
+    sendChecking,
+    discardSessionDraft,
     onDraftHandoffChange,
     onDraftPendingModelChange,
     onDraftSkillsChange,
@@ -170,6 +176,7 @@ export function createMainChatView(
       onCompact={onCompact}
       modelRef={activeModelRef}
       {...(models !== null ? { models: models.models } : {})}
+      modelsRead={modelsRead}
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
@@ -202,6 +209,7 @@ export function createMainChatView(
       modeSaving={modeSaving}
       autoFocus={!scope.sentHere}
       agents={agents}
+      agentsRead={agentsRead}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
@@ -215,6 +223,10 @@ export function createMainChatView(
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
+      alreadySent={alreadySent}
+      sendWaiting={sendWaiting}
+      sendChecking={sendChecking}
+      onAlreadySent={discardSessionDraft}
       history={inputHistory}
       {...(sessionDraft.handoffAgentId
         ? { initialHandoffTargetId: sessionDraft.handoffAgentId }

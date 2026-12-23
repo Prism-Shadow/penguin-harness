@@ -48,6 +48,7 @@ async function load() {
   const { onSettingsRequest } = await import("../src/lib/settings-request");
   const { UpdateNotice } = await import("../src/components/account/update-notice");
   const { SidebarUpdate } = await import("../src/web-app/sidebar/update-button");
+  const { SidebarProvider } = await import("@prismshadow/penguin-kit");
   const { useVersionInfo } = await import("../src/lib/use-version-info");
   const { noteLocalShown } = await import("../src/lib/local-first");
   const actions = await import("../src/lib/use-update-flow");
@@ -64,6 +65,7 @@ async function load() {
     onSettingsRequest,
     UpdateNotice,
     SidebarUpdate,
+    SidebarProvider,
     VersionOwner,
     noteLocalShown,
     actions,
@@ -76,7 +78,7 @@ const shell = (m: Modules) =>
   h(
     "div",
     null,
-    h(m.SidebarUpdate),
+    h(m.SidebarProvider, null, h(m.SidebarUpdate)),
     h(m.actions.UpdateFlowOwner),
     h(m.AppInfoPanel),
     h(m.VersionOwner),

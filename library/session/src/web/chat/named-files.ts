@@ -5,18 +5,16 @@
  * with the Session (session-ui-state): a page that shows the conversation again has its cards in the
  * first frame too, at their height, and asks the server behind it.
  * A file it did not say anything about (an older server, a slow disk) is asked for, and the messages
- * wait for that answer for `FILES_WAIT_MS` at most. What comes later joins its card off the screen.
+ * wait a little for that answer (reply-ready.ts). What comes later joins its card off the screen.
  *
  * An answer holds for the replies that had ended when it was given. A Task may write or delete a
  * file that was named before, so the reply of one that ends later asks anew (`ended`).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { api, isFilePathLike, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, NamedFilesReading } from "@prismshadow/penguin-web/internal";
 import { ensureSessionUiSnapshot, readSessionUiSnapshot } from "./session-ui-state";
 
-/** The longest the messages wait for the files their replies name. */
-export const FILES_WAIT_MS = 600;
 const PATHS_PER_REQUEST = 100;
 
 export interface NamedFiles {
@@ -164,7 +162,7 @@ export function createNamedFiles(scopeKey: string | null, sessionId: string | nu
 }
 
 /** The files named by the finished replies among these items. */
-function filesOfReplies(items: readonly ChatItem[], workspace: string | null): string[] {
+export function filesOfReplies(items: readonly ChatItem[], workspace: string | null): string[] {
   return [
     ...new Set(
       items.flatMap((item) =>
@@ -174,10 +172,7 @@ function filesOfReplies(items: readonly ChatItem[], workspace: string | null): s
   ];
 }
 
-/**
- * The files of the conversation on this page, and whether its messages may be shown: once the
- * files the first ones name are known. Older turns are asked about as they join.
- */
+/** The files of the conversation on this page. Older turns are asked about as they join. */
 export function useNamedFiles({
   scopeKey,
   sessionId,
@@ -197,7 +192,7 @@ export function useNamedFiles({
   older: readonly ChatItem[];
   /** What the server said beside the messages it sent last. */
   said: NamedFilesReading | null;
-}): { files: NamedFiles; settled: boolean } {
+}): NamedFiles {
   const files = useMemo(() => createNamedFiles(scopeKey, sessionId), [scopeKey, sessionId]);
   // While rendering, and on every render: the items grow in place, and the card of a reply that
   // just ended is drawn in this commit.
@@ -205,33 +200,8 @@ export function useNamedFiles({
     files.ended(items, workspace);
     if (said !== null) files.told(said, items, workspace);
   }
-  const [settledFor, setSettledFor] = useState<NamedFiles | null>(null);
-  const opening = arrived && settledFor !== files;
-  // Read once for an opening: later replies ask for their own files as they finish.
-  const missing = useMemo(
-    () => (opening ? files.unknown(filesOfReplies(items, workspace)) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [opening, files, workspace],
-  );
-  useEffect(() => {
-    if (!opening) return;
-    let left = false;
-    const settle = () => {
-      if (!left) setSettledFor(files);
-    };
-    const limit = window.setTimeout(settle, FILES_WAIT_MS);
-    void files.ask(missing).then(settle);
-    return () => {
-      left = true;
-      window.clearTimeout(limit);
-    };
-  }, [opening, files, missing]);
   useEffect(() => {
     if (older.length > 0) void files.ask(filesOfReplies(older, workspace));
   }, [files, older, workspace]);
-  const settled = settledFor === files || (arrived && missing.length === 0);
-  useEffect(() => {
-    files.shown = settled;
-  }, [files, settled]);
-  return { files, settled };
+  return files;
 }

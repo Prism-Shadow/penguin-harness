@@ -30,7 +30,10 @@ function tokenize(css) {
       else if (ch === quote) quote = "";
       continue;
     }
-    if (ch === '"' || ch === "'") {
+    if (ch === "\\" && i + 1 < css.length) {
+      // An escaped character is part of a name (`.content-\[\'\'\]`), so it opens no string.
+      cur += ch + css[++i];
+    } else if (ch === '"' || ch === "'") {
       quote = ch;
       cur += ch;
     } else if (ch === "(" || ch === "[") {

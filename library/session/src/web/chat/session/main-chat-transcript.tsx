@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
@@ -10,10 +10,19 @@ import type { StreamModel } from "@prismshadow/penguin-web/internal";
 import { useOutlineRailFit } from "../conversation-outline";
 import { buildInputHistory } from "../input-history";
 import { buildOutline } from "../outline-model";
-import { useMemoryListing } from "../use-memory-listing";
-import { deletedChangeKeys } from "../memory-nav";
+import { useDeletedMemories, useMemoryListing } from "../use-memory-listing";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useSessionDraft } from "../use-session-draft";
+import type { SendingMark } from "../draft-cache";
+import {
+  arrivedHere,
+  followSend,
+  isUnderWay,
+  landedAt,
+  reachesBack,
+  whereArrived,
+  type Fate,
+} from "../sent-draft";
 import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
@@ -74,6 +83,12 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onPendingModelChange: onDraftPendingModelChange,
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
+    markSending: markDraftSending,
+    refuse: refuseDraft,
+    loseAnswer: loseDraftAnswer,
+    keyFor: messageKeyFor,
+    unanswered,
+    isOpen: isDraftOpen,
     typed: typedText,
     keep: keepTyped,
     // A conversation that has gone keeps its draft: its page offers what was typed in it.
@@ -116,6 +131,73 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
+  // What became of a message whose answer this page has not heard: as its send ends, when it was
+  // sent here and the conversation was left and opened again since, else as the server has it now.
+  const [found, setFound] = useState<{ mark: SendingMark; fate: Fate } | null>(null);
+  const hereId = selected?.sessionId ?? null;
+  const { pendingSteering, pendingFollowUps, returnedSteering } = stream;
+  /** What the server holds for the run. */
+  const waitingHere = useMemo(
+    () => [...pendingSteering, ...pendingFollowUps, ...returnedSteering],
+    [pendingSteering, pendingFollowUps, returnedSteering],
+  );
+  /** Its words are to be seen here: the server is asked again, whatever it said before. */
+  const seenHere = useMemo(
+    () => unanswered !== null && arrivedHere(unanswered, allItems, waitingHere),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unanswered, stream.version, routeSessionId, waitingHere],
+  );
+  useEffect(() => {
+    if (unanswered === null) return undefined;
+    let current = true;
+    const release = followSend(unanswered);
+    void whereArrived(unanswered, hereId, () => current).then((fate) => {
+      if (current) setFound({ mark: unanswered, fate });
+    });
+    return () => {
+      current = false;
+      release();
+    };
+  }, [unanswered, hereId, seenHere]);
+  const fate = found !== null && found.mark === unanswered ? found.fate : null;
+  const landed = landedAt(fate);
+  // Handed to another Agent or model, it began a conversation of its own, and the person goes on
+  // there (main-chat-composer.tsx). Posted here, it leaves the composer (chat-input.tsx).
+  const handedOn = unanswered?.body === undefined ? landed : null;
+  const alreadySent = useMemo(
+    () =>
+      unanswered?.body !== undefined &&
+      (landed !== null ||
+        // Of the same words sent twice, the server knows which: one of them can be on its way from
+        // the waiting messages to the transcript right now, and be counted in both.
+        ((fate === "unknown" || (fate === null && !unanswered.already)) && seenHere))
+        ? unanswered
+        : null,
+    [unanswered, landed, fate, seenHere],
+  );
+  // Posted here, and the server no longer knows: it can lie above the loaded part of the
+  // transcript, which is read back to where it was sent. A read that fails leaves the text in the
+  // box.
+  const { older, loadOlder } = stream;
+  const lookingBack =
+    unanswered?.body !== undefined &&
+    fate === "unknown" &&
+    alreadySent === null &&
+    !stream.loading &&
+    older.hasMore &&
+    older.error === null &&
+    !reachesBack(unanswered, allItems);
+  useEffect(() => {
+    if (lookingBack && !older.loading) loadOlder();
+  }, [lookingBack, older.loading, loadOlder, stream.version]);
+  // Until somebody can say, it is not sent again.
+  const asking =
+    unanswered !== null &&
+    fate === null &&
+    (unanswered.to !== undefined || unanswered.body !== undefined || isUnderWay(unanswered));
+  const sendWaiting = asking || lookingBack;
+  /** What Send waits for then: whether the last message arrived, not for that one to go. */
+  const sendChecking = sendWaiting && !isUnderWay(unanswered);
   // `loading` too: a history just read shows its rows before the version moves on, and the outline's
   // button in the header comes in with them.
   const outline = useMemo(
@@ -177,16 +259,15 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     sessionMemoryChanges,
     sessionId,
   );
-  // Changed files the loaded listing no longer carries: the card drops those rows
-  // (undefined while the listing hasn't loaded — "unknown" must not read as "deleted").
-  const deletedMemoryKeys = useMemo(
-    () =>
-      deletedChangeKeys(
-        memoryListing.settled ? memoryListing.scopes : null,
-        sessionMemoryChanges,
-      ) ?? undefined,
-    [memoryListing.settled, memoryListing.scopes, sessionMemoryChanges],
+  const deletedMemoryKeys = useDeletedMemories(
+    memoryListing,
+    sessionMemoryChanges,
+    scope.uiScopeKey,
+    sessionId,
   );
+  /** This conversation's card can't tell yet which of its memories are still there. */
+  const memoryUnknown =
+    sessionMemoryChanges.length > 0 && !memoryListing.settled && deletedMemoryKeys === undefined;
   // The message stream's scroll container, exposed by MessageStream for the outline's
   // jump/scrollspy (anchors are queried inside it, never document-wide).
   const streamScrollRef = useRef<HTMLDivElement | null>(null);
@@ -206,6 +287,17 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     discardSessionDraft,
     typedText,
     keepTyped,
+    markDraftSending,
+    refuseDraft,
+    loseDraftAnswer,
+    messageKeyFor,
+    isDraftOpen,
+    unanswered,
+    alreadySent,
+    waitingHere,
+    handedOn,
+    sendWaiting,
+    sendChecking,
     allItems,
     inputHistory,
     outline,
@@ -215,6 +307,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     sessionMemoryChanges,
     memoryListing,
     deletedMemoryKeys,
+    memoryUnknown,
     streamScrollRef,
     railFit,
   };

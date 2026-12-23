@@ -72,3 +72,20 @@ for (const lang of ["en", "zh"]) {
     ).toBe(true);
   });
 }
+
+test("what a sidebar entry says at its end stands at the row's end", async ({ page }) => {
+  await open(page, "/apps", 1440, "m");
+  const notes = page.locator("[data-nav-count]");
+  await expect(notes).toHaveCount(2);
+  const gaps = await notes.evaluateAll((all) =>
+    all.map(
+      (note) =>
+        note.closest('[data-sidebar="menu-button"]').getBoundingClientRect().right -
+        note.getBoundingClientRect().right,
+    ),
+  );
+  for (const gap of gaps) {
+    expect(gap).toBeGreaterThan(4);
+    expect(gap).toBeLessThan(12);
+  }
+});

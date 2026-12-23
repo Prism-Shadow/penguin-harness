@@ -25,6 +25,7 @@ import { HistoryMachineRetry } from "./history-machine-retry";
 import { S, machineForSession, machineLink, useMachines } from "@prismshadow/penguin-web/internal";
 
 import { machineAway } from "./machine-away";
+import { endTyping } from "./type-ahead";
 import { LineAction, PaneState, ReportAction } from "./body/transcript-parts";
 
 export function HistoryLoadFailed({
@@ -48,6 +49,9 @@ export function HistoryLoadFailed({
   const machineId = machineForSession(sessionId);
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   const away = machineId === null ? null : machineAway(machines.state, machines.settled, machineId);
+
+  // The composer stays out of sight: what the person goes on typing would have nowhere to show.
+  useEffect(() => endTyping((id) => id === sessionId), [sessionId]);
 
   // Back from being away: read the history again, once per return. A failure while the machine
   // still reads as connected waits for a Retry — nothing about it is known to have changed.
@@ -87,7 +91,9 @@ export function HistoryLoadFailed({
   return (
     <PaneState icon={<ServerIcon />} title={away.headline} description={S.chat.machineAway.hint}>
       {away.retry !== null && <HistoryMachineRetry projectId={projectId} away={away} />}
-      <LineAction onClick={() => navigate("/machines")}>{S.chat.machineAway.openMachines}</LineAction>
+      <LineAction onClick={() => navigate("/machines")}>
+        {S.chat.machineAway.openMachines}
+      </LineAction>
       <Collapsible className="w-full text-left">
         <CollapsibleTrigger className="group/details flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronRightIcon className="size-4 motion-chevron group-aria-expanded/details:rotate-90" />

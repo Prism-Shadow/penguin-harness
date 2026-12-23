@@ -25,11 +25,19 @@ beforeAll(async () => {
       constructor(tell: (entries: unknown[]) => void) {
         laidOut = (elements, width) =>
           tell(
-            elements.map((target) => ({
-              target,
-              borderBoxSize: [{ inlineSize: width }],
-              contentBoxSize: [{ inlineSize: Math.max(0, width - SCROLLBAR) }],
-            }))
+            elements.map((target) => {
+              Object.defineProperty(target, "offsetWidth", { configurable: true, value: width })
+              Object.defineProperty(target, "clientWidth", {
+                configurable: true,
+                value: Math.max(0, width - SCROLLBAR),
+              })
+              // A padded frame: its content box is narrower than its scrollbar leaves it.
+              return {
+                target,
+                borderBoxSize: [{ inlineSize: width }],
+                contentBoxSize: [{ inlineSize: Math.max(0, width - SCROLLBAR - 24) }],
+              }
+            })
           )
       }
       observe() {}

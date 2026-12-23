@@ -8,22 +8,63 @@
  * session's model.
  *
  * Write strategy matches the draft page: text is debounced and merge-written (an unflushed
- * edit gets one extra flush before switching sessions/unmounting); the switch chips and the
- * skill selection write immediately; **clearing content deletes the key** (leaving an empty
- * shell per session would bloat localStorage); discard on a successful send cancels the
- * pending timer first, otherwise it would write the just-cleared draft back.
+ * edit gets one extra flush before switching sessions/unmounting, and when the page may be gone
+ * in a moment: `onPageLeave`); the switch chips and the skill selection write immediately;
+ * **clearing content deletes the key** (leaving an empty shell per session would bloat
+ * localStorage); discard on a successful send cancels the pending timer first, otherwise it
+ * would write the just-cleared draft back.
+ *
+ * A message sent from here marks the draft until its answer is in (`markSending`, sent-draft.ts):
+ * `unanswered` is the mark of one this page has not heard back about, because the page was loaded
+ * or opened again since, or the connection went away. An answer can also come when its page is
+ * gone and another one holds the draft: then only what the message itself left in the stored draft
+ * is changed (`settle`).
  *
  * ChatPage keys session content blocks by sessionId, so ChatInput remounts accordingly, but
  * this hook is mounted on ChatPage itself and does not remount — switching sessions is
  * handled by the [key] effect: cleanup flushes the old session via its stale closure, setup
  * resets the refs to the new session's initial values.
  */
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { useAuth } from "@prismshadow/penguin-web/internal";
-import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
+import { forgetSentFiles, randomHex, useAuth } from "@prismshadow/penguin-web/internal";
+import {
+  clearDraft,
+  loadDraft,
+  parseDraft,
+  saveDraft,
+  sessionDraftKey,
+  type DraftCache,
+  type SendingMark,
+} from "./draft-cache";
+import { onPageLeave } from "./on-page-leave";
+import { isUnderWay, messageKey, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
 
 const SAVE_DEBOUNCE_MS = 300;
+
+const newDraftId = (): string => randomHex(16);
+
+/** Writes a Session's draft; an empty one leaves no entry behind. */
+function writeDraft(key: string, draft: DraftCache): void {
+  const { id, text, handoffAgentId, switchModelRef, skills, steeringSkills, sending } = draft;
+  const kept = {
+    text: text ?? "",
+    ...(handoffAgentId ? { handoffAgentId } : {}),
+    ...(switchModelRef ? { switchModelRef } : {}),
+    ...(skills?.length ? { skills } : {}),
+    ...(steeringSkills?.length ? { steeringSkills } : {}),
+    ...(sending ? { sending } : {}),
+  };
+  if (kept.text === "" && Object.keys(kept).length === 1) clearDraft(key);
+  else saveDraft(key, { ...(id ? { id } : {}), ...kept });
+}
+
+/** The mark a stored draft was left with. With nothing to send again beside it, it is over. */
+function markOf({ sending, ...draft }: DraftCache): SendingMark | null {
+  if (sending === undefined) return null;
+  const empty = !draft.text && Object.keys(draft).every((name) => name === "text" || name === "id");
+  return empty && !sending.attachments?.length && !isUnderWay(sending) ? null : sending;
+}
 
 export function useSessionDraft(sessionId: string | null): {
   /** Initial draft value for the current session (recomputed with sessionId; consumed by ChatInput after it remounts on sessionId). */
@@ -34,8 +75,19 @@ export function useSessionDraft(sessionId: string | null): {
   onPendingModelChange: (ref: ModelRefDto | null) => void;
   /** Selected-skills change (wired directly to ChatInput's onSkillsChange; a discrete action writes immediately). */
   onSkillsChange: (names: string[], steering?: string[]) => void;
-  /** Discard the current session's draft after a successful send. */
-  discard: () => void;
+  /** The message has gone: the draft keeps what was written after it. */
+  discard: (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "attachments" | "left">) => void;
+  /** A message goes out: the draft is written with its mark at once. */
+  markSending: (mark: SendingMark) => void;
+  /** It was refused, and is a draft again. */
+  refuse: (sent: Pick<SentDraft, "sentAt">) => void;
+  /** The message on its way lost its connection: whether it arrived is for the transcript to say. */
+  loseAnswer: () => void;
+  /** The key a message to `to` goes out under, with these words (sent-draft.ts `messageKey`). */
+  keyFor: (to: string, words: string, sent: SentDraft) => string;
+  unanswered: SendingMark | null;
+  /** Whether the conversation is on screen here: a page can live on without. */
+  isOpen: () => boolean;
   /** The text as typed so far, whatever this browser has stored of it. */
   typed: () => string;
   /** Write the draft now: another window may have cleared what was stored. */
@@ -45,13 +97,25 @@ export function useSessionDraft(sessionId: string | null): {
   const userId = useAuth().user?.userId ?? null;
   const key = userId && sessionId ? sessionDraftKey(userId, sessionId) : null;
   const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
+  const initialMark = useMemo(() => markOf(initial), [initial]);
+
+  const initialId = useMemo(() => initial.id ?? newDraftId(), [initial]);
 
   const seededKey = useRef(key);
+  const idRef = useRef(initialId);
   const textRef = useRef(initial.text ?? "");
   const handoffRef = useRef<string | null>(initial.handoffAgentId ?? null);
   const switchModelRef = useRef<ModelRefDto | null>(initial.switchModelRef ?? null);
   const skillsRef = useRef<string[]>(initial.skills ?? []);
   const steeringSkillsRef = useRef(initial.steeringSkills ?? []);
+  const sendingRef = useRef(initialMark);
+  // What this page has learnt since of the mark it found, for the Session it learnt it in.
+  const [learnt, setLearnt] = useState<{ key: string | null; mark: SendingMark | null }>();
+  const unanswered = learnt?.key === key ? learnt.mark : initialMark;
+  /** The message another window sent out of this draft, by its mark's time. */
+  const sentElsewhere = useRef<string | null>(null);
+  /** The Session on screen; the refs above can be those of one that no longer is. */
+  const openKey = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
 
   const cancelPending = useCallback(() => {
@@ -64,20 +128,15 @@ export function useSessionDraft(sessionId: string | null): {
   const persistNow = useCallback(() => {
     cancelPending();
     if (!key) return;
-    const text = textRef.current;
-    const handoffAgentId = handoffRef.current;
-    const pendingModel = switchModelRef.current;
-    const skills = skillsRef.current;
-    if (!text && !handoffAgentId && !pendingModel && skills.length === 0) {
-      clearDraft(key);
-      return;
-    }
-    const data: DraftCache = { text };
-    if (handoffAgentId) data.handoffAgentId = handoffAgentId;
-    if (pendingModel) data.switchModelRef = pendingModel;
-    if (skills.length > 0) data.skills = skills;
-    if (steeringSkillsRef.current.length) data.steeringSkills = steeringSkillsRef.current;
-    saveDraft(key, data);
+    writeDraft(key, {
+      id: idRef.current,
+      text: textRef.current,
+      handoffAgentId: handoffRef.current ?? undefined,
+      switchModelRef: switchModelRef.current ?? undefined,
+      skills: skillsRef.current,
+      steeringSkills: steeringSkillsRef.current,
+      sending: sendingRef.current ?? undefined,
+    });
   }, [cancelPending, key]);
 
   // Switching session / unmounting: cleanup first flushes the old session's unsaved text
@@ -86,24 +145,39 @@ export function useSessionDraft(sessionId: string | null): {
   useEffect(() => {
     if (seededKey.current !== key) {
       seededKey.current = key;
+      idRef.current = initialId;
       textRef.current = initial.text ?? "";
       handoffRef.current = initial.handoffAgentId ?? null;
       switchModelRef.current = initial.switchModelRef ?? null;
       skillsRef.current = initial.skills ?? [];
       steeringSkillsRef.current = initial.steeringSkills ?? [];
+      sendingRef.current = initialMark;
     }
+    openKey.current = key;
     return () => {
       if (timer.current !== null) {
         window.clearTimeout(timer.current);
         timer.current = null;
         persistNow();
       }
+      openKey.current = null;
     };
-  }, [key, initial, persistNow]);
+  }, [key, initial, initialId, initialMark, persistNow]);
+
+  // The window closes within the debounce: what was typed last is written now.
+  useEffect(
+    () =>
+      onPageLeave(() => {
+        if (timer.current !== null) persistNow();
+      }),
+    [persistNow],
+  );
 
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
+      // What is written from here on is another draft than the one other windows may show.
+      if (text === "") idRef.current = newDraftId();
       cancelPending();
       timer.current = window.setTimeout(() => {
         timer.current = null;
@@ -141,19 +215,91 @@ export function useSessionDraft(sessionId: string | null): {
     [persistNow],
   );
 
-  const discard = useCallback(() => {
-    cancelPending();
-    // Also clear the text, the selected skills and both staged switch chips: ChatInput's
-    // clear after a successful send doesn't fire a callback (same convention as
-    // onTextChange); without this, a later flush triggered by any discrete action (a skill
-    // toggle, a staged chip) would resurrect the already-sent text or selection.
-    textRef.current = "";
-    skillsRef.current = [];
-    steeringSkillsRef.current = [];
-    handoffRef.current = null;
-    switchModelRef.current = null;
-    if (key) clearDraft(key);
-  }, [cancelPending, key]);
+  /** What became of the message `sentAt`: `here` on this page, `stored` in the draft it left. */
+  const settle = useCallback(
+    (sentAt: string, here: () => void, stored: (draft: DraftCache) => DraftCache) => {
+      if (seededKey.current === key) {
+        here();
+        setLearnt({ key, mark: null });
+      }
+      if (openKey.current === key) {
+        // What the other window has written since is not overwritten with what is left here.
+        if (sentElsewhere.current !== sentAt) persistNow();
+        return;
+      }
+      if (!key) return;
+      const draft = loadDraft(key);
+      if (draft.sending?.sentAt === sentAt) writeDraft(key, stored(draft));
+    },
+    [key, persistNow],
+  );
+
+  const discard = useCallback(
+    (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "attachments" | "left">) => {
+      forgetSentFiles(sent.attachments);
+      settle(
+        sent.sentAt,
+        () => {
+          // Both staged switch chips too: ChatInput's clear after a successful send doesn't fire a
+          // callback, and a later flush by any discrete action would bring them back.
+          const { text, skills } = sent.left();
+          idRef.current = newDraftId();
+          textRef.current = text;
+          skillsRef.current = skills;
+          steeringSkillsRef.current = [];
+          handoffRef.current = null;
+          switchModelRef.current = null;
+          sendingRef.current = null;
+        },
+        (draft) => sentFromStored(draft, sent).left(),
+      );
+    },
+    [settle],
+  );
+  const markSending = useCallback(
+    (mark: SendingMark) => {
+      noteMark(mark);
+      settle(
+        mark.sentAt,
+        () => void (sendingRef.current = mark),
+        (draft) => ({ ...draft, sending: mark }),
+      );
+    },
+    [settle],
+  );
+  const refuse = useCallback(
+    ({ sentAt }: Pick<SentDraft, "sentAt">) =>
+      settle(
+        sentAt,
+        () => void (sendingRef.current = null),
+        ({ sending: _refused, ...draft }) => draft,
+      ),
+    [settle],
+  );
+  // Another window sent the message both show. Once it has left the draft there, this page looks
+  // for it like for one whose answer it never heard, and it leaves this box as well.
+  useEffect(() => {
+    if (!key) return undefined;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== key || sendingRef.current !== null) return;
+      const { id, sending } = parseDraft(event.oldValue);
+      // One handed to another Agent or model began a conversation there; here, nobody goes to it.
+      if (sending?.body === undefined || id !== idRef.current) return;
+      if (parseDraft(event.newValue).id === id) return;
+      sentElsewhere.current = sending.sentAt;
+      setLearnt({ key, mark: sending });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [key]);
+  const loseAnswer = useCallback(() => {
+    if (seededKey.current === key) setLearnt({ key, mark: sendingRef.current });
+  }, [key]);
+  const keyFor = useCallback(
+    (to: string, words: string, sent: SentDraft) => messageKey(idRef.current, to, words, sent),
+    [],
+  );
+  const isOpen = useCallback(() => openKey.current === key, [key]);
 
   // The refs still hold the last session's draft until the effect above has seeded them.
   const typed = useCallback(
@@ -168,6 +314,12 @@ export function useSessionDraft(sessionId: string | null): {
     onPendingModelChange,
     onSkillsChange,
     discard,
+    markSending,
+    refuse,
+    loseAnswer,
+    keyFor,
+    unanswered,
+    isOpen,
     typed,
     keep: persistNow,
   };
