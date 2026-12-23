@@ -114,11 +114,11 @@ export default defineConfig({
     // cold-import load on hosted Windows runners, where the default 10 s hook deadline flakes.
     hookTimeout: 30_000,
     include: [
-      "test/**/*.test.ts",
-      "src/features/*/test/**/*.test.ts",
-      "../../library/terminal/src/web/test/**/*.test.ts",
-      "../../library/*/src/web/test/**/*.test.ts",
-      "../../plugins/*/test/web/**/*.test.ts",
+      "test/**/*.test.{ts,tsx}",
+      "src/features/*/test/**/*.test.{ts,tsx}",
+      "../../library/terminal/src/web/test/**/*.test.{ts,tsx}",
+      "../../library/*/src/web/test/**/*.test.{ts,tsx}",
+      "../../plugins/*/test/web/**/*.test.{ts,tsx}",
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
