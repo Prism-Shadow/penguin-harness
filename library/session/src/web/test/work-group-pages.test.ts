@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The public Session stream drives all three display modes, including live updates and history. */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -351,5 +351,64 @@ describe("work display modes", () => {
     await mount(group(items, settled));
     await click(header());
     expect(rowHeads()).toEqual(standard);
+  });
+
+  describe("a long run", { timeout: 60_000 }, () => {
+    const settled = { ...context, taskRunning: false };
+    const steps = Array.from({ length: 34 }, (_, i) => call(i + 1));
+    const drawn = () => rows().filter((row) => row.childElementCount > 0).length;
+    let frames: FrameRequestCallback[] = [];
+    /** One frame of the browser. */
+    const frame = () =>
+      act(async () => {
+        const due = frames;
+        frames = [];
+        for (const run of due) run(0);
+      });
+    beforeEach(() => {
+      frames = [];
+      vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+    });
+    afterEach(async () => {
+      await unmountAll();
+      await frame();
+      vi.unstubAllGlobals();
+    });
+
+    it("opens with the steps that have room in the window, and draws the others a few per frame", async () => {
+      await mount(group(steps, settled));
+      await click(header());
+      const first = drawn();
+      // jsdom's window is 768 px high: every step has its line, those in it their words.
+      expect(rows()).toHaveLength(34);
+      expect(first).toBe(Math.ceil(768 / 28) + 2);
+      await frame();
+      expect(drawn()).toBeGreaterThan(first);
+      expect(drawn()).toBeLessThan(first + 5);
+      for (let i = 0; i < 20; i++) await frame();
+      expect(drawn()).toBe(34);
+      expect(rows().at(-1)!.textContent).toContain("Details for command 34");
+    });
+
+    it("draws every step at once for a search, and keeps them after it", async () => {
+      const view = await mount(group(steps, settled));
+      await click(header());
+      expect(drawn()).toBeLessThan(34);
+      await view.rerender(group(steps, settled, true));
+      expect(drawn()).toBe(34);
+      await view.rerender(group(steps, settled));
+      expect(drawn()).toBe(34);
+    });
+
+    it("draws a step that waits for an answer at once, wherever it stands", async () => {
+      const view = await mount(group(steps, settled));
+      await click(header());
+      expect(rows().at(-1)!.childElementCount).toBe(0);
+      const last = { ...call(34), output: "", outputComplete: false };
+      const ctx = { ...settled, pendingApprovals: waitingOn([last]) };
+      await view.rerender(group([...steps.slice(0, -1), last], ctx));
+      expect(drawn()).toBeLessThan(34);
+      expect(hasButton(S.chat.approve)).toBe(true);
+    });
   });
 });
