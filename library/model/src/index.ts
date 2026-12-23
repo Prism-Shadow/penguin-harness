@@ -14,7 +14,6 @@
  *   the storing components.
  */
 export type {
-  ModelRefDto,
   PricingRates,
   TieredRates,
   PlatformCatalogPricing,

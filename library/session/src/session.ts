@@ -23,7 +23,7 @@ import type {
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
-import type { ModelRefDto } from "@prismshadow/penguin-library-model";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
 import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";

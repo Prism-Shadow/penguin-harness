@@ -20,6 +20,7 @@ export default defineConfig({
     "src/json-validators.ts",
     "src/mask.ts",
     "src/media-type.ts",
+    "src/model-ref.ts",
     "src/observability-ports.ts",
     "src/page-audio.ts",
     "src/page-csp.ts",

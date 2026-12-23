@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Type:** refactor
-- **Scope:** `library/agent`, `library/toolchain`, `library/model`, `plugins/computer-use`
+- **Scope:** `library/agent`, `library/toolchain`, `library/http`, `plugins/computer-use`
 - **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
 
 [English](2026-12-22-fold-small-packages.md)
@@ -12,7 +12,7 @@
 ## 细节
 
 - `library/agent-api` 并入 `library/agent`，入口为 `@prismshadow/penguin-library-agent/agent-api` 与 `…/agent-api-repo`。公开 Agent API 的路径前缀放在 `library/http`，登录检查从那里读取。
-- `ModelRefDto` 改在 `library/model` 定义，模型库不再依赖会话库。
+- 接口里指代模型的 `ModelRefDto` 放到 `library/http`，模型库不再因此依赖会话库。
 - `packages/skills` 并入 `library/toolchain`，入口为 `@prismshadow/penguin-library-toolchain/skills`。本仓库的新插件用其中的 `validateSkillDir` 检查 Skill。
 - `isomorphic-git` 只有 `library/workbench` 的测试在用，改为开发依赖。`packages/landing` 不再列出没有用到的 `remark-gfm`。
 - Skill `penguin-plugin` 只提到仓库外的插件作者也能安装的检查方法。

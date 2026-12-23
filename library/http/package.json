@@ -99,6 +99,10 @@
       "types": "./dist/media-type.d.ts",
       "import": "./dist/media-type.js"
     },
+    "./model-ref": {
+      "types": "./dist/model-ref.d.ts",
+      "import": "./dist/model-ref.js"
+    },
     "./observability-ports": {
       "types": "./dist/observability-ports.d.ts",
       "import": "./dist/observability-ports.js"

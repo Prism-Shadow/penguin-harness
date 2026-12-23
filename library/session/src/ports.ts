@@ -6,7 +6,7 @@
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord, ModelRef, ToolCallPayload } from "@prismshadow/penguin-core";
 import type { SessionSource } from "@prismshadow/amsp";
-import type { ModelRefDto } from "@prismshadow/penguin-library-model";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type {
   RuntimeSession,
   SessionBackgroundTasks,
