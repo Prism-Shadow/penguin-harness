@@ -46,6 +46,8 @@ export function bringIntoView(
       : null;
     if (row && list) {
       const open = openShare(row);
+      // Closed again on the way: the reader does not want to see it.
+      if (open === null) return;
       if (open > behind) {
         keep?.();
         // Of what is left: the folder may be too short yet for the list to have come all the way.
@@ -74,11 +76,13 @@ export function bringIntoView(
 }
 
 /**
- * How far the row's folder is open, 1 when it stands. By the folder's own height: over the window's
- * material a row's box also has an animation that runs with the scrolling and never ends.
+ * How far the row's folder is open, 1 when it stands, null when it closes. By the folder's own
+ * height: over the window's material a row's box also has an animation that runs with the scrolling
+ * and never ends.
  */
-function openShare(row: HTMLElement): number {
+function openShare(row: HTMLElement): number | null {
   const panel = row.closest<HTMLElement>('[data-slot="collapsible-content"]');
+  if (panel?.hasAttribute("data-closed")) return null;
   if (panel?.hasAttribute("data-starting-style")) return 0;
   const opening = panel
     ?.getAnimations?.()

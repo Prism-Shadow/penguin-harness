@@ -151,6 +151,21 @@ describe("bringIntoView", () => {
     expect(waiting()).toBe(0);
   });
 
+  it("lets go of a folder that is closed again on the way", () => {
+    const { list, panel, item, running, frame, waiting } = inFolder();
+    running.height = 0.5;
+    bringIntoView(() => item, never);
+    frame(16);
+    const there = list.scrollTop;
+    expect(there).toBeGreaterThan(0);
+    // Its way back is an animation of the height as well.
+    panel.setAttribute("data-closed", "");
+    running.height = 0.9;
+    frame(32);
+    expect(list.scrollTop).toBe(there);
+    expect(waiting()).toBe(0);
+  });
+
   it("has the list's place kept before it measures, each time it scrolls", () => {
     const { list, item, running, frame } = inFolder();
     // What the folder has grown by above the view, made up for.
