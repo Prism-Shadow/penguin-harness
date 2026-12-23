@@ -109,8 +109,11 @@ export interface Excused {
 
 export interface Skipped {
   readonly path: string;
-  /** Someone else's code, or a page drawn at one size to be photographed. */
-  readonly why: "library" | "picture";
+  /**
+   * Someone else's code; a page drawn at one size to be photographed; bytes that are no UTF-8
+   * text; or something nested deeper than anybody writes by hand.
+   */
+  readonly why: "library" | "picture" | "encoding" | "depth";
 }
 
 export interface ScanResult {
@@ -122,6 +125,6 @@ export interface ScanResult {
   /** Worst rule first, then by place. */
   readonly findings: readonly Finding[];
   readonly excused: readonly Excused[];
-  /** Exceptions that set nothing aside: the place was fixed since, or the rule's name is misspelt. */
+  /** Exceptions that set nothing aside: the place was fixed since, or the rule's name is misspelt or missing (`""`). */
   readonly unused: readonly Omit<Excused, "lines">[];
 }

@@ -37,6 +37,12 @@ it("says which files it left out", () => {
   expect(lines.join("\n")).toMatch(/Not read, a library: .*d3\.umd\.js/);
 });
 
+it("says that an exception names no rule", () => {
+  writeFileSync(join(folder, "index.html"), "<!-- ui-allow: it is fine --><p>Hello</p>");
+  expect(run(folder)).toBe(0);
+  expect(lines.join("\n")).toMatch(/Not needed: .*index\.html:1 ui-allow that names no rule/);
+});
+
 it("prints the rules of a surface", () => {
   expect(run("--rules", "--surface", "app-tsx")).toBe(0);
   expect(lines[0]).toContain("**fixed-color**");

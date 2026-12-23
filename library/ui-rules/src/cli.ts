@@ -14,6 +14,7 @@ import {
   describeRules,
   formatFindings,
   formatPlace,
+  NOT_READ,
   scan,
   SURFACES,
   type Surface,
@@ -64,9 +65,9 @@ export function main(args: readonly string[], print: (line: string) => void = co
     else
       for (const line of formatFindings(result, { ...fix, all: `${command} --all` })) print(line);
     for (const e of result.excused) print(`Allowed: ${e.path}:${e.line} ${e.rule}: ${e.reason}`);
-    for (const e of result.unused) print(`Not needed: ${e.path}:${e.line} ui-allow ${e.rule}`);
-    for (const { path, why } of result.skipped)
-      print(`Not read, ${why === "library" ? "a library" : "a page to be photographed"}: ${path}`);
+    for (const e of result.unused)
+      print(`Not needed: ${e.path}:${e.line} ui-allow ${e.rule || "that names no rule"}`);
+    for (const { path, why } of result.skipped) print(`Not read, ${NOT_READ[why]}: ${path}`);
     const problems = result.findings.filter((f) => f.level === "problem").length;
     print(
       `${result.files.length} file${result.files.length === 1 ? "" : "s"} read, ${problems} problem${problems === 1 ? "" : "s"}.`,

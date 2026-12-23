@@ -1,4 +1,5 @@
 /** Reads the files, asks every rule of the surface, and sets aside what a comment excuses. */
+import type { Element } from "./read/markup.js";
 import { leftOut, readable, readSource, type Source } from "./read/source.js";
 import { ruleOf, rulesFor } from "./rules/index.js";
 import type {
@@ -42,6 +43,9 @@ export function pageSurface(files: readonly ScanFile[]): "app-tsx" | "app-plain"
 
 /** `ui-allow raw-z-index: the vendored player sets 40`; the reason runs to the comment's end. */
 const ALLOW = /\bui-allow\s+([a-z][a-z-]*(?:\s*,\s*[a-z][a-z-]*)*)\s*(?::\s*([\s\S]*))?/;
+
+/** `ui-allow: some reason`, which excuses nothing because it does not say what. */
+const NAMELESS = /^(?:\/\*+|\/\/+|<!--)\s*ui-allow\s*(?::\s*([\s\S]*?))?\s*(?:\*\/|-->)?$/;
 
 /** Which kind of comment the line above a place takes: it depends on what that line starts with. */
 function commentAbove(source: Source, at: number): Finding["comment"] {
@@ -101,9 +105,12 @@ const STYLE_RULE = /^[^{}]*\{\s*$/;
 function allowances(source: Source): Allowance[] {
   const lines = source.text.split("\n");
   return source.comments.flatMap((comment, index) => {
+    const from = source.line(comment.at);
+    const nameless = NAMELESS.exec(comment.text);
+    if (nameless !== null)
+      return [{ rules: [""], reason: nameless[1] ?? "", line: from, from, to: from }];
     const found = ALLOW.exec(comment.text);
     if (found === null) return [];
-    const from = source.line(comment.at);
     let to = source.line(comment.end - 1);
     let words = found[2] ?? "";
     // A comment on lines of its own is about the code that follows it.
@@ -152,12 +159,42 @@ function allowances(source: Source): Allowance[] {
 const isReason = (text: string) =>
   (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= (/\p{Script=Han}/u.test(text) ? 4 : 10);
 
+/** What `read` gives, or null where the file is nested deeper than this program can follow. */
+function shallow<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+/** Nested deeper than any page: the rules, which look at what lies around a place, would not end. */
+function isDeep(source: Source): boolean {
+  if (source.declarations.some((d) => (d.rule?.parents.length ?? 0) > 100)) return true;
+  const depth = new Map<Element, number>();
+  return source.elements.some((e) => {
+    const own = e.parent === null ? 0 : (depth.get(e.parent) ?? 0) + 1;
+    depth.set(e, own);
+    return own > 1000;
+  });
+}
+
 /**
  * Reads the files, and once more the ones another file takes a style from: `styles.ts` is a table
  * of data until somebody writes `style={styles.card}`.
  */
-function readAll(files: readonly ScanFile[]): Source[] {
-  const sources = files.map((file) => readSource(file));
+function readAll(given: readonly ScanFile[], skip: (path: string) => void): Source[] {
+  const files: ScanFile[] = [];
+  const sources: Source[] = [];
+  for (const file of given) {
+    const source = shallow(() => readSource(file));
+    if (source === null || isDeep(source)) skip(file.path);
+    else {
+      files.push(file);
+      sources.push(source);
+    }
+  }
   const byPath = new Map(files.map((file, i) => [file.path.replace(/(\/index)?\.\w+$/, ""), i]));
   const taken = new Map<number, Map<string, string>>();
   for (const source of sources)
@@ -192,7 +229,8 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
     (rule) => options.rules === undefined || options.rules.includes(rule.id),
   );
 
-  const sources = readAll(wanted);
+  const tooDeep = (path: string) => skipped.push({ path, why: "depth" });
+  const sources = readAll(wanted, tooDeep);
   const declared = new Set<string>();
   for (const source of sources)
     for (const d of source.declarations) if (d.property.startsWith("--")) declared.add(d.property);
@@ -201,13 +239,22 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
   const findings: Finding[] = [];
   const excused: (Omit<Excused, "lines"> & { lines: string[] })[] = [];
   const unused: Omit<Excused, "lines">[] = [];
+  const read: string[] = [];
   for (const source of sources) {
+    const hits = shallow(() =>
+      rules.map((rule) => [rule, [...rule.find(source, context)]] as const),
+    );
+    if (hits === null) {
+      tooDeep(source.path);
+      continue;
+    }
+    read.push(source.path);
     const allowed = allowances(source);
     const lines = source.text.split("\n");
     const met = new Set<string>();
-    for (const rule of rules) {
+    for (const [rule, own] of hits) {
       const places = new Set<string>();
-      for (const hit of rule.find(source, context)) {
+      for (const hit of own) {
         const place = `${hit.at}`;
         if (places.has(place)) continue;
         places.add(place);
@@ -254,7 +301,7 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
   }
   findings.sort(worstFirst);
   excused.sort((a, b) => compare(a.path, b.path) || a.line - b.line);
-  return { surface, files: sources.map((s) => s.path), skipped, findings, excused, unused };
+  return { surface, files: read, skipped, findings, excused, unused };
 }
 
 /** The order of a message: the rule that hurts most people first, then by place. */

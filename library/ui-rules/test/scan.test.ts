@@ -70,16 +70,61 @@ describe("what is read", () => {
     expect(() => plain({ path: "ui/deck.json", text: "{}" })).toThrow(NothingScanned);
   });
 
-  it("leaves a library's own files alone", () => {
+  it("leaves a library's own files alone, and says so", () => {
     const text = ".a { color: red }";
-    const { files, findings } = plain(
+    const { files, findings, skipped } = plain(
       css(".a {}"),
       { path: "ui/vendor/reveal.css", text },
       { path: "ui/chart.min.css", text },
     );
     expect(files).toEqual(["ui/style.css"]);
     expect(findings).toEqual([]);
+    expect(skipped).toEqual([
+      { path: "ui/vendor/reveal.css", why: "library" },
+      { path: "ui/chart.min.css", why: "library" },
+    ]);
   });
+
+  it("says which file is no UTF-8 text, and reads one with a stray byte", () => {
+    const fault = "\n.a { font-size: 13px }\n";
+    const read = (bytes: Buffer) => {
+      const { findings, skipped } = plain({ path: "ui/a.css", text: bytes.toString("utf8") });
+      return [findings.length, ...skipped.map((s) => s.why)];
+    };
+    expect(read(Buffer.from(fault, "utf16le"))).toEqual([0, "encoding"]);
+    expect(read(Buffer.from(`\ufeff/* 标题的样式，按设计稿写 */${fault}`, "utf16le"))).toEqual([
+      0,
+      "encoding",
+    ]);
+    expect(read(Buffer.from(`\0\0${fault}`))).toEqual([1]);
+    expect(
+      read(Buffer.concat([Buffer.from("/* caf"), Buffer.from([0xe9]), Buffer.from(` */${fault}`)])),
+    ).toEqual([1]);
+  });
+
+  it.each([
+    ["ui/deep.css", `${".a { ".repeat(50_000)}color: red;${"}".repeat(50_000)}`],
+    ["ui/deep.css", `${".a { ".repeat(400)}color: red;${"}".repeat(400)}`],
+    ["ui/deep.html", `${"<div>".repeat(6000)}x`],
+    ["ui/deep.tsx", `export const A = () => ${"<div>".repeat(20_000)}${"</div>".repeat(20_000)};`],
+    [
+      "ui/deep.js",
+      `try { go() } catch (e) { el.textContent = ${"a ? b : ".repeat(20_000)}e.message; }`,
+    ],
+  ])("goes on after a file that is nested too deep: %s", (path, text) => {
+    const { files, findings, skipped } = plain(css(".a { font-size: 13px }"), { path, text });
+    expect(skipped).toEqual([{ path, why: "depth" }]);
+    expect(files).toEqual(["ui/style.css"]);
+    expect(findings.map((f) => f.path)).toEqual(["ui/style.css"]);
+  });
+
+  it("does not write out a selector that doubles with every level", () => {
+    // Processor time: the clock says more about the other programs.
+    const from = process.cpuUsage();
+    const text = `${"& + &, .b & { ".repeat(16)}color: red;${"}".repeat(16)}\n.a { font-size: 13px }`;
+    expect(plain(css(text)).findings.map((f) => f.rule)).toContain("px-text");
+    expect(process.cpuUsage(from).user / 1000).toBeLessThan(5000);
+  }, 60_000);
 
   it("finds the ring of a class in the stylesheet that draws it", () => {
     const text = 'export const A = () => <button className="pk-a outline-none">a</button>;';
@@ -261,6 +306,17 @@ export const A = ({ k }) => <i style={{ color: COLORS[k] }} />;
       { rule: "fixed-color", path: "ui/style.css", line: 1, reason: "the brand's own red" },
     ]);
   });
+
+  it("is listed as unused when it names no rule", () => {
+    const { unused, findings } = plain(
+      css("/* ui-allow: the brand's own red */\n.a {\n  color: #f00;\n}\n"),
+      { path: "ui/app.js", text: "// What `ui-allow` is for stands in the guide.\n" },
+    );
+    expect(findings).toHaveLength(1);
+    expect(unused).toEqual([
+      { rule: "", path: "ui/style.css", line: 1, reason: "the brand's own red" },
+    ]);
+  });
 });
 
 describe("the message", () => {
@@ -295,6 +351,26 @@ describe("the message", () => {
     expect(lines.length).toBeLessThanOrEqual(12);
     expect(lines.join("\n").length).toBeLessThanOrEqual(1800);
     expect(lines[0]).toContain("[fixed-color");
+  });
+
+  it("names the command that lists every place whenever it leaves one out", () => {
+    const kinds = ["paid", "open", "late"];
+    const rules = kinds.map(
+      (k) =>
+        `.${k} { color: var(--wb-muted) }\n.box-${k} { background: var(--wb-accent); color: var(--wb-accent-fg) }`,
+    );
+    const words = kinds.map((k) => `<b class="${k}">a</b>`);
+    const boxes = kinds.map((k, i) => `<div class="box-${k}">${words[i]}</div>`);
+    const lines = formatFindings(
+      plain(css(rules.join("\n")), {
+        path: "ui/index.html",
+        text: [...boxes, ...words].join(""),
+      }),
+      { all: "check --all" },
+    );
+    const text = lines.join("\n");
+    expect(text).toMatch(/\d more like this/);
+    expect(text).toContain("Every place: `check --all`");
   });
 
   it("names every rule it had no room for", () => {

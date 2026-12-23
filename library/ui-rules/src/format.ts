@@ -4,7 +4,7 @@
  * of code, however much is wrong.
  */
 import { ruleOf } from "./rules/index.js";
-import type { Finding, ScanResult, Surface } from "./types.js";
+import type { Finding, ScanResult, Skipped, Surface } from "./types.js";
 
 export interface FormatOptions {
   /** Most lines, the one that counts what was left out included. */
@@ -22,6 +22,14 @@ const COMMENTS: Readonly<Record<Finding["comment"], string>> = {
   html: "`<!-- ui-allow <rule>: <reason> -->`",
   jsx: "`{/* ui-allow <rule>: <reason> */}`",
 };
+/** Why a file was not read, as a person is told. */
+export const NOT_READ: Readonly<Record<Skipped["why"], string>> = {
+  library: "a library",
+  picture: "a page to be photographed",
+  encoding: "not UTF-8 text",
+  depth: "nested too deep",
+};
+
 const PLACES = { code: "in code", html: "in HTML", jsx: "between tags" } as const;
 
 /** How a false alarm is set aside, in the comments these places take: the last line of a message. */
@@ -73,7 +81,8 @@ export function formatFindings(result: ScanResult, options: FormatOptions = {}):
       rest.unshift(`Also: ${left.map((g) => `${g[0]!.rule} ×${g.length}`).join(", ")}.`);
     for (const detail of DETAILS) {
       const said = groups.slice(0, shown).map((g) => line(g, result.surface, detail, fix));
-      const partial = left.length > 0 || said.some((l) => / \+\d+( file|,| —)|, …/.test(l));
+      const partial =
+        left.length > 0 || said.some((l) => / \+\d+( file|,| —)|, …|\d more like this/.test(l));
       const lines = [
         ...said,
         ...rest,

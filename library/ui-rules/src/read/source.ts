@@ -90,10 +90,15 @@ const KINDS: Readonly<Record<string, Source["kind"]>> = {
 const extension = (path: string) => /\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
 
 /** Someone else's code, kept as it came: nobody here writes it, so no rule asks anything of it. */
-const VENDORED = /(^|\/)(vendor|third[-_]party|node_modules)\/|[.-]min\.\w+$/;
+const VENDORED = /(^|\/)(vendor|third[-_]party)\/|[.-]min\.\w+$/;
 
 /** Whether the scanner reads a file of this path. */
-export const readable = (path: string): boolean => extension(path) in KINDS && !VENDORED.test(path);
+export const readable = (path: string): boolean =>
+  extension(path) in KINDS && !/(^|\/)node_modules\//.test(path);
+
+/** UTF-16 read as UTF-8: a NUL beside every plain letter, or what stands for its first two bytes. */
+const isGarbled = (text: string): boolean =>
+  text.startsWith("\ufffd\ufffd") || (text.match(/\0/g)?.length ?? 0) > text.length / 4;
 
 /** How much of a script a build squeezed onto long lines, as code and not as a table of data. */
 function squeezed(text: string): boolean {
@@ -106,8 +111,10 @@ function squeezed(text: string): boolean {
   );
 }
 
-/** Why a file is not one a person or an Agent here writes, or null: told by what is in it. */
-export function leftOut({ path, text }: ScanFile): "library" | "picture" | null {
+/** Why a file is not read, or null: it is not one a person or an Agent here writes, or no text. */
+export function leftOut({ path, text }: ScanFile): "library" | "picture" | "encoding" | null {
+  if (VENDORED.test(path)) return "library";
+  if (isGarbled(text)) return "encoding";
   const kind = KINDS[extension(path)];
   if (kind === "script" && /[.-](umd|iife|bundle)\.\w+$/i.test(path)) return "library";
   if (kind === "script" || kind === "style") {

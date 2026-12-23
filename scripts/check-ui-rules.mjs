@@ -33,7 +33,7 @@ import { tsImport } from "tsx/esm/api";
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
 const load = (path) => tsImport(join(root, "library/ui-rules/src", path), import.meta.url);
-const { applyFixes, formatFindings, formatPlace, pageSurface, readable, scan } =
+const { applyFixes, formatFindings, formatPlace, NOT_READ, pageSurface, readable, scan } =
   await load("index.ts");
 const { baselineOf, compare, lowered } = await load("baseline.ts");
 
@@ -146,7 +146,7 @@ groups.forEach(({ name, surface, files }, i) => {
 
 const skipped = results.flatMap((r) => r.skipped);
 if (skipped.length > 0) console.log(`Not read: ${skipped.length}`);
-for (const { path, why } of skipped) console.log(`  ${path}: ${why}`);
+for (const { path, why } of skipped) console.log(`  ${path}: ${NOT_READ[why]}`);
 
 const cut = (line) => (line.length > 90 ? `${line.slice(0, 90)}…` : line);
 const allowed = results.flatMap((r) => r.excused);
@@ -169,6 +169,6 @@ if (unused.length > 0) {
   console.log(
     `\nExceptions that set nothing aside; take the comment out, or correct the rule's name:`,
   );
-  for (const e of unused) console.log(`  ${e.path}:${e.line} ${e.rule}`);
+  for (const e of unused) console.log(`  ${e.path}:${e.line} ${e.rule || "names no rule"}`);
 }
 process.exitCode = failed + unlisted.length + stale.length + unused.length > 0 ? 1 : 0;
