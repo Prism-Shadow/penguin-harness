@@ -695,35 +695,51 @@ test("without motion too a conversation in a closed folder shows its row", async
   await api.dispose();
 
   await login(page.request, who, P);
-  await page.emulateMedia({ reducedMotion: "reduce" });
   const folder = sidebarOf(page).getByRole("button", { name: "opens", exact: true });
   const [last, first] = [ids.opens[0], ids.opens.at(-1)];
-  for (const size of [
+  const [low, high] = [
     { width: 1280, height: 560 },
     { width: 1440, height: 900 },
-  ])
+  ];
+  const still = {};
+  for (const [motion, size] of [
+    ["reduce", low],
+    ["reduce", high],
+    ["no-preference", high],
+  ]) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.setViewportSize(size);
     for (const [which, id] of Object.entries({ first, last }))
       for (const from of ["the top", "the end"]) {
-        await page.setViewportSize(size);
         await page.goto(`${BASE}/chat/${here}`);
         await expect(rowsOf(page).first()).toBeVisible();
         if ((await folder.getAttribute("aria-expanded")) === "true") await folder.click();
         await expect(folder).toHaveAttribute("aria-expanded", "false");
+        // Longer than the folder takes to close, and than the list takes a scroll for one that goes on.
+        await page.waitForTimeout(700);
         await page.locator('[data-sidebar="content"]').evaluate((list, end) => {
           list.scrollTop = end ? list.scrollHeight : 0;
         }, from === "the end");
-        // Longer than the list takes a scroll for one that goes on.
         await page.waitForTimeout(700);
         await openElsewhere(page, id);
         await expect(folder).toHaveAttribute("aria-expanded", "true");
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(1000);
         const shown = await openRow(page);
         const at = `the ${which} one from ${from}, ${size.width}x${size.height}`;
+        if (motion !== "reduce") {
+          // On its way with the folder the list ends where the one step takes it, the row's gap to
+          // the pinned heading included.
+          const off = Math.abs(shown.inView - still[at]);
+          expect.soft(off, `${at}: off its place without motion`).toBeLessThanOrEqual(1);
+          continue;
+        }
+        still[at] = shown.inView;
         expect.soft(shown.row, at).not.toBeNull();
         expect.soft(shown.above, `${at}: under the heads`).toBeGreaterThanOrEqual(0);
         expect.soft(shown.inView, `${at}: under the list's top`).toBeGreaterThanOrEqual(0);
         expect.soft(shown.below, `${at}: over the list's end`).toBeGreaterThan(20);
       }
+  }
 });
 
 test("the list stays where the reader is scrolling it", async ({ page }) => {

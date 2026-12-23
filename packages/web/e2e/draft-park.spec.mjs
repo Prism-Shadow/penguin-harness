@@ -33,7 +33,8 @@ test("new-chat click parks typed text as a sendable draft conversation", async (
   expect(put.ok(), "put models").toBeTruthy();
 
   await page.goto(`${BASE}/chat/new`);
-  const ta = page.getByPlaceholder(/输入消息/).filter({ visible: true });
+  // The box of the page that is shown; another one takes what is typed on the way to a new chat.
+  const ta = page.locator('[data-pane] [data-slot="composer"] textarea').filter({ visible: true });
   await ta.waitFor();
   await ta.fill("draft to park: build me a metronome");
   const visibleComposer = page.locator("[data-workspace-page][data-pane]:visible");
@@ -59,9 +60,7 @@ test("new-chat click parks typed text as a sendable draft conversation", async (
   await row.click();
   await expect(page).toHaveURL(/\/chat\/draft-[0-9a-f]{8}$/);
   await expect(visibleComposer).toHaveCount(1); // the page before it has faded out
-  await expect(page.getByPlaceholder(/输入消息/).filter({ visible: true })).toHaveValue(
-    "draft to park: build me a metronome",
-  );
+  await expect(ta).toHaveValue("draft to park: build me a metronome");
 
   await expect(attached()).toBeVisible();
 

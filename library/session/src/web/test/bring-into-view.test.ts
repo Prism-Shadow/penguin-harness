@@ -114,6 +114,22 @@ describe("bringIntoView", () => {
     expect(waiting()).toBe(0);
   });
 
+  it("keeps its gap under the pinned heading to the end, coming from below", () => {
+    const { list, item, running, frame } = inFolder();
+    // The row is 3 px over the list's top edge, less than the gap: on the way it is past the edge.
+    list.scrollTop = 903;
+    bringIntoView(() => item, never);
+    for (const [at, open] of [
+      [16, 0.5],
+      [32, 0.9],
+      [48, null],
+    ] as const) {
+      running.height = open;
+      frame(at);
+    }
+    expect(item.getBoundingClientRect().top).toBe(4);
+  });
+
   it("makes up on the way for what the list was too short for", () => {
     const { list, item, running, frame } = inFolder();
     let top = 0;

@@ -68,9 +68,20 @@
   inherits: false;
   initial-value: 0px;
 }
-/* The own inset of a box that reaches back over the sidebar's place (`data-fold-reach`), and how far
-   it does: measured, for `--sidebar-width` ends at what a page or a dock holds (styles.css). */
+/* The own inset and margin of a box that reaches back over the sidebar's place (`data-fold-reach`),
+   how far its margins take it over the box it is in, and how far it reaches: measured, for
+   `--sidebar-width` ends at what a page or a dock holds (styles.css). */
 @property --fold-inset {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-margin {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-over {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
@@ -403,10 +414,10 @@
     overflow: visible;
   }
   .ui-shell [data-fold-reach] {
-    width: calc(100% + var(--fold-back));
+    width: calc(100% + var(--fold-over) + var(--fold-back));
     /* A resizable panel caps its box inline. */
     max-width: none !important;
-    margin-inline-start: calc(-1 * var(--fold-back));
+    margin-inline-start: calc(var(--fold-margin) - var(--fold-back));
     padding-inline-start: calc(var(--fold-back) + var(--fold-inset));
   }
   /* The outline's dashes stand right at the card's edge, which leaves them in the fold's first frame

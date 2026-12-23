@@ -43,10 +43,14 @@ export const besides = (card: HTMLElement | null, page: HTMLElement | null): Car
   ];
 };
 
-/** Whether the focus is nowhere: on the page itself, or in a menu or dialog that is closing. */
+/** Whether the focus is on no control: on the page, or on the list that keeps it for a gone card. */
+const adrift = (at: Element | null): boolean =>
+  at === null || at === document.body || at.querySelector(CARD) !== null;
+
+/** The same, or in a menu or dialog that is closing. */
 const lost = (): boolean => {
   const at = document.activeElement;
-  return at === null || at === document.body || at.closest("[data-closed]") !== null;
+  return adrift(at) || at?.closest("[data-closed]") != null;
 };
 
 export function useCardFocus() {
@@ -65,8 +69,8 @@ export function useCardFocus() {
   useLayoutEffect(() => {
     if (waiting.current === null || waiting.current.card?.isConnected) return;
     const at = document.activeElement;
-    if (at === null || at === document.body) next()?.focus();
-    else if (at.matches(CARD)) waiting.current = null;
+    if (adrift(at)) next()?.focus();
+    else if (at?.matches(CARD)) waiting.current = null;
   });
   /** For the page's menus and dialogs: where the focus goes as one leaves the page. */
   const finalFocus = useCallback(() => lost() && (next() ?? true), [next]);
@@ -76,8 +80,7 @@ export function useCardFocus() {
   const back = useCallback((...to: CardRef[]) => {
     const at = document.activeElement;
     const card = at instanceof HTMLElement && at.matches(CARD) ? at : null;
-    const free = at === null || at === document.body;
-    waiting.current = card !== null || free ? { card, to } : null;
+    waiting.current = card !== null || adrift(at) ? { card, to } : null;
   }, []);
   return useMemo(() => ({ follow, finalFocus, back }), [follow, finalFocus, back]);
 }
