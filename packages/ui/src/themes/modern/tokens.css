@@ -355,7 +355,7 @@
   --ui-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ui-ease-overlay-in: cubic-bezier(0.16, 1, 0.3, 1);
   --ui-ease-overlay-out: cubic-bezier(0.4, 0, 1, 1);
-  --ui-live-timing: linear;
+  --ui-live-timing: steps(20);
   --ui-dur-enter: 280ms;
   --ui-dur-exit: 160ms;
   --ui-ease-enter: cubic-bezier(0.22, 1.15, 0.36, 1);

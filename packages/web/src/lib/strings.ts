@@ -1452,6 +1452,10 @@ export const zh = {
     tabsLabel: "筛选结果",
     /** Group headings in the result list. */
     headings: {
+      underWay: "进行中",
+      underWayElsewhere: "其他项目正在进行",
+      /** A group's heading when it lists only the first of what there is. */
+      ofMany: (heading: string, n: number) => `${heading}（共 ${n} 个）`,
       recentQueries: "最近搜索",
       conversations: "对话",
       agents: "Agent",
@@ -1484,6 +1488,8 @@ export const zh = {
     /** Under a tab's rows, when it lists only the first of what there is. */
     latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
     firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
+    /** A conversation's state where the panel is narrow. */
+    waitsShort: "等你审批",
     keySelect: "选择",
     keyOpen: "打开",
     keyTabs: "切换",
@@ -1555,8 +1561,25 @@ export const zh = {
   },
   modelPicker: {
     clearAssignment: "取消指定",
-    /** The item after the models while those without a key are listed: turns the listing back off. */
-    hideModelsWithoutKey: "隐藏未配置密钥的模型",
+    /** The search box's placeholder: how much there is to search. */
+    search: (n: number): string => `搜索 ${n} 个模型`,
+    /** The left side: every provider together, then one entry each. */
+    providers: "Provider",
+    all: "全部",
+    recent: "最近使用",
+    /** Over what a search found. It goes through every provider, whichever one was chosen. */
+    matches: (n: number): string => `有 ${n} 个匹配`,
+    matchesInAll: (n: number): string => `全部 Provider 中有 ${n} 个匹配`,
+    matchesIn: (n: number, provider: string): string => `${provider} 中有 ${n} 个匹配`,
+    modelsWithoutKey: "未配置密钥的模型",
+    backToKeyed: "返回可用的模型",
+    setKey: "配置密钥",
+    setKeyOf: (provider: string): string => `配置密钥：${provider}`,
+    manage: "管理模型",
+    /** The same where there is room for one word. */
+    manageShort: "管理",
+    readsImages: "支持图像输入",
+    fastMode: "快速模式",
     /** The picker's empty state when no model in the list has an API key configured. */
     noKeyTitle: "尚未配置可用的模型",
     noKeyHint: "请前往模型库连接模型 Provider 或配置 API 密钥",
@@ -3668,8 +3691,6 @@ export const zh = {
      * which is what identifies the key to the reader.
      */
     readFromEnv: "读取自环境变量",
-    /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
-    showModelsWithoutKey: (n: number): string => `显示未配置密钥的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
     /** Under an empty model id, after Add or Save: what to put there. */
     modelIdRequired: "请填写服务商使用的模型 id，例如 deepseek-chat。",

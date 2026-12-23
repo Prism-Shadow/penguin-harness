@@ -1,9 +1,7 @@
 "use client"
 
 // The other two sets in use: Kubai icons in PenguinHarness's sidebar (through NavIcon: destinations
-// in colour, controls in line), and
-// Simple Icons brand marks beside model names (through brandMark), with an initial where Simple
-// Icons has no mark.
+// in colour, controls in line), and Simple Icons brand marks beside model names (through brandMark).
 import {
   BotIcon,
   MessageCircleIcon,

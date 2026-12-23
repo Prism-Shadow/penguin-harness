@@ -79,9 +79,17 @@ describe("contextComposition", () => {
         )!;
         expect(c.parts.reduce((n, p) => n + p.tokens, 0)).toBe(now);
         expect(sum(c.parts)).toBe(contextFill(now, basis));
-        expect(sum([...c.parts, c.free])).toBe(100);
+        expect(sum([...c.parts, c.free])).toBe(Math.max(100, contextFill(now, basis)));
         expect(c.free.tokens).toBe(Math.max(0, basis - now));
       }
+  });
+
+  it("says 100 when the room is gone, not before, and how far past it the context is", () => {
+    expect(contextFill(255_999, 256_000)).toBe(99.9);
+    expect(contextFill(256_000, 256_000)).toBe(100);
+    expect(contextFill(300_000, 256_000)).toBe(117.2);
+    const over = contextComposition(response(), 300_000, 256_000)!;
+    expect(over.free).toEqual({ tokens: 0, percent: 0 });
   });
 
   it("gives each part one hue of the palette for kinds, whatever the sizes are", () => {

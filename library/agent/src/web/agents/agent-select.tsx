@@ -183,7 +183,7 @@ export function AgentSelect({
             onValueChange={setQuery}
             onKeyDown={(event) => {
               // The first Escape clears the search; the next one closes the picker.
-              if (event.key === "Escape" && query !== "") {
+              if (event.key === "Escape" && query !== "" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 event.stopPropagation();
                 setQuery("");

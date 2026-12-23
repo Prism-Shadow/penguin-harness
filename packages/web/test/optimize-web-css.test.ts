@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   buildUsedIndex,
@@ -308,6 +310,36 @@ describe("optimize-web-css", () => {
     expect(code).not.toMatch(/:heading[^,{]*,/);
     expect(code).not.toMatch(/::scroll-button[^,{]*,/);
     expect(code).not.toMatch(/::search-text[^,{]*,/);
+  });
+
+  // The build ends on a recipe whose weight the optimizer cannot tell. Compiled from the kit's
+  // sources, so a new recipe is refused here and not first in the package.
+  it("takes every rule of the kit's own stylesheet", async () => {
+    const kit = fileURLToPath(new URL("../../kit/", import.meta.url));
+    const { compile, optimize } = createRequire(`${kit}package.json`)(
+      "@tailwindcss/node",
+    ) as typeof import("@tailwindcss/node");
+    const compiler = await compile(
+      '@import "tailwindcss" source(none);\n@import "./src/styles/index.css";\n',
+      { base: kit, onDependency() {} },
+    );
+    const css = optimize(compiler.build([]), { minify: true }).code;
+    expect(css.match(/\.style-penguin /g)!.length).toBeGreaterThan(1000);
+    const { stats } = optimizeWebCss(css, "", { jsChunks: [""], emitKitExtra: true });
+    expect(stats.strippedStylePenguin).toBeGreaterThan(1000);
+  }, 120_000);
+
+  it("weighs :nth-child(… of S) as one class and the heaviest S", () => {
+    expect(selectorSpecificity(".a:nth-child(2n + 1)")).toEqual([0, 2, 0]);
+    expect(selectorSpecificity(".a:nth-last-child(1 of :not([b], span[c]))")).toEqual([0, 3, 1]);
+    expect(selectorSpecificity(".a:nth-last-child(1 of:where(.b))")).toEqual([0, 2, 0]);
+    const { code } = optimizeWebCss(
+      "@layer components.recipes{.style-penguin .pk-a>.pk-b:nth-last-child(1 of:not([b],i[c])){color:red}}",
+      "",
+      { jsChunks: ['const c = "pk-a pk-b"'] },
+    );
+    expect(code).toContain(".pk-a>.pk-b:nth-last-child(1 of:not([b],i[c])){color:red}");
+    expect(code).not.toContain(".style-penguin");
   });
 
   it("keeps all live rules from app and shared-penguin-ui chunks in one sheet in original cascade order", () => {
