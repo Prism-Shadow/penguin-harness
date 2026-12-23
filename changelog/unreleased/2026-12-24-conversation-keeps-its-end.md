@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Type:** fix
-- **Scope:** `session`
+- **Scope:** `kit`, `session`
 
 [中文版](2026-12-24-conversation-keeps-its-end.zh.md)
 

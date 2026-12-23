@@ -31,7 +31,21 @@ function List({ rows }: { rows: number }) {
   )
 }
 
-const show = (rows: number) => act(() => root.render(<List rows={rows} />))
+/** Stands before the list, so its effect runs first, and reads the layout there. */
+function Neighbour({ rows }: { rows: number }) {
+  React.useLayoutEffect(() => void list().getBoundingClientRect(), [rows])
+  return null
+}
+
+const show = (rows: number) =>
+  act(() =>
+    root.render(
+      <>
+        <Neighbour rows={rows} />
+        <List rows={rows} />
+      </>
+    )
+  )
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -40,8 +54,9 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", undefined)
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {} }))
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const height = running()?.now ?? Number((this as HTMLElement).dataset.rows) * ROW
-    const held = /calc\(([\d.]+)px/.exec((this as HTMLElement).style.marginBottom)
+    const { style, dataset } = this as HTMLElement
+    const height = running()?.now ?? (parseFloat(style.height) || Number(dataset.rows) * ROW)
+    const held = /calc\(([\d.]+)px/.exec(style.marginBottom)
     shortest = Math.min(shortest, height + (held ? Number(held[1]) : 0))
     return { height } as DOMRect
   })
@@ -77,6 +92,7 @@ describe("a list that glides to its new height", () => {
     expect(glides).toMatchObject([{ from: 150, to: 100 }])
     expect(shortest).toBeGreaterThanOrEqual(150)
     expect(list().style.marginBottom).toBe("")
+    expect(list().style.height).toBe("")
   })
 
   it("goes on from the height drawn when the next change comes mid-glide", () => {
