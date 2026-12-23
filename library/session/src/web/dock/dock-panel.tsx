@@ -290,7 +290,7 @@ export function DockPanel({
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
-  const nativeSlots = useNativePanelSlots();
+  const hasSlot = useNativePanelSlots();
   const cover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
@@ -772,7 +772,7 @@ export function DockPanel({
                 {/* A hidden dock's shown tab is no more on screen than a covered one: the
                   bodies gate their polling and their reload-on-return on this, and a
                   collapsed dock should cost nothing while it is away. */}
-                {nativeSlots && !native.startsWith(":") ? (
+                {hasSlot(native) ? (
                   <NativePanelSlot id={native} />
                 ) : kept.has(key) && !seen.has(key) ? null : (
                   <PanelBody
