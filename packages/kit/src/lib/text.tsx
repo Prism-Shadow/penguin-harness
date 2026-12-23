@@ -72,8 +72,8 @@ export function truncateText(
  * resize and on text changes.
  *
  * A caller's own `title` always wins: pass it as `title` and the hook leaves the attribute alone.
- * With `enabled: false` (for example while a tooltip already carries the label) it sets nothing;
- * pass a function that stays the same between renders to have it asked at each check instead.
+ * With `enabled: false` (for example while a tooltip already carries the label) it sets nothing; a
+ * function that stays the same between renders is asked at each check.
  * It only ever removes a title it set itself. With `lines`, a line clamp that cuts the text
  * counts as overflow too.
  */

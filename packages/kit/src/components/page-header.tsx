@@ -35,14 +35,10 @@ const frameSizes =
       })
 
 /**
- * The frame of a top-level page: the page's scroller and, inside it, one centred column. Every
- * page that uses it has the same gutter, the same top padding and the same width, so a title keeps
- * its place when the reader moves between pages; the scrollbar's room is always reserved, so a page
- * that scrolls and one that does not line up too, and the column is centred on the frame rather than
- * on what the scrollbar leaves of it. Put the PageHeader first, then the page's
- * sections. `width="full"` drops the maximum width for a page that is a canvas or a wide table.
- * The frame is also what a PageHeader measures to know it is narrow (see PageHeaderActions).
- * `className` styles the scroller; `contentClassName` the column (its gap, for one).
+ * The frame of a top-level page: its scroller and, inside it, one centred column. Every page in it
+ * has the same gutter, top padding and width, with the scrollbar's room always reserved, so a title
+ * keeps its place from page to page. Put the PageHeader first, then the sections. `width="full"` is
+ * for a canvas or a wide table. `className` styles the scroller; `contentClassName` the column.
  */
 function PageFrame({
   className,
@@ -79,14 +75,10 @@ function PageFrame({
 }
 
 /**
- * A sideways scroller in a PageFrame's column (a board of columns, a week grid, a row of chips
- * that does not wrap) that runs out to the frame's edges instead of being cut at the gutter. It
- * bleeds over the gutter on both sides and pads it back, so at rest its content starts on the
- * gutter line like everything else on the page, and scrolled to the end its last item stops a
- * gutter's width from the edge. What continues past an edge fades out over 1.5rem; content that
- * fits has no fade. While it overflows it is a tab stop, so the arrow keys scroll it (pass
- * `aria-label` to name it). Put it directly in the PageFrame's column; `className` styles the
- * scroller (its height, for a grid that fills the page).
+ * A sideways scroller in a PageFrame's column (a board, a week grid, a row of chips) that runs out
+ * to the frame's edges: at rest its content starts on the gutter line, and at the end its last item
+ * stops a gutter from the edge. What continues past an edge fades out. While it overflows it is a
+ * tab stop: name it with `aria-label`. Put it directly in the column.
  */
 function PageFrameBleed({ className, ref, tabIndex, ...props }: React.ComponentProps<"div">) {
   const scrollRef = useScrollFocusable<HTMLDivElement>(tabIndex)
@@ -120,12 +112,10 @@ function PageBarRow({ row, hidden }: { row: HTMLElement; hidden: boolean }) {
 }
 
 /**
- * A page under one fixed top bar, for an app shell that keeps one row across the window's top. The
- * PageHeader inside it, wherever the page renders it, is drawn in the bar on one line, always: the
- * title keeps a readable width (10rem, or its own when that is less) and ends in an ellipsis with
- * its full text as a hint, and the actions that do not fit go into the "…" menu. Its description
- * stays where the header was. Without a PageHeader the bar is empty and has no rule. `disabled`
- * leaves the header in the page (a phone), which stays mounted when it changes.
+ * A page under one fixed top bar, for an app shell with one row across the window's top. The
+ * PageHeader inside it stands in the bar on one line: the title keeps 10rem, or its own width when
+ * that is less, and ends in an ellipsis with its full text as a hint; actions that do not fit go into
+ * the "…" menu. The description stays in the page. `disabled` leaves the header there too (a phone).
  */
 function PageBar({
   className,
@@ -162,12 +152,8 @@ function PageBar({
 /**
  * The head of a page: its title (the page's one `h1`), a line under it, the page's own actions at
  * the end, and, for a page about one thing (an agent, a model, a plugin), that thing's mark before
- * the title. The title sits on a row of the control height and the actions share that row, with
- * or without a description under the title. Inside a PageFrame narrower than `collapseBelow`
- * (`md`, 40rem; `sm` is 32rem, `lg` 56rem) the actions take their own row under the title, from
- * the leading edge. Inside a `PageBar` it stands in that bar instead. `size="sm"` is the same
- * anatomy one step down, for the head of a dialog or a panel about one thing; give its title
- * `render={<h2 />}`.
+ * the title. Inside a `PageBar` it stands in that bar. `size="sm"` is one step down, for the head of a
+ * dialog or a panel about one thing; give its title `render={<h2 />}`.
  */
 function PageHeader({
   className,
@@ -176,7 +162,7 @@ function PageHeader({
   ...props
 }: React.ComponentProps<"header"> & {
   size?: "default" | "sm"
-  /** The PageFrame width under which the actions move to their own row and the secondary ones fold. */
+  /** The PageFrame width (32, 40 or 56rem) under which the actions take a row of their own. */
   collapseBelow?: "sm" | "md" | "lg"
 }) {
   const bar = React.useContext(PageBarContext)
@@ -248,12 +234,12 @@ function PageHeaderDescription(props: React.ComponentProps<"p">) {
 }
 
 /** Actions that go into the "…" menu before the others when room is short. */
-function PageHeaderSecondary({ children }: { children?: React.ReactNode }) {
+function PageHeaderSecondary({ children }: React.PropsWithChildren) {
   return <>{children}</>
 }
 
 /** Actions that are always in the "…" menu: the rare ones, and the ones that reset something. */
-function PageHeaderMore({ children }: { children?: React.ReactNode }) {
+function PageHeaderMore({ children }: React.PropsWithChildren) {
   return <>{children}</>
 }
 
@@ -315,15 +301,13 @@ function fieldRoom(field: HTMLElement, rem: number) {
 const STAYS_OPEN = `[aria-haspopup], [role], ${FIELD} *`
 
 /**
- * The page's own controls (search, filters, create), at the end of the title's row. The ones that
- * do not fit move into a "…" menu, a row each: first those in `PageHeaderSecondary`, then the others
- * from the last to the first, then a field, and the one solid button last. Each is one child,
- * labelled: an icon button's `aria-label` is its name in the menu. A dialog it opens belongs to
- * the page, since the action is gone once the menu closes.
- *
- * In a `PageBar` what fits is measured. In a PageFrame narrower than the header's `collapseBelow`
- * the secondary ones fold, and the actions go under the title: a field among them (an Input, an
- * InputGroup, a SearchInput, or anything marked `data-grow`) takes a line of its own, first.
+ * The page's own controls (search, filters, create), at the end of the title's row. What does not
+ * fit moves into a "…" menu: first `PageHeaderSecondary`, then the others from the last to the first,
+ * then a field, the one solid button last. Each is one labelled child: an icon button's `aria-label`
+ * is its name in the menu. A dialog it opens belongs to the page: the action is gone once the menu
+ * closes. In a PageFrame narrower than `collapseBelow` only the secondary ones fold, and the actions
+ * go under the title, a field (an input part, or anything marked `data-grow`) first, on a line of its
+ * own.
  */
 function PageHeaderActions({ className, children, ref, ...props }: React.ComponentProps<"div">) {
   const inBar = React.useContext(PageIntroContext) !== undefined

@@ -233,9 +233,8 @@ function Sidebar(
     variant?: "sidebar" | "floating" | "inset"
     collapsible?: "offcanvas" | "icon" | "none"
     /**
-     * `state` (the default): the sidebar takes its collapsed layout as it collapses. `expanded`: it
-     * keeps the expanded one, marks included, and the app draws the collapsed sidebar over it from
-     * `useSidebar`, so collapsing restyles nothing inside.
+     * `expanded` keeps the expanded layout while collapsed: the app draws the collapsed sidebar over
+     * it from `useSidebar`, and collapsing restyles nothing inside.
      */
     layout?: "state" | "expanded"
   },
