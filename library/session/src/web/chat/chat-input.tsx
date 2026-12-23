@@ -1337,7 +1337,7 @@ export function ChatInput({
   sendWaiting?: boolean;
   /** Then: what Send waits for is whether the last message arrived, whose answer was lost. */
   sendChecking?: boolean;
-  /** The models are not in yet: a message may be sent all the same, and `onSend` waits for them. */
+  /** No model is known yet, but one will be: a message may be sent, and `onSend` waits for it. */
   modelsPending?: boolean;
   modeSaving: boolean;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
