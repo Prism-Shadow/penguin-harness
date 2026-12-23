@@ -246,6 +246,8 @@ export function ModelPickerPanel({
           onKeyDown={onSearchKey}
           className={cn(
             "flex-1 rounded-none! border-0! bg-transparent! ps-2 shadow-none! ring-0! ring-offset-0!",
+            // On the smallest phones the empty box says its words into the clear button's empty place.
+            "max-[24rem]:[&_input:placeholder-shown]:-me-8",
             sheet ? "h-12!" : "h-11!",
           )}
         />
