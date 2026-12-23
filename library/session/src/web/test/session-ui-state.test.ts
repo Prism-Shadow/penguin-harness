@@ -1042,7 +1042,7 @@ describe("ChatInput draft state persists across unmount + remount", () => {
     ]);
     expect(stashed.tray).toBeDefined();
     expect(stashed.tray!.getSnapshot().files).toHaveLength(1);
-    expect(stashed.selection).toEqual({ start: 5, end: 9 });
+    expect(stashed.selection).toMatchObject({ start: 5, end: 9 });
 
     // Remount WITHOUT passing initialText: everything rebuilds from the store.
     const control2 = createRef<ComposerControl>();
@@ -1050,10 +1050,13 @@ describe("ChatInput draft state persists across unmount + remount", () => {
       renderComposer("s-draft", {
         controlRef: control2,
         onSend,
+        autoFocus: true,
       }),
     );
     await waitFor(() => document.querySelector("textarea") !== null);
     const ta2 = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    // It takes the keyboard a frame later, and leaves the selection alone.
+    await waitFor(() => document.activeElement === ta2);
     expect(ta2.value).toBe("Keep this unsent draft");
     expect(document.body.textContent).toContain("spec.md");
     expect(document.body.textContent).toContain("note.txt");
@@ -1110,6 +1113,15 @@ describe("ChatInput draft state persists across unmount + remount", () => {
       }
     },
   );
+
+  it("puts the caret at the end of a draft it was given, which nobody has edited here", async () => {
+    stubAuth();
+    await mount(renderComposer("s-given", { initialText: "half a thought", autoFocus: true }));
+    await waitFor(() => document.querySelector("textarea") !== null);
+    const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    await waitFor(() => document.activeElement === field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([14, 14]);
+  });
 
   it("restores goal mode and budget across unmount + remount", async () => {
     stubAuth();

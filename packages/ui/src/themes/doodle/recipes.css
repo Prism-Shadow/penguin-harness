@@ -222,7 +222,6 @@
     border-radius: 1rem 1.15rem 1rem 1.2rem;
     background-color: var(--ui-overlay);
     background-clip: padding-box;
-    backdrop-filter: none;
     box-shadow: 1px 3px 0 var(--_paper-shadow);
   }
   :root[data-theme="doodle"]
@@ -568,8 +567,6 @@
 /* Plugin & skill tiles: rich cut-paper pastel in the tile's own hue. */
 :root[data-theme="doodle"] .ui-glass[data-glass="tile"] {
   background-color: color-mix(in oklab, currentColor 22%, transparent);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
   box-shadow: none;
 }
 

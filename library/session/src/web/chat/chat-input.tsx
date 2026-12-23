@@ -457,7 +457,7 @@ function SlashList({
   onActiveChange,
   onRun,
 }: {
-  items: readonly { command: string; description: string }[];
+  items: readonly { command: string; description: string; busy?: boolean; failed?: boolean }[];
   active: number;
   onActiveChange: (index: number) => void;
   onRun: (index: number) => void;
@@ -481,12 +481,22 @@ function SlashList({
             // Keep focus in the text body.
             onMouseDown={(e) => e.preventDefault()}
             onSelect={() => onRun(i)}
+            aria-busy={item.busy || undefined}
+            // An entry acts and is never checked: the words take the check mark's room.
+            className="[&>.pk-command-item-indicator]:hidden"
             ref={i === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
+            {item.failed && <TriangleAlertIcon aria-hidden="true" />}
             <Truncate className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {item.description}
+              {item.failed ? S.chat.commandListFailed : item.description}
             </Truncate>
+            {item.busy && (
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <Spinner aria-hidden="true" />
+                {S.common.loading}
+              </span>
+            )}
           </CommandItem>
         ))}
       </CommandList>
@@ -582,6 +592,7 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
       checked={on}
       onCheckedChange={(checked) => onChange(checked)}
       closeOnClick={false}
+      aria-description={S.chat.uploadOriginalInfo}
     >
       <ImageIcon className="text-muted-foreground" />
       {/* The name, then its "?" right after it (a "?" sits after its title). */}
@@ -589,6 +600,9 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
         {S.chat.uploadOriginal}
         <InfoPopover
           subject={S.chat.uploadOriginal}
+          // A menu opened with the mouse gives the focus to the first control in it that Tab reaches:
+          // this one lit its row, and Enter then flipped the setting.
+          tabIndex={-1}
           side="right"
           contentClassName="max-w-72"
           onClick={keep}
@@ -763,10 +777,19 @@ function PlusMenu({
   );
 }
 
+/** How the read of a command's list stands while there is no list to open. */
+export interface ListRead {
+  state: "loading" | "failed";
+  /** Reads it again after a failure. */
+  again: () => void;
+}
+
 interface SlashCommand {
   cmd: string;
   desc: string;
   modeName?: string;
+  /** Its list is not there yet, or could not be read: `run` waits for it, or reads it again. */
+  list?: ListRead["state"];
   run: () => void;
 }
 
@@ -1059,6 +1082,8 @@ export function ChatInput({
   modeSaving,
   autoFocus,
   agents,
+  agentsRead,
+  modelsRead,
   agentsMachineId = null,
   machineId,
   currentAgentId,
@@ -1296,6 +1321,12 @@ export function ChatInput({
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
+  /**
+   * While the Agents, or the models, have not been read: `/agent` and `/model` are offered already.
+   * One that is run waits and opens its list when it arrives; after a failure it reads it again.
+   */
+  agentsRead?: ListRead | undefined;
+  modelsRead?: ListRead | undefined;
   /** The machine `agents` lives on, for their pictures; null (the default) for this server. */
   agentsMachineId?: string | null;
   /**
@@ -1499,6 +1530,8 @@ export function ChatInput({
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
+  // The command that was run before its list had arrived (`SlashCommand.list`).
+  const [awaited, setAwaited] = useState<string | null>(null);
   // Switch pickers (opened by /model — session state, the model-picker dialog — and /agent, an
   // upward panel). Each command consumes its slash token immediately (same as /compact), so closing
   // a picker — Escape, click outside, or the picked-current-model no-op — can never re-open the
@@ -1924,8 +1957,8 @@ export function ChatInput({
   const autoRecalledIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!onRecallSteering || leaving || recallingId !== null) return;
-    // Oldest first, matching the order the user typed them.
-    const next = returnedSteering.find((p) => !autoRecalledIds.current.has(p.id));
+    // Newest first: each goes in front of what is there, so they stand in the order they were typed.
+    const next = returnedSteering.findLast((p) => !autoRecalledIds.current.has(p.id));
     if (!next) return;
     autoRecalledIds.current.add(next.id);
     void recallQueued(next.id, onRecallSteering);
@@ -2048,6 +2081,14 @@ export function ChatInput({
       setText(next);
       onTextChange?.(next);
     };
+    /** A command whose list is not there: it keeps its text and waits for the list. */
+    const waitFor = (cmd: string, { state, again }: ListRead) => ({
+      list: state,
+      run: () => {
+        if (state === "failed") again();
+        setAwaited(cmd);
+      },
+    });
     const items: SlashCommand[] = [
       ...(!running && onCompact
         ? [
@@ -2076,18 +2117,23 @@ export function ChatInput({
           ]
         : []),
       // Model switch (active idle session only — the parent passes onSwitchModel just there;
-      // draft state has its own model picker). Gated on the model list being loaded: without
-      // it the picker would open empty. Running the command consumes the /model token (like
-      // /compact) and opens the picker; the rest of the draft stays.
-      ...(!running && onSwitchModel && models && models.length > 0
+      // draft state has its own model picker). Running the command consumes the /model token (like
+      // /compact) and opens the picker; the rest of the draft stays. Without the model list it
+      // waits: the picker would open empty, and a command left out until then would go to the
+      // model as a message. Not offered where the read brought none.
+      ...(!running && onSwitchModel && (models?.length || modelsRead)
         ? [
             {
               cmd: "/model",
               desc: S.chat.switchModel,
-              run: () => {
-                clearInput();
-                setModelSwitchOpen(true);
-              },
+              ...(models?.length
+                ? {
+                    run: () => {
+                      clearInput();
+                      setModelSwitchOpen(true);
+                    },
+                  }
+                : waitFor("/model", modelsRead!)),
             },
           ]
         : []),
@@ -2095,16 +2141,20 @@ export function ChatInput({
       // agent picker, whose pick is staged as a chip and only acted on at send time. Gated the
       // same way too: the parent passes onHandoff for an active Session only, because a draft
       // has nothing to hand over (and already picks its Agent in the draft page's own
-      // selector). Candidates must exist, or the picker would open empty.
-      ...(!running && onHandoff && agents.length > 0
+      // selector).
+      ...(!running && onHandoff && (agents.length > 0 || agentsRead)
         ? [
             {
               cmd: "/agent",
               desc: S.chat.switchAgent,
-              run: () => {
-                clearInput();
-                setAgentSwitchOpen(true);
-              },
+              ...(agents.length > 0
+                ? {
+                    run: () => {
+                      clearInput();
+                      setAgentSwitchOpen(true);
+                    },
+                  }
+                : waitFor("/agent", agentsRead!)),
             },
           ]
         : []),
@@ -2152,7 +2202,9 @@ export function ChatInput({
     onSwitchModel,
     onHandoff,
     models,
+    modelsRead,
     agents,
+    agentsRead,
     onTextChange,
     skills,
     locale,
@@ -2179,6 +2231,14 @@ export function ChatInput({
       : [];
   const slashOpen = slashMatches.length > 0;
   const activeSlash = slashMatches[Math.min(slashIndex, slashMatches.length - 1)];
+  // A command that was run too early runs once its list is there. The wait ends when the read
+  // fails, and when writing on or Escape takes the command out of the menu.
+  const waiting = awaited === null ? undefined : slashMatches.find((c) => c.cmd === awaited);
+  useEffect(() => {
+    if (awaited === null || waiting?.list === "loading") return;
+    setAwaited(null);
+    if (waiting?.list === undefined) waiting?.run();
+  }, [awaited, waiting]);
 
   /** Stage a model as the /model chip (null = drop it), keeping the draft cache in step. */
   const stageModel = (m: ModelInfo | null) => {
@@ -2244,20 +2304,21 @@ export function ChatInput({
 
   // Cursor placement on mount: restore saved selection range across session unmount, or move the
   // cursor to the end of a restored draft (by default the browser places the cursor at the start
-  // when focusing a textarea that already has content), so typing continues naturally.
+  // when focusing a textarea that already has content), so typing continues naturally. Once: a page
+  // that was only hidden runs its effects again when it comes back, and its text kept its caret.
   const initialSelectionRef = useRef(savedComposer?.selection);
+  const caretPlacedRef = useRef(false);
   useEffect(() => {
     const el = textareaRef.current;
-    if (el && el.value.length > 0) {
-      const savedSel = initialSelectionRef.current;
-      const start =
-        savedSel !== undefined ? Math.min(savedSel.start, el.value.length) : el.value.length;
-      const end =
-        savedSel !== undefined ? Math.min(savedSel.end, el.value.length) : el.value.length;
-      el.setSelectionRange(start, end);
-      el.scrollTop = el.scrollHeight;
-      setCaret(end);
-    }
+    if (!el || caretPlacedRef.current) return;
+    caretPlacedRef.current = true;
+    const { length } = el.value;
+    if (length === 0) return;
+    const saved = initialSelectionRef.current;
+    const end = Math.min(saved?.end ?? length, length);
+    el.setSelectionRange(Math.min(saved?.start ?? length, length), end, saved?.direction);
+    el.scrollTop = saved?.top ?? el.scrollHeight;
+    setCaret(end);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2306,6 +2367,8 @@ export function ChatInput({
         snap.composer.selection = {
           start: el.selectionStart ?? cur.text.length,
           end: el.selectionEnd ?? cur.text.length,
+          direction: el.selectionDirection,
+          top: el.scrollTop,
         };
       }
     };
@@ -3101,7 +3164,12 @@ export function ChatInput({
       ) : (
         <div className="w-full">
           <SlashList
-            items={slashMatches.map((c) => ({ command: c.cmd, description: c.desc }))}
+            items={slashMatches.map((c) => ({
+              command: c.cmd,
+              description: c.desc,
+              busy: c.list === "loading" && c.cmd === awaited,
+              failed: c.list === "failed",
+            }))}
             active={Math.min(slashIndex, slashMatches.length - 1)}
             onActiveChange={setSlashIndex}
             onRun={(i) => slashMatches[i]?.run()}
@@ -3409,7 +3477,7 @@ export function ChatInput({
       // fading in: the box's top edge travels, and nothing is laid out again on the way.
       <PromptInputHeader className="gap-0 py-0">
         {attached && (
-          <AttachmentGroup className="mt-1.5 w-full animate-in pt-2 fade-in-0">
+          <AttachmentGroup showNewest className="mt-1.5 w-full animate-in pt-2 fade-in-0">
             {images.map((image) => (
               <StagedTile
                 key={image.id}
@@ -3822,7 +3890,11 @@ export function ChatInput({
           value={modelRef}
           {...(defaultModel !== undefined ? { defaultModel } : {})}
           onChange={hasChangeModel ? stableChangeModel : stablePickSessionModel}
-          disabled={hasChangeModel ? busy : busy || sessionModelPickerDisabled(status)}
+          disabled={busy}
+          // The level can change while the Agent works, so the menu opens; the model cannot.
+          {...(!hasChangeModel && sessionModelPickerDisabled(status)
+            ? { held: S.chat.modelSwitchInSessionHeld }
+            : {})}
           {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
           {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
           {...(effortChoices !== null ? { header: effortChoices } : {})}
