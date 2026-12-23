@@ -9,6 +9,7 @@
  *   source with no title forks under a readable numbered fallback.
  * - A fork that fails after its row was committed removes the row and the cloned files.
  * - A fork the disk has no room for is refused with `disk_full` and leaves no files.
+ * - A fork that fails for another reason does not keep the next one from being made.
  * - Given when the reply was written, a position that has another reply by now is refused.
  * - A user message, an intermediate assistant segment and a hidden compaction summary are not
  *   fork points; a running source is a 409 task_in_progress.
@@ -425,6 +426,18 @@ describe("session fork", () => {
     expect(response.status).toBe(201);
     const { session } = (await response.json()) as SessionForkResponse;
     expect(session.title).toBe("(1)");
+  });
+
+  it("leaves the database ready for the next fork when one fails", async () => {
+    await seedSource();
+    const { sessionsRepo } = t.deps;
+    const row = sessionsRepo.findById(SID)!;
+    expect(() => sessionsRepo.insertFork("session-unknown", row)).toThrow("not found");
+
+    const next = await api.post(`/api/sessions/${SID}/fork`, {
+      position: { fileIndex: 1, ordinal: 4 },
+    });
+    expect(next.status).toBe(201);
   });
 
   it("names a full disk, and leaves nothing of the fork it refused", async () => {
