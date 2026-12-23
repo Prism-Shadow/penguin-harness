@@ -45,8 +45,6 @@ export const OWNER_SEES = [
   {
     spec: "page-fold",
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
-    // A page's column heads stand 8 to 26 px off in the fold's first frame.
-    known: [{ title: "nothing on a page jumps as the sidebar folds", branch: "kit/fold-in-sight" }],
   },
   {
     spec: "fold-icons",
@@ -85,6 +83,10 @@ export const OWNER_SEES = [
     spec: "session-composer-focus",
     breaks: "The message box doesn't have the keyboard when a conversation is opened",
   },
+  // Words that go elsewhere.
+  { spec: "deleted-chat", breaks: "Words typed after a deletion land in another conversation" },
+  { spec: "home-send-typing", breaks: "Words typed right after the first message are lost" },
+  { spec: "window-focus", breaks: "The keyboard is on the wrong thing once a window has closed" },
   // Pictures.
   { spec: "files-images", breaks: "A picture is invisible in the Files panel or in a reply" },
 ];
