@@ -339,6 +339,16 @@ describe("a message that comes in under a view at its end", () => {
     expect(top).toBe(end());
   });
 
+  it("stays where a screen reader puts it a moment later, with no input behind it", async () => {
+    await grow([...HISTORY, MINE], 3100);
+    await pass(200);
+    await pulledUp();
+    const left = end() - 37;
+    await grow([...HISTORY, MINE, REPLY], 3400);
+    await pass(100);
+    expect(top).toBe(left);
+  });
+
   it("stays where a reader puts it who takes the scrollbar just then", async () => {
     await grow([...HISTORY, MINE], 3100);
     scroller.current!.dispatchEvent(new Event("pointerdown", { bubbles: true }));

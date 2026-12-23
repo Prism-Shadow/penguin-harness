@@ -148,6 +148,11 @@ const VirtualScrollContext = createContext<{
 const ANCHOR_RESTORE_TIMEOUT_MS = 800;
 /** How long after a glide's landing the rows around the end may still be measured, on a slow machine. */
 const LANDING_SETTLE_MS = 1000;
+/**
+ * Frames after a message or its answer has come in, in which the browser may pull the view up: seen
+ * in the first three. Few, because a screen reader moves the view too and leaves no input behind.
+ */
+const COMING_IN_FRAMES = 6;
 /** How long after a press or a key a move of the view can still be its doing: a click's jump, the glide of Page Up. */
 const HAND_OFF_MS = 300;
 /**
@@ -965,9 +970,12 @@ export const MessageStream = memo(function MessageStream({
   /** A finger or the mouse is down and may hold the scrollbar, which does not say when it is let go. */
   const pressed = useRef(false);
   const landedAt = useRef(-Infinity);
+  /** A message or its answer has come in within the last `COMING_IN_FRAMES`. */
+  const comingIn = useRef(false);
   /** A glide has just landed, or a message or its answer come in, and nobody has acted since: see stream-follow.ts. */
   const settling = () =>
-    untouched.current && performance.now() - landedAt.current < LANDING_SETTLE_MS;
+    untouched.current &&
+    (comingIn.current || performance.now() - landedAt.current < LANDING_SETTLE_MS);
   if (followRef.current === null) {
     const nextFollow = createStreamFollow(() => untouched.current, settling);
     if (savedScrollOnMountRef.current?.following === false) {
@@ -1488,9 +1496,17 @@ export const MessageStream = memo(function MessageStream({
   // Where the answer will be, until the model sends the first of it (waiting-row.tsx).
   const awaited = awaitedAnswer(items, ctx.taskRunning);
   // A message comes in, or its answer: the page is laid out anew around the end, and the browser may
-  // pull the view up in the middle of that, with no height changed afterwards. As after a glide.
+  // pull the view up in the middle of that, with no height changed afterwards.
   useLayoutEffect(() => {
-    landedAt.current = performance.now();
+    comingIn.current = true;
+    let left = COMING_IN_FRAMES;
+    const count = () => {
+      left -= 1;
+      if (left > 0) frame = requestAnimationFrame(count);
+      else comingIn.current = false;
+    };
+    let frame = requestAnimationFrame(count);
+    return () => cancelAnimationFrame(frame);
   }, [awaited?.id]);
 
   // Prepend scroll anchoring runs synchronously before paint when older history lands above the
