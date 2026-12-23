@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `server`, `library/project`, `library/workbench`
-- **PR:** PRLINK
+- **PR:** [#2411](https://github.com/Prism-Shadow/penguin-harness/pull/2411)
 
 [中文版](2026-12-23-deleted-project-workbenches.zh.md)
 
