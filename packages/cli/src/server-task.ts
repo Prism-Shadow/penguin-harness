@@ -14,7 +14,12 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
+import type {
+  ApprovalDecision,
+  AmspRecord,
+  OutsidePath,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
@@ -31,6 +36,8 @@ interface ServerEventFrame {
   contextWindow?: number | string;
   toolCall?: AmspRecord<ToolCallPayload>;
   origin?: string[];
+  /** On an `approval_request`: the call's paths that lead outside the workspace. */
+  outside?: OutsidePath[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
   /** On an idle `task_state`: whether the Session owes no background report (absent from a server before the field). */
@@ -176,6 +183,12 @@ export interface WatchTaskOptions {
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
   renderer?: StreamRenderer;
   /**
+   * Prints each question's call before it is asked, and the decision after it: the renderer, when
+   * omitted. A `--json` run renders nothing and still has to show what it asks about, and output
+   * that goes to a file is seen by nobody. The renderer holds still while this one asks.
+   */
+  asker?: StreamRenderer;
+  /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
@@ -268,7 +281,7 @@ export async function watchTask(
   stream: SessionStream,
   opts: WatchTaskOptions,
 ): Promise<WatchTaskResult> {
-  const { t, renderer } = opts;
+  const { t, renderer, asker = renderer } = opts;
   // The Session this run is of: a switch's handoff names it before any session_meta does.
   renderer?.followSession(opts.sessionId);
   let tally = new TaskOutcome();
@@ -297,14 +310,16 @@ export async function watchTask(
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
       let decision: ApprovalDecision = "deny";
-      renderer?.beginUserPrompt(tc);
+      if (asker !== renderer) renderer?.setInputHold(true);
+      asker?.beginUserPrompt(tc, ev.outside);
       try {
         decision = await prompt(tc);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
-        renderer?.endUserPrompt();
+        asker?.noteApprovalDecision(tc, decision);
+        asker?.endUserPrompt();
+        if (asker !== renderer) renderer?.setInputHold(false);
       }
       try {
         await opts.client.request(

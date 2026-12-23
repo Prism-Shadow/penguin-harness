@@ -35,6 +35,7 @@ import type { Command } from "commander";
 import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
+import { placeToAsk } from "../place-to-ask.js";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
@@ -170,6 +171,12 @@ export function registerInputCommand(session: Command, t: Messages): void {
 
       const stream = new SessionStream(client, sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
+      // Under --json, stdout holds the object alone.
+      const asking = placeToAsk(json ? process.stderr : out);
+      const asker =
+        asking === null || (renderer !== undefined && asking.stream === out)
+          ? renderer
+          : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
       let interrupted = false;
       /** The message's follow-up id while it waits in the queue; null otherwise. */
@@ -211,7 +218,10 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          ...(asker ? { asker } : {}),
+          // Nobody would see the question: the call is denied, as it is when the input has ended.
+          approvalPrompt: async () =>
+            asking === null ? "deny" : promptApproval({ t, output: asking.stream }),
           onAssistantText: (chunk) => {
             texts.push(chunk);
           },
@@ -264,6 +274,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
+        asking?.release();
       }
     });
 }
