@@ -83,9 +83,10 @@ import { ReadReply } from "./voice/voice-scope";
 // A reading that loses its room closes its width (and the row's gap after it) as it fades out,
 // so the readings after it glide over instead of jumping when it leaves; it fades back in where
 // it lands as the footer widens, not when its conversation is opened (DESIGN.md §Motion,
-// `motion-fit` with the width on a spatial spring).
+// `motion-fit` with the width on a spatial spring). While the sidebar folds, the fold closes the
+// width with its own edge: two motions at once would take what follows past its place and back.
 const FIT =
-  "min-w-0 overflow-clip [interpolate-size:allow-keywords] [&:not([data-arriving]_*)]:starting:opacity-0 [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete]";
+  "min-w-0 overflow-clip [interpolate-size:allow-keywords] [&:not([data-arriving]_*)]:starting:opacity-0 [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete] in-data-page-folding:[transition-property:opacity,display] in-data-page-folding:[transition-behavior:allow-discrete]";
 const FROM = {
   always: "inline-flex",
   sm: `inline-flex ${FIT} @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
