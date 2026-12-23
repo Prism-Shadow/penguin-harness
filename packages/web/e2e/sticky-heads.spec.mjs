@@ -295,11 +295,14 @@ test("a conversation that rises does not take the list up with it", async ({ pag
       new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const top = el.getBoundingClientRect().top;
     const rows = [...el.querySelectorAll('[data-head-cut="rows"] [data-sidebar="menu-item"]')];
-    const first = rows.findIndex((row) => row.getBoundingClientRect().top >= top + 58);
+    // Under the heads, and not its folder's first: that one has nowhere to rise to.
+    const first = rows.findIndex(
+      (row) =>
+        row !== row.parentElement.firstElementChild && row.getBoundingClientRect().top >= top + 58,
+    );
     const [riser, next] = [rows[first], rows[first + 1]];
     if (riser.parentElement !== next.parentElement)
       throw new Error("the folder ends at the first row");
-    if (riser === riser.parentElement.firstElementChild) throw new Error("the row is at the top");
     const before = { scrollTop: el.scrollTop, next: next.getBoundingClientRect().top };
     riser.parentElement.prepend(riser);
     await frames();
