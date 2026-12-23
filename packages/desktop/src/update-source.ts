@@ -10,14 +10,24 @@
  *
  * The desktop default feed is still the GitHub Releases feed electron-builder publishes.
  * An inconclusive test never blocks updates; the caller keeps that default.
+ *
+ * An app that runs a release candidate resolves its target tag here on every source and pins a
+ * feed to it, because electron-updater's own GitHub provider, once it runs a `-rc` version, looks
+ * for the next `-rc` alone and never finds the release.
  */
 import { createHash } from "node:crypto";
+import { isCandidateVersion, offeredVersion, readReleaseList } from "@prismshadow/penguin-core";
 
 export const OSS_ORIGIN = "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com";
 export const OSS_RELEASE_ROOT = `${OSS_ORIGIN}/releases`;
 export const GITHUB_RELEASE_ROOT =
   "https://github.com/Prism-Shadow/penguin-harness/releases/download";
 export const OSS_LATEST_JSON_URL = `${OSS_ORIGIN}/latest.json`;
+/** The mirror's newest release candidate, in latest.json's shape. */
+export const OSS_CANDIDATE_JSON_URL = `${OSS_ORIGIN}/rc.json`;
+/** The recent releases, candidates included: asked only by an app that runs a candidate. */
+export const RELEASE_LIST_API =
+  "https://api.github.com/repos/Prism-Shadow/penguin-harness/releases?per_page=20";
 
 /** Same contract as the release installers (install.sh / install.ps1). */
 export const SPEED_PROBE_MANIFEST_TIMEOUT_SECONDS = 5;
@@ -93,15 +103,15 @@ export function feedLabel(url: string): FeedLabel {
 }
 
 /**
- * Resolves the OSS mirror's latest immutable tag, validated exactly like the installers
+ * The immutable tag one of the OSS mirror's pointers names, validated exactly like the installers
  * and the download page validate latest.json: schema 1, a safe v-tag, and a
  * releaseBaseUrl that names the expected bucket path (metadata cannot redirect the feed
  * to an arbitrary host).
  */
-export async function resolveOssLatestTag(fetchFn: FetchFn): Promise<string | null> {
+async function readOssPointer(fetchFn: FetchFn, url: string): Promise<string | null> {
   let response: ProbeResponse;
   try {
-    response = await fetchFn(OSS_LATEST_JSON_URL, {
+    response = await fetchFn(url, {
       headers: {},
       signal: AbortSignal.timeout(8_000),
     });
@@ -121,6 +131,42 @@ export async function resolveOssLatestTag(fetchFn: FetchFn): Promise<string | nu
     if (!/^v[0-9A-Za-z][0-9A-Za-z._-]*$/.test(tag)) return null;
     if (releaseBaseUrl !== `${OSS_RELEASE_ROOT}/${tag}`) return null;
     return tag;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The tag an app running `current` should be on, by the mirror's word: `latest.json` for a
+ * release; for a candidate, whichever of `latest.json` and `rc.json` is offered to it (core's
+ * release-offer.ts). Null when the mirror cannot say, which an unreadable `rc.json` alone is not.
+ */
+export async function resolveOssTag(fetchFn: FetchFn, current: string): Promise<string | null> {
+  const release = await readOssPointer(fetchFn, OSS_LATEST_JSON_URL);
+  if (release === null || !isCandidateVersion(current)) return release;
+  const candidate = await readOssPointer(fetchFn, OSS_CANDIDATE_JSON_URL);
+  return `v${offeredVersion(current, { release, candidate })}`;
+}
+
+/** The tag an app running the candidate `current` should be on, by GitHub's release list; null when it cannot say. */
+export async function resolveGitHubCandidateTag(
+  fetchFn: FetchFn,
+  current: string,
+): Promise<string | null> {
+  try {
+    const response = await fetchFn(RELEASE_LIST_API, {
+      headers: { accept: "application/vnd.github+json" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return null;
+    const newest = readReleaseList(
+      JSON.parse(new TextDecoder().decode(await response.arrayBuffer())),
+    );
+    if (newest === null) return null;
+    return `v${offeredVersion(current, {
+      release: newest.release?.version ?? null,
+      candidate: newest.candidate?.version ?? null,
+    })}`;
   } catch {
     return null;
   }
@@ -270,6 +316,8 @@ export interface SelectAutoUpdateFeedOptions {
   fetchFn: FetchFn;
   platform: NodeJS.Platform;
   arch: string;
+  /** The running version, which decides whether a candidate may be offered. */
+  current: string;
   log: (line: string) => void;
   /** Total probe budget as a duration in ms; tests can stretch or exhaust it. */
   budgetMs?: number;
@@ -277,23 +325,29 @@ export interface SelectAutoUpdateFeedOptions {
 
 /**
  * The auto-mode selection tree. It mirrors the installers' current rule while keeping
- * the desktop's default GitHub feed on inconclusive input.
+ * the desktop's default GitHub feed on inconclusive input. A candidate's app has no use for that
+ * default: it stays on GitHub too, but pinned to the tag it was offered.
  */
 export async function selectAutoUpdateFeed(
   opts: SelectAutoUpdateFeedOptions,
 ): Promise<FeedDecision> {
-  const { fetchFn, platform, arch, log } = opts;
+  const { fetchFn, platform, arch, current, log } = opts;
   const deadlineMs = Date.now() + (opts.budgetMs ?? SPEED_PROBE_TOTAL_TIMEOUT_SECONDS * 1000);
+  const candidate = isCandidateVersion(current);
+  let tag: string | null = null;
 
   const inconclusive = (): FeedDecision => {
     log("Download source test was inconclusive; keeping GitHub update feed.");
-    return { kind: "keep-github", reason: "inconclusive" };
+    return candidate && tag !== null
+      ? { kind: "pinned", primaryUrl: githubFeedUrl(tag), fallbackUrl: ossFeedUrl(tag) }
+      : { kind: "keep-github", reason: "inconclusive" };
   };
 
   const assetName = desktopUpdateAssetName(platform, arch);
   if (assetName === null) return inconclusive();
 
-  const tag = await resolveOssLatestTag(fetchFn);
+  tag = await resolveOssTag(fetchFn, current);
+  if (tag === null && candidate) tag = await resolveGitHubCandidateTag(fetchFn, current);
   if (tag === null) return inconclusive();
 
   const manifest = await loadReleaseDownloadManifest({ fetchFn, tag, assetName, deadlineMs });

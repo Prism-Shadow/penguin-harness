@@ -13,13 +13,13 @@
  *   come from is not announced.
  * - The record is older than the running version: show the notice, and record the version as it
  *   shows, so it appears once per version per account however the update was done.
- * - The same version: nothing to do. A downgrade, or a version that is not plain `x.y.z…`: record
+ * - The same version: nothing to do. A downgrade, or a version that is not `x.y.z…`: record
  *   it quietly, so the next real update compares against what actually ran.
  *
  * Pure (vitest runs node-only here); `components/account/update-notice.tsx` reads the prefs and
  * writes the record.
  */
-import { compareVersions } from "./release-notes";
+import { compareVersions } from "@prismshadow/penguin-core/version";
 
 /** The `ui_prefs` key holding the version this account last ran. */
 export const LAST_SEEN_VERSION_KEY = "lastSeenVersion";

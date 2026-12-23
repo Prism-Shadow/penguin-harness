@@ -257,6 +257,12 @@ pnpm test:e2e                                        # core live-model e2e, need
   tagged on a green CI, lost its macOS installers to a runner-image change, and shipped again
   as 0.2.11). To re-check outside a release branch:
   `gh workflow run desktop-build.yml --ref <branch> -f require_macos_signing=true -f require_windows_signing=true`.
+- **A release candidate is a tag on the release branch**: `v<version>-rc.<N>`, with every
+  version in the repo raised to `<version>-rc.<N>` in a commit of `release/<version>`, never
+  on `main`. The same workflow publishes it as a GitHub pre-release and under npm's `rc`
+  tag; nobody on a release is offered it. It freezes no changelog folder and has no
+  `RELEASE.md`. The steps are in the release guide of the
+  [`penguin-harness-dev`](../.agents/skills/penguin-harness-dev/reference/release.md) skill.
 - README assets under `assets/readme/` are generated — the benchmark charts from the
   landing benchmark data, and the demo screenshots via
   `node packages/landing/scripts/capture-readme-demo.mjs` (build first; needs Playwright

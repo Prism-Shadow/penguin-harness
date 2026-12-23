@@ -10,6 +10,8 @@
  *   the fresh outcome is what later plain checks see.
  * - A rate-limit answer reads as rate_limited, any other bad status or body as bad_response;
  *   a latest release that is not newer is no update.
+ * - A server on a release candidate reports the next candidate, and the release once it is out;
+ *   with neither, it reports itself as the newest.
  * - PENGUIN_UPDATE_CHECK=off answers disabled and never dials out, forced or not.
  * - A success is cached for an hour and a failure for ten minutes.
  * - The update job is admin-only; before any run it is idle, and a server not launched through
@@ -53,6 +55,9 @@ function releaseResponse(tag: string): Response {
   );
 }
 
+/** The version the checking server runs: a release, also when the suite runs on a stamped tree. */
+const RUNNING = "0.2.0";
+
 /**
  * An update-check service over the fetch fake; `calls` counts the lookups that reached it,
  * `requests` holds them as they arrived.
@@ -61,11 +66,13 @@ function updateCheck(
   script: FetchScript,
   env: Record<string, string> = {},
   now: () => Date = () => new Date(),
+  current = RUNNING,
 ) {
   const releases = fakeFetch(script);
   const service = wire(UpdateCheckService, {
     http: { fetch: releases.fetch },
     env,
+    current,
     clock: { now },
   });
   return { service, calls: () => releases.calls.length, requests: releases.calls };
@@ -143,7 +150,7 @@ describe("GET /api/version/update-check", () => {
     const res = await apiClient(t.app, admin.cookie).get("/api/version/update-check");
     expect(res.status).toBe(200);
     const body = (await res.json()) as UpdateCheckResponse;
-    expect(body.currentVersion).toBe(VERSION);
+    expect(body.currentVersion).toBe(RUNNING);
     expect(body.latestVersion).toBe("99.0.0");
     expect(body.updateAvailable).toBe(true);
     expect(body.releaseUrl).toBe(
@@ -218,10 +225,41 @@ describe("UpdateCheckService", () => {
   });
 
   it("reports no update when the latest release is not newer", async () => {
-    const result = await updateCheck(() => releaseResponse(`v${VERSION}`)).service.check();
+    const result = await updateCheck(() => releaseResponse(`v${RUNNING}`)).service.check();
     expect(result.error).toBeUndefined();
-    expect(result.latestVersion).toBe(VERSION);
+    expect(result.latestVersion).toBe(RUNNING);
     expect(result.updateAvailable).toBe(false);
+  });
+
+  it("follows candidates from a candidate, then the release that ends them", async () => {
+    const row = (tag: string) => ({
+      tag_name: tag,
+      prerelease: tag.includes("-rc."),
+      html_url: `https://github.example/${tag}`,
+      published_at: "2026-12-23T00:00:00Z",
+    });
+    const checkFrom = (current: string, ...tags: string[]) =>
+      updateCheck(
+        () => new Response(JSON.stringify(tags.map(row)), { status: 200 }),
+        {},
+        undefined,
+        current,
+      ).service.check();
+
+    expect(await checkFrom("0.3.0-rc.1", "v0.3.0-rc.2", "v0.2.24")).toMatchObject({
+      latestVersion: "0.3.0-rc.2",
+      updateAvailable: true,
+      releaseUrl: "https://github.example/v0.3.0-rc.2",
+      publishedAt: "2026-12-23T00:00:00Z",
+    });
+    expect(await checkFrom("0.3.0-rc.2", "v0.3.0", "v0.3.0-rc.2")).toMatchObject({
+      latestVersion: "0.3.0",
+      updateAvailable: true,
+    });
+    expect(await checkFrom("0.3.0-rc.2", "v0.3.0-rc.2", "v0.2.24")).toMatchObject({
+      latestVersion: "0.3.0-rc.2",
+      updateAvailable: false,
+    });
   });
 
   it("never dials out under PENGUIN_UPDATE_CHECK=off, forced or not", async () => {

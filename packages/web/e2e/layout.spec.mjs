@@ -311,7 +311,7 @@ test("layout: start page version line sits under the slogan at every width", asy
     for (const width of [360, 640, 900, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${BASE}/chat/new`);
-      const line = page.locator("p").filter({ hasText: /^v\d+\.\d+\.\d+ ·/ });
+      const line = page.locator("p").filter({ hasText: /^v\d+\.\d+\.\d+(-rc\.\d+)? ·/ });
       await line.waitFor();
       const g = await line.evaluate((p) => {
         const name = document.querySelector("h1").getBoundingClientRect();

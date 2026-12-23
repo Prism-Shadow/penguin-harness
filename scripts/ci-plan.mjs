@@ -129,6 +129,11 @@ const CI_ONLY = new Map([
   // Run only by nightly.yml's report job, after the fact; its suite runs in style.
   ["scripts/nightly-report.mjs", null],
   ["scripts/test/nightly-report.test.mjs", null],
+  // Run only by release.yml, on a tag; their suites run in style.
+  ["scripts/release-channel.mjs", null],
+  ["scripts/publish-release-to-oss.sh", null],
+  ["scripts/test/release-channel.test.mjs", null],
+  ["scripts/test/publish-release-to-oss.test.mjs", null],
 ]);
 /**
  * Whether a run tests on macOS and Windows beside Linux. Pull requests and pushes to main test on

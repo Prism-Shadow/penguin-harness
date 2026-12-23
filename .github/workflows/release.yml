@@ -58,6 +58,13 @@
 #   linux/arm64) from the tag's own source, independently of npm. The build/publish steps live in
 #   docker.yml, which the same PR-time smoke job exercises and which also publishes `latest` from
 #   runtime/build-input changes on main; this workflow decides when release tags are published.
+#
+# A release candidate (tag v0.3.0-rc.1, pushed on its release branch) runs the same jobs. What
+# differs, all of it decided by check-release's `candidate` output
+# (scripts/release-channel.mjs): the GitHub Release is a pre-release, which GitHub never makes
+# "latest", with a text of its own; npm gets the dist-tag `rc` instead of `latest`; the mirror moves
+# rc.json instead of latest.json; and publish-own-plugins does not run, since a plugin's own version
+# says nothing of the candidate it came with and would become npm's `latest`.
 name: Release
 
 on:
@@ -110,7 +117,20 @@ jobs:
       contents: read
     outputs:
       exists: ${{ steps.check.outputs.exists }}
+      candidate: ${{ steps.channel.outputs.candidate }}
     steps:
+      # The workflow's own ref, not the tag's: a dispatch may name a tag from before the script.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/release-channel.mjs
+          sparse-checkout-cone-mode: false
+      - id: channel
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          node scripts/release-channel.mjs resolve "$TAG" > channel
+          cat channel
+          cat channel >> "$GITHUB_OUTPUT"
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -566,13 +586,20 @@ jobs:
       # generates a body from the merged PRs. Either way the Release can never ship an empty body, which
       # is what happened to v0.1.1: the step passed neither body nor generate_release_notes, the action
       # left the body unset, and the omission was only visible once the Release was public.
+      # A candidate freezes no changelog folder: its text comes from scripts/release-channel.mjs, and
+      # GitHub's list follows it (the action puts the body before the generated notes).
       - name: Resolve release notes
         id: notes
         env:
+          CANDIDATE: ${{ needs.check-release.outputs.candidate }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           NOTES="changelog/${TAG#v}/RELEASE.md"
-          if [ -s "$NOTES" ]; then
+          if [ "$CANDIDATE" = "true" ]; then
+            node scripts/release-channel.mjs notes "$TAG" "$RUNNER_TEMP/candidate-notes.md"
+            echo "body_path=$RUNNER_TEMP/candidate-notes.md" >> "$GITHUB_OUTPUT"
+            echo "generate=true" >> "$GITHUB_OUTPUT"
+          elif [ -s "$NOTES" ]; then
             echo "Publishing curated release notes from $NOTES"
             echo "body_path=$NOTES" >> "$GITHUB_OUTPUT"
             echo "generate=false" >> "$GITHUB_OUTPUT"
@@ -589,6 +616,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          prerelease: ${{ needs.check-release.outputs.candidate == 'true' }}
           body_path: ${{ steps.notes.outputs.body_path }}
           generate_release_notes: ${{ steps.notes.outputs.generate }}
           files: |
@@ -677,12 +705,18 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
 
+      # A candidate asks for its own pointer, rc.json; the script moves it only for the newest one.
       - name: Determine whether the tag is the latest Release
         id: latest
         env:
+          CANDIDATE: ${{ needs.check-release.outputs.candidate }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
+          if [ "$CANDIDATE" = "true" ]; then
+            echo "update=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           LATEST_TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
           if [ "$TAG" = "$LATEST_TAG" ]; then
             echo "update=true" >> "$GITHUB_OUTPUT"
@@ -853,9 +887,15 @@ jobs:
         run: node scripts/check-publishable.mjs --registry --strict
 
       - name: Publish to npm
+        env:
+          CANDIDATE: ${{ needs.check-release.outputs.candidate }}
         run: |
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           V="${TAG#v}"
+          # A release names no dist-tag, so npm applies `latest` and still refuses a version older
+          # than the one that holds it; naming `latest` here would switch that refusal off.
+          NPM_TAG=()
+          if [ "$CANDIDATE" = "true" ]; then NPM_TAG=(--tag rc); fi
           cp LICENSE packages/amsp/LICENSE
           cp LICENSE packages/a2ui/LICENSE
           cp LICENSE packages/core/LICENSE
@@ -891,7 +931,7 @@ jobs:
               echo "$name@$V already on the registry, skipping."
               continue
             fi
-            pnpm --filter "$name" publish --access public --no-git-checks
+            pnpm --filter "$name" publish "${NPM_TAG[@]}" --access public --no-git-checks
           done
           # Full names, in dependency order: @prismshadow/amsp and @prismshadow/a2ui
           # are not penguin-* names, and the server and the CLI depend on
@@ -904,7 +944,7 @@ jobs:
               echo "$name@$V already on the registry, skipping."
               continue
             fi
-            pnpm --filter "$name" publish --access public --no-git-checks
+            pnpm --filter "$name" publish "${NPM_TAG[@]}" --access public --no-git-checks
           done
 
   # The plugins that carry their own version reach npm as the very tarballs the Release carries, so
@@ -917,6 +957,7 @@ jobs:
     if: >-
       ${{ vars.NPM_TRUSTED_PUBLISHING == 'true' && !cancelled() &&
           needs.check-release.result == 'success' &&
+          needs.check-release.outputs.candidate != 'true' &&
           (needs.release.result == 'success' ||
            (needs.release.result == 'skipped' && needs.check-release.outputs.exists == 'true')) }}
     runs-on: ubuntu-latest

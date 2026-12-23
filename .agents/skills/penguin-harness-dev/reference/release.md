@@ -155,6 +155,43 @@ the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose
    `changelog/<version>/RELEASE.md` **out of the tag's own checkout** — a RELEASE.md added
    afterwards never reaches the Release page.
 
+## Release candidates
+
+A candidate is a version people can install to test before the release: `v0.3.0-rc.1`, then
+`-rc.2` and so on. It is worth its cost for a large release: its tag runs the whole pipeline,
+signed builds included, so it takes as long as a release. Preparing one is optional; the
+rehearsal on the release branch stays either way.
+
+1. Work on `release/<version>`, the branch of step 1 above. `main` never carries a candidate's
+   version, or every build of it would call itself one.
+2. Raise every version that release preparation raises (see "What changes") to `<version>-rc.<N>`,
+   and core's `VERSION`. That is all: no changelog rename, `RELEASE.md`, `CHANGELOG.md` line,
+   release-notes entry or blog post. Those are the release's.
+3. Push, and wait for the same three checks as for a release: the signed matrix, `ci`, and `ci` on
+   all platforms.
+4. Tag that commit `v<version>-rc.<N>` and push the tag. The version guard holds for it as for a
+   release, and `check-release` refuses any other pre-release name before a job builds.
+5. Fixes go to `main` first and reach the branch by merging `main` into it. Then the next number.
+
+**A candidate's tag is never moved either.** One that fails takes the next number, which costs
+nothing: candidates and the release's own number are independent. A job that failed for its runner
+is rerun on the same tag.
+
+What the workflow does differently is in the header of `release.yml`: a GitHub pre-release, npm's
+`rc` tag, the mirror's `rc.json`, and no `publish-own-plugins`. Afterwards, check that nothing
+released moved:
+
+```sh
+gh release view --repo Prism-Shadow/penguin-harness --json tagName   # still the last release
+npm view @prismshadow/penguin-cli dist-tags                          # latest: the last release, rc: this one
+curl -s https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/latest.json
+```
+
+Who is offered what is one rule, `packages/core/src/internal/release-offer.ts`: a running release is
+offered releases, a running candidate the newest release and else the newest candidate. The CLI, the
+server and the desktop shell all ask it. For the release itself, run release preparation on the same
+branch as usual; it replaces the `-rc.<N>` versions.
+
 ## Keep the signed macOS build off the critical path
 
 The Apple-signed and notarized macOS build is the longest job in both runs that matter, and it runs
@@ -195,7 +232,7 @@ its length is not worth optimising. Plan the day around the two signed builds:
 | `CHANGELOG.md`, `CHANGELOG.zh.md` | One line at the top, linking `changelog/<version>/`. |
 | `packages/web/src/lib/release-notes-data.ts` | One entry at the top: the version, the release line's date, and 2–5 short user-facing lines in zh and in en (App Store "What's New" register, no internal names). The App info dialog renders it; it is edited here and nowhere else. |
 | `package.json`, `packages/*/package.json`, `library/*/package.json`, `plugins/*/package.json` | Version, in lockstep, except the plugins in `scripts/lib/own-version-plugins.mjs`. |
-| `packages/core/src/index.ts` | `export const VERSION`. |
+| `packages/core/src/internal/version.ts` | `export const VERSION`. |
 | `library/plugin/src/builtin-market.json` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, dropping each plugin's legacy `cover` (ignored by the server; see `changelog/0.2.22/2026-12-08-backward-compatibility.md`) and keeping its `coverShot`, the opt-in screenshot cover. Then `pnpm exec prettier --write library/plugin/src/builtin-market.json`, so only the formatting differs. The server answers with this copy until the published document arrives; the landing site falls back to it. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. No picture ships: covers are drawn by the page unless an entry names a `coverShot`, and the server fetches icons and screenshots. The copy is the community document's: a `coverShot` set only here is lost on the next sync, so set it in the community document. |
 | `packages/landing/content/blog/penguinharness-<v-with-dashes>.{en,zh}.md` | The post pair. |
 

@@ -60,7 +60,15 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "no
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERSION, compareVersions, normalizeVersion, userAgent } from "@prismshadow/penguin-core";
+import {
+  VERSION,
+  compareVersions,
+  isCandidateVersion,
+  normalizeVersion,
+  offeredVersion,
+  readReleaseList,
+  userAgent,
+} from "@prismshadow/penguin-core";
 import type { Command } from "commander";
 import type { CliMessages, InstallerSource } from "../messages/index.js";
 import { terminalInput } from "@prismshadow/penguin-server/cli";
@@ -79,6 +87,8 @@ export { compareVersions, normalizeVersion };
 export const REPO_SLUG = "Prism-Shadow/penguin-harness";
 /** Releases API endpoint for the newest published release. */
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
+/** The recent releases, candidates included: asked only when a candidate is running. */
+export const RELEASE_LIST_API = `https://api.github.com/repos/${REPO_SLUG}/releases?per_page=20`;
 /** Public roots shared with the stable installer entry point. */
 export const OSS_ORIGIN = "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com";
 export const OSS_RELEASE_ROOT = `${OSS_ORIGIN}/releases`;
@@ -302,7 +312,7 @@ function isReleaseTag(value: string): boolean {
   return /^v[0-9A-Za-z][0-9A-Za-z._-]*$/.test(value);
 }
 
-/** Validates OSS latest.json exactly like the public forwarders, including its fixed bucket base. */
+/** Validates OSS latest.json, or rc.json of the same shape, exactly like the public forwarders, including its fixed bucket base. */
 export function parseOssLatestManifest(value: unknown): ResolvedRelease | null {
   if (typeof value !== "object" || value === null) return null;
   const manifest = value as {
@@ -319,44 +329,85 @@ export function parseOssLatestManifest(value: unknown): ResolvedRelease | null {
 }
 
 /**
- * Resolves the newest published version from the Releases API. Every failure mode the API actually
- * produces gets its own message instead of a stack trace: no network, a rate-limited 403 (which
- * arrives with no useful body from an unauthenticated client), any other HTTP status, and a body
- * that parses but carries no usable `tag_name`.
+ * One answer of the Releases API. Every failure mode the API actually produces gets its own
+ * message instead of a stack trace: no network, a rate-limited 403 (which arrives with no useful
+ * body from an unauthenticated client), any other HTTP status, and a body that does not parse.
  */
-export async function fetchLatestVersion(
-  t: CliMessages,
-  fetcher: FetchLike = fetch,
-): Promise<string> {
+async function fetchReleasesApi(url: string, t: CliMessages, fetcher: FetchLike): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetcher(LATEST_RELEASE_API, {
+    res = await fetcher(url, {
       headers: { accept: "application/vnd.github+json", "user-agent": userAgent() },
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
-    throw new Error(t.update.networkFailed(LATEST_RELEASE_API));
+    throw new Error(t.update.networkFailed(url));
   }
   if (res.status === 403 || res.status === 429) throw new Error(t.update.rateLimited());
   if (!res.ok) throw new Error(t.update.apiFailed(res.status));
-  let tag: unknown;
   try {
-    tag = ((await res.json()) as { tag_name?: unknown }).tag_name;
+    return await res.json();
   } catch {
     throw new Error(t.update.apiMalformed());
   }
+}
+
+/** Resolves the newest published release from the Releases API; a pre-release is never its answer. */
+export async function fetchLatestVersion(
+  t: CliMessages,
+  fetcher: FetchLike = fetch,
+): Promise<string> {
+  const body = await fetchReleasesApi(LATEST_RELEASE_API, t, fetcher);
+  const tag = (body as { tag_name?: unknown } | null)?.tag_name;
   if (typeof tag !== "string" || normalizeVersion(tag) === "")
     throw new Error(t.update.apiMalformed());
   return normalizeVersion(tag);
 }
 
-/** Resolves and validates the OSS latest pointer; callers decide whether failure is strict. */
-export async function fetchOssLatestRelease(
+/**
+ * What the running candidate `current` moves to: the newest release, else the newest candidate,
+ * else itself. The mirror answers with its two pointers, `latest.json` and `rc.json`; without the
+ * second the release is still offered. GitHub answers with its release list.
+ */
+async function resolveForCandidate(
+  source: DownloadSource,
+  current: string,
+  t: CliMessages,
+  fetcher: FetchLike,
+): Promise<ResolvedRelease> {
+  if (source !== "github") {
+    try {
+      const release = await fetchOssRelease("latest.json", t, fetcher);
+      const candidate = await fetchOssRelease("rc.json", t, fetcher).catch(() => null);
+      const version = offeredVersion(current, {
+        release: release.version,
+        candidate: candidate?.version ?? null,
+      });
+      return { version, tag: `v${version}`, discoveredFrom: "oss" };
+    } catch (error) {
+      if (source === "oss") throw error;
+    }
+  }
+  const newest = readReleaseList(await fetchReleasesApi(RELEASE_LIST_API, t, fetcher));
+  if (newest === null) throw new Error(t.update.apiMalformed());
+  const version = offeredVersion(current, {
+    release: newest.release?.version ?? null,
+    candidate: newest.candidate?.version ?? null,
+  });
+  return { version, tag: `v${version}`, discoveredFrom: "github" };
+}
+
+/**
+ * Resolves and validates one of the mirror's pointers: `latest.json` names the newest release,
+ * `rc.json` the newest candidate. Callers decide whether failure is strict.
+ */
+export async function fetchOssRelease(
+  pointer: "latest.json" | "rc.json",
   t: CliMessages,
   fetcher: FetchLike = fetch,
 ): Promise<ResolvedRelease> {
   try {
-    const res = await fetcher(`${OSS_ORIGIN}/latest.json`, {
+    const res = await fetcher(`${OSS_ORIGIN}/${pointer}`, {
       headers: { "user-agent": userAgent() },
       signal: AbortSignal.timeout(8_000),
     });
@@ -369,10 +420,15 @@ export async function fetchOssLatestRelease(
   }
 }
 
-/** Resolves one immutable target tag before planning or downloading anything. */
+/**
+ * Resolves one immutable target tag before planning or downloading anything: the one asked for,
+ * or the one offered to `current` (core's release-offer.ts). A running release asks only the
+ * pointers that never name a candidate.
+ */
 export async function resolveRelease(
   source: DownloadSource,
   requestedRelease: string | undefined,
+  current: string,
   t: CliMessages,
   fetcher: FetchLike = fetch,
 ): Promise<ResolvedRelease> {
@@ -380,10 +436,11 @@ export async function resolveRelease(
     const version = normalizeVersion(requestedRelease);
     return { version, tag: `v${version}`, discoveredFrom: "pinned" };
   }
+  if (isCandidateVersion(current)) return resolveForCandidate(source, current, t, fetcher);
 
   if (source !== "github") {
     try {
-      return await fetchOssLatestRelease(t, fetcher);
+      return await fetchOssRelease("latest.json", t, fetcher);
     } catch (error) {
       if (source === "oss") throw error;
     }
@@ -577,7 +634,7 @@ export function registerUpdateCommand(update: Command, t: CliMessages): void {
       const current = VERSION;
       const source = parseDownloadSource(process.env.PENGUIN_DOWNLOAD_SOURCE);
       if (!source) throw new Error(t.update.invalidDownloadSource());
-      const release = await resolveRelease(source, opts.release, t);
+      const release = await resolveRelease(source, opts.release, current, t);
       const target = release.version;
       const modulePath = selfPath();
       const defaultInstallDir = path.join(homedir(), ".penguin");
