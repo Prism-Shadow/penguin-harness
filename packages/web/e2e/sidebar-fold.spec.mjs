@@ -658,7 +658,7 @@ test("a channel that does not load says so clear of the card's corners", async (
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  await page.route(/\/channels\/all-hands(\/|\?|$)/, (route) =>
+  await page.route(/\/channels\/default_channel(\/|\?|$)/, (route) =>
     route.fulfill({ status: 500, json: { error: { code: "internal", message: "broken" } } }),
   );
   await page.goto(`${BASE}/org`);
