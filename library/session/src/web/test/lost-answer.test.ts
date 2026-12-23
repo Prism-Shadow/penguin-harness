@@ -13,7 +13,8 @@
  *   stops when it is left.
  * - Given a first message, the question goes to the machine its new Session is on. Only a message
  *   in that Session's transcript says that it arrived: its row says "started" before the run has
- *   written anything, and a server that ends in between has lost the message.
+ *   written anything, and a server that ends in between has lost the message. A transcript whose
+ *   end reaches back only into the run it began has it further up.
  * - Given the same message from the same draft, its key is the same; anything else in it, another
  *   destination or another draft makes it another message.
  */
@@ -139,11 +140,12 @@ describe("a message whose answer never came", () => {
     const first = sendingMark(sent, { to: "session-new", machineId: "m1", key: "k" });
     keptMs = 0;
     transcript = [];
+    let page: object | undefined;
     const row = { sessionId: "session-new", status: "idle", title: "go on", hasTrace: false };
     server.answer((r) =>
       r.path.endsWith("/sent/k")
         ? json({ keptMs })
-        : json(r.path.endsWith("/messages") ? { messages: transcript } : { session: row }),
+        : json(r.path.endsWith("/messages") ? { messages: transcript, page } : { session: row }),
     );
     expect(await whereArrived(first)).toBe("unknown");
     transcript.push(said("go on", -5));
@@ -153,6 +155,10 @@ describe("a message whose answer never came", () => {
       ["m1", "/api/sessions/session-new/sent/k"],
       ["m1", "/api/sessions/session-new/messages"],
     ]);
+    // A long run: the end of the transcript begins at one of its steps.
+    transcript = [];
+    page = { before: "0:3", earlierTurns: 0, units: 1 };
+    expect(await whereArrived(first)).toEqual({ ...landed, sessionId: "session-new" });
     // Never posted: nobody has it.
     expect(await whereArrived(sendingMark(sent))).toBe("not-taken");
   });

@@ -458,7 +458,10 @@ export async function whereArrived(
   if (last === null) return "unknown";
   const model = createStreamModel();
   pushMessages(model, last.messages, Date.now(), last.serverNowMs);
-  const found = began ? model.items.some(isSent) : arrivedHere(mark, model.items, []);
+  // The end of a long run can begin at one of its steps: then the message it began with is above.
+  const found = began
+    ? last.page?.before !== undefined || model.items.some(isSent)
+    : arrivedHere(mark, model.items, []);
   return found ? { sessionId, attachments } : "unknown";
 }
 
