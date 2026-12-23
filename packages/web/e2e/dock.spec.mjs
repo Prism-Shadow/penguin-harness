@@ -419,10 +419,12 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
         return Math.max(
           Math.abs(app.top - side.top),
           Math.abs(app.bottom - side.bottom),
-          Math.abs(title.right - divider.left),
-          Math.abs(lower.right - divider.left),
+          Math.abs(title.right - side.left),
+          Math.abs(lower.right - side.left),
           Math.abs(title.left - app.left),
-          Math.abs(divider.right - side.left),
+          // The divider lies over the edge: one grabs the line one sees.
+          divider.left - side.left,
+          side.left - divider.right,
         );
       })
       .toBeLessThan(2);
