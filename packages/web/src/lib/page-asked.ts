@@ -6,7 +6,8 @@
  * First the router has the new address and React has yet to render it (`ahead`); then the address is
  * there, and its conversation is still being prepared (`asked`).
  */
-import { useSyncExternalStore } from "react";
+import { useCallback, useContext, useSyncExternalStore } from "react";
+import { PageIdentity } from "./page-focus";
 import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
 
 /** The address the router has gone to, by the conversation it names: null when it names none. */
@@ -50,4 +51,13 @@ export function usePageLeft(page: OpenPage | undefined): boolean {
     () => isLeft(page),
     () => false,
   );
+}
+
+/**
+ * Whether the page around the caller has been left, asked at the moment it matters: before a
+ * message goes out. What React has drawn by then says nothing about it.
+ */
+export function useIsPageLeft(): () => boolean {
+  const page = useContext(PageIdentity);
+  return useCallback(() => isLeft(page), [page]);
 }

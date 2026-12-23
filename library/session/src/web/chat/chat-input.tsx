@@ -225,6 +225,7 @@ import {
   TEXT_ONLY_BOX,
   useAgentAvatarSrc,
   useAuth,
+  useIsPageLeft,
   useKeepCornerClear,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
@@ -2624,8 +2625,11 @@ export function ChatInput({
     }
   };
 
+  const isPageLeft = useIsPageLeft();
   const send = async () => {
-    if (leaving) return;
+    // Another conversation was asked for and this one is only still drawn: the message was meant
+    // for that one, and stays here unsent.
+    if (leaving || isPageLeft()) return;
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
