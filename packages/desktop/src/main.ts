@@ -87,6 +87,7 @@ import {
   screen,
   session,
   shell,
+  webContents,
 } from "electron";
 import type {
   IpcMainEvent,
@@ -115,6 +116,7 @@ import { openServerLink } from "./server-link.js";
 import type { LinkWebSocket, ServerLink } from "./server-link.js";
 import { drainFailureText, drainInstall } from "./update-drain.js";
 import { embeddedCliEntry } from "./launcher.js";
+import { endAtQuit, mayEndHard, watchUnwritten } from "./last-step.js";
 import { webDistEntry, webDistFor } from "./web-dist.js";
 import { resolveTrayIcon, resolveWindowIcon, WINDOW_ICON_RELPATH } from "./app-icon.js";
 import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "./app-window.js";
@@ -161,15 +163,19 @@ import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
 import {
-  WINDOW_MATERIAL_CHANNEL,
-  gpuCompositingOn,
   installWindowMaterial,
   materialWindowOptions,
   type WindowMaterialPage,
 } from "./window-material.js";
-import { readWindowAppearance, writeWindowAppearance } from "./window-appearance.js";
+import {
+  readWindowAppearance,
+  readWindowRow,
+  writeWindowAppearance,
+  writeWindowRow,
+} from "./window-appearance.js";
 import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
+import { storeWhenWindowsClose } from "./closing-window.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
 import {
   besideWindow,
@@ -252,6 +258,8 @@ const appWindows = new Set<BrowserWindow>();
 const preloadPath = (): string => path.join(app.getAppPath(), "dist", "preload.cjs");
 /** Told when the main window's page changes, for the appearance it may not report. */
 let materialPage: WindowMaterialPage | null = null;
+/** Where a page last had the centre of its top row: the next window's lights start there. */
+let rowCenter: number | undefined;
 /** The macOS menu bar, and what the App's pages say about its entries (menu.ts, menu-commands.ts). */
 let appMenuBar: AppMenuHandle | null = null;
 let menuCommands: MenuCommands | null = null;
@@ -297,6 +305,8 @@ let quitting = false;
 /** An update is stopping everything before the swap (install-gate.ts); the windows close for it. */
 let draining = false;
 let stopPromise: Promise<void> | null = null;
+/** Finishes what the app's pages leave to be written, before a quit's hard end. */
+const allOnDisk = watchUnwritten(app, () => webContents.getAllWebContents());
 let restartAttempts = 0;
 /** The main window's page died this many times in a row; a page that stays up resets it. */
 let rendererDeaths = 0;
@@ -421,7 +431,7 @@ function createWindow(url: string): void {
     show: false,
     autoHideMenuBar: true,
     // No system title bar: the Web App's top row takes its place (see title-bar.ts).
-    ...titleBarWindowOptions(process.platform),
+    ...titleBarWindowOptions(process.platform, rowCenter),
     // macOS: filled as the page is, until the material comes behind it (window-material.ts).
     ...materialWindowOptions(process.platform, nativeTheme.shouldUseDarkColors),
     ...(iconPath !== null ? { icon: iconPath } : {}),
@@ -564,9 +574,23 @@ function adoptAppWindow(host: BrowserWindow): void {
   contents.on("did-navigate", () => menuCommands?.navigated(contents));
   // A window can be on screen some frames before its page is: only then can a pixel of the page be
   // copied, and only then may the desktop come behind it. A copy that fails must not keep it out.
-  host.once("show", () => {
+  const whenPainted = () => {
+    if (host.isDestroyed() || !host.isVisible()) return;
     const painted = () => materialPage?.painted(host);
     contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).then(painted, painted);
+  };
+  host.on("show", whenPainted);
+  host.on("restore", whenPainted);
+  // A load that fails ends on the browser's own error page, which paints no ground, and no
+  // navigation is reported for it.
+  contents.on("did-fail-load", (_event, code, _reason, _url, isMainFrame) => {
+    if (isMainFrame && code !== LOAD_ABORTED) materialPage?.failed(host);
+  });
+  // A page loaded into a window on screen has nothing on it yet, not even once it asks.
+  contents.on("did-navigate", () => materialPage?.replaced(host));
+  contents.on("dom-ready", () => {
+    if (!host.isVisible()) return;
+    contents.executeJavaScript(PAGE_PAINTED).then(whenPainted, () => undefined);
   });
   reportMaximized(host);
   const stayOnApp = (event: {
@@ -583,6 +607,15 @@ function adoptAppWindow(host: BrowserWindow): void {
   contents.on("will-navigate", stayOnApp);
   contents.on("will-redirect", stayOnApp);
 }
+
+/** Run in a page: resolves once something of it has been on screen. */
+const PAGE_PAINTED = `new Promise((painted) => {
+  new PerformanceObserver((list, observer) => {
+    if (list.getEntriesByName("first-contentful-paint").length === 0) return;
+    observer.disconnect();
+    painted();
+  }).observe({ type: "paint", buffered: true });
+})`;
 
 /** Chromium's ERR_ABORTED: a load that another one replaced, or that was called off. */
 const LOAD_ABORTED = -3;
@@ -1040,6 +1073,7 @@ function newAppWindow(page = "/"): void {
         preload: preloadPath(),
         platform: process.platform,
         dark: nativeTheme.shouldUseDarkColors,
+        rowCenter,
       }),
       create: (options) => new BrowserWindow(options),
       guard: (child) => {
@@ -1574,6 +1608,14 @@ function wireInstallGate(): void {
 
 // --- app lifecycle ---------------------------------------------------------
 
+/** What a quit still has to do with every window closed; `hardEnd`: the process ends itself after. */
+async function lastSteps(running: EmbeddedServer | null, hardEnd: boolean): Promise<void> {
+  if (running !== null) await stopEmbeddedServer(running, shellCredential);
+  if (!hardEnd) return;
+  if (await allOnDisk()) endAtQuit(app);
+  else logLine("[shell] not all of it is on the disk yet, so Electron ends the app");
+}
+
 function useInstalledProfile(): boolean {
   if (profile !== "release" || process.platform !== "win32") return true;
   try {
@@ -1601,6 +1643,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   );
 
   app.on("second-instance", () => showMainWindow());
+
+  storeWhenWindowsClose(app);
 
   // Every renderer and child process that dies says so in the log: the app window's page (which
   // the window then reloads), a browser tab's, DevTools', the GPU process, the embedded server.
@@ -1649,7 +1693,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   // is held until it is agreed to. will-quit comes only once every window has closed: the tray goes, the
   // link closes, the server this shell started is stopped gracefully (shutdown endpoint → kill),
   // and the quit is asked for again, which then passes through with nothing left to stop. A
-  // server someone else started keeps running: the app is only one of its clients.
+  // server someone else started keeps running: the app is only one of its clients. On macOS the
+  // process then ends itself (last-step.ts).
   const agreed = quitGate({
     agrees: () => (server === null ? Promise.resolve(true) : agreesToLeave(server.origin, "quit")),
     quit: () => app.quit(),
@@ -1668,11 +1713,17 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
     tray = null;
     link?.close();
     link = null;
-    if (server !== null && stopPromise === null) {
+    // A log-out waits for the server this shell started, and up to a second more for the disk. With
+    // nothing to stop it is not held at all.
+    const hardEnd = mayEndHard({ platform: process.platform, updating: draining });
+    if (stopPromise === null && (server !== null || (hardEnd && !leave.systemIsLeaving()))) {
       event.preventDefault();
       const running = server;
       server = null;
-      stopPromise = stopEmbeddedServer(running, shellCredential).finally(() => app.quit());
+      stopPromise = lastSteps(running, hardEnd)
+        .catch((err: unknown) => logLine(`[shell] the last steps of the quit: ${String(err)}`))
+        // Never from within this event: Electron would not hear it, and the app would stay.
+        .finally(() => setImmediate(() => app.quit()));
       return;
     }
     stopDesktopLog();
@@ -1683,6 +1734,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // The page's last light/dark choice, before any window is built: macOS draws the
       // window's material in it (window-appearance.ts).
       nativeTheme.themeSource = readWindowAppearance(app.getPath("userData"));
+      rowCenter = readWindowRow(app.getPath("userData"));
       // GUI launches on macOS/Linux miss the login shell's exports (model API keys for
       // core's env fallback, the PATH the agent shell needs). Import them fill-missing
       // before anything reads process.env — boot() resolves PENGUIN_HOME from it, and
@@ -1727,7 +1779,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         nativeTheme,
         process.platform,
         logLine,
-        () => gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing),
         (appearance) => {
           try {
             writeWindowAppearance(app.getPath("userData"), appearance);
@@ -1735,14 +1786,16 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
             logLine(`[shell] the window appearance could not be saved: ${String(err)}`);
           }
         },
+        (centerY) => {
+          if (centerY === rowCenter) return;
+          rowCenter = centerY;
+          try {
+            writeWindowRow(app.getPath("userData"), centerY);
+          } catch (err) {
+            logLine(`[shell] the top row's place could not be saved: ${String(err)}`);
+          }
+        },
       );
-      // A GPU process that falls back to software after launch (a crash, a lost device) is told
-      // to the page, which then drops its backdrop blurs.
-      app.on("gpu-info-update", () => {
-        const on = gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing);
-        for (const { webContents } of appWindows)
-          webContents.send(WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged, on);
-      });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
       // Before boot, and whatever the window is doing: the icon is there for as long as the

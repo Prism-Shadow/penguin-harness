@@ -6,10 +6,11 @@ import {
   useProject,
   useSessions,
   useTheme,
+  type PermissionPick,
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import type {
   CostParts,
@@ -21,6 +22,7 @@ import type {
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import type { ListRead } from "../chat-input";
 import { lastModels } from "./last-read";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
@@ -31,7 +33,8 @@ export function useMainChatInputs() {
   const { user } = useAuth();
   const company = useCompany();
   const { currency } = useTheme();
-  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents } = useProject();
+  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents, agentsLoading } =
+    useProject();
   const projectId = currentProject?.projectId ?? null;
   const agentId = currentAgent?.agentId ?? null;
   const {
@@ -62,7 +65,12 @@ export function useMainChatInputs() {
   const [, bumpUsageStamp] = useState(0);
   const [credentialGuide, setCredentialGuide] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [modeSaving, setModeSaving] = useState(false);
+  /** The permission picked and still being saved, and the conversation it was picked in. */
+  const [permissionPick, setPermissionPick] = useState<{
+    sessionId: string;
+    pick: PermissionPick;
+  } | null>(null);
+  const modeSaving = permissionPick !== null;
   /** This server's model configuration for the Project (the page's own while it acts here). */
   // A conversation starts from what the last page read. A draft waits for its own read: it takes
   // its first model from the Project's default, which may have changed since.
@@ -72,6 +80,19 @@ export function useMainChatInputs() {
     return held !== null && projectId !== null ? scoped(projectId, held) : null;
   });
   const localModels = scopedValue(localModelsRead, projectId);
+  /** The last read of the models failed: none are on their way. */
+  const [modelsFailed, setModelsFailed] = useState(false);
+  /** While there are no Agents to list: they are being read, or that failed (a Project has some). */
+  const agentsRead = useMemo<ListRead | undefined>(
+    () =>
+      agents.length > 0
+        ? undefined
+        : {
+            state: agentsLoading ? "loading" : "failed",
+            again: () => void reloadAgents().catch(() => undefined),
+          },
+    [agents.length, agentsLoading, reloadAgents],
+  );
   // Background processes the conversation started (the details popover list), refreshed by
   // the polling effect below; procBusy marks the rows whose Stop / Remove requests are in
   // flight (every exited row at once while "clear exited" runs).
@@ -121,6 +142,7 @@ export function useMainChatInputs() {
     setCurrentAgentId,
     reloadAgents,
     agents,
+    agentsRead,
     projectId,
     agentId,
     sessions,
@@ -145,9 +167,12 @@ export function useMainChatInputs() {
     infoOpen,
     setInfoOpen,
     modeSaving,
-    setModeSaving,
+    permissionPick,
+    setPermissionPick,
     models: localModels,
     setModels: setLocalModels,
+    modelsFailed,
+    setModelsFailed,
     processes,
     setProcesses,
     procBusy,

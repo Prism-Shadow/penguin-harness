@@ -43,6 +43,7 @@ export * from "./lib/agent-employment";
 export * from "./lib/agent-location";
 export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
+export * from "./lib/approval-request";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
@@ -71,6 +72,13 @@ export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon } from "./web-app/sidebar/nav-icon";
+export {
+  OpenOnly,
+  SIDEBAR_ROW,
+  RowFill,
+  RowIcon,
+  useSidebarFolded,
+} from "./web-app/sidebar/fold-row";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -107,6 +115,7 @@ export * from "./lib/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
+export { useReadAgainOnReturn } from "./state/machines-return";
 export * from "./state/project";
 export * from "./state/theme";
 export * from "./state/use-tool-bindings";
@@ -117,6 +126,7 @@ export { probeSession } from "./api/session-probe";
 export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
+export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/work-mark";
@@ -149,6 +159,7 @@ export type {
 } from "./lib/amsp/memory-changes";
 export {
   FIRST_PAINT_BYTES,
+  FIRST_READ,
   TAIL_UNITS,
   createStreamController,
 } from "./lib/amsp/stream-controller";
@@ -229,11 +240,13 @@ export {
   forgetDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
+  passOnDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
+  forgetSentFiles,
   keepFiles,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
@@ -318,6 +331,8 @@ export {
   presetsOf,
   readOnlyApprovalGuidance,
   sandboxSwitchOff,
+  shownPermission,
+  withPick,
 } from "./lib/permission-level";
 export type {
   PermissionLevel,

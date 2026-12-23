@@ -57,9 +57,9 @@ describe("model option row (d7 K1-02, K1-03)", () => {
       )
     )
     expect(wrapName).not.toContain("wrap-break-word")
-    expect(wrapName).toEqual(expect.arrayContaining(["truncate", "shrink-[0.01]"]))
+    expect(wrapName).toEqual(expect.arrayContaining(["truncate", "shrink"]))
     expect(badges).not.toContain("shrink-0")
-    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[100\];/)
+    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[99999\];/)
     // K1-03: the trigger's name takes its content width (basis auto, not 0).
     expect(plain).toContain("flex-auto")
     expect(plain).not.toContain("flex-1")
@@ -85,12 +85,13 @@ describe("interactive cards (d7 K1-06, DM)", () => {
 })
 
 describe("sidebar current item (d7 K1-07, then the owner's reference sidebar)", () => {
-  it("is the soft fill, the sidebar's ink at 14% over a 4% hover, in both modes, with no lift or weight", () => {
+  it("is the sidebar's light, hover and pressed parts of it, in both modes, with no weight of its own", () => {
     const n = css.match(/\.pk-sidebar-menu-button \{[\s\S]*?@apply ([^;]+);/)![1]!.split(/\s+/)
     const s = css.match(/\.pk-sidebar-menu-sub-button \{[\s\S]*?@apply ([^;]+);/)![1]!.split(/\s+/)
     for (const c of [n, s]) {
-      expect(c).toContain("data-active:bg-sidebar-foreground/14")
-      expect(c).toContain("hover:bg-sidebar-foreground/4")
+      expect(c).toContain("data-active:bg-sidebar-accent")
+      expect(c).toContain("active:bg-sidebar-accent/65")
+      expect(c).toContain("hover:bg-sidebar-accent/30")
       expect(c).not.toContain("data-active:font-medium")
       expect(c.filter((x) => /^(dark:)?data-active:(bg-background|bg-muted|shadow|inset-ring)/.test(x))).toEqual([])
     }

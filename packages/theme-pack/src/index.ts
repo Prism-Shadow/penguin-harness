@@ -41,6 +41,7 @@ export {
   type ValidatedThemePack,
 } from "./pack.js";
 export { layerOrder, layerStatement, servedVersion } from "./layers.js";
+export { solidLayers } from "./solid.js";
 export {
   BASE_PACK_ID,
   FONTS_MAP_FILE,

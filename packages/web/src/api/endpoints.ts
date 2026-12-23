@@ -212,6 +212,8 @@ import type {
   SessionsBatchRequest,
   SessionsBatchResponse,
   SessionTracesResponse,
+  SentMessageResponse,
+  ShownPermission,
   SkillArchiveInstallRequest,
   SteerRequest,
   SubagentMessageResponse,
@@ -1475,7 +1477,11 @@ export type MessagesPageQuery =
  * scroll-up backfill — see stream-controller): the response then carries
  * `MessagesResponse.page`. Omitted = the legacy full read (the resync fallback path).
  */
-export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
+export const getMessages = (
+  sessionId: string,
+  page?: MessagesPageQuery,
+  machineId?: string | null,
+) => {
   const qs =
     page === undefined
       ? ""
@@ -1484,6 +1490,7 @@ export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
         : `?before=${encodeURIComponent(page.cursor)}&limit=${page.limit}`;
   return apiFetchWithMeta<MessagesResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messages${qs}`,
+    machineId === undefined ? {} : { server: machineId },
   ).then(({ data, serverNowMs }) => ({ ...data, serverNowMs }));
 };
 
@@ -1494,6 +1501,13 @@ export const postTask = (sessionId: string, body: TaskCreateRequest) =>
     method: "POST",
     body,
   });
+
+/** Whether a message whose answer never came was taken, by the key it was sent under (TaskCreateRequest.messageKey). */
+export const getSentMessage = (sessionId: string, messageKey: string, machineId?: string | null) =>
+  apiFetch<SentMessageResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/sent/${encodeURIComponent(messageKey)}`,
+    machineId === undefined ? {} : { server: machineId },
+  );
 
 export const getGoal = (sessionId: string) =>
   apiFetch<GoalResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/goal`);
@@ -1583,10 +1597,14 @@ export const getChildSessions = (sessionId: string, before?: string, machineId?:
   );
 
 /** Panel message to one subagent child (#272) — a user input on the child, whatever its state: steered mid-run, started on an idle child, resumed when the released session was revived (the child runs at its own Session's thinking level; pin it with patchSession). 404 subagent_gone when nothing can be revived, 409 subagent_busy when the child cannot take it right now. */
-export const messageSubagent = (sessionId: string, childSessionId: string, text: string) =>
+export const messageSubagent = (
+  sessionId: string,
+  childSessionId: string,
+  body: { text: string; noLooserThan?: ShownPermission; messageKey?: string },
+) =>
   apiFetch<SubagentMessageResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/subagents/${encodeURIComponent(childSessionId)}/message`,
-    { method: "POST", body: { text } },
+    { method: "POST", body },
   );
 
 /** Panel stop for one subagent child (#272): aborts only its CURRENT run — the session survives for follow-ups (202 aborted; 204 when already idle/unknown). */

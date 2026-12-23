@@ -14,11 +14,24 @@ import { useKitStrings } from "./kit-provider"
  * it was, so a reader can reveal, check and keep typing. Text never shifts: the button's room is
  * always there.
  *
+ * A secret that is no login (an API key, a token) takes `autoComplete="off"`. Browsers ignore that
+ * word in a password field and fill in the saved login, so it goes out as `new-password`, the one
+ * value they leave empty, with the attributes password managers read.
+ *
  * Other props reach the `<input>` (`autoComplete`, `aria-invalid`, `name`…), and so does a `ref`.
  * Leading addons (a key icon) compose as in any InputGroup: pass them as `children`.
  */
 const swapIcon = "col-start-1 row-start-1 transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out)"
 const swapIconOut = "scale-50 opacity-0"
+
+/** What keeps a browser and the password managers out of a secret that is no login. */
+const noLogin = {
+  autoComplete: "new-password",
+  "data-1p-ignore": "",
+  "data-lpignore": "true",
+  "data-bwignore": "",
+  "data-form-type": "other",
+}
 
 function PasswordInput({
   className,
@@ -39,8 +52,20 @@ function PasswordInput({
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultVisible)
   const shown = visible ?? inner
-  const toggle = () => {
+  // A browser puts the caret at the start when a field changes its type.
+  const caret = React.useRef<{ input: HTMLInputElement; start: number | null; end: number | null }>(null)
+  React.useLayoutEffect(() => {
+    const at = caret.current
+    caret.current = null
+    if (!at) return
+    // Chromium drops a selection set before the changed field has been laid out.
+    at.input.getBoundingClientRect()
+    at.input.setSelectionRange(at.start, at.end)
+  }, [shown])
+  const toggle = (event: React.MouseEvent<HTMLElement>) => {
     const next = !shown
+    const input = event.currentTarget.closest("[data-slot=password-input]")?.querySelector("input")
+    if (input && input === input.ownerDocument.activeElement) caret.current = { input, start: input.selectionStart, end: input.selectionEnd }
     if (visible === undefined) setInner(next)
     onVisibleChange?.(next)
   }
@@ -55,7 +80,7 @@ function PasswordInput({
       {children}
       <InputGroupInput
         type={shown ? "text" : "password"}
-        autoComplete={autoComplete}
+        {...(autoComplete === "off" ? noLogin : { autoComplete })}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}

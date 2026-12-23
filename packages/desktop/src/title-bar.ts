@@ -5,11 +5,12 @@
  * beside it drags the window. Pure — no Electron imports — so it unit-tests under plain vitest,
  * and the preload (preload.ts) bundles it.
  *
- * - macOS keeps the traffic lights (`hiddenInset`), placed in the page's top row: centred on the
- *   row's default height here (`trafficLightPosition`), then wherever the page says the row's
- *   centre is once it has laid it out (window-material.ts), since the row's height follows the
- *   theme pack and the text size. `titleBarOverlay` turns on the Window Controls Overlay, whose
- *   `titlebar-area-*` CSS environment variables tell the page how much of the row the lights take.
+ * - macOS keeps the traffic lights (`hiddenInset`), placed in the page's top row: on the row's
+ *   default centre here (`trafficLightPosition`) or where a page last had it, then wherever the
+ *   page says the row's centre is once it has laid it out (window-material.ts), since the row's
+ *   height follows the theme pack, the text size and the zoom. `titleBarOverlay` turns on the
+ *   Window Controls Overlay, whose `titlebar-area-*` CSS environment variables tell an older
+ *   server's page how much of the row the lights take.
  * - Windows and Linux keep no system control at all (`hidden`, with no overlay): the page draws
  *   minimize, maximize and close itself at the right end of its top row and drives them through
  *   the window-controls bridge (preload.ts). Windows 11's snap layouts, which open from the
@@ -25,12 +26,19 @@
 export const TITLE_BAR_HEIGHT = 36;
 
 /**
- * The page's top row before it has said otherwise: the window edge's 8px gap above the content
- * pane plus a 48px pane header, the row's height at the stock spacing unit and text size.
+ * The page's top row before any page has said otherwise, in Frost, the theme a browser starts in,
+ * at its text size (a spacing unit of 4.48px): the window edge's gap above the content pane, 2
+ * units, plus a pane header of 12.
  */
-export const DEFAULT_TOP_ROW_HEIGHT = 56;
+const DEFAULT_TOP_ROW_HEIGHT = 63;
 
-/** The traffic lights' left edge, in CSS pixels from the window's left. */
+/**
+ * Where that row's buttons are centred: on the pane header's line, below the gap. Half the row's
+ * height would put the lights above it, and they would drop as the first page loads.
+ */
+const DEFAULT_ROW_CENTER = 35.84;
+
+/** The traffic lights' left edge, in points from the window's left, whatever the page's zoom. */
 export const TRAFFIC_LIGHT_X = 16;
 
 /**
@@ -39,7 +47,7 @@ export const TRAFFIC_LIGHT_X = 16;
  */
 const TRAFFIC_LIGHT_HALF = 7;
 
-/** Where the traffic lights go for a top row centred `centerY` pixels from the window's top. */
+/** Where the traffic lights go for a top row centred `centerY` points from the window's top. */
 export function trafficLightPosition(centerY: number): { x: number; y: number } {
   return { x: TRAFFIC_LIGHT_X, y: Math.max(0, Math.round(centerY - TRAFFIC_LIGHT_HALF)) };
 }
@@ -53,12 +61,16 @@ export type TitleBarWindowOptions =
     }
   | { titleBarStyle: "hidden" };
 
-export function titleBarWindowOptions(platform: NodeJS.Platform): TitleBarWindowOptions {
+export function titleBarWindowOptions(
+  platform: NodeJS.Platform,
+  /** Where a page last had the row's centre, so that the lights don't move as this one loads. */
+  rowCenter = DEFAULT_ROW_CENTER,
+): TitleBarWindowOptions {
   if (platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
       titleBarOverlay: { height: DEFAULT_TOP_ROW_HEIGHT },
-      trafficLightPosition: trafficLightPosition(DEFAULT_TOP_ROW_HEIGHT / 2),
+      trafficLightPosition: trafficLightPosition(rowCenter),
     };
   }
   return { titleBarStyle: "hidden" };

@@ -33,7 +33,7 @@ import {
   createCoreSessionLoader,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
+import { adoptSession, allowWaiting, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
@@ -99,7 +99,7 @@ describe("the composer's switches on a Task", () => {
   /** Lets the run in flight finish; the next queued message, if any, starts after it. */
   async function allow(): Promise<void> {
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
-    t.deps.manager.decideApproval(SID, "tc-sw", "allow");
+    allowWaiting(t.deps.manager, SID);
   }
 
   it("sends each switch's context behind the user's message, in the order named", async () => {

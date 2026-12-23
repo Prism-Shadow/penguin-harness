@@ -9,12 +9,12 @@
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
  * - `platform` and `bandHeight`, the fallback band's height in CSS pixels;
  * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
+ * - `zoomFactor()` and `onZoomChange(listener)`: the page's zoom, which those lights do not take
+ *   (window-zoom.ts);
  * - `setVibrancy(on)`, `isVibrant()` and `onVibrancyChange(listener)`: the macOS material behind
  *   the page's clear parts, which its theme asks for and the shell grants (window-material.ts);
  * - `setAppearance(mode)`: the page's light/dark choice ("light", "dark" or "system"), which the
  *   window's appearance, and the material with it, follows (window-material.ts);
- * - `gpuCompositing()` and `onGpuCompositingChange(listener)`: whether Chromium composites on the
- *   GPU, so the page can keep its backdrop blurs off where the CPU would redraw them;
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
  *   one by the id it was reported under (shell-downloads.ts). The main window's alone: a second
@@ -46,6 +46,8 @@ import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
 import { menuBridge } from "./menu-bridge.js";
 import { noticeBridge } from "./notice-bridge.js";
+import { windowZoom } from "./window-zoom.js";
+import type { ZoomedPage } from "./window-zoom.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -81,11 +83,6 @@ ipcRenderer.invoke(WINDOW_MATERIAL_CHANNEL.isVibrant).then(
   (value: unknown) => adoptVibrant(value === true),
   () => undefined,
 );
-
-const gpuListeners = new Set<(on: boolean) => void>();
-ipcRenderer.on(WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged, (_event, value: unknown) => {
-  for (const listener of gpuListeners) listener(value !== false);
-});
 
 const send = (action: WindowControlAction) => (): void =>
   ipcRenderer.send(WINDOW_CONTROL_CHANNEL[action]);
@@ -123,10 +120,7 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
-  placeWindowButtons: (centerY: number): void => {
-    if (typeof centerY === "number")
-      ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.placeButtons, centerY);
-  },
+  ...windowZoom(webFrame, window, ipcRenderer),
   setVibrancy: (on: boolean): void =>
     ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setVibrancy, on === true),
   isVibrant: (): boolean => vibrant,
@@ -138,16 +132,6 @@ contextBridge.exposeInMainWorld("penguinWindow", {
     vibrancyListeners.add(listener);
     return () => {
       vibrancyListeners.delete(listener);
-    };
-  },
-  gpuCompositing: (): Promise<boolean> =>
-    ipcRenderer
-      .invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing)
-      .then((value: unknown) => value !== false),
-  onGpuCompositingChange: (listener: (on: boolean) => void): (() => void) => {
-    gpuListeners.add(listener);
-    return () => {
-      gpuListeners.delete(listener);
     };
   },
   ...(process.argv.includes(SECOND_WINDOW_ARGUMENT) ? {} : { downloads }),
@@ -162,7 +146,9 @@ interface PageNode {
   append(...nodes: PageNode[]): void;
   addEventListener(type: "click", listener: () => void): void;
 }
-declare const window: { addEventListener(type: "DOMContentLoaded", listener: () => void): void };
+declare const window: ZoomedPage & {
+  addEventListener(type: "DOMContentLoaded", listener: () => void): void;
+};
 declare const document: {
   createElement(tag: "div" | "button"): PageNode;
   createElementNS(namespace: string, tag: "svg" | "path"): PageNode;

@@ -543,8 +543,9 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     expect(light.get("--ui-text-small-lh")).toBe("calc(1 / 0.75)");
     expect(light.get("--ui-font-ui")).toBe("var(--ui-font-sans)");
     // The field is the window chrome since the Fluent 2 elevation round (2026-12-15): one flat
-    // grey under the canvas, with the sidebar clear over it.
-    expect(light.get("--ui-shell-field")).toBe("#f7f8f9");
+    // grey under the canvas, with the sidebar clear over it; darker since 2026-12-23, so that the
+    // sidebar's current row lights up on it.
+    expect(light.get("--ui-shell-field")).toBe("#dfe2e6");
     expect(light.get("--ui-shell-nav-bg")).toBe("transparent");
     expect(light.get("--ui-shell-gap")).toBe("0px");
     expect(light.get("--ui-shell-radius")).toBe("0px");

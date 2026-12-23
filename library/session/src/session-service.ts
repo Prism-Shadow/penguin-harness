@@ -15,7 +15,7 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
-import type { SessionCategory, SessionCategoryCounts } from "./contract.js";
+import type { SessionCategory, SessionCategoryCounts, SessionCreateRequest } from "./contract.js";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
@@ -49,6 +49,7 @@ import type {
   SessionOrigins,
   SessionSandbox,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
 } from "./session.js";
 import type {
@@ -73,6 +74,7 @@ import { stricterMode } from "./approval-order.js";
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
+import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 
 /** A stored policy's network level as the composer names it. */
@@ -406,6 +408,26 @@ export class SessionService {
   /** Stores one Session's policy (`pickSandbox`'s): its next command runs under it. */
   updateSandbox(sessionId: string, policy: SandboxSettings): void {
     this.deps.sessions.updateSandbox(sessionId, policy);
+  }
+
+  /**
+   * Makes a Session as strict as the page that sends to it showed it (TaskCreateRequest
+   * `noLooserThan`), for good, as the pick made there would. It only ever tightens, so the
+   * non-admin ceiling has no say in it.
+   */
+  holdToShown(sessionId: string, shown: ShownPermission | undefined): void {
+    const row = shown === undefined ? null : this.deps.sessions.findById(sessionId);
+    if (!shown || !row) return;
+    const { mode, network } = { ...this.sandboxOf(row), network: networkOf(this.sandboxOf(row)) };
+    const tighter = stricterSandbox({ mode, network }, shown.sandbox ?? {});
+    // The half that can be refused comes first: a level no backend here enforces.
+    if (Object.keys(tighter).length > 0) {
+      this.updateSandbox(sessionId, this.pickSandbox(row, tighter, true));
+    }
+    const approvalMode = stricterApproval(row.approvalMode, shown.approvalMode);
+    if (approvalMode !== row.approvalMode) {
+      this.deps.sessions.updateApprovalMode(sessionId, approvalMode);
+    }
   }
 
   /**
@@ -850,6 +872,8 @@ export class SessionService {
     approvalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
+    /** What the creator's page showed: neither half starts looser (starting-permission.ts). */
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */
     isAdmin?: boolean;
     /**
@@ -882,7 +906,10 @@ export class SessionService {
     // Checked before anything is created: a refused pick, or a pin that cannot be read, must not
     // leave a Session behind.
     const sandbox = this.snapshotSandbox(args);
-    const approvalMode = await this.startApproval(args);
+    const approvalMode = stricterApproval(
+      await this.startApproval(args),
+      args.noLooserThan?.approvalMode,
+    );
     let modelId: string;
     let provider: string;
     if (args.modelId !== undefined && args.provider !== undefined) {
@@ -978,18 +1005,18 @@ export class SessionService {
   /** A new Session's snapshot: the settings, with the creator's picks (checked) on top. */
   private snapshotSandbox(args: {
     sandbox?: Partial<SessionSandbox>;
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     isAdmin?: boolean;
   }): SandboxSettings {
     const defaults = this.defaultSandbox();
-    return args.sandbox === undefined
-      ? defaults
-      : applySandboxPick(
-          defaults,
-          args.sandbox,
-          defaults,
-          args.isAdmin ?? false,
-          this.localNetworkSupported(),
-        );
+    const pick = (base: SandboxSettings, picked: Partial<SessionSandbox>) =>
+      applySandboxPick(base, picked, defaults, args.isAdmin ?? false, this.localNetworkSupported());
+    const policy = args.sandbox === undefined ? defaults : pick(defaults, args.sandbox);
+    const tighter = stricterSandbox(
+      { mode: policy.mode, network: networkOf(policy) },
+      args.noLooserThan?.sandbox ?? {},
+    );
+    return Object.keys(tighter).length === 0 ? policy : pick(policy, tighter);
   }
 
   /**
