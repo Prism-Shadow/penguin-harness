@@ -94,7 +94,7 @@ export const WindowPicture = memo(function WindowPicture({
         className={cn(
           "flex min-w-0 flex-1 flex-col bg-(--ui-shell-main-bg) ring-1 ring-(--ui-fg)/10",
           small
-            ? "my-1 me-1 gap-1 rounded-[min(var(--ui-radius-md),0.375rem)] p-1.25"
+            ? "my-1 me-1 gap-1 rounded-[min(var(--ui-radius-md),0.375rem)] p-1"
             : "my-1.25 me-1.25 gap-1.5 rounded-[min(var(--ui-radius-md),0.5rem)] p-2",
         )}
       >
@@ -115,7 +115,7 @@ export const WindowPicture = memo(function WindowPicture({
         <span
           className={cn(
             "mt-auto flex items-center rounded-[min(var(--ui-radius-md),0.5rem)] border border-(--ui-line-emphasis) bg-(--ui-surface)",
-            small ? "gap-1 p-0.5 ps-1" : "gap-1.25 p-0.75 ps-1.5",
+            small ? "gap-1 p-px ps-1" : "gap-1.5 p-1 ps-1.5",
           )}
         >
           <span className={cn(bar, "flex-1", small ? "h-0.5" : "h-0.75")} />
@@ -164,7 +164,7 @@ export const TerminalPicture = memo(function TerminalPicture({
       {...(root.style !== undefined ? { style: root.style } : {})}
       className={cn("block size-full", root.className)}
     >
-      <span className="flex size-full flex-col gap-0.5 bg-background p-2 text-start font-mono text-foreground">
+      <span className="flex size-full flex-col gap-px bg-background p-2 text-start font-mono text-foreground">
         <TerminalLine words={["w-2 bg-success", "w-8 bg-foreground/70"]} />
         <TerminalLine words={["w-12 bg-muted-foreground/60"]} />
         <TerminalLine words={["w-2 bg-success", "w-1.5 bg-foreground/70"]} />

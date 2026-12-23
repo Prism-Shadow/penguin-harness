@@ -209,7 +209,7 @@ function TextSizeRow({
           size: letting go moves the knob, and with it the page, as little as can be. */}
       <div
         ref={box}
-        className="flex max-w-full min-w-0 items-center justify-end gap-[12px] @max-[630px]:w-full"
+        className="flex max-w-full min-w-0 items-center justify-end gap-3 @max-[630px]:w-full"
       >
         <span aria-hidden className="text-xs @max-[14rem]:hidden">
           A

@@ -138,7 +138,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
     <>
       <div
         className={cn(
-          "hidden w-42 shrink-0 flex-col gap-0.5 p-2 @lg:flex",
+          "hidden w-42 shrink-0 flex-col gap-px p-2 @lg:flex",
           wallpaper && "bg-chrome",
         )}
       >
