@@ -69,10 +69,12 @@ import {
   figures,
   FULL,
   mean,
+  pickResult,
   readCriteria,
   score,
   shownNew,
   shownOld,
+  trialsPassed,
 } from "./score.mjs";
 import {
   addTokens,
@@ -262,6 +264,24 @@ export function observe(run, records) {
       if (notice?.status === "stopped") job.stopped = true;
     }
   }
+}
+
+/**
+ * What the next step waits for, as the harness's `hold_notices` answer: the notice of a finished
+ * subagent opens a turn, and a turn with nothing to start and nothing to tell only makes the
+ * main Agent say that it is waiting. So the notices are kept back until the ones named in
+ * `until` are all there; the turn that then opens has a step to take.
+ */
+export function holdOf(run) {
+  const open = run.jobs.filter((j) => j.state === "started" && !j.ended && j.subagent);
+  if (open.length === 0) return {};
+  // The steps that let others start while longer ones still work; without one of these the next
+  // thing to do needs them all.
+  const first = [/^trials-/, /^(lesson-\d|sibling)$/, /^solve-sibling$/]
+    .map((steps) => open.filter((j) => steps.test(j.step)))
+    .find((jobs) => jobs.length > 0);
+  const ids = (jobs) => jobs.map((j) => j.subagent);
+  return { hold_notices: ids(open), until: ids(first ?? open) };
 }
 
 /**
@@ -643,7 +663,10 @@ function step(run) {
   run.phase = "review";
   if (!review(run)) return;
   const criteria = run.standard;
-  if (run.review.score.total === FULL) return finish(run, "kept", { best: "base-1" });
+  if (run.review.score.total === FULL) {
+    run.tries = { "base-1": { attempt: 0, total: FULL } };
+    return finish(run, "kept");
+  }
 
   wantWork(run, "base-2", task);
   // It is run like the first task only if that one turned out to have trials worth running.
@@ -709,7 +732,7 @@ function step(run) {
     const { judges } = run.attempts[n - 1];
     if (["base-1", "base-2"].some((t) => judges.every((sheet) => sheet[t].total === FULL))) break;
   }
-  finish(run, "rolled_back", {});
+  finish(run, "rolled_back");
 }
 
 /** The criteria with a check that is open in every one of `sheets`, by name. */
@@ -841,7 +864,17 @@ function judgeAttempt(run, n, { tries, earlier, exam, oldCheck, newCheck }) {
     points,
     total,
   }));
-  run.best = Object.values(means).reduce((a, b) => (b.total > a.total ? b : a)).step;
+  // What every try is worth, as the last judges to see it found.
+  const measuredOnes = criteria.flatMap((c, i) => (c.trials ? [{ c, i }] : []));
+  run.tries ??= {};
+  for (const [step, { points, total }] of Object.entries(means)) {
+    const passed = measuredOnes.reduce((sum, { c, i }) => sum + trialsPassed(c, points[i]), 0);
+    run.tries[step] = {
+      attempt: Number(/^new-(\d)/.exec(step)?.[1] ?? 0),
+      total,
+      ...(measuredOnes.length > 0 ? { passed } : {}),
+    };
+  }
   return improved;
 }
 
@@ -857,49 +890,44 @@ function adopt(run, n, lesson, exam) {
       summary: lesson.summary,
     },
   };
-  // The best answer of the version that is kept is what the user gets.
-  const [a, b] = [`new-${n}-1`, `new-${n}-2`];
-  run.best = attempt.shown === a ? b : a;
-  finish(run, "improved", {
-    write: (record) =>
-      accept(run.agent_dir, {
-        run: run.run,
-        version: run.baseline_version,
-        lesson:
-          lesson.kind === "skill"
+  finish(run, "improved", (record) =>
+    accept(run.agent_dir, {
+      run: run.run,
+      version: run.baseline_version,
+      lesson:
+        lesson.kind === "skill"
+          ? {
+              kind: "skill",
+              name: lesson.name,
+              text: candidateFile(run, lesson),
+              base: attempt.base,
+            }
+          : { kind: "agents_md", text: lesson.text },
+      record: {
+        ...record,
+        exam: {
+          task: taskOf(run),
+          rubric: run.rubric.criteria,
+          ...(exam
             ? {
-                kind: "skill",
-                name: lesson.name,
-                text: candidateFile(run, lesson),
-                base: attempt.base,
+                sibling: {
+                  title: exam.title,
+                  task: exam.task,
+                  answer_key: exam.answer_key,
+                  criteria: exam.criteria,
+                  ...(exam.trials ? { trials: exam.trials } : {}),
+                },
               }
-            : { kind: "agents_md", text: lesson.text },
-        record: {
-          ...record,
-          exam: {
-            task: taskOf(run),
-            rubric: run.rubric.criteria,
-            ...(exam
-              ? {
-                  sibling: {
-                    title: exam.title,
-                    task: exam.task,
-                    answer_key: exam.answer_key,
-                    criteria: exam.criteria,
-                    ...(exam.trials ? { trials: exam.trials } : {}),
-                  },
-                }
-              : {}),
-          },
+            : {}),
         },
-      }),
-  });
+      },
+    }),
+  );
 }
 
 /** Ends a run with an outcome: the record beside the snapshots, the files for the user, the Agent given back. */
-function finish(run, outcome, { best, write }) {
-  if (best) run.best = best;
-  frozenWork(run, run.best);
+function finish(run, outcome, write) {
+  for (const step of Object.keys(run.tries)) frozenWork(run, step);
   run.outcome = outcome;
   run.agent = { from: run.baseline_version, to: run.baseline_version };
   const record = () => ({
@@ -925,6 +953,7 @@ function finish(run, outcome, { best, write }) {
       run.snapshot = written.snapshot;
     }
   }
+  run.best = pickResult(run.tries, run.adopted?.n);
   run.delivered = deliver(run);
   run.status = "done";
   run.phase = "done";

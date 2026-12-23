@@ -13,14 +13,8 @@ import path from "node:path";
 import { holdsAgent, recover, undo, upgradeInUse } from "./agent-state.mjs";
 import { readJson, readText, visiblePath } from "./files.mjs";
 import { checkJob } from "./jobs.mjs";
-import {
-  evolutionBlock,
-  finalInstruction,
-  phaseLine,
-  progressLine,
-  say,
-  standardText,
-} from "./report.mjs";
+import { hear, note, untold } from "./news.mjs";
+import { finalInstruction, phaseOf, say } from "./report.mjs";
 import {
   advance,
   beginRun,
@@ -80,26 +74,23 @@ const reportInstruction = (run) =>
     run.outcome === "improved"
       ? `If the user later asks to take this upgrade back, run \`${run.command} undo ${run.run}\`. `
       : ""
-  }${finalInstruction(run)}`;
+  }${finalInstruction(run, untold(run))}`;
 
-function nextText(run, phaseBefore) {
+/** What to do now: the subagents to start, and what the user has not been told yet. */
+function nextText(run) {
   if (run.reported) {
     return "That run is over and the user has its result. Nothing is left to do for it: say nothing about it and end your turn.";
   }
   if (run.status === "done") return reportInstruction(run);
   if (run.status !== "running") return endText(run);
   const start = toStart(run);
-  const again = `Do not wait or poll: a notice arrives by itself when a subagent is finished. Then run \`${run.command} next\` again.`;
-  if (run.phase === phaseBefore && !start) {
-    return `Nothing to do now, ${atWork(run)} subagent(s) are at work. ${again} End your turn. ${say(progressLine(run))}`;
-  }
-  // The same news is not told twice: more subagents of a step the user has heard of.
-  const news = phaseLine(run);
-  const line = news === run.told ? progressLine(run) : news;
-  saveRun(Object.assign(run, { told: news }));
-  const card = run.phase !== phaseBefore && (run.phase === "optimize" || run.phase === "verify");
-  const end = `${again} End your turn. ${say(card ? `${line}\n\n${evolutionBlock(run)}` : line)}`;
-  return start ? `${start}\n\n${end}` : end;
+  const news = untold(run);
+  const then = start ? "Once they are started, end your turn" : "End your turn now";
+  const later = `When the next step is due, a notice opens a new turn, and in that one you run \`${run.command} next\`. Until then nothing is left to do: no \`next\`, no sleep, no look at the subagents.`;
+  const message = news
+    ? `${then} with one message to the user; it takes the place of any an earlier command asked for and you have not written yet. ${later} ${say(news)}`
+    : `There is nothing new to tell the user. ${later} ${then}; if the user has written something in this turn, answer that first.`;
+  return start ? `${start}\n\n${message}` : message;
 }
 
 function undoText(agentDir, run) {
@@ -135,10 +126,12 @@ function runCommand(scratchpad, command, id) {
     beginRun(run, readJson(path.join(scratchpad, "evolve", run.run, "setup.json")));
     advance(run);
     if (run.status !== "running") return endText(run);
-    return `The standard is frozen.\n\n${toStart(run)}\n\nDo not wait or poll: a notice arrives by itself when one is finished. Then run \`${run.command} next\`. End your turn. ${say(standardText(run))}`;
+    note(run);
+    saveRun(run);
+    return `The standard is frozen.\n\n${nextText(run)}`;
   }
   if (command === "status") {
-    if (run.status === "running") return `${phaseLine(run)} ${atWork(run)} subagent(s) at work.`;
+    if (run.status === "running") return `${phaseOf(run).text} ${atWork(run)} subagent(s) at work.`;
     return run.status === "done" ? `The last run is over: ${run.outcome}.` : endText(run);
   }
   if (command === "stop") {
@@ -146,10 +139,9 @@ function runCommand(scratchpad, command, id) {
     return endText(run);
   }
   if (command === "report") {
-    return run.status === "done" ? reportInstruction(run) : nextText(run, run.phase);
+    return nextText(run);
   }
   if (command === "next") {
-    const before = run.phase;
     if (run.status === "running") {
       if (!holdsAgent(run.agent_dir, run.run)) {
         stopRun(run, "it was idle for so long that another conversation took over the Agent");
@@ -157,13 +149,16 @@ function runCommand(scratchpad, command, id) {
       }
       recover(run.agent_dir);
       const stood = standOf(run);
-      observe(run, readSession(run.agent_dir, run.session));
+      const records = readSession(run.agent_dir, run.session);
+      hear(run, records);
+      observe(run, records);
       advance(run);
+      if (run.status === "running") note(run);
       // Only a step that moved counts as progress; asking for `next` alone does not.
       if (standOf(run) !== stood) run.stalls = 0;
       saveRun(run);
     }
-    return nextText(run, before);
+    return nextText(run);
   }
   throw new RunError(`unknown command "${command}"`);
 }

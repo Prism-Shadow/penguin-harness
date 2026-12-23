@@ -287,6 +287,16 @@ export class Chat {
   forgetful = 0;
   /** Whether it rewords the answer it passes on, for that many turns. */
   rewording = 0;
+  /** Whether it runs every command a second time before it says anything. */
+  hasty = false;
+  /** Whether it says something of its own instead of the news it was handed, for that many turns. */
+  mute = 0;
+  /** Whether all the subagents at work end at once, each with a notice in the same turn. */
+  burst = false;
+  /** What the stop hook asked the harness to keep back, and the subagents whose notices wait. */
+  private hold: { hold_notices: string[]; until: string[] } | null = null;
+  private readonly settled: string[] = [];
+  private turnOpen = false;
 
   constructor(
     readonly stage: Stage,
@@ -419,15 +429,18 @@ export class Chat {
     this.said.push(text);
     this.message({ type: "text", role: "assistant", text });
     this.event_(end === "abort" ? { type: "abort" } : { type: "request_end", status: end });
+    this.turnOpen = false;
     const answer = this.hook("stop.mjs", { hook: "stop" });
     if (answer?.output) this.event = answer.output;
+    this.hold = answer?.until ? answer : null;
     return answer;
   }
 
   /** The harness reports a subagent as over, which opens a turn. */
   notice(id: string, status = "completed") {
     this.working.delete(id);
-    this.event_({ type: "task_begin" });
+    if (!this.turnOpen) this.event_({ type: "task_begin" });
+    this.turnOpen = true;
     this.message({
       type: "text",
       role: "user",
@@ -438,8 +451,14 @@ export class Chat {
 
   /** What the main Agent says after a command: the text it was handed, or the finished report. */
   reply(printed: string): string {
-    const text = /below this line, .*\n\n([\s\S]*)$/.exec(printed)?.[1] ?? "Done.";
+    const text = /below this line, .*\n\n([\s\S]*)$/.exec(printed)?.[1];
+    // Nothing was handed over; a model asked to say nothing still writes something.
+    if (text === undefined) return "Still at work.";
     const last = printed.includes("Write your final message now");
+    if (!last && this.mute > 0) {
+      this.mute -= 1;
+      return "It is running.";
+    }
     if (last && this.forgetful > 0) {
       this.forgetful -= 1;
       return text.split("\n\n")[0]!;
@@ -451,18 +470,41 @@ export class Chat {
     return text;
   }
 
-  /** One finished subagent, and everything the main Agent does until its turn may end. */
+  /**
+   * One finished subagent. The harness keeps its notice back as the stop hook asked; once it may
+   * go, with those that wait, the main Agent has a turn and does everything until that may end.
+   */
   step(script: Script): boolean {
-    const [id, job] = [...this.working][0] ?? [];
-    if (!id || !job) return false;
-    this.stage.perform(job.dir, script);
-    this.notice(id);
-    let printed = this.run("next");
+    const ended = [...this.working].filter(([id]) => !this.settled.includes(id));
+    if (ended.length === 0) return false;
+    for (const [id, job] of this.burst ? ended : ended.slice(0, 1)) {
+      this.stage.perform(job.dir, script);
+      this.settled.push(id);
+    }
+    const waits = this.hold?.until.some((id) => !this.settled.includes(id));
+    const held = waits ? [...this.hold!.hold_notices, ...this.hold!.until] : [];
+    const due = this.settled.filter((id) => !held.includes(id));
+    if (due.length === 0) return true;
+    for (const id of due) {
+      this.settled.splice(this.settled.indexOf(id), 1);
+      this.notice(id);
+    }
+    this.settle(this.next());
+    return true;
+  }
+
+  private next() {
+    const printed = this.run("next");
+    return this.hasty ? this.run("next") : printed;
+  }
+
+  /** Says what a command asked for, and goes on for as long as the stop hook asks for more. */
+  private settle(printed: string) {
     for (let turn = 0; turn < 6; turn += 1) {
       const answer = this.endTurn(this.reply(printed));
-      if (answer?.decision !== "continue") return true;
+      if (answer?.decision !== "continue") return;
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
-      printed = answer.input.includes(" next`") ? this.run("next") : answer.input;
+      printed = answer.input.includes(" next`") ? this.next() : answer.input;
     }
     throw new Error("the stop hook never let go");
   }
@@ -477,7 +519,8 @@ export class Chat {
   evolve(prompt: string, script: Script, setup?: object) {
     this.stage.restart();
     this.send(prompt);
-    this.endTurn(this.reply(this.begin(setup)));
+    const printed = this.begin(setup);
+    this.settle(this.hasty ? this.next() : printed);
     this.play(script);
     return this.said.at(-1)!;
   }

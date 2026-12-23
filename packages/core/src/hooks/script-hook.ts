@@ -181,7 +181,8 @@ function scalarRecord(value: unknown): Record<string, string | number | boolean>
 
 /**
  * Narrows a script's answer to a StopHookResult: unknown fields are dropped, wrong-typed
- * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`.
+ * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`, and
+ * `hold_notices` with `until` read as the {@link NoticeHold} they spell.
  */
 export function parseStopHookResult(value: unknown): StopHookResult | undefined {
   const v = objectAnswer(value);
@@ -199,8 +200,14 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
     };
   }
+  const notices = stringList(v.hold_notices);
+  const until = stringList(v.until);
+  if (notices.length > 0 && until.length > 0) result.hold = { notices, until };
   return result;
 }
+
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 
 /** Narrows a script's answer to a PreToolUseHookResult: unknown decisions and non-scalar output values are dropped. */
 export function parsePreToolUseResult(value: unknown): PreToolUseHookResult | undefined {

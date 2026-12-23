@@ -725,7 +725,7 @@ export const en: GalleryStrings = {
       inlineBusy: "Preparing",
       toggle: "Composer toggle",
       toggleHint:
-        "A switch that stays in the composer's toolbar: filled with the accent while on, its words unchanged; a narrow card keeps the mark alone.",
+        "A switch that stays in the composer's toolbar: filled with the accent while on, its words unchanged; a card short of room keeps the mark alone.",
       toggleLabel: "Double check",
       toggleTooltip: "Checks the answer before giving it",
       record: "Dictation button",
