@@ -14,6 +14,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { pageAction } from "./page-actions.mjs";
 
 const BASE = process.env.BASE_URL;
 const U = "seeduser";
@@ -51,7 +52,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
   expect(libraryNames).not.toContain("agent-state-gix");
 
   await page.goto(`${BASE}/agents`);
-  await page.getByRole("button", { name: "手动创建", exact: true }).first().click();
+  await (await pageAction(page, "手动创建")).click();
 
   const idField = page.getByRole("textbox", { name: /^Agent id/ });
   await expect(idField).toBeVisible();
@@ -120,7 +121,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
 
   // —— Creating without picking anything leaves a plain Agent ——
   await page.goto(`${BASE}/agents`);
-  await page.getByRole("button", { name: "手动创建", exact: true }).first().click();
+  await (await pageAction(page, "手动创建")).click();
   await page.getByRole("textbox", { name: /^Agent id/ }).fill("plain_agent");
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await page.waitForURL(/\/agents\/plain_agent$/);

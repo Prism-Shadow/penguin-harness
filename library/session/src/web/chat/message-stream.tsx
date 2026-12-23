@@ -78,6 +78,7 @@ import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import {
   createStreamFollow,
+  fillUpToPixel,
   followToBottom,
   holdPlace,
   placeOf,
@@ -954,6 +955,8 @@ export const MessageStream = memo(function MessageStream({
     followRef.current = nextFollow;
   }
   const follow = followRef.current;
+  const writingRef = useRef(ctx.taskRunning);
+  writingRef.current = ctx.taskRunning;
   // Back-to-bottom button visibility (a flag beside the follow object, which mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -1578,6 +1581,9 @@ export const MessageStream = memo(function MessageStream({
             clientHeight: viewportHeight,
           });
         } else {
+          if (contentHeight !== null && !writingRef.current) {
+            fillUpToPixel(el.firstElementChild as HTMLElement, contentHeight);
+          }
           followToBottom(el, follow);
         }
       } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {

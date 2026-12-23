@@ -509,7 +509,10 @@ test("words typed at once after a conversation was chosen never go to the one th
     await row(page, left).click();
     await expect(words).toHaveValue("");
   }
-  const sent = calls.filter(({ method, path }) => method === "POST" && path.includes(left));
+  // A page also asks about its conversation's folder with a POST.
+  const sent = calls.filter(
+    ({ method, path }) => method === "POST" && path.includes(left) && !path.endsWith("/files/stat"),
+  );
   expect(sent, "sent to the conversation that was left").toEqual([]);
 
   // Chosen, and given up for the one on screen before it was there: that one goes on as it was.
@@ -1078,11 +1081,22 @@ test("the files a reply names are listed from the first frame", async ({ page })
   expect(put.ok(), await put.text()).toBeTruthy();
   // Later than the messages would wait: a card that hangs on this question is seen to arrive.
   const socket = await watchSocket(page);
-  const asks = (call) => call.path.endsWith("/files/stat");
+  // Asked about no file, it says whether the conversation's folder is there: another question.
+  const asks = ({ path, body }) => path.endsWith("/files/stat") && body.paths.length > 0;
   socket.slowDown((call) => (asks(call) ? 1500 : 0));
 
   await page.goto(`${BASE}/chat/${other}`);
   await expect(row(page, report)).toBeVisible();
+  // The reply names its files in the font of code. That comes before anything on the page wants
+  // it: fetched with the reply, it moves the lines by the difference to the system's font.
+  const fonts = () =>
+    page.evaluate(() =>
+      [...document.fonts]
+        .filter((font) => font.status === "loaded")
+        .map((font) => font.family)
+        .join(),
+    );
+  await expect.poll(fonts).toContain("Mono");
   const card = page.locator("[data-pane] [data-slot=changes]").last();
   for (const visit of ["first", "second"]) {
     const { moved } = await open(page, report, visit === "second");
@@ -1149,7 +1163,11 @@ for (const [when, ms] of [
     for (const visit of ["first", "second"]) {
       const { moved, seen } = await open(page, sketched, visit === "second");
       if (when === "soon" || visit === "second") expect(moved, `${visit} visit`).toEqual([]);
-      const under = seen.map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      // A first visit may still be reading its messages in the first frames, with no row to measure.
+      const under = seen
+        .filter(({ reading }) => !reading)
+        .map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      expect(under.length, "frames with the text there").toBeGreaterThan(0);
       expect(Math.max(...under) - Math.min(...under), "the text under them").toBeLessThanOrEqual(1);
 
       const sketch = await reply.locator('img[alt="A sketch"]').boundingBox();

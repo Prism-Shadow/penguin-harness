@@ -198,7 +198,11 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   await expect(appWindow(page).locator("iframe[title='Clear']")).toBeVisible();
   await page.waitForTimeout(300);
   expect(await coveredPoints(page)).toEqual([]);
-  await expect(row(page)).toHaveAttribute("aria-current", "page");
+  // One row is lit: the conversation's, whose panel the app is in.
+  await expect(row(page)).not.toHaveAttribute("aria-current");
+  await expect(
+    page.locator(`[data-slot=sidebar] [data-session-id="${sessionId}"]`).first(),
+  ).toHaveAttribute("aria-current", "page");
   // Tag the frame's document, to tell the same frame from a new one.
   await appWindow(page)
     .locator("iframe[title='Clear']")

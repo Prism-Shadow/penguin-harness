@@ -14,6 +14,10 @@
  *   the base (Frost)   base `:root`                     dark `:root.dark`                  ui-base
  *   any other pack     base `:root[data-theme="<id>"]`  dark `:root[data-theme="<id>"].dark`  ui-theme
  *
+ * A built-in pack writes that `:root` as {@link SCOPED_ROOT}, so its tokens also resolve inside an
+ * element that carries `data-theme-scope` (a small picture of the theme in a page that wears
+ * another one); an imported pack writes the bare root. The analysis reads both as `:root`.
+ *
  * The base rule declares contract names with their light values, plus the gray bridge that
  * re-points Tailwind's own palette variables. The dark rule matches the same root and declares
  * only what dark changes, so a mode is the base rule overlaid with that mode's own rule (light has
@@ -123,6 +127,13 @@ export function analyzePack(id: string, themesDir: string = THEMES_DIR): ThemeFi
   return analyzeThemeFile(readPackSources(join(themesDir, id)), id);
 }
 
+/** The root of a built-in pack's token rules: the page, or an element that shows the theme. */
+export const SCOPED_ROOT = ":is(:root, [data-theme-scope])";
+
+/** `selector` with {@link SCOPED_ROOT} read as the root it is on a page. */
+const onRoot = (selector: string) =>
+  selector.startsWith(SCOPED_ROOT) ? `:root${selector.slice(SCOPED_ROOT.length)}` : selector;
+
 /** Whether `themeId` is the base pack, whose rules sit on the bare root in `ui-base`. */
 const isBase = (themeId: string) => themeId === INITIAL_THEME_ID;
 
@@ -211,7 +222,7 @@ export function analyzeThemeFile(
     );
     if (rule.declarations.some((d) => d.name.startsWith("--ui-"))) declaresTokens = true;
     if (custom.length === 0) continue;
-    const selectors = selectorList(rule.selector);
+    const selectors = selectorList(rule.selector).map(onRoot);
 
     const preset = presetOf(selectors);
     if (preset !== null) {
