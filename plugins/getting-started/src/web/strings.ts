@@ -7,7 +7,7 @@ const zh = {
   fold: "收起",
   close: "关闭",
   skip: "跳过",
-  closing: "最初的几步都走完了。之后可以在「设置 › 新手引导」里再看。",
+  closing: "引导到这里就结束了。之后可以在「设置 › 新手引导」里再看。",
 
   titles: {
     model: "设置模型",
@@ -29,9 +29,10 @@ const zh = {
       description: "示例已经写好，也可以换成你自己的问题。",
       action: "打开新对话",
     },
+    // The figures are the refund-bot runs recorded for the self-evolution plugin; run it again to change them.
     evolve: {
       description:
-        "写一个退票客服机器人，看它答错在哪、怎么改好。在后台运行，耗时和花费都是普通回答的数倍。",
+        "写一个退票机器人，在后台打分、改进、重考。新版得分更高才换上，否则保持原样。DeepSeek flash 实测 6 至 20 分钟、0.37 至 1.09 美元（高峰价），其他模型会不同。",
       action: "打开示例",
     },
     evolveRunning: {
@@ -74,12 +75,12 @@ const en: typeof zh = {
   fold: "Fold",
   close: "Close",
   skip: "Skip",
-  closing: "Those are the first steps. You can find them again in Settings › Get started.",
+  closing: "That is the end of the guide. You can find it again in Settings › Get started.",
 
   titles: {
     model: "Set up a model",
     message: "Send your first message",
-    evolve: "Run your first self-evolution",
+    evolve: "Run one self-evolution",
     app: "Install your first app",
     customise: "Change your first plugin",
     messaging: "Connect a messaging app",
@@ -98,7 +99,7 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "Build a refund bot, see where it slips and how it gets better. It runs in the background and takes several times as long, and costs several times as much, as a normal answer.",
+        "Build a refund bot; in the background it is scored, improved and tried again. The agent takes the new version only if it scores higher, else it stays as it was. Measured with DeepSeek flash: 6 to 20 minutes and 0.37 to 1.09 USD at peak price. Other models differ.",
       action: "Open the example",
     },
     evolveRunning: {

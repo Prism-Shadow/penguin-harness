@@ -504,6 +504,7 @@ function FloatingLauncher({
     <div
       ref={rootRef}
       data-testid="dock-launcher"
+      data-corner-keep="content"
       data-fan={fan?.phase ?? "closed"}
       onKeyDown={onRootKeyDown}
       onBlur={onRootBlur}

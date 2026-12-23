@@ -2484,12 +2484,12 @@ export const en: GalleryStrings = {
       again: "Start over",
       states: { todo: "To do", running: "Running", done: "Done", skipped: "Skipped" },
       running: "It is running in the background, so you can carry on with the next steps.",
-      end: "Those are the first steps. You can find them again in Settings.",
+      end: "That is the end of the guide. You can find it again in Settings.",
       steps: {
         model: ["Set up a model", "Connect a provider or add your own API key.", "Set up a model"],
         message: ["Send your first message", "An example is written for you.", "Open a new chat"],
         evolve: [
-          "Run your first self-evolution",
+          "Run one self-evolution",
           "Slower than a normal answer, and it costs more.",
           "Open the example",
         ],

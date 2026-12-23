@@ -5,12 +5,15 @@
  * - The panel (`CornerWindow`'s frame) lists the steps in order and opens one at a time: what the
  *   step gives, one button, and Skip. A step that is done or skipped is one quiet row whose mark
  *   says so; a skipped one can still be opened. A step may say what came of it after its name.
- * - The pill is the progress alone, a small ring and "2/6", so that it covers next to nothing.
+ *   A panel held short scrolls inside, the open step in view.
+ * - The pill is the progress alone, a small ring and "2/6", so that it covers next to nothing. One
+ *   that stands in for a panel nobody folded says its title too.
  * - The closing line stands where the panel stood, and is closed like it.
  *
  * Everything is the caller's: which steps there are and what they say, which one is open, and
  * where any of it stands. Nothing here is modal, moves by itself or asks for attention.
  */
+import { useEffect, useRef } from "react";
 import type { ReactNode, Ref } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
@@ -65,7 +68,10 @@ function StepMark({ state, label }: { state: GuideStepState; label: string }) {
   }
   if (state === "running") {
     return (
-      <span className="flex w-4 shrink-0 justify-center text-fg-muted">
+      <span
+        className="flex shrink-0 justify-center text-fg-muted"
+        style={{ width: ICON_SIZE.navRow }}
+      >
         <Spinner label={label} />
       </span>
     );
@@ -79,7 +85,10 @@ function StepMark({ state, label }: { state: GuideStepState; label: string }) {
   }
   // An empty circle at the check's own radius, so a row does not move when it is ticked.
   return (
-    <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+    <span
+      className="flex shrink-0 items-center justify-center"
+      style={{ width: ICON_SIZE.navRow, height: ICON_SIZE.navRow }}
+    >
       <span className="h-3 w-3 rounded-full border-[1.5px] border-line-emphasis" />
     </span>
   );
@@ -116,9 +125,9 @@ function StepRow({
       )}
     </>
   );
-  const row = `flex w-full items-center ${ICON_GAP.menu} rounded-control px-2 py-1.5 text-left`;
+  const row = `flex w-full items-center ${ICON_GAP.menu} rounded-control px-2 py-1 text-left`;
   return (
-    <li data-guide-step={step.id} data-state={step.state}>
+    <li data-guide-step={step.id} data-state={step.state} data-open={open}>
       {step.state === "done" ? (
         <div className={row}>{heading}</div>
       ) : (
@@ -133,7 +142,10 @@ function StepRow({
       )}
       {open && step.state !== "done" && (
         // Under the title: the row's padding, the mark and the gap.
-        <div className="pb-2 pl-8 pr-2">
+        <div
+          className="pb-2 pr-2"
+          style={{ paddingLeft: `calc(var(--spacing) * 4 + ${ICON_SIZE.navRow}px)` }}
+        >
           {step.description !== undefined && (
             <p className="text-xs leading-relaxed text-fg-muted">{step.description}</p>
           )}
@@ -166,9 +178,21 @@ export function GuidePanel({
   onClose,
   closeLabel,
 }: GuidePanelProps) {
+  const body = useRef<HTMLDivElement>(null);
+  const held = steps.map((step) => step.state).join();
+  useEffect(() => {
+    const box = body.current;
+    const open = box?.querySelector<HTMLElement>('[data-open="true"]');
+    if (!box || !open) return;
+    const shown = box.getBoundingClientRect();
+    const row = open.getBoundingClientRect();
+    if (row.top < shown.top) box.scrollTop += row.top - shown.top;
+    else if (row.bottom > shown.bottom) box.scrollTop += row.bottom - shown.bottom;
+  }, [openId, held]);
   return (
     <CornerWindow
       fill
+      bodyRef={body}
       title={title}
       note={`${doneOf(steps)}/${steps.length}`}
       actions={[{ id: "fold", glyph: ICONS.chevronDown, label: foldLabel, onClick: onFold }]}
@@ -194,12 +218,15 @@ export function GuidePanel({
 export function GuidePill({
   done,
   total,
+  title,
   label,
   onOpen,
   ref,
 }: {
   done: number;
   total: number;
+  /** Drawn before the count, for a reader who has not met the panel yet. */
+  title?: string;
   /** The whole of it in words, since the pill shows figures only. */
   label: string;
   onOpen: () => void;
@@ -211,11 +238,12 @@ export function GuidePill({
       type="button"
       data-guide-pill=""
       aria-label={label}
-      data-tooltip={label}
+      data-tooltip={title === undefined ? label : undefined}
       onClick={onOpen}
       className={`flex items-center ${ICON_GAP.row} rounded-full border border-line bg-overlay py-1.5 pl-2 pr-3 text-xs text-fg shadow-lg transition-colors duration-150 hover:bg-surface-muted`}
     >
       <Ring size={16} width={2.5} tone="success" max={total} segments={[{ value: done }]} />
+      {title !== undefined && <span>{title}</span>}
       <span className="tabular-nums">
         {done}/{total}
       </span>

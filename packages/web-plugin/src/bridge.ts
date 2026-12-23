@@ -125,7 +125,7 @@ export interface PageCorner {
   /** The most room there is for it. */
   readonly maxWidth: number;
   readonly maxHeight: number;
-  /** Whether all of it stands there without covering anything; false asks it to fold or scroll. */
+  /** Whether it stands there without covering the page's content; false asks it to fold. */
   readonly fits: boolean;
 }
 
@@ -155,11 +155,17 @@ export interface WebHost {
   useCurrentProject(): CurrentProject | null;
   /**
    * A hook: where the panel in `ref` stands in the page's bottom-right corner, clear of the
-   * composer with its notices, the progress cards, the downloads and the docks, followed as the
-   * page changes; null while there is no corner to stand in (an app's window in front, a dock in
-   * full screen). One panel at a time: two would share the place.
+   * composer with its notices, a call waiting for approval, the progress cards, the downloads and
+   * the docks, and, while it fits, of the page's own content. Followed as the page changes; null
+   * while there is no corner to stand in (an app's window in front, a dock in full screen).
+   * `minHeight` (rem) is the least height the panel works in with its body scrolling
+   * (`CornerWindow`'s); without it the panel asks for its whole height. One panel at a time: two
+   * would share the place.
    */
-  usePageCorner(ref: RefObject<HTMLElement | null>): PageCorner | null;
+  usePageCorner(
+    ref: RefObject<HTMLElement | null>,
+    options?: { minHeight?: number },
+  ): PageCorner | null;
   openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void;
   /** Whether that panel's tab is the shown one in an open dock. */
   isTabShown(kind: string): boolean;
@@ -286,8 +292,11 @@ export function useCurrentProject(): CurrentProject | null {
   return need("useCurrentProject")();
 }
 
-export function usePageCorner(ref: RefObject<HTMLElement | null>): PageCorner | null {
-  return need("usePageCorner")(ref);
+export function usePageCorner(
+  ref: RefObject<HTMLElement | null>,
+  options?: { minHeight?: number },
+): PageCorner | null {
+  return need("usePageCorner")(ref, options);
 }
 
 export function openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void {

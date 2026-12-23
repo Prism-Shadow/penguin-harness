@@ -6,20 +6,33 @@
  *   the composer too, it stands above both.
  * - Given something in the way only further left or higher, the corner itself is kept.
  * - Given no space that holds the panel whole, it is told it does not fit and gets the tallest one.
+ * - Given a panel whose body can scroll, a space that holds its least height is enough.
+ * - Given the page's content in the way, it is told it does not fit, and the place it gets covers
+ *   content only, never the composer; beside or below the content it fits.
  * - Given a page narrower than the panel, its width is the page's.
  * - Given docks beside the page, the corner is the page's, not the window's.
  */
 import { describe, expect, it } from "vitest";
-import { placeInPageCorner, type Box } from "../src/lib/page-corner";
+import { placeInPageCorner, type Box, type PanelSize } from "../src/lib/page-corner";
 
 const VIEW = { width: 1440, height: 900, edge: 16 };
 const PAGE: Box = { left: 280, right: 1440, top: 48, bottom: 900 };
 const PANEL = { width: 320, height: 300 };
 const COMPOSER: Box = { left: 460, right: 1260, top: 780, bottom: 880 };
 
+interface Options {
+  content: Box[];
+  size: PanelSize;
+  view: typeof VIEW;
+}
+
 /** Where the panel ends up, as a box. */
-function stand(area: Box, obstacles: Box[], size = PANEL, view = VIEW) {
-  const corner = placeInPageCorner(area, obstacles, size, view);
+function stand(
+  area: Box,
+  always: Box[],
+  { content = [], size = PANEL, view = VIEW }: Partial<Options> = {},
+) {
+  const corner = placeInPageCorner(area, { always, content }, size, view);
   const right = view.width - corner.right;
   const bottom = view.height - corner.bottom;
   const width = Math.min(size.width, corner.maxWidth);
@@ -63,9 +76,29 @@ describe("the page's corner", () => {
     expect(placed.box.bottom - placed.box.top).toBeGreaterThan(200);
   });
 
+  it("takes a short space when its body can scroll", () => {
+    const low: Box = { ...COMPOSER, top: 400, bottom: 640 };
+    expect(stand(PAGE, [low], { size: { ...PANEL, height: 500 } }).fits).toBe(false);
+    const placed = stand(PAGE, [low], { size: { ...PANEL, height: 500, minHeight: 200 } });
+    expect(placed.fits).toBe(true);
+    expect(placed.box.top).toBeGreaterThan(low.bottom);
+    expect(placed.box.bottom).toBe(884);
+  });
+
+  it("stands beside the page's content, and over it only without fitting", () => {
+    const messages: Box = { left: 460, right: 1260, top: 60, bottom: 760 };
+    const over = stand(PAGE, [COMPOSER], { content: [messages] });
+    expect(over.fits).toBe(false);
+    expect(covers(over.box, COMPOSER)).toBe(false);
+    const wide = { width: 1920, height: 900, edge: 16 };
+    const beside = stand({ ...PAGE, right: 1920 }, [COMPOSER], { content: [messages], view: wide });
+    expect(beside.fits).toBe(true);
+    expect(covers(beside.box, messages)).toBe(false);
+  });
+
   it("takes a narrow page's width", () => {
     const phone: Box = { left: 0, right: 320, top: 48, bottom: 700 };
-    const placed = stand(phone, [], PANEL, { width: 320, height: 700, edge: 16 });
+    const placed = stand(phone, [], { view: { width: 320, height: 700, edge: 16 } });
     expect(inside(placed.box, phone)).toBe(true);
   });
 

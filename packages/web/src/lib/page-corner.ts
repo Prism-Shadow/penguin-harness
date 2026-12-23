@@ -5,10 +5,14 @@
  *
  * - The page is the area a page registers ({@link usePageCornerArea}: the conversation, without
  *   its toolbar and its docks), else the main column.
- * - The panel stands clear of the chat composer with its notices and approvals, and of the app's
- *   own corner column, the progress cards and the downloads (corner-clearance.ts).
- * - It takes the lowest free space that holds it whole. When none does, it is given the tallest one,
- *   and told that it does not fit: it can fold itself, or scroll inside that height.
+ * - Never covered: the chat composer with its notices, the app's own corner column with the
+ *   progress cards and the downloads (corner-clearance.ts), and whatever is marked
+ *   `data-corner-keep="always"` (a call waiting for approval).
+ * - Covered only when the reader asks for the panel: what is marked `data-corner-keep="content"`,
+ *   the page's own content (the messages, the start page's column, the dock launcher).
+ * - It takes the lowest free space that holds it, whole or with its body scrolling
+ *   (`minHeight`). When none does without covering content, it is told that it does not fit, and
+ *   given a place that covers content only: it can fold itself, or stand there if asked for.
  * - There is no corner while an app's window is in front, a dock is full screen, or company mode is
  *   shown, whose pages register no composer.
  */
@@ -30,12 +34,42 @@ export interface Box {
   bottom: number;
 }
 
+/** What a corner's panel stands clear of: `always`, and `content` unless the reader asks for it. */
+export interface CornerObstacles {
+  always: readonly Box[];
+  content: readonly Box[];
+}
+
+export interface PanelSize {
+  width: number;
+  height: number;
+  /** The least height it works in, its body scrolling; its whole height when omitted. */
+  minHeight?: number;
+}
+
+interface View {
+  width: number;
+  height: number;
+  edge: number;
+}
+
 /** Where a panel of `size` stands in `area` clear of `obstacles`, all in window coordinates. */
 export function placeInPageCorner(
   area: Box,
+  obstacles: CornerObstacles,
+  size: PanelSize,
+  view: View,
+): PageCorner {
+  const clear = standClearOf(area, [...obstacles.always, ...obstacles.content], size, view);
+  if (clear.fits) return clear;
+  return { ...standClearOf(area, obstacles.always, size, view), fits: false };
+}
+
+function standClearOf(
+  area: Box,
   obstacles: readonly Box[],
-  size: { width: number; height: number },
-  view: { width: number; height: number; edge: number },
+  size: PanelSize,
+  view: View,
 ): PageCorner {
   const right = area.right - view.edge;
   const left = Math.max(area.left + view.edge, right - size.width);
@@ -52,14 +86,15 @@ export function placeInPageCorner(
     floor = Math.min(floor, o.top - GAP_PX);
   }
   spaces.push({ floor, height: floor - top });
-  const whole = spaces.find((space) => space.height >= size.height);
-  const best = whole ?? spaces.reduce((a, b) => (b.height > a.height ? b : a));
+  const least = Math.min(size.height, size.minHeight ?? size.height);
+  const enough = spaces.find((space) => space.height >= least);
+  const best = enough ?? spaces.reduce((a, b) => (b.height > a.height ? b : a));
   return {
     right: view.width - right,
     bottom: view.height - best.floor,
     maxWidth: Math.max(0, right - area.left - view.edge),
     maxHeight: Math.max(0, best.height),
-    fits: whole !== undefined,
+    fits: enough !== undefined,
   };
 }
 
@@ -95,19 +130,32 @@ function wholeHeight(panel: HTMLElement): number {
   return panel.offsetHeight + (body === null ? 0 : body.scrollHeight - body.clientHeight);
 }
 
-function measure(panel: HTMLElement | null): PageCorner | null {
+const kept = (main: HTMLElement, how: "always" | "content"): HTMLElement[] =>
+  [...main.querySelectorAll<HTMLElement>(`[data-corner-keep="${how}"]`)].filter(onScreen);
+const boxesOf = (elements: readonly HTMLElement[]) =>
+  elements.map((element) => element.getBoundingClientRect());
+
+function measure(panel: HTMLElement | null, minHeightRem: number | undefined): PageCorner | null {
   const main = viewport();
   if (main === null || main.querySelector("[data-fullscreen]") !== null) return null;
   const area = [...areas].filter(onScreen).at(-1) ?? main;
-  const obstacles = [
-    ...cornerSurfaces().filter(onScreen),
-    ...document.querySelectorAll<HTMLElement>("[data-corner-column]"),
-  ].map((element) => element.getBoundingClientRect());
+  const obstacles = {
+    always: boxesOf([
+      ...cornerSurfaces().filter(onScreen),
+      ...document.querySelectorAll<HTMLElement>("[data-corner-column]"),
+      ...kept(main, "always"),
+    ]),
+    content: boxesOf(kept(main, "content")),
+  };
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   return placeInPageCorner(
     area.getBoundingClientRect(),
     obstacles,
-    { width: panel?.offsetWidth ?? 0, height: panel === null ? 0 : wholeHeight(panel) },
+    {
+      width: panel?.offsetWidth ?? 0,
+      height: panel === null ? 0 : wholeHeight(panel),
+      ...(minHeightRem !== undefined ? { minHeight: minHeightRem * rem } : {}),
+    },
     { width: window.innerWidth, height: window.innerHeight, edge: EDGE_REM * rem },
   );
 }
@@ -122,8 +170,17 @@ const same = (a: PageCorner | null, b: PageCorner | null): boolean =>
     a.maxHeight === b.maxHeight &&
     a.fits === b.fits);
 
-/** Where the panel in `ref` stands in the page's corner, followed as the page changes; null while there is no corner to stand in. */
-export function usePageCorner(ref: RefObject<HTMLElement | null>): PageCorner | null {
+/** How long the page may change before the corner is measured again, ms: a reply changes it many times a second. */
+const SETTLE_MS = 150;
+
+/**
+ * Where the panel in `ref` stands in the page's corner, followed as the page changes; null while
+ * there is no corner to stand in. `minHeight` is in rem, as the panel's own sizes are.
+ */
+export function usePageCorner(
+  ref: RefObject<HTMLElement | null>,
+  { minHeight }: { minHeight?: number } = {},
+): PageCorner | null {
   const location = useLocation();
   const away = windowInFront(location) !== null || /^\/org(\/|$)/.test(location.pathname);
   const [corner, setCorner] = useState<PageCorner | null>(null);
@@ -134,7 +191,7 @@ export function usePageCorner(ref: RefObject<HTMLElement | null>): PageCorner | 
     }
     let frame = 0;
     const update = () => {
-      const next = measure(ref.current);
+      const next = measure(ref.current, minHeight);
       setCorner((current) => (same(current, next) ? current : next));
     };
     // The boxes that move the corner: the page's areas, the app's corner column, the panel itself.
@@ -142,9 +199,9 @@ export function usePageCorner(ref: RefObject<HTMLElement | null>): PageCorner | 
     const watch = () => {
       resized?.disconnect();
       const main = viewport();
-      for (const box of [main, ...areas, ref.current]) if (box !== null) resized?.observe(box);
-      const column = document.querySelector("[data-corner-column]");
-      if (column !== null) resized?.observe(column);
+      const boxes = [main, ...areas, ref.current, document.querySelector("[data-corner-column]")];
+      if (main !== null) boxes.push(...kept(main, "always"), ...kept(main, "content"));
+      for (const box of boxes) if (box !== null) resized?.observe(box);
       update();
     };
     watch();
@@ -153,24 +210,35 @@ export function usePageCorner(ref: RefObject<HTMLElement | null>): PageCorner | 
     areaListeners.add(watch);
     const stop = onCornerSurfacesMoved(update);
     window.addEventListener("resize", update);
+    let settling: ReturnType<typeof setTimeout> | null = null;
+    const settle = () => {
+      settling ??= setTimeout(() => {
+        settling = null;
+        watch();
+      }, SETTLE_MS);
+    };
+    // Scrolling moves what is kept clear, and scroll does not bubble.
+    window.addEventListener("scroll", settle, { capture: true, passive: true });
     const main = viewport();
-    const fullScreen =
-      typeof MutationObserver === "undefined" ? null : new MutationObserver(update);
+    const changed = typeof MutationObserver === "undefined" ? null : new MutationObserver(settle);
     if (main !== null) {
-      fullScreen?.observe(main, {
+      changed?.observe(main, {
         subtree: true,
+        childList: true,
         attributes: true,
-        attributeFilter: ["data-fullscreen"],
+        attributeFilter: ["data-fullscreen", "data-corner-keep"],
       });
     }
     return () => {
       cancelAnimationFrame(frame);
+      if (settling !== null) clearTimeout(settling);
       areaListeners.delete(watch);
       stop();
       window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", settle, { capture: true });
       resized?.disconnect();
-      fullScreen?.disconnect();
+      changed?.disconnect();
     };
-  }, [ref, away, location]);
+  }, [ref, away, location, minHeight]);
   return corner;
 }

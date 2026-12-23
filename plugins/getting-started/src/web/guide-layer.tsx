@@ -6,7 +6,7 @@
  *   screen, every quarter of a minute. Nothing is read for a guide that is put away.
  * - A step's button folds the panel, so the place it lands on is clear.
  * - Where the panel does not fit without covering something (usePageCorner), the pill stands in
- *   for it. Pressing the pill there opens the panel all the same, scrolling in the room there is.
+ *   for it. Pressing the pill there opens the panel all the same, over the page's content.
  * - Once no step is left the closing line takes its place, once, and the guide is finished.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -26,6 +26,8 @@ import { S } from "./strings";
 const POLL_MS = 15_000;
 /** Events come in bursts; one read follows them, ms. */
 const SETTLE_MS = 1_500;
+/** The panel works from the height of its header and one open step, in rem. */
+const PANEL_PLACE = { minHeight: 10.5 };
 /** How long the closing line stays unless it is closed, ms. */
 const CLOSING_MS = 12_000;
 
@@ -97,7 +99,16 @@ function Cornered({
   );
 }
 
-function Pill({ steps, onOpen }: { steps: readonly GuideStep[]; onOpen: () => void }) {
+function Pill({
+  steps,
+  named = false,
+  onOpen,
+}: {
+  steps: readonly GuideStep[];
+  /** It stands in for a panel the reader has not folded, so it says what it is. */
+  named?: boolean;
+  onOpen: () => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const corner = usePageCorner(box);
   const done = steps.filter((step) => step.state === "done").length;
@@ -106,6 +117,7 @@ function Pill({ steps, onOpen }: { steps: readonly GuideStep[]; onOpen: () => vo
       <GuidePill
         done={done}
         total={steps.length}
+        {...(named ? { title: S.title } : {})}
         label={S.progress(done, steps.length)}
         onOpen={onOpen}
       />
@@ -142,7 +154,7 @@ function Panel({
   onOpen: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const corner = usePageCorner(box);
+  const corner = usePageCorner(box, PANEL_PLACE);
   const [chosen, setChosen] = useState<GuideStepId | null>(null);
   const fits = corner?.fits === true;
   // Once it has room again, the reader's press has served its purpose: a dock opening later folds it.
@@ -173,7 +185,7 @@ function Panel({
           closeLabel={S.close}
         />
       </Cornered>
-      {!shown && corner !== null && <Pill steps={steps} onOpen={onOpen} />}
+      {!shown && corner !== null && <Pill steps={steps} named onOpen={onOpen} />}
     </>
   );
 }
