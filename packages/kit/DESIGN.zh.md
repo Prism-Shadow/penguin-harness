@@ -24,7 +24,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:b420c2c85191 -->
+<!-- en: "Color" sha256:5781fd92f28c -->
 
 每个中性色都是无彩色的（chroma 0）。各个平面（窗口框架、主面板、凹陷区、浮起的表面）遵循 Fluent 2 的分层（见「层级」）；其余中性色阶沿用 shadcn/ui。颜色只留给状态、品牌标志和 PenguinHarness 侧边栏里各个去处的强调色。
 
@@ -128,7 +128,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
 ## 层级
-<!-- en: "Elevation" sha256:f89df4d50688 -->
+<!-- en: "Elevation" sha256:c4cc881e0a86 -->
 
 深度遵循 Microsoft Fluent 2。两个概念分开看：
 
@@ -260,7 +260,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 简短的中文状态、错误或描述行（FieldError、被阻止或被允许的结果、确认描述）不能在行尾把一个词拆开（未询/问你）。给它加 `break-keep`，让它只在空格和标点处换行，或者改写句子，让换行落在逗号处。
 
 ## 焦点与状态
-<!-- en: "Focus and state" sha256:8d454aff8c3c -->
+<!-- en: "Focus and state" sha256:6522be128579 -->
 
 - 焦点是一个 2px 的冰川蓝色环，偏移 2px，仅在键盘聚焦时可见（`:focus-visible`）。
   所有可聚焦控件都使用同一套写法（`ring-2 ring-ring ring-offset-2 ring-offset-background`），文本输入框除外。

@@ -1156,7 +1156,7 @@ const RailEntry = memo(function RailEntry<K extends string>({
         // The sidebar's rule: the selected row is lighter than its ground, with an edge; hover is a
         // weak step the same way and leaves the text muted, so it never reads as a second one.
         active
-          ? "bg-sidebar-accent font-medium text-foreground shadow-[0_0_0_1px_var(--edge-soft)] hover:bg-sidebar-accent active:bg-sidebar-accent dark:shadow-[inset_0_0_0_1px_var(--edge-soft)]"
+          ? "bg-sidebar-accent font-medium text-foreground ring-1 ring-edge-soft hover:bg-sidebar-accent active:bg-sidebar-accent"
           : "text-muted-foreground hover:bg-sidebar-accent/30 hover:text-muted-foreground active:bg-sidebar-accent/65",
       )}
     >
