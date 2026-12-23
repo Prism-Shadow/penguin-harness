@@ -123,6 +123,12 @@ function getHighlighter() {
   return highlighter
 }
 
+/**
+ * Shiki leaves the rest of a line without colours after half a second. The first lines of a
+ * language take longer than that on a busy machine, and nobody waits for this thread.
+ */
+const TIME_LIMIT_MS = 10_000
+
 type Req = { id: number; code: string; lang: string }
 type Tok = { c: string; k?: string; f?: number }
 type Res = { id: number; tokens?: Tok[][]; error?: string }
@@ -147,10 +153,11 @@ scope.onmessage = (event) => {
           await shiki.loadLanguage(loader)
         }
       }
+      const options = { lang, theme: "penguin", tokenizeTimeLimit: TIME_LIMIT_MS }
       const raw =
         lang === "ansi"
-          ? code.split("\n").flatMap((line) => shiki.codeToTokens(line, { lang, theme: "penguin" }).tokens)
-          : shiki.codeToTokens(code, { lang, theme: "penguin" }).tokens
+          ? code.split("\n").flatMap((line) => shiki.codeToTokens(line, options).tokens)
+          : shiki.codeToTokens(code, options).tokens
       const tokens: Tok[][] = raw.map((line) =>
         line.map((tok) => {
           const out: Tok = { c: tok.content }
