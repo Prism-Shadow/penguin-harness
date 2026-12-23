@@ -34,7 +34,7 @@ function write(rel: string, content: string | Buffer | object): string {
 }
 
 const LOG = "@prismshadow/penguin-server#Log";
-const method = { params: [], returns: { void: true } };
+const method = { params: [], returns: { void: true as const } };
 
 /** The platform's interfaces, where `Log` has gained a method since the plugin was built. */
 bindPluginPlatformPorts({
