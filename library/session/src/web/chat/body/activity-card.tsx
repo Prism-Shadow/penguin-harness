@@ -22,8 +22,12 @@
  * did, so a folded value is fetched only for a step the reader asked for.
  *
  * Closing a card whose line has scrolled out of view lands the view back on the card.
+ *
+ * A long run opens on the frame after the press, however many steps it has: the steps that can be
+ * seen under the line are drawn at once, the ones below the window a few per frame, each in the
+ * line it already has (`draw-later.ts`).
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Key, ReactNode } from "react";
 import {
   TraceCollapsible,
@@ -35,6 +39,7 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit";
 
+import { drawLater } from "../../draw-later";
 import { tokenEase, tokenMs } from "../../lib/motion-token";
 import { Presence, usePresence, useSwapFade } from "../presence";
 import {
@@ -67,6 +72,8 @@ export interface ActivityGroupRow {
   summary?: ActivityStepSummary | (() => ActivityStepSummary | undefined);
   needsAction?: boolean;
   active?: boolean;
+  /** One line while it is closed, so that line can hold its place until it is drawn. */
+  oneLine?: boolean;
 }
 
 export interface ActivityStepNavigation {
@@ -145,6 +152,26 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
   open: null,
   disclosures: new Map(),
 });
+
+/** A closed step and the gap under it, in px at the default text size. */
+const STEP_PITCH = 28;
+
+/**
+ * One step under the line. `later`: it is below the window as the body opens, so its line stands
+ * empty until its turn comes.
+ */
+function StepRow({ later, children }: { later: boolean; children: ReactNode }) {
+  const [drawn, setDrawn] = useState(!later);
+  const waits = later && !drawn;
+  // Drawn for another reason (a search needs every row): it stays.
+  if (!later && !drawn) setDrawn(true);
+  useEffect(() => (waits ? drawLater(() => setDrawn(true)) : undefined), [waits]);
+  return (
+    <div data-depth="1" className={waits ? "h-lh text-sm" : "min-w-0"}>
+      {waits ? null : children}
+    </div>
+  );
+}
 
 export function ActivityGroup({
   kind,
@@ -253,8 +280,16 @@ export function ActivityGroup({
         ? (view.open ?? pending)
         : pending || (view.open ?? (displayMode === "expanded" || running))));
 
+  // How many steps are drawn in the frame that opens the body: all, unless a press opened it.
+  const [atOnce, setAtOnce] = useState(Infinity);
+
   function toggle() {
     const landOnClose = shown && !finding && (compact || !pending);
+    if (!shown) {
+      const line = rootRef.current?.getBoundingClientRect();
+      const below = line ? Math.max(0, window.innerHeight - line.bottom) : Infinity;
+      setAtOnce(Math.ceil(below / STEP_PITCH) + 2);
+    }
     setView((prior) => {
       const next = { ...prior, open: !shown };
       writeGroupDisclosure(uiCtx, persistKey, next);
@@ -264,38 +299,6 @@ export function ActivityGroup({
       // Once the fold has run: a card closed from its pinned line is brought back into view.
       window.setTimeout(() => rootRef.current?.scrollIntoView({ block: "nearest" }), 260);
     }
-  }
-
-  function heldRows(): readonly ActivityGroupRow[] {
-    if (!stepNavigation) return rows ?? [];
-    return (rows ?? []).map((row) => {
-      const chosen = view.disclosures.get(row.key);
-      const expanded = chosen ?? displayMode === "expanded";
-      return {
-        ...row,
-        content: (
-          <HeldRow
-            control={{
-              open: finding || expanded,
-              requested: !finding && chosen === true,
-              toggle: () => {
-                if (!finding)
-                  setView((prior) => {
-                    const next = {
-                      ...prior,
-                      disclosures: new Map(prior.disclosures).set(row.key, !expanded),
-                    };
-                    writeGroupDisclosure(uiCtx, persistKey, next);
-                    return next;
-                  });
-              },
-            }}
-          >
-            {typeof row.content === "function" ? row.content() : row.content}
-          </HeldRow>
-        ),
-      };
-    });
   }
 
   const caption =
@@ -439,6 +442,60 @@ export function ActivityGroup({
   const everShownRef = useRef(shown);
   if (shown) everShownRef.current = true;
   const renderBody = shown || everShownRef.current;
+  const navigates = stepNavigation !== undefined;
+  // The same elements while only the body opens or closes: its steps have nothing to render then.
+  const stepRows = useMemo(
+    () =>
+      renderBody &&
+      rows?.map((row, index) => {
+        const content = typeof row.content === "function" ? row.content() : row.content;
+        if (!navigates) {
+          return (
+            <StepRow key={row.key} later={false}>
+              {content}
+            </StepRow>
+          );
+        }
+        const chosen = view.disclosures.get(row.key);
+        const expanded = chosen ?? displayMode === "expanded";
+        const open = finding || expanded;
+        const settled = row.oneLine === true && !row.active && !row.needsAction;
+        return (
+          <StepRow key={row.key} later={index >= atOnce && settled && !open}>
+            <HeldRow
+              control={{
+                open,
+                requested: !finding && chosen === true,
+                toggle: () => {
+                  if (!finding)
+                    setView((prior) => {
+                      const next = {
+                        ...prior,
+                        disclosures: new Map(prior.disclosures).set(row.key, !expanded),
+                      };
+                      writeGroupDisclosure(uiCtx, persistKey, next);
+                      return next;
+                    });
+                },
+              }}
+            >
+              {content}
+            </HeldRow>
+          </StepRow>
+        );
+      }),
+    [
+      renderBody,
+      rows,
+      navigates,
+      view.disclosures,
+      displayMode,
+      finding,
+      atOnce,
+      uiCtx,
+      persistKey,
+    ],
+  );
 
   if (!expandable) {
     return (
@@ -482,13 +539,7 @@ export function ActivityGroup({
         <TraceCollapsibleContent data-slot="body">
           {renderBody && (
             <div data-slot="rows" className="flex min-w-0 flex-col gap-2">
-              {rows !== undefined
-                ? heldRows().map((row) => (
-                    <div key={row.key} data-depth="1" className="min-w-0">
-                      {typeof row.content === "function" ? row.content() : row.content}
-                    </div>
-                  ))
-                : children}
+              {rows !== undefined ? stepRows : children}
               {hasActions && (
                 <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                   {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
