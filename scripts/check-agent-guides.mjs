@@ -40,7 +40,17 @@ const ABSENT = new Map([
 
 const ENDING = /\.(?:cjs|css|html|js|json|md|mdx|mjs|mts|sh|ts|tsx|yaml|yml)$/;
 /** What pnpm does itself, so no package.json has it. */
-const PNPM = new Set(["add", "dlx", "exec", "install", "rebuild", "remove", "update", "why"]);
+const PNPM = new Set([
+  "add",
+  "dlx",
+  "exec",
+  "install",
+  "link",
+  "rebuild",
+  "remove",
+  "update",
+  "why",
+]);
 
 const escape = (text) => text.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 
