@@ -1,6 +1,7 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
+import { measureTextsFirst } from "../lib/measure-order"
 import { ShimmerText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -159,6 +160,7 @@ function getSharedMetaWrapRO(): ResizeObserver | null {
   if (sharedMetaWrapROImpl !== ResizeObserver) {
     sharedMetaWrapRO?.disconnect()
     sharedMetaWrapROImpl = ResizeObserver
+    measureTextsFirst()
     sharedMetaWrapRO = new ResizeObserver((entries) => {
       updateMetaWrap(
         entries ? entries.map((entry) => entry.target as HTMLElement).filter((el) => metaWrapLines.has(el)) : metaWrapLines
