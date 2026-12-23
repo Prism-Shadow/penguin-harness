@@ -380,6 +380,13 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const configMended = useConfigMended(currentProject);
   const configNotice = useConfigNotice(currentProject);
   const bannerMounted = passwordBannerMounted || configNotice.mounted;
+  // The phone's top bar gives its row up as the last notice starts to close, and the notice takes
+  // the row's height as the space over it (`closing`, lib/swap-fade.ts): both close as one, and the
+  // page does not move a second time once the notice is gone.
+  const bannerShown = showPasswordBanner || configNotice.shown;
+  const closingBanner = bannerShown
+    ? undefined
+    : "max-md:in-[[data-slot=sidebar-inset][data-has-phone-bar]]:mt-12";
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
     if (!bannerMounted) return;
@@ -459,7 +466,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
           <SidebarInset
             render={<div />}
-            data-has-banner={bannerMounted ? "" : undefined}
+            data-has-banner={bannerShown ? "" : undefined}
             data-phone-count={column.menuNote?.count ? "" : undefined}
             className={cn(
               "min-h-0 overflow-hidden",
@@ -490,6 +497,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 variant="warning"
                 data-banner
                 inert={!showPasswordBanner}
+                className={closingBanner}
               >
                 <TriangleAlertIcon />
                 <AlertDescription className="flex flex-wrap items-center gap-x-3">
@@ -517,7 +525,11 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             )}
 
             {configNotice.mounted && (
-              <ProjectConfigNotice ref={configNotice.ref} pageId={PAGE_MAIN_ID} />
+              <ProjectConfigNotice
+                ref={configNotice.ref}
+                pageId={PAGE_MAIN_ID}
+                className={closingBanner}
+              />
             )}
 
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
