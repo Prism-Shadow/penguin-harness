@@ -196,6 +196,8 @@ function* inStyles(source: Source, context: ScanContext, surface: Themed): Itera
   }
 }
 
+const THIN = /^[0-3](\.\d+)?px$/;
+
 /**
  * A place that reads one of the page's own colour variables and needs another colour than the one
  * the variable stands for: `--white` is a card's background, and here the text on a button.
@@ -207,8 +209,13 @@ function* misplaced(d: Declaration, painter: Painter, surface: Themed): Iterable
   const { token, fill } = painter.role(name!);
   if (token === null) return;
   if (d.property !== "color") {
-    // A line's colour as a background: `--border` behind a segmented control.
-    if (fill === null && NAMES[surface].line === token.slice(4, -1))
+    // A line's colour as a background: `--border` behind a segmented control, but not in a line.
+    const isLine = painter
+      .block(d)
+      .some(
+        (x) => /^(width|height|inline-size|block-size)$/.test(x.property) && THIN.test(x.value),
+      );
+    if (fill === null && !isLine && NAMES[surface].line === token.slice(4, -1))
       yield {
         at: d.valueAt,
         found: `background: ${d.value}`,

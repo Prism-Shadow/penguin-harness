@@ -528,3 +528,21 @@ describe("answers that keep what a page means", () => {
     ]);
   });
 });
+
+it.each(["height: 1px", "inline-size: 2px", "content: none; width: 1px"])(
+  "leaves a line drawn as a background in the line's colour: %s",
+  (size) => {
+    const rules = (sep: string) =>
+      scan(
+        [
+          {
+            path: "ui/style.css",
+            text: `:root { --line: #e5e5e5 }\n.a { border: 1px solid var(--line) }\n.b { border-top: 1px solid var(--line) }\n.sep { ${sep}; background: var(--line) }`,
+          },
+        ],
+        { surface: "app-plain", rules: ["fixed-color"] },
+      ).findings.map((f) => f.line);
+    expect(rules(size)).toEqual([1]);
+    expect(rules("height: 40px")).toEqual([1, 4]);
+  },
+);
