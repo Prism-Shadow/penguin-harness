@@ -14,7 +14,7 @@
 
 **Search** goes through every provider, whichever one is chosen, and says how many models match. The provider counts become matches, and one press narrows them.
 
-**Models without a key** stand in one entry at the end of the providers, each provider with a button that leads to its key. The switch that showed them is gone. Manage Models is new at the foot.
+**Models without a key** stand in one entry at the end of the providers, each provider with a button that leads to its key. The switch that showed them is gone. New is a button to the Models page: under the providers, or beside the search box where there is no left side.
 
 **Keyboard.** The search box has the keyboard. Up and Down go through the models, Left at the start of the box goes to the providers, Right or Enter comes back, Enter chooses, Escape empties the search and then closes. Option and a digit (Alt off macOS) still go to a provider.
 
