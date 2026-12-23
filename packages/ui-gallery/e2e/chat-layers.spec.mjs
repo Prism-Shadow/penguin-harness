@@ -382,7 +382,8 @@ test("a conversation that rises covers the rows it passes", async ({ page }) => 
   await composer.fill("One more thing");
   await composer.press("Enter");
   const raised = page.locator('li[data-sidebar="menu-item"][style*="z-index"]');
-  await expect(raised).toHaveCount(1);
+  // It rises when its answer has ended, which streams for about ten seconds.
+  await expect(raised).toHaveCount(1, { timeout: 40_000 });
   const fill = () =>
     raised.evaluate((li) => {
       const g = new OffscreenCanvas(1, 1).getContext("2d");
