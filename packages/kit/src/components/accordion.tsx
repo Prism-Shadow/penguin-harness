@@ -1,6 +1,5 @@
 import { ChevronDownIcon } from "lucide-react"
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion"
-import { holdBelowPanel } from "../lib/below"
 import { cn } from "../lib/utils"
 
 
@@ -55,7 +54,6 @@ function AccordionContent({
     <AccordionPrimitive.Panel
       data-slot="accordion-content"
       className="pk-accordion-content overflow-hidden"
-      onTransitionRun={holdBelowPanel}
       {...props}
     >
       <div

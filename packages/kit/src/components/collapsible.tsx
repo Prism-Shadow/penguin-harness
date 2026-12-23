@@ -1,7 +1,6 @@
 "use client"
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
-import { holdBelowPanel } from "../lib/below"
 import { cn } from "../lib/utils"
 
 function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props) {
@@ -22,7 +21,6 @@ function CollapsibleContent({
     <CollapsiblePrimitive.Panel
       data-slot="collapsible-content"
       className={cn("pk-collapsible-content", className)}
-      onTransitionRun={holdBelowPanel}
       {...props}
     />
   )

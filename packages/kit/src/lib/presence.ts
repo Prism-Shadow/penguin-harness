@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { holdBelow } from "./below"
 import { ensureStyleWatch, getReducedMotionQuery, hasNativeRAF, onStyleChange } from "./env"
 import { flushSync } from "react-dom"
 
@@ -116,16 +115,6 @@ function holdClip(el: HTMLElement) {
   }
 }
 
-// For as long as a height tween runs: the element's overflow clipped, what lies below it held as
-// layers (lib/below.ts).
-function holdWhile(el: HTMLElement, tween: Animation) {
-  const releases = [holdClip(el), holdBelow(el)]
-  const release = () => releases.forEach((r) => r())
-  tween.addEventListener("finish", release)
-  tween.addEventListener("cancel", release)
-  return tween
-}
-
 // The kit spring `family-speed` as Web Animations timing, from the CSS tokens.
 function timingOf(el: Element, name: string): KeyframeAnimationOptions {
   return {
@@ -218,7 +207,11 @@ function tweenHeight(el: HTMLElement, from: number, to: number) {
   if (Math.abs(from - to) <= 0.5 || prefersReducedMotion(el)) return undefined
   const timing = timingOf(el, "spatial-default")
   if (!timing.duration) return undefined
-  return holdWhile(el, el.animate({ height: [`${from}px`, `${to}px`] }, timing))
+  const restore = holdClip(el)
+  const a = el.animate({ height: [`${from}px`, `${to}px`] }, timing)
+  a.addEventListener("finish", restore)
+  a.addEventListener("cancel", restore)
+  return a
 }
 
 // An element (null for none) whose content changes its height (a popover that grows a section) glides
@@ -263,7 +256,11 @@ function heightTween(el: HTMLElement, out: boolean) {
   const timing = out ? laneTiming(el, "exit", "spatial-fast") : laneTiming(el, "layout", "spatial-default")
   if (!timing.duration) return undefined
   const h = `${el.getBoundingClientRect().height}px`
-  return holdWhile(el, el.animate({ height: out ? [h, "0px"] : ["0px", h] }, { ...timing, fill: out ? "forwards" : "none" }))
+  const restore = holdClip(el)
+  const a = el.animate({ height: out ? [h, "0px"] : ["0px", h] }, { ...timing, fill: out ? "forwards" : "none" })
+  a.addEventListener("finish", restore)
+  a.addEventListener("cancel", restore)
+  return a
 }
 
 
@@ -312,7 +309,10 @@ function usePresence(
         const h = el.getBoundingClientRect().height
         const anims = [el.animate({ opacity: [from[1] as string, "1"] }, timingOf(el, "effects-default"))]
         if (height && !prefersReducedMotion(el)) {
-          anims.push(holdWhile(el, el.animate({ height: [`${from[0]}px`, `${h}px`] }, laneTiming(el, "layout", "spatial-default"))))
+          const release = holdClip(el)
+          const grow = el.animate({ height: [`${from[0]}px`, `${h}px`] }, laneTiming(el, "layout", "spatial-default"))
+          grow.onfinish = grow.oncancel = release
+          anims.push(grow)
         }
         running.current = anims
         return
