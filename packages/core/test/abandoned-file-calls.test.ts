@@ -138,7 +138,7 @@ describe("a file call that was stopped while its disk stalled", () => {
 });
 
 describe.skipIf(process.platform === "win32")("file calls stuck on a disk that is gone", () => {
-  const PIPES = 6; // More than Node has file threads
+  const PIPES = 8; // More than this process's file threads and those of a helper together
   const pipe = (i: number): string => path.join(tmp, `pipe${i}`);
 
   beforeEach(async () => {
