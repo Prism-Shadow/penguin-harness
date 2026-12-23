@@ -196,9 +196,11 @@ export function registerInputCommand(session: Command, t: Messages): void {
           }
         }
         if (error !== undefined) {
-          const why = error.message === "" ? error.code : error.message;
+          const failed = end?.status === "failed";
+          const cause = failed ? undefined : t.abortCause(error.code);
+          const why = [cause, error.message].filter(Boolean).join(": ") || error.code;
           process.stderr.write(
-            `${t.error(end?.status === "failed" ? t.input.lastRunFailed(why) : t.input.lastRunStopped(why))}\n`,
+            `${t.error(failed ? t.input.lastRunFailed(why) : t.input.lastRunStopped(why))}\n`,
           );
           process.exitCode = 1;
         }
