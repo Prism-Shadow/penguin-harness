@@ -2327,7 +2327,10 @@ export function ModelsPage() {
           title={S.models.aiAddTitle}
           intro={S.models.aiAddIntro}
           placeholder={S.models.aiAddPlaceholder}
-          examples={S.models.aiAddExamples}
+          examples={S.models.aiAddExamples.map((example) => ({
+            ...example,
+            icon: <ProviderMark id={example.key} label={example.key} className="size-5" />,
+          }))}
           tail={S.models.aiAddTail(projectId)}
           agents={agents}
         />

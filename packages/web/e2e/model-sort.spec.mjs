@@ -8,8 +8,9 @@
  *   checked; the arrows walk it, Enter picks "Name (A→Z)", the menu closes and focus is back on
  *   the gear. The group then lists its models by name, digit runs read as numbers.
  * - The choice survives a reload, and leaves the other groups on price.
- * - Escape closes the menu onto the gear; "Group settings…" still opens the group settings
- *   dialog, which hands focus back to the gear when it closes.
+ * - Escape closes the menu onto the gear, but not after the mouse pressed it: the next Space would
+ *   open it again. "Group settings…" still opens the group settings dialog, which hands focus back
+ *   to the gear when it closes.
  * - Picking "Price (low to high)" again restores the first order.
  */
 import { test, expect } from "@playwright/test";
@@ -83,12 +84,21 @@ test("models: a group's gear sorts its models and still opens its settings", asy
   await expect(byNameItem).toHaveAttribute("aria-checked", "true");
   await expect(priceAsc).toHaveAttribute("aria-checked", "false");
 
-  // Escape closes onto the gear; Group settings… opens the dialog as the gear used to.
+  // The mouse pressed the gear, so nothing has the focus and a Space opens no menu.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(gear).not.toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(gear).toHaveAttribute("aria-expanded", "false");
+
+  // By key Escape closes onto the gear; Group settings… opens the dialog as the gear used to.
+  await gear.press("Enter");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(gear).toBeFocused();
-  await gear.click();
-  await menu.getByRole("menuitem", { name: "Group settings…" }).click();
+  await gear.press("Enter");
+  await menu.getByRole("menuitem", { name: "Group settings…" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "OpenRouter group settings" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");

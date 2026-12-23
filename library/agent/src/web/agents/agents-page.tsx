@@ -161,7 +161,7 @@ import {
   storeFoldedAuthors,
   type AgentGroupBy,
 } from "./agent-groups";
-import { CreateAgentDialog, pluginPickItems } from "./create-agent-dialog";
+import { CreateAgentDialog } from "./create-agent-dialog";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
 import type { PluginPickItem } from "./create-agent-dialog";
@@ -360,7 +360,7 @@ export function AgentsPage() {
     // This server's library: the dialog's default location. A machine picked there reads its own.
     api
       .getPluginLibrary(null)
-      .then((res) => setLibrary(pluginPickItems(res.groups.flatMap((g) => g.plugins))))
+      .then((res) => setLibrary(res.groups.flatMap((g) => g.plugins)))
       .catch((e: unknown) => {
         // Leave `library` unset and release the guard, so the next open tries again.
         libraryPending.current = false;

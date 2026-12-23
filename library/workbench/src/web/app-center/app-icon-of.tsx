@@ -140,23 +140,3 @@ export function lucideMark(name: string): Glyph {
   }
   return mark;
 }
-
-const imageMarks = new Map<string, Glyph>();
-
-/**
- * A monochrome SVG icon (an image the server serves, never markup put into the page) as a glyph
- * in the text colour: the picture is the mask of a box filled with `currentColor`.
- */
-export function imageMark(url: string): Glyph {
-  let mark = imageMarks.get(url);
-  if (mark === undefined) {
-    mark = ({ className, style }) => (
-      <span
-        className={`bg-current ${className ?? ""}`}
-        style={{ ...style, mask: `url("${url}") center / contain no-repeat` }}
-      />
-    );
-    imageMarks.set(url, mark);
-  }
-  return mark;
-}

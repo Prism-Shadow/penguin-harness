@@ -1726,7 +1726,7 @@ export const en: Strings = {
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
-        description: "Cards in columns by status, to add, drag and delete",
+        description: "Cards by status, to add, drag and delete",
         prompt:
           "Make a daily to-do board: cards in three columns, To do, Doing and Done, which I can add, drag and delete, with the data kept in the workbench.",
       },
@@ -3030,7 +3030,7 @@ export const en: Strings = {
       {
         key: "openrouter",
         label: "OpenRouter's popular models",
-        description: "Reads the listing page, adds a group of your own",
+        description: "Reads the listing page into a new group",
         prompt:
           "Add the popular models on https://openrouter.ai/models as a group of my own (ask me for the API key first).",
       },
@@ -3044,14 +3044,14 @@ export const en: Strings = {
       {
         key: "ollama",
         label: "Local Ollama",
-        description: "Adds the models already pulled locally",
+        description: "Adds the models you have pulled",
         prompt:
           "Add the models already available on my local Ollama (http://localhost:11434) as an ollama group.",
       },
       {
         key: "deepseek",
         label: "DeepSeek's official model",
-        description: "Into the deepseek group, set as the default",
+        description: "Added and made the default model",
         prompt:
           "Add DeepSeek's official deepseek-v4-pro to the deepseek group and make it the default model.",
       },
@@ -3583,14 +3583,14 @@ export const en: Strings = {
       {
         key: "audit",
         label: "Find the keys this agent needs",
-        description: "Key names now, values filled in by hand",
+        description: "Key names now, values by hand",
         prompt:
           "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values in the vault myself.",
       },
       {
         key: "rotate",
         label: "Reset an expired token",
-        description: "Clears the value; you paste the new one",
+        description: "Clears it; you paste the new one",
         prompt:
           "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token in the vault myself.",
       },
@@ -3718,7 +3718,7 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
+    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
     useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
@@ -4479,7 +4479,7 @@ export const en: Strings = {
       {
         key: "data-analysis",
         label: "Data analysis",
-        description: "Analyze data and create charts",
+        description: "Analyze data, create charts",
       },
       {
         key: "humanizer",

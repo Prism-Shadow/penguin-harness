@@ -13,7 +13,7 @@
  *   tool's page reads as its tool, with its mark, and any other page as an app.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FolderIcon, GlobeIcon, PuzzleIcon, SquareTerminalIcon } from "lucide-react";
+import { FolderIcon, GlobeIcon, SquareTerminalIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   dockPanelDefinition,
@@ -118,12 +118,13 @@ describe("the panel registry", () => {
     expect(listedIds()).toEqual(["test.other"]);
   });
 
-  it("names an unregistered id by the id itself and marks it with the puzzle icon", () => {
+  it("names an unregistered id by the id itself, and gives it no glyph of its own", () => {
     register(panel("test.known", 10, { label: () => "Known", icon: GlobeIcon }));
     expect(panelLabel("test.known")).toBe("Known");
     expect(panelIcon("test.known")).toBe(GlobeIcon);
     expect(panelLabel("acme.kanban")).toBe("acme.kanban");
-    expect(panelIcon("acme.kanban")).toBe(PuzzleIcon);
+    // The tab draws it as an app: the running app's icon, else the default one (dock-tab-icon.tsx).
+    expect(panelIcon("acme.kanban")).toBeUndefined();
   });
 
   it("names a docked page's tab after its tool, or as an app, and never by its key", () => {
@@ -132,6 +133,6 @@ describe("the panel registry", () => {
     expect(panelLabel(tool)).toBe("Terminal");
     expect(panelIcon(tool)).toBe(SquareTerminalIcon);
     expect(panelLabel(":app:penguin-support")).toBe(S.dock.appTab);
-    expect(panelIcon(":app:penguin-support")).toBe(PuzzleIcon);
+    expect(panelIcon(":app:penguin-support")).toBeUndefined();
   });
 });
