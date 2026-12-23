@@ -12,8 +12,9 @@
  *   goes, all three are on its page and go along into the new chat.
  * - Given a conversation whose Agent is deleted elsewhere, its page says the same.
  * - Given a tool beside the conversation, when it is deleted from its own window's list, the next
- *   conversation opens; its message box has neither the words nor the keyboard, also when that one
- *   was visited before.
+ *   conversation opens, without the words.
+ * - Given a conversation visited before, when a deletion leads to it, its message box leaves the
+ *   keyboard alone; opened by hand, it takes it.
  * - Given a conversation that was visited and left, when it is deleted from the list, Back finds a
  *   page that says so and has the words.
  *
@@ -191,14 +192,11 @@ test("the page of a conversation whose Agent was deleted says so", async ({ page
   await expect(page).toHaveURL(new RegExp(`/chat/${pilot}$`));
 });
 
-test("deleting the open conversation beside a tool opens the next one, without its keyboard", async ({
+test("deleting the open conversation beside a tool opens the next one, without the words", async ({
   page,
 }) => {
-  const { open, other, pilot } = await seed(page, "deletedhere");
-  await page.goto(`${BASE}/chat/${other}`);
-  await expect(box(page)).toBeFocused();
-  await row(page, open).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${open}$`));
+  const { open, other } = await seed(page, "deletedbeside");
+  await page.goto(`${BASE}/chat/${open}`);
   await expect(box(page)).toBeFocused();
   await page.keyboard.type(WORDS);
   await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
@@ -209,11 +207,27 @@ test("deleting the open conversation beside a tool opens the next one, without i
   await expect(gone(page)).toHaveCount(0);
   await expect(box(page)).toBeVisible();
   await expect(box(page)).toHaveValue("");
+});
+
+test("the conversation a deletion leads to has no keyboard until it is opened by hand", async ({
+  page,
+}) => {
+  const { open, other, pilot } = await seed(page, "deletedhere");
+  // Visited before, so its page is there already when the deletion leads to it.
+  await page.goto(`${BASE}/chat/${other}`);
+  await expect(box(page)).toBeFocused();
+  await row(page, open).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${open}$`));
+  await expect(box(page)).toBeFocused();
+  await page.keyboard.type(WORDS);
+  await deleteFromList(page, open);
+  await expect(page).toHaveURL(new RegExp(other));
+  await expect(gone(page)).toHaveCount(0);
+  await expect(box(page)).toBeVisible();
   // A box takes the keyboard a few frames after its page has come up, if it does.
   await page.waitForTimeout(500);
   await page.keyboard.type("more");
   await expect(box(page)).toHaveValue("");
-  // Opened by the person, the same conversation has the keyboard again.
   await row(page, pilot).click();
   await expect(page).toHaveURL(new RegExp(pilot));
   await expect(box(page)).toBeFocused();
