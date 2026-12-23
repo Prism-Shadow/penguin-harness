@@ -39,8 +39,8 @@ export interface TarballLimits {
 /** Incremental O(N) case/Unicode and file-vs-directory collision tracker. */
 export interface PathCollisionTracker {
   addDir(raw: string): [string, string] | null;
-  addLeaf(raw: string, kind?: "file" | "symlink", owner?: string): [string, string] | null;
-  get(raw: string): { relPath: string; kind: "file" | "symlink"; owner: string } | undefined;
+  addLeaf(raw: string): [string, string] | null;
+  hasLeaf(raw: string): boolean;
 }
 
 /** Streaming extraction options extending {@link TarballLimits}. */
@@ -49,7 +49,6 @@ export interface ExtractTarballOptions extends TarballLimits {
   symlinks?: "ignore" | "preserve" | undefined;
   allowedRoots?: readonly string[] | undefined;
   collisions?: PathCollisionTracker | undefined;
-  owner?: string | undefined;
   requireGzip?: boolean | undefined;
   regularOnly?: ReadonlySet<string> | undefined;
   skipEntry?:
@@ -337,19 +336,19 @@ function mapTarError(err: unknown, gzipped: boolean): TarballError {
 
 /** Incremental O(N) case/Unicode and file-vs-directory collision tracker. */
 export function createCollisionTracker(strictUnique = false): PathCollisionTracker {
-  const files = new Map<string, { relPath: string; kind: "file" | "symlink"; owner: string }>();
+  const files = new Map<string, string>();
   const dirs = new Map<string, string>();
   const trackDir = (raw: string, ownerRaw: string): [string, string] | null => {
     const folded = foldPath(raw);
     const existingFile = files.get(folded);
-    if (existingFile !== undefined) return [existingFile.relPath, ownerRaw];
+    if (existingFile !== undefined) return [existingFile, ownerRaw];
     const existingDir = dirs.get(folded);
     if (strictUnique && existingDir !== undefined && existingDir !== raw) return [existingDir, raw];
     if (existingDir === undefined) dirs.set(folded, strictUnique ? raw : ownerRaw);
     return null;
   };
   return {
-    get: (raw) => files.get(foldPath(raw)),
+    hasLeaf: (raw) => files.has(foldPath(raw)),
     addDir(raw) {
       const parts = raw.split("/");
       for (let i = 1; i < parts.length; i += 1) {
@@ -358,10 +357,10 @@ export function createCollisionTracker(strictUnique = false): PathCollisionTrack
       }
       return trackDir(raw, raw);
     },
-    addLeaf(raw, kind = "file", owner = "") {
+    addLeaf(raw) {
       const folded = foldPath(raw);
       const seen = files.get(folded);
-      if (seen !== undefined && (strictUnique || seen.relPath !== raw)) return [seen.relPath, raw];
+      if (seen !== undefined && (strictUnique || seen !== raw)) return [seen, raw];
       const underDir = dirs.get(folded);
       if (underDir !== undefined) return [raw, underDir];
       const parts = raw.split("/");
@@ -369,7 +368,7 @@ export function createCollisionTracker(strictUnique = false): PathCollisionTrack
         const hit = trackDir(parts.slice(0, i).join("/"), raw);
         if (hit !== null) return hit;
       }
-      files.set(folded, { relPath: raw, kind, owner });
+      files.set(folded, raw);
       return null;
     },
   };
@@ -525,7 +524,6 @@ export async function extractTarballToDirectory(
     symlinks = "ignore",
     allowedRoots,
     collisions: sharedCollisions,
-    owner = "",
     requireGzip = false,
     regularOnly,
     skipEntry,
@@ -589,8 +587,7 @@ export async function extractTarballToDirectory(
           throw new TarballError(`${rootLabel}/${inside} must be a regular file`);
         }
       }
-      const collision =
-        kind === "dir" ? collisions.addDir(inside) : collisions.addLeaf(inside, kind, owner);
+      const collision = kind === "dir" ? collisions.addDir(inside) : collisions.addLeaf(inside);
       if (collision !== null) throw collisionError(collision);
 
       const target = path.join(resolvedDest, ...inside.split("/"));

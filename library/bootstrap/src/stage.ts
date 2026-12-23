@@ -256,26 +256,11 @@ function layoutMetadata(
   };
 }
 
-function assertOwnedRegularFiles(
-  tracker: PathCollisionTracker,
-  rootLabel: string,
-  expectedOwner: string,
-  relPaths: readonly string[],
-): void {
-  for (const relPath of relPaths) {
-    const rec = tracker.get(relPath);
-    if (!rec) {
-      throw new Error(
-        `${expectedOwner} did not provide required regular file ${rootLabel}/${relPath}`,
-      );
-    }
-    if (rec.owner !== expectedOwner) {
-      throw new Error(
-        `${rootLabel}/${relPath} must be provided by ${expectedOwner}, got ${rec.owner}`,
-      );
-    }
-    if (rec.kind !== "file" || rec.relPath !== relPath) {
-      throw new Error(`${rootLabel}/${relPath} must be an exact-case regular file`);
+// The extractor lists exact-case regular files from this archive, not the merged tree.
+function requireFiles(owner: string, root: string, files: string[], required: readonly string[]) {
+  for (const file of required) {
+    if (!files.includes(file)) {
+      throw new Error(`${owner} did not provide required regular file ${root}/${file}`);
     }
   }
 }
@@ -307,11 +292,11 @@ async function readStagedJsonObject(
   return parsed;
 }
 
-/**
- * Installs one verified stock npm tarball (`role: "library"` or `role: "plugin"`) via the single
- * package-admission owner. Only `role: "library"` uses `"entry-closure"` admission; ordinary
- * `role: "plugin"` packages retain whole-package `"package"` admission.
- */
+interface StagedPackage {
+  dir: string;
+  manifest: PackageManifest;
+}
+
 async function installStagedPackageTarball(opts: {
   filePath: string;
   penguinRoot: string;
@@ -319,12 +304,14 @@ async function installStagedPackageTarball(opts: {
   expectedOs: string;
   expectedArch: string;
   tracker: PathCollisionTracker;
-}): Promise<void> {
+}): Promise<StagedPackage> {
   const { filePath, penguinRoot, entry, expectedOs, expectedArch, tracker } = opts;
   const relDest =
-    entry.role === "library"
-      ? `${APP_PLUGIN_DIR}/${entry.name}`
-      : `${PLUGINS_NM_DIR}/${entry.name}`;
+    entry.role === "runtime"
+      ? "node"
+      : entry.role === "library"
+        ? `${APP_PLUGIN_DIR}/${entry.name}`
+        : `${PLUGINS_NM_DIR}/${entry.name}`;
   const destDir = path.join(penguinRoot, ...relDest.split("/"));
   const owner = `${entry.name}@${entry.version}`;
   if ((await lstatOrNull(destDir, true)) !== null || tracker.addDir(relDest) !== null) {
@@ -339,34 +326,32 @@ async function installStagedPackageTarball(opts: {
     requireGzip: true,
     ...(entry.role === "library" ? { admissionMode: "entry-closure" as const } : {}),
   });
-  for (const [kind, list] of [
-    ["file", installed.files],
-    ["symlink", installed.symlinks],
-  ] as const) {
-    for (const rel of list) {
-      if (tracker.addLeaf(`${relDest}/${rel}`, kind, owner) !== null) {
+  if (entry.role === "runtime") {
+    requireFiles(owner, "penguin/node", installed.files, RUNTIME_REQUIRED_FILES);
+  } else {
+    for (const rel of installed.files.concat(installed.symlinks)) {
+      if (tracker.addLeaf(`${relDest}/${rel}`) !== null) {
         throw new Error(`tarball collision: penguin/${relDest}/${rel} in ${owner}`);
       }
     }
   }
+  return { dir: destDir, manifest: installed.manifest };
 }
 
 /** Ensures `penguin/lib/plugins/package.json` accurately declares every staged `role: "plugin"` package. */
 async function finalizeDeployedPlugins(
   penguinRoot: string,
-  pluginEntries: ReadonlyMap<string, ManifestEntry>,
+  manifest: Manifest,
   tracker: PathCollisionTracker,
 ): Promise<void> {
-  if (pluginEntries.size === 0) return;
+  const pluginEntries = manifest.nonRuntime.filter((e) => e.role === "plugin");
+  if (pluginEntries.length === 0) return;
   const manifestRel = `${PLUGINS_DIR}/package.json`;
   const manifestAbs = path.join(penguinRoot, ...manifestRel.split("/"));
-  if (tracker.get(manifestRel) === undefined) {
-    const dependencies = Object.fromEntries(
-      [...pluginEntries.values()]
-        .sort((a, b) => cmp(a.name, b.name))
-        .map((e) => [e.name, e.version]),
-    );
-    if (tracker.addLeaf(manifestRel, "file", "bootstrap-plugins") !== null) {
+  if (!tracker.hasLeaf(manifestRel)) {
+    pluginEntries.sort((a, b) => cmp(a.name, b.name));
+    const dependencies = Object.fromEntries(pluginEntries.map((e) => [e.name, e.version]));
+    if (tracker.addLeaf(manifestRel) !== null) {
       throw new Error(`tarball collision: penguin/${manifestRel} already exists`);
     }
     await fsp.mkdir(path.dirname(manifestAbs), { recursive: true, mode: 0o755 });
@@ -384,10 +369,10 @@ async function finalizeDeployedPlugins(
   const pkg = await readStagedJsonObject(manifestAbs, `penguin/${manifestRel}`);
   if (!isObj(pkg.dependencies))
     throw new Error(`penguin/${manifestRel} must declare a dependencies object`);
-  for (const [name, entry] of pluginEntries) {
-    if (pkg.dependencies[name] !== entry.version) {
+  for (const { name, version } of pluginEntries) {
+    if (pkg.dependencies[name] !== version) {
       throw new Error(
-        `penguin/${manifestRel} version mismatch for ${name}: expected ${entry.version}, got ${JSON.stringify(pkg.dependencies[name])}`,
+        `penguin/${manifestRel} version mismatch for ${name}: expected ${version}, got ${JSON.stringify(pkg.dependencies[name])}`,
       );
     }
   }
@@ -446,24 +431,18 @@ function validateRuntimeMetadata(pkg: Record<string, unknown>, manifest: Manifes
  * standalone single-file ESM platform bundle exporting `hotPlatform` and materializes its bytes
  * into staged `penguin/lib/dist/hmr/`.
  */
-async function materializeManifestMain(penguinRoot: string, manifest: Manifest): Promise<void> {
+async function materializeManifestMain(
+  penguinRoot: string,
+  manifest: Manifest,
+  mainPackage: StagedPackage | undefined,
+): Promise<void> {
   if (manifest.main === manifest.host.name) return;
-  const mainPkg = manifest.nonRuntime.find((entry) => entry.name === manifest.main);
-  if (!mainPkg || (mainPkg.role !== "library" && mainPkg.role !== "plugin")) {
+  if (!mainPackage) {
     throw new Error(`manifest main ${manifest.main} is not an eligible host, library, or plugin`);
   }
-  const pkgRel =
-    mainPkg.role === "library"
-      ? `${APP_PLUGIN_DIR}/${mainPkg.name}`
-      : `${PLUGINS_NM_DIR}/${mainPkg.name}`;
-  const pkgDir = path.join(penguinRoot, ...pkgRel.split("/"));
-  const pkgManifest = (await readStagedJsonObject(
-    path.join(pkgDir, "package.json"),
-    `penguin/${pkgRel}/package.json`,
-  )) as PackageManifest;
   const bytes = await verifyStandalonePlatformBundle(
-    pkgDir,
-    pkgManifest,
+    mainPackage.dir,
+    mainPackage.manifest,
     `manifest main ${manifest.main}`,
   );
 
@@ -560,16 +539,14 @@ export async function bootstrap(
   }
   await fsp.mkdir(absCache, { recursive: true });
   await assertPhysicallyDisjoint(absStage, absCache);
-  const runtimeFile = await ensureVerifiedBlob(manifest.runtime, registry, absCache);
-  const nonRuntimeFiles: Array<{ entry: ManifestEntry; filePath: string }> = [];
-  for (const entry of manifest.nonRuntime) {
-    nonRuntimeFiles.push({ entry, filePath: await ensureVerifiedBlob(entry, registry, absCache) });
+  const archives: Array<{ entry: ManifestEntry; filePath: string }> = [];
+  for (const entry of [manifest.runtime, ...manifest.nonRuntime]) {
+    archives.push({ entry, filePath: await ensureVerifiedBlob(entry, registry, absCache) });
   }
 
   let createdStageDir = false;
   let createdPenguinRoot = false;
   const penguinRoot = path.join(absStage, "penguin");
-  const nodeRoot = path.join(penguinRoot, "node");
   const [expectedOs, expectedArch] = manifest.target.split("-") as [string, string];
   try {
     if (!stageStat) {
@@ -583,38 +560,13 @@ export async function bootstrap(
     await fsp.mkdir(penguinRoot, { mode: 0o755 });
     createdPenguinRoot = true;
 
-    const runtimeOwner = `${manifest.runtime.name}@${manifest.runtime.version}`;
-    const runtimeInstalled = await installPackageTarballToDirectory(
-      runtimeFile,
-      nodeRoot,
-      manifest.runtime.name,
-      {
-        expectedVersion: manifest.runtime.version,
-        platform: expectedOs,
-        arch: expectedArch,
-        expectedTop: "package",
-        symlinks: "preserve",
-        requireGzip: true,
-      },
-    );
-    const runtimeFiles = new Set(runtimeInstalled.files);
-    for (const reqFile of RUNTIME_REQUIRED_FILES) {
-      if (!runtimeFiles.has(reqFile)) {
-        throw new Error(
-          `${runtimeOwner} did not provide required regular file penguin/node/${reqFile}`,
-        );
-      }
-    }
-    validateRuntimeMetadata(runtimeInstalled.manifest, manifest);
-
-    const hostOwner = `${manifest.host.name}@${manifest.host.version}`;
     const tracker = createCollisionTracker(true);
     const regularOnly = new Set<string>(HOST_REQUIRED_FILES.map(foldPath));
-    const pluginEntries = new Map<string, ManifestEntry>();
-    for (const { entry, filePath } of nonRuntimeFiles) {
+    let mainPackage: StagedPackage | undefined;
+    for (const { entry, filePath } of archives) {
       const owner = `${entry.name}@${entry.version}`;
-      if (entry.role === "library" || entry.role === "plugin") {
-        await installStagedPackageTarball({
+      if (entry.role === "runtime" || entry.role === "library" || entry.role === "plugin") {
+        const installed = await installStagedPackageTarball({
           filePath,
           penguinRoot,
           entry,
@@ -622,25 +574,25 @@ export async function bootstrap(
           expectedArch,
           tracker,
         });
-        if (entry.role === "plugin") pluginEntries.set(entry.name, entry);
+        if (entry.role === "runtime") validateRuntimeMetadata(installed.manifest, manifest);
+        else if (entry.name === manifest.main) mainPackage = installed;
         continue;
       }
-      if (entry.role === "runtime")
-        throw new Error("runtime entry cannot be extracted into penguin/");
-      await extractTarballToDirectory(filePath, penguinRoot, {
+      const layout = await extractTarballToDirectory(filePath, penguinRoot, {
         expectedTop: "penguin",
         symlinks: "preserve",
         allowedRoots: LAYOUT_ROOTS[entry.role],
         collisions: tracker,
-        owner,
         requireGzip: true,
         regularOnly,
         skipEntry: layoutMetadata(manifest.target, owner),
       });
+      if (entry.role === "host") {
+        requireFiles(owner, "penguin", layout.files, HOST_REQUIRED_FILES);
+      }
     }
 
-    assertOwnedRegularFiles(tracker, "penguin", hostOwner, HOST_REQUIRED_FILES);
-    await finalizeDeployedPlugins(penguinRoot, pluginEntries, tracker);
+    await finalizeDeployedPlugins(penguinRoot, manifest, tracker);
 
     for (const [sub, kind] of [
       ["bin", "dir"],
@@ -660,7 +612,7 @@ export async function bootstrap(
     }
 
     await verifyStagedIdentities(penguinRoot, manifest);
-    await materializeManifestMain(penguinRoot, manifest);
+    await materializeManifestMain(penguinRoot, manifest, mainPackage);
     await fsp.writeFile(
       path.join(penguinRoot, "lib", ".install-identity.json"),
       `${JSON.stringify(residentStampForManifest(manifest))}\n`,
