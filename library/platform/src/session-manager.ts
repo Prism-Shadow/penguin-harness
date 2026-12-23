@@ -43,6 +43,7 @@ import type {
   SessionOrigins,
   PendingSteeringEntry,
   QueuedFollowUp,
+  OwedRow,
   QueuedMessage,
   QueuedMessages,
   RecallStore,
@@ -782,6 +783,8 @@ export class SessionManager {
   private readonly keptLoaded = new Set<string>();
   /** Per-Agent config generation (key = agentKey), bumped by invalidateAgentRuntimes when a Project's credentials change. */
   private readonly agentGenerations: Map<string, number>;
+  /** Changes to kept messages' rows that are still to be written ({@link updateQueued}). */
+  private readonly owedRows: Map<string, OwedRow>;
   /** Ephemeral feedback dies with the Session's event channel, including for a stranded runtime. */
   private readonly modelSwitchFailures = new WeakMap<
     ReturnType<ChannelHub["get"]>,
@@ -824,6 +827,7 @@ export class SessionManager {
     this.deletingAgents = state.deletingAgents;
     this.deletingSessions = state.deletingSessions;
     this.agentGenerations = state.agentGenerations;
+    this.owedRows = state.owedRows;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
     this.now = deps.now ?? (() => new Date());
@@ -1035,17 +1039,14 @@ export class SessionManager {
   }
 
   private async settleTaken(sessionId: string): Promise<void> {
-    const queued = this.deps.queuedMessages;
-    const taken = (queued?.listBySession(sessionId) ?? []).filter((m) => m.takenAt !== null);
-    const row = taken.length > 0 ? this.deps.sessions.findById(sessionId) : null;
-    if (queued === undefined || row === null) return;
+    this.writeOwed();
+    const kept = this.queuedRows(sessionId);
+    const row = kept.length > 0 ? this.deps.sessions.findById(sessionId) : null;
+    if (row === null) return;
     // Back to the time the oldest of them was sent: a run stopped before its first request has its
     // input in the Trace and its row still here, and any number of such runs can follow each other.
-    const since = taken.reduce(
-      (first, m) => (m.sentAt < first ? m.sentAt : first),
-      taken[0]!.sentAt,
-    );
-    let open = taken;
+    const since = kept.reduce((first, m) => (m.sentAt < first ? m.sentAt : first), kept[0]!.sentAt);
+    let open = kept;
     try {
       let cursor: MessageCursor | null = null;
       do {
@@ -1067,15 +1068,15 @@ export class SessionManager {
       );
       return;
     }
-    for (const message of taken) {
-      if (open.includes(message)) queued.setTaken(message.id, null);
-      else queued.remove(message.id);
+    for (const message of kept) {
+      if (!open.includes(message)) this.updateQueued(message.id, "gone");
+      else if (message.takenAt !== null) this.updateQueued(message.id, { takenAt: null });
     }
   }
 
   /** What an earlier runtime's queues left behind for this Session, oldest first (see QueuedMessages). */
   private leftBehind(sessionId: string): PendingSteeringEntry[] {
-    return (this.deps.queuedMessages?.listBySession(sessionId) ?? [])
+    return this.queuedRows(sessionId)
       .filter((m) => m.takenAt === null)
       .map(({ id, recall, sender }) => ({
         info: waitingInfo(id, recall),
@@ -1099,6 +1100,7 @@ export class SessionManager {
     const { id, input, recall } = message;
     if (this.deps.queuedMessages === undefined || !isHumanInput(input)) return;
     const own = input.find(isPlainText("user")) ?? input[0];
+    this.writeOwed();
     this.deps.queuedMessages.add({
       id,
       sessionId: entry.sessionId,
@@ -1111,7 +1113,7 @@ export class SessionManager {
   /** Marks a waiting message as given to the entry's run, from `at` on, until the run has recorded it. */
   private giveToRun(entry: RuntimeEntry, id: string, at: string): void {
     entry.takenMessages.push(id);
-    this.updateQueued((queued) => queued.setTaken(id, at));
+    this.updateQueued(id, { takenAt: at });
   }
 
   /** The run has recorded what it was given: those messages are the Trace's now. */
@@ -1119,21 +1121,43 @@ export class SessionManager {
     const taken = entry.takenMessages;
     if (taken.length === 0) return;
     entry.takenMessages = [];
-    this.updateQueued((queued) => {
-      for (const id of taken) queued.remove(id);
-    });
+    for (const id of taken) this.updateQueued(id, "gone");
   }
 
-  /** A write behind a queue that has already moved: it must not stop a run, so a failure is logged. */
-  private updateQueued(write: (queued: QueuedMessages) => void): void {
+  /**
+   * Changes the row of a message whose queue has already moved. A write that fails (a full disk)
+   * must not stop a run, and must not bring back a message that was sent: what the row should be is
+   * remembered, and counts from now on. It is written with the next change that succeeds.
+   */
+  private updateQueued(id: string, row: OwedRow): void {
     if (this.deps.queuedMessages === undefined) return;
+    this.owedRows.set(id, row);
+    this.writeOwed();
+  }
+
+  private writeOwed(): void {
+    const queued = this.deps.queuedMessages;
+    if (queued === undefined || this.owedRows.size === 0) return;
     try {
-      write(this.deps.queuedMessages);
+      for (const [id, row] of this.owedRows) {
+        if (row === "gone") queued.remove(id);
+        else queued.setTaken(id, row.takenAt);
+        this.owedRows.delete(id);
+      }
     } catch (err) {
       this.log(
-        `[session] queued messages not updated: ${err instanceof Error ? err.message : String(err)}`,
+        `[session] queued messages not updated, ${this.owedRows.size} to be written later: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+  }
+
+  /** The Session's kept messages, oldest first, as their rows should be (see {@link updateQueued}). */
+  private queuedRows(sessionId: string): QueuedMessage[] {
+    return (this.deps.queuedMessages?.listBySession(sessionId) ?? []).flatMap((message) => {
+      const owed = this.owedRows.get(message.id);
+      if (owed === undefined) return [message];
+      return owed === "gone" ? [] : [{ ...message, takenAt: owed.takenAt }];
+    });
   }
 
   /**
@@ -2605,7 +2629,7 @@ export class SessionManager {
     // Written down before core holds it: a write that fails refuses a message nobody has yet.
     this.keepQueued(entry, message, driver);
     if (!entry.session.steer(input)) {
-      this.updateQueued((queued) => queued.remove(id));
+      this.updateQueued(id, "gone");
       return false;
     }
     if ((driver ?? null) !== (entry.runDriver ?? null)) entry.runDriver = null;
@@ -2643,7 +2667,7 @@ export class SessionManager {
         // has not reached the stream yet.
         if (entry.session.unsteer?.(pending.input) ?? false) {
           entry.pendingSteering.splice(queued, 1);
-          this.updateQueued((kept) => kept.remove(steerId));
+          this.updateQueued(steerId, "gone");
           entry.lastActivityMs = Date.now();
           this.publishState(entry, entry.status);
           return pending.recall;
@@ -2657,7 +2681,7 @@ export class SessionManager {
       );
       if (returned >= 0) {
         const [taken] = entry.returnedSteering.splice(returned, 1);
-        this.updateQueued((kept) => kept.remove(steerId));
+        this.updateQueued(steerId, "gone");
         this.takers.delete(steerId);
         entry.lastActivityMs = Date.now();
         this.publishState(entry, entry.status);
@@ -2668,7 +2692,7 @@ export class SessionManager {
         (p) => p.info.id === steerId && belongsTo(p, by),
       );
       if (left) {
-        this.updateQueued((kept) => kept.remove(steerId));
+        this.updateQueued(steerId, "gone");
         this.takers.delete(steerId);
         return left.recall;
       }
@@ -2722,7 +2746,7 @@ export class SessionManager {
       );
     }
     entry.followUps.splice(i, 1);
-    this.updateQueued((kept) => kept.remove(followUpId));
+    this.updateQueued(followUpId, "gone");
     entry.lastActivityMs = Date.now();
     this.publishState(entry, entry.status);
     return { recall: queued.recall };
@@ -3144,6 +3168,7 @@ export class SessionManager {
   async shutdown(timeoutMs = 5000): Promise<void> {
     this.closed = true;
     clearInterval(this.sweepTimer);
+    this.writeOwed();
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
@@ -3178,6 +3203,7 @@ export class SessionManager {
    * tests and timers.
    */
   sweepIdle(now: number = Date.now(), idleMs: number = ENTRY_IDLE_MS): void {
+    this.writeOwed();
     for (const [key, entry] of this.entries) {
       const retired = entry.retired;
       if (retired?.size) {
