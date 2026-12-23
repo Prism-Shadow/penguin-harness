@@ -13,8 +13,11 @@
  *   its new line.
  * - The panel opens in a window that is already narrow: the box and the row of details under it
  *   stand whole above the panel.
+ * - Twenty lines at the largest text size, down to the app's lowest window: the text scrolls, and
+ *   Send, the "+" and the row under the box stay in view.
  */
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -196,4 +199,46 @@ test("the panel opens below the box and its details, whole at every width", asyn
     await toggle.click();
     await expect(dock).toBeHidden();
   }
+});
+
+test("a long text gives way before Send and the row under the box", async ({ page }) => {
+  test.setTimeout(300_000);
+  const chat = await openSession(page, "lowsend");
+  await setAccountPrefs(page.request, { textSize: "xl" });
+  await page.reload();
+  await PANELS.nothing(page, chat);
+  const field = chat.locator('[data-slot="composer"] textarea').first();
+  await field.fill(Array.from({ length: 20 }, (_, i) => `Line ${i + 1}`).join("\n"));
+  for (const width of [700, 1000, 1440])
+    for (const height of [640, 576, 520, 480]) {
+      await resize(page, width, height);
+      await page.waitForTimeout(300);
+      const seen = await chat.evaluate((root) => {
+        const panel = root.querySelector('[data-testid="dock"][data-position="bottom"]');
+        const foot = root.querySelector('[data-slot="prompt-input-dock"]');
+        const text = foot.querySelector('[data-slot="composer"] textarea');
+        const from = foot.getBoundingClientRect().top;
+        const to = panel.getBoundingClientRect().top;
+        const buttons = [...foot.querySelectorAll("button")].map((el) => ({
+          name: el.getAttribute("aria-label") ?? el.textContent.trim(),
+          at: el.getBoundingClientRect(),
+        }));
+        const shown = buttons.filter(({ at }) => at.height > 0);
+        return {
+          buttons: shown.length,
+          cut: shown
+            .filter(({ at }) => at.top < from - 0.5 || at.bottom > to + 0.5)
+            .map(({ name }) => name),
+          lines: text.clientHeight / parseFloat(getComputedStyle(text).lineHeight),
+          scrolls: text.scrollHeight > text.clientHeight,
+          panel: panel.getBoundingClientRect().height,
+        };
+      });
+      const at = `${width}x${height}`;
+      expect(seen.buttons, `buttons at ${at}`).toBeGreaterThan(4);
+      expect(seen.cut, `out of sight at ${at}`).toEqual([]);
+      expect(seen.scrolls, `the text scrolls at ${at}`).toBe(true);
+      expect(seen.lines, `lines in view at ${at}`).toBeGreaterThanOrEqual(1);
+      expect(seen.panel, `the panel at ${at}`).toBeGreaterThanOrEqual(46);
+    }
 });
