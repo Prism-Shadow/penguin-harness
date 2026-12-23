@@ -17,7 +17,6 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { openTwice } from "./revisit.mjs";
-import { shortcutsButton } from "./shortcuts.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -238,9 +237,11 @@ for (const browserName of ["webkit", "chromium"]) {
       await expect(page.getByText(/using its initial password/)).toBeVisible();
       await expect(page.getByText(/Compaction starts earlier/).first()).toBeVisible();
 
-      await (await shortcutsButton(page)).tap();
-      await page.getByTestId("dock-launcher-open-workspace").tap();
+      // The floating launcher needs 3rem over the notices, and they leave less where a font breaks
+      // them into one line more: the toolbar's button is always there.
+      await page.getByTestId("dock-toggle-bottom").tap();
       const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
+      await dock.getByTestId("dock-pick-workspace").tap();
       // Check before the tap: Playwright can otherwise scroll a clipped target into position.
       const first = dock.getByRole("treeitem", { name: /a\.md/ });
       await expect(first).toBeInViewport({ ratio: 1 });
