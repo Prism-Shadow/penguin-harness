@@ -17,6 +17,7 @@ import {
 } from "../src/components/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../src/components/sheet"
+import { mouseInHand } from "../src/lib/return-focus"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -430,6 +431,10 @@ describe("the focus after a menu's button was pressed", () => {
     await React.act(async () => el.click())
   }
   const entry = () => document.querySelector<HTMLElement>('[role="menuitem"]')!
+  /** The menu's own word on where the focus goes. */
+  let own: React.ComponentProps<typeof DropdownMenuContent>["finalFocus"]
+  /** The window is on the page only while it is open, and leaves without a motion. */
+  let brief = false
   function Page() {
     const [open, set] = React.useState(false)
     setOpen = set
@@ -439,20 +444,24 @@ describe("the focus after a menu's button was pressed", () => {
         <button id="older">Older</button>
         <DropdownMenu>
           <DropdownMenuTrigger id="more">More</DropdownMenuTrigger>
-          <DropdownMenuContent>
+          <DropdownMenuContent finalFocus={own}>
             <DropdownMenuItem onClick={() => set(true)}>Rename</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Dialog open={open} onOpenChange={set}>
-          <DialogContent>
-            <DialogTitle>Rename</DialogTitle>
-            <input id="field" autoFocus />
-          </DialogContent>
-        </Dialog>
+        {(open || !brief) && (
+          <Dialog open={open} onOpenChange={set}>
+            <DialogContent>
+              <DialogTitle>Rename</DialogTitle>
+              <input id="field" autoFocus />
+            </DialogContent>
+          </Dialog>
+        )}
       </>
     )
   }
   beforeEach(async () => {
+    own = undefined
+    brief = false
     await React.act(async () => root.render(<Page />))
     // Whoever used the keyboard before.
     await focus("older")
@@ -478,7 +487,8 @@ describe("the focus after a menu's button was pressed", () => {
       expect(document.activeElement).toBe(expected())
     })
 
-    it("once a window from its menu has closed", async () => {
+    it.each([false, true])("once a window from its menu has closed, at once: %s", async (gone) => {
+      brief = gone
       await React.act(async () => entry().click())
       await settle()
       expect(document.activeElement).toBe(by("field"))
@@ -487,6 +497,46 @@ describe("the focus after a menu's button was pressed", () => {
       await settle()
       expect(document.activeElement).toBe(expected())
     })
+  })
+
+  // As the list's options have it: a place for one of its entries, none for the others.
+  it.each([
+    ["message", place.message],
+    ["older", place.page],
+  ] as const)("holds for a menu that names no place of its own, from %s", async (from, expected) => {
+    own = () => true
+    await React.act(async () => root.render(<Page />))
+    await focus(from)
+    await mouse(by("more"))
+    await settle()
+    await type("Escape")
+    await settle()
+    expect(document.activeElement).toBe(expected())
+  })
+
+  it("leaves the focus where a menu's own word puts it", async () => {
+    own = () => by("older")
+    await React.act(async () => root.render(<Page />))
+    await focus("message")
+    await mouse(by("more"))
+    await settle()
+    await type("Escape")
+    await settle()
+    expect(document.activeElement).toBe(by("older"))
+  })
+
+  it("does not take a letter on what only holds the focus for the use of the keyboard", async () => {
+    const list = document.createElement("ul")
+    list.tabIndex = -1
+    document.body.append(list)
+    await mouse(by("older"))
+    await React.act(async () => list.focus())
+    await type("g")
+    expect(mouseInHand()).toBe(true)
+    list.remove()
+    await focus("older")
+    await type("Tab")
+    expect(mouseInHand()).toBe(false)
   })
 
   it("counts the key that opens the menu, not the mouse before it", async () => {

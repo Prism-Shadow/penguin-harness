@@ -110,11 +110,19 @@ test("the words go on in the message box after a row's … button was pressed", 
     await expect(message).toHaveValue(before + words);
   }
   await row(page, id).hover();
-  await more(page, id).click();
-  await expect(entry(page, "Rename")).toBeVisible();
-  await page.keyboard.press("Escape");
-  expect(await typesOn(page, " a")).toEqual([]);
-  await expect(message).toHaveValue("Hello is all and more a");
+  // The last two have an entry that puts the focus somewhere itself.
+  const buttons = [
+    more(page, id),
+    sidebar(page).getByRole("button", { name: "List options" }),
+    page.getByRole("button", { name: "More input options" }),
+  ];
+  for (const button of buttons) {
+    await button.click();
+    await expect(page.locator('[role="menu"][data-open]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(await typesOn(page, " a")).toEqual([]);
+  }
+  await expect(message).toHaveValue("Hello is all and more a a a");
   await expect(row(page, id)).toBeVisible();
 });
 
@@ -136,6 +144,10 @@ test("what is typed after a row's … button presses nothing without a field", a
     expect(await typesOn(page, " a d"), leave).toEqual([]);
     await expect(row(page, id)).toBeVisible();
   }
+  await sidebar(page).getByRole("button", { name: "List options" }).click();
+  await expect(page.locator('[role="menu"][data-open]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await typesOn(page, " a d")).toEqual([]);
 });
 
 test("Enter held down as it saves a name does not open the menu again", async ({ page }) => {
@@ -199,6 +211,9 @@ test("after deleting one with the mouse a Space opens no other", async ({ page }
   await entry(page, "Delete").click();
   const ask = page.getByRole("alertdialog");
   await ask.getByRole("button", { name: "Delete", exact: true }).click();
+  // At once, as the question fades and the row leaves: the letters before the Space count as well.
+  const others = (lines) => lines.filter((line) => !line.includes(id));
+  expect(others(await typesOn(page, "so a b"))).toEqual([]);
   await expect(ask).toHaveCount(0);
   await expect(row(page, id)).toHaveCount(0);
   await page.waitForTimeout(500);
