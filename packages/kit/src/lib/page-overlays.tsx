@@ -254,11 +254,16 @@ export function staysWithPage<T>(root: T): T {
     const isOpen = useIsOpen(props)
     const modal = props.modal !== false
     // Where the page is, for one that is open: a closed one takes no part, and renders nothing new.
+    // It asks for a render only when that changed: any other ask in a commit has React run the late
+    // effects of the page that arrives in the same frame, also where the state stays as it is.
     const [place, setPlace] = React.useState<PagePlace>("here")
-    const follow = React.useCallback(
-      () => setPlace((now) => (isOpen.current || now !== "here" ? page.place : now)),
-      [isOpen, page]
-    )
+    const known = React.useRef(place)
+    const follow = React.useCallback(() => {
+      const now = isOpen.current || known.current !== "here" ? page.place : "here"
+      if (now === known.current) return
+      known.current = now
+      setPlace(now)
+    }, [isOpen, page])
     // It was open as the page was left, not opened since.
     const kept = React.useRef(false)
     React.useLayoutEffect(
