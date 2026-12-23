@@ -91,6 +91,10 @@
       "types": "./dist/model-requests.d.ts",
       "import": "./dist/model-requests.js"
     },
+    "./default-model-client": {
+      "types": "./dist/default-model-client.d.ts",
+      "import": "./dist/default-model-client.js"
+    },
     "./project-config-service": {
       "types": "./dist/project-config-service.d.ts",
       "import": "./dist/project-config-service.js"

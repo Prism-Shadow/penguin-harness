@@ -18,6 +18,7 @@ export default defineConfig({
     "src/project-service.ts",
     "src/events.ts",
     "src/model-requests.ts",
+    "src/default-model-client.ts",
     "src/project-config-service.ts",
     "src/project-config-migrations.ts",
     "src/seeded-price-migration.ts",

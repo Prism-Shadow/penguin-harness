@@ -466,8 +466,8 @@ importers:
   library/model:
     dependencies:
       '@prismshadow/mmsp':
-        specifier: ^0.6.1
-        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.2
+        version: 0.6.2(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -1483,8 +1483,8 @@ importers:
         specifier: workspace:*
         version: link:../amsp
       '@prismshadow/mmsp':
-        specifier: ^0.6.1
-        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.2
+        version: 0.6.2(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../core
@@ -1568,8 +1568,8 @@ importers:
         specifier: workspace:*
         version: link:../amsp
       '@prismshadow/mmsp':
-        specifier: ^0.6.1
-        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.2
+        version: 0.6.2(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@vscode/ripgrep':
         specifier: ^1.18.0
         version: 1.18.0
@@ -2080,8 +2080,8 @@ importers:
         specifier: workspace:*
         version: link:../amsp
       '@prismshadow/mmsp':
-        specifier: ^0.6.1
-        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.2
+        version: 0.6.2(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../core
@@ -2989,8 +2989,8 @@ importers:
   plugins/multimodal-tools:
     devDependencies:
       '@prismshadow/mmsp':
-        specifier: ^0.6.1
-        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.2
+        version: 0.6.2(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -4354,8 +4354,8 @@ packages:
     resolution: {directory: packages/amsp, type: directory}
     engines: {node: '>=24'}
 
-  '@prismshadow/mmsp@0.6.1':
-    resolution: {integrity: sha512-MVnQ2xFNpSMdS4q67tO0UkA9vvCY1cNAmuDhKngJqETHJtpEu2esVjv07ulZA+chr9PKD5LMIt2xxAgTmOL9Nw==}
+  '@prismshadow/mmsp@0.6.2':
+    resolution: {integrity: sha512-0RngePEmD9DFIsFkfySefdxdPXoJHGajveOuuSjc6Ey6jdX/aXHZCnQFh7hvscYmsvNxSA5akXICVckPfqajaA==}
 
   '@prismshadow/penguin-cli@file:packages/cli':
     resolution: {directory: packages/cli, type: directory}
@@ -9335,7 +9335,7 @@ snapshots:
 
   '@prismshadow/amsp@file:packages/amsp': {}
 
-  '@prismshadow/mmsp@0.6.1(supports-color@10.2.2)(ws@8.23.1)':
+  '@prismshadow/mmsp@0.6.2(supports-color@10.2.2)(ws@8.23.1)':
     dependencies:
       '@anthropic-ai/bedrock-sdk': 0.26.4(zod@4.6.7)
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.7)
@@ -9350,7 +9350,7 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/mmsp@0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/mmsp@0.6.2(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@anthropic-ai/bedrock-sdk': 0.26.4(zod@4.6.7)
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.7)
@@ -9365,7 +9365,7 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/mmsp@0.6.1(ws@8.23.1)':
+  '@prismshadow/mmsp@0.6.2(ws@8.23.1)':
     dependencies:
       '@anthropic-ai/bedrock-sdk': 0.26.4(zod@4.6.7)
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.7)
