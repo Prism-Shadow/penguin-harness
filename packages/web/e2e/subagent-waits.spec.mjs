@@ -14,6 +14,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { answer } from "./approvals.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -173,7 +174,7 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
 
   await sign(page).click();
   await expectQuestion(page, "1440x900");
-  await allow(page).click();
+  await answer(allow(page));
   await expect(sign(page)).toHaveCount(0);
   await expect(status(page)).toHaveCount(0);
   await expect(dock(page).locator('[data-slot="waiting"]')).toHaveCount(0);
@@ -220,6 +221,6 @@ test("the question can be seen and answered in every window", async ({ page }) =
     await status(page).click();
     await expectQuestion(page, `${width}x${height}`, height === 460 && width === 320);
   }
-  await allow(page).click();
+  await answer(allow(page));
   await expect(status(page)).toHaveCount(0);
 });
