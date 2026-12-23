@@ -1,5 +1,6 @@
 /**
- * - Workspace conversations keep their own drafts and staged files while switching full pages.
+ * - Workspace conversations keep their own drafts and staged files while switching full pages, and
+ *   over a reload.
  * - A conversation deleted elsewhere takes the upload that waited in it off the server.
  * - A conversation and a running app share the screen; dock actions preserve the actual iframe.
  * - A phone selects the other conversation from the Workspace in its drawer.
@@ -96,6 +97,10 @@ test("two Sessions keep their own drafts and attachments without splitting the p
   await page.keyboard.press("Escape");
   await page.goBack();
   await expect(two.locator(composer)).toHaveValue("Second conversation draft");
+  await page.reload();
+  await sessionRow(page, first).click();
+  await expect(one.locator(composer)).toHaveValue("First conversation draft");
+  await expect(one.getByText("workspace-notes.txt", { exact: true })).toBeVisible();
 });
 
 test("a Session deleted elsewhere drops the upload that waited in it", async ({ page }) => {
