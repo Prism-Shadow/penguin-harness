@@ -196,6 +196,7 @@ export class HmrHost<Api extends Park = Park> {
   constructor(
     private readonly root: string,
     private readonly packaged: PlatformBundle,
+    private readonly admitRestore?: (instance: Instance<Api>) => string | null,
   ) {
     this.current = packaged;
     this.hmrDir = path.join(root, "hmr");
@@ -347,6 +348,15 @@ export class HmrHost<Api extends Park = Park> {
         initialDoc(bundle.iface, bundle.context),
         this.resources,
       )) as Instance<Api>;
+      try {
+        const refusal = this.admitRestore?.(instance);
+        if (refusal) throw new Error(refusal);
+      } catch (err) {
+        // Release the restored app before the packaged one claims the same resources.
+        instance.dispose();
+        await (instance.api as { drained?: () => Promise<void> | undefined }).drained?.();
+        throw err;
+      }
       this.instance = instance;
       this.current = bundle;
       this.webMem = webMem;

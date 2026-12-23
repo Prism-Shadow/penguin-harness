@@ -129,7 +129,9 @@ class PenguinProduct {
   }
 
   private async startPlatform(): Promise<void> {
-    const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform, ({ api }) =>
+      api.business?.() ? null : "the restored platform did not provide a server application",
+    );
     this.host = host;
     try {
       await this.runTracked(async () => {

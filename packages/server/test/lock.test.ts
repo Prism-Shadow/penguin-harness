@@ -161,13 +161,14 @@ describe("server lock", () => {
     expect(readServerLock(root)).toBeNull();
   });
 
-  it("keeps Home locked and HMR reachable when the selected platform fails to load", async () => {
+  it("keeps Home locked and HMR reachable when a restored platform provides no server app", async () => {
     const root = await makeTempRoot();
     const body = path.join(await makeTempRoot(), "hmr");
+    const fixture = new URL("./fixtures/platform-http.bundle.mjs", import.meta.url);
     await writePushedBuild(
       body,
       {
-        platform: 'throw new Error("cannot start");',
+        platform: fs.readFileSync(fixture, "utf8"),
         cli: "export function cli() {}",
         web: { files: { "index.html": "b2s=" } },
       },
