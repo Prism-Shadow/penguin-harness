@@ -6062,6 +6062,11 @@
     @apply bg-muted size-16 rounded-lg [&_img]:size-full [&_img]:object-cover;
   }
 
+  /* In light a skeleton lets its ground through: here that is the card, not the slot's own grey. */
+  .pk-entity-card-media:has(> .pk-skeleton) {
+    @apply bg-transparent dark:bg-muted;
+  }
+
   .pk-entity-card-orientation-vertical > .pk-entity-card-media-variant-image {
     @apply -mx-4 -mt-4 aspect-[4/3] h-auto w-[calc(100%+--spacing(8))] rounded-none rounded-t-xl;
   }
