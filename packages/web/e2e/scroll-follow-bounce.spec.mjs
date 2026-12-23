@@ -289,7 +289,7 @@ for (const [theme, name] of Object.entries(THEMES)) {
       console.log(`BOUNCE ${JSON.stringify(r)}`);
       if (process.env.BOUNCE_DUMP) console.log(`BOUNCE-DUMP ${JSON.stringify(recording)}`);
       // This reply is over before the next one is asked for.
-      await stop.click();
+      if (running) await stop.click();
       await expect(stop).toHaveCount(0, { timeout: 30_000 });
     }
 
@@ -303,7 +303,7 @@ for (const [theme, name] of Object.entries(THEMES)) {
       expect
         .soft(r.stillDrift, `gesture ${r.gesture}: moved after the gesture`)
         .toBeLessThanOrEqual(0.5);
-      expect.soft(r.running, `gesture ${r.gesture}: the reply went on to its end`).toBe(true);
+      expect.soft(r.running, `gesture ${r.gesture}: the reply was still running`).toBe(true);
       expect
         .soft(r.grewWhileStill, `gesture ${r.gesture}: the reply grew below`)
         .toBeGreaterThan(0);
