@@ -12,7 +12,8 @@
  * - A box that grows while the window is low takes its room from the panel in the frame that paints
  *   its new line.
  * - The panel opens in a window that is already narrow: the box and the row of details under it
- *   stand whole above the panel.
+ *   stand whole above the panel. So they do at five sizes of the window, down to a low phone's, at
+ *   the middle and the largest text size, read at rest with nothing moved after the opening.
  * - Twenty lines at the largest text size, down to the app's lowest window: the text scrolls, and
  *   Send, the "+" and the row under the box stay in view.
  */
@@ -200,6 +201,49 @@ test("the panel opens below the box and its details, whole at every width", asyn
     await expect(dock).toBeHidden();
   }
 });
+
+/** The panel opened at a size of the window, with nothing moved afterwards: what stands there then. */
+const OPENED = ["900x900", "1000x480", "1100x700", "390x480", "1440x900"];
+for (const textSize of ["m", "xl"])
+  test(`the panel opened, the box and its row are whole at rest, text ${textSize}`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const chat = await openSession(page, `lowrest${textSize}`);
+    await setAccountPrefs(page.request, { textSize });
+    await page.reload();
+    const toggle = chat.getByTestId("dock-toggle-bottom");
+    const dock = chat.locator('[data-testid="dock"][data-position="bottom"]');
+    await expect(toggle).toBeVisible();
+    for (const size of OPENED) {
+      const [width, height] = size.split("x").map(Number);
+      await page.setViewportSize({ width, height });
+      await toggle.click();
+      await expect(dock).toBeVisible();
+      await page.waitForTimeout(1200);
+      const cut = await chat.evaluate((root) => {
+        const panel = root.querySelector('[data-testid="dock"][data-position="bottom"]');
+        const foot = root.querySelector('[data-slot="prompt-input-dock"]');
+        const text = foot.querySelector('[data-slot="composer"] textarea');
+        const top = foot.getBoundingClientRect().top;
+        const end = Math.min(panel.getBoundingClientRect().top, innerHeight);
+        const beside = (el) => {
+          const box = el.getBoundingClientRect();
+          return box.height > 0 && (box.top < top - 1 || box.bottom > end + 1);
+        };
+        return {
+          line: text.clientHeight + 1 < parseFloat(getComputedStyle(text).lineHeight),
+          box: beside(foot.querySelector('[data-slot="composer"]')),
+          row: [...foot.querySelectorAll("button")]
+            .filter(beside)
+            .map((el) => el.getAttribute("aria-label") ?? el.textContent),
+        };
+      });
+      expect(cut, `cut at ${size}`).toEqual({ line: false, box: false, row: [] });
+      await toggle.click();
+      await expect(dock).toBeHidden();
+    }
+  });
 
 test("a long text gives way before Send and the row under the box", async ({ page }) => {
   test.setTimeout(300_000);
