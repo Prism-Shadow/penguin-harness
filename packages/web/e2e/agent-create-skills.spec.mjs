@@ -114,8 +114,9 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
 
   // The Skills sub-page lists every Skill on the Agent, one row each.
   await page.goto(`${BASE}/agents/seeded_agent?tab=skills`);
-  await expect(page.locator("li").getByText("penguin-sdk", { exact: true })).toBeVisible();
-  await expect(page.locator("li").getByText("web-design", { exact: true })).toBeVisible();
+  const skillRow = (name) => page.getByRole("listitem").getByRole("button", { name, exact: true });
+  await expect(skillRow("penguin-sdk")).toBeVisible();
+  await expect(skillRow("web-design")).toBeVisible();
 
   // —— Creating without picking anything leaves a plain Agent ——
   await page.goto(`${BASE}/agents`);
