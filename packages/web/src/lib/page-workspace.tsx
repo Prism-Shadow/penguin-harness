@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { matchPath, useLocation, useNavigate } from "react-router";
 import { leaveWindow, pathWithAt, windowAt, windowInFront } from "./app-window-address";
 import { parseSessionWorkbenchPage } from "./session-workbenches";
@@ -17,6 +18,7 @@ import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
 import { useSessionsStore, useSessionTitle } from "../state/sessions";
+import { askForPages, pagesAsked } from "./page-asked";
 import {
   closePage,
   emptyLayout,
@@ -55,6 +57,9 @@ import {
 /** The docks a conversation's page uses: its own, or its window's (dock-scope.tsx). */
 const dockOwner = (page: OpenPage) =>
   page.id.startsWith("scoped-chat:") ? page.id : pageSessionId(page);
+
+/** Keys that do nothing by themselves. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 
 type DockPosition = NonNullable<PageAskedBy["to"]>;
 interface DockOperations {
@@ -179,7 +184,33 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const ref = useRef(layout);
   const publish = useCallback((next: PageLayout) => {
     ref.current = next;
+    askForPages(null);
     setLayout(next);
+  }, []);
+  /** The same for a conversation, which is rendered in small pieces while the page on screen
+   * stands, and takes its place in one frame, whole. The page on screen has been left already. */
+  const prepare = useCallback((next: PageLayout) => {
+    ref.current = next;
+    askForPages(next);
+    startTransition(() => setLayout(next));
+  }, []);
+  useLayoutEffect(() => {
+    if (layout === ref.current) askForPages(null);
+  }, [layout]);
+  // A key pressed while a conversation is being prepared is meant for that one: it is brought at
+  // once, and then the key does what it does there. A key held down steps on through the
+  // conversations, and waits for none of them.
+  useLayoutEffect(() => {
+    const onKeyDown = ({ key, repeat }: KeyboardEvent) => {
+      const next = pagesAsked();
+      if (next === null || repeat || MODIFIERS.has(key)) return;
+      flushSync(() => setLayout(next));
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      askForPages(null);
+    };
   }, []);
   // Selecting a tab goes through the same leave guard as an ordinary link. Keep its
   // arrangement and any window to close pending until that history entry really arrives.
@@ -228,10 +259,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const dockedFullScreen =
     current?.kind === "window" && location.state?.dockedFullScreen === current.id;
   useLayoutEffect(() => {
-    // A conversation is rendered in small pieces while the page on screen stands, and takes its
-    // place in one frame, whole. The address, and with it the sidebar's row, has changed already.
+    // The address, and with it the sidebar's row, has changed already.
     const show = (next: PageLayout) =>
-      current?.kind === "session" ? startTransition(() => publish(next)) : publish(next);
+      current?.kind === "session" && next !== layout ? prepare(next) : publish(next);
     const request = pending.current;
     const arrived =
       request?.to === path &&
@@ -270,7 +300,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       }
       show(next);
     }
-  }, [path, location.key, currentId, title, publish]);
+  }, [path, location.key, currentId, title, publish, prepare]);
   function go(next: PageLayout, replace = false, closed?: string) {
     // The last open draft already occupies /chat/new. Dismissing it must reveal another surface.
     const fallback =

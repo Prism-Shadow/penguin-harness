@@ -410,6 +410,74 @@ test("a conversation left in the middle with words in its box comes back as it w
   }
 });
 
+test("words typed at once after a conversation was chosen never go to the one that was left", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const chosen = await conversation(page, projectId, "Middle", 8, 150);
+  const left = await conversation(page, projectId, "Aside", 1, 5);
+  const words = page.locator('[data-pane] [data-slot="composer"] textarea');
+  const sent = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes(left)) sent.push(request.url());
+  });
+  await page.goto(`${BASE}/chat/${chosen}`);
+  await expect(words).toBeVisible();
+  // Slow enough that the words come while the conversation is still being prepared.
+  const slow = await page.context().newCDPSession(page);
+  for (const pause of [60, 100, 140, 180]) {
+    await row(page, left).click();
+    await expect(page.locator(`[data-pane][data-workspace-page="chat:${left}"]`)).toBeVisible();
+    await words.click();
+    await page.evaluate(() => {
+      window.__typed = [];
+      const note = ({ target }) =>
+        window.__typed.push(target.closest?.("[data-workspace-page]")?.dataset.workspacePage);
+      addEventListener("input", note, { capture: true });
+    });
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog");
+    await palette.getByRole("combobox").pressSequentially("Middle");
+    await expect(palette.getByRole("option", { name: /Middle/ }).first()).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    await page.evaluate(() => (window.__typed.length = 0));
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(pause);
+    await page.keyboard.type("hello", { delay: 25 });
+    await page.waitForTimeout(1500);
+    await slow.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    expect(await page.evaluate(() => window.__typed), `typed after ${pause} ms`).not.toContain(
+      `chat:${left}`,
+    );
+    // The keyboard is the chosen conversation's now.
+    await expect(words).toBeFocused();
+    await words.fill("");
+    await row(page, left).click();
+    await expect(words).toHaveValue("");
+  }
+  expect(sent, "sent to the conversation that was left").toEqual([]);
+
+  // Chosen, and given up for the one on screen before it was there: that one goes on as it was.
+  const middleOf = async (id) => {
+    const { x, y, width, height } = await row(page, id).boundingBox();
+    return [x + width / 2, y + height / 2];
+  };
+  const [there, back] = [await middleOf(chosen), await middleOf(left)];
+  await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await page.mouse.click(...there);
+  await page.mouse.click(...back);
+  await page.waitForTimeout(1500);
+  await slow.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await expect(page).toHaveURL(new RegExp(left));
+  await expect(words).toBeFocused();
+  await page.keyboard.type("still here");
+  await expect(words).toHaveValue("still here");
+});
+
 test("quick clicks between two conversations keep the place in each", async ({ page }) => {
   test.setTimeout(600_000);
   const projectId = await setUp(page);
