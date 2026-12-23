@@ -78,25 +78,35 @@ const REVEAL_MARGIN = 32
  * Keeps the active tab in view in a list that scrolls sideways: at once on mount and while the
  * list is resized, and with a glide when the selection changes (a click on a half-hidden tab, an
  * arrow key, a route change). Only the list scrolls, never the page, and a tab already in view
- * stays where it is.
+ * stays where it is. Until someone moves the list, each new width of it or of a tab counts from its
+ * start: where the tabs come to rest must not depend on whether the font arrived before or after.
  */
 function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
   React.useEffect(() => {
     const list = ref.current
     if (!list || typeof MutationObserver === "undefined") return
+    /** Where this left the list, nowhere yet at first; null once it was moved, or another tab chosen. */
+    let placed: number | null | undefined
     const reveal = (glide: boolean) => {
-      if (list.scrollWidth <= list.clientWidth + 1) return
+      // Narrower tabs may have pulled the list back; that is nobody's doing.
+      const room = list.scrollWidth - list.clientWidth
+      const left = typeof placed === "number" ? Math.min(Math.abs(placed), Math.max(0, room)) : null
+      if (left !== null && Math.abs(Math.abs(list.scrollLeft) - left) >= 1) placed = null
+      if (room <= 1) return
       const tab = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
       if (!tab) return
       const box = list.getBoundingClientRect()
       const at = tab.getBoundingClientRect()
       const margin = Math.min(REVEAL_MARGIN, Math.max(0, (box.width - at.width) / 2))
-      const before = at.left - (box.left + margin)
-      const after = at.right - (box.right - margin)
-      const delta = before < 0 ? before : after > 0 ? Math.min(after, before) : 0
-      if (Math.abs(delta) < 1) return
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-      list.scrollTo({ left: list.scrollLeft + delta, behavior: glide && !reduced ? "smooth" : "instant" })
+      const start = placed === null ? 0 : list.scrollLeft
+      const before = at.left - (box.left + margin) + start
+      const after = at.right - (box.right - margin) + start
+      const delta = (before < 0 ? before : after > 0 ? Math.min(after, before) : 0) - start
+      if (Math.abs(delta) >= 1) {
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        list.scrollTo({ left: list.scrollLeft + delta, behavior: glide && !reduced ? "smooth" : "instant" })
+      }
+      if (placed !== null) placed = list.scrollLeft
     }
     let raf = 0
     const nativeRO = hasNativeRO()
@@ -113,10 +123,17 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
     }
     // A native observer calls back once at the start and then on each resize, in the frame that
     // laid the list out.
-    const sized = nativeRO ? new ResizeObserver(() => reveal(false)) : null
-    if (sized) sized.observe(list)
+    const sized = nativeRO
+      ? new ResizeObserver((entries) => {
+          if (placed !== null || entries.some((entry) => entry.target === list)) reveal(false)
+        })
+      : null
+    if (sized) for (const el of [list, ...list.children]) sized.observe(el)
     else reveal(false)
-    const observer = new MutationObserver(() => scheduleReveal(true))
+    const observer = new MutationObserver(() => {
+      placed = null
+      scheduleReveal(true)
+    })
     observer.observe(list, { attributes: true, attributeFilter: ["aria-selected"], subtree: true })
     return () => {
       if (raf) cancelAnimationFrame(raf)
