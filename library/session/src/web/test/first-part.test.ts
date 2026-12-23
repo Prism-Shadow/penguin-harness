@@ -8,7 +8,7 @@
  * - Given a second has passed since the page began to load, or the page never loaded (a return), it
  *   shows at the foot of the window, so that what joins above it does not move it.
  */
-import { act, createElement as h, useRef } from "react";
+import { act, Activity, createElement as h, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -43,7 +43,11 @@ function Page({ read, coming }: { read: boolean; coming: boolean }) {
     read && h(Stream, { coming }),
   );
 }
-const show = (read: boolean, coming = false) => act(() => root.render(h(Page, { read, coming })));
+/** `away`: another page is on screen, and this one is kept behind it. */
+const show = (read: boolean, coming = false, away = false) =>
+  act(() =>
+    root.render(h(Activity, { mode: away ? "hidden" : "visible" }, h(Page, { read, coming }))),
+  );
 /** Lays the messages out that tall in a window of 500 px, 40 px of room above the first. */
 function layOut(messages: number) {
   const view = part().firstElementChild!;
@@ -125,6 +129,18 @@ describe("the first part of a conversation", () => {
     layOut(200);
     expect(unseen()).toBe(true);
     expect(lines()).not.toBeNull();
+  });
+
+  it("is there when the page was put away while it waited", () => {
+    show(false);
+    show(true, true);
+    layOut(200);
+    show(true, true, true);
+    act(() => vi.advanceTimersByTime(5000));
+    show(true, false, true);
+    show(true, false);
+    expect(unseen()).toBe(false);
+    expect(lines()).toBeNull();
   });
 
   it("stands at the foot at once on a return, which has nothing standing in", () => {
