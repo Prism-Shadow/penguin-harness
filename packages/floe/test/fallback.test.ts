@@ -80,6 +80,37 @@ describe("a reply where blocks cannot be drawn", () => {
     }
   });
 
+  it("says what a check found, never that its score is a pass", () => {
+    const run = (check: string, outcome = "improved", lang: "en" | "zh" = "en"): string =>
+      toFallback(`<Evolution phase="done" outcome="${outcome}" check={${check}} />`, { lang });
+    expect(run(`{from: 33.3, to: 33.3, max: 100, kind: "sibling"}`)).toContain("(not worse)");
+    expect(run(`{from: 33.3, to: 50, max: 100, kind: "sibling"}`)).toContain("(higher)");
+    expect(run(`{from: 33.3, to: 20, max: 100, kind: "sibling"}`)).toContain("(worse)");
+    expect(run(`{from: 80, to: 80, max: 100, kind: "retest"}`)).toContain("(not higher)");
+    expect(run(`{from: 80, to: 80, max: 100, kind: "sibling"}`, "improved", "zh")).toContain(
+      "（没有变差）",
+    );
+    // One judge may have found it worse: a run that adopted nothing gives the figures alone.
+    expect(run(`{from: 80, to: 80, max: 100, kind: "sibling"}`, "rolled_back")).toMatch(
+      /80 → 80 \/ 100$/,
+    );
+  });
+
+  it("says that judges did not know the versions only where they compared any", () => {
+    const run = (outcome: string, mark = ""): string =>
+      toFallback(
+        `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[
+          {name: "Total", values: [66, 100], max: 100, total: true},
+          {name: "Fees", values: [66, 100], max: 100 ${mark}}]} />`,
+        { lang: "en" },
+      );
+    expect(run("improved")).toContain("without knowing which version");
+    expect(run("rolled_back")).toContain("without knowing which version");
+    expect(run("kept")).not.toContain("without knowing which version");
+    // Trials gave every point.
+    expect(run("improved", ", measured: true")).not.toContain("without knowing which version");
+  });
+
   it("shows no markup, broken blocks included", () => {
     expect(toFallback(reply("broken.md"))).not.toMatch(
       /<\/?(Card|Stat|Chart|Steps|Step|Callout|Select|Toggle|Row)/,
@@ -111,7 +142,9 @@ describe("a run that did not improve", () => {
     expect(run(`${total(60, 88)} check={{from: 85, to: 85}}`)).toContain(
       "The gain was not confirmed",
     );
-    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("did not pass the check");
+    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain(
+      "but lower on a similar task",
+    );
   });
 });
 
