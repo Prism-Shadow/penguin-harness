@@ -3182,8 +3182,15 @@ export function ModelCard({
   };
   // For a word with a hover note: under the card's stretched title the pointer never reaches it and
   // the note never shows. Positioned, and after the title in the card, it lies over it; a press
-  // there still opens the card.
-  const noted = { className: "relative cursor-default", onClick: onOpen };
+  // there still opens the card, from the title, where the focus is again once the card closes.
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const noted = {
+    className: "relative cursor-default",
+    onClick: () => {
+      titleRef.current?.focus({ preventScroll: true });
+      onOpen();
+    },
+  };
   /** A reading with its hover note; the note is also spoken, after the reading. */
   const reading = (note: string, body: ReactNode, className = "") => (
     <Tooltip>
@@ -3274,7 +3281,7 @@ export function ModelCard({
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
-            render={<button type="button" onClick={onOpen} />}
+            render={<button ref={titleRef} type="button" onClick={onOpen} />}
           >
             {modelLabelOf(row.displayName, row.modelId)}
           </EntityCardTitle>
