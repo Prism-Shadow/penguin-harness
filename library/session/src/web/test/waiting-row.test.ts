@@ -16,12 +16,15 @@
  * - Given the run is over, still prepares (connects its tools, compacts), or works on a tool while
  *   a steer waits, no such row: what is on screen says so already.
  */
-import { act, createElement } from "react";
+import { act, createElement, useLayoutEffect, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { awaitedAnswer } from "@prismshadow/penguin-library-session/web/chat/waiting-row";
+import {
+  awaitedAnswer,
+  useAnswerRoom,
+} from "@prismshadow/penguin-library-session/web/chat/waiting-row";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -184,6 +187,33 @@ describe("the row's room", () => {
     await layOut(892);
     expect(column().style.minHeight).toBe("900px");
     await layOut(height, width);
+    expect(column().style.minHeight).toBe("");
+  });
+
+  it("stands before the answer's row looks at the page", async () => {
+    const seen: string[] = [];
+    function Answer() {
+      useLayoutEffect(() => {
+        seen.push(column().style.minHeight);
+      }, []);
+      return null;
+    }
+    function View({ waiting }: { waiting: boolean }) {
+      const viewport = useRef<HTMLDivElement>(null);
+      useAnswerRoom(viewport, waiting);
+      return createElement(
+        "div",
+        { ref: viewport, "data-find-region": "" },
+        createElement("div", null, waiting ? null : createElement(Answer)),
+      );
+    }
+    const view = await mount(createElement(View, { waiting: true }));
+    await layOut(900);
+    await view.rerender(createElement(View, { waiting: false }));
+    expect(seen).toEqual(["900px"]);
+    await layOut(901);
+    expect(column().style.minHeight).toBe("");
+    await view.rerender(createElement(View, { waiting: true }));
     expect(column().style.minHeight).toBe("");
   });
 
