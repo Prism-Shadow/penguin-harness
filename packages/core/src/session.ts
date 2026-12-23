@@ -61,6 +61,7 @@ import type {
   SubagentMessageOptions,
   SubagentMessageOutcome,
   BackgroundTaskDoneEvent,
+  BackgroundWork,
   EnvironmentInterface,
   LLMInterface,
   ThinkingLevelName,
@@ -490,8 +491,8 @@ export class Session {
   private pendingNotices: BackgroundTaskDoneEvent[] = [];
   /** Idle-arrival signal for the host (see `onBackgroundNotice`); null until a host subscribes. */
   private noticeListener: (() => void) | null = null;
-  /** Where this Session's completion events go once another runtime has taken its place (see `redirectBackgroundNotices`). */
-  private noticeSuccessor: ((event: BackgroundTaskDoneEvent) => void) | null = null;
+  /** False once another runtime has taken the Environment over: it is that one's to dispose (see `handOverBackgroundWork`). */
+  private ownsEnvironment = true;
   /** The host's background-state listener (see `onBackgroundState`); the Session owns the Environment's slot and fans out. */
   private backgroundStateListener: (() => void) | null = null;
   /** The wait between Tasks of a `runUntilQuiescent` call; null whenever no such call is waiting. */
@@ -563,7 +564,7 @@ export class Session {
     };
     // Completion events of run_in_background launches flow from the Environment into the
     // notice queue (events fired before this attach are buffered by the Environment).
-    config.environment.setBackgroundTaskListener?.((event) => this.queueBackgroundNotice(event));
+    config.environment.setBackgroundTaskListener?.((event) => this.handleBackgroundDone(event));
     // Background-state pings: the host's listener (onBackgroundState) and a waiting
     // runUntilQuiescent both hear them, so the Session holds the Environment's single slot.
     config.environment.setBackgroundStateListener?.(() => {
@@ -1573,9 +1574,9 @@ export class Session {
     await this.environment.probeBackgroundCommandServices?.();
   }
 
-  /** Kills one of this Session's background command processes (whole process group); false when the id is unknown. */
-  killBackgroundCommand(processId: string): boolean {
-    return this.environment.killBackgroundCommand?.(processId) ?? false;
+  /** Kills one of this Session's background command processes (whole process group); false when the id is unknown. A `quiet` one is not reported to this Session. */
+  killBackgroundCommand(processId: string, opts?: { quiet?: boolean }): boolean {
+    return this.environment.killBackgroundCommand?.(processId, opts) ?? false;
   }
 
   /**
@@ -1590,6 +1591,7 @@ export class Session {
 
   /** End child work before the parent Task finishes its own interrupt cleanup. */
   disposeSubagents(reason?: unknown): Promise<void> {
+    if (!this.ownsEnvironment) return Promise.resolve();
     if (this.environment.disposeSubagents) return this.environment.disposeSubagents(reason);
     for (const child of this.listBackgroundSubagents())
       this.abortBackgroundSubagentRun(child.sessionId);
@@ -1682,31 +1684,36 @@ export class Session {
     this.backgroundStateListener = listener;
   }
 
-  /**
-   * Queues a background completion event; a running Task delivers it at the next boundary,
-   * otherwise the host is signaled (see pendingNotices).
-   *
-   * @internal Not SDK surface: public for a host that replaces a runtime (see
-   * `redirectBackgroundNotices`).
-   */
-  queueBackgroundNotice(event: BackgroundTaskDoneEvent): void {
-    if (this.noticeSuccessor !== null) return this.noticeSuccessor(event);
+  /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
+  private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
     this.pendingNotices.push(event);
     if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
     this.quiescenceWait?.poke();
   }
 
   /**
-   * Hands over the completion events of this Session, those queued now and every later one, to
-   * the runtime that takes its place. The background work goes on here; the conversation that
-   * waits for its result goes on there.
+   * Leaves the background work of this idle Session to the runtime that takes its place: the
+   * Environments in which any is left, and the reports no Task has taken yet. Disposing this
+   * Session afterwards ends none of it.
    *
-   * @internal Not SDK surface: the platform's session manager calls it through its own runtime
-   * port when it replaces an idle runtime.
+   * @internal Not SDK surface: the platform's session manager calls it, and
+   * `takeOverBackgroundWork` on the new runtime, through its own runtime port.
    */
-  redirectBackgroundNotices(successor: (event: BackgroundTaskDoneEvent) => void): void {
-    this.noticeSuccessor = successor;
-    for (const event of this.pendingNotices.splice(0)) successor(event);
+  handOverBackgroundWork(): BackgroundWork {
+    const environments = this.environment.handOver?.() ?? [];
+    this.ownsEnvironment = !environments.includes(this.environment);
+    return { environments, reports: this.pendingNotices.splice(0) };
+  }
+
+  /**
+   * Goes on with the background work of the runtime this Session replaces: it is listed, read,
+   * stopped and ended here from now on, and reports here. The host attaches its listeners after it.
+   *
+   * @internal See `handOverBackgroundWork`.
+   */
+  takeOverBackgroundWork(work: BackgroundWork): void {
+    this.environment.takeOver?.(work.environments);
+    for (const event of work.reports) this.handleBackgroundDone(event);
   }
 
   /**
@@ -1715,14 +1722,19 @@ export class Session {
    * restart, a replaced runtime). They join the same queue as live reports — a running Task
    * delivers them at its next boundary, an idle Session signals the host — and are written to
    * the Trace at delivery like any notice, so the parent's next load no longer finds them owed.
-   * A report that is queued already is not queued again: the Trace does not hold it yet.
+   * A report that is queued already is not queued again: the Trace does not hold it yet. Its
+   * handle may be the short one, and the one rebuilt from the Trace the full Session ID the model
+   * wrote, so one that ends in the other names the same subagent.
    * Label and output are capped here, as the live producer caps them.
    */
   recoverBackgroundNotices(events: readonly BackgroundTaskDoneEvent[]): void {
     if (events.length === 0) return;
     for (const event of events) {
       const { kind, id } = event;
-      if (this.pendingNotices.some((queued) => queued.kind === kind && queued.id === id)) continue;
+      const queued = this.pendingNotices.some(
+        (notice) => notice.kind === kind && (notice.id.endsWith(id) || id.endsWith(notice.id)),
+      );
+      if (queued) continue;
       this.pendingNotices.push({
         ...event,
         label: reportLabel(event.label),
@@ -1738,10 +1750,11 @@ export class Session {
    * (without payload) whenever a notice is queued while no Task is running. The host then
    * takes the queue with `takeBackgroundNotices` and submits it as an ordinary task — a host
    * that never subscribes still gets delivery on the next run's start. One listener; a later
-   * call replaces the earlier one.
+   * call replaces the earlier one. Notices that are queued already signal it at once.
    */
   onBackgroundNotice(listener: () => void): void {
     this.noticeListener = listener;
+    if (this.pendingNotices.length > 0 && !(this.engine?.isTaskRunning ?? false)) listener();
   }
 
   /**
@@ -1796,6 +1809,6 @@ export class Session {
    * may still be writing their cancellation records after receiving the abort signal.
    */
   dispose(): void | Promise<void> {
-    return this.environment.dispose?.();
+    if (this.ownsEnvironment) return this.environment.dispose?.();
   }
 }

@@ -59,6 +59,7 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
+import { ReplacedEnvironments, hasBackgroundWork } from "./replaced-environments.js";
 import {
   TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
   TruncatedToolOutputArchive,
@@ -194,6 +195,8 @@ export class Environment implements EnvironmentInterface {
   private readonly commandSessions: CommandSessionManager;
   /** Background subagent session registry: constructed within this Environment and shared between run_subagent / input_subagent. */
   private readonly subagentSessions: SubagentSessionManager;
+  /** The Environments this one replaced, while background work is left there (see takeOver). */
+  private readonly replaced = new ReplacedEnvironments();
   /** The injected child-agent runner (null for embedders without one): the host resume fallback needs it outside any tool call. */
   private readonly subagentRunner: SubagentRunner | null;
   /** The runtime services every tool factory receives — Session-lifetime registries and sinks, so each context's toolset is assembled onto the same ones. */
@@ -372,10 +375,32 @@ export class Environment implements EnvironmentInterface {
     this.bgBuffer = [];
     this.bgFwdBuffer = [];
     this.commandSessions.dispose();
-    const settled = this.subagentSessions.dispose();
+    const settled = [this.subagentSessions.dispose(), this.replaced.disposeAll()];
     this.mcp?.closeQuietly();
     this.fsHost.dispose();
-    return settled;
+    return Promise.all(settled).then(() => {});
+  }
+
+  /** Lets go of the Environments in which background work is left, this one among them (see EnvironmentInterface.handOver). */
+  handOver(): EnvironmentInterface[] {
+    const environments = this.replaced.give();
+    if (!hasBackgroundWork(this)) return environments;
+    // Only calls for that work still come here, and they need neither.
+    this.mcp?.closeQuietly();
+    this.fsHost.dispose();
+    return [...environments, this];
+  }
+
+  /** Goes on with the background work of the Environments this one replaces (see EnvironmentInterface.takeOver). */
+  takeOver(environments: readonly EnvironmentInterface[]): void {
+    this.replaced.take(environments, {
+      done: (event) => this.emitBackgroundDone(event),
+      message: (msg) => this.emitBackgroundForward(msg),
+      subagentState: () => {
+        if (!this.bgDisposed) this.subagentStateListener?.();
+      },
+      backgroundState: () => this.emitBackgroundState(),
+    });
   }
 
   // Background completion reports: a single listener (the owning Session), with events fired
@@ -428,7 +453,7 @@ export class Environment implements EnvironmentInterface {
 
   /** Background command processes registered by exec_command (still-listed exited ones included; the host UI filters as it sees fit). */
   listBackgroundCommands(): BackgroundCommandInfo[] {
-    return this.commandSessions.list().map(({ processId, session }) => ({
+    const own = this.commandSessions.list().map(({ processId, session }) => ({
       processId,
       pid: session.pid,
       cmd: session.cmd,
@@ -437,34 +462,43 @@ export class Environment implements EnvironmentInterface {
       running: session.running,
       ...(session.serviceUrl !== null ? { serviceUrl: session.serviceUrl } : {}),
     }));
+    return [...this.replaced.all((env) => env.listBackgroundCommands?.()), ...own];
   }
 
   /** Refreshes the listen-port probes behind serviceUrl (running sessions only; each internally TTL-cached and time-bounded — see EnvironmentInterface). */
   async probeBackgroundCommandServices(): Promise<void> {
-    await Promise.all(
-      this.commandSessions.list().map(({ session }) => session.refreshServiceProbe()),
-    );
+    await Promise.all([
+      ...this.commandSessions.list().map(({ session }) => session.refreshServiceProbe()),
+      ...this.replaced.all((env) => [env.probeBackgroundCommandServices?.()]),
+    ]);
   }
 
-  disposeSubagents(reason?: unknown): Promise<void> {
-    return this.subagentSessions.dispose(reason);
+  async disposeSubagents(reason?: unknown): Promise<void> {
+    await Promise.all([
+      this.subagentSessions.dispose(reason),
+      ...this.replaced.all((env) => [env.disposeSubagents?.(reason)]),
+    ]);
   }
 
   hasRunningBackgroundSubagents(): boolean {
-    return this.subagentSessions.hasRunning();
+    return (
+      this.subagentSessions.hasRunning() ||
+      this.replaced.some((env) => env.hasRunningBackgroundSubagents?.())
+    );
   }
 
   /** Whether a command or child that will report its completion is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
   hasReportingBackgroundWork(): boolean {
-    const command = this.commandSessions
-      .list()
-      .some(({ session }) => session.running && session.hasExitReport);
-    return command || this.subagentSessions.hasReportingRound();
+    return (
+      this.commandSessions.hasReporting() ||
+      this.subagentSessions.hasReportingRound() ||
+      this.replaced.some((env) => env.hasReportingBackgroundWork?.())
+    );
   }
 
   /** All live subagent child sessions, foreground-window ones included (see EnvironmentInterface.listBackgroundSubagents). */
   listBackgroundSubagents(): BackgroundSubagentInfo[] {
-    return this.subagentSessions.listLive();
+    return [...this.subagentSessions.listLive(), ...this.replaced.runningSubagents()];
   }
 
   /**
@@ -482,6 +516,8 @@ export class Environment implements EnvironmentInterface {
     messages: AmspRecord[],
     opts?: SubagentMessageOptions,
   ): Promise<SubagentMessageOutcome> {
+    const host = this.replaced.hostOf(childSessionId);
+    if (host) return (await host.sendToBackgroundSubagent?.(childSessionId, messages)) ?? "gone";
     const session = this.subagentSessions.bySessionId(childSessionId);
     if (!session) return this.resumeAndRun(childSessionId, messages, opts);
     this.attachHostTap(session);
@@ -541,10 +577,13 @@ export class Environment implements EnvironmentInterface {
 
   setSubagentResolver(resolve: import("../interfaces/index.js").SubagentResolver): void {
     this.subagentSessions.resolveHistorical = resolve;
+    this.replaced.each((env) => env.setSubagentResolver?.(resolve));
   }
 
   /** Host-initiated abort of one child session's current run (see EnvironmentInterface.abortBackgroundSubagentRun). */
   abortBackgroundSubagentRun(childSessionId: string, stoppedBy?: string): boolean {
+    const host = this.replaced.hostOf(childSessionId);
+    if (host) return host.abortBackgroundSubagentRun?.(childSessionId, stoppedBy) ?? false;
     const session = this.subagentSessions.bySessionId(childSessionId);
     if (!session) return this.subagentSessions.abortNestedRun(childSessionId, stoppedBy);
     this.attachHostTap(session);
@@ -553,26 +592,36 @@ export class Environment implements EnvironmentInterface {
 
   /** Executing tool calls of one live subagent child session. */
   listSubagentToolCalls(childSessionId: string): ToolCallListing[] {
+    const host = this.replaced.hostOf(childSessionId);
+    if (host) return host.listSubagentToolCalls?.(childSessionId) ?? [];
     return this.subagentSessions.listToolCalls(childSessionId);
   }
 
   /** Background command processes owned by one live subagent child session. */
   listSubagentBackgroundCommands(childSessionId: string): BackgroundCommandInfo[] {
+    const host = this.replaced.hostOf(childSessionId);
+    if (host) return host.listSubagentBackgroundCommands?.(childSessionId) ?? [];
     return this.subagentSessions.listBackgroundCommands(childSessionId);
   }
 
   /** Kills one background command process of one live subagent child session. */
   killSubagentBackgroundCommand(childSessionId: string, processId: string): boolean {
+    const host = this.replaced.hostOf(childSessionId);
+    if (host) return host.killSubagentBackgroundCommand?.(childSessionId, processId) ?? false;
     return this.subagentSessions.killBackgroundCommand(childSessionId, processId);
   }
 
   /** Detaches one executing tool call of one live subagent child session. */
   detachSubagentToolCall(childSessionId: string, toolCallId: string): ToolDetachResult {
+    const host = this.replaced.hostOf(childSessionId);
+    if (host) return host.detachSubagentToolCall?.(childSessionId, toolCallId) ?? "not_running";
     return this.subagentSessions.detachToolCall(childSessionId, toolCallId);
   }
 
   /** Host-initiated pin of one live child session's thinking level (see EnvironmentInterface.setBackgroundSubagentThinkingLevel). */
   setBackgroundSubagentThinkingLevel(childSessionId: string, level: ThinkingLevelName): boolean {
+    const host = this.replaced.hostOf(childSessionId);
+    if (host) return host.setBackgroundSubagentThinkingLevel?.(childSessionId, level) ?? false;
     return this.subagentSessions.bySessionId(childSessionId)?.setThinkingLevel(level) ?? false;
   }
 
@@ -595,6 +644,7 @@ export class Environment implements EnvironmentInterface {
           ? approve(toolCall)
           : approve(toolCall, context),
     );
+    this.replaced.each((env) => env.setSubagentApprovalFallback?.(approve));
   }
 
   /**
@@ -611,9 +661,12 @@ export class Environment implements EnvironmentInterface {
     session.setMessageTap((msg) => this.emitBackgroundForward(msg));
   }
 
-  /** Kills one background command process (whole process group) and drops it from the registry; false when the id is unknown. */
-  killBackgroundCommand(processId: string): boolean {
-    return this.commandSessions.kill(processId);
+  /** Kills one background command process (whole process group) and drops it from the registry; false when the id is unknown (see EnvironmentInterface.killBackgroundCommand). */
+  killBackgroundCommand(processId: string, opts?: { quiet?: boolean }): boolean {
+    return (
+      this.commandSessions.kill(processId, opts) ||
+      this.replaced.some((env) => env.killBackgroundCommand?.(processId, opts))
+    );
   }
 
   /**
@@ -645,7 +698,7 @@ export class Environment implements EnvironmentInterface {
    */
   detachToolCall(toolCallId: string): ToolDetachResult {
     const entry = this.inFlight.get(toolCallId);
-    if (!entry) return "not_running";
+    if (!entry) return this.replaced.detachToolCall(toolCallId);
     if (!entry.detachable) return "not_detachable";
     entry.detach.abort();
     return "detached";
@@ -658,7 +711,7 @@ export class Environment implements EnvironmentInterface {
    * pays zero overhead when no task monitor is reading.
    */
   listToolCalls(): ToolCallListing[] {
-    return [...this.inFlight.entries()].map(([toolCallId, entry]) => ({
+    const own = [...this.inFlight.entries()].map(([toolCallId, entry]) => ({
       toolCallId,
       name: entry.name,
       startedAtMs: entry.startedAtMs,
@@ -668,6 +721,7 @@ export class Environment implements EnvironmentInterface {
         ? { subagentSessionId: entry.subagentSessionId }
         : {}),
     }));
+    return [...own, ...this.replaced.all((env) => env.listToolCalls?.())];
   }
 
   /**
@@ -727,6 +781,16 @@ export class Environment implements EnvironmentInterface {
    * Docs: /docs/tools § "Execution contract".
    */
   async *executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord> {
+    const host = this.replaced.hostOfCall(request.toolCall);
+    if (host) {
+      try {
+        yield* host.executeTool(request);
+      } finally {
+        this.replaced.releaseEnded();
+      }
+      return;
+    }
+
     const payload = request.toolCall.payload;
     // tool_call_id is passed through unchanged, so context_engine and the LLM can associate the
     // request with its result.

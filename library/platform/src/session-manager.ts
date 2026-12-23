@@ -523,12 +523,26 @@ export function isHumanInput(input: readonly AmspRecord[]): boolean {
   });
 }
 
-function hasBackgroundWork(runtime: RuntimeSession): boolean {
+/**
+ * Whether a runtime holds background work that would be lost with it.
+ *
+ * - A live background process (e.g. a dev server the conversation started): a resumed entry starts
+ *   with a fresh environment, so the process list and its stop control would go blind while the OS
+ *   process kept running. Exited-but-listed processes don't count.
+ * - A background subagent still working: a run_in_background child outlives the call that launched
+ *   it, and its completion report and live messages are delivered through this very Session object.
+ * - Undelivered background completion notices: they live in the core Session object.
+ */
+function holdsBackgroundWork(runtime: RuntimeSession): boolean {
   return !!(
+    runtime.listBackgroundCommands?.().some((command) => command.running) ||
     runtime.hasRunningBackgroundSubagents?.() ||
-    runtime.listBackgroundCommands?.().some((command) => command.running)
+    runtime.hasPendingBackgroundNotices?.()
   );
 }
+
+/** The generation of an entry the next access replaces, whatever was saved since (see generationOf). */
+const STALE = -1;
 
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
@@ -818,15 +832,6 @@ export class SessionManager {
     childSessionId: string,
   ): { entry: RuntimeEntry; runtime: RuntimeSession } | undefined {
     for (const entry of this.entries.values()) {
-      for (const old of entry.retired?.keys() ?? []) {
-        if (
-          old
-            .listBackgroundSubagents?.()
-            .some((child) => child.sessionId === childSessionId && child.running)
-        ) {
-          return { entry, runtime: old };
-        }
-      }
       if (
         entry.session
           .listBackgroundSubagents?.()
@@ -917,9 +922,8 @@ export class SessionManager {
   /**
    * Whether a Session is quiescent: no Task running, and no background results still owed —
    * no completion notice queued and no reporting command or subagent round still running (core
-   * `Session.hasOutstandingBackgroundWork`), in a runtime a reload replaced either. A caller that
-   * takes a single final answer returns only then. A Session that is not loaded owes nothing: its
-   * notices left with its runtime.
+   * `Session.hasOutstandingBackgroundWork`). A caller that takes a single final answer returns
+   * only then. A Session that is not loaded owes nothing: its notices left with its runtime.
    */
   isQuiescent(sessionId: string): boolean {
     if (this.statusOf(sessionId) !== "idle") return false;
@@ -949,9 +953,7 @@ export class SessionManager {
 
   /** Whether the entry's Session owes no background report right now (see isQuiescent). */
   private quiescentNow(entry: RuntimeEntry): boolean {
-    return ![entry.session, ...(entry.retired?.keys() ?? [])].some((runtime) =>
-      runtime.hasOutstandingBackgroundWork?.(),
-    );
+    return !(entry.session.hasOutstandingBackgroundWork?.() ?? false);
   }
 
   /**
@@ -987,28 +989,10 @@ export class SessionManager {
    * running marks from this instead of parsing tool-output text.
    */
   subagentsOf(sessionId: string): BackgroundSubagentInfo[] {
-    const entry = this.entries.get(sessionId);
-    if (!entry) return [];
-    const children = entry.session.listBackgroundSubagents?.() ?? [];
-    for (const old of entry.retired?.keys() ?? []) {
-      for (const child of old.listBackgroundSubagents?.() ?? []) {
-        if (child.running && !children.some((item) => item.sessionId === child.sessionId)) {
-          children.push(child);
-        }
-      }
-    }
-    return children;
+    return this.entries.get(sessionId)?.session.listBackgroundSubagents?.() ?? [];
   }
 
   private childOwner(entry: RuntimeEntry, childId: string): RuntimeSession | undefined {
-    for (const old of entry.retired?.keys() ?? []) {
-      if (
-        old
-          .listBackgroundSubagents?.()
-          .some((child) => child.sessionId === childId && child.running)
-      )
-        return old;
-    }
     if (entry.session.listBackgroundSubagents?.().some((child) => child.sessionId === childId))
       return entry.session;
     return undefined;
@@ -1245,7 +1229,7 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: this.newApprovals(row),
       abort: null,
       running: null,
       generation: this.generationOf(row.projectId, row.agentId),
@@ -1262,6 +1246,14 @@ export class SessionManager {
     // process (POST /sessions), and a listener registered only on the loader path left
     // freshly created sessions unable to deliver idle-arrival completion reports.
     this.registerNoticeListener(row.sessionId, session);
+  }
+
+  /** The pending approvals of a Session, whichever of its runtimes a call waits in. */
+  private newApprovals({ projectId, sessionId }: SessionRow): ApprovalRegistry {
+    const approvals: ApprovalRegistry = new ApprovalRegistry(() =>
+      this.publishApprovals(projectId, sessionId, approvals.size),
+    );
+    return approvals;
   }
 
   /**
@@ -1396,12 +1388,7 @@ export class SessionManager {
       agentId: target.agentId,
       alias: target.sessionId.slice(-8),
     };
-    if (
-      (!local || local === callerEntry?.session) &&
-      (local || own) &&
-      !this.entries.has(target.sessionId)
-    )
-      return result;
+    if ((local || own) && !this.entries.has(target.sessionId)) return result;
     if (!allowed() || target.sessionId === callerId)
       throw new Error("No accessible subagent Session matches this address.");
     const hosted: HostedSubagentAccess = {
@@ -2279,10 +2266,15 @@ export class SessionManager {
       );
     }
     // A runtime loaded for this switch alone that the switch did not move is dropped once
-    // nothing holds it: the next access loads it the ordinary way.
+    // nothing holds it: the next access loads it the ordinary way. One with background work stays
+    // for that, until the next access has a runtime to hand it to.
     const dropUnmoved = (): void => {
       if (!entry.stranded || this.entries.get(entry.sessionId) !== entry) return;
       if (entry.status !== "idle" || entry.running !== null || entry.followUps.length > 0) return;
+      if (holdsBackgroundWork(entry.session)) {
+        entry.generation = STALE;
+        return;
+      }
       this.entries.delete(entry.sessionId);
       this.release(entry, entry.session);
     };
@@ -2718,10 +2710,10 @@ export class SessionManager {
   }
 
   /** Kills one background command process of a loaded session; false when the session isn't loaded or the id is unknown. */
-  killProcess(sessionId: string, processId: string): boolean {
+  killProcess(sessionId: string, processId: string, opts?: { quiet?: boolean }): boolean {
     const entry = this.entries.get(sessionId);
     if (entry) {
-      const killed = entry.session.killBackgroundCommand?.(processId) ?? false;
+      const killed = entry.session.killBackgroundCommand?.(processId, opts) ?? false;
       if (killed) entry.lastActivityMs = Date.now();
       return killed;
     }
@@ -2782,18 +2774,7 @@ export class SessionManager {
    * once the drive and the children's cancellation writes are done.
    */
   private disposeRemoved(entry: RuntimeEntry, reason?: unknown): Promise<void> {
-    const runtimes = [entry.session, ...(entry.retired?.keys() ?? [])];
-    const pending: Promise<void>[] = [];
-    for (const runtime of runtimes) {
-      const cleanup = entry.retired?.get(runtime);
-      if (cleanup) {
-        pending.push(cleanup);
-        continue;
-      }
-      pending.push(
-        ...this.endRuntime(runtime, runtime === entry.session ? entry.running : null, reason),
-      );
-    }
+    const pending = this.endRuntime(entry.session, entry.running, reason);
     return Promise.allSettled(pending).then((results) => {
       for (const [childSessionId, state] of [...this.hostedChildren]) {
         if (state.parentSessionId !== entry.sessionId) continue;
@@ -2992,35 +2973,9 @@ export class SessionManager {
    */
   sweepIdle(now: number = Date.now(), idleMs: number = ENTRY_IDLE_MS): void {
     for (const [key, entry] of this.entries) {
-      const retired = entry.retired;
-      if (retired?.size) {
-        for (const [runtime, cleanup] of retired) {
-          if (cleanup || hasBackgroundWork(runtime)) continue;
-          // Keep the cleanup reachable by a deletion racing this sweep.
-          retired.set(
-            runtime,
-            Promise.resolve()
-              .then(() => runtime.dispose?.())
-              .catch((error) => this.log(`Session cleanup failed: ${error}`))
-              .finally(() => retired.delete(runtime)),
-          );
-        }
-        continue;
-      }
       if (entry.status !== "idle" || entry.approvals.size !== 0 || entry.running !== null) continue;
       if (entry.queuedModel || entry.followUps.length > 0) continue; // queued follow-ups must not be evicted with the entry
-      // A live background process (e.g. a dev server the conversation started) pins the
-      // entry: eviction would strand the process — a resumed entry starts with a fresh
-      // environment, so the process list and its stop control would go blind while the
-      // OS process kept running. Exited-but-listed processes don't pin anything.
-      if (entry.session.listBackgroundCommands?.().some((p) => p.running)) continue;
-      // A background subagent still working pins it for the same reason: a run_in_background
-      // child outlives the call that launched it, and its completion report and live messages
-      // are delivered through the very Session object eviction would drop.
-      if (entry.session.hasRunningBackgroundSubagents?.()) continue;
-      // Undelivered background completion notices pin the entry too: they live in the core
-      // Session object, so evicting it would silently drop them.
-      if (entry.session.hasPendingBackgroundNotices?.()) continue;
+      if (holdsBackgroundWork(entry.session)) continue;
       // An enabled messaging connection pins it for latency rather than correctness: the
       // Session is where a bot lives on this server, and the next chat message after a quiet
       // half hour would otherwise wait for a resume from the Trace (see keepLoaded).
@@ -3249,23 +3204,23 @@ export class SessionManager {
       this.deps.sessions.replaceId(row.sessionId, session.sessionId);
       currentId = session.sessionId;
     }
-    const retired = existing?.retired ?? new Map<RuntimeSession, Promise<void> | null>();
-    // The runtime this load replaces: kept while background work it owns still runs (see
-    // sweepIdle), disposed now otherwise. One idle eviction already let go of is its own.
-    if (existing && hasBackgroundWork(existing.session)) retired.set(existing.session, null);
-    else if (existing && this.entries.get(sessionId) === existing) {
+    // The runtime this load replaces leaves its background work, with the reports, to the new one
+    // and is disposed. One idle eviction already let go of is its own.
+    if (existing && this.entries.get(sessionId) === existing) {
+      const work = existing.session.handOverBackgroundWork?.();
+      if (work) session.takeOverBackgroundWork?.(work);
       this.release(existing, existing.session);
     }
     const entry: RuntimeEntry = {
       sessionId: currentId,
-      ...(retired.size ? { retired } : {}),
       projectId: row.projectId,
       agentId: row.agentId,
       provider: row.provider,
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      // Kept: a subagent that goes on through the replacement asks through the sink of its launch.
+      approvals: existing?.approvals ?? this.newApprovals({ ...row, sessionId: currentId }),
       abort: null,
       running: null,
       generation,
@@ -3275,11 +3230,10 @@ export class SessionManager {
       pendingSteering: [],
       returnedSteering: [],
       lastActivityMs: Date.now(),
-      // Baselined on the DISCARDED runtime's counts when there was one: the replacement
-      // resumes with empty registries, so a client that saw the old counts would keep its
-      // background-task mark with no ping left to clear it. Publishing against that baseline
-      // below reports whatever the fresh runtime actually owns — nothing, in every case the
-      // discard path produces today.
+      // Baselined on the DISCARDED runtime's counts when there was one: work that ended during
+      // the load, or that the replacement could not take over, would otherwise leave a client
+      // its background-task mark with no ping left to clear it. Publishing against that
+      // baseline below reports whatever the fresh runtime actually owns.
       backgroundTasks: discardedBackgroundTasks ?? backgroundTaskCounts(session),
     };
     // The runtime's model is the truth the row caches: a Session that switched models and
@@ -3294,13 +3248,6 @@ export class SessionManager {
     if (currentId !== sessionId) this.entries.delete(sessionId);
     this.entries.set(currentId, entry);
     this.registerNoticeListener(currentId, session);
-    // The conversation goes on in the new runtime, so the reports of the old one's background work,
-    // those still queued there and those to come, are delivered here.
-    if (session.queueBackgroundNotice) {
-      existing?.session.redirectBackgroundNotices?.((event) =>
-        session.queueBackgroundNotice!(event),
-      );
-    }
     if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(currentId);
     await this.recoverSubagentReports(entry, {
       projectId: row.projectId,
@@ -3336,12 +3283,9 @@ export class SessionManager {
       return;
     }
     if (unsettled.length === 0) return;
-    // A child some runtime of this entry still holds — running, or settled with its report
-    // still queued there — reports the ordinary way; so does one running in its own entry.
+    // A child the entry's runtime still holds reports the ordinary way; so does one running in
+    // its own entry.
     const live = new Set(this.subagentsOf(entry.sessionId).map((child) => child.sessionId));
-    for (const old of entry.retired?.keys() ?? []) {
-      for (const child of old.listBackgroundSubagents?.() ?? []) live.add(child.sessionId);
-    }
     const events = unsettled
       .filter(
         (child) => !live.has(child.sessionId) && this.entryStatusOf(child.sessionId) === "idle",
@@ -3385,10 +3329,16 @@ export class SessionManager {
         // A report starts a Task like any other: it runs with what was saved since. When the
         // runtime cannot be rebuilt now, the loaded one still delivers its reports itself.
         const entry = loaded.session.hasPendingBackgroundNotices?.()
-          ? await this.ensureEntry(sessionId).catch(() => loaded)
+          ? await this.ensureEntry(sessionId).catch((err: unknown) => {
+              this.log(
+                `[background] runtime of ${sessionId} not rebuilt for its reports, the loaded one stays: ${err instanceof Error ? err.message : String(err)}`,
+              );
+              return loaded;
+            })
           : loaded;
-        // Deleted, or shut down, during the load.
-        if (this.closed || this.entries.get(sessionId) !== entry) return;
+        // Deleted, or shut down, during the load. Or without a model to run on (see
+        // RuntimeEntry.stranded): the reports wait for one.
+        if (this.closed || this.entries.get(sessionId) !== entry || entry.stranded) return;
         const input = entry.session.takeBackgroundNotices?.() ?? [];
         if (input.length === 0) return;
         this.launchTask(entry, input);
@@ -4057,12 +4007,12 @@ export class SessionManager {
    * a host watching every Session of a Project, see which one waits without subscribing to each.
    * Sent for an entry that is being disposed too, so a mark it had is cleared.
    */
-  private publishApprovals(entry: RuntimeEntry): void {
+  private publishApprovals(projectId: string, sessionId: string, count: number): void {
     try {
-      this.deps.notifyProjectUsers?.(entry.projectId, {
+      this.deps.notifyProjectUsers?.(projectId, {
         type: "session_approvals",
-        sessionId: entry.sessionId,
-        count: entry.approvals.size,
+        sessionId,
+        count,
       });
     } catch (err) {
       // The notifier reads the Project's audience from the database, which shutdown can close
@@ -4429,8 +4379,8 @@ export abstract class Sessions {
    * timeout and TTL; a session that isn't loaded has no processes to probe.
    */
   abstract probeProcessServices(sessionId: string): Promise<void>;
-  /** Kills one background command process of a loaded session; false when the session isn't loaded or the id is unknown. */
-  abstract killProcess(sessionId: string, processId: string): boolean;
+  /** Kills one background command process of a loaded session, which is told of its end unless it is `quiet`; false when the session isn't loaded or the id is unknown. */
+  abstract killProcess(sessionId: string, processId: string, opts?: { quiet?: boolean }): boolean;
   /**
    * Removes one EXITED background command entry from a loaded session's process list.
    * A running process is refused ("running") — stopping is killProcess's job, and a

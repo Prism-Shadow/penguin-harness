@@ -5,6 +5,7 @@
  * deletion that begins while that disposal runs waits for it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { BackgroundWork } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -96,26 +97,28 @@ describe("a runtime dropped from the active table", () => {
     expect(disposed).toEqual(["adopted", "loaded-1"]);
   });
 
-  it("is kept while a background process it started still runs, when a reload replaces it", async () => {
+  it("leaves its background work to the runtime a reload replaces it with, and is disposed then", async () => {
     const row = sessionRow(uniqueSessionId());
     sessions.insert(row);
-    manager.adopt(
-      row,
-      fakeSession(row.sessionId, {
-        listBackgroundCommands: () => [
-          { processId: "p1", pid: 1, cmd: "serve", cwd: "/tmp/w", startedAt: 0, running: true },
-        ],
-        dispose: () => {
-          disposed.push("serving");
-        },
-      }),
-    );
+    const work: BackgroundWork = { environments: [], reports: [] };
+    const steps: string[] = [];
+    const adoptedRuntime = fakeSession(row.sessionId, {
+      handOverBackgroundWork: () => work,
+      dispose: () => void steps.push("disposed"),
+    });
+    manager.adopt(row, adoptedRuntime);
+    loader = {
+      load: async () =>
+        fakeSession(row.sessionId, {
+          takeOverBackgroundWork: (given) => void steps.push(given === work ? "taken over" : "?"),
+        }),
+    };
 
     manager.invalidateProjectRuntimes(row.projectId);
     await manager.preload(row.sessionId);
     await settle();
 
-    expect(disposed).toEqual([]);
+    expect(steps).toEqual(["taken over", "disposed"]);
   });
 
   it("is disposed when a deletion overtakes the load that produced it", async () => {

@@ -307,6 +307,14 @@ export interface BackgroundTaskDoneEvent {
   output: string;
 }
 
+/** What a replaced Session runtime leaves to the next one (see Session.handOverBackgroundWork). */
+export interface BackgroundWork {
+  /** The Environments in which commands or subagent rounds are left (see EnvironmentInterface.handOver). */
+  environments: EnvironmentInterface[];
+  /** Completion reports no Task has taken yet. */
+  reports: BackgroundTaskDoneEvent[];
+}
+
 /** Docs: /docs/interfaces § "ToolExecutionRequest and EnvironmentConfig". */
 export interface EnvironmentConfig {
   workspaceDir: string;
@@ -574,8 +582,8 @@ export interface EnvironmentInterface {
   toolPermission(name: string): ToolPermission | undefined;
   /** Background command processes this environment currently owns (host UI process list). Optional — standalone embedders may not track any. */
   listBackgroundCommands?(): BackgroundCommandInfo[];
-  /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */
-  killBackgroundCommand?(processId: string): boolean;
+  /** Kills one background command process by id (whole process group); false when the id is unknown. Its end is reported as any other unless `quiet`: for a host that ends the Session with it. Optional, like listBackgroundCommands. */
+  killBackgroundCommand?(processId: string, opts?: { quiet?: boolean }): boolean;
   /**
    * Asks one EXECUTING tool call to hand its work back as a background task, so the turn can
    * close and the conversation carry on (the Web App's per-card button). Addressed by
@@ -697,6 +705,16 @@ export interface EnvironmentInterface {
    * setBackgroundTaskListener. Optional.
    */
   setBackgroundMessageListener?(listener: (msg: AmspRecord) => void): void;
+  /**
+   * The two halves of replacing a Session's Environment (its settings were saved). `handOver`
+   * answers the Environments in which background work is left, this one included: they are the next
+   * one's to dispose. `takeOver` receives them there: their commands and the rounds of their
+   * subagents go on where they are, and are listed, read, stopped and ended through the
+   * Environment that took them, which also has their reports. A host attaches its listeners and
+   * sinks after it. Both optional.
+   */
+  handOver?(): EnvironmentInterface[];
+  takeOver?(environments: readonly EnvironmentInterface[]): void;
   /** Releases runtime resources when the Session ends; a returned promise waits for background child cleanup. Optional, idempotent. */
   dispose?(): void | Promise<void>;
 }
