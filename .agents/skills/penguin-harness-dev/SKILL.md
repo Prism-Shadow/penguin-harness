@@ -53,20 +53,18 @@ the running Web App or a live gallery frame), never an imitation UI or a scripte
 ## Repo shape — read before your first edit
 
 Two repositories sit side by side: the implementation repo (`penguin-harness`) and the design repo
-(`penguin-harness-design`). Three paths inside the implementation repo are symlinks into the design
-repo and are gitignored here:
+(`penguin-harness-design`). `design/` is a symlink into the design repo and is gitignored here, so
+specs are reachable as `design/specs/…`. Editing anything under `design/` edits **the design repo's
+files**. Commit them there, on their own branch, in their own PR. A fresh clone has no such link;
+recreate it by hand. A clone with no design repo beside it — the normal state for a remote or
+throwaway environment — has nothing to link to.
 
-- `design/` → the design repo, so specs are reachable as `design/specs/…`
-- `AGENTS.md` → `design/AGENTS.md`
-- `CLAUDE.md` → `AGENTS.md`
+`AGENTS.md` and `CLAUDE.md` at the root are ordinary tracked files: `AGENTS.md` says what to read
+for which task, and `CLAUDE.md` only imports it. They used to be symlinks into the design repo, so
+a checkout may still carry the old links on another branch. Never commit a link in their place.
+The design repo's own rules, when you have them, are in `design/AGENTS.md`.
 
-Editing `AGENTS.md`, `CLAUDE.md` or anything under `specs/` edits **the design repo's files**.
-Commit them there, on their own branch, in their own PR. They can never appear in an
-implementation-repo PR. A fresh clone has none of the three links; recreate them by hand. A clone
-with no design repo beside it — the normal state for a remote or throwaway environment — has
-nothing to link to, so it carries no `AGENTS.md` at all and these skills are its whole contract.
-
-`.claude` is a committed symlink to `.agents` (not one of the three), so Claude Code and every
+`.claude` is a committed symlink to `.agents`, so Claude Code and every
 other agent read the same `.agents/skills/` without a copy; a checkout that does not materialise
 symlinks gets a plain file instead, so `.agents/skills/` remains the only copy to edit.
 

@@ -1,0 +1,48 @@
+# AGENTS.md
+
+PenguinHarness is a TypeScript monorepo: an agent SDK (`packages/core`), an HTTP server, a Web App, a CLI, a desktop shell, the sites, the domain libraries (`library/`) and one package per plugin (`plugins/`). This file says what to read before you change something. The rules are in the files it names.
+
+If `design/AGENTS.md` exists in your checkout, read it too.
+
+## Read first, by task
+
+| You are changing | Read before you write code |
+| --- | --- |
+| A Web App screen: `packages/web/src`, `library/*/src/web`, `plugins/*/src/web` | 1. `.agents/skills/penguin-kit/SKILL.md`: components, design rules, whole screens to start from. 2. `.agents/skills/penguin-harness-frontend/SKILL.md`: how the app saves, fails, loads and speaks. 3. The pattern page for the flow |
+| The component kit or its site: `packages/kit`, `packages/kit-site` | `packages/kit/AGENTS.md`, then `packages/kit/DESIGN.md` |
+| The docs, landing or gallery site, or `packages/ui` | `.agents/skills/penguin-harness-frontend/reference/penguin-ui.md` |
+| A Workbench page, the kind users' Agents build: `plugins/*/workbenches` | `plugins/agent-development/skills/penguin-plugin/SKILL.md` |
+| `core`, `server`, `cli`, `desktop`, a domain library, models, tests, a release | `.agents/skills/penguin-harness-dev/SKILL.md` |
+| A blog post, a docs page, landing copy | `.agents/skills/penguin-harness-writing/SKILL.md` |
+| A changelog entry; an RFC | `.agents/skills/artspec-changelog/SKILL.md`; `.agents/skills/artspec-rfcs/SKILL.md` |
+
+A pattern page answers how a flow behaves: a delete, a form, a status, a search, an approval, an empty or loading state, which surface opens. One file per flow: `packages/kit/skills/penguin-kit/references/patterns/<flow>.md`. List that folder and read the one or two that fit, also for a small change to an existing screen.
+
+## Two component libraries
+
+| Library | Who draws with it |
+| --- | --- |
+| `@prismshadow/penguin-kit` | Every Web App screen, plugin panels in `plugins/*/src/web` included. shadcn/ui's API on Base UI |
+| `@prismshadow/penguin-ui` | The docs, landing and gallery sites, and Workbench pages |
+
+A Web App screen takes only helpers that draw nothing from `penguin-ui`: toasts, form drafts, failure reports. A Workbench page can't import the kit: the server gives it `react`, `react-dom` and `penguin-ui`, and refuses the rest.
+
+## Where a design question is answered
+
+Read the file; no server has to run. When two of them disagree, the earlier one wins, and you correct the other in the same change.
+
+1. `packages/kit/DESIGN.md`: color, type, density, focus, menus, motion, icons, voice. It is long: search its headings and read the section.
+2. The pattern pages above.
+3. `packages/kit-site/src/content/components/<name>.mdx`: one component, with its examples in `packages/kit-site/src/examples/`.
+4. `packages/kit-site/src/blocks/`: whole screens.
+
+The third-party skills in `.agents/skills` (`shadcn`, `impeccable`, `emil-design-eng`, `baseline-ui`, `frontend-design` and others) are for reviews. They don't know this product, so the list above wins. Never run `npx shadcn add` here.
+
+## Always
+
+- Node 24 or later, and pnpm. Run the narrowest check that would fail for your change: one test file, one package's `typecheck`.
+- After any UI change: `node scripts/check-ui-rules.mjs`. Each problem it names says what to write instead.
+- A text on screen exists in Chinese and English: `packages/web/src/lib/strings.ts` and `packages/web/src/lib/strings-en.ts`, or the module's own `src/web/strings.ts`.
+- A UI change is done when you have looked at it in a real browser: light and dark, Chinese and English, and every width from 1440 down to 390 px, with the panels beside it open.
+- Every change ships its changelog pair in `changelog/unreleased/`.
+- `~/.penguin/data` is a person's real data. Never point a dev server, a test or a script at it.
