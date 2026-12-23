@@ -3264,12 +3264,6 @@
     @apply pointer-events-none absolute inset-0 z-2 outline-2 outline-solid -outline-offset-2 outline-ring content-[''];
   }
 
-  /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head
-     must stay readable there. */
-  .pk-message-scroller-viewport[data-has-stuck] {
-    --scroll-fade-t-size: 0px;
-  }
-
   /* A row off screen is skipped (content-visibility), which also clips each row's paint to its own
      box. The row that holds a stuck head lets it out, so the head's fill and hairline reach the
      scroller's edges through the content's padding, and a row whose control has keyboard focus
