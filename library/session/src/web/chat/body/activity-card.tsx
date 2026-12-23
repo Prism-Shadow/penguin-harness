@@ -27,7 +27,15 @@
  * seen under the line are drawn at once, the ones below the window a few at a time after the
  * opening, each in the line it already has (`draw-later.ts`).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Key, ReactNode } from "react";
 import {
   TraceCollapsible,
@@ -40,6 +48,7 @@ import {
 } from "@prismshadow/penguin-kit";
 
 import { drawQueue } from "../../draw-later";
+import { FollowsEndContext } from "../follows-end";
 import { tokenEase, tokenMs } from "../../lib/motion-token";
 import { Presence, usePresence, useSwapFade } from "../presence";
 import {
@@ -294,6 +303,7 @@ export function ActivityGroup({
     };
   }, [holdOpen]);
   const uiCtx = useSessionUiContext();
+  const followsEnd = useContext(FollowsEndContext);
   const displayMode = stepNavigation ? preference : DEFAULT_ACTIVITY_DISPLAY_MODE;
   const [view, setView] = useState(
     () => readGroupDisclosure(uiCtx, persistKey, displayMode) ?? initialReading(displayMode),
@@ -355,9 +365,7 @@ export function ActivityGroup({
       const opening = tokenMs("--duration-spring-spatial-default");
       queue.rest(opening);
       const view = rootRef.current?.closest("[data-slot=message-scroller-viewport]");
-      if (view && view.scrollHeight - view.scrollTop - view.clientHeight <= 1) {
-        queue.follow(view, opening);
-      }
+      if (view && followsEnd()) queue.follow(view, opening);
     }
     setView((prior) => {
       const next = { ...prior, open: !shown };
