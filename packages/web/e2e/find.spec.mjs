@@ -29,6 +29,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { writtenOut } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -341,9 +342,13 @@ test("the bar stands in the header at every width, and nothing moves for it", as
   for (let n = 1; n <= 6; n++) await send(`place question ${n}`);
   const bar = page.getByRole("search");
   const DOCK = '[data-testid="dock"][data-position="bottom"][data-open="true"]';
-  /** Where the header's controls and the rows on screen are, and what the bar lies over. */
+  /**
+   * Where the header's controls and the rows on screen are, and what the bar lies over, once a
+   * frame has been drawn: the page puts the text back in its place just before that.
+   */
   const read = () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
+      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
       const header = document.querySelector("[data-session-toolbar]");
       const region = document.querySelector('[data-find-region="conversation"]');
       const edge = region.getBoundingClientRect();
@@ -368,20 +373,7 @@ test("the bar stands in the header at every width, and nothing moves for it", as
     const [x, y] = [[...a.rows].reverse(), [...b.rows].reverse()];
     return Math.max(0, ...x.slice(0, y.length).map((row, i) => Math.abs(row - y[i])));
   };
-  // A reply still writes its last lines out when the next question has its answer.
-  let grown;
-  await expect
-    .poll(
-      async () => {
-        const was = grown;
-        grown = await page
-          .locator('[data-find-region="conversation"]')
-          .evaluate((el) => el.scrollHeight);
-        return grown === was;
-      },
-      { intervals: [700] },
-    )
-    .toBe(true);
+  await writtenOut(page);
   // With the bottom panel open too: its height is a share of the page, so it hears of the line.
   for (const at of [
     "1280",
