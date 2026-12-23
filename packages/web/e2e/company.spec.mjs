@@ -203,7 +203,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   // Near the column's top rather than its middle: a tall column can end below the viewport.
   await page.mouse.move(to.x + to.width / 2, to.y + Math.min(60, to.height / 2), { steps: 12 });
   await page.mouse.up();
-  const moveConfirm = page.getByRole("dialog", { name: "移动工单" });
+  const moveConfirm = page.getByRole("alertdialog", { name: "移动工单" });
   await expect(
     moveConfirm.getByText("将「Build the marketplace site」移到「进行中」？"),
   ).toBeVisible();
@@ -227,7 +227,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
     await card(title).click();
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.getByRole("button", { name: /^关联工单会话/ }).click();
-    await dialog.locator(`button[data-tooltip$="${sessionId}"]`).first().click();
+    // Each ticket here has one conversation; its row's title opens it.
+    const sessions = dialog.locator('[data-slot="section"]').filter({
+      has: page.getByRole("button", { name: /^关联工单会话/ }),
+    });
+    await sessions.locator('[data-slot="item"] button').click();
     await expect(page).toHaveURL(new RegExp(`/chat/${sessionId}$`));
     await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(`/chat/${sessionId}`);
