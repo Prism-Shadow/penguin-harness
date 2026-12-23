@@ -159,17 +159,11 @@ export function CreateProjectForm({
               }}
             />
           </FieldGroup>
-          <DialogFooter className="mt-6">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={requestClose}
-            >
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>

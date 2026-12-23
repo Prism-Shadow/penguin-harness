@@ -8,6 +8,7 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
+import { usePointedRow } from "../lib/pointed-row"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -186,7 +187,8 @@ function MessageScrollerViewport({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const endRef = useStayAtEnd<HTMLDivElement>()
-  const composedRef = useComposedRefs(ref, stuckRef, endRef)
+  const pointedRef = usePointedRow<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef, endRef, pointedRef)
   return (
     <MessageScrollerPrimitive.Viewport
       ref={composedRef}
@@ -434,7 +436,8 @@ function MessageScrollerFrame({
 }: MessageScrollerFrameProps) {
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
-  const composedRef = useComposedRefs(ref, stuckRef)
+  const pointedRef = usePointedRow<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef, pointedRef)
   return (
     <div
       data-slot="message-scroller"

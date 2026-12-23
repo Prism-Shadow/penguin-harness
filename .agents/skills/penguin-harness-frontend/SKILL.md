@@ -151,6 +151,9 @@ before any request. The helpers decide, so a call site never does:
 
 - Menus, popovers, dialogs and sheets are the kit's. They own their portal, focus, Esc and stacking. A
   layer of your own that Esc closes registers with `useEscLayer`.
+- **Escape takes back the innermost thing**: an open list, then the editor open inside a dialog or a sheet
+  (a rule in its row, a section with its own Cancel), then the dialog. Put the kit's `EscapeStep` beside
+  such an editor, with what its Cancel does.
 - **What a page opens goes with that page.** Pages stay in memory, so open it inside the page and the kit
   does the rest: a dialog or a sheet is hidden with its page and is there again when the page comes back,
   with its words and its caret; a menu, a popover, a list or a hint closes. Don't close one by hand
@@ -195,6 +198,9 @@ before any request. The helpers decide, so a call site never does:
 - A key press renders the field and what shows its value, never the list or the conversation beside it.
 - A change renders only what shows it. Setting a value to what it already is, or a refetch that returns
   the same, renders nothing.
+- What is closed or unchanged asks for no render from a layout effect, its cleanup or a ref: React then
+  runs that render and the arriving page's late effects in the same frame.
+  `packages/web/e2e/switch-quiet-commit.spec.mjs` names who asked.
 - A long list draws what is in view: `content-visibility` with the height its rows will have
   (`library/session/src/web/session-list/gradual-rows.tsx`), or the kit's `MessageScroller` and `LogView`.
 - An attribute that turns on a large wrapper can have everything below it styled again.

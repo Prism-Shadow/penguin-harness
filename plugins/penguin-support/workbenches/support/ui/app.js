@@ -1,5 +1,6 @@
 import dictionaries from "./strings.js";
 import { draftOf, emptyLive, foldLive } from "./live.js";
+import { pressable, titleRow } from "./title-row.js";
 
 const $ = (id) => document.getElementById(id);
 const dialog = $("dialog");
@@ -600,6 +601,10 @@ $("locale").onchange = () => {
   translate();
 };
 translate();
+titleRow([document.querySelector(".page-header")], () => ({
+  title: copy.title,
+  buttons: [pressable("new", { primary: true })],
+}));
 refresh();
 schedulePoll();
 setInterval(() => {

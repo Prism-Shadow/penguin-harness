@@ -25,7 +25,7 @@ import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 import type { ListRead } from "../chat-input";
-import { lastModels } from "./last-read";
+import { lastModels, lastUsage } from "./last-read";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
 export function useMainChatInputs() {
@@ -112,16 +112,20 @@ export function useMainChatInputs() {
   /** A running process whose Stop awaits confirmation: it ends the process and drops its output. */
   const [procToKill, setProcToKill] = useState<SessionProcessInfo | null>(null);
   // Session Token buckets from the last usage fetch (the popover's tokens-line breakdown):
-  // server-recorded values — they can trail the live chip mid-run and reconcile on idle.
+  // server-recorded values — they can trail the live chip mid-run and reconcile on idle. Like the
+  // cost, they start from what the last page read.
+  const [readBefore] = useState(() => lastUsage.get(user?.userId, params.sessionId ?? null));
   const [usageBuckets, setUsageBuckets] = useState<{
     cacheRead: number;
     cacheWrite: number;
     output: number;
-  } | null>(null);
+  } | null>(readBefore);
   // The recorded cost's priced parts from the same fetch (the details card's cost "?"). They
   // sum to the recorded cost, not to the live estimate the chip adds on top mid-run, so they
   // can trail it until the idle refresh reconciles the two.
-  const [usageCostParts, setUsageCostParts] = useState<CostParts | null>(null);
+  const [usageCostParts, setUsageCostParts] = useState<CostParts | null>(
+    readBefore?.costParts ?? null,
+  );
   // A mid-chat thinking-level pick staged behind the confirm dialog (issue #310): some
   // providers key their prompt PREFIX on the thinking level, so switching with history in
   // place invalidates the provider's prefix cache and the next request re-bills the whole

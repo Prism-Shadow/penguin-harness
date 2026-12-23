@@ -508,14 +508,14 @@ export function ChannelView() {
     if (item.kind === "unread") {
       return (
         <MessageScrollerItem key={`unread-${i}`} className="py-2">
-          {/* What waits on the reader: the warning hue. */}
+          {/* What waits on the reader: the warning hue, on the mark. */}
           <Marker
             variant="separator"
             role="separator"
             aria-label={S.company.channels.unreadDivider}
-            className="text-xs text-warning"
+            className="text-xs"
           >
-            <MarkerIcon>
+            <MarkerIcon className="text-warning">
               <BellDotIcon />
             </MarkerIcon>
             <MarkerContent>{S.company.channels.unreadDivider}</MarkerContent>

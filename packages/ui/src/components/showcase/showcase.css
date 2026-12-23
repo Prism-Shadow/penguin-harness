@@ -271,7 +271,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.showcase-card-bar > button + button {
+.showcase-card-bar > button:not(:first-child) {
   border-inline-start: var(--showcase-line-w, 1px) solid
     var(--showcase-line, color-mix(in srgb, currentColor 14%, transparent));
 }
@@ -486,7 +486,7 @@
   border-radius: var(--showcase-radius-sm, 0.5rem);
   font-size: var(--showcase-text-xs, 0.75rem);
 }
-.showcase-grid[data-layout="list"] .showcase-card-bar > button + button {
+.showcase-grid[data-layout="list"] .showcase-card-bar > button:not(:first-child) {
   border-inline-start: 0;
 }
 /* A narrow column has no room beside the text: the end part drops under the row. Tags and facts

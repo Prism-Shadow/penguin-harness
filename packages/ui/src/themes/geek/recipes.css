@@ -335,7 +335,12 @@
   background-color: var(--ui-fg);
   animation: ui-geek-signal 1s var(--ui-live-timing) infinite;
 }
-:root[data-theme="geek"] .ui-stream[data-state="streaming"] > :is(ul, ol) + [data-slot="caret"] {
+/* `.ui-live` names the caret: with the slot alone, whatever was added anywhere in the app had every
+   slot after it styled again. */
+:root[data-theme="geek"]
+  .ui-stream[data-state="streaming"]
+  > :is(ul, ol)
+  + .ui-live[data-slot="caret"] {
   display: none;
 }
 :root[data-theme="geek"] .ui-stream > [data-slot="caret"] {
