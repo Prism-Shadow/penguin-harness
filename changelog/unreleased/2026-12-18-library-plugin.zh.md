@@ -1,14 +1,11 @@
-# 将 `@prismshadow/penguin-library-db` 作为应用根库插件提供
+# 从包入口加载内置 library
 
 - **Date:** 2026-12-18
 - **Type:** refactor
-- **Scope:** `db`, `server`
+- **Scope:** `library`, `server`
 
 [English](2026-12-18-library-plugin.md)
 
-Server 从 `@prismshadow/penguin-library-db` 的 ESM 默认导出加载 `DbModule`。普通调用方仍可按名称导入 `Db` 和 `openDatabase`。两者使用同一个包，无需单独的 `./plugin` 入口。
+将 Setting、Db、Workspace 等 21 个内置 library 拆成独立打包的插件。Server 从每个包的 ESM 默认导出加载插件。同一个包仍可提供具名导出，无需单独的 `./plugin` 入口。
 
-## 细节
-
-- Host 只打开一次 SQLite 连接。`DbModule` 从 `platform.db` 取得这条连接，执行 `DbModule.schemas` 收集的 SQL，再提供 `Db`。
-- `RuntimeModule` 仍挂载 `ScopeSchema`、`DataRootModule` 和 `ServerIdentityModule`。加载 Db 插件不会创建第二个数据库。
+例如，`DbModule` 复用 host 打开的 SQLite 连接，应用其他模块贡献的 schema。将 Db 作为插件加载不会创建第二个数据库。

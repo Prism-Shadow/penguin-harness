@@ -58,10 +58,8 @@ export function libraryPluginTsupConfig() {
     ),
   );
   const srcPrefix = path.join(pkgDir, "src") + path.sep;
-  const hasPlugin = fs.existsSync(path.join(pkgDir, "src", "plugin.ts"));
-
   return defineConfig({
-    entry: hasPlugin ? [...entries, "src/plugin.ts"] : entries,
+    entry: entries,
     format: ["esm"],
     platform: "node",
     target: "node24",
@@ -82,7 +80,11 @@ export function libraryPluginTsupConfig() {
         setup(build) {
           build.onResolve({ filter: /^[^./]/ }, ({ path: spec, importer, kind }) => {
             if (isBuiltin(spec)) return undefined;
-            if (importer.startsWith(srcPrefix) && !needed.has(spec) && !PRIVATE_SOURCE_PKG.test(spec)) {
+            if (
+              importer.startsWith(srcPrefix) &&
+              !needed.has(spec) &&
+              !PRIVATE_SOURCE_PKG.test(spec)
+            ) {
               return { path: spec, external: true };
             }
             if (spec === "@prismshadow/penguin-core") {

@@ -555,8 +555,9 @@ export async function extractTarballToDirectory(
     throw unpackedCapError(maxUnpackedBytes);
   }
   const preserveLinks = symlinks === "preserve";
+  const directoryMode = preserveLinks ? 0o755 : 0o777;
   const resolvedDest = path.resolve(destDir);
-  await fs.mkdir(resolvedDest, { recursive: true, mode: 0o755 });
+  await fs.mkdir(resolvedDest, { recursive: true, mode: directoryMode });
 
   let sawValidEntry = false;
   let unpackedBytes = 0;
@@ -615,13 +616,13 @@ export async function extractTarballToDirectory(
         );
       }
       if (kind === "dir") {
-        await fs.mkdir(target, { recursive: true, mode: 0o755 });
+        await fs.mkdir(target, { recursive: true, mode: directoryMode });
         continue;
       }
       if (kind === "symlink") {
         const linkTarget = entry.linkpath ?? "";
         validateSymlinkTarget(linkTarget, inside, rootLabel, allowedRoots);
-        await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
+        await fs.mkdir(path.dirname(target), { recursive: true, mode: directoryMode });
         await fs.symlink(linkTarget, target);
         trackedSymlinks.push({ relPath: inside, target: linkTarget });
         continue;
@@ -637,7 +638,7 @@ export async function extractTarballToDirectory(
       const isManifest = inside === "package.json";
       if (isManifest) manifestChunks = [];
 
-      await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
+      await fs.mkdir(path.dirname(target), { recursive: true, mode: directoryMode });
       const mode = ((entry.mode ?? 0) & 0o111) !== 0 ? 0o755 : 0o644;
       const ws = createWriteStream(target, preserveLinks ? { flags: "wx", mode } : { mode });
       opened.push(ws);
@@ -1100,8 +1101,7 @@ export async function installPackageTarballToDirectory(
     );
   }
   let verifiedEntry: string | undefined;
-  const rootEntry =
-    admissionMode === "entry-closure" ? resolveRootEntryPath(manifest) : undefined;
+  const rootEntry = admissionMode === "entry-closure" ? resolveRootEntryPath(manifest) : undefined;
   if (rootEntry === null) {
     throw new PackageAdmissionError(
       `${effectiveLabel}: declares an invalid root entry; it is not installed`,

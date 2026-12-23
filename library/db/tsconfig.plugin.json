@@ -1,4 +1,0 @@
-{
-  "extends": "../../tsconfig.workspace.json",
-  "files": ["src/plugin.ts"]
-}
