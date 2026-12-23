@@ -85,13 +85,14 @@ import { ReadReply } from "./voice/voice-scope";
 // it lands as the footer widens, not when its conversation is opened (DESIGN.md §Motion,
 // `motion-fit` with the width on a spatial spring). While the sidebar folds, the fold closes the
 // width with its own edge: two motions at once would take what follows past its place and back.
+// A reading that comes then waits until what follows has glided off its place.
 const FIT =
   "min-w-0 overflow-clip [interpolate-size:allow-keywords] starting:opacity-0 in-data-arriving:transition-none [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete] in-data-page-folding:[transition-property:opacity,display] in-data-page-folding:[transition-behavior:allow-discrete]";
 const FROM = {
   always: "inline-flex",
-  sm: `inline-flex ${FIT} @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
-  lg: `inline-flex ${FIT} @max-lg/reply-footer:hidden @max-lg/reply-footer:w-0 @max-lg/reply-footer:-me-2 @max-lg/reply-footer:opacity-0 sm:@max-lg/reply-footer:-me-3`,
-  xl: `inline-flex ${FIT} @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
+  sm: `inline-flex ${FIT} @sm/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
+  lg: `inline-flex ${FIT} @lg/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-lg/reply-footer:hidden @max-lg/reply-footer:w-0 @max-lg/reply-footer:-me-2 @max-lg/reply-footer:opacity-0 sm:@max-lg/reply-footer:-me-3`,
+  xl: `inline-flex ${FIT} @xl/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
 } as const;
 
 function Stat({
