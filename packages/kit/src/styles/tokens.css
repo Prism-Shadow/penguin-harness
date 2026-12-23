@@ -526,8 +526,8 @@
   --ring: oklch(0.6 0.14 248);
   /* The 1px edge every elevated surface keeps (Windows: "stroke width 1" at every elevation).
      --edge on overlays and cards (foreground/10 in light, colorNeutralStrokeAlpha white 10% in
-     dark), --edge-soft on the main pane sheet and the composer (WinUI CardStrokeColorDefault,
-     black 6%; white 7% in dark). */
+     dark), --edge-soft on the main pane sheet and a composer at rest (WinUI
+     CardStrokeColorDefault, black 6%; white 7% in dark). */
   --edge: oklch(0 0 0 / 0.1);
   --edge-soft: oklch(0 0 0 / 0.06);
 

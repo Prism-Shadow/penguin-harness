@@ -24,7 +24,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:242e597e8ee0 -->
+<!-- en: "Color" sha256:55df8a1f78cc -->
 
 每个中性色都是无彩色的（chroma 0）。各个平面（窗口框架、主面板、凹陷区、浮起的表面）遵循 Fluent 2 的分层（见「层级」）；其余中性色阶沿用 shadcn/ui。颜色只留给状态、品牌标志和 PenguinHarness 侧边栏里各个去处的强调色。
 
@@ -45,7 +45,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | `input` | `oklch(0.922 0 0)` | 15% 的白色 | 输入框、选择框、多行文本框和描边按钮的边缘：与 `border` 一样浅的细线，没有阴影。字段靠边缘、占位符和标签来识别；对比度由焦点（焦点环）和无效状态（destructive）承担 |
 | `input-fill` | = `input` | = `input` | 由字段边缘派生的填充：禁用的字段（`/50`）、深色模式下的字段底槽（`/30`）、深色模式下激活的标签页或分段（`/30`，配 `input` 边缘）、命令面板的搜索底槽（`/30`）；搜索浮层（`CommandDialog variant="search"`）的输入框不用底槽，是一行素净的输入框，下面一条细线 |
 | `control-edge` | 43% 的黑色 | 35% 的白色 | 复选框、单选框和开关未选中时的边缘，以及滑块滑钮的边缘：这些控件没有其他可供识别的东西，所以这条边缘对画布、卡片和 `muted` 保持 3:1（WCAG 1.4.11；43% 和 35% 是满足这一点的最浅值，在浅色 `muted` 上为 3.10:1，在深色画布上为 3.14:1）。只作边缘，绝不作填充：未选中开关的轨道是 `input`，位于这条边缘之内（深色模式下开关有自己的边缘，见下）。其他地方都不用 |
-| `edge` / `edge-soft` | 10% / 6% 的黑色 | 10% / 7% 的白色 | 每个浮起的表面都保留的 1px 外环：卡片和浮层用 `edge`，主面板和输入框用 `edge-soft` |
+| `edge` / `edge-soft` | 10% / 6% 的黑色 | 10% / 7% 的白色 | 每个浮起的表面都保留的 1px 外环：卡片和浮层用 `edge`，主面板和静止的输入框用 `edge-soft` |
 | `sidebar` | = `chrome` | = `chrome` | 侧边栏填充：与标题栏同一个平面，不带色调。`sidebar-accent` 是当前行亮起的底色：90% 的白色，深色下 14%。`sidebar-muted-foreground` 是侧边栏上的次要文字 |
 | `ring` / `info` | 冰川蓝，色相 248 | 更浅 | 焦点和信息。焦点环是屏幕上始终存在的唯一冷色，因为它必须能被找到 |
 | `success` / `warning` / `destructive` | 色相 162 / 52 / 25 | 更浅 | 只表示状态，绝不用于装饰 |
@@ -129,7 +129,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
 ## 层级
-<!-- en: "Elevation" sha256:c4cc881e0a86 -->
+<!-- en: "Elevation" sha256:d83c26533d87 -->
 
 深度遵循 Microsoft Fluent 2。两个概念分开看：
 
@@ -159,7 +159,7 @@ Tailwind 的名字保留为指向这条阶梯的别名（`shadow-xs` → 2、`sh
 | InsetGroup 卡片（设置页） | `card` | 无 | `ring-1 ring-foreground/10` |
 | 去处卡片（一组可打开的地方：应用中心） | `muted` 向墨色偏 3%；悬停 7%，按下 12% | 无 | 无 |
 | 可操作或突出的卡片（Agent 卡片、快速开始、继续上次的那一行；标题铺满整张卡的 EntityCard、`interactive` 的 Item） | `card` | `shadow-4`，悬停时 `shadow-8`，按下时回到 4 | 外环 |
-| 对话的输入框（`PromptInput variant="raised"`），各种布局都一样 | `card` | `shadow-4` | 外环 |
+| 对话的输入框（`PromptInput variant="raised"`），各种布局都一样 | `card`，底色比它深一级 | 静止时没有；文字获得焦点时有一层宽而淡的阴影：`0 4px 20px`，用约三分之一的主阴影色（深色模式用全部），150ms 内淡入 | `edge-soft`；获得焦点时用 `edge`（深色模式用 18% 的文字色）。没有焦点环：光标、边线和阴影一起表明焦点 |
 | 分段控件滑块、标签页的激活胶囊、开关滑钮 | `background` / `card` | `shadow-2` | 无 |
 | 工具提示、Toast | `popover` | `shadow-8` | 外环 + `border border-transparent` |
 | 弹出层、菜单、选择与组合框列表、悬停卡片、图表工具提示、拖动中的项 | `popover`；深色模式下用 `--flyout`，比卡片和对话框高一级 | `shadow-16` | 外环 + 透明边框 |
