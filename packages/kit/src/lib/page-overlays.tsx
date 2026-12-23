@@ -164,7 +164,8 @@ function useIsOpen({ open, defaultOpen = false }: RootProps): React.RefObject<bo
   return own
 }
 
-// Runs `close` when the page around the caller is left, if `isOpen`.
+// Runs `close` when the page around the caller is left, if `isOpen`: for a dialog or a sheet that
+// hangs on a control, as a menu does.
 export function useCloseWithPage(isOpen: () => boolean, close: () => void): void {
   const page = React.useContext(PageContext)
   const latest = React.useRef({ isOpen, close })
