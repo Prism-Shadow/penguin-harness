@@ -1,4 +1,4 @@
-# A message is sent once, and never dropped without a word
+# A message is sent once, and words typed meanwhile stay
 
 - **Date:** 2026-12-23
 - **Type:** fix
@@ -6,12 +6,15 @@
 
 [中文版](2026-12-23-message-sent-once.zh.md)
 
-If you sent a message, went on to other conversations before the server had answered, and came back, the message could stand in the box again with Send ready, and a second Enter sent it twice. Now Send waits until the first one has gone, and the box is then empty. If it did not go, the text stays and can be sent again.
+If you sent a message, switched to another Project before the server had answered, and came back, the message stood in the box again with Send ready, and Enter sent it a second time. Now Send waits until the first one has gone, and the box is then empty. If it did not go, the text stays and can be sent again.
 
-Enter in a new chat was ignored while the Project's models were still loading, and nothing said so. Now the message waits for them and goes once they are in. If they don't come within 15 seconds, a notice says that the message was not sent; the text stays in the box.
+Words typed after Enter used to vanish when the server had taken the message. Now only the message's own words leave the box. In a new chat, what you typed since goes along to the conversation that opens.
+
+Enter in a new chat was ignored while the Project's models were still loading, and nothing said so. Now a line over the box says that the message waits, and it goes once they are in. If the list can't be read, it is asked for again.
 
 ## Details
 
 - It covers a conversation and New chat, and tasks, goals and messages to a running answer.
-- Another text can be sent at once while the first one is on its way.
-- If you leave a new chat while its message still waits, nothing is sent. A notice says so, and the text stays as a draft.
+- Another text can be sent at once while the first one is on its way, also the same words again.
+- If you press New chat while a message is on its way, its draft in the sidebar goes away with it. Other drafts are not touched.
+- If you edit a message that waits for the models, or leave the page, it is not sent. The text stays; if you left, a notice says so.
