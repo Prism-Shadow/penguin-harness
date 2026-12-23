@@ -642,10 +642,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const denied = state === "denied" ? stateLabel : undefined;
   // The mark names the state to a screen reader; who approved the call it can't say.
   const approved = state === "done" ? decisionText(item) : undefined;
-  const note =
-    denied ??
-    exitText(item) ??
-    (background ? S.chat.backgroundCall : undefined);
+  const note = denied ?? exitText(item) ?? (background ? S.chat.backgroundCall : undefined);
   const metaMounted = usePresence(metaRef, duration !== undefined || note !== undefined, false);
 
   return (
