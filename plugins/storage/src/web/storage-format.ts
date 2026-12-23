@@ -22,16 +22,19 @@ export const STORAGE_CATEGORIES: readonly StorageCategory[] = [
 ];
 
 /**
- * Each category's colour: the kit's palette for kinds, in the bar's order, and the muted ink for
- * `other`, which is the rest and not a kind of its own. The legend names every part and its size
- * beside its swatch, so colour is never read alone.
+ * Each category's colour: a hue each from the kit's palette for kinds, and the muted ink for
+ * `other`, which is the rest and not a kind of its own. An empty part takes no room, so parts meet
+ * that are not next to each other here: green (`kind-7`) stands apart from blue, violet and pink
+ * alone, so violet and pink come before it. Olive, the dullest, goes to the scratchpads, which are
+ * nearly always small. The legend names every part and its size beside its swatch, so colour is
+ * never read alone.
  */
 const CATEGORY_COLORS: Readonly<Record<StorageCategory, string>> = {
   traces: "var(--kind-1)",
   agentState: "var(--kind-2)",
   workspaces: "var(--kind-3)",
-  scratchpads: "var(--kind-4)",
-  caches: "var(--kind-5)",
+  scratchpads: "var(--kind-5)",
+  caches: "var(--kind-4)",
   logs: "var(--kind-6)",
   plugins: "var(--kind-7)",
   other: "var(--muted-foreground)",

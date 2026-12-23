@@ -21,12 +21,12 @@
   "exports": {
     "./package.json": "./package.json",
     "./web": "./src/web/index.ts",
+    "./web/connect-link": "./src/web/connect-link.ts",
     "./web/model-picker/model-picker-logic": "./src/web/model-picker/model-picker-logic.ts",
     "./web/model-picker/model-picker-modal": "./src/web/model-picker/model-picker-modal.tsx",
     "./web/model-picker/thinking-level": "./src/web/model-picker/thinking-level.ts",
     "./web/models/balance": "./src/web/models/balance.ts",
     "./web/models/card-price": "./src/web/models/card-price.ts",
-    "./web/models/connect-link": "./src/web/models/connect-link.ts",
     "./web/models/connection": "./src/web/models/connection.ts",
     "./web/models/default-models": "./src/web/models/default-models.tsx",
     "./web/models/default-models-layer": "./src/web/models/default-models-layer.tsx",

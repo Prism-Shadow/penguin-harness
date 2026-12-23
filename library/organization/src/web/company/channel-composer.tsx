@@ -294,7 +294,8 @@ export function ChannelComposer({
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (panelOpen) {
+    // While an input method is composing the name after the @, the keys are its own.
+    if (panelOpen && !e.nativeEvent.isComposing) {
       // The panel's own Esc layer: it closes the panel and nothing behind it.
       if (e.key === "Escape") {
         e.preventDefault();
@@ -312,8 +313,7 @@ export function ChannelComposer({
         setHighlight((h) => (h - 1 + suggestions.length) % suggestions.length);
         return;
       }
-      // Not while an IME is composing: its Enter accepts the candidate being typed after the @.
-      if ((e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) {
+      if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
         if (active) pick(active);
         return;

@@ -24,7 +24,7 @@ import {
   useProject,
   userProviderInfo,
 } from "@prismshadow/penguin-web/internal";
-import { modelEditPath } from "./connect-link";
+import { modelEditPath } from "../connect-link";
 import { detectedEnvKeys, toRow } from "./models-page";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 

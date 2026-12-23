@@ -65,6 +65,7 @@ export function createMainChatView(
     goalPlugin,
     switches,
     agentSkills,
+    agentSkillsAnswer,
     agentThinkingLevel,
     compactionLimit,
     onChangeCompactionLimit,
@@ -210,6 +211,7 @@ export function createMainChatView(
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
+      onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       vision={vision}
       approvalMode={selected.approvalMode}
       // An organization's Session is not offered always-ask: nobody is there to be asked.
@@ -217,12 +219,13 @@ export function createMainChatView(
       sandbox={selected.sandbox}
       onChangePermission={onChangePermission}
       modeSaving={modeSaving}
-      autoFocus
+      autoFocus={!scope.sentHere}
       agents={agents}
       agentsRead={agentsRead}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
+      skillsAnswer={agentSkillsAnswer}
       {...(sessionDraft.skills && sessionDraft.skills.length > 0
         ? { initialSkills: sessionDraft.skills }
         : {})}

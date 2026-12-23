@@ -88,6 +88,24 @@ export function passOnDraftUploads(
   if (value) keepFiles(value.tray, sessionFilesDraft(user, sessionId));
 }
 
+/** Gives `tray`, files and all, to the new-chat draft: the conversation it was in has gone. */
+export function takeUpDraftUploads(user: string, project: string, tray: AttachmentTray): void {
+  if (tray.isEmpty) return;
+  const key = uploadKey(user, project);
+  const before = uploads.get(key);
+  if (before) {
+    // Files alone make no draft to be parked, so those waiting there stay, beside these.
+    const { images, files } = before.tray.getSnapshot();
+    tray.bringBack([
+      ...images.map((image) => ({ ...image, size: 0, type: "", upload: null })),
+      ...files.map((file) => ({ ...file, upload: null })),
+    ]);
+    discard(before);
+  }
+  uploads.set(key, { ...before, tray });
+  keepFiles(tray, key);
+}
+
 function discard(value: DraftUploads | undefined): void {
   value?.tray.keepIn(null);
   value?.tray.dispose();

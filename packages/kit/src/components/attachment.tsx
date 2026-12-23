@@ -4,7 +4,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useScrollFocusable } from "../lib/scroll"
-import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { ShimmerText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { MotionChildren } from "../lib/motion-children"
 import { cn } from "../lib/utils"
 
@@ -100,6 +100,7 @@ const AttachmentContent = part("div", "pk-attachment-content", "max-w-full min-w
 function AttachmentTitle({
   className,
   ref,
+  children,
   ...props
 }: React.ComponentProps<"span">) {
   const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
@@ -109,11 +110,13 @@ function AttachmentTitle({
       ref={composedRef}
       data-slot="attachment-title"
       className={cn(
-        "pk-attachment-title block max-w-full min-w-0 truncate group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer",
+        "pk-attachment-title block max-w-full min-w-0 truncate group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer",
         className
       )}
       {...props}
-    />
+    >
+      <ShimmerText>{children}</ShimmerText>
+    </span>
   )
 }
 

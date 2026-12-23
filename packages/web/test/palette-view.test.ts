@@ -9,6 +9,7 @@ import {
   ROW_REM,
   layOut,
   moveFrom,
+  rowHeight,
   scrollFor,
   windowOf,
   type PaletteEntry,
@@ -44,6 +45,21 @@ describe("the list's geometry", () => {
     expect(two.tops[4]).toBe(LIST_PAD_REM + 2 * HEADING_REM + 2 * ROW_REM);
     expect(two.height).toBe(2 * LIST_PAD_REM + 2 * HEADING_REM + 5 * ROW_REM);
     expect(two.rows).toEqual([1, 2, 4, 5, 6]);
+  });
+
+  it("gives a finger 44 pixels a row at every text size, and never less than a pointer's row", () => {
+    for (const rem of [14, 15, 16, 18]) expect(rowHeight(true, rem) * rem).toBeCloseTo(44);
+    expect(rowHeight(true, 20)).toBe(ROW_REM);
+    for (const rem of [14, 16, 20]) expect(rowHeight(false, rem)).toBe(ROW_REM);
+  });
+
+  it("stands everything by the row's own height", () => {
+    const tall = layOut("k", "", two.entries, undefined, 2.75);
+    expect(tall.tops[4]).toBe(LIST_PAD_REM + 2 * HEADING_REM + 2 * 2.75);
+    expect(tall.height).toBe(2 * LIST_PAD_REM + 2 * HEADING_REM + 5 * 2.75);
+    expect(windowOf(tall, 0, 7).to).toBeLessThan(windowOf(two, 0, 7).to + 1);
+    // Its foot decides whether a row is in view: 13.25 rem, and the list's margin.
+    expect(scrollFor(tall, 5, 0, 10)).toBeCloseTo(tall.tops[5]! + 2.75 + LIST_PAD_REM - 10);
   });
 
   it("draws the rows on screen and a couple either side, whatever the length of the list", () => {

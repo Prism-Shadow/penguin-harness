@@ -26,8 +26,12 @@ export interface PaletteView {
   /** Each entry's top edge. */
   tops: readonly number[];
   height: number;
+  /** A row's height. */
+  row: number;
   /** The entries that are rows. */
   rows: readonly number[];
+  /** The row the highlight starts on; -1 in an empty list. */
+  start: number;
 }
 
 export const ROW_REM = 2.25;
@@ -36,19 +40,47 @@ export const LIST_PAD_REM = 0.25;
 /** Rows drawn beyond each edge of the list, so a scroll lands on drawn ones. */
 const BEYOND = 2;
 
-export const heightOf = (entry: PaletteEntry): number =>
-  entry.kind === "heading" ? HEADING_REM : ROW_REM;
+/** The rows of height `row` that a list `height` high shows under a heading. */
+export const rowsIn = (height: number, row: number): number =>
+  Math.floor((height - 2 * LIST_PAD_REM - HEADING_REM) / row);
 
-export function layOut(key: string, text: string, entries: readonly PaletteEntry[]): PaletteView {
+/** What a finger needs, in CSS pixels. */
+const FINGER_PX = 44;
+
+/** A row's height with `rem` pixels to a rem: under a finger 44 pixels, whatever the text size. */
+export const rowHeight = (finger: boolean, rem: number): number =>
+  finger ? Math.max(ROW_REM, FINGER_PX / rem) : ROW_REM;
+
+export const heightOf = (view: PaletteView, entry: PaletteEntry): number =>
+  entry.kind === "heading" ? HEADING_REM : view.row;
+
+/** `startId` names the item the highlight starts on: the first row's, when it is not listed. */
+export function layOut(
+  key: string,
+  text: string,
+  entries: readonly PaletteEntry[],
+  startId?: string,
+  row = ROW_REM,
+): PaletteView {
   const tops: number[] = [];
   const rows: number[] = [];
   let at = LIST_PAD_REM;
   entries.forEach((entry, i) => {
     tops.push(at);
-    at += heightOf(entry);
+    at += entry.kind === "heading" ? HEADING_REM : row;
     if (entry.kind === "row") rows.push(i);
   });
-  return { key, text, entries, tops, height: entries.length === 0 ? 0 : at + LIST_PAD_REM, rows };
+  const named = entries.findIndex((e) => e.kind === "row" && e.item.id === startId);
+  return {
+    key,
+    text,
+    entries,
+    tops,
+    height: entries.length === 0 ? 0 : at + LIST_PAD_REM,
+    row,
+    rows,
+    start: named === -1 ? (rows[0] ?? -1) : named,
+  };
 }
 
 /** The entries to draw, [from, to), with the list scrolled to `top` and `room` high. */
@@ -59,7 +91,7 @@ export function windowOf(
 ): { from: number; to: number } {
   const { entries, tops } = view;
   let from = 0;
-  while (from < entries.length && tops[from]! + heightOf(entries[from]!) <= top) from++;
+  while (from < entries.length && tops[from]! + heightOf(view, entries[from]!) <= top) from++;
   let to = from;
   while (to < entries.length && tops[to]! < top + room) to++;
   return { from: Math.max(0, from - BEYOND), to: Math.min(entries.length, to + BEYOND) };
@@ -115,7 +147,7 @@ export function scrollFor(view: PaletteView, at: number, top: number, room: numb
   if (at === rows[0]) return 0;
   const headed = entries[at - 1]?.kind === "heading" ? at - 1 : at;
   const start = tops[headed]! - LIST_PAD_REM;
-  const end = tops[at]! + heightOf(entries[at]!) + LIST_PAD_REM;
+  const end = tops[at]! + heightOf(view, entries[at]!) + LIST_PAD_REM;
   if (start < top) return start;
   return end > top + room ? end - room : top;
 }

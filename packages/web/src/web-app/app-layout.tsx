@@ -35,7 +35,12 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import { PAGE_MAIN_ID, PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import {
+  PAGE_MAIN_ID,
+  PageArea,
+  pageWaits,
+  subscribePageWaits,
+} from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import {
   AlertAction,
   AlertBanner,
@@ -145,24 +150,80 @@ function expandedSidebarPx(dragged: number | null, min: number): number {
   return Math.max(min, dragged ?? 20 * rootFontPx());
 }
 
+/** Whether the open right dock would crowd the chat beside the expanded column (`crowded`: did). */
+function dockCrowdsChat(dragged: number | null, min: number, crowded = false): boolean {
+  return (
+    pinnedSidebarOnScreen() &&
+    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min), crowded)
+  );
+}
+
+/** How long a width of the window has to last before the column answers it (ms). */
+const WIDTH_LASTS_MS = 150;
+
 /**
- * Whether the open right dock would crowd the chat beside the expanded column, re-read on every
- * dock change and window resize. A boolean snapshot, so the shell re-renders only when it flips.
+ * One object until the answer flips. `held`: the reader has both open in this conversation.
+ * `atOnce`: it flipped with another conversation or page.
  */
-function useDockCrowdsChat(dragged: number | null, min: number): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
+interface Crowding {
+  crowds: boolean;
+  held: boolean;
+  atOnce: boolean;
+}
+
+/**
+ * {@link dockCrowdsChat}, re-read on every dock change and window resize. The snapshot is the same
+ * object until the answer flips, so the shell re-renders only then. What the window's width alone
+ * flips has to last: a window being dragged passes through many.
+ */
+function useDockCrowdsChat(dragged: number | null, min: number): Crowding {
+  const last = useRef({
+    crowds: false,
+    held: false,
+    atOnce: false,
+    instant: dock.instantVersion(),
+  });
+  /** What the answer was read from, and whether the width that flips it has lasted. */
+  const from = useRef({ version: -1, dragged, min, lasted: false });
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      let timer = 0;
+      const resized = () => {
+        const { crowds } = last.current;
+        if (dockCrowdsChat(dragged, min, crowds) === crowds) {
+          window.clearTimeout(timer);
+          timer = 0;
+        } else
+          timer ||= window.setTimeout(() => {
+            timer = 0;
+            from.current.lasted = true;
+            onChange();
+          }, WIDTH_LASTS_MS);
+      };
       const off = dock.subscribeDock(onChange);
-      window.addEventListener("resize", onChange);
+      window.addEventListener("resize", resized);
       return () => {
         off();
-        window.removeEventListener("resize", onChange);
+        window.clearTimeout(timer);
+        window.removeEventListener("resize", resized);
       };
     },
-    () =>
-      pinnedSidebarOnScreen() &&
-      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min)),
+    [dragged, min],
   );
+  return useSyncExternalStore(subscribe, () => {
+    const version = dock.dockVersion();
+    const was = from.current;
+    if (!was.lasted && version === was.version && dragged === was.dragged && min === was.min)
+      return last.current;
+    from.current = { version, dragged, min, lasted: false };
+    const crowds = dockCrowdsChat(dragged, min, last.current.crowds);
+    const held = dock.areBothHeld();
+    const instant = dock.instantVersion();
+    if (crowds !== last.current.crowds || held !== last.current.held)
+      last.current = { crowds, held, atOnce: instant !== last.current.instant, instant };
+    else last.current.instant = instant;
+    return last.current;
+  });
 }
 
 interface LayoutProps {
@@ -506,29 +567,52 @@ function FoldingShell({
     () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
   );
   // Decision DD: while a right dock would leave the chat under its reading width beside the
-  // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
-  // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
-  // persisted, so the stored preference stays the reader's own.
-  const dockCrowds = useDockCrowdsChat(sidebarWidth, sidebarMin);
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    if (!dockCrowds) setHeld(false);
-  }, [dockCrowds]);
-  const stepped = dockCrowds && !collapsed && !held;
-  const shownCollapsed = collapsed || stepped;
-  // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
-  // the column open until the dock closes); otherwise it flips the stored preference.
+  // expanded column, the column steps to its rail, and comes back when the dock closes. The step is
+  // never persisted, so the stored preference stays the reader's own. A reader who unfolds the
+  // column beside the dock holds both open in that conversation (`held`) until the dock closes:
+  // back there the column stands as it is, and does not step.
+  const crowding = useDockCrowdsChat(sidebarWidth, sidebarMin);
+  const dockCrowds = crowding.crowds;
+  const [fold, setFold] = useState({
+    collapsed: collapsed || (dockCrowds && !crowding.held),
+    crowding,
+    atOnce: false,
+  });
+  const stepped = dockCrowds && !collapsed && !(crowding.held && !fold.collapsed);
+  // A page without a dock brings the column back in its first frame, and not before: while the
+  // conversation on screen stands in for the next one, the rail stands too, and the next one is
+  // laid out for the column (`data-column-next`, window-chrome.css). Every other fold has its
+  // motion.
+  const next = collapsed || stepped;
+  const returns = fold.collapsed && !next && fold.crowding !== crowding && crowding.atOnce;
+  const waits = useSyncExternalStore(subscribePageWaits, () => returns && pageWaits());
+  if (!waits && (fold.collapsed !== next || fold.crowding !== crowding))
+    setFold({ collapsed: next, crowding, atOnce: returns });
+  const shownCollapsed = fold.collapsed;
+  // The other way about, only the reader's own press takes the column away: a dock that comes with
+  // its conversation or opens by itself, and needs the room, is kept back (`keepDockBack`). The
+  // first page after loading comes as it was left, since no column was on screen yet.
+  const askRoom = () => {
+    const crowds = dockCrowdsChat(sidebarWidth, sidebarMin);
+    // Brought back with the same margin, or the next pixel would fold the column for it.
+    const fits = pinnedSidebarOnScreen() && !dockCrowdsChat(sidebarWidth, sidebarMin, true);
+    return { folds: crowds && !shownCollapsed && !dock.areBothHeld(), fits };
+  };
+  const room = useRef(askRoom);
+  room.current = askRoom;
+  useEffect(() => dock.keepDockBack(() => room.current()), []);
+  // The reader's fold control acts on what they see: from a stepped rail it unfolds; otherwise it
+  // flips the stored preference.
   const toggleShown = useCallback(() => {
-    if (stepped) {
-      setHeld(true);
-      return;
-    }
+    dock.holdBoth(shownCollapsed && dockCrowds);
+    if (dockCrowds) setFold((now) => ({ ...now, collapsed: !shownCollapsed, atOnce: false }));
+    if (stepped) return;
     setCollapsed((v) => {
       const next = !v;
       localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
       return next;
     });
-  }, [stepped]);
+  }, [dockCrowds, shownCollapsed, stepped]);
   // The fold's commands. Each is there only while its effect can be seen: the pinned sidebar exists
   // only from the `md` breakpoint up (below it the drawer's own sidebar answers while open), and a
   // contributed mode has no session search.
@@ -583,6 +667,8 @@ function FoldingShell({
         variant={wallpaper ? "flat" : "sheet"}
         data-sidebar={fullScreen ? "none" : shownCollapsed ? "collapsed" : "expanded"}
         {...(wallpaper ? { "data-wallpaper": "" } : {})}
+        {...(waits ? { "data-column-next": "" } : {})}
+        {...(fold.atOnce ? { "data-column-at-once": "" } : {})}
       >
         {children}
       </AppShell>

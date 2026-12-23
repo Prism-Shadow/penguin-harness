@@ -28,12 +28,12 @@ const chartData = [
 const chartConfig = {
   running: {
     label: "Running",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
     icon: CirclePlayIcon,
   },
   waiting: {
     label: "Waiting",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
     icon: HourglassIcon,
   },
 } satisfies ChartConfig

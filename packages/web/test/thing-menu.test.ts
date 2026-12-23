@@ -14,7 +14,7 @@ afterEach(unmountAll);
 describe("ThingMenuButton", () => {
   it("stays the same button while its menu opens and closes", async () => {
     const getItems = () => [
-      { id: "edit", label: "Edit", group: "change" as const, onSelect: () => {} },
+      { id: "edit", label: "Edit", icon: null, group: "change" as const, onSelect: () => {} },
     ];
     const { container } = await mount(
       h(

@@ -917,16 +917,19 @@ describe("penguin schedule ls", () => {
 });
 
 describe("an approval nobody here can give", () => {
-  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
+  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. `isTTY`: at one. */
   async function runPiped(argv: string[], piped = "", isTTY = false): Promise<number> {
     const stdin = Object.assign(new PassThrough(), { isTTY, setRawMode: () => {} });
     stdin.write(piped);
     const realStdin = process.stdin;
     Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
+    const outputIsTTY = process.stdout.isTTY;
+    process.stdout.isTTY = isTTY;
     try {
       return await cli(argv);
     } finally {
       Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
+      process.stdout.isTTY = outputIsTTY;
     }
   }
   const run = ["run", "-m", "clean up"];
@@ -1075,7 +1078,11 @@ describe("an approval nobody here can give", () => {
 
   it("asks on stderr under --json, so that stdout holds the object alone", async () => {
     expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
-    expect(err()).toContain(t.approvePrompt("deny"));
+    // The question, and before it the call it is about.
+    const [shown, after] = err().split(t.approvePrompt("deny"));
+    expect(after).toBeDefined();
+    expect(shown).toContain("exec_command");
+    expect(shown).toContain("cmd: rm x");
     expect(JSON.parse(out())).toMatchObject({ status: "completed" });
   });
 
