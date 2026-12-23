@@ -82,6 +82,7 @@ export {
   RowIcon,
   useSidebarFolded,
 } from "./web-app/sidebar/fold-row";
+export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";

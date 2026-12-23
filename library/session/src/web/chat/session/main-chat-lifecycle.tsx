@@ -3,6 +3,7 @@ import {
   S,
   api,
   configuredCompactionLimit,
+  keepEqual,
   latestConversation,
   machineForSession,
   noteSessionSeen,
@@ -690,7 +691,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         if (cancelled) return;
         const alreadyApplied = usageAppliedRef.current === usageSessionId;
         usageAppliedRef.current = usageSessionId;
-        applyUsageFetch(costHoldRef.current, usageSessionId, row);
+        const news = applyUsageFetch(costHoldRef.current, usageSessionId, row);
         if (row) lastUsage.set(user?.userId, usageSessionId, row);
         const nextBuckets = row
           ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
@@ -716,7 +717,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
             ? prev
             : nextParts,
         );
-        if (!alreadyApplied || row !== null) bumpUsageStamp((n) => n + 1);
+        if (!alreadyApplied || news) bumpUsageStamp((n) => n + 1);
       })
       .catch(() => undefined);
     return () => {
@@ -752,9 +753,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         .getSessionProcesses(selectedSessionId)
         .then((res) => {
           if (!cancelled) {
-            setProcesses((prev) =>
-              prev.length === 0 && res.processes.length === 0 ? prev : res.processes,
-            );
+            setProcesses((held) => keepEqual(held, res.processes));
           }
         })
         .catch(() => undefined);
@@ -858,7 +857,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         const res = await api.getModels(projectId, null);
         if (cancelled) return;
         lastModels.set(userId, projectId, res);
-        setModels(scoped(projectId, res));
+        setModels((held) => keepEqual(held, scoped(projectId, res)));
         const { prefs } = await api.getPrefs();
         if (cancelled || prefs.credentialGuideSeen) return;
         const def = res.models.find((m) => sameModelRef(m, res.defaultModel));
@@ -890,7 +889,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           (res) => {
             if (!current()) return;
             lastModels.set(userId, projectId, res);
-            setModels(scoped(projectId, res));
+            setModels((held) => keepEqual(held, scoped(projectId, res)));
           },
           () => {
             if (current()) setModelsFailed(true);
@@ -921,7 +920,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         .then((res) => {
           if (cancelled) return;
           lastModels.set(userId, projectId, res);
-          setModels(scoped(projectId, res));
+          setModels((held) => keepEqual(held, scoped(projectId, res)));
         })
         .catch(() => {
           if (!cancelled) setModelsFailed(true);
@@ -946,7 +945,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         .then((res) => {
           if (cancelled) return;
           lastModels.set(userId, projectId, res);
-          setModels(scoped(projectId, res));
+          setModels((held) => keepEqual(held, scoped(projectId, res)));
         })
         .catch(() => undefined);
     });
