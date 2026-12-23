@@ -167,6 +167,9 @@ test("the account's display setting changes saved history and survives a differe
   await expect(rows).toHaveCount(4);
   await expectFoldedBodies(group);
   await expect(group.locator("[data-step-count]")).toHaveText("2 步");
+  // What a reader opened in Compact is open again when Compact comes back: folded, it stays folded.
+  await group.locator("[data-group-header]").click();
+  await expect(rows).toHaveCount(0);
   await changeActivityDisplay(page, "展开");
   await openSteps(group);
   await expect(rows).toHaveCount(4);
@@ -185,7 +188,7 @@ test("the account's display setting changes saved history and survives a differe
   await rows.last().locator("button[aria-expanded]").first().click();
   await expect(rows.getByText("entry 2", { exact: true })).toBeVisible();
 
-  await changeActivityDisplay(page, userId, "标准");
+  await changeActivityDisplay(page, "标准");
   await expect
     .poll(
       async () =>
