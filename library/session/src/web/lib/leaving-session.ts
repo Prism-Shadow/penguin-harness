@@ -1,6 +1,9 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { latestConversation, withoutOrgSessions } from "@prismshadow/penguin-web/internal";
-import { DRAFT_SESSION_ID } from "../chat/draft-sessions";
+import {
+  DRAFT_SESSION_ID,
+  latestConversation,
+  withoutOrgSessions,
+} from "@prismshadow/penguin-web/internal";
 
 /**
  * The conversation this window is deleting while it is on screen. Whoever deletes it here takes the
