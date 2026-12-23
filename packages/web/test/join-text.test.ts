@@ -285,3 +285,20 @@ describe("two texts that already hold words of each other", () => {
     );
   });
 });
+
+it("keeps an emoji of several signs whole when one side changes it and the other writes beside it", () => {
+  const [light, dark] = ["\u{1F44B}\u{1F3FB}", "\u{1F44B}\u{1F3FF}"];
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+  const bigger = `${family}\u200D\u{1F466}`;
+  for (const [was, changed] of [
+    [light, dark],
+    [family, bigger],
+    [bigger, family],
+    ["\u{1F44B}", light],
+  ] as const) {
+    const { text } = joinText(`hi ${was}`, `hi ${changed}`, `hi ${was} you`);
+    expect(text).toContain(changed);
+    expect(text).toContain("you");
+    expect(joinText(`hi ${was}`, `hi ${was}there`, `hi ${changed}`).text).toContain(changed);
+  }
+});
