@@ -521,6 +521,10 @@
   .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-only="open"] {
     opacity: 0;
   }
+  /* The rail's part lies over the lists until the fold is over: the rows seen there take the press. */
+  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"] {
+    pointer-events: none;
+  }
   .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],
   .ui-shell[data-sidebar="collapsed"]:not([data-folding])
     .pk-sidebar-container
