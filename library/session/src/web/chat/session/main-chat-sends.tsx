@@ -35,10 +35,12 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     turnThinkingLevel,
     syncHealedSessionId,
     switches,
+    stream,
   } = scope;
   /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
   const switchesOn = switches.on;
 
+  const { error: historyError, retry: readHistory } = stream;
   const onSend = useCallback(
     async (input: TaskInputPart[], goal: { budget: number } | null): Promise<boolean> => {
       if (!selected) return false;
@@ -51,6 +53,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);
+        // Under a history that could not be read, what was sent shows once it is read again.
+        if (historyError !== null) readHistory();
         return true;
       } catch (e) {
         // Returning false -> the input area keeps the draft, letting the user fix it and resend (the error copy includes the session model's upstream id).
@@ -58,7 +62,15 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return false;
       }
     },
-    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [
+      selected,
+      turnThinkingLevel,
+      discardSessionDraft,
+      syncHealedSessionId,
+      switchesOn,
+      historyError,
+      readHistory,
+    ],
   );
 
   // /model switch (handoff-style, mirroring onHandoff exactly): opens a NEW session for the
