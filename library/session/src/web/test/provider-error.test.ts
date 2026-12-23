@@ -22,6 +22,7 @@ describe("a provider's error message", () => {
     ["HTTP 429 Too Many Requests", 429],
     ["upstream failed with status code 502", 502],
     ['{"status": 500, "message": "internal"}', 500],
+    ['{"error":{"code":403,"message":"The API is disabled."}}', 403],
     ["2024-10-01 upstream error", null],
     ["terminated: other side closed (UND_ERR_SOCKET)", null],
     [undefined, null],

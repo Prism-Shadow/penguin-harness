@@ -4,7 +4,7 @@
  * conversation's failure line and its report find them here rather than in fields of their own.
  *
  * - The HTTP status: the SDKs lead their errors with it ("503 {…}", "HTTP 429 …"), and gateways
- *   name it ("status code 502", `"status": 503`).
+ *   and bodies name it ("status code 502", `"status": 503`, `"code": 403`).
  * - The request id, where the provider names one for its support to look up (`"request_id":
  *   "req_…"`, "request ID req_…", `x-request-id: …`).
  * - The sentence meant for a person, when the message is a JSON body (`400 {"type":"error",
@@ -16,7 +16,7 @@
 
 const LEADING_STATUS = /^\s*(?:HTTP\s*)?([1-5]\d\d)(?!\d)\b/i;
 const NAMED_STATUS =
-  /\b(?:status(?:[ _]?code)?|HTTP\/\d(?:\.\d)?)["']?\s*[:=]?\s*["']?([1-5]\d\d)(?!\d)/i;
+  /\b(?:status(?:[ _]?code)?|HTTP\/\d(?:\.\d)?|code(?="))["']?\s*[:=]?\s*["']?([1-5]\d\d)(?!\d)/i;
 const REQUEST_ID =
   /\b(?:x-)?request[_ -]?id["']?\s*[:=]?\s*["']?([A-Za-z0-9][A-Za-z0-9_.:-]{5,127})/i;
 
@@ -89,10 +89,13 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
   [
     "credit",
-    /insufficient[ _-]?(?:account )?(?:balance|credits?|funds)|credit balance is too low|out of credits?|payment required|余额不足|欠费/i,
+    /insufficient[ _-]?(?:account )?(?:balance|credits?|funds)|credit balance is too low|out of credits?|credits (?:are|have been) (?:depleted|exhausted|used up)|payment required|余额不足|欠费/i,
   ],
   // No credit left, or a limit that the account set for itself: the providers word both alike.
-  ["quota", /insufficient[ _-]?quota|exceeded your current quota|billing (?:details|hard limit)/i],
+  [
+    "quota",
+    /insufficient[ _-]?quota|exceeded your current quota|billing (?:details|hard limit)|spend(?:ing)? (?:cap|limit)/i,
+  ],
   [
     "tooLong",
     /context[ _-]?(?:length|window)|(?:prompt|input|request|message) (?:is )?too (?:long|large)|exceeds? the (?:maximum|max|limit)[^.]{0,40}tokens?|exceeded model token limit|range of input length|上下文(?:长度|超)|输入(?:过长|太长)/i,
@@ -103,7 +106,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
   [
     "key",
-    /(?:invalid|incorrect|wrong|expired|missing)[ _-]?(?:x-)?api[ _-]?key|api[ _-]?key (?:is )?(?:not valid|invalid|expired|missing)/i,
+    /(?:invalid|incorrect|wrong|expired|missing)[ _-]?(?:x-)?api[ _-]?key|api[ _-]?key (?:is )?(?:not valid|invalid|expired|missing)|use (?:another|a different) api[ _-]?key/i,
   ],
 ];
 
@@ -120,19 +123,48 @@ export function isWebPage(message: string | undefined): boolean {
   return /<(?:!doctype|html)\b/i.test(message ?? "");
 }
 
-/** The provider's sentence as a notice can show it: no status, page or body; null for none. */
+/** What an SDK says itself when an answer held no sentence that it could read. */
+const SDK_WORDS =
+  /^(?:status code \(no body\)|API error occurred\b|Unexpected Status or Content-Type\b)/i;
+/** The error code that core adds after a sentence without it. */
+const ADDED_CODE = / \([a-z]+(?:_[a-z]+)+\)$/;
+
+/**
+ * The provider's sentence as a notice can show it, once and without a status, a code, a page or a
+ * body; null for none. Only what came in a body or after an HTTP status is the provider's: any
+ * other message is what an SDK or Node says of an answer it could not use.
+ */
 export function providerSentenceOf(message: string | undefined): string | null {
-  const words = providerWordsOf(message ?? "")
-    .replace(ASKED_WAIT, "")
+  const whole = (message ?? "").replace(ASKED_WAIT, "").trim();
+  const said = providerWordsOf(whole);
+  if (said === whole && !LEADING_STATUS.test(whole)) return null;
+  const words = said
     .replace(LEADING_STATUS, "")
-    .trim();
-  return words === "" || isWebPage(words) || /^[[{]/.test(words) ? null : words;
+    .replace(ADDED_CODE, "")
+    .trim()
+    // Records from before core said it once.
+    .replace(/^(.+): \1$/s, "$1");
+  return words === "" || SDK_WORDS.test(words) || isWebPage(words) || /^[[{]/.test(words)
+    ? null
+    : words;
 }
 
 /** Whether a refusal says that the key lacks the right to what was asked for: in the sentence, for the body's own word for a 403 is "permission" whatever the cause. */
 export function lacksPermission(message: string | undefined): boolean {
   return /permission (?:to|for)\b|not (?:authori[sz]ed|entitled|allowed|permitted) to|not have access|n[’']t have access|无权|没有权限/i.test(
     providerWordsOf(message ?? ""),
+  );
+}
+
+/** Whether a sentence leaves open if the model is missing or the account may not use it. */
+export function mayBeMissing(message: string | undefined): boolean {
+  return /does ?n[o'’]t exist|not (?:found|exist)|不存在/i.test(providerWordsOf(message ?? ""));
+}
+
+/** Whether a sentence is about how often one may ask, as the code for too many requests is. */
+export function namesRate(message: string | undefined): boolean {
+  return /\brate\b|too many|too (?:fast|frequent)|\bper (?:sec|min|hour|day)|频率|频繁|限流/i.test(
+    message ?? "",
   );
 }
 
@@ -163,7 +195,7 @@ const BREAKDOWNS: readonly (readonly [Breakdown, RegExp])[] = [
     /overloaded|internal (?:server )?error|api_error|server_error|(?:service|temporarily) unavailable|bad gateway|(?:服务|系统)[^，。]{0,4}繁忙/i,
   ],
   ["slow", /(?:body|headers) timeout|UND_ERR_(?:BODY|HEADERS)_TIMEOUT|request timed out/i],
-  ["garbled", /^terminated\b|ended without|premature close|unexpected end/i],
+  ["garbled", /^terminated\b|ended without|premature close|unexpected end|incomplete json/i],
   ["certificate", /certificate|self[- ]signed|\bCERT_|\bERR_TLS_|UNABLE_TO_(?:VERIFY|GET)/i],
   ["notRunning", /\bECONNREFUSED\b/i],
   [

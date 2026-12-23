@@ -18,7 +18,9 @@ import {
   isWebPage,
   lacksPermission,
   limitPasses,
+  mayBeMissing,
   namesModel,
+  namesRate,
   providerSentenceOf,
 } from "./provider-error";
 
@@ -60,9 +62,17 @@ export interface FailedRequest {
   switchedTo?: { provider: string; modelId: string } | undefined;
 }
 
+/** What the provider's words complain of, with a right that is missing told from a model that is. */
+function complaintIn(message: string | undefined): FailureKind | null {
+  const complaint = complaintOf(message);
+  if (complaint !== "model" || !lacksPermission(message)) return complaint;
+  // "… does not exist or you do not have access to it": which of the two, nobody can say.
+  return mayBeMissing(message) ? "refused" : "permission";
+}
+
 export function failureKind(failed: FailedRequest): FailureKind {
   const status = httpStatusOf(failed.message);
-  const complaint = complaintOf(failed.message);
+  const complaint = complaintIn(failed.message);
   // Whatever the code: no model answered, but a guard or a sign-in page on the way, or an address
   // that serves none. One that failed itself (5xx) or found the message too big said that much.
   const page = isWebPage(failed.message) && status !== 413 && (status === null || status < 500);
@@ -88,7 +98,7 @@ export function failureKind(failed: FailedRequest): FailureKind {
     case "network":
       if (failed.message === undefined) return "offline";
       if (status === null) return complaint ?? breakdownOf(failed.message) ?? "unknown";
-      return status >= 500 ? "down" : (complaint ?? "refused");
+      return status >= 500 ? "down" : status === 408 ? "slow" : (complaint ?? "refused");
     case "malformed":
       return "garbled";
     case "output_truncated":
@@ -180,6 +190,16 @@ const MAYBE_THE_ADDRESS = [
   "refused",
 ] as const;
 
+/** Whether nobody can say for certain what happened, so that the provider's words are shown. */
+const unsure = (kind: FailureKind, { message }: FailedRequest): boolean =>
+  kind === "refused" ||
+  kind === "unknown" ||
+  // The code for too many requests, with a sentence about something else.
+  (kind === "busy" &&
+    askedWaitOf(message) === null &&
+    !limitPasses(message) &&
+    !namesRate(message));
+
 /** What happened and what helps. */
 export function failureHelp(failed: FailedRequest): FailureHelp {
   const t = S.chat.failure;
@@ -218,10 +238,7 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
         : address !== undefined
           ? t.ownTodo[address]
           : t.todo[kind],
-    words:
-      moved || (kind !== "refused" && kind !== "unknown")
-        ? null
-        : providerSentenceOf(failed.message),
+    words: !moved && unsure(kind, failed) ? providerSentenceOf(failed.message) : null,
     fix,
     label: fix === "account" ? t.fixAccount(provider) : t.fix[fix],
     href: fix === "account" ? account : null,

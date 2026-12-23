@@ -18,7 +18,9 @@
  * - Given a provider whose address a person typed, then a failure that a wrong address may be to
  *   blame for leads to where the address is.
  * - Given a failure whose cause nobody can tell for certain, then who refused, the code and the
- *   provider's own sentence are shown instead of a guess.
+ *   provider's own sentence are shown instead of a guess: once, and only if the provider said it,
+ *   not the SDK that read its answer.
+ * - Given a model that the account may not use, then it is not called missing.
  * - Given a fault of ours, then the button files it, and only then is it the button; a provider's
  *   failure with a known cause offers no issue at all.
  * - Given a provider with a page for its account, then an empty account leads there; given none, to
@@ -296,14 +298,126 @@ describe("a failed request", () => {
   it("shows the provider’s sentence where nobody can say what happened, and only there", () => {
     const refusal = '403 {"error":{"type":"forbidden","message":"Request not allowed"}}';
     expect(failureHelp(failed("denied", refusal)).words).toBe("Request not allowed");
-    expect(failureHelp(failed("network", "Something went sideways")).words).toBe(
-      "Something went sideways",
-    );
+    expect(failureHelp(failed("network", "Something went sideways")).words).toBeNull();
     for (const message of [undefined, "403", "403 <html><body>No</body></html>", '403 {"a":1}'])
       expect(failureHelp(failed("denied", message)).words).toBeNull();
     expect(failureHelp(failed("auth", "401 Invalid key")).words).toBeNull();
     const switchedTo = { provider: "anthropic", modelId: "claude-haiku" };
     expect(failureHelp({ ...failed("denied", refusal), switchedTo }).words).toBeNull();
+  });
+
+  // As the clients of the providers put it, from what each of them makes of the same answer.
+  it.each<[string, string, string, string, string | null]>([
+    [
+      "denied",
+      "403 status code (no body)",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      null,
+    ],
+    [
+      "denied",
+      '403 API error occurred: {"httpMeta":{"response":{},"request":{}}}',
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      null,
+    ],
+    [
+      "network",
+      "asyncIterable[Symbol.asyncIterator] is not a function",
+      "The request failed",
+      "again",
+      null,
+    ],
+    [
+      "network",
+      "Incomplete JSON segment at the end",
+      "The answer from DeepSeek arrived incomplete",
+      "again",
+      null,
+    ],
+    [
+      "denied",
+      "403 Your API key was reported as leaked. Please use another API key.",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+      null,
+    ],
+    [
+      "network",
+      '{"type":"error","error":{"type":"some_error","message":"The run was stopped."}}',
+      "The request failed",
+      "again",
+      "The run was stopped.",
+    ],
+    [
+      "denied",
+      "403 The API is disabled.: The API is disabled.",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "The API is disabled.",
+    ],
+    [
+      "denied",
+      '{"error":{"code":403,"message":"The API is disabled.","status":"PERMISSION_DENIED"}}',
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "The API is disabled.",
+    ],
+    [
+      "denied",
+      "403 Your organization must be verified to stream this model. (org_verification)",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "Your organization must be verified to stream this model.",
+    ],
+    [
+      "denied",
+      "403 Project `p` does not have access to model `deepseek-chat` (model_not_found)",
+      "This API key isn’t allowed to use deepseek-chat",
+      "model",
+      null,
+    ],
+    [
+      "denied",
+      "404 The model `deepseek-chat` does not exist or you do not have access to it. (model_not_found)",
+      "DeepSeek refused this request (HTTP 404)",
+      "model",
+      "The model `deepseek-chat` does not exist or you do not have access to it.",
+    ],
+    [
+      "rate_limited",
+      "429 Your prepayment credits are depleted.",
+      "The account at DeepSeek is out of credit",
+      "account",
+      null,
+    ],
+    [
+      "rate_limited",
+      "429 Your project has exceeded its monthly spending cap.",
+      "The account at DeepSeek has used up its quota",
+      "account",
+      null,
+    ],
+    [
+      "rate_limited",
+      "429 Resource has been exhausted (e.g. check quota).",
+      "Too many requests to DeepSeek right now",
+      "again",
+      "Resource has been exhausted (e.g. check quota).",
+    ],
+    [
+      "rate_limited",
+      "429 Rate limit reached for requests (rate_limit_exceeded)",
+      "Too many requests to DeepSeek right now",
+      "again",
+      null,
+    ],
+    ["network", "408 Request timed out.", "DeepSeek took too long to answer", "again", null],
+  ])("%s, %s: “%s”", (errorCode, message, what, fix, words) => {
+    setActiveStrings(en);
+    const help = failureHelp(failed(errorCode, message));
+    expect([help.what, help.fix, help.words]).toEqual([what, fix, words]);
   });
 
   it("leads an empty account to the provider’s page, or to another model where it has none", () => {
