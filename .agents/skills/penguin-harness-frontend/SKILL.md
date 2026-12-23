@@ -844,15 +844,16 @@ Playwright (`packages/web/e2e/`) only when selectors or flows move. On a shared 
 `ss -tln` before picking ports, and never point `PENGUIN_HOME` at `~/.penguin`.
 
 A change to what a page looks like also takes new Gallery pictures, in the same branch and before
-the merge; Kit Checks compares every page with its picture and fails without them:
+the merge; Kit Checks compares every page with its picture and fails without them. A job there takes
+them, since another system's fonts break lines elsewhere. Push the branch, then:
 
 ```sh
-pnpm gallery:recapture                            # every surface, about 5 minutes after the build
-pnpm gallery:recapture --surfaces login,plugins   # only these (ids: ui-gallery/src/app/surfaces.ts)
+gh workflow run kit-checks.yml -R mizorewww/penguin-harness --ref <branch> -f pictures=true
+gh run download <run> -R mizorewww/penguin-harness -n gallery-pictures -D .   # at the repo's root
 ```
 
-It writes only the pictures the app no longer matches and names them. Look at each: one you did not
-mean to change is a fault, not a refresh. If a merge conflicts on a picture, take either side, finish
-the merge and run it again.
+Only the pictures the app no longer matches are in it. Look at each: one you did not mean to change
+is a fault, not a refresh. If a merge conflicts on a picture, take either side, finish the merge and
+take them again.
 
 Then the real-browser review in `reference/ui-review.md`, on the pushed branch, before you report.

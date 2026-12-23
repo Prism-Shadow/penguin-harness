@@ -6,19 +6,24 @@ on:
       - ui-rewrite
       - "kit/**"
   workflow_dispatch:
+    inputs:
+      pictures:
+        description: Take the Gallery's pictures of this branch instead of checking it
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.pictures }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    if: github.repository == 'mizorewww/penguin-harness'
+    if: github.repository == 'mizorewww/penguin-harness' && !inputs.pictures
     name: ${{ matrix.suite }}
-    runs-on: ubuntu-latest
+    # The same as the pictures' below: the check compares what one system's fonts draw.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -132,5 +137,33 @@ jobs:
         with:
           name: gallery-diagnostics
           path: packages/ui-gallery/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The pictures the Gallery job compares with. It writes only those the app no longer matches;
+  # how to start it and to commit what it uploads: kit-site's scripts/capture-gallery.mjs.
+  pictures:
+    if: github.repository == 'mizorewww/penguin-harness' && inputs.pictures
+    name: Pictures
+    runs-on: ubuntu-24.04
+    env:
+      PENGUIN_BUILD_JS_ONLY: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          build: "@prismshadow/penguin-server...,./plugins/**"
+          alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium
+      - name: Take the pictures
+        run: node packages/kit-site/scripts/capture-gallery.mjs --set after --here --changed
+      # With their paths, so that they unpack into place.
+      - name: Gather those that changed
+        run: |
+          mkdir "$RUNNER_TEMP/pictures"
+          git ls-files -z --modified --others --exclude-standard packages/kit-site/public/gallery | xargs -0 --no-run-if-empty cp --parents -t "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery-pictures
+          path: ${{ runner.temp }}/pictures
           if-no-files-found: ignore
           retention-days: 7

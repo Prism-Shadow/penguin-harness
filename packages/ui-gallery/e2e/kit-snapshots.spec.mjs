@@ -3,8 +3,8 @@
  * then breaks the page on purpose and expects the same comparison to fail: a check that cannot see
  * a blank column or a missing title says nothing about the page that passed.
  *
- * A change that is meant to alter what a page looks like takes new pictures in the same branch:
- * `pnpm gallery:recapture`.
+ * A change that is meant to alter what a page looks like takes new pictures in the same branch, on
+ * CI: packages/kit-site/scripts/capture-gallery.mjs says how. On another system a few pages fail.
  */
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
@@ -61,7 +61,7 @@ for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
               await testInfo.attach("actual", { body: actual, contentType: "image/png" });
               throw new Error(
                 `${surface.id} no longer looks like its picture: ${tellDrift(drift)}. ` +
-                  "If the change is meant, run `pnpm gallery:recapture` and look at what it wrote.",
+                  "If the change is meant, take new pictures (kit-site's scripts/capture-gallery.mjs).",
               );
             }
             const faults = FAULT_LOOKS.includes(`${mode}-${lang}`) ? PICTURE_BREAKS : [];
@@ -79,7 +79,7 @@ for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
               }
               await mendPage(page);
             }
-            // The limits are chosen from these lines of CI's log (compare-pictures.mjs).
+            // How far each page is from its limits (compare-pictures.mjs).
             console.log(told.join(" | "));
           });
         }

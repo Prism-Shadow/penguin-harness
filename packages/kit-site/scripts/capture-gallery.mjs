@@ -9,20 +9,23 @@
  * .webp, from its desktop shots.
  *
  * Kit Checks holds the app to the `after` set (packages/ui-gallery/e2e/kit-snapshots.spec.mjs), so
- * a change to what a page looks like refreshes its pictures in the same branch, before the merge:
+ * a change to what a page looks like refreshes its pictures in the same branch, before the merge.
+ * A job of Kit Checks takes them, on the system the check runs on: another one draws Chinese
+ * punctuation, search fields and the keys of a shortcut wider or narrower, and lines break
+ * elsewhere. With the branch pushed:
  *
- *   pnpm gallery:recapture                          every surface is compared, about 5 minutes
- *   pnpm gallery:recapture --surfaces login,plugins only these
+ *   gh workflow run kit-checks.yml -R mizorewww/penguin-harness --ref <branch> -f pictures=true
+ *   gh run download <run> -R mizorewww/penguin-harness -n gallery-pictures -D .
  *
- * It builds this checkout's gallery, serves it, photographs the surfaces and writes only the
- * pictures the app no longer matches. Look at each one it names (`git diff` them) before
- * committing: a picture nobody meant to change is a fault, not a refresh. Two branches that changed
- * one picture conflict on it: take either side, finish the merge, and run the command again.
+ * The run's log names the pictures the app no longer matched; only those are in the download, which
+ * unpacks into place at the root of the checkout. Look at each one before committing: a picture
+ * nobody meant to change is a fault, not a refresh. Two branches that changed one picture conflict
+ * on it: take either side, finish the merge, and take the pictures again.
  *
  * The same script takes whole sets:
  *
  *   node packages/kit-site/scripts/capture-gallery.mjs --set before --ref b4fde291a
- *   node packages/kit-site/scripts/capture-gallery.mjs --set after --base http://localhost:7372/app.html
+ *   CI=1 node packages/kit-site/scripts/capture-gallery.mjs --set after --base http://localhost:7372/app.html
  *
  * Where the app comes from, one of:
  *   --here            build this checkout's gallery and serve the build on a free port
@@ -90,6 +93,8 @@ const given = (name) => name in args;
 
 const set = args.set;
 if (set !== "before" && set !== "after") fail("--set takes before or after");
+if (set === "after" && !process.env.CI)
+  fail("Kit Checks compares with pictures its own job took: see the top of this file (CI=1 to try)");
 if (Number(given("here")) + Number(Boolean(args.ref)) + Number(Boolean(args.base)) !== 1)
   fail("give one of --here, --base <url> or --ref <git ref>");
 const surfaces =
