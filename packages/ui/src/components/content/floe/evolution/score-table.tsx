@@ -35,6 +35,7 @@ export function ScoreTable({
   series,
   shownIndex,
   kept,
+  rounds,
   trials,
 }: {
   versions: readonly FloeEvolutionVersion[];
@@ -43,6 +44,8 @@ export function ScoreTable({
   shownIndex: number;
   /** The run ended with its reviewers; no judges scored a second version. */
   kept: boolean;
+  /** The columns are rounds: which ones came to nothing is said with their reasons below. */
+  rounds: boolean;
   trials?: FloeEvolutionTrials;
 }) {
   const t = useFloeStrings();
@@ -63,7 +66,7 @@ export function ScoreTable({
       : [
           { rows: rows((score) => score.total) },
           {
-            title: e.measured(trials?.total),
+            title: e.measured(rounds, trials?.total),
             rows: [
               ...(trials !== undefined
                 ? [{ name: e.trialsPassed, notes: [], values: trials.passed, of: trials.total }]
@@ -75,13 +78,15 @@ export function ScoreTable({
         ];
 
   return (
-    <Table size="sm" framed={false} caption={e.chart} className="floe-table">
+    <Table size="sm" framed={false} caption={e.chart(rounds)} className="floe-table">
       <TableHead>
         <TableHeaderCell>{e.criterion}</TableHeaderCell>
         {versions.map(({ name, rejected }, i) => (
           <TableHeaderCell key={i} align="right">
             {name}
-            {rejected && <span className="block font-normal text-fg-subtle">{e.notAdopted}</span>}
+            {rejected && !rounds && (
+              <span className="block font-normal text-fg-subtle">{e.notAdopted}</span>
+            )}
           </TableHeaderCell>
         ))}
         {compared && <TableHeaderCell align="right">{e.change}</TableHeaderCell>}

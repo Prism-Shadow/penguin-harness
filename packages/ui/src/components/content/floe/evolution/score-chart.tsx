@@ -1,5 +1,5 @@
 /**
- * The scores of an evolution, version by version, on one axis from 0 to 100: a score stands at its
+ * The scores of an evolution, result by result, on one axis from 0 to 100: a score stands at its
  * share of its own full marks, and at no other height.
  *
  * Criteria tie all the time (full marks before and after), and lines that lie on one another
@@ -7,15 +7,12 @@
  * one criterion at a time to hold against it (`Compare with`). Two lines can share a path and both
  * be seen: the total is the wide one underneath. Every point of every criterion is in the table.
  *
- * Two versions are the usual case, so the plot is drawn as a slope between them: the columns sit
- * well inside the frame, and the total is written at both ends.
+ * The strong line is the best result so far. It never falls, because a weaker round is put aside
+ * and the next one starts from the best again. Every round keeps its point: one that did not carry
+ * the line stands off it, small and muted, and hollow when it was turned down. So six rounds read
+ * as one rise with its tries, not as a zigzag.
  *
- * The strongest mark is the version in use: the slope up to an adopted version, or the level of
- * the one the Agent stayed on. An attempt that was not adopted is held against that level, not
- * joined to it by a slope: two slopes from one point run into each other as soon as one attempt
- * lies near the way to the next. Each stands off the level in its own column, thin and muted, its
- * point hollow, so no two share a line even when they tie and none outshines the result.
- *
+ * The columns of a few results sit well inside the frame, and the total is written at both ends.
  * The values are read by pointing, by touch, or with the arrow keys once the chart has the focus.
  */
 import { useCallback, useState } from "react";
@@ -26,6 +23,8 @@ import { ChartAxis, ChartLabel, ChartLine, ChartPoint } from "../../../charts/ma
 import { Select } from "../../../forms/select/select";
 import { useFloeStrings } from "../host";
 import { shareOf } from "./evolution-model";
+import { bestSoFar, placeOf } from "./score-path";
+import type { LabelPlace } from "./score-path";
 import { TOTAL_PAINT, criterionPaint } from "./score-paint";
 import type { ScorePaint } from "./score-paint";
 
@@ -35,15 +34,12 @@ const TICKS = [0, 25, 50, 75, 100];
 /** The top of the plot: past full marks by the height of a value written above its point. */
 const TOP = 110;
 const AXIS_FONT = 12;
-/** A second line under the axis, for the attempts that were not adopted. */
-const NOTE_LINE = 15;
-/** The widest a character of that line gets, in the theme with a monospaced axis. */
-const NOTE_CHAR = 10;
 /** Wide enough to show on both sides of a criterion that runs along it. */
 const TOTAL_WEIGHT = 2;
-/** What was tried and not kept: half a line, in the ink of a note. */
-const ATTEMPT_WEIGHT = 0.5;
-const ATTEMPT_INK = { ink: "text-fg-muted", swatch: "bg-fg-muted" };
+/** What did not carry the line: the ink of a note. */
+const QUIET_INK = { ink: "text-fg-muted", swatch: "bg-fg-muted" };
+/** Columns closer than this have no room for a value at every point; the reader points at them. */
+const VALUE_ROOM = 34;
 
 /** From a point to the value written beside it at either end. */
 const LABEL_GAP = 11;
@@ -96,9 +92,14 @@ export function ScoreMark({ look, bold = false }: { look: ScorePaint; bold?: boo
 export function ScoreChart({
   versions,
   series,
+  inUse,
+  title,
 }: {
   versions: readonly FloeEvolutionVersion[];
   series: readonly ScoreSeries[];
+  /** The index of the result in use: the line of the best one ends at its height. */
+  inUse: number;
+  title: string;
 }) {
   const t = useFloeStrings();
   const [ref, width] = useChartWidth();
@@ -145,32 +146,32 @@ export function ScoreChart({
   const first = PAD_LEFT + Math.max(half, labelRoom(lead.score.values[0]));
   const last = width - Math.max(half, labelRoom(lead.score.values[end]));
   const column = end > 0 ? (last - first) / end : width;
-  // Where the names of two columns would meet, an attempt goes by its short one.
+  // Where the names of two columns would meet, a round goes by its number, and an attempt of an
+  // older report by a shorter word; the heading over the chart says what they are.
   const crowded = versions.some(
     ({ name }, i) => i > 0 && (nameWidth(name) + nameWidth(versions[i - 1]!.name)) / 2 + 6 > column,
   );
-  const axisNames = versions.map(({ name, rejected }, i) =>
-    crowded && rejected
+  const axisNames = versions.map(({ name, round, rejected }, i) => {
+    if (!crowded) return name;
+    if (round !== undefined) return String(round);
+    return rejected
       ? t.evolution.attemptShort(versions.slice(0, i + 1).filter((v) => v.rejected).length)
-      : name,
-  );
+      : name;
+  });
 
-  // On a phone the longer note of a language would run into the next column's; the hollow points
-  // and the table's headings say it there.
-  const noteWidth = [...t.evolution.notAdopted].length * NOTE_CHAR;
-  const noted = versions.some(({ rejected }) => rejected) && column > noteWidth ? NOTE_LINE : 0;
-  const height = HEIGHT + noted;
+  const shares = versions.map((_, i) => shareOf(lead.score.values[i], lead.score.max));
+  const best = lead.score.total ? bestSoFar(shares, inUse) : shares;
   const cells = makeRangeGeom(versions.length, 0, TOP, width, 12, {
-    h: height,
+    h: HEIGHT,
     padL: PAD_LEFT,
-    padB: PAD_B + noted,
+    padB: PAD_B,
   });
   const geom = { ...cells, x: (i: number) => (end > 0 ? first + column * i : cells.x(i)) };
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="floe-note">{t.evolution.axis}</div>
-      <div ref={ref} style={{ height }}>
+      <div className="floe-note">{title}</div>
+      <div ref={ref} style={{ height: HEIGHT }}>
         {width > 0 && (
           <ChartFrame
             geom={geom}
@@ -181,129 +182,83 @@ export function ScoreChart({
             hover={hover}
             onHover={setHover}
             bubble={bubble}
-            label={`${t.evolution.chart}. ${t.chartKeys}`}
+            label={`${title}. ${t.chartKeys}`}
             inspectable
             axisFont={AXIS_FONT}
           >
-            {versions.map(({ rejected }, i) => (
-              <g key={i}>
-                <ChartAxis x={geom.x(i)} y={height - noted - 6} anchor="middle" size={AXIS_FONT}>
-                  {axisNames[i]}
-                </ChartAxis>
-                {rejected && noted > 0 && (
-                  <ChartAxis x={geom.x(i)} y={height - 6} anchor="middle" size={AXIS_FONT}>
-                    {t.evolution.notAdopted}
-                  </ChartAxis>
-                )}
-              </g>
+            {axisNames.map((name, i) => (
+              <ChartAxis key={i} x={geom.x(i)} y={HEIGHT - 6} anchor="middle" size={AXIS_FONT}>
+                {name}
+              </ChartAxis>
             ))}
             {[lead, ...(added !== undefined ? [added] : [])].map(({ name, score, look }) => {
-              const at = versions.flatMap((version, i) => {
-                const share = shareOf(score.values[i], score.max);
-                return share === null
-                  ? []
-                  : [{ i, x: geom.x(i), y: geom.y(share), rejected: version.rejected }];
-              });
-              // Every attempt starts from the version the Agent was on, so an attempt after a
-              // rejected one is held against the version before both.
-              const steps = at.slice(1).flatMap((to, k) => {
-                const from = at.slice(0, k + 1).findLast((mark) => !mark.rejected);
-                return from === undefined ? [] : [{ from, to }];
-              });
-              const slopes = steps.filter(({ to }) => !to.rejected);
-              const attempts = steps.filter(({ to }) => to.rejected);
-              // One level for each version that attempts were held against, as far as the last.
-              const levels = attempts.filter(({ from }, k) => attempts[k + 1]?.from.i !== from.i);
-              const weight = score.total ? TOTAL_WEIGHT : 1;
-              const tried = score.total ? ATTEMPT_INK : look.paint;
+              const line =
+                score === lead.score
+                  ? best
+                  : versions.map((_, i) => shareOf(score.values[i], score.max));
               return (
                 <g key={name} data-score={name}>
-                  {levels.map(({ from, to }) => {
-                    // The Agent stayed on this one: its level is the result, not a guide.
-                    const holds = !at.some(({ i, rejected }) => !rejected && i > from.i);
+                  <ChartLine
+                    points={line.flatMap((share, i) =>
+                      share === null ? [] : [[geom.x(i), geom.y(share)] as const],
+                    )}
+                    paint={look.paint}
+                    scale={score.total ? TOTAL_WEIGHT : 1}
+                  />
+                  {versions.map(({ rejected }, i) => {
+                    const share = shareOf(score.values[i], score.max);
+                    if (share === null) return null;
+                    const quiet = score.total && (rejected || share !== line[i]);
                     return (
-                      <ChartLine
-                        key={`level-${from.i}`}
-                        points={[
-                          [from.x, from.y],
-                          [to.x, from.y],
-                        ]}
-                        paint={holds ? look.paint : tried}
-                        scale={holds ? weight : ATTEMPT_WEIGHT}
-                        {...(holds ? {} : { dash: "2 4" })}
+                      <ChartPoint
+                        key={i}
+                        cx={geom.x(i)}
+                        cy={geom.y(share)}
+                        paint={quiet ? QUIET_INK : look.paint}
+                        shape={look.shape}
+                        grow={(score.total && !quiet) || hover === i}
+                        hollow={rejected}
                       />
                     );
                   })}
-                  {attempts.map(({ from, to }) => (
-                    <ChartLine
-                      key={`attempt-${to.i}`}
-                      points={[
-                        [to.x, from.y],
-                        [to.x, to.y],
-                      ]}
-                      paint={tried}
-                      scale={ATTEMPT_WEIGHT}
-                    />
-                  ))}
-                  {slopes.map(({ from, to }) => (
-                    <ChartLine
-                      key={`slope-${to.i}`}
-                      points={[
-                        [from.x, from.y],
-                        [to.x, to.y],
-                      ]}
-                      paint={look.paint}
-                      scale={weight}
-                    />
-                  ))}
-                  {at.map(({ i, x, y, rejected }) => (
-                    <ChartPoint
-                      key={i}
-                      cx={x}
-                      cy={y}
-                      paint={rejected ? tried : look.paint}
-                      shape={look.shape}
-                      grow={(score.total && !rejected) || hover === i}
-                      hollow={rejected}
-                    />
-                  ))}
-                  {score.total &&
-                    at.map(({ i, x, y, rejected }) => (
-                      <TotalLabel
-                        key={i}
-                        strong={!rejected}
-                        x={x}
-                        y={y}
-                        // Away from the level it stands off, and from a slope that passes.
-                        {...placeOf(
-                          y,
-                          attempts.find(({ to }) => to.i === i)?.from.y,
-                          slopes
-                            .filter(({ from, to }) => from.x < x && to.x > x)
-                            .map(
-                              ({ from, to }) =>
-                                from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x),
-                            ),
-                        )}
-                        // The compared criterion's stem runs down the same column.
-                        {...(rejected && added !== undefined ? { aside: true } : {})}
-                        first={i === 0}
-                        last={i === versions.length - 1}
-                      >
-                        {figure(score.values[i]!)}
-                      </TotalLabel>
-                    ))}
                 </g>
               );
             })}
+            {lead.score.total &&
+              shares.map((share, i) => {
+                const strong = i === 0 || i === inUse;
+                const inside = i > 0 && i < end;
+                if (share === null || (!strong && column < VALUE_ROOM)) return null;
+                return (
+                  <TotalLabel
+                    key={i}
+                    x={geom.x(i)}
+                    y={geom.y(share)}
+                    place={
+                      inside ? placeOf(share, best[i]!, best[i + 1]) : i === 0 ? "first" : "last"
+                    }
+                    strong={strong}
+                  >
+                    {figure(lead.score.values[i]!)}
+                  </TotalLabel>
+                );
+              })}
           </ChartFrame>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <span className="inline-flex shrink-0 items-center gap-1.5">
           <ScoreMark look={lead.look} bold={lead.score.total} />
-          {lead.name}
+          {versions.length > 2 ? t.evolution.bestOf(lead.name) : lead.name}
         </span>
+        {versions.some(({ rejected }) => rejected) && (
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-fg-muted">
+            <svg width={12} height={12} aria-hidden="true">
+              <ChartPoint cx={6} cy={6} paint={QUIET_INK} shape={lead.look.shape} hollow />
+            </svg>
+            {t.evolution.notAdopted}
+          </span>
+        )}
         {criteria.length > 0 && (
           <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2">
             <span className="shrink-0 text-fg-muted">{t.evolution.compare}</span>
@@ -333,60 +288,30 @@ export function ScoreChart({
   );
 }
 
-/** A value's height with its gap to the point: what has to be free above or under it. */
-const LABEL_ROOM = 26;
-
-/**
- * Where a middle point's value goes, given the height of the level it stands off (none when it
- * was adopted) and of the slopes that pass its column. Above or under, whichever nothing crosses;
- * between the two, under and to the side of its own stem.
- */
-export function placeOf(
-  y: number,
-  level: number | undefined,
-  passing: readonly number[],
-): { under: boolean; aside: boolean } {
-  const lines = level === undefined ? passing : [...passing, level];
-  const above = lines.some((line) => line < y && line > y - LABEL_ROOM);
-  const below = lines.some((line) => line > y && line < y + LABEL_ROOM);
-  // The stem of an attempt fills the side its level is on, however far that is.
-  const stemAbove = level !== undefined && level < y;
-  const stemBelow = level !== undefined && level > y;
-  if (!above && !stemAbove) return { under: false, aside: false };
-  if (!below && !stemBelow) return { under: true, aside: false };
-  return { under: stemBelow, aside: true };
-}
-
-/** The total beside its point: outside the slope at either end, above or under it in between. */
+/** The total beside its point: outside the line at either end, clear of it in between. */
 function TotalLabel({
   x,
   y,
-  first,
-  last,
-  under,
-  aside,
+  place,
   strong,
   children,
 }: {
   x: number;
   y: number;
-  under: boolean;
-  aside: boolean;
-  first: boolean;
-  last: boolean;
-  /** The value of a version that was in use. */
+  place: LabelPlace | "first" | "last";
+  /** The first value, and the one in use. */
   strong: boolean;
   children: string;
 }) {
-  const side = first ? -1 : last ? 1 : 0;
+  const at = {
+    first: { x: x - LABEL_GAP, y: y + 5, anchor: "end" },
+    last: { x: x + LABEL_GAP, y: y + 5, anchor: "start" },
+    above: { x, y: y - 10, anchor: "middle" },
+    under: { x, y: y + 19, anchor: "middle" },
+    beside: { x: x - 4, y: y - 9, anchor: "end" },
+  } as const;
   return (
-    <ChartLabel
-      x={x + (side === 0 && aside ? 9 : side * LABEL_GAP)}
-      y={side === 0 ? (under ? y + 19 : y - 10) : y + 5}
-      anchor={side < 0 ? "end" : side > 0 || aside ? "start" : "middle"}
-      strong={strong}
-      {...(strong ? {} : { size: AXIS_FONT })}
-    >
+    <ChartLabel {...at[place]} strong={strong} {...(strong ? {} : { size: AXIS_FONT })}>
       {children}
     </ChartLabel>
   );

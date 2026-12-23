@@ -381,6 +381,40 @@
   /* The version never stands alone on a second line. */
   text-wrap: balance;
 }
+/* What is better, one thing a row: its name, how it was, how it is now. */
+.floe-gains {
+  border-top: 1px solid var(--ui-line-muted);
+  padding-top: calc(var(--ui-space-unit) * 3);
+}
+.md-body .floe-gains ul,
+.floe-gains ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.md-body .floe-gains li,
+.floe-gains li {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: calc(var(--ui-space-unit) * 0.5) calc(var(--ui-space-unit) * 4);
+  margin: calc(var(--ui-space-unit) * 2) 0 0;
+}
+.floe-gain-what {
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-gain-now {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: calc(var(--ui-space-unit) * 1.5);
+}
+@container (max-width: 40rem) {
+  .md-body .floe-gains li,
+  .floe-gains li {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: calc(var(--ui-space-unit) * 3);
+  }
+}
 .floe-stages {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

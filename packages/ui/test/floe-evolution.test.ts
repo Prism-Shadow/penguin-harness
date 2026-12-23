@@ -10,7 +10,7 @@ import {
   evolutionView as viewOf,
   totalScore,
 } from "../src/components/content/floe/evolution/evolution-model";
-import { placeOf } from "../src/components/content/floe/evolution/score-chart";
+import { bestSoFar, placeOf } from "../src/components/content/floe/evolution/score-path";
 
 /** The report as the script writes it, read by the language itself. */
 function report(attributes: string): FloeEvolutionProps {
@@ -24,19 +24,25 @@ const evolutionView = (props: FloeEvolutionProps) => viewOf(props, "en");
 const total = (values: string) =>
   `scores={[{ name: "Total", values: ${values}, max: 100, total: true }]}`;
 
+describe("the line of the best result", () => {
+  it("never falls, and ends at the result in use", () => {
+    expect(bestSoFar([4.3, 97.9, 64.9, 85.2, 97.9], 4)).toEqual([4.3, 97.9, 97.9, 97.9, 97.9]);
+    // A weaker round after the best one leaves it where it is.
+    expect(bestSoFar([48, 61, 55, 89, 72], 3)).toEqual([48, 61, 61, 89, 89]);
+  });
+
+  it("leaves out a score above the result in use, which was not taken", () => {
+    expect(bestSoFar([78, 74, 82, 70], 0)).toEqual([78, 78, 78, 78]);
+    expect(bestSoFar([null, 60, 80], 2)).toEqual([null, 60, 80]);
+  });
+});
+
 describe("where a middle score is written", () => {
-  it("is on the side no line crosses, or beside its own stem when both are taken", () => {
-    const above = { under: false, aside: false };
-    const under = { under: true, aside: false };
-    // The page's y grows downwards: a level of 40 stands above a point at 60.
-    expect(placeOf(60, undefined, [])).toEqual(above);
-    expect(placeOf(60, 40, [])).toEqual(under);
-    expect(placeOf(60, 80, [])).toEqual(above);
-    expect(placeOf(60, 60, [])).toEqual(above);
-    // An adopted version's slope passes close: over it, under it, and on its free side.
-    expect(placeOf(60, 80, [62])).toEqual(above);
-    expect(placeOf(60, 80, [50])).toEqual({ under: true, aside: true });
-    expect(placeOf(60, 40, [70])).toEqual({ under: false, aside: true });
+  it("is off the line: under a weaker one, over the best, beside a line that goes on rising", () => {
+    expect(placeOf(60, 80, 90)).toBe("under");
+    expect(placeOf(80, 80, 80)).toBe("above");
+    expect(placeOf(82, 78, 78)).toBe("above");
+    expect(placeOf(61, 61, 89)).toBe("beside");
   });
 });
 
@@ -74,6 +80,30 @@ describe("an evolution report", () => {
     expect(evolutionView(report(`${base} ${fell}`)).reason).toBe("check");
     // Two judges may disagree while both means hold: the card must not invent the reason.
     expect(evolutionView(report(`${base} ${held}`)).reason).toBe("not_confirmed");
+  });
+
+  it("compares the first result with the one in use, whichever round that was", () => {
+    const run = (best: string, values: string, check = "") =>
+      evolutionView(
+        report(
+          `phase="done" outcome="rolled_back" versions={["First", "Round 1", "Round 2"]} best="${best}" ${check} ${total(values)}`,
+        ),
+      );
+    const worse = "check={{ from: 80, to: 64, max: 100 }}";
+    expect(run("Round 1", "[60, 88, 70]", worse)).toMatchObject({
+      betterOnly: true,
+      reason: "check",
+      total: { from: 60, to: 88 },
+    });
+    // The report does not say why the version stayed, so the card has no reason to give.
+    expect(run("Round 1", "[60, 88, 70]")).not.toHaveProperty("reason");
+    // The first result stands: one score, and why no round took its place.
+    expect(run("First", "[60, 58, 59]")).toMatchObject({
+      betterOnly: false,
+      reason: "not_higher",
+      total: { from: 60 },
+    });
+    expect(run("First", "[60, 80, 59]").reason).toBe("not_confirmed");
   });
 
   it("leaves an unknown score out instead of counting it as zero", () => {
