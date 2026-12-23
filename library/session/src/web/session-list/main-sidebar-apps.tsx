@@ -68,6 +68,7 @@ import {
   setAppMuted,
   useAppAudioOf,
   useAuth,
+  useConversationId,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -152,11 +153,15 @@ function AppsGroup({
   const list = useRef<HTMLDivElement>(null);
   const activeId = workspace?.current?.id;
   const activeAppKey = rows.find((row) => row.page.id === activeId)?.key;
+  // In a conversation's panel an app is part of it: the conversation's row is the lit one.
+  const inPanel = useConversationId() !== null;
   useEffect(() => {
     if (!activeAppKey) return;
     // Reveal a newly selected app in the sidebar after layout, never forcing sync layout in commit.
     const raf = requestAnimationFrame(() => {
-      list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+      list.current
+        ?.querySelector(`[data-app-row="${CSS.escape(activeAppKey)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
     });
     return () => cancelAnimationFrame(raf);
   }, [activeAppKey]);
@@ -308,7 +313,7 @@ function AppsGroup({
                       key={row.key}
                       layoutDependency={visible.map((r) => r.key).join("\0")}
                       row={row}
-                      active={activeAppKey === row.key}
+                      active={!inPanel && activeAppKey === row.key}
                       getMenu={() => menuOf(row, act)}
                       {...act}
                       canReorder={sort === "default"}
