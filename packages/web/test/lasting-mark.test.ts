@@ -4,7 +4,7 @@
  * The state a conversation's marks show (lib/lasting-mark.ts). Between two questions, and between
  * a run and the message that waited for it, they showed for a few frames what was not to last.
  */
-import { act, createElement as h, useLayoutEffect } from "react";
+import { act, createElement as h, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { END_LASTS_MS, URGENCY, useLastingMark } from "../src/lib/lasting-mark";
@@ -80,6 +80,24 @@ describe("useLastingMark", () => {
       expect(film).toEqual(["asks", "unread"]);
       await unmountAll();
     }
+  });
+
+  it("counts anew for a run that ends in the very frame its mark came", async () => {
+    function Run({ from }: { from: State }) {
+      const [now, setNow] = useState(from);
+      const state = useLastingMark(now, (s) => URGENCIES[s]);
+      useLayoutEffect(() => setNow(from), [from]);
+      useLayoutEffect(() => {
+        if (film.at(-1) !== state) film.push(state);
+        if (state === "runs") setNow("none");
+      });
+      return null;
+    }
+    const view = await mount(h(Run, { from: "asks" }));
+    await view.rerender(h(Run, { from: "runs" }));
+    await pass(WAIT_LASTS_MS);
+    await pass(END_LASTS_MS);
+    expect(film).toEqual(["asks", "runs", "none"]);
   });
 
   it("says a run is over a moment after it is", async () => {
