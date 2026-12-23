@@ -179,8 +179,16 @@ describe("desktopReserved", () => {
     // Quit has no accelerator on Windows.
     expect(desktopReserved(chord("Mod+KeyQ"), "windows")).toBeNull();
     expect(desktopReserved(chord("Mod+KeyQ"), "linux")).toBe("menu");
-    expect(desktopReserved(chord("Mod+KeyW", "mac"), "mac")).toBeNull();
     expect(desktopReserved(chord("Mod+KeyS"), "linux")).toBeNull();
+  });
+
+  it("marks what the macOS menu holds beyond them: Close, New Window and ⌘+ without Shift", () => {
+    expect(desktopReserved(chord("Mod+KeyW", "mac"), "mac")).toBe("menu");
+    expect(desktopReserved(chord("Mod+Shift+KeyN", "mac"), "mac")).toBe("menu");
+    expect(desktopReserved(chord("Mod+Equal", "mac"), "mac")).toBe("menu");
+    // The entries for the page's own commands follow the keymap, so they claim no key of theirs.
+    expect(desktopReserved(chord("Mod+KeyN", "mac"), "mac")).toBeNull();
+    expect(desktopReserved(chord("Mod+Comma", "mac"), "mac")).toBeNull();
   });
 });
 

@@ -26,7 +26,8 @@
  *
  * The window is a plain browser environment (no node integration); every capability flows
  * through the server's HTTP API. Its one preload is the window bridge (preload.ts), which carries
- * the window's own controls, its material and the shell's downloads, and nothing else.
+ * the window's own controls, its material, the shell's downloads and, for the macOS menu bar, which
+ * of its commands the page answers and with which keys (menu-bridge.ts), and nothing else.
  *
  * Updating replaces the app's files, which no process of this installation may hold: before
  * the updater takes over, the shell closes its windows and stops every process running from the
@@ -81,10 +82,18 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  Notification,
+  powerMonitor,
+  screen,
   session,
   shell,
 } from "electron";
-import type { WindowOpenHandlerResponse } from "electron";
+import type {
+  IpcMainEvent,
+  MenuItemConstructorOptions,
+  WebContents,
+  WindowOpenHandlerResponse,
+} from "electron";
 import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-core";
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
@@ -124,11 +133,20 @@ import {
   startDesktopLog,
   stopDesktopLog,
 } from "./desktop-log.js";
-import { editMenuItems, runEditAction } from "./edit-menu.js";
+import { editMenuItems, runEditAction, runSpellingAction, spellingItems } from "./edit-menu.js";
 import { handleFolderAccessFrame } from "./folder-access.js";
 import type { FolderAccessFrameDeps } from "./folder-access.js";
 import { applyLoginShellEnv } from "./login-shell-env.js";
+import { MENU_COMMANDS } from "./menu-channel.js";
+import type { MenuCommand } from "./menu-channel.js";
+import { installMenuCommands } from "./menu-commands.js";
+import type { MenuCommands } from "./menu-commands.js";
 import { installAppMenu } from "./menu.js";
+import type { AppMenuHandle } from "./menu.js";
+import { NOTICE_CHANNEL } from "./notice-bridge.js";
+import { installNotices } from "./notices.js";
+import { QUIT_LEAVE, leaveQuestion, quitGate, quitQuestion } from "./quit-question.js";
+import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
 import {
   requestServerShutdown,
@@ -136,6 +154,7 @@ import {
   stopEmbeddedServer,
 } from "./server-process.js";
 import type { EmbeddedServer } from "./server-process.js";
+import { serverWork } from "./server-work.js";
 import { ServerStartFailure } from "./start-failure.js";
 import { htmlUrl, windowFailedHtml } from "./start-window-page.js";
 import { openStartWindow } from "./start-window.js";
@@ -149,9 +168,17 @@ import {
   type WindowMaterialPage,
 } from "./window-material.js";
 import { readWindowAppearance, writeWindowAppearance } from "./window-appearance.js";
-import { resolveTrayLocale } from "./tray-menu.js";
+import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
+import {
+  besideWindow,
+  followWindowPlace,
+  readWindowPlace,
+  windowOpening,
+  writeWindowPlace,
+} from "./window-place.js";
+import type { WindowPlace } from "./window-place.js";
 import { installShellDownloads } from "./shell-downloads.js";
 import type { TrayLocale } from "./tray-menu.js";
 import { installTray } from "./tray.js";
@@ -179,16 +206,19 @@ import {
   updaterStatusMessage,
 } from "./updater-status.js";
 import {
+  APP_MIN_SIZE,
   APP_WINDOW_OPTIONS,
   appOriginFor,
   childGoneLine,
   classifyWindowOpen,
+  closeIsQuit,
   hidesOnClose,
   isAppUrl,
   isExternalScheme,
   isLocalSurfaceUrl,
   MAX_SERVER_RESTARTS,
   onLeaving,
+  putAway,
   RENDERER_HEALTHY_MS,
   rendererGoneLine,
   rendererReloadDelayMs,
@@ -222,6 +252,9 @@ const appWindows = new Set<BrowserWindow>();
 const preloadPath = (): string => path.join(app.getAppPath(), "dist", "preload.cjs");
 /** Told when the main window's page changes, for the appearance it may not report. */
 let materialPage: WindowMaterialPage | null = null;
+/** The macOS menu bar, and what the App's pages say about its entries (menu.ts, menu-commands.ts). */
+let appMenuBar: AppMenuHandle | null = null;
+let menuCommands: MenuCommands | null = null;
 /**
  * The start window (start-window.ts), while a start of the shell's own server is in progress or
  * has failed and waits for Retry; it goes once the main window is on screen.
@@ -317,21 +350,27 @@ function hideMenuBar(target: BrowserWindow): void {
 function offerEditMenu(target: BrowserWindow): void {
   const contents = target.webContents;
   contents.on("context-menu", (_event, params) => {
-    const items = editMenuItems({
+    const entry = (label: string, run: () => void): MenuItemConstructorOptions => ({
+      label,
+      click: () => {
+        if (!contents.isDestroyed()) run();
+      },
+    });
+    const spelling = spellingItems({
+      locale: trayLocale,
+      misspelledWord: params.misspelledWord,
+      dictionarySuggestions: params.dictionarySuggestions,
+    }).map((item) => entry(item.label, () => runSpellingAction(contents, item)));
+    const edit = editMenuItems({
       locale: trayLocale,
       isEditable: params.isEditable,
       selectionText: params.selectionText,
       editFlags: params.editFlags,
-    });
-    if (items.length === 0) return;
-    Menu.buildFromTemplate(
-      items.map((item) => ({
-        label: item.label,
-        click: () => {
-          if (!contents.isDestroyed()) runEditAction(contents, item.action);
-        },
-      })),
-    ).popup({ window: target });
+    }).map((item) => entry(item.label, () => runEditAction(contents, item.action)));
+    if (spelling.length + edit.length === 0) return;
+    const between: MenuItemConstructorOptions[] =
+      spelling.length > 0 && edit.length > 0 ? [{ type: "separator" }] : [];
+    Menu.buildFromTemplate([...spelling, ...between, ...edit]).popup({ window: target });
   });
 }
 
@@ -355,13 +394,30 @@ function toggleDevTools(): void {
   else win.webContents.openDevTools({ mode: "detach" });
 }
 
+/** Keeps the main window's place in the data root, for the next time it opens. */
+function rememberPlace(place: WindowPlace): void {
+  if (shellDataRoot === null) return;
+  try {
+    writeWindowPlace(shellDataRoot, place);
+  } catch (err) {
+    logLine(`[shell] the window's place could not be saved: ${String(err)}`);
+  }
+}
+
 function createWindow(url: string): void {
   // Linux window/taskbar icon (and Windows dev runs); packaged Windows uses the exe
   // resources and macOS its bundle icns, so those ignore it (see app-icon.ts).
   const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
+  // Where it was when it last closed (window-place.ts).
+  const opening = windowOpening(
+    shellDataRoot === null ? null : readWindowPlace(shellDataRoot),
+    screen.getAllDisplays(),
+    screen.getPrimaryDisplay(),
+  );
   win = new BrowserWindow({
-    width: 1280,
-    height: 860,
+    ...opening.bounds,
+    minWidth: APP_MIN_SIZE.width,
+    minHeight: APP_MIN_SIZE.height,
     show: false,
     autoHideMenuBar: true,
     // No system title bar: the Web App's top row takes its place (see title-bar.ts).
@@ -382,9 +438,15 @@ function createWindow(url: string): void {
     },
   });
   builtinBrowser.host(win);
+  followWindowPlace(win, {
+    displayOf: (bounds) => screen.getDisplayMatching(bounds),
+    write: rememberPlace,
+  });
   adoptAppWindow(win);
   win.once("ready-to-show", () => {
+    if (opening.maximized) win?.maximize();
     win?.show();
+    if (opening.fullScreen) win?.setFullScreen(true);
     closeStartWindow();
   });
   // The automatic update schedule reaches the network: it starts once a window is on screen.
@@ -400,9 +462,10 @@ function createWindow(url: string): void {
       trayShown: tray !== null,
       closeToTray: tray?.closeToTray() ?? false,
     });
-    if (!hide) return;
-    event.preventDefault();
-    win?.hide();
+    if (hide) {
+      event.preventDefault();
+      if (win !== null) putAway(win, process.platform);
+    } else if (quitInsteadOfClosing()) event.preventDefault();
   });
   win.on("closed", () => {
     win = null;
@@ -411,12 +474,15 @@ function createWindow(url: string): void {
   armUnloadPrompt(win);
   // New windows, from this window and from every window it opens, go through one rule
   // (classifyWindowOpen): only the Workspace preview hand-off, a preview page and a detached
-  // terminal get a window of this app; other sites go to the system browser; anything else
+  // terminal get a window of this app, and a conversation one the shell opens; other sites go to the system browser; anything else
   // on this instance is refused, since every other app path boots a second copy of the App.
   // This window gets no exception of its own: the handler is not told which frame asked, and
   // the Files panel previews Agent-written HTML in an iframe that allows popups, so any window
   // allowed here is one that HTML can open too — a hidden one, it could own outright.
-  win.webContents.setWindowOpenHandler(({ url: target }) => openWindowFor(target, iconPath));
+  const contents = win.webContents;
+  contents.setWindowOpenHandler(({ url: target }) =>
+    openWindowFor(target, contents.getURL(), iconPath),
+  );
   hideMenuBar(win);
   offerEditMenu(win);
   win.webContents.on("did-create-window", (child) => guardOpenedWindow(child, iconPath));
@@ -443,6 +509,44 @@ function createWindow(url: string): void {
   void win.loadURL(url);
 }
 
+/** Makes the close of the last window the quit it is (closeIsQuit); true when it did. */
+function quitInsteadOfClosing(): boolean {
+  const quits = closeIsQuit({
+    platform: process.platform,
+    leaving: quitting || draining,
+    otherWindows: BrowserWindow.getAllWindows().length - 1,
+  });
+  // Once this close has been held: the quit closes the window again.
+  if (quits) setImmediate(() => app.quit());
+  return quits;
+}
+
+/** The question before a leaving; it knows when the system itself is on its way out. */
+const leave = leaveQuestion();
+
+/**
+ * Asks before the server is stopped under work in progress (quit-question.ts); true at once when
+ * nothing would be cut off.
+ */
+function agreesToLeave(origin: string, leaving: Leaving): Promise<boolean> {
+  return leave.agrees({
+    work: () => serverWork(origin, shellCredential()),
+    ask: async (work, gone) => {
+      logLine(`[shell] asking before the ${leaving}: ${JSON.stringify(work)}`);
+      const question = { ...quitQuestion(trayLocale, app.name, work, leaving), signal: gone };
+      // On the window when one is up, which comes forward with it: a quit from the tray or the Dock
+      // finds the app behind others, where nobody would see the question.
+      const host = win !== null && win.isVisible() ? win : null;
+      if (host !== null) host.show();
+      else app.focus({ steal: true });
+      const { response } = await (host !== null
+        ? dialog.showMessageBox(host, question)
+        : dialog.showMessageBox(question));
+      return response === QUIT_LEAVE;
+    },
+  });
+}
+
 /**
  * Takes a window that shows the App itself among the app's own: its page may drive the window
  * bridge until it closes, and for that it never leaves the App's origin. A preview page is
@@ -450,13 +554,19 @@ function createWindow(url: string): void {
  * bridge.
  */
 function adoptAppWindow(host: BrowserWindow): void {
+  const contents = host.webContents;
   appWindows.add(host);
-  host.once("closed", () => appWindows.delete(host));
+  host.once("closed", () => {
+    appWindows.delete(host);
+    appMenuBar?.refresh();
+  });
+  // A page that comes after this one has not said yet which of the menu's commands it answers.
+  contents.on("did-navigate", () => menuCommands?.navigated(contents));
   // A window can be on screen some frames before its page is: only then can a pixel of the page be
   // copied, and only then may the desktop come behind it. A copy that fails must not keep it out.
   host.once("show", () => {
     const painted = () => materialPage?.painted(host);
-    host.webContents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).then(painted, painted);
+    contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).then(painted, painted);
   });
   reportMaximized(host);
   const stayOnApp = (event: {
@@ -470,8 +580,8 @@ function adoptAppWindow(host: BrowserWindow): void {
     event.preventDefault();
     openInSystem(event.url);
   };
-  host.webContents.on("will-navigate", stayOnApp);
-  host.webContents.on("will-redirect", stayOnApp);
+  contents.on("will-navigate", stayOnApp);
+  contents.on("will-redirect", stayOnApp);
 }
 
 /** Chromium's ERR_ABORTED: a load that another one replaced, or that was called off. */
@@ -508,8 +618,12 @@ function reloadAfterRendererDeath(target: BrowserWindow): void {
  * util.ts). A refusal is logged, by origin and path only: the user clicked something, and
  * this line is the one trace of why nothing opened.
  */
-function openWindowFor(target: string, iconPath: string | null): WindowOpenHandlerResponse {
-  switch (classifyWindowOpen(target, appOrigin)) {
+function openWindowFor(
+  target: string,
+  opener: string,
+  iconPath: string | null,
+): WindowOpenHandlerResponse {
+  switch (classifyWindowOpen(target, appOrigin, opener)) {
     case "window":
       return {
         action: "allow",
@@ -532,6 +646,9 @@ function openWindowFor(target: string, iconPath: string | null): WindowOpenHandl
           ...APP_WINDOW_OPTIONS,
         },
       };
+    case "app":
+      openAppPage(target);
+      return { action: "deny" };
     case "external":
       void shell.openExternal(target);
       return { action: "deny" };
@@ -558,8 +675,14 @@ function guardOpenedWindow(child: BrowserWindow, iconPath: string | null): void 
   hideMenuBar(child);
   offerEditMenu(child);
   child.center();
+  child.on("close", (event) => {
+    if (quitInsteadOfClosing()) event.preventDefault();
+  });
   child.webContents.on("content-bounds-updated", (event) => event.preventDefault());
-  child.webContents.setWindowOpenHandler(({ url: target }) => openWindowFor(target, iconPath));
+  const contents = child.webContents;
+  contents.setWindowOpenHandler(({ url: target }) =>
+    openWindowFor(target, contents.getURL(), iconPath),
+  );
   child.webContents.on("did-create-window", (next) => guardOpenedWindow(next, iconPath));
   // A session that dies while a child window is open sends that window to the sign-in page
   // too — the App's guard redirects on the first 401, wherever it is rendered. A sign-in form
@@ -645,6 +768,95 @@ function navigateMainWindow(target: string): void {
   }
   showMainWindow();
   void win.loadURL(url);
+}
+
+/** The page behind a message, when it is the App's own page in a window of the App. */
+function ownAppPage(event: IpcMainEvent, what: string): WebContents | null {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  if (
+    owner !== null &&
+    appWindows.has(owner) &&
+    event.senderFrame === event.sender.mainFrame &&
+    isAppUrl(event.sender.getURL(), appOrigin)
+  )
+    return event.sender;
+  logLine(`[shell] refused a ${what} from a page other than the App's`);
+  return null;
+}
+
+// --- notifications -------------------------------------------------------
+
+/** Shows a system notification; returns what takes it away. */
+function raiseNotification(text: { title: string; body: string }, clicked: () => void): () => void {
+  // macOS shows the app's own icon, and would add this one as a picture.
+  const icon =
+    process.platform === "darwin" ? null : resolveWindowIcon(app.getAppPath(), process.platform);
+  const notification = new Notification({ ...text, ...(icon !== null ? { icon } : {}) });
+  notification.on("click", () => {
+    notification.close();
+    clicked();
+  });
+  notification.show();
+  return () => notification.close();
+}
+
+/** Brings the main window forward and has its page go to a conversation. */
+function openConversationInMain(sessionId: string): void {
+  // A page that is still loading would miss the message: it loads the conversation instead.
+  if (win === null || win.webContents.isLoadingMainFrame()) {
+    navigateMainWindow(`/chat/${sessionId}`);
+    return;
+  }
+  showMainWindow();
+  win.webContents.send(NOTICE_CHANNEL.open, sessionId);
+}
+
+/** The path of the App's page a window shows; empty while it shows none. */
+function appPathOf(target: BrowserWindow): string {
+  const url = target.webContents.getURL();
+  return isAppUrl(url, appOrigin) ? new URL(url).pathname : "";
+}
+
+// --- the menu bar's commands ----------------------------------------------
+
+/** The window of the App in front of the person, if one is. */
+function frontAppWindow(): BrowserWindow | null {
+  const front = BrowserWindow.getFocusedWindow();
+  return front !== null && appWindows.has(front) ? front : null;
+}
+
+/** Whether an entry for one of the page's commands would do something now. */
+function menuCommandEnabled(id: MenuCommand): boolean {
+  if (appOrigin === null) return false;
+  const opens = MENU_COMMANDS[id] === "app";
+  // A window that has just closed is no longer among them, though `win` may still name it.
+  const main = win !== null && appWindows.has(win) ? win : null;
+  const target = frontAppWindow() ?? (opens ? main : null);
+  // No window: such a command opens one. A page that has said nothing yet is still loading.
+  if (target === null) return opens;
+  return menuCommands?.answers(target.webContents, id) ?? opens;
+}
+
+/**
+ * Runs one of the page's commands for the menu bar: in the window of the App in front, or, for a
+ * command that opens something of its own, in the main window, which comes forward for it.
+ */
+function runMenuCommand(id: MenuCommand, byKey: boolean): void {
+  if (menuCommands === null) return;
+  const front = frontAppWindow();
+  if (front !== null) {
+    menuCommands.run(front.webContents, id, byKey);
+    return;
+  }
+  if (MENU_COMMANDS[id] !== "app") return;
+  // With no page to ask, a new chat is an address like any other, as it is for the tray. It also
+  // is for a page that never answers: an older server's.
+  if (id === "chat.new" && (win === null || menuCommands.answers(win.webContents, id) === null)) {
+    navigateMainWindow(TRAY_NAV_PATHS["new-session"]);
+    return;
+  }
+  showMainWindow();
+  if (win !== null) menuCommands.run(win.webContents, id, byKey);
 }
 
 // --- signing the window in -------------------------------------------------
@@ -791,6 +1003,7 @@ function setTrayLocale(next: TrayLocale): void {
     logLine(`[shell] the tray language could not be saved: ${String(err)}`);
   }
   tray?.setLocale(next);
+  appMenuBar?.refresh();
   pushTrayStatus();
 }
 
@@ -811,17 +1024,16 @@ function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
   );
 }
 
-/**
- * One frame from the server, relayed from the page: the account-menu row's check/install frames
- * go to the updater, the Appearance switch's to the tray, the built-in browser's commands to its
- * guests and the Workspace picker's folder-access requests to folder-access.ts.
- */
-function handleShellFrame(message: unknown): void {
-  if (builtinBrowser.handle(message)) return;
-  if (handleFolderAccessFrame(message, folderAccess)) return;
-  if (parseOpenWindowRequest(message)) {
-    const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
-    openAppWindow({
+/** The window New Window opened last, which the next one steps on from. */
+let lastOpened: BrowserWindow | null = null;
+
+/** Another window on the App (app-window.ts): on its front page, for New Window, or on the given one. */
+function newAppWindow(page = "/"): void {
+  const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
+  const last = lastOpened?.isDestroyed() === false ? lastOpened : null;
+  const from = frontAppWindow() ?? (win?.isVisible() ? win : last);
+  openAppWindow(
+    {
       origin: appOrigin,
       options: appWindowOptions({
         iconPath,
@@ -837,16 +1049,69 @@ function handleShellFrame(message: unknown): void {
         // page's refusal the same way instead of letting Electron cancel the close silently.
         armUnloadPrompt(child);
       },
-      load: (child, url) => child.loadURL(url),
+      place: (child) => {
+        lastOpened = child;
+        if (from === null) return;
+        const displayOf = (other: BrowserWindow) => screen.getDisplayMatching(other.getBounds());
+        const { id, workArea } = displayOf(from);
+        const there = last !== null && displayOf(last).id === id ? last.getNormalBounds() : null;
+        // The main window put away in the tray leaves its place free.
+        const open = [...appWindows]
+          .filter((other) => other !== child && (other !== win || other.isVisible()))
+          .map((other) => other.getNormalBounds());
+        child.setBounds(besideWindow(from.getNormalBounds(), workArea, there, open));
+      },
       whenFailed: (child, then) =>
         child.webContents.on("did-fail-load", (_event, code, reason, _url, isMainFrame) => {
           if (isMainFrame && code !== LOAD_ABORTED) then(reason);
         }),
-      failedPage: htmlUrl(windowFailedHtml({ locale: trayLocale, retryUrl: `${appOrigin}/` })),
+      failedPage: htmlUrl(
+        windowFailedHtml({ locale: trayLocale, retryUrl: `${appOrigin}${page}` }),
+      ),
       whenPainted: (child, then) => child.once("ready-to-show", then),
       show: showNewWindow,
+      load: (child, url) => child.loadURL(url),
       log: logLine,
-    });
+    },
+    page,
+  );
+}
+
+/** A page of the App in a window of its own, or the one it has already; a new chat is always new. */
+function openAppPage(target: string): void {
+  const { origin, pathname, search } = new URL(target);
+  const open = [...appWindows].find((other) => {
+    const url = other.webContents.getURL();
+    return (
+      pathname !== "/chat/new" &&
+      other !== win &&
+      isAppUrl(url, origin) &&
+      new URL(url).pathname === pathname
+    );
+  });
+  if (open === undefined) {
+    newAppWindow(`${pathname}${search}`);
+    return;
+  }
+  bringToFront(open);
+}
+
+/** Shows a window New Window opened, in whatever state it is. */
+function bringToFront(target: BrowserWindow): void {
+  if (target.isMinimized()) target.restore();
+  target.show();
+}
+
+/**
+ * One frame from the server, relayed from the page: the account-menu row's check/install frames
+ * go to the updater, the Appearance switch's to the tray, the built-in browser's commands to its
+ * guests and the Workspace picker's folder-access requests to folder-access.ts.
+ */
+function handleShellFrame(message: unknown): void {
+  if (builtinBrowser.handle(message)) return;
+  if (handleFolderAccessFrame(message, folderAccess)) return;
+  if (parseOpenWindowRequest(message)) {
+    newAppWindow();
     return;
   }
   const action = parseUpdaterCommand(message);
@@ -997,6 +1262,7 @@ function useServer(holder: OtherServer, origin: string): void {
   const moved = appOrigin !== origin;
   appOrigin = origin;
   currentServer = holder;
+  appMenuBar?.refresh();
   linkTo(origin);
   // A window already up shows the server from here; a new one closes the start window once it
   // is on screen (createWindow).
@@ -1250,6 +1516,8 @@ function wireInstallGate(): void {
   setInstallGate({
     prepare: async () => {
       if (draining) return false;
+      // The restart stops whichever server of this installation is running, started here or not.
+      if (appOrigin !== null && !(await agreesToLeave(appOrigin, "update"))) return false;
       draining = true;
       // The windows close for real rather than into the tray (hidesOnClose).
       quitting = true;
@@ -1367,17 +1635,29 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   });
 
   // Dock click: the window may be hidden in the tray rather than gone, so show before recreate.
-  app.on("activate", () => showMainWindow());
+  // With some other window on screen macOS brings that forward by itself, and the main window
+  // stays where the user put it away.
+  app.on("activate", (_event, hasVisibleWindows) => {
+    if (!hasVisibleWindows) showMainWindow();
+  });
 
   // Quit path, in two steps. before-quit — or, for an update's restart, the updater's own
   // announcement, which on macOS comes INSTEAD of it until every window is gone — only marks
   // the app as leaving, so the window's close is a real close rather than a hide into the tray;
   // the window may still refuse (a page with unsaved edits asks first, and "keep editing" calls
-  // the quit off). will-quit comes only once every window has closed: the tray goes, the
+  // the quit off). Before either, a quit that would cut an answer off asks (quit-question.ts), and
+  // is held until it is agreed to. will-quit comes only once every window has closed: the tray goes, the
   // link closes, the server this shell started is stopped gracefully (shutdown endpoint → kill),
   // and the quit is asked for again, which then passes through with nothing left to stop. A
   // server someone else started keeps running: the app is only one of its clients.
-  onLeaving(app, electronUpdater, () => {
+  const agreed = quitGate({
+    agrees: () => (server === null ? Promise.resolve(true) : agreesToLeave(server.origin, "quit")),
+    quit: () => app.quit(),
+    log: logLine,
+  });
+  // Only the server this shell started stops with it; the second pass finds it stopped.
+  const mayLeave = (): boolean => server === null || agreed();
+  onLeaving(app, electronUpdater, mayLeave, () => {
     quitting = true;
     // Its close would ask to quit again: it goes outright.
     closeStartWindow();
@@ -1423,9 +1703,23 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         iconPath: resolveWindowIcon(app.getAppPath(), process.platform),
         log: (line) => logLine(`[shell] ${line}`),
       });
+      // A log-out, a restart or a shutdown of the system, told before the quit it brings. Windows
+      // ends a session without a quit, so there is nothing to ask there.
+      if (process.platform !== "win32") powerMonitor.on("shutdown", () => leave.systemLeaves());
       // The window bridge's handlers: the one IPC channel an app window has, open to its own
       // page alone (window-controls.ts).
       installWindowControls(ipcMain, () => appWindows, logLine);
+      // A conversation has finished: one notification, whichever windows' pages report it.
+      installNotices(ipcMain, {
+        ownPage: (event) => ownAppPage(event, "notice"),
+        watched: () => frontAppWindow() !== null,
+        windows: () => [...appWindows].sort((a, b) => +b.isVisible() - +a.isVisible()),
+        pathOf: appPathOf,
+        raise: raiseNotification,
+        bringForward: (target) => (target === win ? showMainWindow() : bringToFront(target)),
+        openInMain: openConversationInMain,
+        now: Date.now,
+      });
       // The page's say over the macOS material and where the traffic lights sit (window-material.ts).
       materialPage = installWindowMaterial(
         ipcMain,
@@ -1451,14 +1745,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
-      // Standard menu plus native desktop-only actions.
-      // The install item is the release profile's, like the per-launch repair below: the
-      // `penguin` command has one owner, and a `--dev` instance of the same install would
-      // rewrite it and record having done so in its own userData.
-      installAppMenu({
-        includeCliInstall: profile === "release" && currentCliInstallKind() !== null,
-        onInstallCli: () => void installCliCommand(win),
-      });
       // Before boot, and whatever the window is doing: the icon is there for as long as the
       // app runs. Its menu's navigation entries tolerate an origin that is not resolved yet,
       // and the close-to-tray preference has to be in hand before the first window close can
@@ -1469,6 +1755,31 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // same rule the Web App applies to its own "follow the system" default.
       trayLocale = trayPrefs.locale ?? resolveTrayLocale(app.getLocale());
       openTray();
+      // What the App's pages answer of the menu bar's entries, and with which keys: from the App's
+      // own page in a window of the App, and from nothing else such a window may come to show.
+      menuCommands = installMenuCommands(ipcMain, {
+        ownPage: (event) => ownAppPage(event, "menu message"),
+        changed: () => {
+          appMenuBar?.refresh();
+        },
+        now: Date.now,
+      });
+      // The application menu, in the language settled just above.
+      // The install item is the release profile's, like the per-launch repair below: the
+      // `penguin` command has one owner, and a `--dev` instance of the same install would
+      // rewrite it and record having done so in its own userData.
+      appMenuBar = installAppMenu({
+        includeCliInstall: profile === "release" && currentCliInstallKind() !== null,
+        onInstallCli: () => void installCliCommand(win),
+        onNewWindow: () => newAppWindow(),
+        onCommand: runMenuCommand,
+        locale: () => trayLocale,
+        keys: () => menuCommands?.keys() ?? new Map(),
+        enabled: menuCommandEnabled,
+        canOpenWindow: () => appOrigin !== null,
+      });
+      app.on("browser-window-focus", () => appMenuBar?.refresh());
+      app.on("browser-window-blur", () => appMenuBar?.refresh());
       initUpdater(() => win);
       wireInstallGate();
       // Every updater fold goes to whichever server is linked; a link that comes up later gets
