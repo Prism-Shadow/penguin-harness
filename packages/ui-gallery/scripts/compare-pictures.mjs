@@ -42,6 +42,11 @@ const START = {
 };
 const LINE = { length: 64, even: 12, left: 3 };
 
+/**
+ * From one runner of Kit Checks to another an unchanged page comes out at 0, now and then at 2. Of
+ * the faults in picture-breaks.mjs the smallest icon reaches a `start` of 38, and the faintest
+ * borders a `line` of 10. (23 December 2026)
+ */
 export const LIMITS = { region: 24, mean: 3, start: 20, line: 8 };
 
 /** Too far apart to be the same page. */
@@ -50,8 +55,7 @@ export function pictureFails(drift) {
 }
 
 /**
- * The page has moved, though the check may still let it pass: time for a new picture. On the
- * machine that took it, an unchanged page comes out at 0.
+ * The page has moved, though the check may still let it pass: time for a new picture.
  */
 export function pictureMoved(drift) {
   return Object.entries(LIMITS).some(([name, limit]) => drift[name] > limit / 2);
