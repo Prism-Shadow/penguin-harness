@@ -26,6 +26,7 @@ import type {
   ModelRef,
   OpenContextOptions,
   OpenedContext,
+  Session,
   SystemConfig,
 } from "../src/index.js";
 import {
@@ -1069,6 +1070,29 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
         await parent.dispose();
       }
     });
+  });
+
+  it("a resumed Session of a person's own goes on at its Agent's level, not at that of its last request", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resumed-level");
+    await fs.mkdir(ws, { recursive: true });
+    const levels: (string | undefined)[] = [];
+    const task = async (session: Session) => {
+      scriptedProvider.state.replies = ["done"];
+      for await (const msg of session.run([userText("go")])) {
+        const p = msg.payload as { type?: string; thinking_level?: string };
+        if (p.type === "request_begin") levels.push(p.thinking_level);
+      }
+      await session.dispose();
+    };
+    const session = await agent.createSession({ workspaceDir: ws });
+    session.thinkingLevel = "high";
+    await task(session);
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "low" };
+    });
+    await task(await agent.resumeSession({ sessionId: session.sessionId }));
+    expect(levels).toEqual(["high", "low"]);
   });
 
   it("resuming a child of an Agent that was deleted fails and does not bring the Agent back", async () => {

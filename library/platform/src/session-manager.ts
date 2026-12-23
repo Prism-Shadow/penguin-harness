@@ -1084,7 +1084,12 @@ export class SessionManager {
     }
   }
 
-  /** The level a person picked for a child, which its row holds; a child spawned at a level of its own has none there. */
+  /**
+   * The level a child's row holds: the one a person picked for it. A child spawned at a level of
+   * its own has none there, except one from before 0.2.23: that version's one-time migration
+   * wrote its Agent's level into every row without one (thinking-level-migration.ts), which reads
+   * like a pick.
+   */
   private storedLevel(childSessionId: string): { thinkingLevel?: ThinkingLevelName } {
     const thinkingLevel = this.deps.sessions.findById(childSessionId)?.thinkingLevel;
     return thinkingLevel ? { thinkingLevel } : {};
