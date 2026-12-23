@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `desktop`, `web`
+- **PR:** [#2389](https://github.com/Prism-Shadow/penguin-harness/pull/2389)
 
 [English](2026-12-23-typed-text-on-close.md)
 
