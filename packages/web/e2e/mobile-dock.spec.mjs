@@ -387,3 +387,40 @@ for (const browserName of ["webkit", "chromium"]) {
     },
   );
 }
+
+test("an empty conversation's words stand whole over the message box, or not at all", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 320, height: 568 },
+  });
+  await openSessionWithNotes(page, `emptywords${Date.now()}`);
+  const words = page.getByText("Start a new conversation");
+  await expect(words).toBeVisible();
+  await page.getByTestId("dock-toggle-bottom").tap();
+  await page.getByTestId("dock-pick-workspace").tap();
+  await expect(page.getByRole("treeitem").first()).toBeVisible();
+  const seen = new Set();
+  for (let height = 440; height <= 760; height += 20) {
+    await page.setViewportSize({ width: 320, height });
+    await expect
+      .poll(
+        () =>
+          words.evaluate((el) => {
+            const { left, right, top, bottom, height } = el.getBoundingClientRect();
+            if (height === 0) return "gone";
+            const met = [top + 1, bottom - 1].map((y) =>
+              document.elementFromPoint((left + right) / 2, y),
+            );
+            return met.every((other) => el.contains(other)) ? "whole" : "cut";
+          }),
+        { message: `at ${height} px`, timeout: 5000 },
+      )
+      .not.toBe("cut");
+    seen.add(await words.isVisible());
+  }
+  expect([...seen].sort(), "gone in the lowest, there in the highest").toEqual([false, true]);
+  await page.close();
+});
