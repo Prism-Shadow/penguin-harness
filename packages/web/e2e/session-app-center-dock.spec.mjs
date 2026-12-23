@@ -250,9 +250,15 @@ for (const lang of ["en", "zh"]) {
     await actions.focus();
     await page.keyboard.press("Enter");
     const more = page.getByRole("dialog", { name: lang === "en" ? "More actions" : "更多操作" });
+    await expect(more).toBeVisible();
+    // On the header's row while its word fits there, in the menu otherwise: in one of the two.
+    const group = { name: lang === "en" ? "New group" : "新建分组", exact: true };
     await expect(
-      more.getByRole("button", { name: lang === "en" ? "New group" : "新建分组", exact: true }),
-    ).toBeVisible();
+      catalog
+        .getByRole("button", { ...group, includeHidden: true })
+        .filter({ visible: true })
+        .or(more.getByRole("button", group)),
+    ).toHaveCount(1);
     const starts = await more
       .getByRole("button")
       .evaluateAll((rows) => rows.map((row) => row.firstElementChild.getBoundingClientRect().left));

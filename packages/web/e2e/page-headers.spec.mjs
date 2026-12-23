@@ -10,8 +10,9 @@
  *   it lies over the rest or leaves the window.
  * - And the same holds at the extra large text size.
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
- *   "…" menu; at 900 px the menu has three of them, each a row from the menu's one edge to the
- *   other that starts at its leading edge; and at 1440 px again they are back on the row.
+ *   "…" menu; at 900 px the grouping still fits and stays there, and the menu has the two that
+ *   don't, each a row from the menu's one edge to the other that starts at its leading edge; and
+ *   at 1440 px again they are back on the row.
  */
 import { test, expect } from "@playwright/test";
 import { eachShellPage, shellPages, shellRoutes, standInBridge } from "./shell-pages.mjs";
@@ -144,7 +145,8 @@ test("the Agents page's actions are on its row while they fit, and rows of the m
   await page.setViewportSize({ width: 900, height: 900 });
   await more.click();
   const menu = page.locator(".pk-page-header-menu");
-  await expect(menu.getByRole("combobox")).toBeVisible();
+  await expect(menu.getByRole("button")).toHaveText(["手动创建", "导入 Agent"]);
+  await expect(menu.getByRole("combobox")).toHaveCount(0);
   const rows = await menu.locator("button").evaluateAll((all) =>
     all.map((el) => {
       const [box, around] = [el, el.parentElement].map((one) => one.getBoundingClientRect());
@@ -156,13 +158,13 @@ test("the Agents page's actions are on its row while they fit, and rows of the m
       };
     }),
   );
-  expect(rows).toHaveLength(3);
   for (const { before, after, words } of rows) {
     expect(before).toBe(rows[0].before);
     expect(after).toBe(before);
     expect(words).toBeLessThan(12);
   }
   await page.keyboard.press("Escape");
+  await expect(row.getByRole("combobox")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await wide();
 });
