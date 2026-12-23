@@ -48,8 +48,18 @@ const LATE = 0.25;
 
 const WHOLE: Seen = { card: 1, copy: 0 };
 
-/** What one sees of the cards in `shell` that are turning into others. */
-export function readSeen(shell: HTMLElement): Map<HTMLElement, Seen> {
+/** The grids as they are when a fold begins. */
+export interface Grids {
+  /** How many columns each has. A card out of the window is in none of the places. */
+  columns: ReadonlyMap<HTMLElement, number>;
+  /** What one sees of the cards that are turning into others. */
+  seen: ReadonlyMap<HTMLElement, Seen>;
+}
+
+const columnsOf = (grid: HTMLElement) =>
+  getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+
+export function readGrids(shell: HTMLElement): Grids {
   const seen = new Map<HTMLElement, Seen>();
   const of = (el: HTMLElement) => {
     if (!seen.has(el)) seen.set(el, { ...WHOLE });
@@ -62,16 +72,16 @@ export function readSeen(shell: HTMLElement): Map<HTMLElement, Seen> {
     if (on !== undefined) of(on).card = 1 - left;
     if (comes) of(card).card = Number(getComputedStyle(card).opacity);
   }
-  return seen;
+  const columns = new Map<HTMLElement, number>();
+  for (const grid of shell.querySelectorAll<HTMLElement>(GRIDS)) columns.set(grid, columnsOf(grid));
+  return { columns, seen };
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) < 2;
 
 /** The cells of a grid: where its columns and its rows start, further ones by the same step. */
-function cellsOf(items: (Place | undefined)[]) {
+function cellsOf(items: (Place | undefined)[], columns: number) {
   const known = items.filter((at) => at !== undefined);
-  const xs = [...new Set(known.map(({ x }) => Math.round(x)))].sort((a, b) => a - b);
-  const columns = xs.filter((x, i) => i === 0 || !near(x, xs[i - 1]!)).length;
   const rows = new Map<number, number>();
   items.forEach((at, i) => at && rows.set(Math.floor(i / columns), at.y));
   const [first] = known;
@@ -105,7 +115,7 @@ export function regrid(
   root: HTMLElement,
   before: Map<HTMLElement, Place>,
   placeOf: (el: HTMLElement) => Place,
-  seen: ReadonlyMap<HTMLElement, Seen>,
+  { columns, seen }: Grids,
 ): { copies: HTMLElement[]; fades: Fade[] } {
   const made: HTMLElement[] = [];
   const fades: Fade[] = [];
@@ -115,7 +125,7 @@ export function regrid(
     const was = items.map((el) => before.get(el));
     if (was.filter(Boolean).length < 2) continue;
     const now = items.map(placeOf);
-    const [old, cells] = [cellsOf(was), cellsOf(now)];
+    const [old, cells] = [cellsOf(was, columns.get(grid)!), cellsOf(now, columnsOf(grid))];
     if (old.columns === cells.columns || !old.even || !cells.even) continue;
     const origin = placeOf(grid);
     /** The copy of what stood at `from`, laid out at `to`, where its cell is now. */
