@@ -551,7 +551,9 @@
   /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest,
      and the room under it for the notices, which its own row then keeps. */
   .ui-shell [data-page-top] {
-    --own-row: calc(var(--pane-header-height) + var(--shell-notices, 0px));
+    --own-row: calc(
+      var(--pane-header-height) + var(--shell-notices, 0px) + var(--shell-strip, 0px)
+    );
     height: calc(100% + var(--own-row));
     margin-block-start: calc(var(--own-row) * -1);
   }
@@ -626,7 +628,8 @@
     content-visibility: hidden;
   }
 
-  /* The notices lie under the top row, over the page, whose header keeps their height free. */
+  /* The notices lie under the top row, over the page, whose header keeps their height free. So does
+     the strip about the whole app where a page has no air for it (web-app/page-strip.tsx). */
   .ui-shell [data-shell-notices] {
     position: absolute;
     z-index: var(--layer-sticky);
@@ -636,7 +639,11 @@
   }
   .ui-shell
     :is([data-slot="page-bar-row"], [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
-    margin-block-end: var(--shell-notices, 0px);
+    margin-block-end: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
+  }
+  /* The strip is as wide as the page, so a panel beside that keeps no room for it. */
+  .ui-shell .pk-dock[data-side="right"] {
+    --shell-strip: 0px;
   }
 }
 /* A row both states show (sidebar/fold-row.tsx): its icon in a square cell at its start, the rest
