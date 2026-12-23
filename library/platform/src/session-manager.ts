@@ -1512,11 +1512,6 @@ export class SessionManager {
     );
   }
 
-  /** A queued message will never run: whoever sent it as a round is told. */
-  private tookBack(item: QueuedFollowUp): void {
-    for (const round of this.hostedRounds) if (round.what.input === item.input) round.takenBack();
-  }
-
   /**
    * The entry-lifetime approval callback: the registry, the per-decision approval-mode
    * re-read, and the SSE escalation are all entry-scoped, so one instance serves every run
@@ -2604,7 +2599,8 @@ export class SessionManager {
       );
     }
     entry.followUps.splice(i, 1);
-    this.tookBack(queued);
+    // Whoever sent it as a round is told.
+    for (const round of this.hostedRounds) if (round.what.input === queued.input) round.cutShort();
     entry.lastActivityMs = Date.now();
     this.publishState(entry, entry.status);
     return { recall: queued.recall };
@@ -2845,7 +2841,13 @@ export class SessionManager {
    * once the drive and the children's cancellation writes are done.
    */
   private disposeRemoved(entry: RuntimeEntry): Promise<void> {
-    for (const item of entry.followUps) this.tookBack(item);
+    // The rounds sent here, or to a subagent that only this runtime drives.
+    for (const round of this.hostedRounds) {
+      const to = round.what.sessionId;
+      const held = () =>
+        !round.queued() && this.entryStatusOf(to) === "idle" && this.childOwner(entry, to);
+      if (to === entry.sessionId || held()) round.cutShort();
+    }
     const runtimes = [entry.session, ...(entry.retired?.keys() ?? [])];
     const pending: Promise<void>[] = [];
     for (const runtime of runtimes) {
@@ -3027,6 +3029,8 @@ export class SessionManager {
   async shutdown(timeoutMs = 5000): Promise<void> {
     this.closed = true;
     clearInterval(this.sweepTimer);
+    // A shutdown is no person's stop, and the senders end with it.
+    for (const round of this.hostedRounds) round.drop();
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
