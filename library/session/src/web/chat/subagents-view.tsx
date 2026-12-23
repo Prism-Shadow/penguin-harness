@@ -40,7 +40,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import { BotIcon, ChevronsRightIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 import {
-  ApiError,
   S,
   abortSubagent,
   machineForSession,
@@ -763,14 +762,7 @@ function SubagentComposer({
       toastAttention(S.chat.answerLostSubagent);
       return;
     }
-    toastApiError(err, {
-      text:
-        err instanceof ApiError && err.code === "subagent_gone"
-          ? S.subagentPanel.subagentGone
-          : err instanceof Error
-            ? err.message
-            : String(err),
-    });
+    toastApiError(err, meta ? { modelId: meta.modelId } : undefined);
   };
 
   return (

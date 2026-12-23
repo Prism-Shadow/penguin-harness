@@ -61,7 +61,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, sayReaderJump } from "@prismshadow/penguin-web/internal";
 import {
   type OutlineEntry,
   globalTurnNumber,
@@ -299,6 +299,7 @@ function washLanded(anchor: HTMLElement): void {
 /** Scrolls the stream to an entry's anchor and washes the landed-on message. */
 function jumpToAnchor(container: HTMLElement | null, id: number): void {
   if (!container) return;
+  sayReaderJump(container);
   const anchor = container.querySelector<HTMLElement>(`[data-outline-anchor="${id}"]`);
   if (!anchor) {
     container.dispatchEvent(new CustomEvent("penguin:outline-jump", { detail: { id } }));

@@ -214,8 +214,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     askForPages(null);
     setLayout(next);
   }, []);
-  /** The same for a conversation, which is rendered in small pieces while the page on screen
-   * stands, and takes its place in one frame, whole. The page on screen has been left already. */
+  /** The same for a conversation or App Center: rendered in small pieces while the page on screen
+   * stands, it takes its place in one frame, whole. The page on screen has been left already. */
   const prepare = useCallback((next: PageLayout) => {
     ref.current = next;
     prepared.current.add(next);
@@ -327,8 +327,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     // The address, and with it the sidebar's row, has changed already.
     const stands = canStand.current;
     canStand.current = current !== null;
+    const inPieces = current?.kind === "session" || current?.kind === "catalog";
     const show = (next: PageLayout) =>
-      stands && current?.kind === "session" && next !== layout ? prepare(next) : publish(next);
+      stands && inPieces && next !== layout ? prepare(next) : publish(next);
     const request = pending.current;
     const arrived =
       request?.to === path &&

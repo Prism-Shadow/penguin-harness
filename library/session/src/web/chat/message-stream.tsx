@@ -40,9 +40,9 @@ import {
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
   FindRevealContext,
+  READER_JUMP,
   S,
   useRegionRevealed,
-  writesText,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
 import { PlainLinksProvider } from "./linked-text";
@@ -89,6 +89,7 @@ import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Place, StreamFollow } from "./stream-follow";
+import { WayToEndContext } from "./way-to-end";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
@@ -148,14 +149,16 @@ const LANDING_SETTLE_MS = 1000;
 /** How long after a press or a key a move of the view can still be its doing: a click's jump, the glide of Page Up. */
 const HAND_OFF_MS = 300;
 /**
- * A press or a written key in the message box. It scrolls nothing here, so what the view does after
- * it is layout: a queued message that leaves makes the transcript shorter and longer again. Any
- * other key given there, a shortcut, can still move the transcript.
+ * Whether an input can scroll the transcript of `scroller`: one given in its frame, which holds the
+ * scrollbar and the outline too, or a jump said there (`sayReaderJump`). With nothing focused a key
+ * scrolls where the reader pressed last, and Tab goes anywhere. After any other input, a panel's
+ * button or one in the message box, only layout moves the view.
  */
-function inMessageBox(event: Event): boolean {
-  if (event.type === "wheel" || !(event.target instanceof Element)) return false;
-  if (event instanceof KeyboardEvent && !writesText(event)) return false;
-  return event.target.closest('[data-slot="prompt-input-dock"]') !== null;
+function canScroll(event: Event, scroller: Element | null): boolean {
+  const frame = scroller?.closest('[data-slot="message-scroller"]') ?? scroller;
+  if (event.target instanceof Node && frame?.contains(event.target)) return true;
+  if (!(event instanceof KeyboardEvent)) return false;
+  return event.key === "Tab" || (event.target === document.body && SCROLL_KEYS.has(event.key));
 }
 /** How long the groups may go on opening or folding once a search has set them off. */
 const GROUPS_SETTLE_MS = 1000;
@@ -878,6 +881,11 @@ export const MessageStream = memo(function MessageStream({
     () => followRef.current?.snaps === true && !returningRef.current,
     [],
   );
+  const wayToEnd = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || !followRef.current?.snaps) return 0;
+    return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+  }, []);
   const preparePrependAnchor = useCallback(() => {
     const el = scrollRef.current;
     if (!el || followRef.current?.snaps) return;
@@ -1343,9 +1351,9 @@ export const MessageStream = memo(function MessageStream({
       cancelAnimationFrame(handOffFrame);
     };
     // The view still follows, so the reader's last act has moved nothing: what moves it from here
-    // on is layout. An open search can move it much later, once older messages are read.
+    // on is layout.
     const letGo = () => {
-      if (follow.stick && !pressed.current && !revealedForFindRef.current) untouched.current = true;
+      if (follow.stick && !pressed.current) untouched.current = true;
     };
     // A frame reports what has scrolled before it runs its callbacks.
     const letGoSoon = () => {
@@ -1355,7 +1363,7 @@ export const MessageStream = memo(function MessageStream({
       }, HAND_OFF_MS);
     };
     const onInput = (event: Event) => {
-      if (inMessageBox(event)) {
+      if (!canScroll(event, scrollRef.current)) {
         if (event.type === "pointerdown") pressed.current = false;
         letGo();
         return;
@@ -1372,15 +1380,15 @@ export const MessageStream = memo(function MessageStream({
       pressed.current = false;
       letGoSoon();
     };
-    // A keyboard shortcut or a click in the outline can also move the transcript.
-    for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+    for (const type of ["pointerdown", "keydown", "wheel", "touchstart", READER_JUMP]) {
       document.addEventListener(type, onInput, {
         capture: true,
         passive: true,
         signal: controller.signal,
       });
     }
-    for (const type of ["pointerup", "touchend", "touchcancel"]) {
+    // A drag out of the transcript ends without a pointerup.
+    for (const type of ["pointerup", "touchend", "touchcancel", "dragend"]) {
       document.addEventListener(type, onRelease, { capture: true, signal: controller.signal });
     }
     if (revealed && wasFollowingOnHideRef.current) {
@@ -1568,7 +1576,8 @@ export const MessageStream = memo(function MessageStream({
         }
       } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {
         // The reader is parked here: a notice above the page moves the header, not the text.
-        held = holdPlace(el, follow, edges, placeRef.current);
+        const frame = Number(document.timeline?.currentTime ?? Number.NaN);
+        held = holdPlace(el, follow, edges, placeRef.current, frame);
         lastTopRef.current = el.scrollTop;
       }
       // A hidden page stands nowhere.
@@ -1839,7 +1848,9 @@ export const MessageStream = memo(function MessageStream({
                 <EnterRefContext.Provider value={enterContextValue}>
                   <VirtualScrollContext.Provider value={virtualScrollValue}>
                     <ReplyTableRule>
-                      <MessageItems items={items} ctx={ctx} />
+                      <WayToEndContext.Provider value={wayToEnd}>
+                        <MessageItems items={items} ctx={ctx} />
+                      </WayToEndContext.Provider>
                     </ReplyTableRule>
                     {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
                   </VirtualScrollContext.Provider>

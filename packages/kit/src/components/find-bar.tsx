@@ -382,6 +382,7 @@ function FindBarCount({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <InputGroupText
       data-slot="find-bar-count"
+      data-idle={query === "" ? "" : undefined}
       data-empty={query !== "" && count === 0 ? "" : undefined}
       className={cn("pk-find-bar-count", className)}
       {...props}

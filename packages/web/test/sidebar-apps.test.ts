@@ -172,6 +172,7 @@ async function open(
     at?: string;
     admin?: boolean;
     nav?: boolean;
+    folded?: boolean;
     prefs?: UiPrefs;
   } = {},
 ) {
@@ -213,7 +214,11 @@ async function open(
             ? h(
                 CompanyProvider,
                 null,
-                h(SidebarProvider, null, h("aside", { "aria-label": "Nav" }, h(Column))),
+                h(
+                  SidebarProvider,
+                  { defaultOpen: options.folded !== true },
+                  h("aside", { "aria-label": "Nav" }, h(Column)),
+                ),
               )
             : null,
         ),
@@ -381,6 +386,35 @@ it("lights the App Center only while its grid shows, never beside the open app's
   expect(litNav()).toEqual([en.appCenter.title]);
   expect(rows()).toEqual([running("Board")]);
 });
+
+for (const folded of [false, true])
+  it(`lights no page's row while the page is in a conversation's panel, ${folded ? "folded" : "open"}`, async () => {
+    const { router } = await open([workbench("board")], { nav: true, at: "/apps", folded });
+    const appCenterRow = () =>
+      document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
+    await until(() => appCenterRow() !== null);
+    const isLit = () => appCenterRow()!.dataset["active"] !== undefined;
+    expect(isLit()).toBe(true);
+    await launch(key("board"));
+    await until(() => row(key("board")) !== null);
+
+    const beside = `beside=${HERE.replace("/chat/", "")}&fromCatalog=1`;
+    for (const [path, app] of [
+      [`/apps?${beside}`, null],
+      [`/apps?app=${encodeURIComponent(key("board"))}&${beside}`, key("board")],
+      [`/models?${beside}`, "system_agent/models"],
+    ] as const) {
+      await run(() => router.navigate(path));
+      expect(isLit(), path).toBe(false);
+      expect(litNav(), path).toEqual([]);
+      if (app !== null) expect(row(app)?.getAttribute("aria-current"), path).toBeNull();
+    }
+
+    await run(() => router.navigate(`/apps?${beside}`));
+    await click(appCenterRow()!);
+    expect(whereIs(router)).toBe("/apps");
+    expect(isLit()).toBe(true);
+  });
 
 it("shows no hover hint over a title already on screen: an app's row, its tile, the App Center's row; icon-only controls keep theirs", async () => {
   const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
