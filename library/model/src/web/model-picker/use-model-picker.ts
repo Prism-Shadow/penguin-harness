@@ -52,6 +52,19 @@ export interface ModelPickerOptions {
 
 const NOTHING: PickerCatalog<ModelInfo> = { groups: [], keyless: [], keyed: true };
 
+/** One number per entry of the left side. */
+function countEach(
+  catalog: PickerCatalog<ModelInfo>,
+  count: (groups: PickerCatalog<ModelInfo>["groups"]) => number,
+): Map<string, number> {
+  const by = new Map(catalog.groups.map((g) => [g.id, count([g])]));
+  by.set(
+    ALL_VIEW,
+    [...by.values()].reduce((a, b) => a + b, 0),
+  );
+  return by.set(KEYLESS_VIEW, count(catalog.keyless));
+}
+
 /** A line's height in spacing units, under a pointer and under a finger. */
 export const ROW = { popup: 8, sheet: 10 } as const;
 
@@ -138,18 +151,12 @@ export function useModelPicker({
       }),
     [catalog, current, query, purpose, stored, clearable, solo],
   );
-  /** How many models each entry on the left holds, or, in a search, how many of them match. */
-  const counts = useMemo(() => {
-    const count = (groups: PickerCatalog<ModelInfo>["groups"]) =>
-      searching ? searchGroups(groups, query).length : countOf(groups);
-    const by = new Map(catalog.groups.map((g) => [g.id, count([g])]));
-    by.set(
-      ALL_VIEW,
-      [...by.values()].reduce((a, b) => a + b, 0),
-    );
-    by.set(KEYLESS_VIEW, count(catalog.keyless));
-    return by;
-  }, [catalog, searching, query]);
+  /** How many models each entry on the left holds, and, in a search, how many of them match. */
+  const totals = useMemo(() => countEach(catalog, countOf), [catalog]);
+  const counts = useMemo(
+    () => (searching ? countEach(catalog, (groups) => searchGroups(groups, query).length) : totals),
+    [catalog, searching, query, totals],
+  );
 
   const moved = highlight === null ? -1 : items.findIndex((i) => i.key === highlight && canPick(i));
   const active = moved >= 0 ? moved : openingItem(items, value, searching);
@@ -206,6 +213,7 @@ export function useModelPicker({
     setView: go,
     items,
     counts,
+    totals,
     active,
     /** Moves the highlight and leaves the list where it is, as the pointer needs it. */
     setActive: (index: number) => {

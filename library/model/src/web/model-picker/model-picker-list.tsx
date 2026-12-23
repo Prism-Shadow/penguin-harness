@@ -254,6 +254,10 @@ export function PickerList({
 
   const first = Math.min(sight[0], items.length);
   const visible = items.slice(first, sight[1] + 1).map((item, i) => [first + i, item] as const);
+  // The highlight stays in the document when it is scrolled away: the search box names it.
+  const highlighted = items[active];
+  if (highlighted !== undefined && active < first) visible.unshift([active, highlighted]);
+  else if (highlighted !== undefined && active > sight[1]) visible.push([active, highlighted]);
   const places = useMemo(() => {
     let n = 0;
     return items.map((item) => (canPick(item) ? ++n : n));

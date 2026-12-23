@@ -230,7 +230,7 @@ export function ModelPickerPanel({
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
       }}
     >
-      <div className="flex shrink-0 items-center border-b pe-1.5">
+      <div className="@container/search flex shrink-0 items-center border-b pe-1.5">
         <SearchInput
           ref={search}
           // kit-native: the list draws only its lines in sight, which the kit's Command cannot.
@@ -246,8 +246,8 @@ export function ModelPickerPanel({
           onKeyDown={onSearchKey}
           className={cn(
             "flex-1 rounded-none! border-0! bg-transparent! ps-2 shadow-none! ring-0! ring-offset-0!",
-            // On the smallest phones the empty box says its words into the clear button's empty place.
-            "max-[24rem]:[&_input:placeholder-shown]:-me-8",
+            // On a phone the empty box says its words into the clear button's empty place.
+            "@max-sm/search:[&_input:placeholder-shown]:-me-8",
             sheet ? "h-12!" : "h-11!",
           )}
         />
@@ -260,8 +260,9 @@ export function ModelPickerPanel({
             className="text-muted-foreground"
           >
             <Settings2Icon />
-            {/* On the smallest phones the icon alone, or the search box would cut its own words. */}
-            <span className="max-[24rem]:hidden">{S.modelPicker.manageShort}</span>
+            {/* The icon alone where the search box would cut its own words for it: on the smallest
+                phones, and with large text on the others. */}
+            <span className="@max-[19rem]/search:hidden">{S.modelPicker.manageShort}</span>
           </Button>
         )}
       </div>
@@ -296,6 +297,7 @@ export function ModelPickerPanel({
                       : catalog.groups[index - 1]!.provider.label
                 }
                 count={picker.counts.get(id) ?? 0}
+                total={picker.totals.get(id) ?? 0}
                 chosen={id === view}
                 digit={
                   altHeld && index > 0 && index <= Math.min(9, catalog.groups.length) ? index : null
@@ -404,6 +406,7 @@ const RailEntry = memo(function RailEntry({
   id,
   label,
   count,
+  total,
   chosen,
   digit,
   sheet,
@@ -413,6 +416,8 @@ const RailEntry = memo(function RailEntry({
   id: string;
   label: string;
   count: number;
+  /** The most the count can be: it keeps that width, so a search moves nothing beside it. */
+  total: number;
   chosen: boolean;
   /** The ⌥ digit that goes to it, shown in the count's place while ⌥ is held. */
   digit: number | null;
@@ -460,7 +465,13 @@ const RailEntry = memo(function RailEntry({
       <span className={cn("min-w-0", !sheet && "flex-1 py-1 leading-4.5 wrap-anywhere")}>
         {label}
       </span>
-      <span className="relative text-xs text-muted-foreground tabular-nums">
+      <span
+        style={{ minWidth: `${String(total).length}ch` }}
+        className={cn(
+          "relative text-xs text-muted-foreground tabular-nums",
+          !sheet && "shrink-0 text-end",
+        )}
+      >
         <span className={digit === null ? undefined : "invisible"}>{count}</span>
         {digit !== null && (
           <Kbd aria-hidden className="absolute end-0 top-1/2 -translate-y-1/2">
