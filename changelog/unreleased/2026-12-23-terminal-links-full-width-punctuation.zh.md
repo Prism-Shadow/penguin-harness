@@ -1,0 +1,14 @@
+# 终端里紧挨中文标点的链接能打开正确地址
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `terminal`
+
+[English](2026-12-23-terminal-links-full-width-punctuation.md)
+
+终端里的链接到两侧的全角标点为止。
+
+## 细节
+
+- `服务已启动：http://localhost:5173，按 Ctrl+C 退出` 这样的输出，点击后打开 `http://localhost:5173`。以前逗号和后面的文字也被算进地址。
+- 地址里的中文和其他文字照常保留，例如 `https://a.co/wiki/中文`。

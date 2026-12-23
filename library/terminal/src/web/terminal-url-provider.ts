@@ -8,8 +8,15 @@ import type {
 } from "@xterm/xterm";
 import type { LinkClickTracker, LinkPosition } from "./terminal-links";
 
-// Preserve the punctuation rules of xterm's web-links addon, including IPv6 brackets.
-const webUrl = /https?:\/\/[^\s"'!*(){}|\\^<>\x60]*[^\s"':,.!?{}|\\^~\[\]\x60()<>]/gi;
+// Chinese and Japanese text puts no space between an address and the punctuation after it. These
+// marks belong to the sentence far more often than to the address, so each one ends it, as an
+// ASCII full stop at the end does. Letters of any script stay.
+const wideMarks = "、。，．；：！？（）［］｛｝【】〔〕《》〈〉「」『』“”‘’…";
+// Otherwise the punctuation rules of xterm's web-links addon, including IPv6 brackets.
+const urlChar = String.raw`[^\s"'!*(){}|\\^<>\x60${wideMarks}]`;
+const urlEnd = String.raw`[^\s"':,.!?{}|\\^~\[\]\x60()<>${wideMarks}]`;
+const webUrl = new RegExp(`https?://${urlChar}*${urlEnd}`, "gi");
+const trailingToken = new RegExp(`${urlChar}+$`);
 
 interface BufferRow {
   y: number;
@@ -71,7 +78,7 @@ function paneText(buffer: IBuffer, row: BufferRow, cols: number): string {
     if (!atEdge || !below?.getCell(left)?.getChars().trim()) return part;
     // A pane's own newline and its own autowrap render identically at this edge.
     // Keep an ambiguous trailing token out of the matches at its original offsets.
-    return part.replace(/[^\s"'!*(){}|\\^<>\x60]+$/, (tail) => " ".repeat(tail.length));
+    return part.replace(trailingToken, (tail) => " ".repeat(tail.length));
   }
 
   let offset = 0;
