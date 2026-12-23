@@ -248,7 +248,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const [compactionLimit, setCompactionLimit] = useState(
     () => lastAgentSettings.get(userId, settingsScope)?.compactionLimit,
   );
-  /** Both were read once, by this page or the last one. */
+  /** Both were asked for once, by this page or the last one, and answered; a refusal is an answer. */
   const [agentSettingsRead, setAgentSettingsRead] = useState(
     () => lastAgentSettings.get(userId, settingsScope) !== null,
   );
@@ -285,6 +285,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         setCompactionLimit(read.compactionLimit);
         setAgentSettingsRead(true);
       },
+      () => setAgentSettingsRead(true),
     );
     agentConfigRefresher.current = refresher;
     refresher.refresh();

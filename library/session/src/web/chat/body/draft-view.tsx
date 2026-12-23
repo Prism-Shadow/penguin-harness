@@ -592,6 +592,7 @@ export function DraftView({
   // (or after a failed fetch) the picker stays disabled (null). The Agent is the one on the
   // workspace's machine, so its settings are read and written over there.
   const [agentThinkingLevel, setAgentThinkingLevel] = useState<string | null>(null);
+  const [agentConfigFailed, setAgentConfigFailed] = useState(false);
   /**
    * The draft's Agent once the list on offer carries it. Nothing is asked about an id the cache
    * or the route named until then: a cached id may be one this Project does not have (deleted
@@ -614,6 +615,7 @@ export function DraftView({
   );
   useEffect(() => {
     setAgentThinkingLevel(null);
+    setAgentConfigFailed(false);
     if (!resolvedAgentId) return;
     let cancelled = false;
     api
@@ -621,7 +623,9 @@ export function DraftView({
       .then((res) => {
         if (!cancelled) setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setAgentConfigFailed(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -1347,7 +1351,7 @@ export function DraftView({
   const reachable = remoteLink === null || remoteLink === "unknown" || remoteLink === "connected";
   const agentRead =
     agents.length > 0
-      ? selectedAgent !== null && (thinkingLevel !== null || here.failed)
+      ? selectedAgent !== null && (thinkingLevel !== null || agentConfigFailed || here.failed)
       : workspaceMachine === null
         ? !agentsLoading
         : remoteAgentsFailure !== null;
