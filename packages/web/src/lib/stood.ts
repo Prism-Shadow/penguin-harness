@@ -16,6 +16,7 @@
  */
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
+import { sayReaderJump } from "./reader-jump";
 
 /** As long as the terminal's prompt waits (SETTLE_MS): long enough to see that it is a new question. */
 export const STOOD_MS = 700;
@@ -75,7 +76,10 @@ function bring(card: HTMLElement, head: number, out: boolean): boolean {
   const fits = height <= pane.bottom - pane.top - head;
   const move =
     fits && above > 1 && !shows(card, start, 4) ? -above : out ? bottom - pane.bottom : 0;
-  if (move !== 0) (box ?? document.scrollingElement)?.scrollBy(0, move);
+  if (move !== 0) {
+    sayReaderJump(card);
+    (box ?? document.scrollingElement)?.scrollBy(0, move);
+  }
   return move !== 0;
 }
 
