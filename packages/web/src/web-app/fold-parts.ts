@@ -39,12 +39,14 @@ function ways({ open, rail, stop, gap, foot }: Lengths): [selector: string, path
   /** The foot's icons stand beside the account's name, and folded in a column above its picture. An
    * icon is not dimmed in one place before it is whole in the other: the column comes before the
    * edge reaches the first of the row, which stays as it is until it is covered. The lists' rows
-   * have left its place by the time it does. */
-  const [clear, whole] = [0.75, 1.5].map((gaps) => 1 - (gap * gaps) / (open - rail)) as [
+   * have left its place by the time it does, and none is there before `last`: the spring goes a
+   * little past the end, and a room of less than nothing would scroll a list that is at its end. */
+  const [last, clear, whole] = [0.1, 0.75, 1.5].map((gaps) => 1 - (gap * gaps) / (open - rail)) as [
+    number,
     number,
     number,
   ];
-  const room = (fold: number) => foot * Math.min(1, (1 - fold) / (1 - clear));
+  const room = (fold: number) => foot * Math.min(1, Math.max(0, (last - fold) / (last - clear)));
   const column = (fold: number) => Math.min(1, Math.max(0, (clear - fold) / (clear - whole)));
   return [
     [".pk-sidebar-container", { at: (fold) => ({ width: `${edge(fold)}px` }) }],
@@ -58,7 +60,10 @@ function ways({ open, rail, stop, gap, foot }: Lengths): [selector: string, path
       { at: (fold) => ({ opacity: Math.max(0, 1 - fold * 1.8) }), bends: [1 / 1.8] },
     ],
     [".sidebar-foot-rail", { at: (fold) => ({ opacity: column(fold) }), bends: [clear, whole] }],
-    [".main-lists", { at: (fold) => ({ marginBlockEnd: `${room(fold)}px` }), bends: [clear] }],
+    [
+      ".main-lists",
+      { at: (fold) => ({ marginBlockEnd: `${room(fold)}px` }), bends: [last, clear] },
+    ],
     // The lists are cut where a row's end is, not at the card's edge, and the current row keeps its
     // round end.
     [
