@@ -58,8 +58,8 @@ export function kitPlatform(platform: string): "mac" | "windows" | "linux" {
 }
 
 /**
- * What the traffic lights take of the row's start, in the window's points: their 16px inset
- * (title-bar.ts), their 52px span and a 12px gap.
+ * What the traffic lights take of the row's start, in the window's points: their 16pt inset
+ * (title-bar.ts), their span, which is 60pt on macOS 27, and what is left as a gap.
  */
 const TRAFFIC_LIGHTS_ROOM = 80;
 
