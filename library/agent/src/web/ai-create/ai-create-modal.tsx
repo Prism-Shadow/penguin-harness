@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@prismshadow/penguin-kit";
 import { WandSparklesIcon } from "lucide-react";
-import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
+import { S, pickDefaultAgent, inOpenDialog } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "./ai-bridge";
 import { AiCreatePanel, type AiCreatePanelProps } from "./ai-create-panel";
 
@@ -96,7 +96,7 @@ function AiCreateBody({
     if (agentId === null) return;
     if (value.trim() === "") {
       setTried(true);
-      document.querySelector<HTMLTextAreaElement>('[data-slot="dialog-content"] textarea')?.focus();
+      inOpenDialog("textarea")?.focus();
       return;
     }
     openAiChat({

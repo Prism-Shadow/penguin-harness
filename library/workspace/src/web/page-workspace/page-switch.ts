@@ -19,7 +19,12 @@
  */
 import { useInsertionEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useNavigationType } from "react-router";
-import { pageSessionId, sessionAppPair, type OpenPage } from "@prismshadow/penguin-web/internal";
+import {
+  pageSessionId,
+  sessionAppPair,
+  settleOverlays,
+  type OpenPage,
+} from "@prismshadow/penguin-web/internal";
 import {
   DRAFT_SESSION_ID,
   parkedDraftIdOf,
@@ -135,6 +140,7 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
       if (gone && page.contains(selection?.anchorNode ?? null)) selection!.removeAllRanges();
     }
     if (waiting) setWaiting(false);
+    settleOverlays();
   };
   function show() {
     for (const page of area.querySelectorAll("[data-pane]")) settle(page);
