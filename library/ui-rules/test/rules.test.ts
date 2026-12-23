@@ -13,6 +13,14 @@ describe.each(RULES.map((rule) => [rule.id, rule] as const))("%s", (id, rule) =>
     expect(scan([file], { surface }).findings).toEqual([]);
   });
 
+  it("gives every drawing to copy a size and a colour: without them it fills the page or is not there", () => {
+    const written = [...Object.values(rule.instead), rule.good.text].join("\n");
+    for (const [tag] of written.matchAll(/<svg\b[^>]*>/g)) {
+      expect(tag).toMatch(/ width="1em" height="1em"/);
+      expect(tag).toMatch(/ stroke="currentColor"/);
+    }
+  });
+
   it("says what to write instead on each of its surfaces, with something to copy", () => {
     expect(Object.keys(rule.instead).sort()).toEqual([...rule.surfaces].sort());
     for (const text of Object.values(rule.instead)) expect(text).toMatch(/`[^`]+`|^no /);

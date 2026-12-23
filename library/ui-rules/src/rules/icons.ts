@@ -3,8 +3,9 @@ import { attribute, type Child, type Element } from "../read/markup.js";
 import { componentAt, type Source } from "../read/source.js";
 import type { Hit, Rule, Surface } from "../types.js";
 
-const PLAIN =
-  '`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">` with one path';
+/** With its size: an svg without one is as wide as a heading and has no width at all in a badge. */
+const DRAWING =
+  '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">';
 
 const DRAWN = /^(path|line|polyline|circle|rect|polygon|ellipse)$/;
 
@@ -105,13 +106,13 @@ export const emojiIcon: Rule = {
     product: "an icon component from `lucide-react`, or a `Badge` for a state",
     "app-tsx":
       '`<GlyphIcon d={ICONS.check} />` or `<Badge tone="done">`, from "@prismshadow/penguin-ui"',
-    "app-plain": PLAIN,
+    "app-plain": `\`${DRAWING}\` with one path`,
   },
   bad: { surface: "app-plain", path: "ui/index.html", text: "<h2>🚀 Launches</h2>\n" },
   good: {
     surface: "app-plain",
     path: "ui/index.html",
-    text: '<h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg> Launches</h2>\n',
+    text: `<h2>${DRAWING}<path d="M4 12h16" /></svg> Launches</h2>\n`,
   },
   *find(source, { surface }) {
     for (const { text, at } of shown(source))
