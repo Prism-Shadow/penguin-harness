@@ -14,4 +14,4 @@
 - 对这类分组，`GET …/models/balance` 返回新的错误码 `custom_base_url`，也不再返回缓存的余额。
 - Penguin Go 的余额在分组所在的源上查询：`https://go.penguin.ooo`、`https://token.penguin.ooo` 或 `PENGUIN_GO_ORIGIN`。此前无论分组指向哪里，都在 `PENGUIN_GO_ORIGIN` 上查询。
 - 用新的 base URL 检测模型协议时，不再把分组密钥发往该地址，除非它与分组的地址同源。模型自己的密钥仍会发送。
-- ModelScope 分组中自带其他源 base URL、且所用协议允许无密钥调用（如 vLLM）的模型，不再收到分组的访问令牌。
+- ModelScope 分组中自带其他源 base URL 的模型不再收到分组的访问令牌。此前使用 vLLM 协议，或图像、语音、转写协议时会收到。
