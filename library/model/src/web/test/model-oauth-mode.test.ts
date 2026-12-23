@@ -13,9 +13,11 @@
  *   and no toast: the authorization ran in another tab, where a toast would go unseen.
  * - Given the report on screen, the model table is not read again until Close, which reads it
  *   once and opens no second authorization.
+ * - Given the page is left and comes back, the flow in hand and the code typed are still there,
+ *   also when the server answered the start meanwhile.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement as h } from "react";
+import { Activity, act, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import type {
   ModelInfo,
@@ -80,7 +82,8 @@ const APPLIED = 3;
 function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callback" | "manual") {
   const starts: ModelOAuthStartRequest[] = [];
   const state = { tableReads: 0, redirected: false };
-  stubFetch((req) => {
+  let held: Promise<void> | undefined;
+  stubFetch(async (req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
@@ -102,15 +105,23 @@ function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callba
     if (req.path === "/api/projects/p1/model-oauth/start") {
       const body = req.body as ModelOAuthStartRequest;
       starts.push(body);
+      const flowId = `flow-${starts.length}`;
+      await held;
       return json({
-        flowId: `flow-${starts.length}`,
+        flowId,
         authorizeUrl: "https://provider.example/auth",
         mode: opened(body.mode),
       } satisfies ModelOAuthStartResponse);
     }
     return apiError(404, "not_found");
   });
-  return { starts, state };
+  /** The start is answered only once the returned function is called. */
+  const holdStart = () => {
+    let release!: () => void;
+    held = new Promise((resolve) => (release = resolve));
+    return release;
+  };
+  return { starts, state, holdStart };
 }
 
 async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
@@ -171,6 +182,59 @@ describe("the key-authorization dialog's route back", () => {
     expect(server.starts[1]).toEqual({ provider: "tokendance", mode: "manual" });
     expect(field(en.models.oauthCodeLabel)).toBeDefined();
     expect(hasButton(en.models.oauthCallbackSwitch)).toBe(true);
+  });
+});
+
+describe("the key-authorization dialog on a page that is left and comes back", () => {
+  const at = (mode: "visible" | "hidden") =>
+    h(
+      MemoryRouter,
+      null,
+      h(
+        LocaleProvider,
+        null,
+        h(
+          ThemeProvider,
+          null,
+          h(
+            AuthProvider,
+            null,
+            h(ProjectProvider, null, h(Activity, { mode, children: h(ModelsPage) })),
+          ),
+        ),
+      ),
+    );
+
+  it("keeps its flow and the code typed", async () => {
+    const server = modelsServer(() => "manual");
+    const { rerender } = await mount(at("visible"));
+    await waitFor(() => hasButton(en.models.oauthKey));
+    await click(button(en.models.oauthKey));
+    await waitFor(() => hasButton(en.models.oauthSubmitCode));
+    await type(field(en.models.oauthCodeLabel), "one-time-code");
+
+    await rerender(at("hidden"));
+    await settle();
+    await rerender(at("visible"));
+    await settle();
+    expect((field(en.models.oauthCodeLabel) as HTMLInputElement).value).toBe("one-time-code");
+    expect(server.starts).toHaveLength(1);
+  });
+
+  it("takes the flow the server opened meanwhile", async () => {
+    const server = modelsServer((asked) => asked ?? "callback");
+    const { rerender } = await mount(at("visible"));
+    await waitFor(() => hasButton(en.models.oauthKey));
+    const answer = server.holdStart();
+    await click(button(en.models.oauthKey));
+    await waitFor(() => server.starts.length === 1);
+
+    await rerender(at("hidden"));
+    answer();
+    await settle();
+    await rerender(at("visible"));
+    await waitFor(() => !button(en.models.oauthAuthorize).disabled);
+    expect(server.starts).toHaveLength(1);
   });
 });
 
