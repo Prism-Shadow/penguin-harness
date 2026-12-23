@@ -1,7 +1,7 @@
 /**
  * Two background subagents of which one asks for an approval, end to end in the real app.
  *
- * - Given the panel shows the subagent that writes, when its sibling asks, then the sibling is
+ * - Given the panel shows the subagent that has written, when its sibling asks, then the sibling is
  *   marked with the sidebar's hourglass and its words, the toolbar says that somebody waits though
  *   the parent's turn is over, and the panel neither switches nor moves a line that is being read.
  * - Given that, when the sign is pressed, then the question is on screen with its command and both
@@ -67,16 +67,18 @@ async function allowLaunch(page, sessionId, prompt) {
 
 const dock = (page) => page.getByTestId("dock");
 const status = (page) => page.getByTestId("show-waiting-subagent");
+const question = (page) => dock(page).locator('[data-slot="confirmation"]');
+const allow = (page) => question(page).getByRole("button", { name: "允许" });
 const sign = (page) => page.getByTestId("agents-waiting-sign").filter({ visible: true });
 
 /** The question's command and its two buttons are on top where they stand, inside the window. */
 async function expectQuestion(page, at) {
-  const card = dock(page).locator('[data-slot="confirmation"]');
+  const card = question(page);
   await expect(card).toBeVisible();
   const parts = {
     command: card.getByText(COMMAND).first(),
-    allow: card.getByRole("button", { name: "允许", exact: true }),
-    deny: card.getByRole("button", { name: "拒绝", exact: true }),
+    allow: allow(page),
+    deny: card.getByRole("button", { name: "拒绝" }),
   };
   await expect(async () => {
     for (const [name, part] of Object.entries(parts)) {
@@ -107,16 +109,25 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
   await page.mouse.wheel(0, -200);
   await expect(reading).toBeVisible();
 
-  // Where the line that is being read, the graph's bar and the tab stand, on every painted frame.
+  // Where the line that is being read and the panel's tab stand in every painted frame. A frame
+  // callback would read them before the transcript has answered to its new height; the observer's
+  // entry is taken after that, as the frame is painted.
   await page.evaluate(() => {
     const dock = document.querySelector('[data-testid="dock"]');
     const line = [...dock.querySelectorAll("p")].find((p) => p.textContent.startsWith("Note 5."));
     const tab = dock.querySelector('[role="tab"][aria-selected="true"]');
-    window.seen = [];
+    window.seen = new Set();
+    const painted = new IntersectionObserver((entries) => {
+      for (const { target, boundingClientRect: at } of entries)
+        window.seen.add(
+          `${target === line ? "line" : "tab"} ${Math.round(at.x)},${Math.round(at.y)}`,
+        );
+    });
     const look = () => {
-      const at = (el) =>
-        [el.getBoundingClientRect().x, el.getBoundingClientRect().y].map(Math.round);
-      window.seen.push(JSON.stringify([at(line), at(tab)]));
+      for (const el of [line, tab]) {
+        painted.unobserve(el);
+        painted.observe(el);
+      }
       window.looking = requestAnimationFrame(look);
     };
     look();
@@ -124,12 +135,21 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
   await allowLaunch(page, id, "Count the TODO items in the repository");
   await expect(sign(page)).toBeVisible();
   await expect(status(page)).toBeVisible();
-  await expect(page.getByText("Both subagents are on their way.")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const answer = await page.request.get(`${BASE}/api/sessions/${id}`);
+      return (await answer.json()).session.status;
+    })
+    .toBe("idle");
+  await expect(status(page), "said after the parent's turn too").toBeVisible();
   const seen = await page.evaluate(() => {
     cancelAnimationFrame(window.looking);
-    return [...new Set(window.seen)];
+    return [...window.seen].sort();
   });
-  expect(seen, "nothing moved as the question arrived").toHaveLength(1);
+  expect(seen, "nothing moved as the question arrived").toEqual([
+    expect.stringMatching(/^line /),
+    expect.stringMatching(/^tab /),
+  ]);
   await expect(reading).toBeVisible();
 
   const graph = dock(page).getByRole("group", { name: "调用关系" });
@@ -138,7 +158,7 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
 
   await sign(page).click();
   await expectQuestion(page, "1440x900");
-  await dock(page).getByRole("button", { name: "允许", exact: true }).click();
+  await allow(page).click();
   await expect(sign(page)).toHaveCount(0);
   await expect(status(page)).toHaveCount(0);
   await expect(dock(page).locator('[data-slot="waiting"]')).toHaveCount(0);
@@ -165,6 +185,6 @@ test("the question can be seen and answered in every window", async ({ page }) =
     await status(page).click();
     await expectQuestion(page, `${width}x${height}`);
   }
-  await dock(page).getByRole("button", { name: "允许", exact: true }).click();
+  await allow(page).click();
   await expect(status(page)).toHaveCount(0);
 });

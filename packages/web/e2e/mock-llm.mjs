@@ -42,7 +42,7 @@ const PAIR_LONG_ECHO =
 /** Background-subagent FAILURE prompt: the child session's every request is rejected 400, so its run fails after the retry ladder. */
 const SUBAGENT_FAIL_PROMPT = "Fail the TODO count on purpose";
 
-/** A child that asks for nothing and writes for about half a minute (subagent-waits.spec reads it while its sibling asks). */
+/** A child that asks for nothing and writes more than a screen (subagent-waits.spec reads it while its sibling asks). */
 const SUBAGENT_READER_PROMPT = "Read the release notes aloud";
 
 const PORT = Number(process.env.MOCK_PORT || 8931);
@@ -478,8 +478,8 @@ const server = http.createServer((req, res) => {
     }
 
     // One of two subagents asks (subagent-waits.spec): the parent launches both in the background and
-    // ends its turn. The reader writes on for about half a minute and calls no tool; its sibling is
-    // the usual child, whose command asks under always-ask.
+    // ends its turn. The reader writes more than a screen and calls no tool; its sibling is the
+    // usual child, whose command asks under always-ask.
     if (flat.includes("two subagents test")) {
       if (!hasToolResult) {
         [SUBAGENT_READER_PROMPT, SUBAGENT_PROMPT].forEach((prompt, i) =>
@@ -509,31 +509,17 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (flat.includes(SUBAGENT_READER_PROMPT)) {
-      sse(res, "content_block_start", {
-        type: "content_block_start",
-        index: 0,
-        content_block: { type: "text", text: "" },
-      });
-      let n = 0;
-      const next = () => {
-        n += 1;
-        sse(res, "content_block_delta", {
-          type: "content_block_delta",
-          index: 0,
-          delta: {
-            type: "text_delta",
-            text: `Note ${n}. ${"What changed, and what a person sees of it. ".repeat(6)}\n\n`,
-          },
-        });
-        if (n < 60) {
-          // The first dozen at once, so there is something to read from the start.
-          setTimeout(next, n < 12 ? 10 : 600);
-          return;
-        }
-        sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
-        messageStop(res, "end_turn", 900);
-      };
-      next();
+      const sentence = "What changed, and what a person sees of it. ".repeat(6);
+      block(
+        res,
+        0,
+        { type: "text", text: "" },
+        Array.from({ length: 24 }, (_, n) => ({
+          type: "text_delta",
+          text: `Note ${n + 1}. ${sentence}\n\n`,
+        })),
+      );
+      messageStop(res, "end_turn", 900);
       return;
     }
 
