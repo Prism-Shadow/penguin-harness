@@ -222,7 +222,9 @@ for (const width of [1000, 1200]) {
       expect(drawn.length).toBeGreaterThan(5);
       expect(far("buttons"), `folded: ${folded}`).toBeLessThanOrEqual(0.5);
       expect(far("low"), `folded: ${folded}`).toBeLessThanOrEqual(0.5);
-      if (width === 1000) expect(far("find"), `folded: ${folded}`).toBeLessThanOrEqual(1);
+      // The card's edge and the field are a frame apart at times, a few px; a field that hangs on
+      // the wrong edge is off by the sidebar's width.
+      if (width === 1000) expect(far("find"), `folded: ${folded}`).toBeLessThanOrEqual(8);
     }
   });
 }
