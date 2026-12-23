@@ -447,12 +447,10 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
   expect([up.motions, width(up)], "wider").toEqual([1, width(open)]);
   await expect(dock).toBeVisible();
 
-  // Opened where both docks are one and the sidebar has room, the panel waits for the room of both.
-  await toggle.click();
+  // At once where both docks are one, the sidebar has room; on the way back the panel waits for it.
   await page.setViewportSize({ width: 1000, height: HEIGHT });
-  await pane(page, panel).getByTestId("dock-toggle-bottom").click();
-  await expect(dock).toBeVisible();
   await page.waitForTimeout(900);
+  expect(width((await during(page, async () => {})).at(-1)), "a jump").toBe(width(open));
   const wider = (await drag(1000, 1440)).at(-1);
   expect([wider.motions, width(wider)], "from the one dock").toEqual([0, width(open)]);
   await expect(dock).toBeVisible();

@@ -216,6 +216,17 @@ function useDockCrowdsChat(dragged: number | null): Crowding {
   });
 }
 
+interface LayoutProps {
+  renderRoute: (location: string | Location) => ReactNode;
+}
+export function AppLayout(props: LayoutProps) {
+  return (
+    <PageWorkspace dock={dock}>
+      <ShellLayout {...props} />
+    </PageWorkspace>
+  );
+}
+
 /** Whether the router's view transition is photographing the change right now. */
 function viewTransitionPlaying(): boolean {
   try {
