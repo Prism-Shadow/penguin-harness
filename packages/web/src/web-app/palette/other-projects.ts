@@ -3,7 +3,7 @@
  * their conversations are asked for too, and the latest of those conversations.
  */
 import { useEffect, useMemo, useState } from "react";
-import type { AgentSummary, SessionBatchResult } from "@prismshadow/penguin-server/api";
+import type { AgentSummary, SessionBatchResult, SessionInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../../api/endpoints";
 import { isConversationAgent } from "../../lib/builtin-agents";
 import { BATCH_MAX, chunks } from "../../lib/palette/palette-match";
