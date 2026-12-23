@@ -50,22 +50,35 @@ export function begunNow({ animation, from, to }: Edge): Edge {
   return { animation: clock, from, to, now: from };
 }
 
-/** How a part is drawn with the edge at `fold`: in a straight line, but for the `bends` in it. */
+/** How a part is drawn with the edge at `fold`: in a straight line, but for the `bends` in it, and
+ * at once where it `jumps`. */
 export interface Path {
   at: (fold: number) => Record<string, string | number>;
   bends?: number[];
+  jumps?: number[];
   pseudoElement?: string;
 }
 
 /** Runs a part along with the edge, on the edge's own curve and clock. */
-export function run(el: Element, { at, bends = [], pseudoElement }: Path, edge: Edge): Animation {
+export function run(
+  el: Element,
+  { at, bends = [], jumps = [], pseudoElement }: Path,
+  edge: Edge,
+): Animation {
   const { from, to, animation } = edge;
   const { duration, easing } = animation.effect!.getTiming();
   const way = (fold: number) => (fold - from) / (to - from);
-  const between = bends.filter((fold) => way(fold) > 0 && way(fold) < 1);
+  // Two keyframes in one place, as it is drawn just before and just after: no frame falls between.
+  const after = Math.sign(to - from) * 1e-6;
+  const between = [
+    ...bends.map((fold) => [fold, 0] as const),
+    ...jumps.flatMap((fold) => [[fold, -after] as const, [fold, after] as const]),
+  ].filter(([fold]) => way(fold) > 0 && way(fold) < 1);
   const frames = [
     { ...at(from), offset: 0 },
-    ...between.sort((a, b) => way(a) - way(b)).map((fold) => ({ ...at(fold), offset: way(fold) })),
+    ...between
+      .sort(([a], [b]) => way(a) - way(b))
+      .map(([fold, by]) => ({ ...at(fold + by), offset: way(fold) })),
     { ...at(to), offset: 1 },
   ];
   const running = el.animate(frames, { id: "fold", duration, easing, pseudoElement });
