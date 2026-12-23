@@ -29,6 +29,7 @@ import {
   SearchInput,
   Spinner,
   cn,
+  useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { ApiError, S, api, apiErrorText, formatBytes } from "@prismshadow/penguin-web/internal";
 import type { StoredFont } from "@prismshadow/penguin-server/api";
@@ -539,47 +540,55 @@ function Outcome({
 }) {
   const words = S.settings.ownFont;
   const family = font === null ? themeFont : SAMPLE_FACE;
+  const scroller = useScrollFade<HTMLDivElement>("y");
   return (
-    <div className="flex min-h-16 basis-36 flex-col gap-2 overflow-y-auto border-t border-border pt-3">
-      <div className="flex min-h-7 shrink-0 items-start justify-between gap-2">
-        <p
-          aria-hidden
-          className="min-w-0 text-xl leading-snug break-words"
-          style={{
-            fontFamily: drawnIn(family, themeFont),
-            zoom: check ? check.scale / 100 : 1,
-          }}
-        >
-          {words.sample[kind]}
-        </p>
-        {/* A font of one's own is deleted here, beside what it looks like. */}
-        {font?.file !== undefined && size !== undefined && (
-          <IconAction label={words.remove(font.label)} disabled={busy} onClick={onDelete}>
-            <Trash2Icon />
-          </IconAction>
-        )}
-      </div>
+    <div className="flex min-h-16 basis-36 flex-col border-t border-border">
       <div
-        role="status"
-        className="flex shrink-0 flex-col gap-1 text-xs text-pretty text-muted-foreground"
+        ref={scroller}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3 scroll-fade-y [--scroll-fade-size:--spacing(6)]"
       >
-        {font === null ? (
-          <p>{words.pick}</p>
-        ) : check === undefined ? (
-          slow && <p>{words.checking}</p>
-        ) : check === null ? (
-          <p className="text-destructive">
-            {font.file === undefined ? words.notInstalled(font.label) : words.notAFont(font.label)}
+        <div className="flex min-h-7 shrink-0 items-start justify-between gap-2">
+          <p
+            aria-hidden
+            className="min-w-0 text-xl leading-snug break-words"
+            style={{
+              fontFamily: drawnIn(family, themeFont),
+              zoom: check ? check.scale / 100 : 1,
+            }}
+          >
+            {words.sample[kind]}
           </p>
-        ) : (
-          fontNotes(kind, bold === undefined ? font : { ...font, bold }, check, size).map(
-            (note) => (
-              <p key={note.text} className={cn(note.warn && "text-foreground")}>
-                {note.text}
-              </p>
-            ),
-          )
-        )}
+          {/* A font of one's own is deleted here, beside what it looks like. */}
+          {font?.file !== undefined && size !== undefined && (
+            <IconAction label={words.remove(font.label)} disabled={busy} onClick={onDelete}>
+              <Trash2Icon />
+            </IconAction>
+          )}
+        </div>
+        <div
+          role="status"
+          className="flex shrink-0 flex-col gap-1 text-xs text-pretty text-muted-foreground"
+        >
+          {font === null ? (
+            <p>{words.pick}</p>
+          ) : check === undefined ? (
+            slow && <p>{words.checking}</p>
+          ) : check === null ? (
+            <p className="text-destructive">
+              {font.file === undefined
+                ? words.notInstalled(font.label)
+                : words.notAFont(font.label)}
+            </p>
+          ) : (
+            fontNotes(kind, bold === undefined ? font : { ...font, bold }, check, size).map(
+              (note) => (
+                <p key={note.text} className={cn(note.warn && "text-foreground")}>
+                  {note.text}
+                </p>
+              ),
+            )
+          )}
+        </div>
       </div>
     </div>
   );
