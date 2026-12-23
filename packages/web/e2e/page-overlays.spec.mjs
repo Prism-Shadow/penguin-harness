@@ -1,0 +1,336 @@
+/**
+ * What a page has open over the window goes with that page: dialogs, menus and hints hang in the
+ * document's body, which hiding the page does not reach (lib/page-overlays.ts).
+ *
+ * - Given a dialog a page opened, its own, one the shell draws for it, an alert dialog or one of a
+ *   conversation, when its page is left, then no painted frame shows it over another page, and the
+ *   page that comes takes the keyboard, Escape and the scroll at once.
+ * - When the page comes back, then the dialog is there from its first frame, holds the window as
+ *   before, and gives the keyboard back to what opened it once it closes.
+ * - Given a menu or a picker, then it closes with its page and stays closed, also in a dialog that
+ *   comes back.
+ * - Given what was typed is not saved, then leaving asks first; "keep editing" leaves the words and
+ *   the caret, "discard" leaves without the dialog.
+ * - Back and Forward pressed faster than a page comes end with the dialog on its own page.
+ * - ⌘K leaves a page with a dialog open like any other way.
+ * - Given a page in a conversation's dock, then its dialog goes and comes with that page.
+ * - Given a phone, then the picker is a sheet, and closes with its page like the popover it stands for.
+ */
+import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { provisionAndLogin } from "./auth.mjs";
+import { paintedFrames } from "./painted-frames.mjs";
+
+const BASE = process.env.BASE_URL;
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
+/** A model with this key is refused by the mock. */
+const REFUSED = { provider: "custom", modelId: "claude-refused" };
+
+let project;
+let user;
+const ok = async (sent) => {
+  const answer = await sent;
+  expect([200, 201], await answer.text()).toContain(answer.status());
+  return answer.json();
+};
+
+test.beforeEach(async ({ page }) => {
+  user = `overlay_${randomUUID().slice(0, 8)}`;
+  await provisionAndLogin(page.request, user, "password123");
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "zh" });
+  project = (await ok(page.request.get(`${BASE}/api/projects`))).projects[0].projectId;
+  const at = { baseUrl: process.env.MOCK_URL, contextWindow: 200000 };
+  await ok(
+    page.request.put(`${BASE}/api/projects/${project}/models`, {
+      data: {
+        defaultModel: MODEL,
+        models: [
+          { ...MODEL, ...at, apiKey: "sk-mock" },
+          { ...REFUSED, ...at, apiKey: "sk-auth-bad" },
+        ],
+      },
+    }),
+  );
+  await page.addInitScript(paintedFrames);
+});
+
+const chat = async (page, model = MODEL) =>
+  (
+    await ok(
+      page.request.post(`${BASE}/api/projects/${project}/agents/default_agent/sessions`, {
+        data: model,
+      }),
+    )
+  ).session.sessionId;
+const pane = (page, id) => page.locator(`[data-workspace-page="${id}"][data-pane]`);
+const POPUPS =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]';
+/** What the kit has open that can be seen. */
+const over = (page) =>
+  page.evaluate((popups) => {
+    const seen = (e) => e.matches("[data-slot]") && e.checkVisibility();
+    return [...document.querySelectorAll(popups)].filter(seen).map((e) => e.dataset.slot);
+  }, POPUPS);
+const dialog = (page) =>
+  page.locator('[role="dialog"][data-open], [role="alertdialog"][data-open]');
+
+/**
+ * Goes elsewhere with `go`, and lists each pair of popup and page that was painted on the way, with
+ * the number of frames in which the page that came had none of `expected` over it.
+ */
+async function leave(page, go, expected, pages = "[data-workspace-page]") {
+  await page.evaluate(
+    ([popups, expected, pages]) => {
+      window.__pairs = new Set();
+      window.__bare = 0;
+      const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      const from = document.querySelector(`${pages}[data-pane]`).dataset.workspacePage;
+      window.__stop = window.__painted(() => {
+        const drawn = [...document.querySelectorAll(pages)].filter(
+          (e) => e.dataset.stands !== undefined || (e.dataset.pane && seen(e)),
+        );
+        // While one page stands for the next, only the first is drawn.
+        const front = (drawn.find((e) => e.dataset.stands !== undefined) ?? drawn[0])?.dataset
+          .workspacePage;
+        const open = [...document.querySelectorAll(popups)]
+          .filter((e) => e.matches("[data-slot]") && seen(e))
+          .map((e) => e.dataset.slot);
+        for (const slot of open) window.__pairs.add(`${slot} over ${front}`);
+        if (front !== from && expected && !open.includes(expected)) window.__bare += 1;
+      });
+    },
+    [POPUPS, expected, pages],
+  );
+  await go();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    window.__stop();
+    return { pairs: [...window.__pairs], bare: window.__bare };
+  });
+}
+
+const APPS = "catalog";
+const MODELS = "app:system_agent/models";
+const root = (page) => page.locator("#root");
+const caret = (page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    return [at.value, at.selectionStart, at.selectionEnd];
+  });
+
+/** The Models page, come to from App Center. */
+async function models(page) {
+  await page.goto(`${BASE}/apps`);
+  await page.locator('li[data-app="system_agent/models"] > button').first().click();
+  await expect(pane(page, MODELS)).toBeVisible();
+  await expect(page.getByRole("button", { name: "新增分组" })).toBeEnabled();
+}
+
+/** App Center is on screen, and nothing of the page before holds the window. */
+async function atApps(page) {
+  await expect(pane(page, APPS)).toBeVisible();
+  expect(await over(page)).toEqual([]);
+  await expect(root(page)).not.toHaveAttribute("aria-hidden");
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
+  await page.keyboard.press("Escape");
+  await expect(pane(page, APPS)).toBeVisible();
+}
+
+const DIALOGS = [
+  ["the page's own dialog", "dialog-content", "新增分组"],
+  ["a dialog the shell draws for the page", "dialog-content", "默认模型设置"],
+  ["an alert dialog", "alert-dialog-content", "更多操作", "恢复默认"],
+];
+for (const [kind, slot, button, entry] of DIALOGS)
+  test(`${kind} goes and comes with its page`, async ({ page }) => {
+    await models(page);
+    const opener = pane(page, MODELS).getByRole("button", { name: button }).first();
+    await opener.click();
+    if (entry) await page.getByRole("button", { name: entry }).click();
+    await expect(dialog(page)).toBeVisible();
+    await page.waitForTimeout(300);
+
+    const gone = await leave(page, () => page.goBack());
+    expect(gone.pairs.filter((pair) => !pair.endsWith(MODELS))).toEqual([]);
+    await atApps(page);
+
+    const back = await leave(page, () => page.goForward(), slot);
+    expect(back).toEqual({ pairs: [`${slot} over ${MODELS}`], bare: 0 });
+    await expect(root(page)).toHaveAttribute("aria-hidden", "true");
+    expect(await dialog(page).evaluate((e) => e.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(root(page)).not.toHaveAttribute("aria-hidden");
+    await expect(opener).toBeFocused();
+  });
+
+test("the dialog a refused key opens stays on the Models page", async ({ page }) => {
+  const id = await chat(page, REFUSED);
+  await page.goto(`${BASE}/chat/${id}`);
+  const box = pane(page, `chat:${id}`).locator("textarea").first();
+  // The words the mock refuses that key for.
+  await box.fill("auth dead test");
+  await box.press("Enter");
+  await page
+    .getByRole("button", { name: /更换 key/i })
+    .first()
+    .click();
+  await expect(dialog(page)).toBeVisible();
+  await page.waitForTimeout(600);
+
+  const gone = await leave(page, () => page.goBack());
+  expect(gone.pairs.filter((pair) => !pair.endsWith(MODELS))).toEqual([]);
+  await expect(pane(page, `chat:${id}`)).toBeVisible();
+  // The conversation has the keyboard: what is typed now is in its message box.
+  await page.keyboard.type("hello");
+  await expect(box).toHaveValue("hello");
+});
+
+test("a conversation's rename dialog comes back with its words and its caret", async ({ page }) => {
+  const id = await chat(page);
+  await ok(page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title: "Blue harbour" } }));
+  await models(page);
+  await page.locator(`[data-session-id="${id}"]`).first().click();
+  await pane(page, `chat:${id}`).locator("h1").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: /重命名/ }).click();
+  const field = dialog(page).getByRole("textbox");
+  await expect(field).toBeFocused();
+  await field.evaluate((e) => e.setSelectionRange(2, 6));
+
+  const gone = await leave(page, () => page.goBack());
+  expect(gone.pairs.filter((pair) => !pair.includes(id))).toEqual([]);
+  await expect(pane(page, MODELS)).toBeVisible();
+  const back = await leave(page, () => page.goForward(), "dialog-content");
+  expect(back).toEqual({ pairs: [`dialog-content over chat:${id}`], bare: 0 });
+  expect(await caret(page)).toEqual(["Blue harbour", 2, 6]);
+});
+
+test("words not saved are asked about, and kept with their caret", async ({ page }) => {
+  await models(page);
+  await page.getByRole("button", { name: "新增分组" }).first().click();
+  const field = dialog(page).getByRole("textbox").first();
+  await field.fill("Blue harbour");
+  await field.evaluate((e) => e.setSelectionRange(2, 6));
+  await page.goBack();
+  await page.getByRole("button", { name: "继续编辑" }).click();
+  await expect(page.locator("[data-unsaved-prompt]")).toHaveCount(0);
+  await expect(pane(page, MODELS)).toBeVisible();
+  await expect.poll(() => caret(page)).toEqual(["Blue harbour", 2, 6]);
+
+  await page.goBack();
+  const discard = page.getByRole("button", { name: "放弃修改" });
+  await expect(discard).toBeVisible();
+  const gone = await leave(page, () => discard.click());
+  expect(gone.pairs.filter((pair) => /^dialog-content over/.test(pair))).toEqual([
+    `dialog-content over ${MODELS}`,
+  ]);
+  await atApps(page);
+});
+
+test("a menu and a picker close with their page and stay closed", async ({ page }) => {
+  await models(page);
+  await page.getByRole("button", { name: "默认模型设置" }).first().click();
+  await dialog(page)
+    .getByRole("button", { name: /claude-4-8/ })
+    .first()
+    .click();
+  await expect.poll(() => over(page)).toContain("popover-content");
+  const gone = await leave(page, () => page.goBack());
+  expect(gone.pairs.filter((pair) => !pair.endsWith(MODELS))).toEqual([]);
+  await atApps(page);
+  // The dialog it stood in is back, without it.
+  const back = await leave(page, () => page.goForward(), "dialog-content");
+  expect(back).toEqual({ pairs: [`dialog-content over ${MODELS}`], bare: 0 });
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+
+  const id = await chat(page);
+  await ok(page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title: "Blue harbour" } }));
+  await page.locator(`[data-session-id="${id}"]`).first().click();
+  await pane(page, `chat:${id}`).locator("h1").first().click({ button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  const left = await leave(page, () => page.goBack());
+  expect(left.pairs.filter((pair) => !pair.includes(id))).toEqual([]);
+  expect(await over(page)).toEqual([]);
+  expect((await leave(page, () => page.goForward())).pairs).toEqual([]);
+});
+
+test("Back and Forward faster than a page comes leave the dialog on its page", async ({ page }) => {
+  await models(page);
+  await page.getByRole("button", { name: "默认模型设置" }).first().click();
+  await expect(dialog(page)).toBeVisible();
+  const { pairs } = await leave(page, () =>
+    page.evaluate(async () => {
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      for (const step of [-1, 1, -1, 1]) {
+        history.go(step);
+        for (let i = 0; i < 4; i += 1) await frame();
+      }
+    }),
+  );
+  expect(pairs).toEqual([`dialog-content over ${MODELS}`]);
+  await expect(pane(page, MODELS)).toBeVisible();
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("⌘K leaves a page with a dialog open", async ({ page }) => {
+  await models(page);
+  await page.getByRole("button", { name: "默认模型设置" }).first().click();
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(dialog(page)).toHaveCount(2);
+  await page.keyboard.type("应用中心");
+  await page
+    .getByRole("option", { name: /应用中心/ })
+    .first()
+    .click();
+  await atApps(page);
+  await leave(page, () => page.goBack());
+  await expect(pane(page, MODELS)).toBeVisible();
+  expect(await over(page)).toEqual(["dialog-content"]);
+  await expect(dialog(page)).toContainText("默认模型设置");
+});
+
+test("the dialog of a page in a dock goes and comes with that page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const id = await chat(page);
+  await page.goto(`${BASE}/chat/${id}`);
+  await pane(page, `chat:${id}`).getByTestId("dock-toggle-right").click();
+  const dock = page.getByTestId("dock").filter({ visible: true });
+  await dock.getByRole("button", { name: /^应用中心/ }).click();
+  await pane(page, APPS).locator('li[data-app="system_agent/models"] > button').first().click();
+  await pane(page, MODELS).getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("button", { name: "默认模型设置" }).click();
+  await expect(dialog(page)).toBeVisible();
+  await page.waitForTimeout(300);
+
+  const docked = '[data-workspace-page]:not([data-workspace-page^="chat:"])';
+  const gone = await leave(page, () => page.goBack(), undefined, docked);
+  expect(gone.pairs.filter((pair) => !pair.endsWith(MODELS))).toEqual([]);
+  await expect(pane(page, `chat:${id}`)).toBeVisible();
+  await atApps(page);
+  const back = await leave(page, () => page.goForward(), "dialog-content", docked);
+  expect(back).toEqual({ pairs: [`dialog-content over ${MODELS}`], bare: 0 });
+});
+
+test("a phone's picker closes with its page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = await chat(page);
+  await page.goto(`${BASE}/apps`);
+  await expect(pane(page, APPS)).toBeVisible();
+  await page.getByRole("banner").getByRole("button").first().click();
+  await page.locator(`[data-session-id="${id}"]`).first().click();
+  await pane(page, `chat:${id}`)
+    .getByRole("button", { name: /选择模型$/ })
+    .first()
+    .click();
+  await expect.poll(() => over(page)).toEqual(["sheet-content"]);
+  await page.waitForTimeout(300);
+  const gone = await leave(page, () => page.goBack());
+  expect(gone.pairs.filter((pair) => pair.endsWith(APPS))).toEqual([]);
+  await atApps(page);
+  expect((await leave(page, () => page.goForward())).pairs).toEqual([]);
+});
