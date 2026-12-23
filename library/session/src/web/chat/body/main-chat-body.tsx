@@ -3,6 +3,7 @@ import { Button, Skeleton } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
+import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
 import { DraftView } from "./draft-view";
@@ -117,15 +118,17 @@ const MainChatStream = memo(function MainChatStream({
     [showCopy, outline, stream.outlineOffset, stream.version, streamScrollRef, running, railFit],
   );
   return (
-    <MessageStream
-      items={showCopy && copy ? copy : allItems}
-      version={showCopy && copy ? -1 - copy.length : stream.version}
-      ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
-      scrollElRef={streamScrollRef}
-      onAddExcerpt={addComposerReference}
-      older={older}
-      outline={outlineNode}
-    />
+    <RunningSubagentsProvider subagents={stream.subagents}>
+      <MessageStream
+        items={showCopy && copy ? copy : allItems}
+        version={showCopy && copy ? -1 - copy.length : stream.version}
+        ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
+        scrollElRef={streamScrollRef}
+        onAddExcerpt={addComposerReference}
+        older={older}
+        outline={outlineNode}
+      />
+    </RunningSubagentsProvider>
   );
 });
 

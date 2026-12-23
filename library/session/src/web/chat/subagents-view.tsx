@@ -81,6 +81,7 @@ import {
 import { useChildSessions, useChildTranscript } from "./use-child-sessions";
 import { AgentTopologyView } from "./agent-topology-view";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
+import { RunningSubagentsProvider } from "./running-subagents";
 import { ownSend } from "./own-send";
 import { useListedAwayCover } from "./machine-cover";
 import { useAgentSkills } from "./use-agent-skills";
@@ -489,15 +490,17 @@ export function SubagentsView({
             <div className="relative isolate min-h-0 flex-1">
               {/* Keyed by child: switching nodes resets scroll-follow instead of carrying the old position over. */}
               {activeModel && childCtx ? (
-                <MessageStream
-                  key={active.sessionId}
-                  items={activeModel.items}
-                  version={embedded ? (embedded.lastActivityLocalMs ?? embedded.items.length) : 0}
-                  ctx={childCtx}
-                  scrollElRef={childStreamRef}
-                  onAddExcerpt={addChildExcerpt}
-                  findRegion="subagent"
-                />
+                <RunningSubagentsProvider subagents={subagents}>
+                  <MessageStream
+                    key={active.sessionId}
+                    items={activeModel.items}
+                    version={embedded ? (embedded.lastActivityLocalMs ?? embedded.items.length) : 0}
+                    ctx={childCtx}
+                    scrollElRef={childStreamRef}
+                    onAddExcerpt={addChildExcerpt}
+                    findRegion="subagent"
+                  />
+                </RunningSubagentsProvider>
               ) : (
                 <PaneState title={childRead?.error ?? S.common.loading} />
               )}
