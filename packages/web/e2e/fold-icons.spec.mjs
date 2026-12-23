@@ -7,7 +7,9 @@
  *   drawn once: it never moves by more than half a pixel, and it never fades.
  * - And help, archived chats and Settings, which stand in a row at the open sidebar's foot and in a
  *   column over the picture in the folded one, are two sets: neither ever leaves its own place, and
- *   at rest one of them is seen, the state's own, and can be pressed.
+ *   in every frame each icon is whole in one of the two, not dimmed and not under the card's edge.
+ *   At rest one set is seen, the state's own, and can be pressed.
+ * - And meanwhile the keyboard reaches each of them once, and a press the one that is seen.
  * - And the folder of a group in the conversation list opens and closes in one step.
  *
  * What is shared is found by name, whatever draws it, so a rail of its own that takes the column's
@@ -56,7 +58,7 @@ function installRecorder(foot) {
         const { left, top, width } = icon.getBoundingClientRect();
         if (width === 0) continue;
         if (!found.has(name)) found.set(name, []);
-        found.get(name).push({ icon, left, top, opacity: opacity(icon) });
+        found.get(name).push({ icon, left, top, width, opacity: opacity(icon) });
       }
     return found;
   };
@@ -77,6 +79,7 @@ function installRecorder(foot) {
   let shared = new Map();
   /** The foot's icons, each with its place in the open sidebar and in the folded one. */
   let placed = new Map();
+  const cardEdge = () => document.querySelector(".shell-card").getBoundingClientRect().left;
   const isFolded = () => document.querySelector('.ui-shell[data-sidebar="collapsed"]') !== null;
   /** What a press on the middle of an icon meets is its own control. */
   const takesPress = ({ icon }) => {
@@ -151,8 +154,11 @@ function installRecorder(foot) {
             if (opacity < was.opacity - 0.001) note(name, "faded by", was.opacity - opacity);
           }
         }
-        for (const [name, places] of placed)
-          for (const { icon, left, top } of now.get(name) ?? []) {
+        const edge = cardEdge();
+        for (const [name, places] of placed) {
+          let most = 0;
+          for (const { icon, left, top, width, opacity } of now.get(name) ?? []) {
+            most = Math.max(most, opacity * Math.min(1, Math.max(0, (edge - left) / width)));
             const own = [places.open, places.folded].find((place) => place.icon === icon);
             if (own === undefined) {
               note(name, "neither the row's nor the column's", 1);
@@ -161,6 +167,8 @@ function installRecorder(foot) {
             const moved = Math.max(Math.abs(left - own.left), Math.abs(top - own.top));
             if (moved > STILL) note(name, "moved from its own place, px", moved);
           }
+          if (most < 0.999) note(name, "whole in neither place, short by", 1 - most);
+        }
       }
       const rest = icons();
       for (const [name, places] of placed) {
@@ -255,6 +263,44 @@ test("a conversation", async ({ page }) => {
   test.setTimeout(120_000);
   await conversation(page, await prepare(page, "icons_chat"));
   await holdStill(page, [...ROW, ...NAV, "icons_chat", "下侧栏", "右侧栏"]);
+});
+
+test("the foot's icons are reached once on the way, and a press takes the one seen", async ({
+  page,
+}) => {
+  await conversation(page, await prepare(page, "icons_foot"));
+  for (const way of ["folding", "unfolding"]) {
+    const { names, pressed } = await page.evaluate(async () => {
+      const foot = document.querySelector('[data-slot="sidebar-footer"]');
+      const buttons = [...foot.querySelectorAll("[data-only] button")];
+      document.querySelector('[data-slot="window-nav"] button').click();
+      await new Promise((done) => requestAnimationFrame(done));
+      const runs = document
+        .getAnimations()
+        .filter((run) => run.id === "fold" || run.transitionProperty === "--fold");
+      for (const run of runs) {
+        run.pause();
+        run.currentTime = 60;
+      }
+      const reached = buttons.filter(
+        (el) => el.tabIndex === 0 && el.closest('[aria-hidden="true"]') === null,
+      );
+      const edge = document.querySelector(".shell-card").getBoundingClientRect().left;
+      const pressed = buttons
+        .map((el) => ({ el, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.right < edge)
+        .map(({ el, box }) =>
+          el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+        );
+      const names = reached.map((el) => el.getAttribute("aria-label"));
+      for (const run of runs) run.finish();
+      return { names, pressed };
+    });
+    expect(names, way).toEqual(FOOT);
+    expect(pressed.length, way).toBeGreaterThanOrEqual(3);
+    expect(pressed, way).not.toContain(false);
+    await page.waitForTimeout(600);
+  }
 });
 
 test("a group's folder turns in one step, at full strength", async ({ page }) => {
