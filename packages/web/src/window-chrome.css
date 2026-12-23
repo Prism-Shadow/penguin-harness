@@ -721,18 +721,18 @@
   }
   /* The drawer's button after the traffic lights, and a chat's title after the button. */
   :root[data-window-platform="mac"] .ui-shell .pk-app-shell-header {
-    padding-inline-start: calc(var(--window-lights-room) - 4px);
+    padding-inline-start: var(--window-lights-room);
   }
   :root[data-window-platform="mac"]
     [data-slot="sidebar-inset"][data-has-phone-bar]:not([data-has-banner])
     [data-top-row] {
-    padding-inline-start: calc(var(--window-lights-room) - 4px + var(--spacing) * 9);
+    padding-inline-start: calc(var(--window-lights-room) + var(--spacing) * 9);
   }
   /* The button is wider beside a count (app-layout.tsx, PhoneTopBar). */
   :root[data-window-platform="mac"]
     [data-slot="sidebar-inset"][data-has-phone-bar][data-phone-count]:not([data-has-banner])
     [data-top-row] {
-    padding-inline-start: calc(var(--window-lights-room) - 4px + var(--spacing) * 17);
+    padding-inline-start: calc(var(--window-lights-room) + var(--spacing) * 17);
   }
   /* The sheet covers the row, so its column starts below the traffic lights. */
   :root[data-window-controls] [data-slot="sidebar"][data-mobile="true"] {
