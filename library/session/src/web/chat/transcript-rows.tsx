@@ -517,7 +517,8 @@ export function TranscriptRows({
     const top = text.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     const pixels = window.devicePixelRatio || 1;
     const off = (top - text.top) * pixels;
-    const rest = (off - Math.round(off)) / pixels;
+    // The reader scrolls by whole pixels too: what is less than one is all the browser's.
+    const rest = (Math.abs(off) < 1 ? off : off - Math.round(off)) / pixels;
     // The layout itself counts in 64ths of a px.
     if (Math.abs(rest) < 1 / 64) return;
     evenRef.current -= rest;

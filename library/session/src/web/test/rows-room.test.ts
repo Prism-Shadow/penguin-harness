@@ -170,26 +170,32 @@ it("keeps the page as tall and the text in place as the reader leaves the end an
   expect(lastRow()).toBeCloseTo(before.last, 3);
 });
 
-it("keeps the text on its pixel when a picture above it arrives", async () => {
-  following = false;
-  await scrollTo(end() - 3000);
-  // Rows came in above, and this layout does not scroll after the text: read the screen again.
-  await scrollTo(top);
-  const onScreen = () =>
-    [...scroller.querySelectorAll<HTMLElement>("[data-stream-block]")].find(
-      (el) => el.getBoundingClientRect().bottom > 0,
-    )!;
-  const text = onScreen();
-  const stood = text.getBoundingClientRect().top;
-  const above = (text.previousElementSibling as HTMLElement).dataset["streamBlock"]!;
-  late.set(Number(above.slice(4)), 110.75);
-  // The browser follows the text by whole pixels, and says that it scrolled.
-  await scrollTo(top + 111);
-  expect(onScreen()).toBe(text);
-  expect(text.getBoundingClientRect().top).toBeCloseTo(stood, 3);
-});
+/** Pictures the browser follows by 111 px: it may leave more than half of one. */
+const PICTURES = [110.75, 110.1875];
 
-it("keeps the text on its pixel when a picture above it in the same reply arrives", async () => {
+it.each(PICTURES)(
+  "keeps the text on its pixel when a picture of %s px above it arrives",
+  async (picture) => {
+    following = false;
+    await scrollTo(end() - 3000);
+    // Rows came in above, and this layout does not scroll after the text: read the screen again.
+    await scrollTo(top);
+    const onScreen = () =>
+      [...scroller.querySelectorAll<HTMLElement>("[data-stream-block]")].find(
+        (el) => el.getBoundingClientRect().bottom > 0,
+      )!;
+    const text = onScreen();
+    const stood = text.getBoundingClientRect().top;
+    const above = (text.previousElementSibling as HTMLElement).dataset["streamBlock"]!;
+    late.set(Number(above.slice(4)), picture);
+    // The browser follows the text by whole pixels, and says that it scrolled.
+    await scrollTo(top + 111);
+    expect(onScreen()).toBe(text);
+    expect(text.getBoundingClientRect().top).toBeCloseTo(stood, 3);
+  },
+);
+
+it.each(PICTURES)("does so when one of %s px arrives in the same reply", async (height) => {
   following = false;
   const row = 31;
   await scrollTo(end() - 9000);
@@ -202,7 +208,7 @@ it("keeps the text on its pixel when a picture above it in the same reply arrive
   await scrollTo(partOf(text!).at + 20);
   expect(picture!.getBoundingClientRect().bottom).toBeLessThan(0);
   const stood = text!.getBoundingClientRect().top;
-  late.set(row, 110.75);
+  late.set(row, height);
   await scrollTo(top + 111);
   expect(text!.getBoundingClientRect().top).toBeCloseTo(stood, 3);
 });
