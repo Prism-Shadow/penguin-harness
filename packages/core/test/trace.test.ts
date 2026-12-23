@@ -564,15 +564,43 @@ describe("Writer", () => {
       }
     });
 
-    it("makes a copy that failed again only a while later, or as it is closed", async () => {
-      const { writer, path } = await gapped();
-      vi.mocked(writeFile).mockClear().mockRejectedValueOnce(new Error("no quota"));
-      expect(await writer.saveUnsaved()).toBe(false);
-      expect(await writer.saveUnsaved()).toBe(false);
-      expect(writeFile).toHaveBeenCalledTimes(1);
-      expect(await letters(path)).toBe("a_c");
-      expect(await writer.close()).toBe(true);
-      expect(await letters(path)).toBe("abc");
+    describe("a copy that failed", () => {
+      /** Refuses the next copy after it took `ms`. */
+      const refuseCopy = (ms: number) =>
+        vi.mocked(writeFile).mockImplementationOnce(() => {
+          vi.setSystemTime(Date.now() + ms);
+          return Promise.reject(new Error("no quota"));
+        });
+
+      it.each([
+        ["at the next attempt when it took no time", 0, 0],
+        ["after five times as long as it took", 400, 2000],
+        ["after 15 seconds at the latest", 60_000, 15_000],
+      ])("is made again %s", async (_when, took, rest) => {
+        const { writer, path } = await gapped();
+        vi.useFakeTimers({ toFake: ["Date"] });
+        refuseCopy(took);
+        expect(await writer.saveUnsaved()).toBe(false);
+        vi.mocked(writeFile).mockClear();
+        if (rest > 0) {
+          vi.setSystemTime(Date.now() + rest - 1);
+          expect(await writer.saveUnsaved()).toBe(false);
+          expect(writeFile).not.toHaveBeenCalled();
+          expect(await letters(path)).toBe("a_c");
+          vi.setSystemTime(Date.now() + 1);
+        }
+        expect(await writer.saveUnsaved()).toBe(true);
+        expect(await letters(path)).toBe("abc");
+      });
+
+      it("is made again at once as the writer is closed", async () => {
+        const { writer, path } = await gapped();
+        vi.useFakeTimers({ toFake: ["Date"] });
+        refuseCopy(60_000);
+        expect(await writer.saveUnsaved()).toBe(false);
+        expect(await writer.close()).toBe(true);
+        expect(await letters(path)).toBe("abc");
+      });
     });
 
     it("removes the copy a crash left once the Session is continued", async () => {
