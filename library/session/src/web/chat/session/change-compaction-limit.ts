@@ -1,5 +1,5 @@
 /**
- * Changes an Agent's compaction threshold from its conversation: the context panel's cutter, and
+ * Changes an Agent's compaction threshold from its conversation: the context panel's menu, and
  * the button of the notice about a model that can't hold it. The setting is the Agent's and holds
  * in all its conversations: the line says so, with Undo to put the old value back.
  */
@@ -28,7 +28,7 @@ export async function changeCompactionLimit({
   /** Runs after the change, and again after Undo. */
   onSaved: (tokens: number) => void;
 }): Promise<void> {
-  /** A failure is said here, and thrown on: the cutter's dialog and the notice then stay. */
+  /** A failure is said here, and thrown on: the confirmation and the notice then stay. */
   const save = async (maxContextLength: number) => {
     try {
       await api.putAgentConfig(

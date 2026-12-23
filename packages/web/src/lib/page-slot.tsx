@@ -79,6 +79,14 @@ export function PageUnderRow({ off = false, children }: { off?: boolean; childre
   );
 }
 
+/**
+ * Whether an event is on the edge between two panes. Taking it to size them works in neither, so
+ * the pane at work stays the one: another in its place renders all that shows it, which would hold
+ * up the first frame of the drag.
+ */
+const onEdge = (target: EventTarget) =>
+  target instanceof Element && target.closest('[data-dock-edge], [role="separator"]') !== null;
+
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
   id,
@@ -208,9 +216,11 @@ export function PageSlot({
           setLingering(false);
       }}
       onPointerDownCapture={({ target }) => {
-        if (!(target instanceof Element && target.hasAttribute("data-dock-edge"))) activate();
+        if (!onEdge(target)) activate();
       }}
-      onFocusCapture={activate}
+      onFocusCapture={({ target }) => {
+        if (!onEdge(target)) activate();
+      }}
     >
       <PageIdentity.Provider value={page}>
         <PaneFocus.Provider value={focused}>
