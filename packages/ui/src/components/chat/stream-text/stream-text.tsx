@@ -36,12 +36,23 @@
  * once done.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { ComponentType, ReactNode, RefObject } from "react";
 import { LinkedText } from "../../content/linked-text/linked-text";
 import { Md } from "../../content/prose/prose";
 import { arrivalText, pinArrivals } from "../../content/prose/stream-arrivals";
+import type { RevealArrival } from "../../content/prose/stream-arrivals";
 import { StreamingCaret } from "../assistant-text/streaming-caret";
 import { useStreamReveal } from "../assistant-text/use-stream-reveal";
+
+/** What draws a stretch of revealed Markdown is handed. */
+export interface StreamBodyProps {
+  /** The text on screen so far. */
+  text: string;
+  /** More of it is coming, or its last runs are still fading in. */
+  streaming: boolean;
+  /** The runs still fading in, for `data-arrive`. */
+  arrivals?: readonly RevealArrival[];
+}
 
 export interface StreamTextProps {
   /** The text received so far. */
@@ -50,6 +61,12 @@ export interface StreamTextProps {
   streaming: boolean;
   /** `markdown` (default) renders through Md, blocks growing as typed; `plain` renders the text verbatim in a `<pre>`. */
   format?: "markdown" | "plain";
+  /**
+   * Draws the revealed `markdown` text in place of `Md`, which it is handed the props of: a reply
+   * whose Markdown carries blocks of another language. A stable component, since it is an element
+   * type, and the same one for the whole stream.
+   */
+  Body?: ComponentType<StreamBodyProps>;
   /** The host's own look: its type, padding and ink. */
   className?: string;
   /** Classes the host takes once the text is whole (a height cap with its scroll). */
@@ -112,6 +129,7 @@ export function StreamText({
   text,
   streaming,
   format = "markdown",
+  Body = Md,
   className = "",
   settledClassName = "",
   children,
@@ -145,7 +163,7 @@ export function StreamText({
   return (
     <div ref={setHost} className={`ui-stream ${look}`.trimEnd()} data-state={state} {...settle}>
       {/* Re-renders the revealed text directly while live; memoized, so a settled body skips the re-parse, and code blocks highlight once on settle (see prose.tsx). */}
-      <Md text={revealed} streaming={live || fading} arrivals={arrivals} />
+      <Body text={revealed} streaming={live || fading} arrivals={arrivals} />
       {live && <StreamingCaret />}
       {!live && children}
     </div>

@@ -73,7 +73,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 
 下表中的插件随 PenguinHarness 一起提供，已经在你的电脑或服务器上，装到 Agent 上不需要下载，断网也能装。不在表中的 Agent 插件来自[插件索引](https://github.com/Prism-Shadow/penguin-harness-plugins)，安装时才下载。
 
-**新 `default_agent` 预装**一列说明：每个 Project 自带的内置 Agent `default_agent`（名为 General Agent）在 Project 创建时是否已经装好这个插件。表中的每个插件都可以在**插件**页装到你的其他 Agent 上。
+**新 `default_agent` 预装**一列说明：每个 Project 自带的内置 Agent `default_agent`（名为 General Agent）在 Project 创建时是否已经装好这个插件。表中的每个插件都可以在**插件**页装到你的其他 Agent 上。自进化模式和浮冰在创建 Agent 时默认勾选，不需要时取消即可。
 
 | 插件 | 包名 | 新 `default_agent` 预装 |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | 电脑操作 | `@penguinharness/computer-use` | 是 |
 | 数据分析 | `@penguinharness/data-analysis` | 是 |
 | 默认自进化工具包 | `@penguinharness/default-rsi-toolkit` | 是 |
+| 浮冰 | `@penguinharness/floe` | 是 |
 | 目标模式 | `@penguinharness/goal` | 是 |
 | 模型开发 | `@penguinharness/model-development` | 是 |
 | 多模态工具 | `@penguinharness/multimodal-tools` | 是 |
@@ -101,7 +102,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | Firecrawl 搜索 | `@penguinharness/use-firecrawl` | 否 |
 
 - `default_agent` 只在创建时装一次插件，之后升级 PenguinHarness 不会给它增删插件。多模态工具从 0.2.19 起才有，在那之前创建的 `default_agent` 没有它，请在**插件**页安装。不再预装的插件（例如 Firecrawl 搜索）会一直留在已有的 `default_agent` 上，直到你卸载它。
-- 你在 Web App 创建的 Agent 一开始只带[自进化模式](/self-evolution-mode)，没有其他插件。在**创建 Agent** 对话框的**插件**字段里挑选它需要的插件，或者之后再装。
+- 你在 Web App 创建的 Agent 一开始只带[自进化模式](/self-evolution-mode)和浮冰，没有其他插件。在**创建 Agent** 对话框的**插件**字段里挑选它需要的插件，或者之后再装。
 - 默认 Project 的客服 Agent「PenguinHarness Support」自带「PenguinHarness 问答助手」。
 - 服务端插件（例如 Agent 沙箱后端）运行在服务端而不是 Agent 上，这里不列出，见[服务端插件](/skills#服务端插件)。
 

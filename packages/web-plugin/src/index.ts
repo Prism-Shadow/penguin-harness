@@ -61,6 +61,8 @@ export type {
   LinkAction,
   LinkRow,
   Ordered,
+  ReplyBlocks,
+  ReplyBodyProps,
   ServerModuleData,
   SessionHandover,
   SettingsPageProps,

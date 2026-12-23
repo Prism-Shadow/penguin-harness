@@ -1,0 +1,473 @@
+/*
+ * The inside of a Floe plate: its rhythm, its columns and its type. The plate's own edge and fill
+ * are utilities and the theme's `ui-floe` recipe; nothing here sets a colour outside the tokens.
+ *
+ * A plate is a size container, so its parts answer to its own width. The rules are unlayered for
+ * the reason prose.css gives: the reply's reading type is, and a block must hold against it.
+ */
+.floe-plate {
+  container-type: inline-size;
+  margin: calc(var(--ui-space-unit) * 4) 0;
+  overflow: hidden;
+  --_pad: calc(var(--ui-space-unit) * 4);
+}
+.floe-plate[data-reveal] {
+  animation: floe-reveal var(--ui-dur-reveal) var(--ui-ease-out) both;
+}
+@keyframes floe-reveal {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floe-plate[data-reveal] {
+    animation: none;
+  }
+}
+
+/* The head, the body and the foot of a plate. */
+.floe-plate > .floe-head {
+  padding: var(--_pad) var(--_pad) 0;
+}
+.floe-plate > .floe-body {
+  padding: var(--_pad);
+}
+.floe-plate > .floe-head + .floe-body {
+  padding-top: calc(var(--ui-space-unit) * 3);
+}
+.floe-plate > .floe-foot {
+  padding: calc(var(--ui-space-unit) * 2) var(--_pad);
+  border-top: 1px solid var(--ui-line-muted);
+}
+.floe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--ui-space-unit) * 3);
+}
+.floe-titles {
+  min-width: 0;
+}
+.floe-title {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ui-space-unit) * 2);
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-note,
+.floe-foot,
+.floe-stat-label,
+.floe-evidence {
+  font-size: var(--ui-text-small-size);
+  line-height: var(--ui-text-small-lh);
+  color: var(--ui-fg-muted);
+}
+.floe-foot,
+.floe-evidence,
+.floe-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--ui-space-unit) * 2);
+}
+.floe-evidence {
+  column-gap: calc(var(--ui-space-unit) * 3);
+}
+.floe-body,
+.floe-stack {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: calc(var(--ui-space-unit) * 4);
+}
+.floe-stack[hidden] {
+  display: none;
+}
+
+/* A titled part of a plate: ruled off from what comes before it, never boxed. */
+.floe-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: calc(var(--ui-space-unit) * 3);
+}
+.floe-body > * + .floe-section,
+.floe-stack > * + .floe-section,
+.floe-body > .floe-section:not(:last-child),
+.floe-stack > .floe-section:not(:last-child) {
+  border-top: 1px solid var(--ui-line-muted);
+  padding-top: calc(var(--ui-space-unit) * 4);
+}
+.floe-body > .floe-section:first-child,
+.floe-stack > .floe-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* Figures side by side: columns with a hairline between them. */
+.floe-stats {
+  --_min: 9.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--_min), 1fr));
+  gap: calc(var(--ui-space-unit) * 4) 0;
+  /* Every figure stands behind a rule and its room. The ones that start a line, the first and any
+     that wrap, have theirs cut off, so each line starts at the block's own edge. */
+  margin-left: calc(var(--ui-space-unit) * -4);
+  clip-path: inset(0 0 0 calc(var(--ui-space-unit) * 4 - 2px));
+}
+/* Four stand in one line or two by two, never three and one. The least width of a column is half
+   the line for as long as the line is short of four of them; the factor makes that a switch. */
+.floe-stats:has(> :nth-child(4):last-child),
+.floe-grid:is(:not([data-columns]), [data-columns="4"]):has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(
+      max(
+        var(--_min),
+        min(50% - var(--_gap, 0px), (4 * var(--_min) + 3 * var(--_gap, 0px) - 100%) * 999)
+      ),
+      1fr
+    )
+  );
+}
+.floe-stats > .floe-stat {
+  border-left: 1px solid var(--ui-line-muted);
+  padding: 0 calc(var(--ui-space-unit) * 4 - 1px);
+}
+.floe-stat {
+  min-width: 0;
+}
+.floe-figure {
+  font-size: 1.75rem;
+  line-height: 1.25;
+  font-weight: var(--ui-weight-strong);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  /* A unit stays in one piece ("570万元"); only a figure wider than its place breaks. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.floe-figure-text {
+  font-size: 1.125rem;
+  line-height: calc(1.75rem * 1.25);
+  font-weight: var(--ui-weight-strong);
+  overflow-wrap: anywhere;
+}
+.floe-stat-change {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--ui-space-unit) * 2);
+}
+
+.floe-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--ui-space-unit) * 4);
+}
+.floe-row > * {
+  min-width: min(100%, 11rem);
+  flex: 1 1 11rem;
+}
+.floe-row:has(> :nth-child(4):last-child) > * {
+  --_gap: calc(var(--ui-space-unit) * 4);
+  flex-basis: max(11rem, min(50% - var(--_gap), (4 * 11rem + 3 * var(--_gap) - 100%) * 999));
+}
+.floe-row > .floe-inline {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.floe-row[data-align="center"] {
+  align-items: center;
+}
+.floe-row[data-align="end"] {
+  align-items: flex-end;
+}
+.floe-grid {
+  --_min: 12rem;
+  --_gap: calc(var(--ui-space-unit) * 4);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: calc(var(--ui-space-unit) * 4);
+}
+.floe-grid[data-columns="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.floe-grid[data-columns="2"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(12rem, 40%)), 1fr));
+}
+.floe-grid[data-columns="3"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(9rem, 28%)), 1fr));
+}
+.floe-grid[data-columns="4"] {
+  --_min: 8rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 21%)), 1fr));
+}
+.floe-cell {
+  min-width: 0;
+}
+/* Plates set side by side on the page share the row's gap and its height. */
+:is(.floe-row, .floe-grid, .floe-cell, .floe-stack) > .floe-plate {
+  margin: 0;
+}
+.floe-cell > .floe-plate {
+  height: 100%;
+}
+:is(.floe-row, .floe-grid):not(.floe *) {
+  margin: calc(var(--ui-space-unit) * 4) 0;
+}
+
+/* Tabs sit on the plate's top edge, their rule across its whole width. */
+.floe-tabs {
+  margin: calc(var(--_pad) * -1) calc(var(--_pad) * -1) 0;
+  padding: 0 calc(var(--ui-space-unit) * 1);
+  border-bottom: 1px solid var(--ui-line);
+}
+.floe-tabs > * {
+  border-bottom: 0;
+}
+.floe-details-title {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: calc(var(--ui-space-unit) * 2);
+  text-align: left;
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-details-title:focus-visible {
+  outline: var(--ui-focus-ring);
+  outline-offset: var(--ui-focus-ring-offset);
+}
+.floe-details-body {
+  padding-top: calc(var(--ui-space-unit) * 3);
+}
+
+.floe-callout {
+  display: flex;
+  gap: calc(var(--ui-space-unit) * 3);
+}
+.floe-callout-mark {
+  display: grid;
+  width: calc(var(--ui-space-unit) * 8);
+  height: calc(var(--ui-space-unit) * 8);
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: var(--ui-radius-md);
+}
+.floe-callout-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--ui-space-unit) * 1);
+}
+
+/* Steps and timelines: a mark column with one line down it. */
+.md-body .floe-thread,
+.floe-thread {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: floe-step;
+}
+.md-body .floe-thread-item,
+.floe-thread-item {
+  --_mark: calc(var(--ui-space-unit) * 6);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--_mark) minmax(0, 1fr);
+  gap: calc(var(--ui-space-unit) * 3);
+  margin: 0;
+  padding-bottom: calc(var(--ui-space-unit) * 4);
+}
+.floe-thread-item:last-child {
+  padding-bottom: 0;
+}
+.floe-thread-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--_mark) + var(--ui-space-unit));
+  bottom: var(--ui-space-unit);
+  left: calc(var(--_mark) / 2);
+  border-left: 1px solid var(--ui-line);
+}
+.floe-step-mark {
+  display: grid;
+  width: var(--_mark);
+  height: var(--_mark);
+  place-items: center;
+  border: 1px solid var(--ui-line-emphasis);
+  border-radius: 9999px;
+  font-size: var(--ui-text-small-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-fg-muted);
+  counter-increment: floe-step;
+}
+.floe-step-mark:empty::before {
+  content: counter(floe-step);
+}
+.floe-thread-item[data-status="done"] > .floe-step-mark {
+  border-color: transparent;
+  background-color: var(--ui-tone-success-bg);
+  color: var(--ui-tone-success-fg);
+}
+.floe-thread-item[data-status="now"] > .floe-step-mark {
+  border-color: var(--ui-accent);
+  background-color: var(--ui-accent);
+  color: var(--ui-accent-fg);
+}
+.floe-event-mark {
+  width: calc(var(--ui-space-unit) * 2.5);
+  height: calc(var(--ui-space-unit) * 2.5);
+  margin: calc(var(--ui-space-unit) * 1.25) auto 0;
+  border: 2px solid var(--ui-line-emphasis);
+  border-radius: 9999px;
+}
+.floe-thread-item[data-status="done"] > .floe-event-mark {
+  border-color: var(--ui-tone-success-emphasis);
+  background-color: var(--ui-tone-success-emphasis);
+}
+.floe-thread-item[data-status="now"] > .floe-event-mark {
+  border-color: var(--ui-accent);
+  background-color: var(--ui-accent);
+}
+.floe-thread-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: calc(var(--ui-space-unit) * 1);
+}
+.floe-thread[data-kind="Steps"] .floe-thread-body {
+  padding-top: calc(var(--ui-space-unit) * 0.5);
+}
+.floe-thread-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--ui-space-unit) * 2);
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-thread-item[data-status="todo"] .floe-thread-title {
+  font-weight: var(--ui-weight-body);
+  color: var(--ui-fg);
+}
+
+/* An evolution: the verdict first, in the largest words on the card. */
+.floe-verdict {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(var(--ui-space-unit) * 1);
+  font-size: var(--ui-text-small-size);
+  color: var(--ui-fg-muted);
+}
+.floe-stages > [data-now] {
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-fact {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  gap: calc(var(--ui-space-unit) * 1) calc(var(--ui-space-unit) * 4);
+  border-top: 1px solid var(--ui-line-muted);
+  padding-top: calc(var(--ui-space-unit) * 3);
+}
+/* A heading inside a table of points: what follows was measured, or judged. */
+.md-body .floe-table-group,
+.floe-table-group {
+  border: 0;
+  background: none;
+  padding: calc(var(--ui-space-unit) * 4) calc(var(--ui-space-unit) * 2)
+    calc(var(--ui-space-unit) * 1);
+  text-align: left;
+  font-size: var(--ui-text-small-size);
+  line-height: var(--ui-text-small-lh);
+  font-weight: normal;
+  color: var(--ui-fg-muted);
+}
+.floe-fact > .floe-stat-label {
+  padding-top: 0.1em;
+}
+.md-body .floe-list,
+.floe-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+.md-body .floe-list > li + li,
+.floe-list > li + li {
+  margin: calc(var(--ui-space-unit) * 1) 0 0;
+}
+
+/* A block stands in the reply's `.md-body`, whose list and paragraph rules are for reading. The
+   block's own lists (a legend, a thread) are layout; only its Markdown and its bullets are text. */
+.md-body .floe :is(p, ul, ol, li):where(:not(.floe-md *, .floe-list, .floe-list *)) {
+  margin: 0;
+}
+.md-body .floe :is(ul, ol):where(:not(.floe-md *, .floe-list)) {
+  padding-left: 0;
+  list-style: none;
+}
+
+/* The reply's text inside a block: the block's size, and no margin at its edges. */
+.floe .floe-md :is(p, li) {
+  line-height: 1.6;
+}
+/* Code in a block is short. The prose rule stands a guessed 400px in for code that is off screen,
+   which makes the whole plate jump as the code first comes into view. */
+.floe .floe-md pre {
+  content-visibility: visible;
+}
+.floe .floe-md > :first-child {
+  margin-top: 0;
+}
+.floe .floe-md > :last-child {
+  margin-bottom: 0;
+}
+
+/* A name is not a figure: beside two of them it has twice their room, and where that is not enough
+   it takes a line of its own. */
+@container (min-width: 46rem) {
+  .floe-stats:has(> .floe-stat[data-wide]:nth-child(3)) {
+    grid-template-columns: 1fr 1fr 2fr;
+  }
+}
+@container (max-width: 45.99rem) {
+  .floe-stats > .floe-stat[data-wide] {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 26rem) {
+  /* The heading over a count of trials already says how many there are. */
+  .floe-table-of {
+    display: none;
+  }
+  /* Four columns of points in a phone's width: the headings wrap, and the cells stand closer. */
+  .floe-table thead th {
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .md-body .floe-table-group,
+  .floe-table :is(th, td) {
+    padding-inline: calc(var(--ui-space-unit) * 1.25);
+  }
+  .floe-fact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .floe-stats {
+    --_min: 7rem;
+  }
+}
+@media (max-width: 26rem) {
+  .floe-plate {
+    --_pad: calc(var(--ui-space-unit) * 3);
+  }
+}

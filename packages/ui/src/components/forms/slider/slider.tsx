@@ -40,6 +40,8 @@ export interface SliderProps {
   error?: ReactNode;
   /** Decimals of the readout; default from `step`. */
   decimals?: number;
+  /** Writes the value itself (a currency, a percentage), in place of the unit and the decimals. */
+  format?: (value: number) => string;
   id?: string;
 }
 
@@ -113,16 +115,18 @@ export function Slider({
   hint,
   error,
   decimals,
+  format,
   id,
 }: SliderProps): ReactElement {
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const belowId = useId();
   const places = decimals ?? decimalsOf(step ?? 1);
-  const figure = (n: number) => n.toFixed(places);
+  const figure = format ?? ((n: number) => n.toFixed(places));
+  const suffix = format === undefined ? unitSuffix(unit) : "";
   // The browser keeps the thumb inside the range, so the readout does too.
   const shown = figure(Math.min(max, Math.max(min, value)));
-  const spoken = `${shown}${unitSuffix(unit)}`;
+  const spoken = `${shown}${suffix}`;
   // As wide as the widest figure the range can show, so the track never shifts as it moves.
   const width = Math.max(figure(min).length, figure(max).length);
   const bad = Boolean(error);
@@ -166,7 +170,7 @@ export function Slider({
           <span className="inline-block text-right" style={{ minWidth: `${width}ch` }}>
             {shown}
           </span>
-          {unitSuffix(unit)}
+          {suffix}
         </span>
       </div>
       {bad ? (

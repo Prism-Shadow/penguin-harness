@@ -1,0 +1,304 @@
+// @vitest-environment jsdom
+/**
+ * A Floe reply on a real page: what the reader does to it survives the rest of the stream, its
+ * buttons only ever fill the composer, and a report's buttons belong to its card.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, createElement, useState } from "react";
+import { A2uiActionsProvider } from "../src/components/content/a2ui/actions";
+import type { A2uiActions, A2uiDrafts } from "../src/components/content/a2ui/actions";
+import { FloeReply } from "../src/components/content/floe";
+import { click, mount, unmountAll } from "./helpers/dom";
+
+afterEach(unmountAll);
+
+/** Mounts a reply and returns how to let more of its text arrive. */
+async function reply(text: string, options: Partial<A2uiActions> & { streaming?: boolean } = {}) {
+  const { streaming = false, ...actions } = options;
+  let put: (next: { text: string; streaming: boolean }) => void = () => {};
+  const value: A2uiActions = { interactive: true, fill: () => {}, lang: "en", ...actions };
+  function Host() {
+    const [now, setNow] = useState({ text, streaming });
+    put = setNow;
+    return createElement(A2uiActionsProvider, { value, children: createElement(FloeReply, now) });
+  }
+  await mount(createElement(Host));
+  return {
+    arrive: (more: string, going = true) => act(async () => put({ text: more, streaming: going })),
+  };
+}
+
+const page = () => document.body;
+const button = (name: string) =>
+  [...page().querySelectorAll("button")].find((el) => el.textContent?.trim() === name);
+
+/** Sets an input the way a person does, so React hears it. */
+async function type(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const CALCULATOR = `<State nights={3} />
+<Card title="Hotel budget">
+  <Slider label="Nights" bind="nights" min={1} max={10} />
+  <Stat label="Total" value={nights * 180} format="usd" />
+</Card>
+`;
+
+describe("a reply still being written", () => {
+  it("keeps the slider where the reader put it, and the figure with it", async () => {
+    const { arrive } = await reply(CALCULATOR, { streaming: true });
+    const slider = page().querySelector<HTMLInputElement>("input[type=range]")!;
+    await type(slider, "5");
+    expect(page().textContent).toContain("$900");
+    await arrive(`${CALCULATOR}\nCity tax is paid at the desk.`);
+    await arrive(`${CALCULATOR}\nCity tax is paid at the desk.\n`, false);
+    expect(page().querySelector("input[type=range]")).toBe(slider);
+    expect(slider.value).toBe("5");
+    expect(page().textContent).toContain("$900");
+    expect(page().textContent).toContain("City tax");
+  });
+
+  it("never shows a tag, however the text is cut", async () => {
+    const { arrive } = await reply("", { streaming: true });
+    for (let end = 1; end <= CALCULATOR.length; end += 7) {
+      await arrive(CALCULATOR.slice(0, end));
+      expect(page().textContent).not.toMatch(/<\/?(State|Card|Slider|Stat)\b/);
+    }
+  });
+});
+
+describe("a button in a reply", () => {
+  const ASK = `<Button label="Compare them" send="Compare the two plans" />`;
+
+  it("fills the composer", async () => {
+    const fill = vi.fn();
+    await reply(ASK, { fill });
+    await act(async () => button("Compare them")!.click());
+    expect(fill).toHaveBeenCalledExactlyOnceWith("Compare the two plans");
+  });
+
+  it("is closed once the conversation has moved on, while a calculator still works", async () => {
+    await reply(`${ASK}\n\n${CALCULATOR}`, { interactive: false });
+    expect(button("Compare them")!.disabled).toBe(true);
+    await type(page().querySelector<HTMLInputElement>("input[type=range]")!, "2");
+    expect(page().textContent).toContain("$360");
+  });
+});
+
+describe("a form in a reply", () => {
+  const FORM = `<Form submit="Use these">
+  <Input label="City" bind="city" required />
+</Form>`;
+
+  it("waits for its required answer, then puts the answers in the composer", async () => {
+    const fill = vi.fn();
+    await reply(FORM, { fill });
+    expect(button("Use these")!.disabled).toBe(true);
+    await type(page().querySelector<HTMLInputElement>("input")!, "Boston");
+    await act(async () => button("Use these")!.click());
+    expect(fill).toHaveBeenCalledOnce();
+    expect(fill.mock.calls[0]![0]).toContain("Boston");
+  });
+
+  it("lets a pick answer at once outside it, and only with the rest inside it", async () => {
+    const fill = vi.fn();
+    const pick = `<Choice label="Plan" options={["Monthly", "Yearly"]} />`;
+    await reply(pick, { fill });
+    await act(async () => button("Yearly")!.click());
+    expect(fill.mock.calls).toEqual([["Yearly"]]);
+    await unmountAll();
+    await reply(`<Form submit="Use these">\n${pick}\n</Form>`, { fill });
+    await act(async () => button("Yearly")!.click());
+    expect(fill).toHaveBeenCalledOnce();
+  });
+
+  it("comes back half filled in after a reload", async () => {
+    const kept = new Map<string, unknown>();
+    const drafts: A2uiDrafts = {
+      load: (key) => kept.get(key),
+      save: (key, state) => void kept.set(key, state),
+      clear: (key) => void kept.delete(key),
+    };
+    await reply(FORM, { drafts, draftScope: "session-1" });
+    await type(page().querySelector<HTMLInputElement>("input")!, "Boston");
+    await unmountAll();
+    await reply(FORM, { drafts, draftScope: "session-1" });
+    expect(page().querySelector<HTMLInputElement>("input")!.value).toBe("Boston");
+  });
+});
+
+describe("the buttons a self-evolution report ends with", () => {
+  const evolution = (outcome: string, values: string) =>
+    `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[{ name: "Total", values: ${values}, max: 100, total: true }]} />`;
+  const MISSED = `<Button label="Add to the standard" send="The standard missed: " />`;
+  const UNDO = `<Button label="Undo this upgrade" send="Undo this upgrade (v4 to v5)" anytime />`;
+
+  it("stand in the card, undo without a box, and each only fills the composer", async () => {
+    const fill = vi.fn();
+    await reply(`${evolution("improved", "[60, 100]")}\n\n${MISSED}\n\n${UNDO}`, { fill });
+    const card = page().querySelector('[data-floe="Evolution"]')!;
+    const [missed, undo] = [button("Add to the standard")!, button("Undo this upgrade")!];
+    expect(card.contains(missed) && card.contains(undo)).toBe(true);
+    expect(page().querySelectorAll(".floe")).toHaveLength(1);
+    // The theme draws an edge on a button that has a box, and none on a quiet one.
+    expect(missed.dataset["variant"]).toBe("secondary");
+    expect(undo.dataset["variant"]).toBeUndefined();
+    await act(async () => undo.click());
+    expect(fill).toHaveBeenCalledExactlyOnceWith("Undo this upgrade (v4 to v5)");
+  });
+
+  it("leave the undo of a named upgrade open after the next message, and close the rest", async () => {
+    const fillAnytime = vi.fn();
+    const report = evolution("improved", "[60, 100]");
+    await reply(`${report}\n\n${MISSED}\n\n${UNDO}`, { interactive: false, fillAnytime });
+    expect(button("Add to the standard")!.disabled).toBe(true);
+    await act(async () => button("Undo this upgrade")!.click());
+    expect(fillAnytime).toHaveBeenCalledExactlyOnceWith("Undo this upgrade (v4 to v5)");
+
+    // An undo that does not say so, and a page with no composer, stay closed.
+    await unmountAll();
+    await reply(`${report}\n\n${UNDO.replace(" anytime", "")}`, {
+      interactive: false,
+      fillAnytime,
+    });
+    expect(button("Undo this upgrade")!.disabled).toBe(true);
+    await unmountAll();
+    await reply(`${report}\n\n${UNDO}`, { interactive: false });
+    expect(button("Undo this upgrade")!.disabled).toBe(true);
+  });
+
+  it("follow a run that was rolled back too, whose outcome is said as plainly", async () => {
+    await reply(`${evolution("rolled_back", "[72, 68]")}\n\n${MISSED}`);
+    const verdict = page().querySelector("[data-outcome]")!;
+    expect(verdict.getAttribute("data-outcome")).toBe("rolled_back");
+    expect(verdict.closest(".floe")!.contains(button("Add to the standard")!)).toBe(true);
+    expect(page().textContent).toContain("not adopted");
+  });
+});
+
+describe("what a self-evolution report says about its scores", () => {
+  const report = (more: string) =>
+    `<Evolution phase="done" outcome="improved" agent={{ from: 1, to: 2 }} versions={["V1", "V2", "V3"]} scores={[
+      { name: "Total", values: [58, 86, 86], max: 100, total: true },
+      { name: "Clear replies", values: [13, 16, 16], max: 20 },
+      { name: "Refund fees", values: [45, 70, 70], max: 80, measured: true }]} ${more} />`;
+  const rows = () => [...page().querySelectorAll("tr")].map((row) => row.textContent);
+
+  it("says once why an attempt that scored as high was not adopted", async () => {
+    const why = "Fell from 100 to 15 on the other task";
+    await reply(report(`rejected={[{ version: "V2", reason: "${why}" }]}`));
+    expect(page().textContent!.split(why)).toHaveLength(2);
+    expect(page().textContent).toContain(`Attempt 1${why}`);
+    await unmountAll();
+    await reply(report(`rejected={["V2"]}`));
+    expect(page().textContent).not.toContain("Why not adopted");
+  });
+
+  it("keeps what trials measured apart from what judges decided", async () => {
+    await reply(report(`trials={{ passed: [9, 12, 14], total: 16 }}`));
+    expect(page().textContent).toContain("14 of 16 trials passed, 9 before");
+    expect(rows().slice(1)).toEqual(
+      [
+        "Total of 100588686↑+28",
+        "Measured: every version ran the same 16 trials",
+        "Trials passed 9/1612/1614/16↑+5",
+        "Refund fees of 80457070↑+25",
+        "Scored by judges",
+        "Clear replies of 20131616↑+3",
+      ].map((row) => row.replace("↑", "")),
+    );
+    await unmountAll();
+    await reply(report(""));
+    expect(rows().join()).not.toMatch(/Measured|Scored by judges/);
+  });
+});
+
+describe("the chart of a self-evolution report", () => {
+  const SCORES = [
+    { name: "Total", values: [60, 90, 100], max: 100, total: true },
+    // Ties the total in the last version, and the other criterion in all three.
+    { name: "Legal basis", values: [40, 40, 40], max: 40 },
+    { name: "Clear writing", values: [20, 20, 20], max: 20 },
+    { name: "Amount owed", values: [0, 30, 40], max: 40 },
+  ];
+  const REPORT = `<Evolution phase="done" outcome="improved" agent={{ from: 4, to: 5 }} versions={["V1", "V2", "V3"]} scores={${JSON.stringify(SCORES)}} />`;
+
+  /** The height a drawn point stands at, read off the plot's own axis: 0 to 100. */
+  function drawnShares(name: string): number[] {
+    const tick = (value: string) => {
+      const label = [...page().querySelectorAll('[data-part="axis"]')].find(
+        (el) =>
+          el.textContent === value && el.previousElementSibling?.matches('[data-part="grid"]'),
+      )!;
+      return Number(label.previousElementSibling!.getAttribute("y1"));
+    };
+    const [zero, full] = [tick("0"), tick("100")];
+    const line = page().querySelector(`[data-score="${name}"]`)!;
+    return [...line.querySelectorAll('[data-part="point"]')].map((point) => {
+      // A square of the point's size, or a path that starts straight above or beside its centre.
+      const y = point.hasAttribute("y")
+        ? Number(point.getAttribute("y")) + Number(point.getAttribute("height")) / 2
+        : centreOf(point.getAttribute("d")!);
+      return ((zero - y) / (zero - full)) * 100;
+    });
+  }
+
+  /** The centre of a point's outline: a diamond and a triangle start at the top, a circle beside. */
+  function centreOf(d: string): number {
+    const ys = [...d.matchAll(/[ML]-?[\d.]+,(-?[\d.]+)/g)].map((match) => Number(match[1]));
+    if (d.includes("a")) return ys[0]!;
+    // The triangle reaches 0.8 as far down as up.
+    const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+    return ys.length === 4 ? (top + bottom) / 2 : top + (bottom - top) / 1.8;
+  }
+
+  it("draws every score at its own height, however many tie", async () => {
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 600, 200));
+    try {
+      await reply(REPORT);
+      for (const { name, values, max, total } of SCORES) {
+        if (total !== true) await click(button(name)!);
+        const drawn = drawnShares(name);
+        expect(drawn).toHaveLength(values.length);
+        drawn.forEach((share, i) => expect(share).toBeCloseTo((values[i]! / max) * 100, 5));
+      }
+    } finally {
+      box.mockRestore();
+    }
+  });
+
+  it("holds one criterion at a time against the total, and puts it away again", async () => {
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 600, 200));
+    const drawn = () =>
+      [...page().querySelectorAll("[data-score]")].map((el) => el.getAttribute("data-score"));
+    try {
+      await reply(REPORT);
+      expect(drawn()).toEqual(["Total"]);
+      await click(button("Legal basis")!);
+      await click(button("Amount owed")!);
+      expect(drawn()).toEqual(["Total", "Amount owed"]);
+      await click(button("Amount owed")!);
+      expect(drawn()).toEqual(["Total"]);
+    } finally {
+      box.mockRestore();
+    }
+  });
+});
+
+describe("a chart in a reply", () => {
+  it("has its numbers as a table for a screen reader before anyone opens it", async () => {
+    await reply(
+      `<Chart kind="bar" title="Orders" x={["North", "East"]} series={[{ name: "Q1", values: [820, null] }]} />`,
+    );
+    const cells = [...page().querySelectorAll("td")].map((cell) => cell.textContent);
+    expect(cells).toEqual(["North", "820", "East", "—"]);
+    expect(button("Show table")!.getAttribute("aria-expanded")).toBe("false");
+  });
+});

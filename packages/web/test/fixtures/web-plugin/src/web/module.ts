@@ -10,6 +10,7 @@ import type {
   DockScopeChange,
   DockScopeListener,
   LinkAction,
+  ReplyBlocks,
   SessionHandover,
   SettingsSectionCode,
 } from "@prismshadow/penguin-web-plugin";
@@ -34,6 +35,10 @@ const link: LinkAction = {
     seen.opened.push(href);
     return true;
   },
+};
+const blocks: ReplyBlocks = {
+  Body: ({ text }) => createElement("p", null, `drawn: ${text}`),
+  plain: (text) => text.replace(/<\/?Fixture>/g, ""),
 };
 const handover: SessionHandover = async (from, to) => {
   seen.handovers.push([from, to]);
@@ -74,6 +79,7 @@ const onLayout: DockLayoutListener = () => {
     ],
     "ChatModule.sessionHandovers": [{ id: "fixture.handover", order: 20 }],
     "ChatModule.linkActions": [{ id: "fixture.link", order: 20 }],
+    "ChatModule.replyBlocks": [{ id: "fixture.blocks", order: 20 }],
   },
 })
 export class FixtureWebModule {
@@ -84,4 +90,5 @@ export class FixtureWebModule {
   @Bind("fixture.page") page = page;
   @Bind("fixture.handover") handover = handover;
   @Bind("fixture.link") link = link;
+  @Bind("fixture.blocks") blocks = blocks;
 }

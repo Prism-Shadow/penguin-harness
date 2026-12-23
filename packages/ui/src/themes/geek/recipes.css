@@ -494,6 +494,15 @@
   shape-rendering: crispEdges;
 }
 
+:root[data-theme="geek"] .ui-floe {
+  border: var(--ui-border-w) solid var(--ui-line-emphasis);
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-theme="geek"] .ui-floe [data-figure] {
+  font-family: var(--ui-font-mono);
+}
+
 /* An Agent's avatar is the pixel drawing, like the icons: the penguin on whole pixels from
    16 px up, on a square tile. */
 :root[data-theme="geek"] .ui-avatar > [data-variant="flat"] {

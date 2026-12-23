@@ -226,11 +226,23 @@ describe("the shipped library", () => {
   it("the docs' Plugins page lists every shipped plugin in both languages, under its card title, saying which ones a new default_agent gets", () => {
     const plugins = loadLibraryPlugins();
     const languages = [
-      { lang: "en", yes: "Yes", no: "No", title: (p: LibraryPlugin) => p.title },
-      { lang: "zh", yes: "是", no: "否", title: (p: LibraryPlugin) => p.titleZh },
+      {
+        lang: "en",
+        yes: "Yes",
+        no: "No",
+        selected: "selected for you when you create an agent",
+        title: (p: LibraryPlugin) => p.title,
+      },
+      {
+        lang: "zh",
+        yes: "是",
+        no: "否",
+        selected: "创建 Agent 时默认勾选",
+        title: (p: LibraryPlugin) => p.titleZh,
+      },
     ] as const;
     const byPackage = (a: { pkg: string }, b: { pkg: string }) => a.pkg.localeCompare(b.pkg);
-    for (const { lang, yes, no, title } of languages) {
+    for (const { lang, yes, no, selected, title } of languages) {
       expect(docsStatusTable(lang).sort(byPackage), lang).toEqual(
         plugins
           .map((p) => ({
@@ -245,6 +257,12 @@ describe("the shipped library", () => {
       for (const plugin of plugins.filter((p) => p.defaultInstall)) {
         expect(text, lang).toContain(title(plugin));
       }
+      // The ones every new agent is offered selected are named above the table.
+      const line = docsPage(lang)
+        .split("\n")
+        .find((each) => each.includes(selected));
+      const names = plugins.filter((p) => p.defaultInstall).map((p) => title(p) ?? p.name);
+      expect(names.filter((name) => !line?.includes(name))).toEqual([]);
     }
   });
 

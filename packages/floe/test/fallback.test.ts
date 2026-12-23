@@ -1,0 +1,138 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  createScope,
+  formatChange,
+  formatFigure,
+  formText,
+  missingAnswers,
+  parseFloe,
+  readAnswers,
+  toFallback,
+  type FloeElement,
+} from "../src/index.js";
+
+const reply = (name: string): string =>
+  readFileSync(path.join(import.meta.dirname, "replies", name), "utf8");
+
+describe("a reply where blocks cannot be drawn", () => {
+  it("is unchanged when it has none", () => {
+    const text = "A `<Card>` tag, a < b, and\n\n```\n x \n```\n";
+    expect(toFallback(text)).toBe(text);
+  });
+
+  it("reads as text, with every figure", () => {
+    expect(toFallback(reply("savings.md"))).toMatchSnapshot();
+  });
+
+  it("speaks the language of the reply", () => {
+    expect(toFallback(reply("trip-zh.md"))).toMatchSnapshot();
+  });
+
+  it("gives the trials each version passed and why an attempt was turned down", () => {
+    const text = toFallback(
+      `<Evolution phase="done" outcome="improved" agent={{from: 1, to: 2}} versions={["V1", "V2", "V3"]}
+  scores={[{name: "Total", values: [62, 80, 88], max: 100, total: true}, {name: "Fees", values: [34, 45, 53], max: 60, measured: true}]}
+  trials={{passed: [9, 12, 14], total: 16}} rejected={[{version: "V2", reason: "Fell from 80 to 35 on the other task"}]} />`,
+    );
+    expect(text).toContain("| Trials passed | 9 / 16 | 12 / 16 | 14 / 16 | +5 |");
+    expect(text).toContain("| Fees (measured) |");
+    expect(text).toContain("- Attempt 1: Fell from 80 to 35 on the other task");
+  });
+
+  it("gives a self-evolution run as a sentence and a table", () => {
+    expect(toFallback(reply("evolution.md"))).toMatchSnapshot();
+  });
+
+  it("shows no markup, broken blocks included", () => {
+    expect(toFallback(reply("broken.md"))).not.toMatch(
+      /<\/?(Card|Stat|Chart|Steps|Step|Callout|Select|Toggle|Row)/,
+    );
+  });
+
+  it("shows what the reader changed", () => {
+    const text =
+      '<Slider label="Nights" bind="nights" min={1} max={10} />\n<Stat label="Total" value={nights * 180} format="usd" />';
+    expect(toFallback(text, { changes: { nights: 4 } })).toBe(
+      "- **Nights**: 4 (1–10)\n- **Total**: $720",
+    );
+  });
+});
+
+describe("a run that did not improve", () => {
+  const run = (rest: string): string =>
+    toFallback(
+      `<Evolution phase="done" outcome="rolled_back" agent={{from: 4, to: 4}} versions={["V1", "V2"]} ${rest} />`,
+      { lang: "en" },
+    ).split("\n")[0]!;
+
+  it("says which of the three reasons it was", () => {
+    const total = (a: number, b: number): string =>
+      `scores={[{name: "Total", values: [${a}, ${b}], max: 100, total: true}]}`;
+    expect(run(total(80, 80))).toBe(
+      "**It did not score higher this time (80 → 80 / 100). The Agent stays on v4.**",
+    );
+    expect(run(`${total(60, 88)} check={{from: 85, to: 85}}`)).toContain(
+      "The gain was not confirmed",
+    );
+    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("did not pass the check");
+  });
+});
+
+describe("a form", () => {
+  const doc = parseFloe(reply("trip-zh.md"));
+  const form = doc.nodes.find(
+    (node) => node.kind === "element" && node.name === "Form",
+  ) as FloeElement;
+
+  it("names the required questions that are open", () => {
+    expect(missingAnswers(form, createScope(doc))).toEqual(["mode"]);
+    expect(missingAnswers(form, createScope(doc, { mode: "高铁" }))).toEqual([]);
+  });
+
+  it("becomes a message that reads back as the same answers", () => {
+    const changes = { mode: "高铁", people: 3, lunch: false };
+    const text = formText(form, createScope(doc, changes), "zh");
+    expect(text).toBe("出行方式：高铁\n人数：3\n需要午餐：否");
+    expect(readAnswers(doc, text)).toEqual(changes);
+  });
+
+  it("reads answers the reader edited, and nothing from another message", () => {
+    expect(readAnswers(doc, "好的。\n人数: 5\n出行方式：飞机")).toEqual({ people: 5 });
+    expect(readAnswers(doc, "换个地方吧")).toEqual({});
+  });
+
+  it("takes a picked option of a Choice that sends", () => {
+    const ask = parseFloe(
+      '<Choice send multiple bind="env" options={["Logs, metrics", "Traces"]} />',
+    );
+    expect(readAnswers(ask, "Traces, Logs, metrics")).toEqual({ env: ["Logs, metrics", "Traces"] });
+    expect(readAnswers(ask, "Neither")).toEqual({});
+  });
+});
+
+describe("figures", () => {
+  it.each([
+    [1234.5, {}, "1,234.5"],
+    [1200, { format: "usd" }, "$1,200"],
+    [1200.5, { format: "usd" }, "$1,200.50"],
+    [-3, { format: "percent" }, "−3%"],
+    [0.175, { format: "ratio" }, "17.5%"],
+    [1_250_000, { format: "compact" }, "1.3M"],
+    [3, { unit: "days" }, "3 days"],
+    [21, { unit: "°C" }, "21°C"],
+    [0.1 + 0.2, {}, "0.3"],
+    [null, { format: "usd" }, "—"],
+  ])("%s %o reads %s", (value, figure, text) => {
+    expect(formatFigure(value, figure, "en")).toBe(text);
+  });
+
+  it("signs a difference", () => {
+    expect(formatChange(100, 60, { format: "cny" }, "zh")).toEqual({
+      text: "−¥40",
+      direction: "down",
+    });
+    expect(formatChange(1, 1.5, {}, "en")).toEqual({ text: "+0.5", direction: "up" });
+  });
+});

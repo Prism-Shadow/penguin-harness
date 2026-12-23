@@ -509,6 +509,14 @@
   font-weight: 800;
 }
 
+:root[data-theme="doodle"] .ui-floe {
+  border: 2px solid var(--ui-line-emphasis);
+  border-radius: var(--ui-radius-lg);
+}
+:root[data-theme="doodle"] .ui-floe [data-figure] {
+  font-weight: 800;
+}
+
 :root[data-theme="doodle"] .ui-start [data-slot="count"] [data-slot="figure"] {
   text-decoration: underline var(--_container) 0.22em;
   text-underline-offset: -0.03em;

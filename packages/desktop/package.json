@@ -25,6 +25,7 @@
     "@penguinharness/computer-use": "workspace:*",
     "@penguinharness/data-analysis": "workspace:*",
     "@penguinharness/evolve": "workspace:*",
+    "@penguinharness/floe": "workspace:*",
     "@penguinharness/goal": "workspace:*",
     "@penguinharness/plan": "workspace:*",
     "@penguinharness/multimodal-tools": "workspace:*",

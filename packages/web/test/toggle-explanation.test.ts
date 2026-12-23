@@ -27,13 +27,16 @@ import { describe, expect, it } from "vitest";
 import { scanSourceRoots } from "../../ui/src/testing/source-roots";
 import { expectEveryRootScanned, expectSingleHome, REPO_ROOT, SOURCE_ROOTS } from "./helpers/roots";
 
-/** The app's roots, plus the gallery: its boards are where the shared rows are learned from. */
+/**
+ * The app's roots, plus the gallery: its boards are where the shared rows are learned from. `.ts`
+ * counts too: a web half may hold no JSX of its own, and a root that yields nothing fails below.
+ */
 const SCAN = scanSourceRoots(
   {
     ...SOURCE_ROOTS,
     gallery: fileURLToPath(new URL("../../ui-gallery/src", import.meta.url)),
   },
-  { repoRoot: REPO_ROOT, extensions: [".tsx"] },
+  { repoRoot: REPO_ROOT, extensions: [".ts", ".tsx"] },
 );
 
 /** The shared toggle rows: the one place a switch is set beside its name by design. */
@@ -65,6 +68,9 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
   ],
+  "packages/ui/src/components/content/floe/controls.tsx": [
+    "a control in an Agent's reply: the hint is the Agent's own words to the user",
+  ],
   "packages/ui-gallery/src/library/boards/pickers.tsx": [
     "the Switch board: a bare switch with a name",
     "the Switch board: a bare switch with a name, off",
@@ -87,6 +93,9 @@ const HINTED_CHECKBOXES: Readonly<Record<string, readonly string[]>> = {
   ],
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
+  ],
+  "packages/ui/src/components/content/floe/controls.tsx": [
+    "a control in an Agent's reply: the hint is the Agent's own words to the user",
   ],
   "packages/ui-gallery/src/library/boards/inputs.tsx": [
     "the Checkbox board: the slot a dialog's consequence line uses",

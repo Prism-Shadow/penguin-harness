@@ -58,8 +58,9 @@ export function replyAnswers(items: readonly ChatItem[]): ReadonlyMap<number, st
 }
 
 /**
- * Every reply's read-only actions, by item id: input off, the interface language, and the
- * message that answered it. A reply whose language and answer are what they were in `previous`
+ * Every reply's read-only actions, by item id: input off, the interface language, the message
+ * that answered it, and `fillAnytime` where the conversation has a composer for requests that are
+ * no answer. A reply whose language, answer and way to the composer are what they were in `previous`
  * keeps that object, so a stream frame that changes neither hands every block the value it
  * already holds — the blocks read it through context, past the memoized Markdown, and a fresh
  * object would re-render each of them.
@@ -68,6 +69,7 @@ export function readOnlyActions(
   previous: ReadonlyMap<number, A2uiActions>,
   items: readonly ChatItem[],
   lang: A2uiActions["lang"],
+  fillAnytime?: A2uiActions["fill"],
 ): ReadonlyMap<number, A2uiActions> {
   const answers = replyAnswers(items);
   const out = new Map<number, A2uiActions>();
@@ -77,13 +79,17 @@ export function readOnlyActions(
     const kept = previous.get(item.id);
     out.set(
       item.id,
-      kept !== undefined && kept.lang === lang && kept.answeredWith === answeredWith
+      kept !== undefined &&
+        kept.lang === lang &&
+        kept.answeredWith === answeredWith &&
+        kept.fillAnytime === fillAnytime
         ? kept
         : {
             interactive: false,
             fill: NO_FILL,
             lang,
             ...(answeredWith !== undefined ? { answeredWith } : {}),
+            ...(fillAnytime !== undefined ? { fillAnytime } : {}),
           },
     );
   }
