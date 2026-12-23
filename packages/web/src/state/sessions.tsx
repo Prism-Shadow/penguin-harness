@@ -2713,6 +2713,18 @@ export function useSessionRows(
 }
 
 /**
+ * Whether this window knows that a Session was deleted (see `isDeleted`), followed on its own: the
+ * mark is often set when no row changes any more, because the list was read again before the
+ * deletion was announced.
+ */
+export function useSessionDeleted(sessionId: string | null): boolean {
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    (state) => sessionId !== null && state.deletedSessionIds.has(sessionId),
+  );
+}
+
+/**
  * The store itself: to read it from an event handler, or to follow every change of it, also one
  * that no frame shows because the next came first.
  */
