@@ -3710,7 +3710,11 @@ export function ChatInput({
           value={modelRef}
           {...(defaultModel !== undefined ? { defaultModel } : {})}
           onChange={hasChangeModel ? stableChangeModel : stablePickSessionModel}
-          disabled={hasChangeModel ? busy : busy || sessionModelPickerDisabled(status)}
+          disabled={busy}
+          // The level can change while the Agent works, so the menu opens; the model cannot.
+          {...(!hasChangeModel && sessionModelPickerDisabled(status)
+            ? { held: S.chat.modelSwitchInSessionHeld }
+            : {})}
           {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
           {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
           {...(effortChoices !== null ? { header: effortChoices } : {})}
