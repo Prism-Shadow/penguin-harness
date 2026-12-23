@@ -5,6 +5,9 @@
  *   mode, when the sidebar folds, unfolds, is turned back half way in either direction, or its button
  *   is pressed twice within 15, 60 or 150 ms, then each icon that is on screen both open and folded is one element,
  *   drawn once: it never moves by more than half a pixel, and it never fades.
+ * - And help, archived chats and Settings, which stand in a row at the open sidebar's foot and in a
+ *   column over the picture in the folded one, are two sets: neither ever leaves its own place, and
+ *   at rest one of them is seen, the state's own, and can be pressed.
  * - And the folder of a group in the conversation list opens and closes in one step.
  *
  * What is shared is found by name, whatever draws it, so a rail of its own that takes the column's
@@ -19,7 +22,10 @@ const BASE = process.env.BASE_URL;
 const P = "password123";
 test.use({ viewport: { width: 1280, height: 800 } });
 
-function installRecorder() {
+/** The foot's icons: the folded sidebar has the room for one beside another only in a column. */
+const FOOT = ["帮助", "已归档对话", "设置"];
+
+function installRecorder(foot) {
   /** The most a shared icon may stand from where it was, in px. */
   const STILL = 0.5;
   const HOLDERS =
@@ -69,6 +75,15 @@ function installRecorder() {
       }),
     );
   let shared = new Map();
+  /** The foot's icons, each with its place in the open sidebar and in the folded one. */
+  let placed = new Map();
+  const isFolded = () => document.querySelector('.ui-shell[data-sidebar="collapsed"]') !== null;
+  /** What a press on the middle of an icon meets is its own control. */
+  const takesPress = ({ icon }) => {
+    const { left, top, width, height } = icon.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    return hit !== null && icon.closest("a, button").contains(hit);
+  };
   window.__icons = {
     /** Presses a row and says, for every painted frame, how strong each icon at its start is. */
     async watch(row) {
@@ -89,8 +104,14 @@ function installRecorder() {
       const folded = icons();
       toggle().click();
       await wait(1200);
-      shared = new Map([...open].filter(([name, at]) => at.length === 1 && folded.has(name)));
-      return [...shared.keys()];
+      const both = [...open].filter(([name, at]) => at.length === 1 && folded.has(name));
+      shared = new Map(both.filter(([name]) => !foot.includes(name)));
+      placed = new Map(
+        both
+          .filter(([name]) => foot.includes(name))
+          .map(([name, [at]]) => [name, { open: at, folded: folded.get(name)[0] }]),
+      );
+      return { shared: [...shared.keys()], placed: [...placed.keys()] };
     },
     /**
      * Presses the button `presses` times, `apart` ms between two, and holds every painted frame to
@@ -130,6 +151,24 @@ function installRecorder() {
             if (opacity < was.opacity - 0.001) note(name, "faded by", was.opacity - opacity);
           }
         }
+        for (const [name, places] of placed)
+          for (const { icon, left, top } of now.get(name) ?? []) {
+            const own = [places.open, places.folded].find((place) => place.icon === icon);
+            if (own === undefined) {
+              note(name, "neither the row's nor the column's", 1);
+              continue;
+            }
+            const moved = Math.max(Math.abs(left - own.left), Math.abs(top - own.top));
+            if (moved > STILL) note(name, "moved from its own place, px", moved);
+          }
+      }
+      const rest = icons();
+      for (const [name, places] of placed) {
+        const at = rest.get(name) ?? [];
+        const own = isFolded() ? places.folded : places.open;
+        if (at.length !== 1) note(name, `seen ${at.length} times at rest`, 1);
+        else if (at[0].icon !== own.icon) note(name, "the other state's at rest", 1);
+        else if (!takesPress(at[0])) note(name, "can't be pressed at rest", 1);
       }
       return {
         faults: [...faults].map(([what, by]) => `${what} (${by.toFixed(2)})`),
@@ -141,10 +180,10 @@ function installRecorder() {
 }
 
 /** Every way to press the button, and what stays where it is through each. */
-async function holdStill(page, expected) {
+async function holdStill(page, expected, foot = FOOT) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
-  const shared = await page.evaluate(() => window.__icons.share());
+  const { shared, placed } = await page.evaluate(() => window.__icons.share());
   const WAYS = [
     ["folds", 1, 0],
     ["unfolds", 1, 0],
@@ -173,6 +212,7 @@ async function holdStill(page, expected) {
       shared.some((s) => s.includes(name)),
       `the folded sidebar keeps ${name}: ${shared}`,
     ).toBe(true);
+  expect(placed, "the foot's icons, open and folded").toEqual(foot);
 }
 
 /** The mock model every Project here runs on. */
@@ -181,7 +221,7 @@ const MODEL = { provider: "custom", modelId: "claude-4-8" };
 async function prepare(page, user, prefs = {}) {
   await provisionAndLogin(page.request, user, P);
   await page.addInitScript(standInBridge, "darwin");
-  await page.addInitScript(installRecorder);
+  await page.addInitScript(installRecorder, FOOT);
   await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, ...prefs });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const id = projects[0].projectId;
@@ -253,7 +293,7 @@ test("Settings", async ({ page }) => {
   await prepare(page, "icons_settings");
   await page.goto(`${BASE}/settings/general`);
   await expect(page.locator('nav a[href="/settings/appearance"]').first()).toBeVisible();
-  await holdStill(page, [...ROW, "返回应用", "账户", "外观"]);
+  await holdStill(page, [...ROW, "返回应用", "账户", "外观"], []);
 });
 
 test("company mode", async ({ page }) => {
