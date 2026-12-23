@@ -33,7 +33,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp";
-import { ApprovalButtons } from "@prismshadow/penguin-ui";
+import { StandingApprovalButtons } from "@prismshadow/penguin-ui";
 import {
   addRecord,
   approvalDesk,
@@ -412,16 +412,16 @@ describe("the panel", () => {
       desk,
     );
     await vi.waitFor(() => {
-      expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(1);
+      expect(find(ApiTryView(viewProps(h.state)), StandingApprovalButtons)).toHaveLength(1);
     });
     const [buttons] = find(
       ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
-      ApprovalButtons,
+      StandingApprovalButtons,
     );
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
     expect(answered).toEqual({ decision: "allow" });
-    expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
+    expect(find(ApiTryView(viewProps(h.state)), StandingApprovalButtons)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
   });
 

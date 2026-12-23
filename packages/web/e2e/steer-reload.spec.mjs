@@ -13,6 +13,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { answer } from "./approval.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -58,7 +59,7 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // Steer while the ~8s tool run keeps the Task busy (default mid-run mode is steer).
   await ta.fill(STEER_TEXT);
@@ -142,7 +143,7 @@ test("a skill selected in the running slash menu steers this Task once and keeps
   await expect(
     page.getByRole("list", { name: "排队中的插话" }).getByText(cmd + " " + note),
   ).toBeVisible();
-  await approval.click();
+  await answer(approval);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30000,
   });

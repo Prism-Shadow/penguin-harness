@@ -70,15 +70,17 @@ describe("ToolCallCard", () => {
     const html = card({
       state: "waiting",
       pending: {
-        preview: "$ ls -la",
-        payload: "file_path: a.txt",
+        fields: [
+          { label: "cmd", lines: [["ls -la"]] },
+          { label: "file_path", lines: [["a.txt"]] },
+        ],
         onDecide: async () => {},
         labels: { allow: "允许", deny: "拒绝" },
       },
     });
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain(">$ ls -la</span>");
-    expect(html).toContain("file_path: a.txt</pre>");
+    expect(html).toContain(">ls -la</span>");
+    expect(html).toContain(">a.txt</span>");
     expect(html).toMatch(/<button[^>]*>允许<\/button>/);
     expect(html).toMatch(/<button[^>]*>拒绝<\/button>/);
   });

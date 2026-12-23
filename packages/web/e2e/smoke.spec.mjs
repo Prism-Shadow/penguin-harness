@@ -16,6 +16,7 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin, provisionUser } from "./auth.mjs";
 
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { answer } from "./approval.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -93,7 +94,7 @@ test("a pending tool survives reload and writes only after approval", async ({ p
   await expect(allow).toBeVisible();
   await expect(header).toHaveAttribute("aria-expanded", "true");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("The file was rewritten.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   const file = await page.request.get(fileUrl);
@@ -231,7 +232,7 @@ test("compact activity follows two approvals while preserving the first reader's
   const allow = reviewing.getByRole("button", { name: "允许", exact: true });
   if (!(await allow.isVisible()))
     await activityRows(reviewing).locator("button[aria-expanded]").first().click();
-  await allow.click();
+  await answer(allow);
   await expect(count).toHaveText("2 步");
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
   await group.locator("[data-group-header]").click();
@@ -239,7 +240,7 @@ test("compact activity follows two approvals while preserving the first reader's
   await openSteps(reviewing);
   if (!(await allow.isVisible()))
     await activityRows(reviewing).locator("button[aria-expanded]").first().click();
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
   await expect(count).toHaveText("2 步");
   await expect(rows).toHaveCount(0);
