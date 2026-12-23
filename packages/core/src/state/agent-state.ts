@@ -675,10 +675,10 @@ export async function listInstalledSkills(
 }
 
 /** The Agents' Skills as last read (./installed-reads.ts). */
-const installedSkills = new InstalledReads<InstalledSkill>((dir, unsure) => {
-  const raw = readTextNow(path.join(dir, "SKILL.md"), unsure);
+const installedSkills = new InstalledReads<InstalledSkill>((dir) => {
+  const raw = readTextNow(path.join(dir, "SKILL.md"));
   if (raw === null) return null;
-  const icon = readInstalledIconNow(dir, unsure);
+  const icon = readInstalledIconNow(dir);
   // The directory name is the Skill's identity (install / uninstall / Prompt read guidance all
   // address by directory name): frontmatter only supplies display fields like description; when
   // its `name` doesn't match the directory name (a hand-written or network-sourced Skill), the
@@ -1022,8 +1022,8 @@ function readHookCommands(dir: string, value: unknown): HookCommand[] {
  * not strings read as absent, and unknown keys are left behind — every reader downstream
  * finds the three lists as arrays.
  */
-function readHookManifest(dir: string, unsure: () => void): HookManifest | null {
-  const text = readTextNow(path.join(dir, "hooks.json"), unsure);
+function readHookManifest(dir: string): HookManifest | null {
+  const text = readTextNow(path.join(dir, "hooks.json"));
   if (text === null) return null;
   let raw: unknown;
   try {
@@ -1126,10 +1126,10 @@ export async function listInstalledHooks(
 }
 
 /** The Agents' hook packages as last read (./installed-reads.ts). */
-const installedHooks = new InstalledReads<InstalledHook>((dir, unsure) => {
-  const manifest = readHookManifest(dir, unsure);
+const installedHooks = new InstalledReads<InstalledHook>((dir) => {
+  const manifest = readHookManifest(dir);
   if (manifest === null) return null;
-  const icon = readInstalledIconNow(dir, unsure);
+  const icon = readInstalledIconNow(dir);
   return { ...manifest, name: path.basename(dir), dir, ...(icon !== undefined ? { icon } : {}) };
 });
 

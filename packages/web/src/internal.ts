@@ -43,6 +43,7 @@ export * from "./lib/agent-employment";
 export * from "./lib/agent-location";
 export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
+export * from "./lib/approval-request";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
@@ -114,6 +115,7 @@ export * from "./lib/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
+export { useReadAgainOnReturn } from "./state/machines-return";
 export * from "./state/project";
 export * from "./state/theme";
 export * from "./state/use-tool-bindings";
@@ -124,6 +126,7 @@ export { probeSession } from "./api/session-probe";
 export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
+export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/work-mark";
@@ -237,11 +240,13 @@ export {
   forgetDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
+  passOnDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
+  forgetSentFiles,
   keepFiles,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
@@ -325,6 +330,8 @@ export {
   presetsOf,
   readOnlyApprovalGuidance,
   sandboxSwitchOff,
+  shownPermission,
+  withPick,
 } from "./lib/permission-level";
 export type {
   PermissionLevel,

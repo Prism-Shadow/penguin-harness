@@ -297,6 +297,11 @@ export function SecurityPolicySection({
   /** What the file states and nobody can read; saving writes the policy shown here in its place. */
   const unread = saved?.unread;
   const savable = form.dirty || unread !== undefined;
+  /** What the switch's own part of the file was not understood for, a line each. */
+  const switchNotes = [
+    ...(unread?.enabled === undefined ? [] : [S.project.commandPolicySwitchUnread(unread.enabled)]),
+    ...(saved?.unknownKeys === undefined ? [] : [S.project.configUnknownKeys(saved.unknownKeys)]),
+  ];
 
   const save = async () => {
     if (busy || !savable || saved === null) return;
@@ -368,8 +373,14 @@ export function SecurityPolicySection({
       <SwitchField
         label={S.project.commandPolicyEnable}
         info={S.project.commandPolicyEnableInfo}
-        {...(unread?.enabled !== undefined
-          ? { description: S.project.commandPolicySwitchUnread(unread.enabled) }
+        {...(switchNotes.length > 0
+          ? {
+              description: switchNotes.map((note) => (
+                <span key={note} className="block">
+                  {note}
+                </span>
+              )),
+            }
           : {})}
         checked={enabled}
         onChange={(next) => void policySwitch.set(next)}

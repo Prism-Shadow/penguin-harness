@@ -19,7 +19,7 @@
  * - a caller that changes what it was given changes nobody else's list.
  * - a pipe named SKILL.md is no Skill, and nothing waits on it.
  * - a Skill, a hook package and an icon that would not read once, the server being out of file
- *   handles, are listed again by the next ask.
+ *   handles, are listed again by the next ask; so is an icon that could not even be looked at.
  */
 import { execFileSync } from "node:child_process";
 import nodeFs from "node:fs";
@@ -161,6 +161,19 @@ describe("what an Agent has installed, after its files change", () => {
       failing.mockRestore();
       expect(await all(), name).toEqual(["one", "svg", "goal"]);
     }
+  });
+
+  it("shows an icon again whose file could not be looked at once", async () => {
+    await fs.appendFile(path.join(skillDir("one"), "icon.svg"), " ");
+    await settle(root);
+    const real = nodeFs.lstatSync;
+    const failing = vi.spyOn(nodeFs, "lstatSync").mockImplementation(((file: string) => {
+      if (path.basename(file) !== "icon.svg") return real(file);
+      throw Object.assign(new Error("EIO: i/o error"), { code: "EIO", syscall: "lstat" });
+    }) as typeof real);
+    expect((await skills())[0]?.icon).toBeUndefined();
+    failing.mockRestore();
+    expect((await skills())[0]?.icon?.format).toBe("svg");
   });
 
   it("lists the MCP servers its settings file names now", async () => {

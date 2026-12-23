@@ -4,6 +4,10 @@
  *
  * - Without a group key, DeepSeek uses DEEPSEEK_API_KEY while its group names no base URL or
  *   DeepSeek's own default endpoint; pointed at any other base URL, it uses nothing.
+ * - A group's key, stored or borrowed, goes only where the group's requests go. Given a base URL
+ *   that is not the vendor's, on the group or in the vendor's `*_BASE_URL` variable, no request
+ *   leaves at all, a cached reading is not served, and the answer names the reason; back at the
+ *   vendor's address, the vendor is asked again.
  * - A gateway is never lent a variable, even with its base URL cleared.
  * - A model's own key is never asked with, so a group whose only key sits on one model answers
  *   no_key; the reading itself is cached for the same key until a forced refresh or a new key;
@@ -65,6 +69,17 @@ function stubVendors(answer: (url: string) => Response | Promise<Response>): Ven
     if (url !== TOKENDANCE_URL && url !== DEEPSEEK_URL) throw new Error(`unexpected fetch ${url}`);
     calls.push({ url, authorization: new Headers(init?.headers).get("authorization") });
     return answer(url);
+  });
+  return calls;
+}
+
+/** Records every address the app sends a request to, and with which key, whatever the address is. */
+function recordEveryRequest(): VendorCall[] {
+  const calls: VendorCall[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    calls.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+    return json(200, url === DEEPSEEK_URL ? DEEPSEEK_REPLY : TOKENDANCE_REPLY);
   });
   return calls;
 }
@@ -166,6 +181,70 @@ describe("GET /api/projects/:p/models/balance", () => {
       });
       expect(calls).toEqual([{ url: DEEPSEEK_URL, authorization: "Bearer sk-ds-env-0003" }]);
     }
+  });
+
+  it.each([
+    ["deepseek", DEEPSEEK_URL, ["https://api.deepseek.com/anthropic", null]],
+    ["tokendance", TOKENDANCE_URL, ["https://TokenDance.space/gateway/v1/"]],
+  ] as const)(
+    "%s pointed at a gateway of one's own sends its key nowhere, a cached reading included",
+    async (provider, vendorUrl, ownAddresses) => {
+      vi.stubEnv("DEEPSEEK_BASE_URL", "");
+      await storeKeys({ [provider]: "sk-stored-0009" });
+      const group = `/api/projects/${projectId}/models/providers/${provider}`;
+      const calls = recordEveryRequest();
+      expect(await (await balance(provider)).json()).toMatchObject({ ok: true });
+      expect(calls).toEqual([{ url: vendorUrl, authorization: "Bearer sk-stored-0009" }]);
+
+      calls.length = 0;
+      await owner.put(group, { baseUrl: "https://llm.corp.example/v1" });
+      for (const force of [false, true]) {
+        const text = await (await balance(provider, force)).text();
+        expect(JSON.parse(text)).toMatchObject({ ok: false, provider, error: "custom_base_url" });
+        expect(text).not.toContain("sk-stored-0009");
+      }
+      expect(calls).toEqual([]);
+
+      for (const baseUrl of ownAddresses) {
+        calls.length = 0;
+        await owner.put(group, { baseUrl });
+        expect(await (await balance(provider, true)).json(), String(baseUrl)).toMatchObject({
+          ok: true,
+        });
+        expect(calls).toEqual([{ url: vendorUrl, authorization: "Bearer sk-stored-0009" }]);
+      }
+    },
+  );
+
+  it("DEEPSEEK_BASE_URL names a gateway: a group with no base URL goes there, so neither its key nor the variable's reaches DeepSeek", async () => {
+    vi.stubEnv("DEEPSEEK_BASE_URL", "https://llm.corp.example/deepseek");
+    vi.stubEnv("DEEPSEEK_API_KEY", "sk-gateway-env-0010");
+    await storeKeys({});
+    const calls = recordEveryRequest();
+    expect(await (await balance("deepseek")).json()).toMatchObject({ error: "custom_base_url" });
+    await storeKeys({ deepseek: "sk-gateway-0011" });
+    expect(await (await balance("deepseek")).json()).toMatchObject({ error: "custom_base_url" });
+    expect(calls).toEqual([]);
+
+    // The group's own base URL outranks the variable, for a request and so for the balance.
+    await owner.put(`/api/projects/${projectId}/models/providers/deepseek`, {
+      baseUrl: "https://api.deepseek.com",
+    });
+    expect(await (await balance("deepseek")).json()).toMatchObject({ ok: true });
+    expect(calls).toEqual([{ url: DEEPSEEK_URL, authorization: "Bearer sk-gateway-0011" }]);
+  });
+
+  it("a DeepSeek group switched to another vendor's protocol, with no base URL, goes to that vendor: DeepSeek is not asked", async () => {
+    vi.stubEnv("OPENAI_BASE_URL", "");
+    vi.stubEnv("OPENAI_API_KEY", "sk-openai-env-0004");
+    vi.stubEnv("DEEPSEEK_API_KEY", "sk-ds-env-0003");
+    await storeKeys({});
+    await owner.put(`/api/projects/${projectId}/models/providers/deepseek`, {
+      clientType: "openai-chat",
+    });
+    const calls = recordEveryRequest();
+    expect(await (await balance("deepseek")).json()).toMatchObject({ error: "custom_base_url" });
+    expect(calls).toEqual([]);
   });
 
   it("TokenDance is a gateway: the environment lends its rows nothing, so no stored key is no_key", async () => {
