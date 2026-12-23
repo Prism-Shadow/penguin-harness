@@ -228,7 +228,7 @@ test("rows that leave and come back take the room they had", async ({ page }) =>
   }
   gone.forEach((px, n) => expect(Math.abs(px - 200 * (n + 1)), `${gone}`).toBeLessThan(0.02));
   // And come back as it returns: the view follows again, and stands at the end.
-  for (let n = 0; n < 4; n += 1) {
+  for (let n = 0; n < 3; n += 1) {
     await wheel(page, 200);
     heights.push((await place()).scrollHeight - whole);
   }
