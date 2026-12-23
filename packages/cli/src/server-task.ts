@@ -15,15 +15,20 @@
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
 import type {
-  ApprovalDecision,
   AmspRecord,
+  ApprovalDecision,
   OutsidePath,
   ToolCallPayload,
 } from "@prismshadow/penguin-core";
-import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
+import {
+  isEventMessage,
+  isHookContinue,
+  isHookInput,
+  isModelMessage,
+} from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
@@ -34,7 +39,11 @@ interface ServerEventFrame {
   type: string;
   state?: "idle" | "running" | "compacting";
   contextWindow?: number | string;
+  /** The question an `approval_request` puts, or an `approval_closed` ends; its answer names it. */
+  id?: string;
   toolCall?: AmspRecord<ToolCallPayload>;
+  /** The call that needs no answer any more (`approval_closed`). */
+  toolCallId?: string;
   origin?: string[];
   /** On an `approval_request`: the call's paths that lead outside the workspace. */
   outside?: OutsidePath[];
@@ -176,6 +185,48 @@ export class SessionStream {
   }
 }
 
+/** What the prompt is told about the question it puts. */
+export interface AskedApproval {
+  /** Aborted when the question is open no longer: the prompt goes, and its answer counts for nothing. */
+  signal: AbortSignal;
+  /** It follows a question that was taken back while it stood here: keys meant for that one may still come. */
+  swapped: boolean;
+  /** To be called as the question goes on the screen: draws the call it is about, right above it. */
+  show: () => void;
+}
+
+/** Answers null only for a question that is open no longer. */
+export type ApprovalPrompt = (
+  tc: AmspRecord<ToolCallPayload>,
+  asked: AskedApproval,
+) => Promise<ApprovalDecision | null>;
+
+/** Why a question is open no longer: decided elsewhere, gone with its run, or the watch is over. */
+type Closed = ApprovalDecision | "stopped" | "over";
+
+/** One call that waits for a decision, as this terminal knows it. */
+class Question {
+  closed: Closed | null = null;
+  private readonly gone = new AbortController();
+  readonly signal = this.gone.signal;
+
+  /** `id` tells it from another one about the same call. */
+  constructor(readonly id: string) {}
+
+  close(closed: Closed): void {
+    this.closed = closed;
+    this.gone.abort();
+  }
+}
+
+/** A tool call id is unique within one Session only: whose call it is belongs to the key. */
+const callKey = (toolCallId: string, origin?: readonly string[]): string =>
+  [...(origin ?? []), toolCallId].join(" ");
+
+/** What a call wants to do, to tell a question told twice from another one. */
+const requestOf = ({ payload }: AmspRecord<ToolCallPayload>): string =>
+  `${payload.name} ${payload.arguments}`;
+
 export interface WatchTaskOptions {
   client: ServerClient;
   sessionId: string;
@@ -187,7 +238,7 @@ export interface WatchTaskOptions {
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: ApprovalPrompt;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -297,37 +348,105 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The questions nobody has answered here yet, by the call they are about. */
+  const questions = new Map<string, Question>();
+  /** The run ended with a question open that waits on without it. */
+  let stays = false;
+  /** A question was taken back while it stood here: the next one says so to its prompt. */
+  let swapped = false;
+
+  /** A line about a question. */
+  const say = (line: string): void => {
+    if (renderer !== undefined) renderer.noteQuestion(line);
+    else process.stderr.write(`${dim(line)}\n`);
+  };
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
-    const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
-      renderer?.beginUserPrompt(tc, ev.outside);
-      try {
-        decision = await prompt(tc);
-      } finally {
-        // The decision line renders before the screen unlocks, keeping
-        // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
-        renderer?.endUserPrompt();
-      }
+    const origin = ev.origin ?? [];
+    const key = callKey(tc.payload.tool_call_id, origin);
+    const id = ev.id ?? requestOf(tc);
+    const before = questions.get(key);
+    if (before !== undefined) {
+      // Told again after a reconnect; another call under the id means the one before has ended.
+      if (before.id === id) return;
+      takeBack(key, "stopped");
+    }
+    const question = new Question(id);
+    questions.set(key, question);
+    /** Sends the answer; null once the server took it, else what to say instead of the decision. */
+    const refusal = async (decision: ApprovalDecision): Promise<string | null> => {
       try {
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
-          { decision },
+          { decision, ...(ev.id !== undefined ? { id: ev.id } : {}) },
         );
-      } catch {
-        // Already decided (abort converged it) or the run ended: nothing to do.
+        return null;
+      } catch (err) {
+        return err instanceof ApiError && err.status === 404
+          ? t.approveLate()
+          : t.approveNotTaken(err instanceof Error ? err.message : String(err));
+      }
+    };
+    const run = async (): Promise<void> => {
+      if (question.closed !== null) return;
+      let shown = false;
+      const show = (): void => {
+        shown = true;
+        renderer?.beginUserPrompt(tc, ev.outside);
+      };
+      try {
+        const decision = await prompt(tc, {
+          signal: question.signal,
+          swapped,
+          show,
+        });
+        if (question.closed !== null) {
+          swapped = true;
+          if (!shown) return;
+          // The cursor stands behind the question; without a renderer (--json) that is on stderr.
+          (renderer === undefined ? process.stderr : process.stdout).write("\n");
+          if (question.closed === "stopped") say(t.approveStopped());
+          else if (question.closed !== "over") {
+            say(t.approveElsewhere());
+            renderer?.noteApprovalDecision(tc, question.closed);
+          }
+          return;
+        }
+        if (decision === null) return; // only for a question that is gone, see above
+        // From here on the answer is this one, and its own echo takes nothing back.
+        if (questions.get(key) === question) questions.delete(key);
+        swapped = false;
+        // The decision shows once it is one, before the screen unlocks: call → prompt → result.
+        const refused = await refusal(decision);
+        if (refused === null) renderer?.noteApprovalDecision(tc, decision);
+        else say(refused);
+      } finally {
+        if (shown) renderer?.endUserPrompt();
       }
     };
     promptChain = promptChain.then(run, run);
   };
 
+  /** The question about this call is open no longer: it goes, and nothing is answered here. */
+  const takeBack = (key: string, closed: Closed): void => {
+    questions.get(key)?.close(closed);
+    questions.delete(key);
+  };
+  /** The watch is over, however it ended: no answer given here has a use, and none is waited for. */
+  const settleQuestions = async (): Promise<void> => {
+    for (const key of [...questions.keys()]) takeBack(key, "over");
+    await promptChain.catch(() => undefined);
+  };
+
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch(async (err) => {
+      await settleQuestions(); // else the open input would keep the process alive
+      throw err;
+    });
     if (frame === "timeout") {
       timedOut = true;
       break;
@@ -369,7 +488,11 @@ export async function watchTask(
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
-          if (!owed) break;
+          if (!owed) {
+            // The run is over, and what stands open is a subagent's in the background.
+            stays = questions.size > 0;
+            break;
+          }
           if (!awaitingReports) {
             awaitingReports = true;
             opts.untilQuiescent?.onWaiting?.(true);
@@ -385,6 +508,9 @@ export async function watchTask(
       }
       if (waiting) continue;
       if (ev.type === "approval_request") answerApproval(ev);
+      if (ev.type === "approval_closed" && ev.toolCallId !== undefined) {
+        takeBack(callKey(ev.toolCallId, ev.origin), "stopped");
+      }
       if (ev.type === "goal_finished") {
         const finished = ev as unknown as GoalFinishedEvent;
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
@@ -397,6 +523,10 @@ export async function watchTask(
     if (frame.event !== undefined) continue; // unknown named events: skip
     if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
+    if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
+      const { tool_call_id, decision } = msg.payload;
+      takeBack(callKey(tool_call_id, msg.origin), decision);
+    }
     tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind
@@ -428,8 +558,10 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
-  await promptChain.catch(() => undefined);
+  // A question still open here has no use for an answer once the run is over, and at the deadline
+  // the command leaves it to others: the input, which may never answer, is not waited for.
+  await settleQuestions();
+  if (stays) say(t.approveStays());
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {
     opts.goal.out.write(

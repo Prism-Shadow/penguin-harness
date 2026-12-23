@@ -745,6 +745,14 @@ export class StreamRenderer {
     redraw?.();
   }
 
+  /** One line about a question, between it and what was decided while it is open; a locked screen stays locked. */
+  noteQuestion(text: string): void {
+    const redraw = this.hideInput?.();
+    this.finishLine();
+    this.out.write(`${dim(text, this.c)}\n`);
+    redraw?.();
+  }
+
   /** User interaction ends: unlocks the screen, first renders approval results deferred during the lock, then drains the queue. */
   endUserPrompt(): void {
     this.promptActive = false;
