@@ -5340,9 +5340,10 @@
   .pk-page-header-actions {
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
 
-    /* All of the block's width, which is the sum of its controls, would put them on a line below. */
+    /* The field's own full width is the whole block's, which would put the buttons on a line below.
+       A flex-basis, as in the narrow rules: that width is a utility. */
     > * > [data-slot="search-input"] {
-      @apply w-48 flex-initial;
+      flex: 0 1 12rem;
     }
   }
 
