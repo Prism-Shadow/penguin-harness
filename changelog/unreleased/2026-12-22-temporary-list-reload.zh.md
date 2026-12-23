@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `library/organization`, `library/session`
-- **PR:** PRLINK
+- **PR:** [#2429](https://github.com/Prism-Shadow/penguin-harness/pull/2429)
 
 [English](2026-12-22-temporary-list-reload.md)
 
