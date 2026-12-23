@@ -28,7 +28,14 @@ export interface JoinedText {
 /** Written without spaces between the words, so each character counts as one. */
 const UNSPACED = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}";
 const IN_WORD = new RegExp(`^(?![${UNSPACED}])[\\p{L}\\p{M}\\p{N}_]`, "u");
-const TOKENS = new RegExp(`(?:(?![${UNSPACED}])[\\p{L}\\p{M}\\p{N}_])+|\\s+|[\\s\\S]`, "gu");
+/** What an emoji of several signs goes on with: a colour, a form, a further one tied to it. */
+const EMOJI_MORE = "\\p{Emoji_Modifier}|\\uFE0F|\\u200D";
+const EMOJI = `\\p{Extended_Pictographic}(?:${EMOJI_MORE}\\p{Extended_Pictographic})*`;
+const IN_EMOJI = new RegExp(`^(?:${EMOJI_MORE})`, "u");
+const TOKENS = new RegExp(
+  `${EMOJI}|(?:(?![${UNSPACED}])[\\p{L}\\p{M}\\p{N}_])+|\\s+|[\\s\\S]`,
+  "gu",
+);
 
 /** With more words changed than this, the stretch from the first to the last is one change. */
 const CHANGED_MAX = 400;
@@ -59,12 +66,17 @@ function tokensOf(text: string): string[] {
 
 const inWord = (text: string, at: number) => IN_WORD.test(text.slice(at, at + 2));
 
-/** Whether a cut at `at` would go through a word. */
-const cutsWord = (text: string, at: number): boolean =>
-  at > 0 && at < text.length && inWord(text, at - 1) && inWord(text, at);
-
 const isLowSurrogate = (text: string, at: number): boolean =>
   (text.charCodeAt(at) & 0xfc00) === 0xdc00;
+
+/** Whether a cut at `at` would go through a word or an emoji. */
+const cutsWord = (text: string, at: number): boolean =>
+  at > 0 &&
+  at < text.length &&
+  (isLowSurrogate(text, at) ||
+    text[at - 1] === "\u200D" ||
+    IN_EMOJI.test(text.slice(at, at + 2)) ||
+    (inWord(text, at - 1) && inWord(text, at)));
 
 /** How much of both texts is the same at the start, and behind that at the end. */
 function sameEnds(a: string, b: string): [start: number, end: number] {

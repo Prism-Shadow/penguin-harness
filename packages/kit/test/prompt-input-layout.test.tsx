@@ -13,6 +13,7 @@ import {
   PromptInputHeader,
   PromptInputSubmit,
   PromptInputTextarea,
+  usePromptInput,
 } from "../src/components/prompt-input"
 
 // The message box's layouts (DESIGN.md §Motion, §Shape): one line, the text over a row of
@@ -158,6 +159,44 @@ describe("the message box's layouts", () => {
     expect(onSubmit).toHaveBeenCalledOnce()
     expect(form().hasAttribute("data-expanded")).toBe(false)
   })
+})
+
+it("reads nothing of a page that goes together with the box", () => {
+  show(
+    <div data-prompt-input-room="">
+      <div data-prompt-input-page="">
+        <p>Text</p>
+      </div>
+      <PromptInputDock>
+        <PromptInput>
+          <PromptInputTextarea hints={["Message"]} />
+        </PromptInput>
+      </PromptInputDock>
+    </div>
+  )
+  const read = vi.spyOn(Element.prototype, "getBoundingClientRect")
+  act(() => root!.unmount())
+  root = null
+  expect(read).not.toHaveBeenCalled()
+  read.mockRestore()
+})
+
+it("opens with a draft in one render, Send ready", () => {
+  let drawn = 0
+  const Counted = () => {
+    usePromptInput()
+    drawn++
+    return null
+  }
+  show(
+    <PromptInput defaultHasText>
+      <PromptInputTextarea value="A draft" onChange={() => {}} />
+      <PromptInputSubmit />
+      <Counted />
+    </PromptInput>
+  )
+  expect(host!.querySelector<HTMLButtonElement>('[data-slot="prompt-input-submit"]')!.disabled).toBe(false)
+  expect(drawn).toBe(1)
 })
 
 describe("a list open over the text", () => {

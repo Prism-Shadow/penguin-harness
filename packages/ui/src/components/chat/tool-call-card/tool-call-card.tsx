@@ -11,7 +11,9 @@
  * block is on screen. The row's right end holds one thing at a time: a marker saying where the
  * call's work went ("background"), or an action the caller offers on a running call (send it to
  * the background). An action is a text button with no padding of its own, so a row carrying one
- * measures like a row without.
+ * measures like a row without. The right end keeps its whole width: when the row is narrow the
+ * subtitle gives way first and the name truncates after it, while the duration and the chevron
+ * stay whole, so nothing on the left ever runs under the marker or the action.
  *
  * The row is the shared `DisclosureRow` in its two-button form (the end parts and an action
  * cannot sit inside the row's button, so the chevron follows them as a button of its own), so a
@@ -133,7 +135,8 @@ export function ToolCallCard({
             data-tooltip={nameTooltip}
             data-tooltip-content="code"
             data-slot="label"
-            className={`shrink-0 truncate font-mono text-xs font-semibold ${
+            // Truncates only once the subtitle has given way (its shrink outweighs this one).
+            className={`min-w-0 truncate font-mono text-xs font-semibold ${
               state === "failed" ? "text-tone-danger-fg" : "text-fg"
             }`}
           >
@@ -149,7 +152,7 @@ export function ToolCallCard({
                     "data-tooltip-extra": true,
                   }
                 : {})}
-              className="min-w-0 shrink truncate text-xs text-fg-muted"
+              className="min-w-0 shrink-[9999] truncate text-xs text-fg-muted"
             >
               {subtitle}
             </span>

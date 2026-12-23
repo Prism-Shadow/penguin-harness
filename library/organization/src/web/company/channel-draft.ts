@@ -93,7 +93,7 @@ export function useChannelDraft(
               read: () => storedDraft(key),
               write: ({ text = "", v }) => storeChannelDraft(key, text, undefined, v),
             },
-            { text: initial },
+            { ...loadDraft(key), text: initial },
           ),
     [key, initial],
   );

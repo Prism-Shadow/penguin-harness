@@ -229,8 +229,11 @@ test("a conversation slow to load is there at once with its message box, and its
   expectSwap(frames, `chat:${a}`, `chat:${b}`);
   const shown = scenes(frames)[1].after;
   expect(shown, "the other conversation is there").toBeLessThan(1000);
-  const first = frames.find(({ after }) => after === shown).pages[0];
-  expect(first, "its first frame").toMatchObject({ text: null, caret: true });
+  const at = frames.findIndex(({ after }) => after === shown);
+  expect(frames[at].pages[0], "its first frame").toMatchObject({ text: null });
+  // The focus is set after the page is painted, so that its work is not in the page's own frame.
+  const carets = frames.slice(at, at + 2).map(({ pages }) => pages[0].caret);
+  expect(carets, "the caret, by the frame after").toContain(true);
   await expect(box).toHaveValue("typed while it loads");
 });
 

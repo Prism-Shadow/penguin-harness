@@ -27,8 +27,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Activity, createElement as h } from "react";
 import { ApiError } from "../src/api/client";
-import { createReadStore, readKey, useRead } from "../src/lib/read-store";
-import type { ReadStorage, ReadStore } from "../src/lib/read-store";
+import { createReadStore, readKey, useRead, type ReadState } from "../src/lib/read-store";
+import type { ReadState, ReadStorage, ReadStore } from "../src/lib/read-store";
 import { mount, run, settle, unmountAll } from "./helpers/dom";
 import { blockedStorage, memoryStorage } from "./helpers/storage";
 
@@ -259,6 +259,36 @@ describe("a reader of the store", () => {
     expect(mounted.container.textContent).toBe("helper");
     await far.answer(["helper", "trainer"]);
     expect(mounted.container.textContent).toBe("helper,trainer");
+  });
+
+  it("draws nothing, quiet, when an answer that stands is asked for again and stays the same", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const store = createReadStore<Rows>();
+    const far = farEnd();
+    const drawn = vi.fn((state: ReadState<Rows>) => state.value?.join(",") ?? "—");
+    const Quiet = () => h("p", null, drawn(useRead(store, KEY, far.run, { quiet: true })));
+    const mounted = await mount(h(Quiet));
+    await far.answer(["helper"]);
+
+    drawn.mockClear();
+    await run(() => void store.read(KEY, far.run));
+    await far.answer(["helper"]);
+    expect(far.count).toBe(2);
+    expect(drawn).not.toHaveBeenCalled();
+
+    await run(() => void store.read(KEY, far.run));
+    await far.answer(["helper", "trainer"]);
+    expect(mounted.container.textContent).toBe("helper,trainer");
+
+    // A change made elsewhere, and one more before its answer is there: each is asked for.
+    await run(() => store.invalidate(KEY));
+    await run(() => store.invalidate(KEY));
+    await far.answer(["helper", "trainer"]);
+    expect(far.count).toBe(5);
+    await far.fail(new Error("gone"));
+    expect(drawn.mock.lastCall![0].error).not.toBeNull();
+    await run(() => void store.read(KEY, far.run));
+    expect(drawn.mock.lastCall![0].reading).toBe(true);
   });
 
   it("reads once more when the key is invalidated again before the read it caused answered", async () => {

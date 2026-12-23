@@ -1,6 +1,6 @@
 /**
- * Settings › General: the app's language, how chats show their work (moved here from Appearance:
- * they change behaviour, not looks), the workbench launcher, and whether company mode is in this
+ * Settings › General: the app's language, the key that sends a message, how chats show their work
+ * (moved here from Appearance: they change behaviour, not looks), the workbench launcher, and whether company mode is in this
  * user's sidebar. Everything applies the moment it is touched and follows the account
  * (lib/account-sync), so the page has no Save.
  *
@@ -14,8 +14,11 @@ import { guardLeave } from "@prismshadow/penguin-ui";
 import {
   S,
   resolveSystemLocale,
+  sendShortcutLabel,
+  setSendShortcut,
   useCompany,
   useLocale,
+  useSendShortcut,
   useTheme,
   type LangPref,
 } from "@prismshadow/penguin-web/internal";
@@ -30,6 +33,7 @@ import {
   CircleDotIcon,
   LanguagesIcon,
   ListTreeIcon,
+  SendIcon,
   WrenchIcon,
 } from "kubai-icons-react/line";
 import { SettingsCard, SettingsSelectRow, SettingsSwitchRow } from "./settings-kit";
@@ -65,6 +69,7 @@ export function GeneralPage() {
       });
   };
   useFocusAfterLanguage();
+  const sendShortcut = useSendShortcut();
 
   return (
     <>
@@ -84,6 +89,18 @@ export function GeneralPage() {
         />
       </SettingsCard>
       <SettingsCard title={S.settingsPage.chatCard}>
+        <SettingsSelectRow
+          anchor="send-shortcut"
+          icon={SendIcon}
+          label={S.settings.sendShortcut}
+          description={S.settings.sendShortcutInfo(sendShortcutLabel("mod-enter"))}
+          value={sendShortcut}
+          options={[
+            { value: "enter", label: sendShortcutLabel("enter") },
+            { value: "mod-enter", label: sendShortcutLabel("mod-enter") },
+          ]}
+          onChange={setSendShortcut}
+        />
         <SettingsSelectRow
           anchor="activity-display"
           icon={ListTreeIcon}

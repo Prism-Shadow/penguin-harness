@@ -296,9 +296,12 @@ test("the market writes a machine's server modules into this server's Project ta
   await expect(only).toContainText("Office");
   await only.locator("[data-store-open]").click();
   await page
-    .getByRole("button", { name: "Uninstall from server office-only", exact: true })
+    .getByRole("button", { name: "Uninstall from server · office-only", exact: true })
     .click();
-  const confirm = page.getByRole("dialog", { name: "Uninstall office-only", exact: true });
+  const confirm = page.getByRole("dialog", {
+    name: "Uninstall office-only from the server",
+    exact: true,
+  });
   await confirm.getByRole("button", { name: "Uninstall from server", exact: true }).click();
   await expect.poll(() => listedFor("@example/office-only")).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);

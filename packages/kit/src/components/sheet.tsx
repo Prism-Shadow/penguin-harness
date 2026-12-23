@@ -78,7 +78,7 @@ function SheetContent(
         finalFocus={finalFocus}
         data-side={side}
         className={cn(
-          "pk-sheet-content",
+          "pk-sheet-content outline-none",
           className
         )}
         {...props}
@@ -116,8 +116,8 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 /**
  * The part of a sheet that scrolls: put everything between SheetHeader and SheetFooter in it, and
- * the header and the footer stay where they are while this scrolls between them. It fades the edge
- * it can scroll toward, and while it overflows it is a tab stop, so the keyboard can scroll it.
+ * the header and the footer stay where they are while this scrolls between them. A hairline
+ * marks an edge that hides content, and while it overflows it is a tab stop for the keyboard.
  */
 function SheetBody(allProps: React.ComponentProps<"div">) {
   const { className, ref, ...props } = allProps

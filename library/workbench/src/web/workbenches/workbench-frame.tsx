@@ -19,7 +19,8 @@
  * the host that shows it passes where it wants the page (`at`, the `src` fragment at first) and
  * hears the page's `penguin:location` and `penguin:navigate`. A page that posts neither is shown
  * as it always was. Its sound counts for its app, and its app's mute reaches it
- * (lib/frame-audio.ts).
+ * (lib/frame-audio.ts). A page that opts in (`titleRow`) says what stands on the window's top row
+ * in place of its own header (lib/frame-title-row.tsx).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -40,6 +41,7 @@ import {
   type FrameLocation,
   locatedAppKey,
   useFrameAudio,
+  FrameTitleRow,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
@@ -50,11 +52,20 @@ interface FrameProps extends FrameLocation {
   projectId: string;
   agentId: string;
   tab: WorkbenchTab;
+  /** The app's name, until its page has said its title; the tab's may be another. */
+  name?: string;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
 }
 
-export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
+export function WorkbenchFrame({
+  projectId,
+  agentId,
+  tab,
+  name = tab.title,
+  onFillApp,
+  ...location
+}: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
@@ -96,6 +107,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
   // anyway rather than hidden forever.
   const frameKey = `${tab.tabId}@${tab.uiRev}`;
   const [shownKey, setShownKey] = useState<string | null>(null);
+  const [loads, setLoads] = useState(0);
   const detachKeys = useRef<() => void>(() => undefined);
   useEffect(() => () => detachKeys.current(), []);
   const onFrameLoad = useCallback(() => {
@@ -104,6 +116,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
     setShownKey(frameKey);
+    setLoads((n) => n + 1);
   }, [applyTheme, frameKey]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
@@ -124,6 +137,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     // No fill of its own: the page sits on the surface its host shows through (the window's
     // canvas, a wallpaper).
     <div className="flex h-full min-h-0 flex-col">
+      {tab.titleRow && <FrameTitleRow frame={frameRef} loads={loads} name={name} />}
       <iframe
         key={frameKey}
         ref={frameRef}

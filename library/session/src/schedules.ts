@@ -429,3 +429,16 @@ export function projectScheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
 
   return app;
 }
+
+/** Schedule notification (user-level event stream; firing and delivery are notified via /api/events). */
+export type ScheduleNotification =
+  /** Fired and sent (sessionId is the session that received the Prompt; a new session under new-Session mode). */
+  | { type: "schedule_fired"; projectId: string; agentId: string; name: string; sessionId: string }
+  /** Target Session is running; this firing is queued and will be sent once it's idle. */
+  | {
+      type: "schedule_queued";
+      projectId: string;
+      agentId: string;
+      name: string;
+      sessionId: string;
+    };

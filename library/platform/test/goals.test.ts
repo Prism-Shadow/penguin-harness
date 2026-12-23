@@ -33,6 +33,7 @@ import {
   hookEvent,
   hooksDir,
   imageUrlMessage,
+  inlineData,
   tokenUsage,
   userText,
 } from "@prismshadow/penguin-core";
@@ -230,6 +231,34 @@ describe("SessionManager.startGoal", () => {
       "harness",
       "harness",
     ]);
+  });
+
+  it("names a goal's saved clip in the person's message, not in the protocol's", async () => {
+    const session = goalFakeSession(() => [goalHook("stop", "complete", 1, 10)]);
+    const saved = [
+      userText("make it work\n\n[attached file: /scratch/upload-0000000a.wav]"),
+      inlineData("user", "penguin-file:upload-0000000a.wav", "audio/wav"),
+    ];
+    const asked: AmspRecord[][] = [];
+    session.saveAudioInput = async (input) => {
+      asked.push(input);
+      return saved;
+    };
+    const manager = makeManager(session);
+    const events: ChannelEvent[] = [];
+    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
+    const messages = [userText("make it work"), inlineData("user", "UklGRg==", "audio/wav")];
+    await manager.startGoal(ROW.sessionId, { messages, objective: "make it work", budget: -1 });
+    await waitFor(() => manager.statusOf(ROW.sessionId) === "idle");
+
+    expect(asked).toEqual([messages]);
+    const sent = [...saved.map((m) => m.payload), roundInput(1).payload];
+    expect(session.runs[0]!.map((m) => m.payload)).toEqual(sent);
+    const published = events
+      .filter((e) => e.event === undefined)
+      .map((e) => JSON.parse(e.data) as AmspRecord)
+      .filter((m) => (m.payload as { role?: string }).role === "user");
+    expect(published.map((m) => m.payload)).toEqual(sent);
   });
 
   it("records the objective without the attached images: the display copy stays path-free", async () => {

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d09f5fcd785d */}
+{/* en: sha256:3e37e6c696cc */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -197,6 +197,7 @@ PromptInputDock
 | `multiple` | `boolean` | `true` | 能否暂存多个文件。 |
 | `maxFiles` | `number` | - | 最多能暂存的文件数。 |
 | `defaultFiles` | `File[]` | - | 输入框挂载时已暂存的文件。 |
+| `defaultHasText` | `boolean` | `false` | 输入框挂载时已有文字，例如恢复的草稿，发送按钮从第一帧起就可以按。 |
 | `onFilesRejected` | `(files: File[]) => void` | - | 提供了但没有暂存的文件。 |
 | `globalDrop` | `boolean` | `false` | 接受拖到页面任意位置的文件。 |
 | `variant` | `"filled" \| "raised"` | `"filled"` | `filled` 是柔和的填充输入框，工具栏是带描边的胶囊。`raised` 是用于对话的卡片，工具栏是幽灵按钮。输入时才有阴影，所以页面底色要比它深一级。 |
@@ -239,6 +240,7 @@ PromptInputDock
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `hints` | `string[]` | - | 提示文字的几种长度，从长到短。显示放得下的最长一条，不会从词中间截断。用它代替 `placeholder`。 |
+| `sends` | `(event) => boolean` | - | 这次 Enter 是否发送，用在可以自选发送键的地方（设置里的「发送消息」）。其他 Enter 换行。不传时 Enter 发送，Shift+Enter 换行。 |
 
 ### PromptInputBody
 

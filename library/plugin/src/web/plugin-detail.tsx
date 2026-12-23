@@ -562,15 +562,19 @@ function PluginOverview({
   const title = rowTitle(row, locale);
   // The README's reader: its outline and find buttons sit in About's title row.
   const readmeReader = useReader(readme.kind === "text" ? readme.text : null);
-  const shots: Shot[] = (art?.screenshots ?? []).map((shot) => {
-    const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
-    return {
-      src: shot.url,
-      thumb: shot.thumbUrl ?? shot.url,
-      alt: caption || title,
-      caption: caption !== "" ? caption : undefined,
-    };
-  });
+  // The one the cover shows in full stands there, not a second time among the thumbnails.
+  const shown = coverSource(art)?.src;
+  const shots: Shot[] = (art?.screenshots ?? [])
+    .filter((shot) => shot.url !== shown)
+    .map((shot) => {
+      const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
+      return {
+        src: shot.url,
+        thumb: shot.thumbUrl ?? shot.url,
+        alt: caption || title,
+        caption: caption !== "" ? caption : undefined,
+      };
+    });
   const parts = includedParts(row, locale, openWorkbench);
   const demo = quickStart ?? null;
   const note = rowNote(row);
@@ -1111,7 +1115,12 @@ function LinkedText({ text }: { text: string }) {
  * library route of the server `machineId` names (null: this one), where a 404 means it ships none.
  */
 function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState {
-  const part = row.module;
+  // The index lists packages of Agent content too. Once downloaded, their README is the library's,
+  // though no server module was ever turned on.
+  const part =
+    row.library !== undefined && row.module?.state === "none" && !row.module.shipped
+      ? undefined
+      : row.module;
   const here = part === undefined || moduleOnThisServer(part);
   const [state, setState] = useState<ReadmeState>(
     here ? { kind: "loading" } : { kind: "after-install" },
@@ -1207,7 +1216,7 @@ export function PluginDetailModal({
           {...extras}
         />
         {footer !== null && (
-          <SheetFooter className="flex-row flex-wrap justify-end border-t">{footer}</SheetFooter>
+          <SheetFooter className="flex-row flex-wrap justify-end">{footer}</SheetFooter>
         )}
       </SheetContent>
     </Sheet>

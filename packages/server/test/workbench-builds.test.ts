@@ -16,6 +16,7 @@
  * - Given an explicit reload, then it is compiled.
  * - Given a record that cannot be written, then the Workbench loads all the same.
  * - Given a removed Workbench, then its record is gone.
+ * - Given a Workbench removed while the list is made, then the list leaves it out.
  * - Given a file that can't be read for a moment, then it is read again, and the version holds it.
  * - Given a package.json that stays away, then the load fails and no version or record is written,
  *   the other Workbenches of the list answer, and it loads once the file is back; given another file that can't be read, then the Workbench loads and no version deletes it.
@@ -254,7 +255,7 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
         const files = await git.listFiles({ fs: nodeFs, gitdir: repo, ref: head!.oid });
         return { oid: head!.oid, files: files.filter((f) => f.startsWith(`workbenches/${id}/`)) };
       };
-      return { client, last, reload: () => client.post(`${BASE}/${id}/reload`) };
+      return { client, last, reload: async () => client.post(`${BASE}/${id}/reload`) };
     }
     const all = (id: string) =>
       ["index.ts", "notes.txt", "package.json"].map((f) => `workbenches/${id}/${f}`);
@@ -341,6 +342,31 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
       expect((await reload()).status).toBe(200);
       expect((await last()).files).toEqual(all("no-notes"));
     });
+  });
+
+  it("leaves out a Workbench that is removed while the list is made", async () => {
+    root = await makeTempRoot();
+    // The first one's code runs while it loads, and the second one's turn comes after it.
+    const holdsUp = "await (globalThis as { whileListed?: () => Promise<void> }).whileListed?.();";
+    await write("first", { "index.ts": index('"first"', holdsUp) });
+    await write("second", { "index.ts": index('"second"') });
+    const client = await start();
+    let removed = 0;
+    vi.stubGlobal("whileListed", async () => {
+      removed = (await client.delete(`${BASE}/second`)).status;
+    });
+    try {
+      const res = await client.get(BASE);
+      expect(res.status).toBe(200);
+      const { workbenches } = (await res.json()) as { workbenches: WorkbenchInfo[] };
+      expect(removed).toBe(204);
+      expect(workbenches.map((w) => w.id)).not.toContain("second");
+      expect(workbenches.find((w) => w.id === "first")?.error).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    await expect(fs.access(dirOf("second"))).rejects.toThrow();
+    await expect(fs.access(recordOf("second"))).rejects.toThrow();
   });
 
   it("loads when the record cannot be written, and removes it with the Workbench", async () => {

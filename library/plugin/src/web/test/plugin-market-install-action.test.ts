@@ -12,7 +12,7 @@
  *   row's Open opens with the Agent that installed it rather than with the current one.
  * - Given an Agent another machine carries the plugin on, the row reads Open; the detail's
  *   「Installed on」 lists that Agent.
- * - Given the detail of an installed plugin, Uninstall on an Agent asks first, then removes it as
+ * - Given the detail of an installed plugin, Remove from Agent asks first, then removes it as
  *   a one-step run in the same dialog (its log folded), and the row offers Install again.
  * - Given a market package not on the server, whose guide opens while what the Agents hold is
  *   still being read: the location says it is loading and Install waits; once the Agents are in,
@@ -210,10 +210,10 @@ describe("the market row and its install guide", () => {
     await waitFor(() => kind() === "open", 40);
 
     await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
-    await click(button(`${en.skills.uninstall} Helper`));
+    await click(button(`${en.plugins.uninstallRun.fromAgent} · Helper`));
     const confirm = topDialog();
     const yes = [...confirm.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === en.skills.uninstall,
+      (b) => b.textContent?.trim() === en.plugins.uninstallRun.fromAgent,
     )!;
     await click(yes);
     await waitFor(() => document.querySelector("[data-installed-on]") === null, 40);

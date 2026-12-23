@@ -242,7 +242,7 @@ function createLayout(parts: () => Parts | null) {
   }
 
   /** The page takes the room its foot left it, and stands where it was drawn last. */
-  const settle = ({ dock, room: around }: Parts) => {
+  const land = ({ dock }: Parts) => {
     const way = ride
     ride = null
     lie(dock, 0)
@@ -251,7 +251,11 @@ function createLayout(parts: () => Parts | null) {
     way?.animation?.cancel()
     for (const { part, animation } of glides) if (part === "page") animation.cancel()
     glides = glides.filter(({ part }) => part !== "page")
-    note(pageOver(around))
+  }
+
+  const settle = (p: Parts) => {
+    land(p)
+    note(pageOver(p.room))
   }
 
   /**
@@ -497,7 +501,9 @@ function createLayout(parts: () => Parts | null) {
       release()
       observer?.disconnect()
       low?.disconnect()
-      settle(p)
+      // Where the page stands is not asked any more. To read it would style and lay out once more
+      // what is about to be taken off the screen.
+      land(p)
       stop()
       if (!p.dock || !p.room) return
       p.room.style.paddingBottom = ""

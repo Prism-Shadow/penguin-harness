@@ -10,11 +10,21 @@
  * Another window can store its text over this box's last one before it has heard of that. The
  * stored draft then says so (versions.ts), and is compared with the box as it was when it last held
  * what the other window had seen: words that one never saw were not taken away.
+ *
+ * An emptied draft has ended, and the empty box is remembered as such a state: words written after
+ * it are compared with nothing, though the old draft may have had the same ones.
  */
 import { emptiedOf } from "./cache";
 import { fieldsOf, joinBox, type Fields } from "./join-drafts";
 import { commonWords, type Place } from "./join-text";
-import { Writer, bothVersions, contains, versionsOf, type Versions } from "./versions";
+import {
+  Writer,
+  bothVersions,
+  contains,
+  endedVersions,
+  versionsOf,
+  type Versions,
+} from "./versions";
 
 /** Where a box's draft is stored, as JSON text. Neither throws; a write can fail silently. */
 export interface DraftSlot<T> {
@@ -111,6 +121,8 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     const joined = draft as unknown as T;
     const text = joined.text ?? "";
     let v = bothVersions(now.v, named);
+    if (isGone) v = endedVersions(v);
+    const ended = endedVersions(v);
     // Another window's text without this box's last words is written again with them.
     const isWhole = named !== undefined && contains(named, now.v);
     if (stored === null || (isNew && !isWhole) || contentOf(joined) !== contentOf(theirs)) {
@@ -127,7 +139,9 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     if (isShown) this.owes = false;
     const taken = Object.fromEntries(TAKEN.map((name) => [name, draft[name]]));
     const seen = isShown ? { ...mine, ...taken } : mine;
-    this.states.push({ seen, v });
+    const hasEnded = isGone || (after === null && (now.seen.text ?? "") !== "");
+    if (hasEnded) this.states.push({ seen: isShown ? ({} as T) : now.seen, v: ended });
+    if (after !== null) this.states.push({ seen, v });
     // The first one stays: whatever this box wrote came after it.
     if (this.states.length > REMEMBERED) this.states.splice(1, 1);
     return isShown ? seen : null;

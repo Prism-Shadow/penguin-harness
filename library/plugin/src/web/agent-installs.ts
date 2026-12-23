@@ -19,7 +19,7 @@
  * the Agents it adds; an Agent on a machine that cannot be asked is not read until it can, and is
  * read again when it can. A write that brings the Agent's lists back is taken as its answer.
  */
-import { useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type {
   AgentPluginsInstallResponse,
   PluginItem,
@@ -106,7 +106,8 @@ subscribeUserEvents((event) => {
  * What one Agent has installed, for a reader about that Agent alone (a composer); nothing without
  * an Agent. It is asked for when the reader opens, unless answered within the last two seconds,
  * and again whenever it changed; the last answer stands meanwhile. `ask` false asks nothing yet
- * and returns what is known.
+ * and returns what is known. The reader doesn't render for the asking (`quiet`, lib/read-store.ts);
+ * one that must know of it asks {@link useInstallsAsked}.
  */
 export function useInstalledOn(
   projectId: string | null,
@@ -121,8 +122,17 @@ export function useInstalledOn(
     named
       ? readInstalls(projectId, machineId, agentId)
       : () => Promise.reject(new Error("no Agent")),
-    { enabled: ask },
+    { enabled: ask, quiet: true },
   );
+}
+
+/** Whether what `key` (`installsKey`) has installed is being asked for right now; null: false, and nothing is followed. */
+export function useInstallsAsked(key: string | null): boolean {
+  const follow = useCallback(
+    (heard: () => void) => (key === null ? () => {} : agentInstalls.subscribe(key, heard)),
+    [key],
+  );
+  return useSyncExternalStore(follow, () => key !== null && agentInstalls.get(key).reading);
 }
 
 /** Reads one Agent's lists again after a write that did not bring them back (an uninstall, Set up). */

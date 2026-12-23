@@ -368,6 +368,12 @@ export interface StreamRenderContext {
   onOpenFile?: (path: string) => void;
   /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
   onOpenSubagent?: (sessionId: string, origin: string[]) => void;
+  /**
+   * The server's subagent listing of the open Session (session id → running, read from each
+   * child's Trace by the rule the page applies to the records it holds). A chip falls back to
+   * it only for a child whose records this page does not hold (agent-topology.ts childRunning).
+   */
+  listedSubagents?: ReadonlyMap<string, boolean>;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
   onOpenMemory?: () => void;
   /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */
@@ -1448,12 +1454,15 @@ export const MessageStream = memo(function MessageStream({
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
       // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
       // Hidden before it was put back at the message it was left at, it is not at its place yet:
-      // its offset says nothing, and that message still does.
-      const top = el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
-      savedScrollTopRef.current =
-        pendingRestoreAnchorRef.current !== null || top === null
+      // its offset says nothing, and that message still does. One that follows its end comes back
+      // there: to read its offset would style and lay out a page that is about to go.
+      const top =
+        follow.stick || pendingRestoreAnchorRef.current !== null
           ? null
-          : { top, edges: placeRef.current };
+          : el && el.scrollHeight > 0
+            ? el.scrollTop
+            : lastTopRef.current;
+      savedScrollTopRef.current = top === null ? null : { top, edges: placeRef.current };
       hiddenRef.current = true;
     };
     // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.

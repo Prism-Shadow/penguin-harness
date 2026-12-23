@@ -923,20 +923,16 @@ export function AppCenterPage() {
 
   // In a conversation's panel an app's tab is the app's alone: until its window is up (after a
   // reload the list comes first) the tab says that it opens, or that there is no such app.
-  if (
-    openKey !== null &&
-    !windowShown &&
-    error === null &&
-    workspace &&
-    pair?.app.kind === "window"
-  ) {
-    const machine = machines.find((m) => openKey.startsWith(m.machineId + ":"));
-    const asking = machine
-      ? machine.state === "loading"
-      : isRemoteAppKey(openKey) && awaitedApp(openKey);
+  const finding = openKey !== null && !windowShown && error === null;
+  const machine = finding && machines.find((m) => openKey.startsWith(m.machineId + ":"));
+  const asking =
+    finding &&
+    (grid === null ||
+      (machine ? machine.state === "loading" : isRemoteAppKey(openKey) && awaitedApp(openKey)));
+  if (finding && workspace && pair?.app.kind === "window") {
     return (
       <DockedAppStatus
-        gone={grid !== null && windowApp === null && !asking}
+        gone={windowApp === null && !asking}
         onAppCenter={() => workspace.openAppCenterBesideSession(pageSessionId(pair.session))}
       />
     );
@@ -950,17 +946,20 @@ export function AppCenterPage() {
           data-app-center-scroll
           contentClassName="flex min-h-full flex-col"
         >
-          <PageHeader>
-            <PageHeaderContent>
-              <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
-            </PageHeaderContent>
-            {grid !== null && (
-              <PageHeaderActions>
-                {searchField}
-                {headerActions}
-              </PageHeaderActions>
-            )}
-          </PageHeader>
+          {/* The address names an app: the title is that app's, and is there with it. */}
+          {!asking && (
+            <PageHeader>
+              <PageHeaderContent>
+                <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
+              </PageHeaderContent>
+              {grid !== null && (
+                <PageHeaderActions>
+                  {searchField}
+                  {headerActions}
+                </PageHeaderActions>
+              )}
+            </PageHeader>
+          )}
           {error !== null && (
             <Alert variant="destructive">
               <CircleAlertIcon />

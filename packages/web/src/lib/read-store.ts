@@ -292,7 +292,24 @@ export interface UseReadOptions {
   enabled?: boolean;
   /** A value answered more recently than this is not read again on mount (StrictMode, back-and-forth). Default 2000. */
   minAgeMs?: number;
+  /**
+   * For a reader that shows the answer and not the asking: it doesn't render when an answer that
+   * stands is asked for again and comes back the same. `reading`, and `at` of an answer that is
+   * not stale, are then as of its last render.
+   */
+  quiet?: boolean;
 }
+
+/** Whether a quiet reader has nothing new to show: all that may differ is when, or whether, it is asked. */
+const saysTheSame = (a: ReadState<unknown>, b: ReadState<unknown>): boolean =>
+  a === b ||
+  (a.value !== null &&
+    a.value === b.value &&
+    a.error === null &&
+    b.error === null &&
+    a.fresh === b.fresh &&
+    a.stale === b.stale &&
+    (!a.stale || a.at === b.at));
 
 /** One key a component reads, for {@link useReads}. */
 export interface ReadRequest<T> {
@@ -317,7 +334,7 @@ const recent = (state: ReadState<unknown>, minAgeMs: number): boolean =>
 export function useReads<T>(
   store: ReadStore<T>,
   requests: readonly ReadRequest<T>[],
-  { minAgeMs = DEFAULT_MIN_AGE_MS }: { minAgeMs?: number } = {},
+  { minAgeMs = DEFAULT_MIN_AGE_MS, quiet = false }: Omit<UseReadOptions, "enabled"> = {},
 ): readonly ReadState<T>[] {
   const keys = requests.map((r) => r.key);
   /** The keys as one string: an unchanged set keeps the subscription and the effects still. */
@@ -336,12 +353,13 @@ export function useReads<T>(
     },
     [store, keysId],
   );
-  /** The last array handed out: returned again while every state in it is the same object. */
+  /** The last array handed out: returned again while every state in it is the same object (quiet: says the same). */
   const last = useRef<readonly ReadState<T>[]>([]);
   const snapshot = (): readonly ReadState<T>[] => {
     const next = keys.map((key) => store.get(key));
     const prev = last.current;
-    if (prev.length === next.length && prev.every((state, i) => state === next[i])) return prev;
+    const same = quiet ? saysTheSame : Object.is;
+    if (prev.length === next.length && prev.every((state, i) => same(state, next[i]!))) return prev;
     last.current = next;
     return next;
   };
@@ -403,7 +421,7 @@ export function useRead<T>(
   const states = useReads(
     store,
     key === null ? [] : [{ key, run, enabled: options.enabled ?? true }],
-    options.minAgeMs === undefined ? {} : { minAgeMs: options.minAgeMs },
+    options,
   );
   return states[0] ?? NOTHING;
 }

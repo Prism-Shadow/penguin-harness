@@ -151,8 +151,8 @@ const manifest = (title) => ({
     modules: [
       {
         name: "Workbench",
-        requires: { host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" } },
-        provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+        requires: { host: { iface: "penguin#WorkbenchHost", from: "Host" } },
+        provides: { main: "penguin#WorkbenchMain" },
         contributes: {
           "WebModule.sessionTabs": [
             {
@@ -503,9 +503,8 @@ for (const by of ["the mouse", "Enter"]) {
         data: { layout: { v: 1, items } },
       }),
     ).toBeOK();
-    await page.goto("/chat/new");
+    await page.goto("/apps");
     const center = page.getByRole("link", { name: /^App Center(?: ·|$)/ });
-    await center.click();
     const folder = page.locator('[data-folder="tasks"] > button').first();
     const panel = page.getByRole("dialog", { name: "Tasks", exact: true });
     const beta = panel.getByRole("button", { name: /^Beta,/ });

@@ -1,14 +1,15 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import type { CommandPolicyDto } from "@prismshadow/penguin-server/api";
 import type {
   CommandPolicyActionDto,
+  CommandPolicyDto,
   CommandPolicyRuleDto,
-} from "@prismshadow/penguin-library-machine/contract";
+} from "@prismshadow/penguin-server/api";
 import {
   Alert,
   AlertDescription,
   Button,
   Empty,
+  EscapeStep,
   EmptyDescription,
   EmptyHeader,
   Field,
@@ -436,6 +437,7 @@ export function SecurityPolicySection({
             first page to show it there. The rules are order-independent — a deny match refuses
             wherever it sits, even past an ask match, and list order only picks which rule name
             a decision reports — so the head of the list is as good a home as the tail. */}
+          {editing !== null && <EscapeStep onEscape={() => setEditing(null)} />}
           {editing === "new" && (
             <RuleEditor
               initial={null}

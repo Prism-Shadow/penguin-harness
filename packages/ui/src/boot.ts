@@ -218,6 +218,17 @@ export const BACKGROUND_POSITIONS = [
   "right bottom",
 ] as const;
 export type BackgroundMode = (typeof BACKGROUND_MODES)[number];
+
+/** The app's own pictures: files the web server serves (web, scripts/paint-backgrounds.mjs). */
+export const BUILTIN_BACKGROUNDS = ["ice", "sail", "dunes", "forest"] as const;
+export type BuiltinBackground = (typeof BUILTIN_BACKGROUNDS)[number];
+/** Which picture shows: none, one of the app's, or the reader's own, which is kept meanwhile. */
+export type BackgroundPicture = "own" | "none" | BuiltinBackground;
+const BACKGROUND_PICTURES: readonly BackgroundPicture[] = ["own", "none", ...BUILTIN_BACKGROUNDS];
+
+export function builtinBackgroundUrl(name: BuiltinBackground, size: "whole" | "small"): string {
+  return `/backgrounds/${name}${size === "small" ? "-small" : ""}.webp`;
+}
 export type BackgroundPosition = (typeof BACKGROUND_POSITIONS)[number];
 
 export interface BackgroundSettings {
@@ -225,13 +236,21 @@ export interface BackgroundSettings {
   transparency: number;
   mode: BackgroundMode;
   position: BackgroundPosition;
+  picture: BackgroundPicture;
 }
 
 export const DEFAULT_BACKGROUND_SETTINGS: BackgroundSettings = {
   transparency: 80,
   mode: "cover",
   position: "center center",
+  picture: "own",
 };
+
+/** The picture that shows, as a CSS image's address: the reader's own only while it is chosen. */
+export function shownBackground(own: string | null, picture: BackgroundPicture): string | null {
+  if (picture === "own") return own;
+  return picture === "none" ? null : builtinBackgroundUrl(picture, "whole");
+}
 
 /** Only locally encoded raster data is allowed into a CSS image value. */
 const BACKGROUND_IMAGE_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
@@ -241,7 +260,7 @@ export function isBackgroundImage(value: unknown): value is string {
 }
 
 /**
- * The stored background: the image when it is a valid one, and the settings with every field the
+ * The stored background: the reader's own image when it is a valid one, and the settings with every field the
  * store lacks or garbles taken from the defaults. Storage that throws, or settings that do not
  * parse, never keep the app from opening.
  */
@@ -267,6 +286,9 @@ export function readBackground(storage: Pick<Storage, "getItem">): {
         position:
           BACKGROUND_POSITIONS.find((position) => position === value.position) ??
           DEFAULT_BACKGROUND_SETTINGS.position,
+        picture:
+          BACKGROUND_PICTURES.find((picture) => picture === value.picture) ??
+          DEFAULT_BACKGROUND_SETTINGS.picture,
       };
     }
   } catch {
@@ -535,9 +557,11 @@ function prePaint(theme: string): string {
     `if(g!==null){try{if(o>=0)s.setItem(${j(K.textSize)},z);s.removeItem(${j(K.fontScale)})}catch(e){}}` +
     // The stored background, as `readBackground` and `backgroundLayerStyle` read it, on the boot
     // layer's properties. Settings that do not parse fall back as a whole, as the reader's do.
-    `var w=s.getItem(${j(B.image)});` +
-    `if(typeof w==="string"&&${BACKGROUND_IMAGE_PATTERN.toString()}.test(w)){` +
     `var b=null;try{b=JSON.parse(s.getItem(${j(B.settings)}))}catch(e){}if(!b||typeof b!=="object")b={};` +
+    `var w=null,k=b.picture;` +
+    `if(${j(BUILTIN_BACKGROUNDS)}.indexOf(k)>=0)w="/backgrounds/"+k+".webp";` +
+    `else if(k!=="none"){w=s.getItem(${j(B.image)});if(typeof w!=="string"||!${BACKGROUND_IMAGE_PATTERN.toString()}.test(w))w=null}` +
+    `if(w!==null){` +
     `var r=b.transparency;r=typeof r==="number"&&isFinite(r)?Math.min(100,Math.max(0,r)):${j(DEFAULT_BACKGROUND_SETTINGS.transparency)};` +
     `var u=${j(BACKGROUND_MODES)}.indexOf(b.mode)<0?${j(DEFAULT_BACKGROUND_SETTINGS.mode)}:b.mode;` +
     `var p=${j(BACKGROUND_POSITIONS)}.indexOf(b.position)<0?${j(DEFAULT_BACKGROUND_SETTINGS.position)}:b.position;` +
