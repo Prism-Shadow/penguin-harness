@@ -89,9 +89,9 @@ async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
   return { server, router };
 }
 
-/** Opens the guide from the detail, and its location's list. */
-async function openGuide(plugin: PluginItem) {
-  const manage = `${en.plugins.installModel.installAgent} ${plugin.name}`;
+/** Opens the guide from the detail, whose button is `verb`, and its location's list. */
+async function openGuide(plugin: PluginItem, verb: string = en.skills.install) {
+  const manage = `${verb} ${plugin.name}`;
   await waitFor(() => hasButton(manage));
   await click(button(manage));
   await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
@@ -171,7 +171,7 @@ describe("installing a plugin on a new blank Agent", () => {
     expect(topDialog().textContent).toContain(en.plugins.installModel.doneAgents("Charts"));
     expect(whereIs(router)).toBe(detailPath(CHARTS));
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await openGuide(CHARTS);
+    await openGuide(CHARTS, en.plugins.installModel.installAgent);
     const target = choice("Charts")!;
     expect(target.closest("label")?.textContent).toContain(en.plugins.guide.alreadyInstalled);
     expect(isDisabled(target)).toBe(true);
@@ -191,7 +191,7 @@ describe("installing a plugin on a new blank Agent", () => {
     await installOnBlank();
     await waitFor(runDone);
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await openGuide(CHARTS);
+    await openGuide(CHARTS, en.plugins.installModel.installAgent);
     await installOnBlank();
     await waitFor(() => server.writes(AGENTS_PATH).length === 2);
     expect(server.writes(AGENTS_PATH)[1]!.body).toMatchObject({ agentId: "charts_2" });
