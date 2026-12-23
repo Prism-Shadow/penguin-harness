@@ -40,7 +40,7 @@ import {
   adoptDockScope,
   currentDockScope,
   isTabShown,
-  openPanel,
+  offerPanel,
   reownTerminals,
 } from "../../dock";
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
@@ -233,7 +233,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       liveSpawn,
     });
     if (action === "autoOpen" && currentDockScope() === selectedSessionId && !isTabShown("agents"))
-      openPanel("agents");
+      offerPanel("agents");
     // The tracker only acts on real transitions of these observed values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSessionId, streamSessionId, taskCount, liveSpawn]);
