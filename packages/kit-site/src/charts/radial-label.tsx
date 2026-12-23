@@ -29,35 +29,33 @@ const chartConfig = {
   },
   opus: {
     label: "Opus",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   sonnet: {
     label: "Sonnet",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
   haiku: {
     label: "Haiku",
-    color: "var(--chart-3)",
+    color: "var(--kind-3)",
   },
   local: {
     label: "Local",
-    color: "var(--chart-4)",
+    color: "var(--kind-4)",
   },
   other: {
     label: "Other",
-    color: "var(--chart-5)",
+    color: "var(--muted-foreground)",
   },
 } satisfies ChartConfig
 
 /**
- * Each label takes the ink that reads on its own ring (WCAG 1.4.3, 4.5:1). The ramp flips in dark
- * mode, so the page background reads on the rings that are dark in light mode and light in dark
- * mode, the foreground on the opposite ones, and chart-3, mid-tone in both, takes the dark one.
+ * Each label takes the ink that reads on its own ring (WCAG 1.4.3, 4.5:1): the dark one, but on
+ * the violet and the grey of light mode, which are dark enough for the page's white.
  */
 const labelTones = [
-  { models: ["opus", "local"], className: "fill-background" },
-  { models: ["sonnet", "other"], className: "fill-foreground" },
-  { models: ["haiku"], className: "fill-foreground dark:fill-background" },
+  { models: ["local", "other"], className: "fill-background" },
+  { models: ["opus", "sonnet", "haiku"], className: "fill-foreground dark:fill-background" },
 ]
 
 export default function ChartRadialLabel() {

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:545412f14f73 */}
+{/* en: sha256:8a75e00c5fd6 */}
 
 
 <ComponentPreview name="usage-bar-demo" />
@@ -59,7 +59,7 @@ UsageBar
 
 ### 颜色 \{#colors\}
 
-各部分依次使用图表颜色。传 `color` 指定颜色，比如开销部分用 `var(--muted-foreground)`。不要给各部分用状态色。
+各部分按在 `items` 里的位置使用种类颜色。传 `color` 指定颜色，比如开销部分用 `var(--muted-foreground)`。不要给各部分用状态色。
 
 <ComponentPreview name="usage-bar-colors" />
 
@@ -84,7 +84,7 @@ UsageBar
 | `label` | `string` | 这一部分的名称。 |
 | `value` | `number` | 数量；小于等于零时不占位置。 |
 | `display` | `string` | 读者看到的数值（「1.6 GB」）；不传时显示数字。 |
-| `color` | `string` | 任意 CSS 颜色。默认依次使用五种图表颜色；第六个部分需要传入。 |
+| `color` | `string` | 任意 CSS 颜色。默认按位置使用 `--kind-1` 到 `--kind-7`，之后用灰色。 |
 
 ### UsageBarTrack, UsageBarLegend
 

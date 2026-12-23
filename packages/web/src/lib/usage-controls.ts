@@ -144,7 +144,7 @@ export function bucketFullLabel(g: UsageGranularity, key: string, locale: "zh" |
 export interface EntityCounts {
   label: string;
   /**
-   * The entity's chart colour slot (0-based, `--chart-<slot + 1>`), from a filter-independent
+   * The entity's chart colour slot (0-based, `--kind-<slot + 1>`), from a filter-independent
    * order (entitySlots): a filter removes series and never repaints the ones that stay.
    */
   slot?: number;
@@ -166,8 +166,12 @@ export interface EntitySeries extends EntityCounts {
  */
 export const MAX_NAMED_SERIES = SERIES_COLORS.length;
 
-/** The kit's categorical chart colours (`--chart-1` … `--chart-5`): the slots entitySlots hands out. */
-export const CHART_SLOTS = 5;
+/**
+ * The slots entitySlots hands out: the first six of the kit's colours for kinds (`--kind-1` …
+ * `--kind-6`), of which any two can be told apart side by side. A chart draws whichever few of its
+ * entities lead, so any two may meet in its stack; the seventh colour does not promise that.
+ */
+export const CHART_SLOTS = 6;
 
 /**
  * Colour slots for the entities a chart draws by name, keyed to the entity rather than to its
@@ -213,8 +217,7 @@ export function foldEntitySeries(
 ): EntitySeries[] {
   const named: EntitySeries[] = entities.slice(0, max).map((s) => ({ ...s }));
   // The top-N pick stays by requests, but the named series are drawn (stack, legend, tooltip) in
-  // slot order: colour and position are both keyed to the entity, and the chart ramp alternates
-  // strong and pale along the slots, so neighbours in the stack stay apart.
+  // slot order: colour and position are both keyed to the entity.
   if (named.every((s) => s.slot !== undefined)) named.sort((a, b) => a.slot! - b.slot!);
   const rest = entities.slice(max);
   if (rest.length === 0) return named;
