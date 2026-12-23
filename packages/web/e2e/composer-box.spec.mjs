@@ -258,7 +258,7 @@ test("the row under the box shows once, with every word in its place", async ({ 
     window.__row = [];
     const look = () => {
       const row = document.querySelector('[data-pane] [data-slot="prompt-input-details"]');
-      if (row) {
+      if (row?.offsetHeight) {
         const { top, height } = row.getBoundingClientRect();
         const shown = getComputedStyle(row).visibility === "visible";
         window.__row.push({
