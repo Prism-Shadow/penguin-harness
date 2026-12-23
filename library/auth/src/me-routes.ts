@@ -383,6 +383,14 @@ const AVATAR_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
  */
 const BACKGROUND_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 
+/** Whether the bytes begin as a file of the type the data URL names does. */
+function beginsAs(type: string, base64: string): boolean {
+  const head = Buffer.from(base64.slice(0, 16), "base64");
+  if (type === "png") return head.subarray(0, 8).toString("latin1") === "\x89PNG\r\n\x1a\n";
+  if (type === "jpeg") return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  return head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WEBP";
+}
+
 /** The stored form of a background image, or a 400 naming what is wrong with it. */
 function parseBackgroundImage(raw: unknown): string | null {
   if (raw === null) return null;
@@ -391,7 +399,8 @@ function parseBackgroundImage(raw: unknown): string | null {
   if (raw.length > BACKGROUND_IMAGE_MAX_CHARS) {
     throw badRequest(`image must be at most ${BACKGROUND_IMAGE_MAX_CHARS} characters.`);
   }
-  if (!BACKGROUND_DATA_URL.test(raw)) {
+  const type = BACKGROUND_DATA_URL.exec(raw)?.[1];
+  if (type === undefined || !beginsAs(type, raw.slice(raw.indexOf(",") + 1))) {
     throw badRequest(
       "image must be a base64 data URL of type image/png, image/jpeg or image/webp.",
     );
