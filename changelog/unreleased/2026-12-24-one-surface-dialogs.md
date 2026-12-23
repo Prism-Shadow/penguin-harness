@@ -10,6 +10,7 @@ Dialogs lost the tinted band and the line under their text. Title, text and butt
 
 ## Details
 
+- A window opens with the focus on its first field or on itself, no longer on the X in the corner. "Import from browser" starts on the chosen browser; with nothing to import it offers only "Close".
 - "Cancel" and other secondary buttons in a dialog are a soft fill without a border.
 - A long dialog still keeps its title and buttons in view. A thin line above the buttons shows while there is more to read, and only then. Buttons that don't fit on one line are stacked, the main one on top.
 - Side panels and the plugin download panel follow the same look. In the download panel each package starts with its own name, followed by its publisher in quieter text; a name that doesn't fit ends in an ellipsis and shows whole when you point at it.
