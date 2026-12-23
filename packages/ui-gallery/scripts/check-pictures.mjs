@@ -38,31 +38,28 @@ const repo = `repos/${process.env.GITHUB_REPOSITORY}`;
 const run = (command, ...args) =>
   execFileSync(command, args, { encoding: "utf8", maxBuffer: 2 ** 28 }).trim();
 
-// The runner has only this one commit. Of the others it needs the messages, not their files.
-if (run("git", "rev-parse", "--is-shallow-repository") === "true")
-  run(
-    "git",
-    "fetch",
-    "-q",
-    "--unshallow",
-    "--filter=tree:0",
-    "origin",
-    run("git", "rev-parse", "HEAD"),
-  );
+// The runner has only this one commit. Of those before it the messages are enough, not their files.
+// They go into a repository of their own: git 2.56 dies fetching them into the checkout.
+const commit = run("git", "rev-parse", "HEAD");
+const history = mkdtempSync(path.join(os.tmpdir(), "gallery-history-"));
+const git = (...args) => run("git", "-C", history, ...args);
+git("init", "-q", "--bare");
+git("remote", "add", "origin", run("git", "remote", "get-url", "origin"));
+git("fetch", "-q", "--filter=tree:0", "origin", commit);
 
 /** The set of the nearest commit before this one, from the newest page of artifacts that has any. */
 function nearestSet() {
-  const [, ...before] = run("git", "rev-list", "HEAD").split("\n");
-  const history = new Set(before);
+  const [, ...before] = git("rev-list", commit).split("\n");
+  const earlier = new Set(before);
   for (let page = 1; ; page++) {
     const { artifacts } = JSON.parse(
       run("gh", "api", `${repo}/actions/artifacts?name=gallery-set&per_page=100&page=${page}`),
     );
     if (artifacts.length === 0) return null;
     const [nearest] = artifacts
-      .filter(({ expired, workflow_run: { head_sha } }) => !expired && history.has(head_sha))
+      .filter(({ expired, workflow_run: { head_sha } }) => !expired && earlier.has(head_sha))
       .map(({ id, workflow_run: { head_sha: sha } }) => {
-        return { id, sha, commits: Number(run("git", "rev-list", "--count", `${sha}..HEAD`)) };
+        return { id, sha, commits: Number(git("rev-list", "--count", `${sha}..${commit}`)) };
       })
       .toSorted((a, b) => a.commits - b.commits);
     if (nearest) return nearest;
@@ -157,7 +154,7 @@ if (changed.length > 0) {
 const drawn = readdirSync(theirs, { recursive: true })
   .map((file) => path.parse(file))
   .filter(({ ext }) => ext === ".webp");
-const log = run("git", "log", "--format=%h%x00%s%x00%B%x01", `${base.sha}..HEAD`);
+const log = git("log", "--format=%h%x00%s%x00%B%x01", `${base.sha}..${commit}`);
 const { red, lines } = report({
   pictures,
   gone: [...new Set(drawn.map(({ name }) => name))].filter((id) => !SURFACE_IDS.includes(id)),
