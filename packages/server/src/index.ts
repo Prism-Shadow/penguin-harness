@@ -431,7 +431,8 @@ class PenguinServer {
     this.httpServer = serve(
       {
         // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-        fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
+        fetch: (request: Request, env) =>
+          this.app?.fetch(request, env) ?? startingResponse(request),
         hostname: this.config.host,
         port: this.config.port,
         serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
@@ -576,7 +577,7 @@ class PenguinServer {
    */
   private openIpv6Loopback(port: number): void {
     const loopback = serve({
-      fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
+      fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(request),
       hostname: "::1",
       port,
       serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },

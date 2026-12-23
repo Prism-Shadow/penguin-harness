@@ -6,6 +6,7 @@
  * - A folder takes new things in, and is renamed and copied; it has no download and no deletion.
  * - What the panel cannot do is left out: opening the file on screen, renaming a protected one,
  *   the message box where there is no conversation.
+ * - Words selected in the preview come first: C copies them, and the path keeps an entry with L.
  * - Every entry has a letter of its own within its menu.
  * - While an upload runs, the entry is off and counts it.
  */
@@ -63,6 +64,20 @@ describe("a file's menu", () => {
   });
 });
 
+describe("with words selected in the preview", () => {
+  it("copies the words with C, and the path with L", () => {
+    const onCopySelection = vi.fn();
+    const onCopyPath = vi.fn();
+    const items = fileMenu(file, { ...acts, onCopySelection, onCopyPath, onAddSelection: noop });
+    expect(shown(items)[0]).toEqual(["copy-selection", "add-selection"]);
+    items.find((item) => item.hotkey === MENU_KEY.copy)!.onSelect();
+    expect(onCopySelection).toHaveBeenCalledOnce();
+    expect(onCopyPath).not.toHaveBeenCalled();
+    items.find((item) => item.hotkey === MENU_KEY.copyLink)!.onSelect();
+    expect(onCopyPath).toHaveBeenCalledExactlyOnceWith(file);
+  });
+});
+
 describe("a folder's menu", () => {
   it("takes new things in, and has no download and no deletion", () => {
     expect(shown(fileMenu(folder, acts))).toEqual([
@@ -75,7 +90,11 @@ describe("a folder's menu", () => {
 
 describe("the letters", () => {
   it.each([
-    ["a file", fileMenu(file, { ...acts, onAddSelection: noop })],
+    ["a file", fileMenu(file, acts)],
+    [
+      "a file with words selected",
+      fileMenu(file, { ...acts, onCopySelection: noop, onAddSelection: noop }),
+    ],
     ["a folder", fileMenu(folder, acts)],
     ["the empty space", newMenu({ ...into(), onRefresh: noop })],
   ])("gives each entry of %s one of its own", (_what, items) => {

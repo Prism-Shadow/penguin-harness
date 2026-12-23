@@ -1101,7 +1101,7 @@ export function DraftView({
         sending.end(null);
         if (lost && openRef.current) void askAfterLost();
         else {
-          toastApiError(e, modelRef ? { modelId: modelRef.modelId } : {});
+          toastApiError(e, modelRef ?? {});
           if (!lost) draftAgain();
         }
         return false;
