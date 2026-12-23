@@ -4,7 +4,7 @@
  * address is the state (lib/map/address.ts); this component reads it, loads what it needs, and
  * turns what the reader does into addresses.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
@@ -42,9 +42,16 @@ interface PlaceResult extends SiteSearchResult {
 }
 
 function Tabs({ view }: { view: ViewId }) {
+  const list = useRef<HTMLUListElement>(null);
+  // On a phone the row is wider than the page: the open tab stands in the middle of it.
+  useLayoutEffect(() => {
+    const row = list.current!;
+    const tab = row.querySelector<HTMLElement>("[aria-current]")!;
+    row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+  }, [view]);
   return (
     <nav className="map-tabs" aria-label={S.map.viewsLabel}>
-      <ul>
+      <ul ref={list}>
         {VIEW_IDS.map((id) => (
           <li key={id}>
             <Link
@@ -189,10 +196,10 @@ export function MapPage() {
     const root = stage.current;
     if (selected === null || !open || !root) return;
     const reveal = () => {
-      // A view may draw a box twice, once for a phone: the one that shows.
-      const box = [...root.querySelectorAll<HTMLElement>('.mv [aria-pressed="true"]')].find((one) =>
-        one.checkVisibility(),
-      );
+      // The chosen box, or where a place stands for several (a stage of a Task), the last of them.
+      const box =
+        root.querySelector<HTMLElement>('.mv [aria-pressed="true"]') ??
+        [...root.querySelectorAll<HTMLElement>('.mv [data-state="near"][data-box]')].pop();
       if (!box) return;
       box.scrollIntoView({ block: "nearest", behavior: "smooth" });
       // Where the panel lies over the diagram, it takes the side the box is not on.
@@ -209,7 +216,7 @@ export function MapPage() {
       stop();
       for (const move of moves) window.removeEventListener(move, stop);
     };
-  }, [selected, open]);
+  }, [selected, open, atlas]);
 
   // ---- search ------------------------------------------------------------------------------
   const [searching, setSearching] = useState(false);

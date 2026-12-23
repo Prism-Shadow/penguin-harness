@@ -20,7 +20,7 @@ function GroupName({ id }: { id: string }) {
   return <h3>{textOf(id)?.title[locale]}</h3>;
 }
 
-/** An area's one number, as the atlas counts it. */
+/** An area's one number, as the atlas counts it: only where its boxes are what is counted. */
 function Count({ id }: { id: string }) {
   const { textOf, locale } = useDiagram();
   const stat = textOf(id)?.node?.stat;
@@ -51,7 +51,7 @@ export function ArchitectureView(props: ViewProps) {
           {capabilityGroups(nodes).map(({ id, capabilities }) => (
             <section key={id}>
               <GroupName id={id} />
-              <Boxes ids={capabilities} icon="art" iconSize={28} />
+              <Boxes ids={capabilities} icon="art" iconSize={24} />
             </section>
           ))}
         </div>
@@ -66,7 +66,7 @@ export function ArchitectureView(props: ViewProps) {
           >
             <Boxes ids={libraries(nodes)} />
           </Layer>
-          <Layer id="engine" tone="engine" count={<Count id="engine" />}>
+          <Layer id="engine" tone="engine">
             <Boxes ids={ENGINE} />
           </Layer>
           <Layer title={{ zh: "系统", en: "System" }} tone="storage">
@@ -75,12 +75,7 @@ export function ArchitectureView(props: ViewProps) {
             </Boxes>
           </Layer>
         </div>
-        <Layer
-          id="extensions"
-          tone="extension"
-          count={<Count id="extensions" />}
-          className="mv-side"
-        >
+        <Layer id="extensions" tone="extension" className="mv-side">
           <Boxes ids={EXTENSIONS}>
             {(one) => <Box id={one} title={one === CORE_PLUGINS ? PLUGINS : undefined} />}
           </Boxes>

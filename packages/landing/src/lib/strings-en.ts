@@ -828,7 +828,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
       code: {
         name: "Code",
-        line: "The packages and libraries, which rests on which, and every command.",
+        line: "Modules use the ones below them. Click one to see what it uses and what uses it. The commands follow.",
       },
       ecosystem: {
         name: "Ecosystem",

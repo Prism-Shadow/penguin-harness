@@ -98,11 +98,8 @@ export interface CommandGroup {
 /** The view's own words. */
 export const CODE_WORDS = {
   lines: t("行", "lines"),
-  limits: t("今天的数量和上限", "Counts today, and their limits"),
-  howToRead: t(
-    "上面的用到下面的。点一个方块，看它用到谁、谁用到它。",
-    "The upper blocks use the lower ones. Click a module to see what it uses and what uses it.",
-  ),
+  limits: t("超过上限，CI 不放行：", "CI fails above the limit:"),
+  limit: t("上限", "limit"),
   uses: t("它用到的", "It uses"),
   usedBy: t("用到它的", "Used by"),
   subcommands: t("子命令", "Subcommands"),

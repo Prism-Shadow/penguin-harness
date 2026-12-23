@@ -23,21 +23,23 @@ import "./code.css";
 
 const grouped = (count: number) => count.toLocaleString("en-US");
 
-/** The four numbers that may not grow unnoticed, each against its limit. */
+/** The four numbers that may not grow unnoticed, each with the limit that CI holds it to. */
 function Budgets({ budgets }: Pick<ViewProps, "budgets">) {
   const { locale } = useSiteLocale();
   return (
-    <ul className="mv-code-budgets" aria-label={CODE_WORDS.limits[locale]}>
-      {budgets.map(({ key, value, limit }) => (
-        <li key={key} data-over={value > limit ? "" : undefined}>
-          <span>{BUDGET_TITLES[key][locale]}</span>
-          <b>
-            {value} / {limit}
-          </b>
-          <i style={{ "--share": Math.min(1, value / limit) } as CSSProperties} />
-        </li>
-      ))}
-    </ul>
+    <div className="mv-code-budgets">
+      <p>{CODE_WORDS.limits[locale]}</p>
+      <ul>
+        {budgets.map(({ key, value, limit }) => (
+          <li key={key} data-over={value > limit ? "" : undefined}>
+            {BUDGET_TITLES[key][locale]} <b>{value}</b>{" "}
+            <span>
+              ({CODE_WORDS.limit[locale]} {limit})
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -51,6 +53,14 @@ function Modules({ nodes, index, selected }: ViewProps) {
     uses.has(id) ? "mv-code-uses" : usedBy.has(id) ? "mv-code-used-by" : undefined;
   return (
     <>
+      <p className="mv-code-relations">
+        <span className="mv-code-uses">
+          {CODE_WORDS.uses[locale]} {selected !== null && uses.size}
+        </span>
+        <span className="mv-code-used-by">
+          {CODE_WORDS.usedBy[locale]} {selected !== null && usedBy.size}
+        </span>
+      </p>
       <div className="mv-code-modules">
         {moduleFrames(nodes).map(({ id, place, title, tone, modules }) => (
           <div
@@ -72,20 +82,6 @@ function Modules({ nodes, index, selected }: ViewProps) {
           </div>
         ))}
       </div>
-      <p className="mv-code-relations">
-        {uses.size + usedBy.size === 0 ? (
-          CODE_WORDS.howToRead[locale]
-        ) : (
-          <>
-            <span className="mv-code-uses">
-              {CODE_WORDS.uses[locale]} {uses.size}
-            </span>
-            <span className="mv-code-used-by">
-              {CODE_WORDS.usedBy[locale]} {usedBy.size}
-            </span>
-          </>
-        )}
-      </p>
     </>
   );
 }
