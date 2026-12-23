@@ -2280,6 +2280,7 @@ export class SessionManager {
           "The goal plugin's user_prompt hook gave no round-1 context.",
         );
       }
+      const messages = await this.withSavedAudio(entry, args.messages);
       try {
         assertWanted?.();
       } catch (err) {
@@ -2289,7 +2290,7 @@ export class SessionManager {
       // Round 1 is the user's own message(s) followed by the hook's expansion context stamped
       // as harness-injected (the protocol text points back at the user message as the
       // objective). Later rounds are the stop hook's continues, which core stamps the same way.
-      const input = [...args.messages, userText(started.context, "harness")];
+      const input = [...messages, userText(started.context, "harness")];
       // As in startTask. It comes back as the words it was written in, not as a goal.
       const message = {
         id: args.messageId ?? randomUUID(),
@@ -2473,23 +2474,29 @@ export class SessionManager {
   }
 
   /**
-   * A run whose input carries audio clips: they are saved to the scratchpad first, so that the
-   * echo and the held input are the message as the Trace will have it — a text that names the
-   * saved files, which is what the Web App draws — and carry no bytes. When they cannot be saved
-   * the run gets the input as it came, and reports the failure itself.
+   * The input with its audio clips saved to the scratchpad ahead of the run, so that the echo and
+   * the held input are the message as the Trace will have it — a text that names the saved files,
+   * which is what the Web App draws — and carry no bytes. When they cannot be saved the run gets
+   * the input as it came, and reports the failure itself.
    */
+  private async withSavedAudio(entry: RuntimeEntry, input: AmspRecord[]): Promise<AmspRecord[]> {
+    if (!input.some(isUserAudioRecord)) return input;
+    try {
+      return (await entry.session.saveAudioInput?.(input)) ?? input;
+    } catch (err) {
+      this.log(`[audio] ${entry.sessionId} not saved ahead of its run: ${String(err)}`);
+      return input;
+    }
+  }
+
+  /** A run whose input carries audio clips (see withSavedAudio); `saved` hears what is echoed. */
   private async *runWithSavedAudio(
     entry: RuntimeEntry,
     input: AmspRecord[],
     opts: { approve: ApproveFn; signal: AbortSignal },
     saved: (input: AmspRecord[]) => void,
   ): AsyncGenerator<AmspRecord> {
-    let recorded = input;
-    try {
-      recorded = (await entry.session.saveAudioInput?.(input)) ?? input;
-    } catch (err) {
-      this.log(`[audio] ${entry.sessionId} not saved ahead of its run: ${String(err)}`);
-    }
+    const recorded = await this.withSavedAudio(entry, input);
     if (recorded !== input) {
       const own = new Set(input);
       entry.pendingInputs = [...entry.pendingInputs.filter((m) => !own.has(m)), ...recorded];
