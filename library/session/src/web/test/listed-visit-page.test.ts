@@ -18,7 +18,10 @@ const page = (session: string, { loaded = true, shown = true, arrival = 0, key =
   h(
     PageArrival.Provider,
     { value: arrival },
-    h(Activity, { mode: shown ? "visible" : "hidden" }, h(Page, { key, session, loaded })),
+    h(Activity, {
+      mode: shown ? "visible" : "hidden",
+      children: h(Page, { key, session, loaded }),
+    }),
   );
 
 beforeEach(async () => {
