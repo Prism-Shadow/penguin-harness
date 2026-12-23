@@ -32,13 +32,9 @@ import {
   Button,
   ContextMenu,
   ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   EntityCard,
   EntityCardActions,
@@ -56,9 +52,16 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { FolderIcon, MoreHorizontalIcon, type LucideIcon } from "lucide-react";
+import { FolderIcon, MoreHorizontalIcon } from "lucide-react";
 
-import { S, formatPercent, type Currency } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  formatPercent,
+  type Currency,
+  ROW_MENU_WIDTH,
+  RowMenuItems,
+  type RowActionItem,
+} from "@prismshadow/penguin-web/internal";
 
 import { formatOrgMoney } from "./budget-input";
 import { EmployeeAvatar } from "./employee-avatar";
@@ -101,50 +104,6 @@ export function ChartLegend() {
   );
 }
 
-/** One row of a card's personnel menu, drawn the same in the kebab's menu and the right-click one. */
-export type ChartMenuRow =
-  | {
-      kind: "item";
-      key: string;
-      icon: LucideIcon;
-      label: string;
-      onSelect: () => void;
-      destructive?: boolean;
-    }
-  | { kind: "separator"; key: string }
-  /** A line of text with no action (why the CEO has no "Leave"). */
-  | { kind: "note"; key: string; text: string };
-
-function MenuRows({ rows, context }: { rows: readonly ChartMenuRow[]; context: boolean }) {
-  const Item = context ? ContextMenuItem : DropdownMenuItem;
-  const Separator = context ? ContextMenuSeparator : DropdownMenuSeparator;
-  return (
-    <>
-      {rows.map((row) => {
-        if (row.kind === "separator") return <Separator key={row.key} />;
-        if (row.kind === "note") {
-          return (
-            <p key={row.key} className="max-w-56 px-2 py-1.5 text-xs text-muted-foreground">
-              {row.text}
-            </p>
-          );
-        }
-        const Icon = row.icon;
-        return (
-          <Item
-            key={row.key}
-            {...(row.destructive ? { variant: "destructive" as const } : {})}
-            onClick={row.onSelect}
-          >
-            <Icon />
-            <span>{row.label}</span>
-          </Item>
-        );
-      })}
-    </>
-  );
-}
-
 export function ChartCard({
   employee,
   state,
@@ -176,7 +135,7 @@ export function ChartCard({
    */
   viewEpoch: number;
   /** The personnel menu's rows: the menu is the only keyboard route to these actions. */
-  menu: readonly ChartMenuRow[];
+  menu: readonly RowActionItem[];
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -289,8 +248,8 @@ export function ChartCard({
             </MetaLine>
           </EntityCardFooter>
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
-          <MenuRows rows={menu} context />
+        <ContextMenuContent className={ROW_MENU_WIDTH}>
+          <RowMenuItems items={menu} kind="context" />
         </ContextMenuContent>
       </ContextMenu>
       {/* The personnel menu's own trigger: the pointer's discoverable route and the keyboard's. */}
@@ -315,8 +274,8 @@ export function ChartCard({
             />
             <TooltipContent>{S.company.chart.nodeMenu}</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="start" className="w-52">
-            <MenuRows rows={menu} context={false} />
+          <DropdownMenuContent align="start" className={ROW_MENU_WIDTH}>
+            <RowMenuItems items={menu} kind="dropdown" />
           </DropdownMenuContent>
         </DropdownMenu>
       </EntityCardActions>

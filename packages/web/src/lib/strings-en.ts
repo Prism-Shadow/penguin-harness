@@ -289,6 +289,7 @@ export const en: Strings = {
       use: "Use",
       settings: "Settings",
       copyRoot: "Copy data directory",
+      busy: "Working",
       syncConfig: "Sync config",
       delete: "Delete",
       more: "More actions",
@@ -630,6 +631,7 @@ export const en: Strings = {
     addTab: "Add panel",
     startPage: "Start page",
     closeTab: "Close panel",
+    closeOtherTabs: "Close other panels",
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
@@ -1457,8 +1459,6 @@ export const en: Strings = {
     remove: "Remove",
     exitToWindow: "Exit full screen (back to the app window)",
     exitFullPageButton: "Exit full screen",
-    exitBallTuck: "Tuck to the edge",
-    exitBallShow: "Show the exit button",
     retryHistory: "Retry",
     exitHint: (palette: string | null): string =>
       palette === null
@@ -3202,6 +3202,7 @@ export const en: Strings = {
       name: "Name (A→Z)",
     },
     groupSettingsEntry: "Group settings…",
+    copyModelId: "Copy model ID",
     groupSettingsTitle: (label: string): string => `${label} group settings`,
     clearGroupKey: "Clear the group key",
     baseUrlDefault: "Leave blank to use the default base URL",
@@ -5873,9 +5874,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "Failed",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} failed`,
+        denied && `${denied} denied`,
+        exits.length > 1 ? `${exits.length} nonzero exit codes` : exits[0]?.replace("Exit", "exit"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyPlain: "Copy as plain text",

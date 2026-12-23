@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { ProjectSummary } from "@prismshadow/penguin-server/api";
 import { AlertBanner, AlertDescription, Button } from "@prismshadow/penguin-kit";
+import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { TriangleAlertIcon } from "lucide-react";
 import { notifyModelsChanged } from "../lib/default-models-request";
 import { S } from "../lib/strings";
@@ -15,22 +16,22 @@ import { usePresence } from "../lib/swap-fade";
 import { toastApiError } from "../lib/toast-api-error";
 import { useProject } from "../state/project";
 
-/**
- * Whether the notice is on the page, and its box. It still is while it closes: what makes room for
- * it, as the phone's top bar does, gives the room back only once it has.
- */
+/** Whether the notice is shown, whether it is still on the page, as it is while it closes, and its box. */
 export function useConfigNotice(project: ProjectSummary | null) {
   const ref = useRef<HTMLDivElement>(null);
-  return { ref, mounted: usePresence(ref, project?.configFault !== undefined) };
+  const shown = project?.configFault !== undefined;
+  return { ref, shown, mounted: usePresence(ref, shown) };
 }
 
 /** `pageId` names the page's <main>, where the keyboard goes when the notice leaves. */
 export function ProjectConfigNotice({
   ref,
   pageId,
+  className,
 }: {
   ref: RefObject<HTMLDivElement | null>;
   pageId: string;
+  className?: string | undefined;
 }) {
   const { currentProject, reloadProjects } = useProject();
   const [reading, setReading] = useState(false);
@@ -57,7 +58,13 @@ export function ProjectConfigNotice({
     }
   };
   return (
-    <AlertBanner ref={ref} variant="destructive" data-banner inert={fault === undefined}>
+    <AlertBanner
+      ref={ref}
+      variant="destructive"
+      data-banner
+      inert={fault === undefined}
+      className={className}
+    >
       <TriangleAlertIcon />
       <AlertDescription className="flex flex-wrap items-center gap-x-3 wrap-anywhere">
         {S.errors.projectConfigUnreadable(said.file, said.line)}
@@ -81,19 +88,20 @@ export function ProjectConfigNotice({
 /**
  * Counts how often the current Project's config file became readable again while it was current,
  * so the pages that were refused can start over (`PageArea`), and tells whoever stays open that
- * the Project's models can be read again.
+ * the Project's models can be read again. A mending that finds words in a form which are not saved
+ * is not counted: the page holding them stays as it is.
  */
 export function useConfigMended(project: ProjectSummary | null): number {
   const broken = project?.configFault !== undefined ? project.projectId : null;
   const [last, setLast] = useState(broken);
-  const [mended, setMended] = useState({ times: 0, projectId: "" });
+  const [mended, setMended] = useState({ startOver: 0, projectId: "" });
   if (broken !== last) {
     setLast(broken);
     if (broken === null && last !== null && project?.projectId === last)
-      setMended({ times: mended.times + 1, projectId: last });
+      setMended({ startOver: mended.startOver + (hasUnsaved() ? 0 : 1), projectId: last });
   }
   useEffect(() => {
-    if (mended.times > 0) notifyModelsChanged(mended.projectId);
+    if (mended.projectId !== "") notifyModelsChanged(mended.projectId);
   }, [mended]);
-  return mended.times;
+  return mended.startOver;
 }

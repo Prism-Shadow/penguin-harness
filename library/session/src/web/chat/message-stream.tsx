@@ -72,6 +72,7 @@ import {
   scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
+import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./reading-line";
 import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import type { Place, StreamFollow } from "./stream-follow";
@@ -129,6 +130,8 @@ const VirtualScrollContext = createContext<{
 const ANCHOR_RESTORE_TIMEOUT_MS = 800;
 /** How long after a glide's landing the rows around the end may still be measured, on a slow machine. */
 const LANDING_SETTLE_MS = 1000;
+/** How long the groups may go on opening or folding once a search has set them off. */
+const GROUPS_SETTLE_MS = 1000;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -775,8 +778,17 @@ export const MessageStream = memo(function MessageStream({
   // page table — a conversation, /org…, a workbench) is one the Router made, with its history
   // entry and its unsaved-form guard.
   const navigate = useNavigate();
-  // A search of this region opens its collapsed work groups (lib/find-expand.ts).
-  const revealedForFind = useRegionRevealed(scrollRef);
+  // A search of this region opens its collapsed work groups (lib/find-expand.ts), around the line
+  // the reader is at.
+  const heldLineRef = useRef<(ReadingLine & { until: number }) | null>(null);
+  const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
+    const el = scrollRef.current;
+    const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
+    heldLineRef.current = line === null ? null : { ...line, until: Infinity };
+  });
+  const revealedForFind = revealed !== null;
+  const revealedForFindRef = useRef(revealedForFind);
+  revealedForFindRef.current = revealedForFind;
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt, items, ctx);
   // Painted: the first frame after the conversation first showed messages; reset on hide and
   // unmount, so rows that joined while it was off screen are there when it comes back.
@@ -880,7 +892,7 @@ export const MessageStream = memo(function MessageStream({
   const virtualScrollValue = useMemo(
     () => ({
       scrollRef: rowsScrollerRef,
-      disabled: revealedForFind,
+      disabled: revealed === "all",
       isFollowing,
       savedHeights,
       initialAnchorKey,
@@ -890,7 +902,7 @@ export const MessageStream = memo(function MessageStream({
       preparePrependAnchor,
     }),
     [
-      revealedForFind,
+      revealed,
       isFollowing,
       savedHeights,
       initialAnchorKey,
@@ -1032,6 +1044,10 @@ export const MessageStream = memo(function MessageStream({
       anchorBlockKey: captured.anchorBlockKey,
       anchorOffsetPx: captured.anchorOffsetPx,
     };
+    const at = readingLine(el);
+    const row = at?.line.closest<HTMLElement>("[data-stream-block]");
+    if (at !== null && row?.dataset.streamBlock === captured.anchorBlockKey)
+      next.line = { ...saveLine(row, at), found: revealedForFindRef.current };
     lastSavedScrollRef.current = next;
     const snap = ensureSessionUiSnapshot(ui.scopeKey, ui.sessionId);
     if (snap) snap.scroll = next;
@@ -1108,8 +1124,17 @@ export const MessageStream = memo(function MessageStream({
       `[data-stream-block="${CSS.escape(pending.anchorBlockKey)}"]`,
     );
     if (!node) return false;
-    const rel = measureBlockRelativeTop(el, node);
-    const targetTop = Math.max(0, el.scrollTop + (rel.top - pending.anchorOffsetPx));
+    // Its groups may stand another way than when it was left: with the find bar opened or closed.
+    const { line } = pending;
+    const again =
+      line !== undefined && line.found !== revealedForFindRef.current
+        ? lineAgain(node, line)
+        : null;
+    const drift =
+      again !== null
+        ? driftOf(el, again)
+        : measureBlockRelativeTop(el, node).top - pending.anchorOffsetPx;
+    const targetTop = Math.max(0, el.scrollTop + drift);
     // Clear pending restore BEFORE setting scrollTop so any scroll event fired by this assignment
     // is never misclassified as user scroll cancelling a pending restore.
     pendingRestoreAnchorRef.current = null;
@@ -1132,12 +1157,13 @@ export const MessageStream = memo(function MessageStream({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorMissingInLoadedItems]);
+  // Every row is mounted for a search: a place that has not been taken by then is not in them.
   useLayoutEffect(() => {
-    if (revealedForFind && pendingRestoreAnchorRef.current !== null) {
+    if (revealed === "all" && pendingRestoreAnchorRef.current !== null) {
       dropPendingAnchorRestore(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealedForFind]);
+  }, [revealed]);
   useEffect(() => {
     if (!hasItems || pendingRestoreAnchorRef.current === null) return;
     restoreTimeoutRef.current = window.setTimeout(() => {
@@ -1176,6 +1202,9 @@ export const MessageStream = memo(function MessageStream({
     if (pendingRestoreAnchorRef.current !== null) {
       dropPendingAnchorRestore(false);
     }
+    // Moved by the reader, or to a hit: the line the groups open and fold around is let go.
+    const line = heldLineRef.current;
+    if (line !== null && Math.abs(driftOf(el, line)) > 1) heldLineRef.current = null;
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
@@ -1426,6 +1455,22 @@ export const MessageStream = memo(function MessageStream({
             lastTopRef.current = el.scrollTop;
           }
         }
+      } else if (heldLineRef.current !== null && !follow.snaps) {
+        const line = heldLineRef.current;
+        const now = performance.now();
+        if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
+        const drift = driftOf(el, line);
+        if (Math.abs(drift) >= 0.5) {
+          el.scrollTop = Math.max(0, el.scrollTop + drift);
+          lastTopRef.current = el.scrollTop;
+          follow.placed({
+            scrollTop: el.scrollTop,
+            scrollHeight: el.scrollHeight,
+            clientHeight: el.clientHeight,
+            clientWidth: el.clientWidth,
+          });
+        }
+        if (now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const restore = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;

@@ -19,14 +19,18 @@ export function isFailed({ outputStatus }: ToolCallItem): boolean {
   return outputStatus !== undefined && outputStatus !== "completed" && outputStatus !== "aborted";
 }
 
+/** The tools whose output ends with the code their command ended with. */
+const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
+
 /**
  * How a command ended that did not end well, in words, from the note core puts on its output's
  * last line (`resultForExit`). The call itself did its work, so its row stays "done": `grep` ends
  * with 1 when nothing matches. Only the number says which it was.
  */
-export function exitText(output: string): string | undefined {
+export function exitText({ name, output, outputComplete }: ToolCallItem): string | undefined {
+  if (!outputComplete || !COMMAND_TOOLS.has(name)) return undefined;
   const [, code, signal] =
-    /\[(?:exit code: (\w+)|terminated by signal (\w+))\]\s*$/.exec(output) ?? [];
+    /\[(?:exit code: (\w+)|terminated by signal (\w+))\]\s*$/.exec(output.slice(-80)) ?? [];
   return code === undefined ? signal : S.chat.exitCode(code);
 }
 
@@ -76,7 +80,9 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
         ? (decisionText(item) ?? S.chat.workDone)
         : denied
           ? decisionText(item)
-          : item.outputStatus;
+          : isFailed(item)
+            ? S.chat.workStepsFailed
+            : S.chat.workStopped;
   // Total duration = argument generation + execution, excluding the approval wait: settled once
   // known; while executing, a live segment from the approval grant (or from call completion when
   // no approval was needed) on top of the generation baseline; while waiting on approval, frozen
