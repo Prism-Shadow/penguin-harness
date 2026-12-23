@@ -802,7 +802,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                         alt={S.chat.toolImageAlt}
                         loading="lazy"
                         variant="outline"
-                        className="h-40 w-auto max-w-full [&_img]:object-contain"
+                        className="h-40 w-auto max-w-full data-[state=error]:w-64 [&_img]:object-contain"
                       />
                     </ImageLightboxTrigger>
                     <ImageLightboxContent src={src} alt={S.chat.toolImageAlt} />

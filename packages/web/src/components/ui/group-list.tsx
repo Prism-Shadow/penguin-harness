@@ -1,7 +1,7 @@
 /**
  * The app's side of the grouped Session list, on the kit: the grouping modes and their icons,
  * the stored grouping preference, what the header's "new" button creates in each mode, and the
- * controls the grouped lists share (an icon button with its tooltip, the group pager). The rows
+ * controls the grouped lists share (an icon button with its tooltip). The rows
  * themselves are the kit's Sidebar menu parts.
  *
  * The sidebar's icons are Kubai line (`LineIcon`), as the kit site's session-list block draws
@@ -20,8 +20,6 @@ import {
   BrainIcon,
   CalendarIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   ChevronUpIcon,
   ClockIcon,
   CopyIcon,
@@ -43,15 +41,10 @@ import {
   TrashIcon,
   XIcon,
 } from "kubai-icons-react/line";
-import {
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  cn,
-} from "@prismshadow/penguin-kit";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
 import { glyphOf } from "../../lib/nav-icons";
+import { KUBAI_STROKE, kubaiSize } from "../../lib/kubai-size";
 import type { SessionSortMode } from "../../lib/session-order";
 
 /** A Lucide-shaped icon component. */
@@ -62,7 +55,15 @@ export type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
  * `size`): 24-unit grid, stroked in the current ink, like Lucide. For a glyph a contribution
  * hands over as path data, such as a Session tool's mark.
  */
-export function GlyphPath({ d, size, className }: { d: string; size?: number; className?: string }) {
+export function GlyphPath({
+  d,
+  size,
+  className,
+}: {
+  d: string;
+  size?: number;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -85,30 +86,24 @@ export function Icon({ d, size = 16 }: { d: string; size?: number }) {
   return <GlyphPath d={d} size={size} />;
 }
 
-/*
- * The sidebar is PenguinHarness's own, so its controls are Kubai line icons (DESIGN.md
- * §Iconography; the kit site's session-list block). Kubai draws with more inner margin than
- * Lucide, so a line icon renders 18/16 larger with its stroke scaled down by as much, and a
- * negative margin keeps its layout box at `box`.
+/**
+ * A Kubai line icon in the sidebar's lists, sized to sit beside Lucide at `box` (kubai-size.ts).
+ * The sidebar is PenguinHarness's own, so its controls are Kubai (DESIGN.md §Iconography; the kit
+ * site's session-list block).
  */
-const LINE_SCALE = 18 / 16;
-const LINE_STROKE = 1.75 / LINE_SCALE;
-
-/** A Kubai line icon in the sidebar's lists, sized to sit beside Lucide at `box` px. */
 export function LineIcon({
   icon: Kubai,
   box = 16,
   style,
   ...props
 }: { icon: KubaiIconComponent; box?: number } & KubaiIconProps) {
-  const size = box * LINE_SCALE;
-  const inset = (box - size) / 2;
+  const { size, style: sized } = kubaiSize(box);
   return (
     <Kubai
       aria-hidden
       size={size}
-      strokeWidth={LINE_STROKE}
-      style={{ width: size, height: size, margin: inset, flexShrink: 0, ...style }}
+      strokeWidth={KUBAI_STROKE}
+      style={{ ...sized, ...style }}
       {...props}
       // Still: Kubai's hover tween runs far outside the kit's motion tokens (ML6); the icon
       // takes its control's ink, which fades with the control (lib/kubai-runtime.js).
@@ -153,9 +148,16 @@ const REGISTRY_LINE: Readonly<Record<string, KubaiIconComponent>> = {
  * An icon a contribution names by the registry's name: its Lucide drawing where the list knows
  * one (Kubai line), else the registry's own drawing (nothing for a name the registry lacks either).
  */
-export function RegistryIcon({ name, className }: { name: string | undefined; className?: string }) {
+export function RegistryIcon({
+  name,
+  className,
+}: {
+  name: string | undefined;
+  className?: string;
+}) {
   const Line = name !== undefined ? REGISTRY_LINE[name] : undefined;
-  if (Line !== undefined) return <LineIcon icon={Line} {...(className !== undefined ? { className } : {})} />;
+  if (Line !== undefined)
+    return <LineIcon icon={Line} {...(className !== undefined ? { className } : {})} />;
   const d = glyphOf(name);
   return d === "" ? null : <GlyphPath d={d} {...(className !== undefined ? { className } : {})} />;
 }
@@ -256,46 +258,5 @@ export function ListIconButton({
       </TooltipTrigger>
       <TooltipContent>{tooltip ?? label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-/**
- * The pager under the sidebar's grouped list (it renders at most SIDEBAR_GROUP_PAGE_SIZE groups
- * per page), in words that say it steps through groups rather than pages of rows. Rendered only
- * by callers that already know there is more than one page.
- */
-export function GroupPager({
-  page,
-  pageCount,
-  onChange,
-}: {
-  page: number;
-  pageCount: number;
-  onChange: (page: number) => void;
-}) {
-  return (
-    <div className="mt-1 flex items-center justify-center gap-1">
-      <ListIconButton
-        label={S.chat.prevGroupPage}
-        disabled={page <= 0}
-        onClick={() => onChange(page - 1)}
-      >
-        <LineIcon icon={ChevronLeftIcon} />
-      </ListIconButton>
-      <span
-        aria-live="polite"
-        aria-label={S.chat.groupPagePosition(page + 1, pageCount)}
-        className="min-w-10 text-center text-xs font-medium text-muted-foreground tabular-nums"
-      >
-        {`${page + 1}/${pageCount}`}
-      </span>
-      <ListIconButton
-        label={S.chat.nextGroupPage}
-        disabled={page >= pageCount - 1}
-        onClick={() => onChange(page + 1)}
-      >
-        <LineIcon icon={ChevronRightIcon} />
-      </ListIconButton>
-    </div>
   );
 }

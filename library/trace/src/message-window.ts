@@ -43,7 +43,7 @@
  * record cached a shard holding one (after a downgrade) as an event that advances the open Task.
  *
  * Scan state is carried across shards (a Task can span a rotation). Cached per-shard
- * prefix records (trace_files.page_stats) persist the carry so old shards are read at
+ * prefix records (trace_files.page_stats, trace-marks.ts) persist the carry so old shards are read at
  * most once ever; bump CACHE_VERSION whenever any rule in this file changes.
  */
 import { isTaskRecord, parseUserSteeringText } from "@prismshadow/penguin-core";
@@ -305,12 +305,17 @@ export async function scanMessages(
   fromOrdinal = 0,
   toOrdinal = messages.length,
   onStep?: (ordinal: number, cut: StepCut) => void,
+  /** The Session the shard belongs to, for a span that lacks the shard's head. */
+  headSessionId?: string,
 ): Promise<void> {
   // The Session the shard belongs to, as its head names it (an in-session switch's handoff
   // names the Session itself).
-  const sessionId = (
-    messages.find((m) => m.type === "session_meta")?.payload as { session_id?: string } | undefined
-  )?.session_id;
+  const sessionId =
+    headSessionId ??
+    (
+      messages.find((m) => m.type === "session_meta")?.payload as
+        { session_id?: string } | undefined
+    )?.session_id;
   for (let i = fromOrdinal; i < toOrdinal; i++) {
     const msg = messages[i]!;
     // Shards never contain origin-carrying messages (core's Writer filters them);
@@ -584,39 +589,6 @@ export function decodeCursor(raw: string): MessageCursor | null {
   const m = /^(\d{1,9}):(\d{1,9})$/.exec(raw);
   if (!m) return null;
   return { fileIndex: Number(m[1]), ordinal: Number(m[2]) };
-}
-
-// ---------------------------------------------------------------------------
-// Cached per-shard prefix records
-// ---------------------------------------------------------------------------
-
-/**
- * The persisted shape of trace_files.page_stats: the scan state at the END of a shard
- * (cumulative from the very beginning of the session). Only immutable shards are cached
- * — the newest shard still grows. `v` gates rule evolution: a record from an older
- * CACHE_VERSION is recomputed as if absent.
- */
-export interface ShardPrefixRecord {
-  v: number;
-  state: ScanState;
-}
-
-export function serializePrefix(state: ScanState): string {
-  return JSON.stringify({ v: CACHE_VERSION, state } satisfies ShardPrefixRecord);
-}
-
-/** Parse a cached record; null when absent, unparseable, or from another CACHE_VERSION. */
-export function deserializePrefix(raw: string | null): ScanState | null {
-  if (raw === null) return null;
-  try {
-    const rec = JSON.parse(raw) as ShardPrefixRecord;
-    if (rec.v !== CACHE_VERSION || typeof rec.state !== "object" || rec.state === null) {
-      return null;
-    }
-    return rec.state;
-  } catch {
-    return null;
-  }
 }
 
 /** Deep-copy a scan state (cached records must not be mutated by a later scan). */

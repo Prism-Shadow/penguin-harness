@@ -8,7 +8,7 @@
  * `Ctrl+` token is reserved for the case where the macOS binding must NOT follow ⌘, and the
  * registry test holds that line. Where the usual desktop shortcut is a browser navigation
  * command, the browser and desktop hosts each supply their own default.
- * `overDialogs` lets a command through while a dialog or menu is open (see dispatcher.ts).
+ * `overDialogs` lets a command through while a dialog is open (see dispatcher.ts).
  */
 import { normalizeChord, parseChord } from "./chord";
 import type { Chord, CommandId, HostKind, Platform, ShortcutCommand, ShortcutGroup } from "./types";
@@ -77,6 +77,17 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     scope: "global",
     group: "general",
     defaults: { default: "Alt+KeyN", mac: "Mod+Ctrl+KeyN" },
+  },
+  {
+    id: "undo",
+    scope: "global",
+    group: "general",
+    // Answered only while a notice offers to undo something (lib/offer-undo.tsx); at any other time,
+    // and in a field with text in it, the key keeps the meaning it has there. It works in an open
+    // popover, whose rows can be put away too, and declines behind every other layer itself.
+    defaults: { default: "Mod+KeyZ" },
+    overDialogs: true,
+    sharesKey: true,
   },
   {
     id: "sidebar.toggle",

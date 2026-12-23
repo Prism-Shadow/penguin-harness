@@ -12,5 +12,4 @@ Opening a conversation asks the server for its messages and for some ten smaller
 
 - `GET /api/sessions/:sessionId/history` and `/messages` look at the files of the conversation they are asked for and no longer check every other conversation of the Agent first. After a restart of the server this was a check of every Trace file there is.
 - On the API socket, a call that asks for an event stream starts ahead of the other calls that arrived with it. Those start in the order they were sent, each in a turn of its own.
-- Trace files up to 16 MiB are read at once. Reads that follow each other let other requests in after every 4 MiB.
 - A Trace file that was copied by hand into the directory of another day than the conversation's own appears once the conversation list has been read.

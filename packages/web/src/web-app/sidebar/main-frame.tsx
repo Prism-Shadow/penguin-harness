@@ -18,6 +18,7 @@
  */
 import type { ReactNode, RefObject } from "react";
 import {
+  ContextMenuTrigger,
   DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -45,9 +46,14 @@ import { openPalette } from "../../lib/palette/palette-store";
 import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
+import { opensInOwnWindow } from "../../lib/account-menu";
 import { SidebarToggle } from "../window-chrome";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
+
+/** The New chat page. */
+const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
 
 /**
  * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
@@ -81,6 +87,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     offeredModes,
     renderSections,
     inCompany,
+    sessionVia,
     rootRef,
     canDrag,
     newChat,
@@ -97,7 +104,8 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
 
   /**
    * A control row of the nav (New chat, Search): a Kubai line icon and its name, the shortcut in
-   * its hint, which is all the hint says beyond the visible name.
+   * its hint, which is all the hint says beyond the visible name. `page` is the page it opens, for
+   * its right-click menu; Search opens none, and has no menu.
    */
   const controlRow = (
     key: string,
@@ -105,29 +113,40 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     label: string,
     shortcut: ReactNode,
     onClick: () => void,
-    active = false,
-  ) => (
-    <SidebarMenuItem key={key}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <SidebarMenuButton
-              size="compact"
-              isActive={active}
-              aria-current={active ? "page" : undefined}
-              onClick={onClick}
-            />
-          }
-        >
-          <ControlIcon icon={icon} />
-          <span>{label}</span>
-        </TooltipTrigger>
-        <TooltipContent side="right">
-          {label} {shortcut}
-        </TooltipContent>
-      </Tooltip>
-    </SidebarMenuItem>
-  );
+    { active = false, page }: { active?: boolean; page?: string } = {},
+  ) => {
+    const button = (
+      <SidebarMenuButton
+        size="compact"
+        isActive={active}
+        aria-current={active ? "page" : undefined}
+        className={ROW_MENU_MARK}
+        onClick={onClick}
+      />
+    );
+    const row = (
+      <SidebarMenuItem key={key}>
+        <Tooltip>
+          <TooltipTrigger
+            render={page === undefined ? button : <ContextMenuTrigger render={button} />}
+          >
+            <ControlIcon icon={icon} />
+            <span>{label}</span>
+          </TooltipTrigger>
+          <TooltipContent side="right">
+            {label} {shortcut}
+          </TooltipContent>
+        </Tooltip>
+      </SidebarMenuItem>
+    );
+    return page === undefined ? (
+      row
+    ) : (
+      <RowContextMenu key={key} getItems={() => pageMenu(page)}>
+        {row}
+      </RowContextMenu>
+    );
+  };
 
   /**
    * The fixed block, one `nav` that never scrolls: New chat (lit while the draft is the page on
@@ -144,7 +163,10 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
             S.chat.newSessionMenu,
             <CommandKbd id="chat.new" />,
             () => newChat(),
-            activeSessionId === DRAFT_SESSION_ID,
+            {
+              active: activeSessionId === DRAFT_SESSION_ID,
+              ...(opensInOwnWindow(DRAFT_PATH, { sessionVia }) ? { page: DRAFT_PATH } : {}),
+            },
           )}
           {navEntries.map(renderNavEntry)}
           {controlRow("search", SearchIcon, S.nav.search, <CommandKbd id="search.open" />, () => {

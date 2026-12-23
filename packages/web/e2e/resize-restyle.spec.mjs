@@ -7,6 +7,9 @@
  * conversation open that alone took longer than a frame. The press and the release must not either
  * (an inherited `cursor` or `user-select` on the shell does the same).
  *
+ * What the frame itself holds inherits the sidebar's width, and is restyled for it once, when the
+ * edge is let go.
+ *
  * Counted, not timed: the browser reports how many elements each style pass visited.
  */
 import { test, expect } from "@playwright/test";
@@ -48,7 +51,7 @@ const fill = (page, selector) =>
       host.append(block);
     }, HELD);
 
-/** The most elements any one style pass visited while `handle` was dragged by `dx` px and back. */
+/** How many elements each style pass visited while `handle` was dragged by `dx` px and back. */
 async function restyledByDragging(page, handle, dx) {
   const box = await handle.boundingBox();
   const x = box.x + box.width / 2;
@@ -69,7 +72,7 @@ async function restyledByDragging(page, handle, dx) {
     .filter((event) => event.name === "UpdateLayoutTree")
     .map((event) => event.args?.elementCount ?? event.args?.beginData?.elementCount ?? 0);
   expect(passes.length, "the drag was traced").toBeGreaterThan(5);
-  return Math.max(...passes);
+  return passes;
 }
 
 test("dragging the sidebar's edge leaves the page's elements alone", async ({ page }) => {
@@ -79,13 +82,26 @@ test("dragging the sidebar's edge leaves the page's elements alone", async ({ pa
   await fill(page, '[data-slot="page-frame-content"] > *');
   const sidebar = page.locator('[data-slot="sidebar-container"]');
   const before = (await sidebar.boundingBox()).width;
-  const most = await restyledByDragging(
+  const passes = await restyledByDragging(
     page,
     page.locator('[data-slot="sidebar-resize-handle"]'),
     80,
   );
   expect((await sidebar.boundingBox()).width).toBeCloseTo(before + 40, 0);
-  expect(most).toBeLessThan(HELD / 3);
+  expect(Math.max(...passes)).toBeLessThan(HELD / 3);
+});
+
+test("the frame around the page is restyled once a drag of the sidebar, at its end", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await provisionAndLogin(page.request, U, P);
+  await page.goto(`${BASE}/agents`);
+  // Beside the page, in the frame that does not stop the width on its way down.
+  await fill(page, "main");
+  const handle = page.locator('[data-slot="sidebar-resize-handle"]');
+  const passes = await restyledByDragging(page, handle, 80);
+  expect(passes.filter((count) => count > HELD / 3).length).toBeLessThan(3);
 });
 
 test("dragging the dock's edge leaves the panel's elements alone", async ({ page }) => {
@@ -106,7 +122,7 @@ test("dragging the dock's edge leaves the panel's elements alone", async ({ page
   await page.waitForTimeout(800);
   await fill(page, '[data-testid="dock"][data-position="right"] [data-dock-content]');
   const before = (await dock.boundingBox()).width;
-  const most = await restyledByDragging(page, dock.getByTestId("dock-resizer"), -60);
+  const passes = await restyledByDragging(page, dock.getByTestId("dock-resizer"), -60);
   expect((await dock.boundingBox()).width).toBeCloseTo(before + 30, 0);
-  expect(most).toBeLessThan(HELD / 3);
+  expect(Math.max(...passes)).toBeLessThan(HELD / 3);
 });

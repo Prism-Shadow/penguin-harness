@@ -563,7 +563,7 @@ function TurnPager({
             aria-live="polite"
             className="min-w-10 px-1 text-center text-xs tabular-nums text-muted-foreground"
           >
-            {S.subagentPanel.page(pageCount - page)}
+            {S.subagentPanel.page(page + 1)}
           </span>
         </PaginationItem>
         <PaginationItem>

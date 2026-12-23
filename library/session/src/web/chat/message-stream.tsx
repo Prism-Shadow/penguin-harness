@@ -306,6 +306,11 @@ export interface StreamRenderContext {
   workspace?: string | null;
   /** Which of the files its replies name exist; the card doesn't render if this isn't wired up. */
   files?: NamedFiles;
+  /**
+   * What a menu on a file does with the Workspace's files: the address to download one from, and
+   * showing it in its folder. A file's menu keeps to its path if this isn't wired up.
+   */
+  fileActs?: { url: (path: string) => string; reveal: (path: string) => void };
   /** Creates a new root Session through the selected completed assistant turn. */
   onFork?: (target: ForkTarget) => Promise<void>;
   /**
@@ -764,7 +769,7 @@ export const MessageStream = memo(function MessageStream({
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
-  const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
+  const selectionMenu = useStreamSelectionMenu(onAddExcerpt, items, ctx);
   // Painted: the first frame after the conversation first showed messages; reset on hide and
   // unmount, so rows that joined while it was off screen are there when it comes back.
   const paintedRef = useRef(false);
@@ -896,6 +901,8 @@ export const MessageStream = memo(function MessageStream({
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
   const untouched = useRef(savedScrollOnMountRef.current?.following !== false);
+  /** The reader has pressed or turned the wheel since the glide began: it does not end that. */
+  const grabbed = useRef(false);
   const landedAt = useRef(-Infinity);
   /** A glide has just landed and nobody has acted since: see stream-follow.ts. */
   const settling = () =>
@@ -1261,8 +1268,9 @@ export const MessageStream = memo(function MessageStream({
       }
     }
     const controller = new AbortController();
-    const onInput = () => {
+    const onInput = (event: Event) => {
       untouched.current = false;
+      if (event.type !== "keydown") grabbed.current = true;
     };
     // A keyboard shortcut or a click in the outline can also move the transcript.
     for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
@@ -1494,8 +1502,9 @@ export const MessageStream = memo(function MessageStream({
     const el = scrollRef.current;
     if (!el) return;
     dropPendingAnchorRestore(false);
+    grabbed.current = false;
     const land = (at: HTMLElement) => {
-      untouched.current = true;
+      untouched.current = !grabbed.current;
       landedAt.current = performance.now();
       follow.resume();
       stickToBottom(at, follow);
@@ -1579,6 +1588,7 @@ export const MessageStream = memo(function MessageStream({
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}
+      onMouseDown={selectionMenu.hostProps.onMouseDown}
       onContextMenu={selectionMenu.hostProps.onContextMenu}
       onKeyDown={(e) => {
         if (pendingRestoreAnchorRef.current !== null && SCROLL_KEYS.has(e.key)) {

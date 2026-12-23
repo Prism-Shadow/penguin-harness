@@ -126,6 +126,7 @@ import type { Components } from "react-markdown";
 import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
 import {
   ApiError,
+  copyAndSay,
   filesApi,
   filesScopeKey,
   useAuth,
@@ -136,7 +137,6 @@ import {
   currentPlatform,
   keymap,
   joinWorkspacePath,
-  writeClipboard,
   dropRegionAction,
   isFileDrag,
   MB_BYTES,
@@ -173,6 +173,7 @@ import {
   writeTreeVisible,
   writeTreeWidth,
   fetchTextPreview,
+  fileIsGone,
   restoreSelection,
   setCloseGuard,
   toastApiError,
@@ -1006,34 +1007,19 @@ export function WorkspaceBrowser({
         discardPrefetchToken(prefetchToken);
         return;
       }
-      if (byUrl && opts?.kept) {
-        const res = await fetch(files.fileUrl(filePath), { method: "HEAD" }).catch(() => null);
-        if (res?.status === 404) {
+      // Video and audio stream into the browser's player from the content URL, a PDF and isolated
+      // HTML are frames onto theirs: nothing is read here, so a long recording is never pulled
+      // into the page, and a transient fetch failure can't downgrade a page the frame would serve
+      // fine. The source text of HTML is fetched lazily on the first Source toggle (see the effect
+      // below).
+      if (byUrl) {
+        discardPrefetchToken(prefetchToken);
+        // The browser draws a file that is gone as a broken one, so the server is asked: beside
+        // the file, or before it when it was kept and may be gone for long.
+        if (opts?.kept !== true) present({ path: filePath, name, kind, nonce });
+        if (!refresh && (await fileIsGone(files.fileUrl(filePath, true))))
           present({ path: filePath, name, kind: "gone", nonce });
-          return;
-        }
-      }
-      // Video and audio stream into the browser's player from the content URL: nothing is read
-      // here, so a long recording is never pulled into the page to be looked at.
-      if (kind === "image" || kind === "video" || kind === "audio") {
-        discardPrefetchToken(prefetchToken);
-        present({ path: filePath, name, kind, nonce });
-        return;
-      }
-      // PDF: the server returns it inline as application/pdf, embedded directly in an iframe and rendered by the browser.
-      if (kind === "pdf") {
-        discardPrefetchToken(prefetchToken);
-        present({ path: filePath, name, kind: "pdf", nonce });
-        return;
-      }
-      // Isolated HTML: the rendered view is an iframe onto the preview origin and needs no
-      // text here, so the iframe mounts with no upfront fetch — a large file isn't
-      // downloaded twice, and a transient fetch failure can't downgrade a page the iframe
-      // would serve fine. The source text is fetched lazily on the first Source toggle
-      // (see the effect below).
-      if (kind === "html" && previewIsolatedRef.current) {
-        discardPrefetchToken(prefetchToken);
-        present({ path: filePath, name, kind: "html", nonce });
+        else if (opts?.kept === true) present({ path: filePath, name, kind, nonce });
         return;
       }
       try {
@@ -2073,13 +2059,7 @@ export function WorkspaceBrowser({
 
   // ------------------------------------------------------------------------ context menus
 
-  const copyPath = (target: FileMenuTarget): void => {
-    // A menu row cannot carry the copy button's own at-the-control feedback: the row acts and
-    // the panel closes out from under it. A toast is the confirmation that survives that, and
-    // it says the same word (sidebar.tsx's copy-id row does the same) — only once the write
-    // has landed.
-    void writeClipboard(target.path).then((ok) => ok && toastSuccess(S.common.copied));
-  };
+  const copyPath = (target: FileMenuTarget): void => void copyAndSay(target.path);
 
   const addToChat = (target: FileMenuTarget): void => {
     onAddReference?.({
