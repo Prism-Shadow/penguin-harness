@@ -10,6 +10,6 @@ A long run of steps answers the click that opens it in a little over half the ti
 
 ## Details
 
-- The steps you can see are drawn at once. Those below the window follow after the opening, a few at a time, each in the line it already had. Scrolling towards them brings them faster.
+- The steps you can see are drawn at once. Those below the window follow after the opening, a few at a time, each in the line it already had. When you scroll there sooner, they are drawn as you go.
 - Opening or closing a run no longer renders the steps in it again.
 - Long lists of steps are measured in one pass, not one row at a time.

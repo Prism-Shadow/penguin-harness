@@ -52,10 +52,11 @@ describe("drawQueue", () => {
     /** A scroller of 28px rows, `count` of them waiting. */
     function rows(queue: ReturnType<typeof drawQueue>, count: number) {
       const scroller = document.body.appendChild(document.createElement("div"));
+      let above = 0;
       for (let n = 0; n < count; n++) {
         const place = scroller.appendChild(document.createElement("div"));
         place.getBoundingClientRect = () => {
-          const top = n * 28 - scroller.scrollTop;
+          const top = above + n * 28 - scroller.scrollTop;
           return { top, bottom: top + 20 } as DOMRect;
         };
         queue.later(
@@ -67,7 +68,10 @@ describe("drawQueue", () => {
         scroller.scrollTop = top;
         scroller.dispatchEvent(new Event("scroll"));
       };
-      return { scroller, scrollTo };
+      const shift = (top: number) => {
+        above = top;
+      };
+      return { scroller, scrollTo, shift };
     }
     const missing = (from: number, to: number) =>
       Array.from({ length: to - from }, (_, n) => from + n).filter((n) => !drawn.includes(n));
@@ -96,17 +100,12 @@ describe("drawQueue", () => {
 
     it("draws what comes into view as a view at its end goes along, in the frame that grew", () => {
       const queue = drawQueue(2);
-      queue.rest(10_000);
-      const { scroller, scrollTo } = rows(queue, 400);
       let end = 0;
-      Object.defineProperty(scroller, "scrollHeight", { get: () => end + innerHeight });
-      Object.defineProperty(scroller, "clientHeight", { value: innerHeight });
-      queue.follow(scroller, 300);
-      // Nothing has grown yet: the frame that answers the press pays for no row.
+      const { scroller } = rows(queue, 400);
+      queue.rest(300, () => end - scroller.scrollTop);
+      // Nothing has grown yet: the frame that answers the press pays for no more than what it shows.
       frames(1);
-      expect(missing(Math.ceil(innerHeight / 28), 400)).toHaveLength(
-        400 - Math.ceil(innerHeight / 28),
-      );
+      expect(drawn).toHaveLength(Math.ceil(innerHeight / 28));
       for (const grown of [400, 1500, 2000, 900, 50]) {
         end += grown;
         frames(1);
@@ -116,12 +115,24 @@ describe("drawQueue", () => {
         scroller.scrollTop = end;
       }
       expect(drawn.length).toBeLessThan(400);
-      // The reader goes up: what grows at the end is no longer on the way into view.
-      scrollTo(end - 500);
-      end += 4000;
-      const before = drawn.length;
-      frames(3);
-      expect(drawn.length).toBe(before);
+    });
+
+    it("draws what comes into view as the rows move without a scroll, as long as they move", () => {
+      const queue = drawQueue(1);
+      // A conversation shorter than its window: what opens takes the free space above it first.
+      const { shift } = rows(queue, 400);
+      shift(700);
+      queue.rest(100);
+      frames(1);
+      const first = Math.ceil((innerHeight - 700) / 28);
+      expect(drawn).toHaveLength(first);
+      // Longer than the rest: on a busy machine what moves ends later than its time.
+      for (let top = 660; top >= 0; top -= 40) {
+        shift(top);
+        frames(1);
+        expect(missing(0, Math.floor((innerHeight - top) / 28))).toEqual([]);
+      }
+      expect(drawn.length).toBeLessThan(80);
     });
 
     it("keeps ahead of a view that gets faster", () => {

@@ -28,7 +28,7 @@ import {
   MessageStream,
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { FollowsEndContext } from "@prismshadow/penguin-library-session/web/chat/follows-end";
+import { WayToEndContext } from "@prismshadow/penguin-library-session/web/chat/way-to-end";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import {
   button,
@@ -635,33 +635,53 @@ describe("work display modes", () => {
       expect(rows().at(-1)!.textContent).toContain("Details for command 34");
     });
 
-    it("draws the steps on the way of a transcript that follows its end, from near the end too", async () => {
-      vi.stubGlobal("innerHeight", 300);
-      for (const follows of [true, false]) {
-        const view = document.createElement("div");
-        // The reader stands 40 px above the end, near enough for the transcript to follow it.
-        let grown = 40;
-        Object.defineProperty(view, "scrollHeight", { get: () => 300 + grown });
-        Object.defineProperty(view, "clientHeight", { value: 300 });
-        vi.spyOn(Element.prototype, "closest").mockImplementation(function (this: Element, of) {
-          return of.includes("message-scroller-viewport") ? view : null;
-        });
+    describe("as it opens", () => {
+      /** Steps of 28 px in a window of 300, the first of them at `top`. */
+      const stand = (top: () => number) =>
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
           this: Element,
         ) {
-          const top = 28 * rows().indexOf(this as HTMLElement) - view.scrollTop;
-          return { top, bottom: top + 20 } as DOMRect;
+          const n = rows().indexOf(this as HTMLElement);
+          return { top: top() + 28 * n, bottom: top() + 28 * n + 20 } as DOMRect;
         });
-        await mount(h(FollowsEndContext.Provider, { value: () => follows }, group(steps, settled)));
-        await click(header());
-        expect(drawn()).toBeLessThan(34);
-        grown += 2000;
-        await frame();
-        if (follows) expect(drawn()).toBe(34);
-        else expect(drawn()).toBeLessThan(34);
+      const opening = "--duration-spring-spatial-default";
+      beforeEach(() => {
+        vi.stubGlobal("innerHeight", 300);
+        document.documentElement.style.setProperty(opening, "60s");
+      });
+      afterEach(() => {
         vi.restoreAllMocks();
-        await unmountAll();
-      }
+        document.documentElement.style.removeProperty(opening);
+      });
+
+      it("draws the steps a transcript goes past on the way to its end", async () => {
+        // The reader stands 40 px above the end, near enough for the transcript to follow it.
+        let toEnd = 40;
+        stand(() => 0);
+        await mount(h(WayToEndContext.Provider, { value: () => toEnd }, group(steps, settled)));
+        await click(header());
+        expect(drawn()).toBeLessThan(20);
+        toEnd += 2000;
+        await frame();
+        expect(drawn()).toBe(34);
+      });
+
+      it.each([250, 60])(
+        "draws the steps that come up through %i px of free space above the run",
+        async (free) => {
+          // A conversation shorter than its view, which goes nowhere: the run's line travels up.
+          let top = free;
+          stand(() => top);
+          await mount(group(steps, settled));
+          await click(header());
+          for (; top >= 0; top -= 30) {
+            await frame();
+            const seen = rows().slice(0, Math.floor((300 - top) / 28));
+            expect(seen.filter((row) => row.childElementCount === 0)).toEqual([]);
+          }
+          expect(drawn()).toBeLessThan(20);
+        },
+      );
     });
 
     it("draws every step at once for a search, and keeps them after it", async () => {

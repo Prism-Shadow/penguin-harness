@@ -48,7 +48,7 @@ import {
 } from "@prismshadow/penguin-kit";
 
 import { drawQueue } from "../../draw-later";
-import { FollowsEndContext } from "../follows-end";
+import { WayToEndContext } from "../way-to-end";
 import { tokenEase, tokenMs } from "../../lib/motion-token";
 import { Presence, usePresence, useSwapFade } from "../presence";
 import {
@@ -303,7 +303,7 @@ export function ActivityGroup({
     };
   }, [holdOpen]);
   const uiCtx = useSessionUiContext();
-  const followsEnd = useContext(FollowsEndContext);
+  const wayToEnd = useContext(WayToEndContext);
   const displayMode = stepNavigation ? preference : DEFAULT_ACTIVITY_DISPLAY_MODE;
   const [view, setView] = useState(
     () => readGroupDisclosure(uiCtx, persistKey, displayMode) ?? initialReading(displayMode),
@@ -362,10 +362,7 @@ export function ActivityGroup({
       const line = rootRef.current?.getBoundingClientRect();
       const room = line ? Math.max(0, window.innerHeight - line.bottom) : Infinity;
       setBelow([Math.ceil(room / STEP_PITCH) + 2, rows?.length ?? 0]);
-      const opening = tokenMs("--duration-spring-spatial-default");
-      queue.rest(opening);
-      const view = rootRef.current?.closest("[data-slot=message-scroller-viewport]");
-      if (view && followsEnd()) queue.follow(view, opening);
+      queue.rest(tokenMs("--duration-spring-spatial-default"), wayToEnd);
     }
     setView((prior) => {
       const next = { ...prior, open: !shown };

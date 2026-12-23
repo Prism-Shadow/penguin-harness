@@ -3,9 +3,10 @@
  * what can be seen and hands the rest over here, so no frame pays for all of it. The caller keeps
  * the row's place until its turn.
  *
- * A row about to come into view does not wait: as anything scrolls, the rows near the window are
- * drawn in that same frame, however many they are, so the reader never sees an empty place. A view
- * that goes along with its growing end moves without a scroll before it: `follow` watches that.
+ * A row about to come into view does not wait: as anything scrolls, and in every frame of a rest,
+ * the rows near the window are drawn in that same frame, however many they are, so the reader never
+ * sees an empty place. Nothing is guessed from what opens or how the page moves for it: a frame's
+ * callbacks read where the rows stand in that frame.
  */
 import { flushSync } from "react-dom";
 
@@ -15,10 +16,11 @@ export interface DrawQueue {
    * holds the row's place, for a row that has to be there as it scrolls into view.
    */
   later(draw: () => void, place?: () => Element | null): () => void;
-  /** Leaves the frames of the next `ms` to what moves on screen, but for the rows near the window. */
-  rest(ms: number): void;
-  /** For the next `ms`: `scroller` stands at its end and goes along as what is in it grows. */
-  follow(scroller: Element, ms: number): void;
+  /**
+   * Leaves the frames of the next `ms` to what moves on screen, but for the rows that come into
+   * view. `ahead` gives how far the view still goes down after a frame's callbacks.
+   */
+  rest(ms: number, ahead?: () => number): void;
 }
 
 /**
@@ -31,44 +33,47 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
   let timer = 0;
   let restUntil = 0;
   let near = 0;
+  let scrolled = false;
   /** What scrolls, and where it stood when its rows were last drawn: null before its first frame. */
   let view: { scroller: EventTarget | null; top: number | null } = { scroller: null, top: null };
-  let following: { scroller: Element; top: number; until: number } | null = null;
+  /** The rest, while its frames are watched: how far the view still goes, where the first row stood. */
+  let resting: { until: number; ahead: () => number; first: number | undefined } | null = null;
 
   function onScroll({ target }: Event) {
     if (target !== view.scroller) view = { scroller: target, top: null };
+    scrolled = true;
     if (near === 0) near = requestAnimationFrame(drawNear);
   }
 
   /**
-   * The rows in the window, half a window around it, and as far as the view moves in two frames. A
-   * view that goes along with its end needs no half window: how far it goes is known.
+   * The rows in the window, and after a scroll half a window around it and as far as the view moves
+   * in two frames: a view that is scrolled goes on before the next frame's callbacks.
    */
   function drawNear() {
     near = 0;
-    const ahead = comingUp();
+    const ahead = resting?.ahead() ?? 0;
     const top = view.scroller instanceof Element ? view.scroller.scrollTop : window.scrollY;
-    const reach = (following ? 0 : innerHeight / 2) + 2 * Math.abs(top - (view.top ?? top));
+    const speed = Math.abs(top - (view.top ?? top));
+    const reach = (scrolled && ahead === 0 ? innerHeight / 2 : 0) + 2 * speed;
     view.top = top;
-    const due = [...waiting].filter(([, place]) => {
-      const box = place?.()?.getBoundingClientRect();
-      return box !== undefined && box.bottom > -reach && box.top < innerHeight + reach + ahead;
-    });
-    if (following && waiting.size > due.length) near = requestAnimationFrame(drawNear);
+    scrolled = false;
+    const boxes = [...waiting].map(
+      ([draw, place]) => [draw, place?.()?.getBoundingClientRect()] as const,
+    );
+    const due = boxes.filter(
+      ([, box]) => box && box.bottom > -reach && box.top < innerHeight + reach + ahead,
+    );
+    if (resting) {
+      const first = boxes[0]?.[1]?.top;
+      // Under load the last frames of what moves come after its time.
+      const over = performance.now() > resting.until && ahead < 1 && first === resting.first;
+      resting.first = first;
+      if (over || boxes.length === due.length) resting = null;
+      else near = requestAnimationFrame(drawNear);
+    }
     if (due.length === 0) return;
     // In this frame: a render that React puts off would show one frame of empty places.
     flushSync(() => due.forEach(([draw]) => take(draw)));
-  }
-
-  /** How far the view goes in this frame, once its scroller has seen how much it has grown. */
-  function comingUp() {
-    if (!following) return 0;
-    const { scroller, top, until } = following;
-    const ahead = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
-    // Gone up, the reader has left the end.
-    if (scroller.scrollTop < top - 1 || (ahead <= 1 && performance.now() > until)) following = null;
-    else following.top = scroller.scrollTop;
-    return following ? Math.max(0, ahead) : 0;
   }
 
   function take(draw: () => void) {
@@ -103,7 +108,7 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
   return {
     later(draw, place) {
       if (waiting.size === 0) {
-        if (!following) view = { scroller: null, top: null };
+        view = { scroller: null, top: null };
         document.addEventListener("scroll", onScroll, { capture: true, passive: true });
       }
       waiting.set(draw, place);
@@ -112,12 +117,10 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
         waiting.delete(draw);
       };
     },
-    rest(ms) {
-      restUntil = performance.now() + ms;
-    },
-    follow(scroller, ms) {
-      view = { scroller, top: scroller.scrollTop };
-      following = { scroller, top: scroller.scrollTop, until: performance.now() + ms };
+    rest(ms, ahead = () => 0) {
+      const until = performance.now() + ms;
+      restUntil = until;
+      resting = { until, ahead, first: undefined };
       if (near === 0) near = requestAnimationFrame(drawNear);
     },
   };
