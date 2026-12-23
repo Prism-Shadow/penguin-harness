@@ -479,7 +479,7 @@ export function ApiTabView(p: ApiTabViewProps) {
   const approvalId = `api-approval-mode-${p.agentRef}`;
   const draftId = `api-key-name-${p.agentRef}`;
   const onDraftKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
       e.stopPropagation();
       p.onCancelKey();
     }
