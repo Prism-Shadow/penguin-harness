@@ -15,6 +15,9 @@
  *   once and opens no second authorization.
  * - Given the page is left and comes back, the flow in hand and the code typed are still there,
  *   also when the server answered the start meanwhile.
+ * - Given three slow starts, of which the first and the last asked for the same, only the last
+ *   one's flow is taken.
+ * - Given a code that came too late, the dialog says so in our words and offers to start again.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Activity, act, createElement as h } from "react";
@@ -81,8 +84,10 @@ const APPLIED = 3;
  */
 function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callback" | "manual") {
   const starts: ModelOAuthStartRequest[] = [];
-  const state = { tableReads: 0, redirected: false };
-  let held: Promise<void> | undefined;
+  const state = { tableReads: 0, redirected: false, expired: false };
+  let holding = false;
+  /** Answers the start of this place in the row, while they are held. */
+  const answers: (() => void)[] = [];
   stubFetch(async (req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
@@ -93,6 +98,7 @@ function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callba
       return json({ providers: {}, models: [TOKENDANCE_ROW] });
     }
     if (req.path.endsWith("/code") && req.method === "POST") {
+      if (state.expired) return apiError(404, "model_oauth_flow_not_found");
       return json({ ok: true, applied: APPLIED } satisfies ModelOAuthCodeResponse);
     }
     if (req.path.startsWith("/api/projects/p1/model-oauth/flow-") && req.method === "GET") {
@@ -106,7 +112,7 @@ function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callba
       const body = req.body as ModelOAuthStartRequest;
       starts.push(body);
       const flowId = `flow-${starts.length}`;
-      await held;
+      if (holding) await new Promise<void>((resolve) => answers.push(resolve));
       return json({
         flowId,
         authorizeUrl: "https://provider.example/auth",
@@ -115,18 +121,15 @@ function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callba
     }
     return apiError(404, "not_found");
   });
-  /** The start is answered only once the returned function is called. */
-  const holdStart = () => {
-    let release!: () => void;
-    held = new Promise((resolve) => (release = resolve));
-    return release;
+  const holdStarts = () => {
+    holding = true;
+    return answers;
   };
-  return { starts, state, holdStart };
+  return { starts, state, holdStarts };
 }
 
-async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
-  const server = modelsServer(opened);
-  await mount(
+const mountPage = () =>
+  mount(
     h(
       MemoryRouter,
       null,
@@ -137,6 +140,10 @@ async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
       ),
     ),
   );
+
+async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
+  const server = modelsServer(opened);
+  await mountPage();
   await waitFor(() => hasButton(en.models.oauthKey));
   await click(button(en.models.oauthKey));
   await waitFor(() => server.starts.length > 0);
@@ -185,6 +192,37 @@ describe("the key-authorization dialog's route back", () => {
   });
 });
 
+describe("the key-authorization dialog's starts", () => {
+  it("takes only the last of three slow ones, though the first asked for the same", async () => {
+    const server = modelsServer((asked) => asked ?? "callback");
+    await mountPage();
+    await waitFor(() => hasButton(en.models.oauthKey));
+    const answers = server.holdStarts();
+    await click(button(en.models.oauthKey));
+    await waitFor(() => answers.length === 1);
+    await click(button(en.models.oauthManualSwitch));
+    await waitFor(() => answers.length === 2);
+    await click(button(en.models.oauthCallbackSwitch));
+    await waitFor(() => answers.length === 3);
+
+    await act(async () => answers[0]!());
+    await settle();
+    expect(button(en.models.oauthAuthorize).disabled).toBe(true);
+    await act(async () => answers[2]!());
+    await waitFor(() => !button(en.models.oauthAuthorize).disabled);
+  });
+
+  it("says in our words that a code came too late, and what to do", async () => {
+    const server = await openConnectDialog(() => "manual");
+    await waitFor(() => hasButton(en.models.oauthSubmitCode));
+    server.state.expired = true;
+    await type(field(en.models.oauthCodeLabel), "one-time-code");
+    await click(button(en.models.oauthSubmitCode));
+    await waitFor(() => hasButton(en.models.oauthRetry));
+    expect(document.body.textContent).toContain(en.errors.byCode.model_oauth_flow_not_found);
+  });
+});
+
 describe("the key-authorization dialog on a page that is left and comes back", () => {
   const at = (mode: "visible" | "hidden") =>
     h(
@@ -225,12 +263,12 @@ describe("the key-authorization dialog on a page that is left and comes back", (
     const server = modelsServer((asked) => asked ?? "callback");
     const { rerender } = await mount(at("visible"));
     await waitFor(() => hasButton(en.models.oauthKey));
-    const answer = server.holdStart();
+    const answers = server.holdStarts();
     await click(button(en.models.oauthKey));
     await waitFor(() => server.starts.length === 1);
 
     await rerender(at("hidden"));
-    answer();
+    answers[0]!();
     await settle();
     await rerender(at("visible"));
     await waitFor(() => !button(en.models.oauthAuthorize).disabled);

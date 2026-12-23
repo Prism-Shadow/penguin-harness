@@ -14,6 +14,7 @@ If you went back from a page with a dialog open, the dialog stayed on top of the
 - The page you go to works at once: the keyboard, clicks, scrolling and Escape are its own.
 - Menus, popovers, lists and tooltips close when you leave, and stay closed when you return.
 - This also holds for signing in to a model provider, with the code you pasted, and for the folder picker, in the folder you had reached.
+- If a pasted sign-in code has expired, the dialog now says so in your language and tells you to start again.
 - A form with unsaved changes still asks before you leave it.
 - The panel of a plugin download stays in its corner, since the download goes on.
 - The dialog for the default models and the one for a provider's key belong to the page you opened them from.

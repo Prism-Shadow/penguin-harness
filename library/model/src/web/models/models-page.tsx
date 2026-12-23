@@ -5114,11 +5114,13 @@ function ModelOAuthDialog({
   // activation, which is what keeps a popup blocker out of the way.
   // The effect also runs as the page comes back to the screen: the flow in hand goes on, and one
   // the server opened meanwhile is taken.
-  const askedFor = useRef<string | null>(null);
+  const start = useRef<{ asked: string } | null>(null);
   useEffect(() => {
     const asked = JSON.stringify([projectId, provider.id, manual, attempt]);
-    if (askedFor.current === asked) return;
-    askedFor.current = asked;
+    if (start.current?.asked === asked) return;
+    // Its own mark: a switch to the code and back asks for the same again.
+    const mine = { asked };
+    start.current = mine;
     setPhase("starting");
     setFlow(null);
     setError(null);
@@ -5129,12 +5131,12 @@ function ModelOAuthDialog({
           provider: provider.id,
           mode: manual ? "manual" : "callback",
         });
-        if (askedFor.current !== asked) return;
+        if (start.current !== mine) return;
         if (!manual && res.mode === "manual") setRedirectRefused(true);
         setFlow(res);
         setPhase("ready");
       } catch (e) {
-        if (askedFor.current !== asked) return;
+        if (start.current !== mine) return;
         setError(failureNode(e, { what: "a model provider's authorization could not start" }));
         setPhase("failed");
       }

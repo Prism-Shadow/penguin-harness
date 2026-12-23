@@ -7921,6 +7921,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     chooseDefaultModel: { text: "This project has no default model yet", label: "Choose a model" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      model_oauth_flow_not_found:
+        "This authorization has expired. Start again, then paste the new code.",
       invalid_credentials: "Incorrect username or password.",
       too_many_attempts: "Too many failed sign-in attempts. Try again shortly.",
       password_mismatch: "The current password is incorrect.",
