@@ -466,6 +466,7 @@ export const en: Strings = {
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
       "editor.save": "Save",
+      "settings.open": "Open Settings",
     },
     groups: {
       general: "General",
@@ -5495,6 +5496,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     dropFilesDesc: "Images and files are added to the message draft",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "Goal mode takes images only; the files were not attached.",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "What you copied can't be read as a file, so it was not attached."
+        : `Folders can't be attached: ${named.join(", ")}. Copy the files inside instead.`;
+    },
+    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
+    pasteTextOnly: "Messages to a subagent are text only; the file was not attached.",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
@@ -5504,6 +5514,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    newChatDefaultsWaiting:
+      "Reading the Project's new chat defaults. The message goes out right after.",
+    newChatDefaultsFailed:
+      "The Project's new chat defaults could not be read. No message is sent until they are.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
     /** Toast on send while an attachment stopped on an error. */

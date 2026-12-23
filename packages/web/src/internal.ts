@@ -230,6 +230,7 @@ export {
   splitDroppedFiles,
 } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
+export { readPaste } from "./lib/paste-files";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";

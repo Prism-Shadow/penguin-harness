@@ -548,6 +548,7 @@ export const zh = {
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
       "editor.save": "保存",
+      "settings.open": "打开设置",
     },
     groups: {
       general: "通用",
@@ -5798,6 +5799,15 @@ export const zh = {
     dropFilesDesc: "图片与文件将添加到输入框",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "复制的内容无法作为文件读取，未添加。"
+        : `不能添加文件夹：${named.join("、")}。请复制里面的文件。`;
+    },
+    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
+    pasteTextOnly: "发给子 Agent 的消息仅支持文本，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     /** Toast: a picked batch went past the per-message image count; the rest were not added. */
@@ -5806,6 +5816,10 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
+    newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
+    /** Composer's top band once they could not be read; with a Retry button. */
+    newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */
