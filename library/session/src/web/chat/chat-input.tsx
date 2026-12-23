@@ -667,6 +667,15 @@ export interface ComposerControl {
  */
 const dismissedNotices = new Set<string>();
 
+/**
+ * The queued follow-ups' lines. They fade in, but not when the first of them takes the place of a
+ * waiting steer that interrupts the run (`takesPlace`): its words were there, and would blink.
+ */
+function FollowUpLines({ takesPlace, children }: { takesPlace: boolean; children: ReactNode }) {
+  const [fades] = useState(!takesPlace);
+  return <div className={fades ? "anim-fade mb-1" : "mb-1"}>{children}</div>;
+}
+
 export function ChatInput({
   status,
   onSend,
@@ -2594,7 +2603,7 @@ export function ChatInput({
           server that predates the per-entry list. An interrupt waiting for the run it stopped
           to settle says so and has no link: it is already going out first. */}
       {pendingFollowUps.length > 0 ? (
-        <div className="anim-fade mb-1">
+        <FollowUpLines takesPlace={pendingFollowUps.some((p) => p.interrupt)}>
           {pendingFollowUps.map((p) => (
             <QueuedMessageLine
               key={p.id}
@@ -2612,7 +2621,7 @@ export function ChatInput({
                 : {})}
             />
           ))}
-        </div>
+        </FollowUpLines>
       ) : (
         queuedFollowUps > 0 && (
           <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
