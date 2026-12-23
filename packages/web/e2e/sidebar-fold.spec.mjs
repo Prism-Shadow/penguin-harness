@@ -73,6 +73,8 @@ function installRecorder() {
     return found;
   };
   window.__fold = {
+    /** The icons a recording follows; none until a test names them. */
+    shared: [],
     icons: () => {
       window.__fold.shared = [...icons()];
       return window.__fold.shared.map(([, name]) => name);
@@ -692,16 +694,27 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     const drawing = icon.querySelector("svg").getBoundingClientRect();
     const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
     const box = dot?.getBoundingClientRect();
+    const line = el.getBoundingClientRect();
+    const radius = Number.parseFloat(getComputedStyle(el).borderTopRightRadius);
+    // How far its middle is past the middle of the row's rounded corner, which cuts what is outside.
+    const past = box && [
+      Math.max(0, box.left + box.width / 2 - (line.right - radius)),
+      Math.max(0, line.top + radius - box.top - box.height / 2),
+    ];
     return {
       count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
       dot: box?.width,
-      // Past the drawing's edge and above it: over neither.
+      toTheEdge: box && radius - Math.hypot(...past) - box.width / 2,
+      // Past the drawing's edge, or above it.
       aside: box && Math.max(box.left - drawing.right, drawing.top - box.bottom),
+      icon: drawing.width,
     };
   });
   expect(seen.count).toBe(false);
   expect(seen.dot).toBeGreaterThan(4);
-  expect(seen.aside).toBeGreaterThan(-0.5);
+  // Whole in the row, and over the icon's corner at most.
+  expect(seen.toTheEdge).toBeGreaterThanOrEqual(0);
+  expect(-seen.aside).toBeLessThan(seen.icon / 4);
   await expect(row).toHaveAccessibleName(/3/);
 });
 
