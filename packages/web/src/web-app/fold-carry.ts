@@ -232,6 +232,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
   const apply = (roots: HTMLElement[]) => {
+    // Not from the row's own observer, which has its turn after this: the page, or a dock beside it,
+    // has just taken its width.
+    for (const root of roots) fitPromptInputDetails(root);
     const resized = new Set<HTMLElement>();
     // A transcript stays at its end when its box or its lines change, as its scroller sees to a
     // frame later: what is on screen is compared where it will stand.
@@ -299,8 +302,6 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     return found.moves.length + resized.size > 0;
   };
   const roots = [...before.keys()].filter((el) => !before.has(el.parentElement!));
-  // Not from the row's own observer, which has its turn after this one.
-  for (const root of roots) fitPromptInputDetails(root);
   // Where a dock measures the page: after every other observer's turn in this frame, when it has its
   // width. Otherwise at once, which spares the browser a second round of the frame's work.
   const settled = new ResizeObserver(() => {

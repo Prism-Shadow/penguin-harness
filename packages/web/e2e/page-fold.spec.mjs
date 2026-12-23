@@ -8,6 +8,8 @@
  * - And a fold turned back halfway goes on from what is on screen.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
+ * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
+ *   as beside the open one.
  */
 import { test, expect } from "@playwright/test";
 import {
@@ -177,12 +179,20 @@ test("what a conversation shows goes to its place once, with no way back", async
   await page.addInitScript(standInBridge, "darwin");
   await page.addInitScript(partsOfPage, STILL);
   const pages = await shellPages(page, "still_talk", "password123");
-  const talk = pages.find(({ name }) => name === "conversation");
-  // At 900 a reply's figures have no room beside the open sidebar.
-  for (const width of [1280, 900]) {
+  const named = (name) => pages.find((entry) => entry.name === name);
+  // At 900 a reply's figures have no room beside the open sidebar, at 780 the bar's have none. A
+  // dock takes its width after the page, and leaves the row under the message box less of it.
+  for (const [talk, width] of [
+    [named("conversation"), 1280],
+    [named("conversation"), 900],
+    [named("conversation"), 780],
+    [named("right dock"), 1440],
+    [named("right dock"), 1280],
+  ]) {
     await page.setViewportSize({ width, height: 860 });
     await openShellPage(page, talk);
-    await expect(page.locator('[data-slot="message-footer"]').last()).toBeVisible();
+    if (talk.name === "conversation")
+      await expect(page.locator('[data-slot="message-footer"]').last()).toBeVisible();
     for (const [way, folded, turnAt] of [
       ["folding", false],
       ["unfolding", true],
@@ -192,8 +202,8 @@ test("what a conversation shows goes to its place once, with no way back", async
       await foldSidebar(page, folded);
       await page.waitForTimeout(600);
       const { parts, off } = await page.evaluate((at) => window.__page.past(at), turnAt);
-      expect.soft(parts, `${way} at ${width}`).toBeGreaterThan(10);
-      expect.soft(off, `${way} at ${width}`).toEqual([]);
+      expect.soft(parts, `${talk.name} at ${width}, ${way}`).toBeGreaterThan(10);
+      expect.soft(off, `${talk.name} at ${width}, ${way}`).toEqual([]);
     }
   }
 });
@@ -214,4 +224,40 @@ test("the message box keeps to the messages' edge in every frame", async ({ page
       expect(Math.max(...apart) - Math.min(...apart), `${way} at ${width}`).toBeLessThan(1);
     }
   }
+});
+
+test("the title bar shows the run's figures wherever they have the room", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  const pages = await shellPages(page, "still_talk", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "conversation"),
+  );
+  /** The room from the title to the bar's end, in rem, and whether the figures are shown. */
+  const bar = () =>
+    page.evaluate(() => {
+      const el = [...document.querySelectorAll("[data-session-toolbar]")].find((e) =>
+        e.checkVisibility({ visibilityProperty: true }),
+      );
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const end =
+        el.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(el).paddingRight);
+      const title = el.querySelector("[data-fold-title]").getBoundingClientRect().left;
+      const figures = el.querySelector('[data-slot="popover-trigger"] > span:first-child');
+      return { room: (end - title) / rem, shown: figures.checkVisibility() };
+    });
+  const seen = new Set();
+  for (const folded of [false, true]) {
+    await foldSidebar(page, folded);
+    for (let width = 1000; width >= 776; width -= 16) {
+      await page.setViewportSize({ width, height: 860 });
+      await page.waitForTimeout(400);
+      const { room, shown } = await bar();
+      expect.soft(shown, `${folded ? "folded" : "open"} at ${width}, ${room} rem`).toBe(room >= 32);
+      seen.add(`${folded} ${shown}`);
+    }
+  }
+  // Both answers were seen beside the open sidebar, so the sweep holds the width it is about.
+  expect([...seen]).toEqual(expect.arrayContaining(["false true", "false false", "true true"]));
 });
