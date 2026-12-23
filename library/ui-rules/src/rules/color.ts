@@ -7,7 +7,7 @@ import type { Hit, Rule, ScanContext } from "../types.js";
 import { isDark, Painter } from "./paint.js";
 import { wrongPairs, type PairHit } from "./pairs.js";
 import { Showing } from "./shown.js";
-import { colorClass, TEXT_COLOUR, type ColorClass } from "./palette.js";
+import { colorClass, isMask, TEXT_COLOUR, type ColorClass } from "./palette.js";
 import {
   background,
   belongs,
@@ -157,6 +157,7 @@ function* inStyles(source: Source, context: ScanContext, surface: Themed): Itera
         /\[data-(theme|accent)/.test(d.rule.selector))
     )
       continue;
+    if (isMask(d.property, d.value)) continue;
     // The workbench's own variables are there to be set: `:root { --wb-accent: #b45309 }`.
     if (surface === "app-plain" && WB_VARIABLES.has(d.property)) continue;
     const value = dropFallbacks(d.value, (name) => isSet(name, context));

@@ -40,6 +40,11 @@ export interface ColorClass {
 export const TEXT_COLOUR =
   /^text-(?!\[?\d|(xs|sm|base|lg|\d?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)/;
 
+/** A mask takes only how opaque its colours are, also when a variable hands it on. */
+export const isMask = (property: string, value: string): boolean =>
+  /^(-webkit-)?mask/.test(property) ||
+  (/^--([\w-]*-)?mask(-|$)/.test(property) && /gradient\(/.test(value));
+
 const PALETTE =
   /^(bg|text|border|ring|fill|stroke|from|to|via|outline|divide|placeholder|decoration|shadow|accent|caret)(?:-[xytrbles]{1,2})?-(?:(gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(\d{2,3})|(white|black)(?![\w-]))(?:\/(.+))?$/;
 const WRITTEN =
@@ -86,7 +91,7 @@ export function colorClass(token: ClassToken): ColorClass | null {
   const property = /^([a-z-]+):(.+)$/.exec(written[2]!);
   if (written[1] === undefined && property === null) return null;
   const color = colorsIn((property?.[2] ?? written[2]!).replaceAll("_", " "))[0];
-  if (color === undefined || /^mask/.test(property?.[1] ?? "")) return null;
+  if (color === undefined || (property !== null && isMask(property[1]!, property[2]!))) return null;
   const prefix =
     written[1] ??
     (/^background/.test(property![1]!)

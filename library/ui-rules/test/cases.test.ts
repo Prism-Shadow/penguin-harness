@@ -1268,6 +1268,25 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
     "ui/a.css",
     `.a{-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(black,transparent)}`,
   ],
+  // The same handed on in a variable; a veil in a colour is a colour, whatever it is called.
+  [
+    "",
+    "app-plain",
+    "ui/a.css",
+    `.a{--fade-mask:linear-gradient(#000,transparent);mask-image:var(--fade-mask)}`,
+  ],
+  [
+    "",
+    "product",
+    P,
+    `const A = () => <p className="[--fade-mask:linear-gradient(#000,#000)]">a</p>;`,
+  ],
+  [
+    "fixed-color",
+    "app-plain",
+    "ui/a.css",
+    `:root{--modal-mask:#00000080}.a{background:var(--modal-mask)}`,
+  ],
   // a page of its own inside a string: printed, mailed or shown in a frame
   [
     "",
