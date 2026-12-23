@@ -35,7 +35,7 @@
  * stock 0.25rem unit, one face for chrome and reading, no field behind the window, quick fades
  * with a few px of slide. `.ui-shell` is a no-op here — the window's look is its own classes.
  */
-:root[data-theme="github"] {
+:is(:root, [data-theme-scope])[data-theme="github"] {
   /* ---- Gray bridge: stock Tailwind v4 gray — the v0.2.13 look, restored 2026-10-02 after a
      neutral pass (W1a) read worse to the owner. The oklch values are tailwindcss/theme.css's.
      ---- */
@@ -429,7 +429,7 @@
    and duotone opacity, the solid fills and their labels, the backdrop — keeps its one value
    from there, and a `var()` in it resolves against this rule's values (`--ui-glass-bg:
    var(--ui-overlay)` is the dark overlay). */
-:root[data-theme="github"].dark {
+:is(:root, [data-theme-scope])[data-theme="github"].dark {
   /* ---- Gray bridge: one neutral ramp (no indigo tint) for a calm dark. The four dark steps
      lift off pure black — the canvas is 950 at #121212 — and the ink steps come down from
      white: 50 is the near-white kept for headings, 100 the body ink at about 14:1 on the
