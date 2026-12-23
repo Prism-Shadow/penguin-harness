@@ -74,6 +74,7 @@ import type {
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
+  SentMessageResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -198,7 +199,13 @@ import { distinctPromptLabels } from "../../../../../library/trace/src/trace-pro
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
 import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
-import { amspTryStream, dayKey, effectiveOf, type UsageDay, type UsageErrorFixture } from "./fixtures";
+import {
+  amspTryStream,
+  dayKey,
+  effectiveOf,
+  type UsageDay,
+  type UsageErrorFixture,
+} from "./fixtures";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
 import type { ApprovalsResponse } from "../../../../amsp/src/types";
 import { IDS } from "./ids";
@@ -1682,6 +1689,11 @@ router
         : {}),
     };
   })
+  // The demo answers every message at once, so none is ever asked after: it has kept no keys.
+  .get("/api/sessions/:sessionId/sent/:messageKey", ({ store, params }): SentMessageResponse => {
+    if (!store.session(params.sessionId!)) notFound("Session");
+    return { keptMs: 0 };
+  })
   .post("/api/sessions/:sessionId/tasks", ({ store, params, body }): unknown => {
     const sessionId = params.sessionId!;
     const row = store.session(sessionId);
@@ -1818,6 +1830,8 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
+  // Each message to the demo is answered at once, so nobody has to ask what became of one.
+  .get("/api/sessions/:sessionId/sent/:messageKey", () => ({ keptMs: 0 }))
   // No demo run hands a message back, so there is none to read.
   .get("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "This message is no longer waiting for the composer."),
@@ -2182,8 +2196,14 @@ function projectModels(store: DemoStore): UsageResponse["models"] {
     .map(({ provider, modelId }) => ({ provider, modelId }))
     .sort((a, b) =>
       a.provider === b.provider
-        ? a.modelId < b.modelId ? -1 : a.modelId > b.modelId ? 1 : 0
-        : a.provider < b.provider ? -1 : 1,
+        ? a.modelId < b.modelId
+          ? -1
+          : a.modelId > b.modelId
+            ? 1
+            : 0
+        : a.provider < b.provider
+          ? -1
+          : 1,
     );
 }
 
@@ -2364,10 +2384,18 @@ router
     const unexpected = errorRows
       .filter((e) => e.kind === "unexpected")
       .reduce((n, e) => n + e.count, 0);
-    const codeCounts = new Map<string, { source: string; code: string; kind: string; count: number }>();
+    const codeCounts = new Map<
+      string,
+      { source: string; code: string; kind: string; count: number }
+    >();
     for (const e of errorRows) {
       const key = `${e.source}\u0000${e.code}\u0000${e.kind}`;
-      const entry = codeCounts.get(key) ?? { source: e.source, code: e.code, kind: e.kind, count: 0 };
+      const entry = codeCounts.get(key) ?? {
+        source: e.source,
+        code: e.code,
+        kind: e.kind,
+        count: 0,
+      };
       entry.count += e.count;
       codeCounts.set(key, entry);
     }
@@ -3322,8 +3350,7 @@ router
   .get(
     "/api/projects/:projectId/organizations/:orgId/tickets/:ticketId",
     orgRead(
-      (c, { params }): OrgTicketDetail =>
-        ticketDetail(c, params.ticketId!) ?? notFound("Ticket"),
+      (c, { params }): OrgTicketDetail => ticketDetail(c, params.ticketId!) ?? notFound("Ticket"),
     ),
   )
   .post("/api/projects/:projectId/organizations/:orgId/tickets", orgWrite("file a ticket"))
