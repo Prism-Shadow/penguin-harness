@@ -42,5 +42,7 @@ it("a word with a hover note lies over the card's title, and a press on it opens
     ).toBeTruthy();
     await click(word(text)!);
     expect(onOpen, text).toHaveBeenCalledTimes(1);
+    expect(document.activeElement, text).toBe(title);
+    (title as HTMLElement).blur();
   }
 });
