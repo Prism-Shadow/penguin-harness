@@ -2029,6 +2029,7 @@ export const en: Strings = {
     save: "Save",
     open: "Open",
     cancel: "Cancel",
+    undo: "Undo",
     close: "Close",
     create: "Create",
     delete: "Delete",
