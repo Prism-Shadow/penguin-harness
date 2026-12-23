@@ -215,6 +215,8 @@ const ClosingContext = React.createContext<Closing | null>(null)
 
 function ClosesWithPage({ root, isOpen, left, children }: React.PropsWithChildren<Closing>) {
   const [closing, setClosing] = React.useState(false)
+  // It is open anew: one that its owner opens tells its root nothing.
+  React.useInsertionEffect(() => void (left.current = false), [left])
   useCloseWithPage(
     () => isOpen.current,
     () => {
