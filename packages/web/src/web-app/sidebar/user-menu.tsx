@@ -27,6 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -129,7 +130,8 @@ export function UserMenu({
               <ControlIcon icon={ArchiveIcon} />
               <span className="min-w-0 flex-1">{S.nav.archivedChats}</span>
               {waiting > 0 && (
-                <span className="shrink-0 text-xs text-warning tabular-nums">
+                <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                  <StatusIcon status="pending" className="size-3" />
                   {S.chat.start.waitingCount(waiting)}
                 </span>
               )}

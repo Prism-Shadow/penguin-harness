@@ -74,9 +74,9 @@ export function SidebarAccountFooter({
             <span
               aria-hidden
               data-waiting-count
-              className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning tabular-nums"
+              className="me-1 flex shrink-0 items-center gap-1 text-xs font-medium tabular-nums"
             >
-              <StatusIcon status="pending" className="size-3" />
+              <StatusIcon status="pending" className="size-3!" />
               {shownCount(waiting)}
             </span>
           )}
