@@ -687,13 +687,17 @@ describe("chat while its server is away", () => {
       server.comeBack();
       await vi.waitFor(() => expect(chat.printed()).toContain(back));
       expect(rows()).toEqual([...above, gone, back, question]);
+      server.emitServerEvent(SESSION_ID, { type: "resync_required" });
+      const gap = t.client.streamResynced();
+      await vi.waitFor(() => expect(chat.printed()).toContain(gap));
+      expect(rows()).toEqual([...above, gone, back, gap, question]);
       // Told again by the server that is back, it is still the one question.
       await vi.waitFor(() => expect(server.watching(SESSION_ID)).toBe(1));
       chat.type(typed === "" ? "n\r" : "\r");
       await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
       await endAndExit(chat, session, "\r");
       expect(decisions()).toEqual(["deny"]);
-      expect(occurrences(chat.printed(), t.approvePrompt())).toBe(3);
+      expect(occurrences(chat.printed(), t.approvePrompt())).toBe(4);
     },
   );
 

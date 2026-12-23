@@ -472,7 +472,7 @@ export async function watchTask(
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
       }
       if (ev.type === "resync_required") {
-        renderer?.printLine(dim(t.client.streamResynced()));
+        renderer?.note(t.client.streamResynced());
       }
       continue;
     }
