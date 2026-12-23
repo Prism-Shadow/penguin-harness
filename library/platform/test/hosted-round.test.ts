@@ -34,7 +34,8 @@ beforeEach(() => {
   channel = new Channel();
   queue = [];
   told.mockReset();
-  round = new HostedRound("child", channel, () => queue.includes("ours"));
+  const what = { senderId: "sender", sessionId: "child", input: [] };
+  round = new HostedRound(what, channel, () => queue.includes("ours"));
   void round.ended.then(told);
 });
 afterEach(() => expect(channel.subscriberCount).toBe(0));
@@ -80,6 +81,7 @@ it("is stopped when its prompt is taken back out of the queue", async () => {
   queue.push("ours");
   round.sent(true);
   queue.shift();
+  round.takenBack();
   rest();
   expect(await round.ended).toEqual({ status: "stopped", detail: "", text: "" });
 });

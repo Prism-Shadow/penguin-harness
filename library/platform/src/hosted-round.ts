@@ -7,6 +7,13 @@ interface RoundChannel {
   subscribe(listener: (event: ChannelEvent) => void): () => void;
 }
 
+/** What was sent: by which Session, to which, and the very records, as its queue holds them. */
+export interface SentRound {
+  senderId: string;
+  sessionId: string;
+  input: readonly AmspRecord[];
+}
+
 /**
  * One round sent to a Session that another runtime drives, followed on that Session's own channel
  * for the Session that sent it: nothing else tells the sender how the round ended.
@@ -20,6 +27,8 @@ export class HostedRound {
   readonly ended: Promise<HostedRoundEnd | null>;
   /** Neither ended nor dropped. */
   open = true;
+  /** What `ended` resolved with, once it has. */
+  end: HostedRoundEnd | null = null;
   private isSent = false;
   private begun = false;
   private compacting = false;
@@ -29,11 +38,11 @@ export class HostedRound {
   private resolve!: (end: HostedRoundEnd | null) => void;
 
   constructor(
-    sessionId: string,
+    readonly what: SentRound,
     channel: RoundChannel,
     private readonly queued: () => boolean,
   ) {
-    this.records = new RunCollector({ sessionId });
+    this.records = new RunCollector({ sessionId: what.sessionId });
     this.ended = new Promise((resolve) => (this.resolve = resolve));
     this.unsubscribe = channel.subscribe((event) => this.take(event));
   }
@@ -47,6 +56,11 @@ export class HostedRound {
   /** The sender stops what runs there: when that is this round, it sees the end itself. */
   stopping(): void {
     if (!this.queued()) this.close(null);
+  }
+
+  /** Its prompt left the queue and never runs: a person took it back, or the Session is gone. */
+  takenBack(): void {
+    this.close({ status: "stopped", detail: "", text: "" });
   }
 
   drop(): void {
@@ -74,10 +88,13 @@ export class HostedRound {
       this.answer = text;
   }
 
-  /** The Session is at rest: the round is over, or it never began (its prompt was taken back). */
+  /** The Session is at rest: the round is over, or its run broke before it began. */
   private idle(): void {
     if (this.queued() || (!this.begun && !this.isSent)) return;
-    if (!this.begun) return this.close({ status: "stopped", detail: "", text: "" });
+    if (!this.begun) {
+      const detail = "[subagent failed: its run broke before it began]";
+      return this.close({ status: "failed", detail, text: "" });
+    }
     const { status, error } = this.records.result();
     const text = this.answer;
     if (status === "completed") {
@@ -94,6 +111,7 @@ export class HostedRound {
   private close(end: HostedRoundEnd | null): void {
     if (!this.open) return;
     this.open = false;
+    this.end = end;
     this.unsubscribe();
     this.resolve(end);
   }
