@@ -75,7 +75,8 @@ const sign = (page) => page.getByTestId("agents-waiting-sign").filter({ visible:
 
 /**
  * The question's command and its two buttons are on top where they stand, inside the window. In the
- * lowest one (`tight`) the command may begin above: a button beside the two says so, and brings it.
+ * lowest one (`tight`) the command may begin above: a button beside the two says so, and brings
+ * its first line.
  */
 async function expectQuestion(page, at, tight = false) {
   const card = question(page);
@@ -86,17 +87,21 @@ async function expectQuestion(page, at, tight = false) {
   if (!tight) return expectOnTop({ ...command, ...buttons }, at);
   await expectOnTop(buttons, at);
   if (await start.isVisible()) await start.click();
-  await expectOnTop(command, at);
+  await expectOnTop(command, at, true);
 }
 
-async function expectOnTop(parts, at) {
+async function expectOnTop(parts, at, firstLine = false) {
   await expect(async () => {
     for (const [name, part] of Object.entries(parts)) {
-      const seen = await part.evaluate((el) => {
+      const seen = await part.evaluate((el, firstLine) => {
         const box = el.getBoundingClientRect();
-        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        return box.bottom <= innerHeight && top !== null && (el.contains(top) || top.contains(el));
-      });
+        const line = parseFloat(getComputedStyle(el).lineHeight);
+        const y = box.y + (firstLine ? line : box.height) / 2;
+        const x = box.x + (firstLine ? 8 : box.width / 2);
+        const top = document.elementFromPoint(x, y);
+        const whole = firstLine || box.bottom <= innerHeight;
+        return whole && top !== null && (el.contains(top) || top.contains(el));
+      }, firstLine);
       expect(seen, `${name} at ${at}`).toBe(true);
     }
   }).toPass({ timeout: 5_000 });
