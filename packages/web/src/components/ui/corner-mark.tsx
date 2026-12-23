@@ -65,7 +65,8 @@ export function CornerDot({
       aria-hidden
       data-corner-dot
       className={cn(
-        "pointer-events-none absolute end-0 top-0 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        // Clear of the row's own rounded corner, which would cut it.
+        "pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
         tone === "attention" ? "bg-warning" : "bg-info",
       )}
     />
