@@ -216,8 +216,12 @@ describe("a new conversation and its Project's defaults", () => {
     const world = draftWorld({
       chatDefaults: () => (answers ? DEFAULTS : new Promise<ChatDefaultsDto>(() => {})),
     });
+    /** The Agent's, the Workspace's and the machine's words, not the permission's behind them. */
     const chips = () =>
-      Array.from(document.querySelectorAll("[data-shorten]"), (chip) => chip.textContent);
+      Array.from(
+        document.querySelectorAll("[data-leave], [data-shorten]"),
+        (chip) => chip.textContent,
+      ).slice(0, 4);
     await mountDraft();
     await waitFor(() => chips().some((chip) => chip === "default"));
     const known = chips();
