@@ -1,9 +1,11 @@
 /**
- * The browser specs of the job "What the owner sees" (.github/workflows/kit-checks.yml): faults a
+ * The browser specs of the jobs "What the owner sees" (.github/workflows/kit-checks.yml): faults a
  * person notices at once and no unit test can, since they need a real browser's layout, focus and
- * frames. Each names what a red one means in plain words, which the job's summary repeats
+ * frames. Each names what a red one means in plain words, which their summaries repeat
  * (owner-sees-reporter.mjs).
  *
+ * - `minutes`: what it took on GitHub. The job runs on machines side by side, and the specs are
+ *   dealt out by this.
  * - `comesWith`: the branch that brings a spec that is not in this tree yet. It runs from the
  *   moment it is here; the entry can lose the line then. A spec that is missing without it stops
  *   the job, so a renamed one is not left out unseen.
@@ -12,39 +14,54 @@
  *   and is named in the summary, and does not turn the job red. Anything else that goes wrong in it
  *   does.
  *
- * Run as a program, it prints the filters for Playwright.
+ * Run as a program, it prints the filters for Playwright; with `1/2`, those of the first of two
+ * machines.
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const OWNER_SEES = [
   // Going from one page or conversation to another.
-  { spec: "switch-steady", breaks: "Opening another conversation makes something jump or blink" },
+  {
+    spec: "switch-steady",
+    minutes: 5.1,
+    breaks: "Opening another conversation makes something jump or blink",
+  },
   {
     spec: "switch-steady-panel",
+    minutes: 1.5,
     breaks: "The side panel jumps or blinks when another conversation is opened",
   },
   {
     spec: "page-switch",
+    minutes: 1.3,
     breaks: "Going to another page makes the message box or the sidebar jump",
   },
   {
     spec: "terminal-returns",
+    minutes: 0.6,
     breaks: "A terminal comes back empty, or is drawn anew, when its conversation is opened again",
   },
   // At rest.
-  { spec: "still-at-rest", breaks: "A long conversation trembles while nobody touches it" },
+  {
+    spec: "still-at-rest",
+    minutes: 1.8,
+    breaks: "A long conversation trembles while nobody touches it",
+  },
   // The sidebar.
   {
     spec: "sidebar-list",
+    minutes: 2.8,
     breaks: "The sidebar's list moves under the pointer, or a row loses its place",
   },
   {
     spec: "sidebar-fold",
+    minutes: 3.9,
     breaks: "Folding the sidebar away makes the page or its top row jump",
   },
   {
     spec: "page-fold",
+    minutes: 4.0,
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
     known: [
       {
@@ -67,48 +84,119 @@ export const OWNER_SEES = [
   },
   {
     spec: "fold-icons",
+    minutes: 1.2,
     breaks: "The sidebar's icons move or blink while it folds",
   },
   // Changing a width.
-  { spec: "sidebar-row-width", breaks: "The sidebar's rows are cut or shift at some width" },
+  {
+    spec: "sidebar-row-width",
+    minutes: 0.2,
+    breaks: "The sidebar's rows are cut or shift at some width",
+  },
   {
     spec: "window-resize",
+    minutes: 0.6,
     breaks: "The page shakes or loses its place while the window is resized",
   },
   {
     spec: "follow-resize",
+    minutes: 0.3,
     breaks: "The end of a conversation slips away while a panel is resized",
   },
   {
     spec: "resize-restyle",
+    minutes: 0.2,
     breaks: "Dragging an edge costs more work in every frame than it should",
   },
   // What lies over what.
-  { spec: "sticky-heads", breaks: "A row of the sidebar is drawn over a pinned heading" },
-  { spec: "sticky-rows", breaks: "A pinned row of the conversation lets the text show through" },
+  {
+    spec: "sticky-heads",
+    minutes: 0.7,
+    breaks: "A row of the sidebar is drawn over a pinned heading",
+  },
+  {
+    spec: "sticky-rows",
+    minutes: 0.4,
+    breaks: "A pinned row of the conversation lets the text show through",
+  },
   // Right-click menus.
   {
     spec: "context-menus",
+    minutes: 1.5,
     breaks: "A right-click menu or its keys do the wrong thing, or nothing",
   },
   // The message box.
-  { spec: "composer-box", breaks: "The message box jumps, or loses the keyboard or typed text" },
+  {
+    spec: "composer-box",
+    minutes: 2.5,
+    breaks: "The message box jumps, or loses the keyboard or typed text",
+  },
   {
     spec: "composer-widths",
+    minutes: 1.3,
     breaks: "Something in the message box or its row is cut at some width",
   },
-  { spec: "composer-markdown", breaks: "A message is not sent as it was typed" },
+  { spec: "composer-markdown", minutes: 0.1, breaks: "A message is not sent as it was typed" },
   {
     spec: "session-composer-focus",
+    minutes: 0.3,
     breaks: "The message box doesn't have the keyboard when a conversation is opened",
   },
   // Words that go elsewhere.
-  { spec: "deleted-chat", breaks: "Words typed after a deletion land in another conversation" },
-  { spec: "home-send-typing", breaks: "Words typed right after the first message are lost" },
-  { spec: "window-focus", breaks: "The keyboard is on the wrong thing once a window has closed" },
+  {
+    spec: "deleted-chat",
+    minutes: 0.3,
+    breaks: "Words typed after a deletion land in another conversation",
+  },
+  {
+    spec: "home-send-typing",
+    minutes: 0.2,
+    breaks: "Words typed right after the first message are lost",
+  },
+  {
+    spec: "window-focus",
+    minutes: 1.2,
+    breaks: "The keyboard is on the wrong thing once a window has closed",
+  },
   // Pictures.
-  { spec: "files-images", breaks: "A picture is invisible in the Files panel or in a reply" },
+  {
+    spec: "files-images",
+    minutes: 0.4,
+    breaks: "A picture is invisible in the Files panel or in a reply",
+  },
+  // Edges, the phone, and when something goes wrong.
+  {
+    spec: "resize-handles",
+    minutes: 2.3,
+    breaks: "An edge can't be taken, or something lies over it",
+  },
+  { spec: "mobile-dock", minutes: 1.1, breaks: "On a phone something of a panel can't be reached" },
+  { spec: "open-pages-overflow", minutes: 0.4, breaks: "An open page can't be reached on a phone" },
+  {
+    spec: "server-away",
+    minutes: 5.2,
+    breaks: "The line about a server that is away covers or moves something",
+  },
+  {
+    spec: "llm-errors",
+    minutes: 0.2,
+    breaks: "A failed answer says the wrong thing or offers no way on",
+  },
 ];
+
+/**
+ * The specs of each of `machines`, the longest first and each to the machine with the least to do:
+ * they end at about the same time.
+ */
+export function dealt(specs, machines) {
+  const each = Array.from({ length: machines }, () => ({ minutes: 0, specs: [] }));
+  for (const one of [...specs].sort((a, b) => b.minutes - a.minutes)) {
+    const next = each.reduce((least, at) => (at.minutes < least.minutes ? at : least));
+    next.specs.push(one);
+    next.minutes += one.minutes;
+  }
+  return each.map(({ specs }) => specs);
+}
 
 const here = (spec) => existsSync(new URL(`${spec}.spec.mjs`, import.meta.url));
 
@@ -121,10 +209,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         : `${spec}: no such spec. Was it renamed? Say so in packages/web/e2e/owner-sees.mjs`,
     );
   if (missing.some(({ comesWith }) => !comesWith)) process.exit(1);
+  const [, machine, machines] = /^([1-9])\/([1-9])$/.exec(process.argv[2] ?? "1/1") ?? [];
+  if (machine === undefined || Number(machine) > Number(machines)) {
+    console.error(`${process.argv[2]}: which machine of how many, such as 1/2`);
+    process.exit(1);
+  }
+  const present = OWNER_SEES.filter(({ spec }) => here(spec));
+  const mine = dealt(present, Number(machines))[machine - 1];
   // Playwright reads each as a pattern over the whole path: "dock" alone would also be mobile-dock.
-  console.log(
-    OWNER_SEES.filter(({ spec }) => here(spec))
-      .map(({ spec }) => `e2e/${spec}.spec`)
-      .join(" "),
-  );
+  console.log(mine.map(({ spec }) => `e2e/${spec}.spec`).join(" "));
 }

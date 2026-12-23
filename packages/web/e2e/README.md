@@ -54,13 +54,14 @@ pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.sp
 SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
-The job "What the owner sees" of Kit Checks runs the specs that `owner-sees.mjs` lists: faults a
-person notices at once, such as something that jumps when another conversation is opened, a menu
-whose keys do nothing, or a picture that is not there. Each entry says in plain words what a red
-spec means; `owner-sees-reporter.mjs` puts those words into the run's summary. An entry's `known`
-names faults somebody is repairing: the test, how its error begins, and the branch. The test runs
-and is named, and that error does not turn the job red. Any other error of the same test does. To
-run the same set here:
+The jobs "What the owner sees" 1 and 2 of Kit Checks share the specs that `owner-sees.mjs` lists,
+dealt out by the minutes each entry names: faults a person notices at once, such as something that
+jumps when another conversation is opened, a menu whose keys do nothing, or a picture that is not
+there. Each entry says in plain words what a red spec means; `owner-sees-reporter.mjs` puts those
+words into the run's summary. An entry's `known` names faults somebody is repairing: the test, how
+its error begins, and the branch. The test runs and is named, and that error does not turn the job
+red. Any other error of the same test does. To run the same set here (`1/2` behind `owner-sees.mjs`
+prints the first job's half):
 
 ```sh
 pnpm --filter @prismshadow/penguin-web test:e2e $(node packages/web/e2e/owner-sees.mjs) --reporter=list,./e2e/owner-sees-reporter.mjs

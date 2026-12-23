@@ -36,9 +36,13 @@ jobs:
           - suite: Web 2
             shard: 2/2
             build: javascript
-          - suite: What the owner sees
+          # Two machines, or this is the check everybody waits for.
+          - suite: What the owner sees 1
+            sees: 1/2
             build: javascript
-            web-chromium: true
+          - suite: What the owner sees 2
+            sees: 2/2
+            build: javascript
     env:
       PENGUIN_BUILD_JS_ONLY: ${{ matrix.build == 'javascript' && '1' || '' }}
     steps:
@@ -47,7 +51,7 @@ jobs:
         with:
           build: ${{ matrix.build && '@prismshadow/penguin-server...,./plugins/**' || '' }}
           # It downloads while the build runs.
-          alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || matrix.web-chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium' || '' }}
+          alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || matrix.sees && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit' || '' }}
 
       - name: Verify styles, public imports and Kit budgets
         if: matrix.suite == 'Kit and docs'
@@ -93,10 +97,10 @@ jobs:
         if: matrix.suite == 'Types and app'
         run: pnpm --filter @prismshadow/penguin-ui test
 
-      # Its last step refuses CSS it cannot place; only the production build takes it. The run
-      # makes it once, here, where the browser specs below use it.
+      # Its last step refuses CSS it cannot place; only the production build takes it, and
+      # the browser specs below use it.
       - name: Build the Web App for production
-        if: matrix.suite == 'What the owner sees'
+        if: matrix.sees != ''
         run: pnpm --filter @prismshadow/penguin-web build
 
       # Faults a person notices at once: something jumps, blinks, trembles, is cut or loses the
@@ -104,11 +108,11 @@ jobs:
       # where, is packages/web/e2e/owner-sees.mjs; the run's summary says what broke in its words.
       # The whole of packages/web/e2e runs on main's nightly only.
       - name: Look at the app as a person does
-        if: matrix.suite == 'What the owner sees'
+        if: matrix.sees != ''
         env:
           SKIP_BUILD: "1"
         run: |
-          specs=$(node packages/web/e2e/owner-sees.mjs)
+          specs=$(node packages/web/e2e/owner-sees.mjs ${{ matrix.sees }})
           pnpm --filter @prismshadow/penguin-web test:e2e $specs --retries=1 --trace=on-first-retry --reporter=list,./e2e/owner-sees-reporter.mjs
 
       - name: Build Gallery
@@ -136,10 +140,10 @@ jobs:
           retention-days: 7
 
       - name: Preserve what the browser showed
-        if: ${{ !cancelled() && matrix.suite == 'What the owner sees' }}
+        if: ${{ !cancelled() && matrix.sees != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: owner-sees-diagnostics
+          name: owner-sees-diagnostics-${{ strategy.job-index }}
           path: |
             packages/web/test-results/
             packages/web/e2e-logs/
