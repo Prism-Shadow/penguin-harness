@@ -472,6 +472,8 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
   const list = page.locator('[data-pane] [data-slot="command-list"]');
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
   const send = page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true });
+  const room = page.locator('[data-pane] [data-slot="floating-ball"]');
+  const ball = room.locator('[data-slot="floating-ball-wrapper"]');
   await expect(list).toBeVisible();
   const whole = (await list.boundingBox()).height;
   for (let height = 720; height >= 344; height -= 8) {
@@ -481,6 +483,13 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
       expect(box.y + box.height, `${height} px high`).toBeLessThanOrEqual(height + 0.5);
     expect(at[0].y, `the list, ${height} px high`).toBeGreaterThanOrEqual(0);
     expect(at[0].height, `the list, ${height} px high`).toBeGreaterThanOrEqual(72);
+    // The round button keeps clear of the lines above and below it, or it isn't there.
+    if (await ball.isVisible()) {
+      const [area, it] = [await room.boundingBox(), await ball.boundingBox()];
+      const above = it.y - area.y;
+      const below = area.y + area.height - it.y - it.height;
+      expect(Math.min(above, below), `the button, ${height} px high`).toBeGreaterThanOrEqual(7.5);
+    }
   }
   // The conversation has no room left for the round button beside it: none of it shows, not a slice.
   await page.setViewportSize({ width: 844, height: 390 });
