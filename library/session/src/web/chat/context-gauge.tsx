@@ -464,7 +464,7 @@ function ContextPanel({
       {/* Decorative: the list below carries every figure and is where the keyboard reaches a part,
           so the bar is hidden from assistive tech and stays mouse-only. */}
       {!unmeasured && (loading || composition !== null) && (
-        <div aria-hidden className="mt-2 flex h-2 gap-0.5">
+        <div aria-hidden className="mt-2 flex h-2 gap-px">
           {pieces.map((p) =>
             p.tokens > 0 ? (
               <span
