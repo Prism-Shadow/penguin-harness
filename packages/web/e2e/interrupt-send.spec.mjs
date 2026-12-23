@@ -75,7 +75,8 @@ test("the Interrupt on a queued steering message sends it right after the turn i
   await page.getByRole("button", { name: "打断", exact: true }).click();
 
   // Delivered as the next message, and the conversation goes on from the cut turn.
-  await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
+  const sent = page.getByLabel("对话", { exact: true }).getByText(text, { exact: true });
+  await expect(sent).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
   // Not handed back the way a plain Stop hands back undelivered steering.
@@ -96,7 +97,8 @@ test("in Interrupt mode a message sent mid-run stops the run and goes out next",
   await ta.press("Enter");
   await expect(ta).toHaveValue("");
 
-  await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
+  const sent = page.getByLabel("对话", { exact: true }).getByText(text, { exact: true });
+  await expect(sent).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
   await expect(page.getByText(/正在打断/)).toHaveCount(0);
