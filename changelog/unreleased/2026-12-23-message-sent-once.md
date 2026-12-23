@@ -15,6 +15,7 @@ Enter in a new chat was ignored while the Project's models were still loading, a
 ## Details
 
 - It covers a conversation and New chat, and tasks, goals and messages to a running answer.
-- Another text can be sent at once while the first one is on its way, also the same words again.
+- While a message is on its way, another text can be sent from New chat or from a page opened again, also the same words. In the box that sent it, Send waits until the message has gone.
+- A machine's models are read once per connection. If that fails, a message waiting for them stays in the box until the machine connects again.
 - If you press New chat while a message is on its way, its draft in the sidebar goes away with it. Other drafts are not touched.
 - If you edit a message that waits for the models, or leave the page, it is not sent. The text stays; if you left, a notice says so.
