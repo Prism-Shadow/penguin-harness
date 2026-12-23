@@ -68,6 +68,7 @@ export const OWNER_SEES = [
         title: "nothing on a page jumps as the sidebar folds",
         says: [
           "agent at 1024",
+          "app center at 1440",
           "agent at 900",
           "company calendar at",
           "company finance at 900",
