@@ -49,9 +49,6 @@ function Probe({ given }: { given: object }) {
   list = useMainSidebarSettledRows({ ...given, rootRef } as unknown as Scope);
   // It says whether the rows to come are ones the reader asked for.
   useMainSidebarFetchScope({
-    groupMode: "time",
-    pendingLoads: NONE,
-    searchAsking: false,
     ...list,
   } as unknown as Parameters<typeof useMainSidebarFetchScope>[0]);
   return h("div", { ref: rootRef, id: "list" });
@@ -72,6 +69,9 @@ beforeEach(async () => {
     isDeleted: () => false,
     machineIds: [],
     askingMachineIds: [],
+    groupMode: "time",
+    pendingLoads: NONE,
+    searchAsking: false,
     ...FIRST,
   };
   const view = await mount(h(Probe, { given: scope }));
@@ -112,7 +112,7 @@ describe("useMainSidebarSettledRows", () => {
     await show({ machineIds: ["m1"], askingMachineIds: ["m1"] });
     await point("pointerenter");
     await show({
-      ...answer(chat("far!", { machineId: "m1" }), ...FIRST.sessions),
+      ...answer(chat("far!"), ...FIRST.sessions),
       askingMachineIds: [],
     });
     expect(ids()).toEqual(["aaa", "bb", "c"]);
