@@ -17,13 +17,15 @@
  * - Given the reader coming back — the page shown again, the window focused, the network back —
  *   the list is read again, once for the burst; a page going into the background reads nothing.
  * - Given a machine whose next attempt was due and nothing said since, the list is read again —
- *   once for that moment, however often the answer still names it — and again for the next one.
+ *   once for that moment, however often the answer still names it — and again for the next one,
+ *   another machine's too, also where the answer in between said nothing new.
+ * - Given a list read again that says what the last one said, nothing is drawn again for it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { MachineInfo, MachinesResponse, MeResponse } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { mount, run, settle, unmountAll, waitFor, waitForMotion } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const PROJECTS = ["alpha", "beta"] as const;
@@ -162,7 +164,9 @@ async function mountAccount() {
     account?: ReturnType<typeof machines.useMachines>;
     switchTo?: (projectId: string) => void;
   } = {};
+  let draws = 0;
   function Probe() {
+    draws += 1;
     const account = machines.useMachines();
     handles.account = account;
     handles.switchTo = project.useProject().setCurrentProjectId;
@@ -179,6 +183,7 @@ async function mountAccount() {
   await settle();
   await settle();
   return {
+    draws: () => draws,
     shown: () => mounted.container.textContent?.trim() ?? "",
     changed: () => run(() => machines.publishMachinesChanged()),
     switchTo: (projectId: ProjectId) => run(() => handles.switchTo!(projectId)),
@@ -282,6 +287,38 @@ describe("the machines account", () => {
     await waitFor(() => server.reads().length === 4);
     await pass(100);
     expect(server.reads()).toHaveLength(4);
+  });
+
+  it("reads again for each machine's due attempt, though the answers say nothing new", async () => {
+    const server = machinesServer();
+    // Read again DUE_GRACE_MS (3 s) after each: in 0.2 s for the one, in 0.9 s for the other.
+    const now = Date.now() - 3_000;
+    const [one, other] = [
+      reconnecting(machineList("one"), now + 200),
+      reconnecting(machineList("other"), now + 900),
+    ];
+    server.lists.alpha = { ...one, machines: [...one.machines, ...other.machines] };
+    await mountAccount();
+    await waitForMotion(() => server.reads().length === 2);
+    await waitForMotion(() => server.reads().length === 3);
+    await pass(300);
+    expect(server.reads()).toHaveLength(3);
+  });
+
+  it("draws nothing for a list that says what the last one said", async () => {
+    const server = machinesServer();
+    const account = await mountAccount();
+    const draws = account.draws();
+    await run(() => window.dispatchEvent(new Event("focus")));
+    await waitForMotion(() => server.reads().length === 2);
+    await settle();
+    expect(account.draws()).toBe(draws);
+
+    await account.accept(machineList("alpha-box"));
+    expect(account.draws()).toBe(draws);
+    await account.accept(machineList("alpha-box-back"));
+    expect(account.draws()).toBeGreaterThan(draws);
+    expect(account.shown()).toBe("settled alpha-box-back");
   });
 
   it("takes the list a request already brought without reading again", async () => {

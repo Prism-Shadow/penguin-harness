@@ -45,6 +45,7 @@ import {
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { failureNode } from "../lib/failure";
+import { keepEqual } from "../lib/keep-equal";
 import { useReadAgainOnReturn, useReadAgainWhenDue } from "./machines-return";
 
 const changeListeners = new Set<() => void>();
@@ -111,7 +112,8 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
           .map((m) => catalogKey(scope, m.machineId!)),
       );
       forgetCatalogs((key) => inCatalogScope(key, scope) && !allowed.has(key));
-      setState(next);
+      // An answer that says what the last one said draws nothing again.
+      setState((held) => keepEqual(held, next));
     },
     [scope],
   );
