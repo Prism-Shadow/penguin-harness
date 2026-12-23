@@ -211,6 +211,11 @@ export class KeptFiles {
     await this.store.remove((await this.store.ofDraft(draft)).map((row) => row.id));
   }
 
+  /** Drops what went with a message, whichever composer still names it. */
+  async forgetSent(ids: readonly string[]): Promise<void> {
+    if (ids.length > 0) await this.store.remove(ids);
+  }
+
   /** Drops what the composer of a deleted conversation had, whoever wrote there. */
   async forgetSession(sessionId: string): Promise<void> {
     const drafts = `,"session",${JSON.stringify(sessionId)}]`;
@@ -257,6 +262,9 @@ export function moveKeptFiles(from: string, to: string): void {
 }
 export function forgetKeptFiles(draft: string): void {
   browserFiles.forget(draft).catch(ignored);
+}
+export function forgetSentFiles(ids: readonly string[]): void {
+  browserFiles.forgetSent(ids).catch(ignored);
 }
 export function forgetSessionFiles(sessionId: string): void {
   browserFiles.forgetSession(sessionId).catch(ignored);

@@ -50,6 +50,7 @@ export function gatedSections(contributions: readonly Contributed[]): Contribute
       ...(section.Scope !== undefined ? { Scope: scopeOf(c.from, section.Scope) } : {}),
       ...(overlays !== undefined ? { Overlays: overlays } : {}),
       ...(rail !== undefined ? { Rail: rail } : {}),
+      ...(section.foldsInPlace === true ? { foldsInPlace: true } : {}),
     };
     return { ...c, code: gated };
   });
