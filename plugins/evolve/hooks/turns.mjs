@@ -88,7 +88,7 @@ export function turnOf(run) {
         : []),
       ...(result
         ? [
-            "Show the user his first result now. Write it exactly as it stands between the lines, then the sentence below them in your own words:",
+            "Show the user his first result now. Write what stands between the two rows of dashes, exactly as it is and without the dashes, then what stands below them in one or two sentences of your own:",
             "----------",
             result.result,
             "----------",
@@ -108,7 +108,7 @@ export function turnOf(run) {
           ]
         : []),
       said || result
-        ? "Then end your turn. You are called when there is something new."
+        ? "Then end your turn without another word to the user. You are called when there is something new."
         : "Then end your turn. There is nothing to tell the user yet.",
     ].join("\n"),
   };
@@ -117,7 +117,7 @@ export function turnOf(run) {
 /** The last turn of a run: the result, then the report. */
 export const lastTurn = (run) =>
   [
-    "Self-Evolution Mode: the run is over. Your message to the user now is the result of his task, followed by the report. Write both exactly as they stand between the lines, with nothing before, between or after them.",
+    "Self-Evolution Mode: the run is over. Your message to the user now is the result of his task, followed by the report. Write what stands between the two rows of dashes, exactly as it is and without the dashes, with nothing before or after it.",
     "----------",
     answerText(run),
     "",

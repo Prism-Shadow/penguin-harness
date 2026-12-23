@@ -17,7 +17,7 @@ const TEXT = {
     judgement: "judges",
     must: "must hold",
     shown: (at) =>
-      `This is the first result. It is now being checked and improved in the background; the better one follows with a report in a while.${at ? ` Its files are in ${at} for now; the final ones go to the Workspace.` : ""}`,
+      `This is the first result, and nobody has checked it yet, so please do not act on it. It is being checked and improved in the background; the final one follows with a report in a while.${at ? ` Its files are in ${at} for now; the final ones go to the Workspace.` : ""}`,
     stands: (files) =>
       `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace now: ${files.join(", ")}.` : ""}`,
     started: "The first result is on its way in the background; the user can keep talking to you.",
@@ -88,7 +88,7 @@ const TEXT = {
     must: "必须满足",
     started: "第一版正在后台进行，用户可以继续聊别的。",
     shown: (at) =>
-      `这是第一版结果。后台正在检查和改进它，更好的一版稍后随报告一起给出。${at ? `它的文件暂时在 ${at}，最终的文件会放进 Workspace。` : ""}`,
+      `这是第一版结果，还没有人核对过，请先不要据此行动。后台正在检查和改进它，最终的一版稍后随报告一起给出。${at ? `它的文件暂时在 ${at}，最终的文件会放进 Workspace。` : ""}`,
     stands: (files) =>
       `上面给出的第一版结果就是最终结果。${files.length > 0 ? `它的文件已放进你的 Workspace：${files.join("、")}。` : ""}`,
     first: ({ total, causes }) =>
