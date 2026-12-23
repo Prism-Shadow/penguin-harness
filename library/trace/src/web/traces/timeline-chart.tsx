@@ -81,19 +81,19 @@ export interface TraceHighlight {
 }
 
 /**
- * The fill each bar kind paints with. The model's three kinds share the model lane, so they take
- * the chart ramp's three steps furthest apart (strong, pale, middle) and never sit side by side in
- * one shade; tool execution, alone in its lanes, takes the ramp's darkest step. An approval wait
- * is the one kind that waits on the person, so it alone takes a status colour (warning). Non-tool
- * auxiliary phases (MCP connect) are their own legend category, not tool execution — deliberately
- * muted, since background bookkeeping should not outshine the work.
+ * The fill each bar kind paints with: one hue each from the kit's palette for kinds. The model's
+ * text, its tool requests and the tools' work wear the colours the chat's context panel gives
+ * them (context-parts.ts). An approval wait is the one kind that waits on the person, so it alone
+ * takes a status colour (warning). Non-tool auxiliary phases (MCP connect) are their own legend
+ * category, not tool execution — deliberately muted, since background bookkeeping should not
+ * outshine the work.
  */
 const KIND_FILL = {
-  thinking: "bg-chart-1",
-  text: "bg-chart-2",
-  toolgen: "bg-chart-3",
+  thinking: "bg-kind-4",
+  text: "bg-kind-6",
+  toolgen: "bg-kind-5",
   approvalWait: "bg-warning",
-  exec: "bg-chart-4",
+  exec: "bg-kind-1",
   other: "bg-muted-foreground/45",
 } as const;
 type BarKind = keyof typeof KIND_FILL;

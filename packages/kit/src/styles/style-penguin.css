@@ -5750,7 +5750,7 @@
   }
 
   /* MARK: File Icon */
-  /* Muted by default. The color variant gives each kind a quiet chart hue, never a status hue. */
+  /* Muted by default. The color variant gives each group of kinds a hue of the palette for kinds, never a status hue. */
   .pk-file-icon {
     @apply [&:not([class*='size-'])]:size-4;
     stroke-width: 1.75;
@@ -5760,10 +5760,10 @@
     @apply text-muted-foreground;
   }
 
-  /* Only the chart steps that reach 3:1 on the background in both modes (chart-1, chart-4), plus
-     the foreground; the rest keep the muted default. */
+  /* Two colors for kinds (each 3:1 on the background in both modes) and the foreground; the rest
+     keep the muted default. */
   .pk-file-icon-variant-color {
-    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=markdown]:text-chart-1 data-[kind=folder]:text-chart-1 data-[kind=data]:text-chart-4 data-[kind=spreadsheet]:text-chart-4 data-[kind=database]:text-chart-4 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
+    @apply text-muted-foreground data-[kind=code]:text-kind-1 data-[kind=markdown]:text-kind-1 data-[kind=folder]:text-kind-1 data-[kind=data]:text-kind-3 data-[kind=spreadsheet]:text-kind-3 data-[kind=database]:text-kind-3 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
   }
 
   /* MARK: Tree */
