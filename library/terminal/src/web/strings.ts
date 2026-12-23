@@ -28,8 +28,9 @@ export const terminalZh = {
   },
   /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
   exitedWithCode: (code: string): string => `退出码 ${code}`,
-  /** The last line of a shell that ended while its conversation was off screen. */
-  /** How it ended: `exitedWithCode` or `endedBySignal`. */
+  /** Beside the tabs while the shown shell's link is down for more than a moment. */
+  linkDown: "重连中，输入的内容会保留",
+  /** The last line of a shell that ended off screen; `how` is `exitedWithCode` or `endedBySignal`. */
   endedAway: (how: string): string => `此终端在你离开期间已结束（${how}）`,
   endedBySignal: (signal: string): string => `信号 ${signal}`,
   /**
@@ -79,6 +80,7 @@ export const terminalEn: TerminalStrings = {
     error: "error",
   },
   exitedWithCode: (code: string): string => `exit code ${code}`,
+  linkDown: "Reconnecting, typing is kept",
   endedAway: (how: string): string => `This shell ended while you were away (${how})`,
   endedBySignal: (signal: string): string => `signal ${signal}`,
   touchKeys: {

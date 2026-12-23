@@ -88,8 +88,11 @@ export interface TerminalConnectionDeps {
 
 export class TerminalConnection {
   private socket: AttachedSocket | null = null;
-  /** A pending clipboard read reserves its position even if subsequent keys are ready first. */
-  private inputQueue: { write?: () => void }[] | null = [];
+  /**
+   * What is typed before the shell can take it: before the first Restore, and while the link is
+   * down. A pending clipboard read reserves its position even if subsequent keys are ready first.
+   */
+  private inputQueue: { write?: () => void }[] = [];
   private writingInput = false;
   private restored = false;
   /**
@@ -124,7 +127,7 @@ export class TerminalConnection {
   /** Stops for good: the pane is gone, or the shell exited and there is nothing to reattach to. */
   stop(): void {
     this.stopped = true;
-    this.inputQueue = null;
+    this.inputQueue = [];
     this.question = null;
     this.restored = false;
     this.clearRetry();
@@ -134,7 +137,7 @@ export class TerminalConnection {
     this.socket = null;
   }
 
-  /** True while a socket is open; false through every gap the user might type into. */
+  /** True while a socket is open. */
   get connected(): boolean {
     return this.socket !== null && this.dialTimer === null;
   }
@@ -144,10 +147,15 @@ export class TerminalConnection {
     return this.restored && this.question === null;
   }
 
+  /** False from a loss of the link until the shell's screen is back; what is typed then waits. */
+  get linkUp(): boolean {
+    return this.restored;
+  }
+
   /** Reserve at the gesture, complete when the browser answers (an empty completion skips it). */
   reserveInput(): (write?: () => void) => void {
     const slot: { write?: () => void } = {};
-    this.inputQueue?.push(slot);
+    if (!this.stopped) this.inputQueue.push(slot);
     return (write = () => {}) => {
       slot.write = write;
       this.flushInput();
@@ -156,18 +164,18 @@ export class TerminalConnection {
 
   withInputModes(write: () => void): void {
     // xterm.paste synchronously emits onData; those bytes belong to the current operation.
-    if (this.takesInput && (this.writingInput || this.inputQueue?.length === 0)) write();
+    if (this.takesInput && (this.writingInput || this.inputQueue.length === 0)) write();
     else this.reserveInput()(write);
   }
 
   private flushInput(): void {
     const queue = this.inputQueue;
-    if (!queue || !this.takesInput || this.writingInput) return;
+    if (!this.takesInput || this.writingInput) return;
     this.writingInput = true;
     let written = 0;
     try {
       for (const slot of queue) {
-        if (!slot.write || this.inputQueue !== queue) break;
+        if (!slot.write || !this.takesInput) break;
         written++;
         slot.write();
       }
@@ -186,10 +194,10 @@ export class TerminalConnection {
   }
 
   /**
-   * "The tab is back" / "the network is back". With no socket it collapses the backoff to
-   * now; with one, it probes it — the socket a phone comes back to often looks open and is
-   * not, and waiting for the next heartbeat to notice is fifteen seconds of dead pane. What is
-   * typed until it answers goes to it then, or to the next one if it never does.
+   * "The tab is back", "the network is back", "this view is looked at again". With no socket it
+   * collapses the backoff to now; with one, it probes it — the socket a phone comes back to often
+   * looks open and is not, and waiting for the next heartbeat to notice is fifteen seconds of dead
+   * pane. What is typed until it answers goes to it then, or to the next one if it never does.
    */
   wake(): void {
     if (this.stopped) return;
@@ -212,16 +220,6 @@ export class TerminalConnection {
     setTimeout(() => {
       if (this.question === question) this.drop(probed);
     }, WAKE_PROBE_TIMEOUT_MS);
-  }
-
-  /**
-   * "The view is looked at again", after a while off screen: a wake, and with the link down, what
-   * is typed from here on waits for the Restore, as in a first attach.
-   */
-  resume(): void {
-    if (this.stopped) return;
-    if (!this.restored) this.inputQueue ??= [];
-    this.wake();
   }
 
   private async connect(): Promise<void> {
@@ -291,7 +289,6 @@ export class TerminalConnection {
             this.deps.onFrame(frame, () => {
               if (this.socket !== socket || this.restored) return;
               this.restored = true;
-              this.inputQueue ??= [];
               this.flushInput();
               this.deps.onStatus("ready", "");
               this.ping(); // learns now, not in fifteen seconds, whether this server answers
@@ -319,7 +316,6 @@ export class TerminalConnection {
   private drop(socket: AttachedSocket): void {
     if (this.socket !== socket) return;
     this.socket = null;
-    if (this.takesInput) this.inputQueue = null;
     this.question = null;
     this.restored = false;
     this.stopHeartbeat();

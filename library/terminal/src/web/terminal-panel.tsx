@@ -38,10 +38,13 @@ import {
   EmptyMedia,
   EmptyTitle,
   Spinner,
+  Status,
+  StatusIcon,
   Tabs,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  Truncate,
 } from "@prismshadow/penguin-kit";
 import { S, machineForTerminal } from "@prismshadow/penguin-web/internal";
 import {
@@ -110,6 +113,39 @@ function TerminalScreen({ id, active }: { id: string; active: boolean }) {
       data-status={viewState.status}
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background px-(--dock-gutter) py-2 text-foreground"
     />
+  );
+}
+
+/** How long the shown shell's link is down before the panel says so: most gaps are shorter. */
+const LINK_DOWN_MS = 1000;
+
+/**
+ * Says in the panel's bar that the shell `id` cannot be reached right now. Its screen looks as
+ * ready as ever then, and what is typed shows up only once the link is back.
+ */
+function LinkDown({ id }: { id: string | null }) {
+  const down = useSyncExternalStore(
+    subscribeTerminalViewStates,
+    () => terminalViewState(id).status === "reconnecting",
+  );
+  const [said, setSaid] = useState(false);
+  useEffect(() => {
+    if (!down) return;
+    const timer = setTimeout(() => setSaid(true), LINK_DOWN_MS);
+    return () => {
+      clearTimeout(timer);
+      setSaid(false);
+    };
+  }, [down]);
+  return (
+    <span role="status" className="flex min-w-0 max-w-[50%] shrink-0 items-center">
+      {said && (
+        <Status status="running" className="min-w-0" data-testid="terminal-link-down">
+          <StatusIcon />
+          <Truncate>{S.terminal.linkDown}</Truncate>
+        </Status>
+      )}
+    </span>
   );
 }
 
@@ -262,6 +298,7 @@ export function TerminalPanel({
               </Tooltip>
             ))}
           </DockTabList>
+          <LinkDown key={shown} id={shown} />
           <DockActions>{newShell}</DockActions>
         </DockSubBar>
       )}

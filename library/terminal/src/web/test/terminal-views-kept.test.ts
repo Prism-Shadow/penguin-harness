@@ -24,6 +24,9 @@
  *   at the size it was written for, and the shell hears of the new one after it.
  * - Given its panel leaves in the middle of a drag, it settles at the size it left with, also after
  *   what was written meanwhile, and its scrollback has the usual limit again.
+ * - Given the link of the shell on screen goes down, the panel says so after a second, beside its
+ *   tabs, and no longer once the shell has got what was typed meanwhile. Where the mouse
+ *   was meanwhile is not told to a program later; whether the terminal has the keyboard is.
  * - Given a shell ends on screen, or by its own ×, nothing is said about it later.
  */
 import type { Terminal as XTerminal } from "@xterm/xterm";
@@ -71,9 +74,13 @@ interface Stream {
   end(code: number, signal?: number): void;
   /** The link goes down. */
   drop(): void;
+  /** The server answers the attach. */
+  open(): void;
 }
 
 let streams: Stream[] = [];
+/** Whether the server answers an attach by itself. */
+let answers = true;
 /** Shell id → its conversation, as the server has them. */
 const shells = new Map<string, string>();
 let server: FakeFetch;
@@ -99,6 +106,7 @@ function answer({ path, method }: FetchRequest): Response {
 
 beforeEach(() => {
   streams = [];
+  answers = true;
   shells.clear();
   server = stubFetch(answer);
   // What jsdom has not and xterm asks for.
@@ -132,12 +140,13 @@ beforeEach(() => {
         receive(encodeFrame(TerminalOpcode.Exit, JSON.stringify({ exitCode, signal })));
       },
       drop: () => handlers.onClose(),
+      open() {
+        handlers.onOpen();
+        receive(encodeFrame(TerminalOpcode.Restore, `screen of ${id}`));
+      },
     };
     streams.push(stream);
-    queueMicrotask(() => {
-      handlers.onOpen();
-      receive(encodeFrame(TerminalOpcode.Restore, `screen of ${id}`));
-    });
+    if (answers) queueMicrotask(stream.open);
     return {
       send: (bytes) => {
         if (bytes[0] === TerminalOpcode.Input)
@@ -557,6 +566,37 @@ it("settles at the size it left with, after leaving in the middle of a drag", as
   expect(read).toEqual([80]);
   expect(stream!.told).toEqual([100]);
   expect(terminal.options.scrollback).toBe(usual);
+});
+
+it("says after a second that the link is down, and hands over what was typed", async () => {
+  const { Terminal } = await import("@xterm/xterm");
+  const write = vi.spyOn(Terminal.prototype, "write");
+  const said = () => document.querySelector('[data-testid="terminal-link-down"]')?.textContent;
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1);
+  const terminal = write.mock.contexts[0] as XTerminal;
+  await run(() => attached("a")[0]!.print("\x1b[?1003h\x1b[?1006h\x1b[?1004h"));
+
+  answers = false;
+  await run(() => attached("a")[0]!.drop());
+  expect(said()).toBeUndefined();
+  terminal.input("ls");
+  for (const report of ["\x1b[<35;5;5M", "\x1b[<0;5;5m", "\x1b[O", "\x1b[I"])
+    terminal.input(report);
+  terminal.input("\r");
+  await waitForMotion(() => said() !== undefined, 10_000);
+  expect(said()).toBe(S.terminal.linkDown);
+  await waitForMotion(() => attached("a").length === 2, 10_000);
+  expect(said()).toBe(S.terminal.linkDown);
+
+  await run(() => attached("a")[1]!.open());
+  await waitFor(() => said() === undefined);
+  expect(attached("a").map((stream) => stream.typed.join(""))).toEqual([
+    "\x1b[I",
+    "ls\x1b[O\x1b[I\r",
+  ]);
 });
 
 it("says nothing of a shell that ended on screen or by its own ×", async () => {

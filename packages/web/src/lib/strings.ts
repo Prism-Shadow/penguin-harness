@@ -645,6 +645,7 @@ export const zh = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `退出码 ${code}`,
+    linkDown: "重连中，输入的内容会保留",
     /** The last line of a shell that ended while its conversation was off screen. */
     endedAway: (how: string): string => `此终端在你离开期间已结束（${how}）`,
     endedBySignal: (signal: string): string => `信号 ${signal}`,
