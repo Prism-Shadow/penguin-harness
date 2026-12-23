@@ -232,6 +232,16 @@ describe("a self-evolution report in rounds", () => {
     expect(text.indexOf("one half")).toBeLessThan(text.indexOf("Score by round"));
   });
 
+  it("calls its line the best so far only while no refused result stands above it", async () => {
+    const run = (values: string) =>
+      `<Evolution phase="done" outcome="rolled_back" versions={["First", "Round 1", "Round 2"]} best="First" scores={[{ name: "Total", values: ${values}, max: 100, total: true }]} />`;
+    await reply(run("[70, 60, 65]"));
+    expect(page().textContent).toContain("Total, best so far");
+    await unmountAll();
+    await reply(run("[70, 90, 65]"));
+    expect(page().textContent).not.toContain("best so far");
+  });
+
   it("names the harder task, and never calls its score the reader's", async () => {
     await reply(rounds(`outcome="improved" task="A clerk in Suzhou" ${better}`));
     const text = page().textContent!;

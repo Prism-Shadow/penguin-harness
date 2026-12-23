@@ -168,6 +168,13 @@ export function ScoreChart({
   });
   const geom = { ...cells, x: (i: number) => (end > 0 ? first + column * i : cells.x(i)) };
 
+  // A result that scored higher and was refused stands above the line, which is then not the best.
+  const above = shares.some((share, i) => share !== null && share > (best[i] ?? share));
+  const legend =
+    versions.length < 3 || !lead.score.total
+      ? lead.name
+      : (above ? t.evolution.inUse : t.evolution.bestOf)(lead.name);
+
   // In the narrowest card even a number may stand too close to the first name, which has room on
   // its other side.
   const firstNameX =
@@ -265,7 +272,7 @@ export function ScoreChart({
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span className="inline-flex shrink-0 items-center gap-1.5">
           <ScoreMark look={lead.look} bold={lead.score.total} />
-          {versions.length > 2 ? t.evolution.bestOf(lead.name) : lead.name}
+          {legend}
         </span>
         {versions.some(({ rejected }) => rejected) && (
           <span className="inline-flex shrink-0 items-center gap-1.5 text-fg-muted">

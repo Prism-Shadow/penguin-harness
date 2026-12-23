@@ -75,8 +75,9 @@ export interface FloeStrings {
     chart: (rounds: boolean) => string;
     /** Over the chart: what its points are, whose task they are about, and the axis. */
     axis: (rounds: boolean, harder: boolean) => string;
-    /** Beside the mark of the chart's line, which never falls. */
+    /** Beside the mark of the chart's line, and where a refused result scored above that line. */
     bestOf: (score: string) => string;
+    inUse: (score: string) => string;
     /** Before the criteria a reader can add to the chart, one at a time. */
     compare: string;
     compareNone: string;
@@ -198,6 +199,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       axis: (rounds, harder) =>
         `Score by ${rounds ? "round" : "version"}${harder ? " on the harder task" : ""}, % of full marks`,
       bestOf: (score) => `${score}, best so far`,
+      inUse: (score) => `${score}, result in use`,
       compare: "Compare with",
       compareNone: "None",
       criterion: "Criterion",
@@ -304,7 +306,8 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       chart: (rounds) => (rounds ? "各轮得分" : "各版本得分"),
       axis: (rounds, harder) =>
         `${harder ? "更难那道题的" : ""}${rounds ? "各轮得分" : "各版本得分"}，占满分的 %`,
-      bestOf: (score) => `迄今最高${score}`,
+      bestOf: (score) => `${score}（迄今最高）`,
+      inUse: (score) => `${score}（采用的结果）`,
       compare: "对照",
       compareNone: "无",
       criterion: "指标",
