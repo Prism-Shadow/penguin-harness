@@ -148,14 +148,13 @@
 @source inline("after:bg-(--drawer-bleed-background,var(--color-popover))");
 @source inline("after:bg-muted");
 @source inline("after:border");
-@source inline("after:border-border");
+@source inline("after:border-foreground/10");
 @source inline("after:content-['']");
 @source inline("after:h-[calc(var(--gap)+1px)]");
 @source inline("after:inset-0");
 @source inline("after:inset-y-0");
 @source inline("after:left-0");
 @source inline("after:left-1/2");
-@source inline("after:mix-blend-darken");
 @source inline("after:pointer-events-none");
 @source inline("after:right-0");
 @source inline("after:select-none");
@@ -228,7 +227,6 @@
 @source inline("cursor-ew-resize");
 @source inline("cursor-grab");
 @source inline("cursor-text");
-@source inline("dark:after:mix-blend-lighten");
 @source inline("dark:hover:text-foreground");
 @source inline("data-[active=false]:duration-(--duration-exit)");
 @source inline("data-[active=false]:opacity-0");
@@ -299,7 +297,7 @@
 @source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:*:data-[slot=trace-icon]:text-destructive");
 @source inline("data-[status=pending]:*:data-[slot=trace-icon]:opacity-60");
-@source inline("data-[status=running]:*:data-[slot=trace-title]:shimmer");
+@source inline("data-[status=running]:*:[.pk-trace-title]:shimmer");
 @source inline("data-[swipe-axis=x]:[--drawer-content-width:75%]");
 @source inline("data-[swipe-axis=x]:after:inset-y-0");
 @source inline("data-[swipe-axis=x]:after:w-(--bleed)");
@@ -462,6 +460,7 @@
 @source inline("grid-cols-[minmax(0,1fr)_auto_auto]");
 @source inline("grid-cols-subgrid");
 @source inline("grid-flow-col");
+@source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
 @source inline("group-aria-expanded/changes-toggle:rotate-180");
 @source inline("group-aria-expanded/trace-collapsible-trigger:rotate-90");
@@ -506,8 +505,6 @@
 @source inline("group-data-[state=collapsed]:hidden");
 @source inline("group-data-[state=error]/attachment:bg-destructive/10");
 @source inline("group-data-[state=error]/attachment:text-destructive");
-@source inline("group-data-[state=processing]/attachment:shimmer");
-@source inline("group-data-[state=uploading]/attachment:shimmer");
 @source inline("group-data-[swipe-axis=y]/drawer-popup:text-center");
 @source inline("group-data-[swipe-direction=left]/drawer-popup:order-last");
 @source inline("group-data-[swipe-direction=up]/drawer-popup:order-last");
@@ -665,7 +662,6 @@
 @source inline("motion-chevron");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
-@source inline("motion-reduce:shimmer-none");
 @source inline("ms-auto");
 @source inline("mt-0.5");
 @source inline("mt-1.5");

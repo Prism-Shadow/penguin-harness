@@ -112,6 +112,8 @@ const TOKENS_ONLY: readonly string[] = [
   "library/session/src/web/chat/task-stats-line.tsx",
   "library/organization/src/web/company/handbook-page.tsx",
   "library/model/src/web/model-picker/model-picker-modal.tsx",
+  "library/model/src/web/model-picker/model-picker-panel.tsx",
+  "library/model/src/web/model-picker/model-picker-list.tsx",
   "library/setting/src/web/shortcut-recorder.tsx",
   "library/setting/src/web/keyboard-page.tsx",
   "library/setting/src/web/trace-import-row.tsx",

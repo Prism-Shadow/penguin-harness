@@ -1,7 +1,7 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button, Skeleton } from "@prismshadow/penguin-kit";
-import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
+import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -16,6 +16,7 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
+import { KeptBackToggle } from "../dock-toggles";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
@@ -24,8 +25,8 @@ import {
   DockCoverProvider,
   DockPanel,
   DockLauncher,
+  fitComposer,
   measureComposer,
-  measureMergedComposer,
 } from "../../dock";
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
@@ -33,6 +34,8 @@ import {
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
+import { GoneConversation } from "../gone-conversation";
+import { AFTER_DELETE, pathAfterDelete } from "../../lib/leaving-session";
 import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
@@ -169,7 +172,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     emptyChat,
     input,
   } = scope;
-  const showDocks = scope.hostsAppPanel || archivedRow === null;
+  const showDocks = scope.hostsAppPanel || (archivedRow === null && routeOutcome !== "deleted");
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
@@ -208,6 +211,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 it (terminal panes included) are all outside, where a file drop is inert (see
                 drop-zone.tsx). `relative` bounds the drop overlay to this column. */}
             <ChatDropRegion className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+              {draft && <KeptBackToggle />}
               {draft ? (
                 // Draft state: DraftView's vertically centered input card + Agent / Workspace
                 // selection panel; the Session is only created once the first message is sent. Keyed
@@ -247,7 +251,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onDeleted={(row) => {
                         releaseSessionCache(row.sessionId);
                         removeSession(row.sessionId);
-                        navigate("/chat");
+                        navigate(pathAfterDelete(scope.sessions, row), { state: AFTER_DELETE });
                       }}
                     />
                   ) : selected ? (
@@ -343,13 +347,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       {/* The page's foot, the home's too (ComposerFooter): the goal bar,
                             notices and composer on the transcript's centred column. */}
                       <Arrival className="shrink-0">
-                        <ComposerFooter
-                          ref={
-                            bottomMount.open && bottomMount.view?.merged
-                              ? measureMergedComposer
-                              : measureComposer
-                          }
-                        >
+                        <ComposerFooter ref={bottomMount.open ? fitComposer : measureComposer}>
                           {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
@@ -376,20 +374,29 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : !sessionsLoading && routeOutcome === "notFound" ? (
-                    // A dead link: said in place, with the one way on that fits the mode —
-                    // a new conversation, or back to the organization in company mode.
-                    <PaneState
-                      icon={<SearchXIcon />}
-                      title={S.chat.sessionNotFound}
-                      description={S.chat.sessionNotFoundHint}
-                    >
-                      {company.workMode === "company" ? (
-                        <Button onClick={() => navigate("/org")}>{S.company.backToOverview}</Button>
-                      ) : (
-                        <Button onClick={newChat}>{S.nav.newChat}</Button>
-                      )}
-                    </PaneState>
+                  ) : routeOutcome === "deleted" ||
+                    (!sessionsLoading && routeOutcome === "notFound") ? (
+                    // Gone, or a dead link: said in place, with the one way on that fits the mode
+                    // — a new conversation, or back to the organization in company mode.
+                    <GoneConversation
+                      // Of another one that has gone: its own words, not these.
+                      key={scope.routeSessionId}
+                      deleted={routeOutcome === "deleted"}
+                      typed={scope.typedText}
+                      onTextChange={scope.onDraftTextChange}
+                      keep={scope.keepTyped}
+                      tray={scope.leftFiles.tray}
+                      onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
+                      onOverview={() => navigate("/org")}
+                    />
+                  ) : !sessionsLoading && scope.probeUnanswered && scope.routeSessionId ? (
+                    <HistoryLoadFailed
+                      projectId={projectId}
+                      sessionId={scope.routeSessionId}
+                      error={apiErrorText(scope.probeUnanswered.cause)}
+                      cause={scope.probeUnanswered.cause}
+                      onRetry={scope.retryRoute}
+                    />
                   ) : sessionsLoading || routeSessionPending ? (
                     <div className="space-y-3 p-6">
                       <Skeleton className="h-5 w-1/2" />

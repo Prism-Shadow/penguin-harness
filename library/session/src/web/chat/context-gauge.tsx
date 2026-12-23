@@ -207,7 +207,7 @@ export function ContextGauge({
   onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
 }) {
   const basis = contextFillBasis(compactionLimit, win);
-  const pct = unknown ? 0 : Math.min(1, now / basis);
+  const pct = unknown ? 0 : now / basis;
   const { open, setOpen, state, reload } = useComposition(sessionId);
   // The threshold being confirmed, held here rather than inside the panel because the panel's own
   // dismissal has to stand down while the dialog above it is open.
@@ -437,12 +437,15 @@ function ContextPanel({
     }),
     { key: "free", label: S.chat.contextFree, fill: FREE_FILL, share: composition?.free ?? null },
   ];
-  const pieces = loading
-    ? [
-        { key: "used", fill: "bg-muted-foreground/40", tokens: now },
-        { key: "rest", fill: FREE_FILL, tokens: Math.max(0, basis - now) },
-      ]
-    : rows.map((r) => ({ key: r.key, fill: r.fill, tokens: r.share?.tokens ?? 0 }));
+  // The bar stands there with no figures too, or an answer that fails would move every row.
+  const taken = unmeasured ? 0 : now;
+  const pieces =
+    composition === null || unmeasured
+      ? [
+          { key: "used", fill: "bg-muted-foreground/40", tokens: taken },
+          { key: "rest", fill: FREE_FILL, tokens: Math.max(0, basis - taken) },
+        ]
+      : rows.map((r) => ({ key: r.key, fill: r.fill, tokens: r.share?.tokens ?? 0 }));
   const litPiece = pieces.some((p) => p.key === lit && p.tokens > 0) ? lit : null;
 
   return (
@@ -463,27 +466,25 @@ function ContextPanel({
 
       {/* Decorative: the list below carries every figure and is where the keyboard reaches a part,
           so the bar is hidden from assistive tech and stays mouse-only. */}
-      {!unmeasured && (loading || composition !== null) && (
-        <div aria-hidden className="mt-2 flex h-2 gap-px">
-          {pieces.map((p) =>
-            p.tokens > 0 ? (
-              // ui-allow clickable-box: a shortcut for the mouse; the legend's row below is the button
-              <span
-                key={p.key}
-                onMouseEnter={() => setHovered(p.key)}
-                onMouseLeave={() => setHovered(null)}
-                onClick={() => togglePinned(p.key)}
-                style={{ flex: `${p.tokens} 0 0px`, minWidth: MIN_PIECE_PX }}
-                className={cn(
-                  "rounded-xs transition-opacity",
-                  p.fill,
-                  litPiece !== null && litPiece !== p.key && "opacity-25",
-                )}
-              />
-            ) : null,
-          )}
-        </div>
-      )}
+      <div aria-hidden className="mt-2 flex h-2 gap-px">
+        {pieces.map((p) =>
+          p.tokens > 0 ? (
+            // ui-allow clickable-box: a shortcut for the mouse; the legend's row below is the button
+            <span
+              key={p.key}
+              onMouseEnter={() => setHovered(p.key)}
+              onMouseLeave={() => setHovered(null)}
+              onClick={() => togglePinned(p.key)}
+              style={{ flex: `${p.tokens} 0 0px`, minWidth: MIN_PIECE_PX }}
+              className={cn(
+                "rounded-xs transition-opacity",
+                p.fill,
+                litPiece !== null && litPiece !== p.key && "opacity-25",
+              )}
+            />
+          ) : null,
+        )}
+      </div>
 
       <dl className="mt-2">
         <div className="flex min-h-6 items-center justify-between gap-3">
@@ -708,7 +709,13 @@ function ThresholdMenu({
         <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
-        <DropdownMenuRadioGroup value={inForce} onValueChange={(v) => onPropose(v as number)}>
+        <DropdownMenuRadioGroup
+          value={inForce}
+          onValueChange={(v) => {
+            // The size in force again is no change to confirm.
+            if (v !== inForce) onPropose(v as number);
+          }}
+        >
           {values.map((n) => (
             <DropdownMenuRadioItem key={n} value={n} closeOnClick className="tabular-nums">
               {humanizeTokens(n)}{" "}

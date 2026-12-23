@@ -63,6 +63,9 @@ const RANK = {
 /** Whether a rank says the name alone holds the query. */
 export const namedBy = (rank: number): boolean => rank <= RANK.inside;
 
+/** Whether it says the name is the query. */
+export const isExact = (rank: number): boolean => rank === RANK.exact;
+
 /** How well `tokens` name the item, lower is better; null for not at all. */
 export function rankItem(item: Named, tokens: readonly string[]): number | null {
   if (tokens.length === 0) return RANK.exact;
