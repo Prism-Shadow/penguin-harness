@@ -29,7 +29,7 @@ export function readWindowAppearance(userDataDir: string): WindowAppearance {
   return windowAppearanceValue(read(userDataDir, WINDOW_APPEARANCE_FILE)) ?? "system";
 }
 
-/** The top row's centre in CSS pixels from the window's top; undefined when none is known. */
+/** The top row's centre in points from the window's top; undefined when none is known. */
 export function readWindowRow(userDataDir: string): number | undefined {
   return rowCenterValue(Number(read(userDataDir, WINDOW_ROW_FILE))) ?? undefined;
 }

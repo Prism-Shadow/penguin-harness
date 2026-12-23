@@ -36,6 +36,10 @@ const EXPLAINED: Record<string, { most: number; why: string }> = {
     most: 1,
     why: "beside the words of the group's state",
   },
+  "packages/web/src/components/ui/corner-mark.tsx": {
+    most: 1,
+    why: "on a folded sidebar row's icon: the row's hint and its name say what waits",
+  },
   // To go: a card is to say how many wait, and to wear a window for a running app.
   "library/workbench/src/web/app-center/app-tile.tsx": {
     most: 2,
