@@ -332,9 +332,14 @@ export function FindBar() {
   useLayoutEffect(() => {
     if (open) panelRef.current?.setAttribute("data-opening", "");
   }, [open]);
-  // Another conversation came on screen under the open bar: it moves to that one's header.
+  // Another conversation came on screen under the open bar: it moves to that one's header, and
+  // what was found in the last one says nothing of it.
   useLayoutEffect(() => {
-    if (open) setSlot(findSlotFor(region));
+    if (!open) return;
+    const next = findSlotFor(region);
+    // The bar's own move is a change of the page, so another index follows.
+    if (next !== slot) setComplete(false);
+    setSlot(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slots]);
   useLayoutEffect(() => {
@@ -364,8 +369,9 @@ export function FindBar() {
       return;
     }
     const timer = window.setTimeout(() => {
-      if (isRevealed(scope)) return;
+      const wasRead = isRevealed(scope);
       revealCollapsedIn(scope);
+      if (wasRead) return;
       keepRef.current = true;
       setGeneration((g) => g + 1);
     }, REVEAL_SETTLE_MS);
@@ -397,7 +403,8 @@ export function FindBar() {
     const next = indexRegions(searched, { text: query, caseSensitive });
     setHits(next);
     const elements = searched.map((r) => r.element);
-    setComplete(isRevealed(elements));
+    // With no region there, as while a conversation loads, nothing has been read.
+    setComplete(elements.length > 0 && isRevealed(elements));
     setScope((prev) => (sameElements(prev, elements) ? prev : elements));
     setMoreRegions(
       searched.filter((r) => r.element.hasAttribute(FIND_MORE_ATTR)).map((r) => r.element),
