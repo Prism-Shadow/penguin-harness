@@ -118,30 +118,33 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 import {
-  agentSettingsPath,
-  panelHost,
-  usePageWorkspace,
   APP_CENTER_PATH,
-  appWindowPath,
-  windowEntryState,
   WINDOW_PARAM,
-  openFullPage,
-  returnToHostEntry,
+  S,
+  agentSettingsPath,
+  appWindowPath,
+  chordOf,
+  currentPlatform,
   launchApp,
-  takeListedShortcuts,
-  useRunningApps,
   localizedText,
   offerUndo,
-  S,
-  useSystemApps,
-  useSystemAppNotes,
+  openFullPage,
+  panelHost,
+  returnToHostEntry,
+  serializeChord,
+  takeListedShortcuts,
   toastApiError,
-  useLocale,
-  useProject,
   useAgentAvatarSrc,
   useAuth,
   useCoarsePointer,
   useImagesSettled,
+  useLocale,
+  usePageWorkspace,
+  useProject,
+  useRunningApps,
+  useSystemAppNotes,
+  useSystemApps,
+  windowEntryState,
 } from "@prismshadow/penguin-web/internal";
 
 import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
@@ -783,8 +786,9 @@ export function AppCenterPage() {
     if (moveFocusInGrid(event, cardsIn(event.currentTarget)) || actions === null) return;
     const { target: card, key } = event;
     if (event.defaultPrevented || event.repeat || !(card instanceof HTMLElement)) return;
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !card.matches(CARD))
-      return;
+    const chord = chordOf(event.nativeEvent, currentPlatform());
+    // With a modifier held it is another command's key.
+    if (chord === null || serializeChord(chord) !== chord.code || !card.matches(CARD)) return;
     const { app, folder } = itemAt(card);
     acted.current = card;
     if (key === "Delete" || key === "Backspace") {
