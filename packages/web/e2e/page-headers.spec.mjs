@@ -14,6 +14,8 @@
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
  *   "…" menu; at 900 px the menu has three of them, each a row from the menu's one edge to the
  *   other that starts at its leading edge; and at 1440 px again they are back on the row.
+ * - Given any page's "…" menu at 768 px, then each of its rows has the same gap between icon and
+ *   word, the same icon size and the same text size, also one that is an icon alone on the bar.
  */
 import { test, expect } from "@playwright/test";
 import { eachShellPage, shellPages, shellRoutes, standInBridge } from "./shell-pages.mjs";
@@ -172,6 +174,51 @@ test("the Agents page's actions are on its row while they fit, and rows of the m
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
   await wide();
+});
+
+test("every row of every page's menu has one gap, one icon size and one text size", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const pages = await shellPages(page, "heads_rows", "password123");
+  await setAccountPrefs(page.request, { lang: "en" });
+  await page.setViewportSize({ width: 768, height: 800 });
+  const looks = {};
+  let mode = "dev";
+  for (const { name, path, mode: wanted, ready } of pages) {
+    // A conversation's bar has a menu of its own, of ordinary entries.
+    if (!ready.includes("page-bar-row")) continue;
+    if (wanted !== mode) await setAccountPrefs(page.request, { workMode: wanted });
+    mode = wanted;
+    await page.goto(path);
+    await expect(page.locator(ready).first()).toBeVisible();
+    const more = page.locator('[data-slot="page-header-actions"]').getByRole("button", {
+      name: "More actions",
+      exact: true,
+    });
+    await page.waitForTimeout(400);
+    if ((await more.count()) === 0) continue;
+    await more.first().click();
+    const menu = page.locator(".pk-page-header-menu");
+    await expect(menu).toBeVisible();
+    const rows = await menu
+      .locator("> .pk-button, > div > .pk-button:only-child")
+      .evaluateAll((all) =>
+        all.flatMap((el) => {
+          const icon = el.querySelector("svg");
+          const { columnGap, fontSize } = getComputedStyle(el);
+          if (icon === null || el.getAttribute("role") === "combobox") return [];
+          const look = `gap ${columnGap}, icon ${getComputedStyle(icon).width}, text ${fontSize}`;
+          return [[el.ariaLabel ?? el.textContent, look]];
+        }),
+      );
+    for (const [row, look] of rows) (looks[look] ??= []).push(`${name}: ${row}`);
+    await page.keyboard.press("Escape");
+  }
+  const seen = Object.values(looks).flat();
+  expect(seen).toContain("tasks: Refresh");
+  expect(seen).toContain("app center: Hidden apps");
+  expect(Object.keys(looks), JSON.stringify(looks, null, 1)).toHaveLength(1);
 });
 
 /** The page's header at every width, open and folded: what is wrong and the widths it is wrong at. */
