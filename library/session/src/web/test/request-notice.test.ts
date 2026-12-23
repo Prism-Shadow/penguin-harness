@@ -12,6 +12,7 @@
  * - Given something came of the attempt, it records that it was sent again and offers nothing.
  * - Given the ladder ended the run, it says what happened, how often it was tried (after one, not)
  *   and what to do, with the help for it (failure-help.test.ts).
+ * - Given a place without the button, as a subagent's own view, it asks for nothing.
  * - What happened is said in words, never the provider's message or a status code; a cause with no
  *   words still reads as one.
  * - Given a fatal error, it says what happened and what to do; the provider's words only where
@@ -134,6 +135,11 @@ describe("a retry ladder's line", () => {
     expect(lineIn("en", asked(480), NEXT_AT).line).toMatch(
       /\. It asks to wait 8 min\. Attempt 3 starts in 23 s\.$/,
     );
+    // A long wait is counted in minutes too, and its last two in seconds.
+    const { notice } = lineIn("en", asked(480), NEXT_AT);
+    expect(notice.countdown!(445)).toMatch(/\. It asks to wait 8 min\. Attempt 3 starts in 8 min\.$/);
+    expect(notice.countdown!(119)).toMatch(/Attempt 3 starts in 119 s\.$/);
+    expect(notice.longest!.length).toBeGreaterThanOrEqual(notice.countdown!(119).length);
     // The attempt runs: the wait is over.
     expect(lineIn("en", asked(90, { retrying: true }), null, {}, true).line).not.toContain("wait");
     // It asked for less than the ladder waits anyway.
@@ -220,5 +226,22 @@ describe("a fatal error's notice", () => {
       title: "The request failed",
       text: "It says: “boom”",
     });
+  });
+
+  it("asks for nothing where there is no button for it", () => {
+    setActiveStrings(en);
+    const fatal = (errorMessage: string) =>
+      llmErrorNotice(
+        { kind: "llm_error", id: 1, errorCode: "denied", errorMessage } as LlmErrorItem,
+        undefined,
+        false,
+      );
+    expect(fatal("403 You are not allowed to use this model")).toMatchObject({
+      title: "This API key isn’t allowed to use this model",
+      text: "",
+    });
+    expect(fatal("403 Forbidden").text).toContain("Forbidden");
+    const gaveUp = ladder({ gaveUp: true, attempt: 6 });
+    expect(requestNotice(gaveUp, null, {}, false, undefined, false).text).toBe("Tried 6 times. ");
   });
 });

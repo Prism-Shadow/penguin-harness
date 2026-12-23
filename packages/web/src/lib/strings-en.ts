@@ -11,6 +11,10 @@ import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { Strings } from "./strings";
 
+/** A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. */
+const waitOf = (s: number): string =>
+  s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s / 3600)} h`;
+
 export const en: Strings = {
   appName: "PenguinHarness",
 
@@ -5363,7 +5367,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (what, seconds, n, asks) => `${what}. ${asks}Attempt ${n} starts in ${seconds} s.`,
+      waiting: (what, seconds, n, asks) =>
+        `${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
       trying: (what, n) => `${what}. Attempt ${n} is running.`,
       retried: (what, n) => `${what}. It was sent again, as attempt ${n}.`,
       titleRetrying: "Retrying",
@@ -5476,8 +5481,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       },
       fixAccount: (p: string) => `Open ${p}`,
       said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
-      asksToWait: (s) =>
-        `It asks to wait ${s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s / 3600)} h`}. `,
+      asksToWait: (s) => `It asks to wait ${waitOf(s)}. `,
       thenRetry: "Retry after that.",
       tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
       sentAgain: "It was sent again.",

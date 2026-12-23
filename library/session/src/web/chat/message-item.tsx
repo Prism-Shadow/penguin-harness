@@ -343,6 +343,7 @@ function ReconnectLine({
     },
     ladderGoesOn(item, last && ctx.taskRunning),
     switchedTo,
+    main,
   );
   const due = last && item.sentAgainAtMs === undefined;
   const show = ctx.onShowFailure;
@@ -685,7 +686,7 @@ export const MessageItem = memo(function MessageItem({
       );
     }
     case "llm_error": {
-      const notice = llmErrorNotice(item, switchedTo);
+      const notice = llmErrorNotice(item, switchedTo, ctx.origin.length === 0);
       // Whether there is something to do about it still.
       const due = last && item.sentAgainAtMs === undefined;
       const failure = {
@@ -699,7 +700,7 @@ export const MessageItem = memo(function MessageItem({
           actions={failureActions(notice.help, failure, ctx, due)}
         >
           {/* What to do is said while it is there to do. */}
-          {due ? notice.text : item.sentAgainAtMs !== undefined ? S.chat.failure.sentAgain : null}
+          {due ? notice.text || null : item.sentAgainAtMs !== undefined ? S.chat.failure.sentAgain : null}
         </NoticeLine>
       );
     }

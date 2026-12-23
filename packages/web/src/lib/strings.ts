@@ -19,6 +19,10 @@ import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
 import { cjk } from "./zh-spacing";
 
+/** A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. */
+const waitOf = (s: number): string =>
+  s < 120 ? `${s} 秒` : s < 7200 ? `${Math.ceil(s / 60)} 分钟` : `${Math.ceil(s / 3600)} 小时`;
+
 export const zh = {
   appName: "PenguinHarness",
 
@@ -5632,7 +5636,7 @@ export const zh = {
        * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
       waiting: (what: string, seconds: number, n: number, asks: string) =>
-        `${what}。${asks}第 ${n} 次尝试将在 ${seconds} 秒后开始。`,
+        `${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
       trying: (what: string, n: number) => `${what}。第 ${n} 次尝试正在进行。`,
       /** The line once something has followed it: the record of a ladder that recovered. */
       retried: (what: string, n: number) => `${what}。已重新发送，这是第 ${n} 次尝试。`,
@@ -5769,8 +5773,7 @@ export const zh = {
        * A provider that says when to come back: during the wait, and with `thenRetry` in place of
        * `todo` once nothing waits for it any more.
        */
-      asksToWait: (s: number) =>
-        `它要求等 ${s < 120 ? `${s} 秒` : s < 7200 ? `${Math.ceil(s / 60)} 分钟` : `${Math.ceil(s / 3600)} 小时`}。`,
+      asksToWait: (s: number) => `它要求等 ${waitOf(s)}。`,
       thenRetry: "到时再重试。",
       /** Before `todo`, once a ladder of retries gave up. */
       tried: (n: number) => (n > 1 ? `已尝试 ${n} 次。` : ""),

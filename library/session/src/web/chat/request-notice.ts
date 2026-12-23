@@ -91,6 +91,8 @@ export function requestNotice(
   goesOn = ladderGoesOn(item, false),
   /** `gaveUp`: the model the conversation went on to since. */
   switchedTo?: FailedRequest["switchedTo"],
+  /** `gaveUp`: whether what helps can be pressed here (see helpText). */
+  helps = true,
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const next = item.attempt + 1;
@@ -100,7 +102,7 @@ export function requestNotice(
       ...NO_WAIT,
       phase: "gaveUp",
       title: help.what,
-      text: `${S.chat.failure.tried(item.attempt)}${helpText(help)}`,
+      text: `${S.chat.failure.tried(item.attempt)}${helpText(help, helps)}`,
       help,
     };
   }
@@ -119,12 +121,16 @@ export function requestNotice(
   const theirs = asked !== null && asked * 1000 >= (item.plannedDelayMs ?? 0);
   const asks = theirs ? S.chat.failure.asksToWait(asked) : "";
   const waiting = (seconds: number) => t.waiting(what, seconds, next, asks);
+  // A long wait is counted in minutes, and its last two in seconds.
+  const planned = Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000));
   return {
     phase: waits ? "waiting" : "trying",
     title: t.titleRetrying,
     text: t.trying(what, next),
     countdown: waits ? waiting : null,
-    longest: waiting(Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000))),
+    longest: [waiting(planned), waiting(Math.min(planned, 119))].reduce((a, b) =>
+      b.length > a.length ? b : a,
+    ),
     nextAt: countdownTo,
     retryNow:
       onRetryNow === undefined
@@ -142,21 +148,26 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
   model: item.model,
 });
 
-/** What to do about it, or what the provider says where nobody knows what happened. */
-const helpText = ({ words, todo }: FailureHelp): string =>
-  words === null ? todo : S.chat.failure.itSays(words);
+/**
+ * What to do about it, or what the provider says where nobody knows what happened. A line without
+ * the button, as in a subagent's own view (`helps` false), asks for nothing.
+ */
+const helpText = ({ words, todo }: FailureHelp, helps: boolean): string =>
+  words !== null ? S.chat.failure.itSays(words) : helps ? todo : "";
 
 /** A fatal request's notice: what happened, what to do about it, and the button that does it. */
 export function llmErrorNotice(
   item: LlmErrorItem,
   switchedTo?: FailedRequest["switchedTo"],
+  /** Whether what helps can be pressed here (see helpText). */
+  helps = true,
 ): {
   title: string;
   text: string;
   help: FailureHelp;
 } {
   const help = failureHelp({ ...failedOf(item), switchedTo });
-  return { title: help.what, text: helpText(help), help };
+  return { title: help.what, text: helpText(help, helps), help };
 }
 
 /** A ladder's failure, as its details report it. */

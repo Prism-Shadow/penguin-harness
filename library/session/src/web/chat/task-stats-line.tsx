@@ -208,7 +208,7 @@ export function TaskStatsLine({
   // read aloud, fork) starting at the reply's own text edge, then its metadata in the muted ink —
   // when it was said, and what the turn took. One line at every width (see the file's note).
   return (
-    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground">
+    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground [:is([role=alert],[data-retry-phase])+*_&]:mt-2">
       {/* Pulled back by the buttons' own inset, so the first glyph stands on the text edge. */}
       <span className="-ms-1.5 flex shrink-0 items-center gap-1">
         {readAloudText && <ReadReply text={readAloudText} />}
