@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { orgEn, orgZh } from "@penguinharness/agent-company/cli";
 import { browserEn, browserZh } from "@penguinharness/browser-automation/cli";
 import { getMessages, maskApiKey, resolveLanguage } from "@prismshadow/penguin-server/cli";
 import { builtinCommands } from "../src/cli-commands.js";
@@ -149,22 +150,24 @@ describe("getMessages", () => {
       const hint = m.usage.hint("penguin schedule add", "[options] <name>");
       expect(hint).toContain("penguin schedule add [options] <name>");
       expect(hint).toContain("penguin schedule add --help");
-      // The company-mode family: descriptions, the control-environment default, confirmations.
-      expect(m.org.lsDesc.length).toBeGreaterThan(0);
-      expect(m.org.ticketCreateDesc.length).toBeGreaterThan(0);
-      expect(m.org.orgId).toContain("PENGUIN_ORG_ID");
-      expect(m.org.orgIdMissing()).toContain("PENGUIN_ORG_ID");
-      expect(m.org.hireTargetConflict()).toContain("--new-agent");
-      expect(m.org.statusInvalid("bogus")).toContain("bogus");
-      expect(m.org.created("acme", "session-x")).toContain("session-x");
-      expect(m.org.created("acme", undefined)).toContain("acme");
-      expect(m.org.hired("dev1", "Developer", "ceo")).toContain("ceo");
-      expect(m.org.ticketMoved("2026-09-02-site", "in_progress")).toContain("in_progress");
-      expect(m.org.calendarWritten("dev1", "standup", m.schedule.enabled(), undefined)).toContain(
+      // The company-mode family (its CLI module's own group): descriptions, the
+      // control-environment default, confirmations.
+      const org = (lang === "zh" ? orgZh : orgEn).org;
+      expect(org.lsDesc.length).toBeGreaterThan(0);
+      expect(org.ticketCreateDesc.length).toBeGreaterThan(0);
+      expect(org.orgId).toContain("PENGUIN_ORG_ID");
+      expect(org.orgIdMissing()).toContain("PENGUIN_ORG_ID");
+      expect(org.hireTargetConflict()).toContain("--new-agent");
+      expect(org.statusInvalid("bogus")).toContain("bogus");
+      expect(org.created("acme", "session-x")).toContain("session-x");
+      expect(org.created("acme", undefined)).toContain("acme");
+      expect(org.hired("dev1", "Developer", "ceo")).toContain("ceo");
+      expect(org.ticketMoved("2026-09-02-site", "in_progress")).toContain("in_progress");
+      expect(org.calendarWritten("dev1", "standup", m.schedule.enabled(), undefined)).toContain(
         "dev1/standup",
       );
-      expect(m.org.ticketHead("2026-09-02-site", "review", false, "waiting")).toContain("waiting");
-      expect(m.org.financeTotal("2026-09", "$1.00")).toContain("2026-09");
+      expect(org.ticketHead("2026-09-02-site", "review", false, "waiting")).toContain("waiting");
+      expect(org.financeTotal("2026-09", "$1.00")).toContain("2026-09");
       // The built-in browser family (its CLI module's own group): the error line keeps its code,
       // the hint names the app.
       const browser = (lang === "zh" ? browserZh : browserEn).browser;
