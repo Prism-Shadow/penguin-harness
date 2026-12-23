@@ -33,7 +33,7 @@ import {
 import { ApiError, S, api, apiErrorText, formatBytes } from "@prismshadow/penguin-web/internal";
 import type { StoredFont } from "@prismshadow/penguin-server/api";
 import type { OwnFont, OwnFontKind, OwnFonts } from "@prismshadow/penguin-ui/boot";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { COMMON_HAN, checkFont, isInstalled, localSource, type FontCheck } from "./lib/font-check";
 import {
   FONT_FILE_TYPES,
@@ -45,7 +45,7 @@ import {
   refusalOf,
   type FontSource,
 } from "./lib/font-sources";
-import { ConfirmDialog, sentences } from "./settings-kit";
+import { ConfirmDialog, IconAction, sentences } from "./settings-kit";
 
 /** What a font of each kind is shown with in a row. */
 export const FONT_SAMPLES: Readonly<Record<OwnFontKind, string>> = {
@@ -241,10 +241,15 @@ export function FontDialog({
     if (to === undefined) return;
     event.preventDefault();
     setPicked(to.font);
-    list.current?.querySelector(`[data-key="${CSS.escape(to.key)}"]`)?.scrollIntoView({
-      block: "nearest",
-    });
   }
+
+  // The chosen row stays in sight when a file joins the list or a message takes room from it.
+  useEffect(() => {
+    if (pickedKey === null) return;
+    list.current
+      ?.querySelector(`[data-key="${CSS.escape(pickedKey)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [pickedKey, kept, error]);
 
   const usable = picked !== null && check !== null && check !== undefined;
   const optionId = (key: string) => `${id}-${rows.findIndex((row) => row.key === key)}`;
@@ -287,9 +292,9 @@ export function FontDialog({
           onValueChange={(files) => files.length > 0 && void add(files)}
           onFileReject={(file) => setError(words.notAFont(file.name))}
         >
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <SearchInput
-              className="min-w-0 flex-1"
+              className="min-w-0 flex-1 basis-60"
               value={query}
               onValueChange={(next) => {
                 setQuery(next);
@@ -376,19 +381,11 @@ export function FontDialog({
           slow={slow}
           size={size}
           bold={bold}
+          busy={busy}
+          onDelete={() => setDeleting(true)}
         />
-        <DialogFooter>
-          {picked?.file !== undefined && size !== undefined && (
-            <Button
-              variant="ghost"
-              className="sm:me-auto"
-              disabled={busy}
-              aria-label={words.remove(picked.label)}
-              onClick={() => setDeleting(true)}
-            >
-              {words.removeDo}
-            </Button>
-          )}
+        {/* Side by side on a phone too: stacked, they take a row from the list. */}
+        <DialogFooter className="flex-row justify-end">
           <DialogClose render={<Button variant="outline" disabled={busy} />}>
             {S.common.cancel}
           </DialogClose>
@@ -461,7 +458,7 @@ const FontRow = memo(function FontRow({
       onClick={() => onPick(row.font)}
       className={cn(
         // A row out of sight is not drawn, so its font is not read either.
-        "flex h-10 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-sm select-none [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] hover:bg-muted/50",
+        "flex h-10 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-sm select-none scroll-my-6 [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] hover:bg-muted/50",
         selected &&
           "bg-highlight font-medium hover:bg-highlight group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring",
       )}
@@ -500,6 +497,8 @@ function Outcome({
   slow,
   size,
   bold,
+  busy,
+  onDelete,
 }: {
   kind: OwnFontKind;
   font: FontSource | null;
@@ -509,21 +508,31 @@ function Outcome({
   size: number | undefined;
   /** The bold cut found beside a font known by its name. */
   bold: string | undefined;
+  busy: boolean;
+  onDelete: () => void;
 }) {
   const words = S.settings.ownFont;
   const family = font === null ? themeFont : SAMPLE_FACE;
   return (
     <div className="flex h-36 shrink-0 flex-col gap-2 overflow-y-auto border-t border-border pt-3">
-      <p
-        aria-hidden
-        className="truncate text-xl"
-        style={{
-          fontFamily: drawnIn(family, themeFont),
-          zoom: check ? check.scale / 100 : 1,
-        }}
-      >
-        {words.sample[kind]}
-      </p>
+      <div className="flex min-h-7 items-start justify-between gap-2">
+        <p
+          aria-hidden
+          className="min-w-0 text-xl leading-snug break-words"
+          style={{
+            fontFamily: drawnIn(family, themeFont),
+            zoom: check ? check.scale / 100 : 1,
+          }}
+        >
+          {words.sample[kind]}
+        </p>
+        {/* A font of one's own is deleted here, beside what it looks like. */}
+        {font?.file !== undefined && size !== undefined && (
+          <IconAction label={words.remove(font.label)} disabled={busy} onClick={onDelete}>
+            <Trash2Icon />
+          </IconAction>
+        )}
+      </div>
       <div role="status" className="flex flex-col gap-1 text-xs text-pretty text-muted-foreground">
         {font === null ? (
           <p>{words.pick}</p>
