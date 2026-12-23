@@ -15,6 +15,8 @@
  * - Brought back by the window's load after its shell ended, the panel says that it ended and
  *   starts none until the button is pressed; closed and opened again, it starts one as usual. With
  *   its shell still there, it shows it; closed by hand, that shell has not "ended".
+ * - Given the server restarts while the reader is in another conversation, the panel says on the
+ *   return that its shell has ended and starts none, though the list still had that shell at first.
  * - Given the reader closed the last shell, the panel does not say on the return that one has ended,
  *   and starts none.
  * - Left before its first shell could start, the panel starts it on the return, and says nothing of
@@ -360,6 +362,23 @@ describe("the terminal panel opened for a Session from its tool entry", () => {
     await waitFor(() => newTerminal() !== null);
     expect(document.body.textContent).toContain(S.terminal.noShells);
     expect(document.body.textContent).not.toContain(S.terminal.shellEnded);
+  });
+
+  it("says that its shell ended when the server restarted while the reader was elsewhere", async () => {
+    const fake = stubFetch(answer);
+    const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
+    await renderPanel(scopeOf(sessionId));
+    await waitFor(() => screenId() === "a");
+    dock.setDockScope("session-elsewhere");
+    await unmountAll();
+
+    held.set(null, []);
+    dock.setDockScope(sessionId);
+    await renderPanel(scopeOf(sessionId));
+    await waitFor(() => screenId() === undefined && newTerminal() !== null);
+    await settle();
+    expect(writes(fake)).toEqual([]);
+    expect(document.body.textContent).toContain(S.terminal.shellEnded);
   });
 
   it("has no word on the return of a last shell the reader closed", async () => {
