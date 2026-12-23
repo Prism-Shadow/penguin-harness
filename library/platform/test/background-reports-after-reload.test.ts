@@ -11,11 +11,11 @@
  * - Given that the Session or its Agent is deleted, or the App shuts down, during this load, then
  *   no Task starts.
  */
-import type { BackgroundTaskDoneEvent } from "@prismshadow/penguin-core";
+import type { DatabaseSync } from "node:sqlite";
+import type { BackgroundCommandInfo, BackgroundTaskDoneEvent } from "@prismshadow/penguin-core";
 import { userText } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import type { Db } from "@prismshadow/penguin-library-db";
 import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
@@ -49,9 +49,7 @@ function runtimeWith(command: "running" | "none") {
   };
   const session: RuntimeSession = fakeSession(ROW.sessionId, {
     listBackgroundCommands: () => [
-      { processId: "proc_1", command: "build", running } as ReturnType<
-        NonNullable<RuntimeSession["listBackgroundCommands"]>
-      >[number],
+      { processId: "proc_1", running } as Partial<BackgroundCommandInfo> as BackgroundCommandInfo,
     ],
     onBackgroundNotice: (listener) => (signal = listener),
     hasPendingBackgroundNotices: () => queue.length > 0,
@@ -73,7 +71,7 @@ function runtimeWith(command: "running" | "none") {
   return { session, ran, finish };
 }
 
-let db: Db;
+let db: DatabaseSync;
 let channels: ChannelHub;
 let manager: SessionManager;
 let load: () => Promise<RuntimeSession>;

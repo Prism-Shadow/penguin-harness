@@ -132,9 +132,9 @@ it("addresses and stops original child Sessions by true ID across authorized par
       return host.deps.traceService.readMessages(project, agent, sid);
     }
     /**
-     * Waits until the parent owes no subagent report and runs no Task. After a restart, the
-     * parent's load recovers the reports a stopped runtime still owed it, and delivering them
-     * starts a parent turn (a post meanwhile is refused with task_in_progress, as designed):
+     * Waits until the parent owes no subagent report and runs no Task. A child that ends, or a
+     * load after a restart that recovers the reports a stopped runtime still owed, starts a
+     * parent turn (a post meanwhile is refused with task_in_progress, as designed):
      * the report is owed until its notice is in the parent's Trace, and the turn is over once
      * the parent is idle again.
      */
@@ -242,6 +242,8 @@ it("addresses and stops original child Sessions by true ID across authorized par
     );
     await expect.poll(managed).toEqual([ids[1]]);
     expect((await client.post(url + "/subagents/" + ids[1] + "/abort", {})).status).toBe(202);
+    // The parent is told of both stops, which the replaced runtime saw, in turns of its own.
+    await parentSettled();
     await deliver("WARM", 0);
     client = apiClient(host.app, (await loginAdmin(host.app)).cookie);
     await deliver("RECONNECT", 1);

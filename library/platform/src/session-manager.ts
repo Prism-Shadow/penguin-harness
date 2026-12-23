@@ -3377,10 +3377,11 @@ export class SessionManager {
         // Busy or queued-behind: not a loss — the running/next run's engine drains the
         // same notice queue at its own input-assembly boundaries.
         if (loaded.status !== "idle" || loaded.queuedModel || loaded.followUps.length > 0) return;
-        if (loaded.session.hasPendingBackgroundNotices?.() === false) return;
-        // A Task like any other: it runs with what was saved since. When the runtime cannot be
-        // rebuilt now, the loaded one still delivers its reports itself.
-        const entry = await this.ensureEntry(sessionId).catch(() => loaded);
+        // A report starts a Task like any other: it runs with what was saved since. When the
+        // runtime cannot be rebuilt now, the loaded one still delivers its reports itself.
+        const entry = loaded.session.hasPendingBackgroundNotices?.()
+          ? await this.ensureEntry(sessionId).catch(() => loaded)
+          : loaded;
         // Deleted, or shut down, during the load.
         if (this.closed || this.entries.get(sessionId) !== entry) return;
         const input = entry.session.takeBackgroundNotices?.() ?? [];
