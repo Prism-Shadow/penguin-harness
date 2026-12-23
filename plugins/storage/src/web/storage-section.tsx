@@ -20,7 +20,7 @@
  * The usage and its polling live in storage-state.ts; this renders it. The last usage and what was
  * opened on the page are kept while the reader is elsewhere (storage-kept.ts).
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Empty,
@@ -98,15 +98,17 @@ export function StorageSection({ openSubPage, kept }: SettingsPageProps) {
   }
 
   const measured = usage.measuredAt !== null;
-  // Why there is no number yet, once nothing is on its way.
-  const problem =
-    measured || usage.measuring || state.refreshing
-      ? null
-      : state.loadError !== null
-        ? S.storage.loadFailed(state.loadError)
+  // Why there is no number yet. A read that fails says so also while a measurement runs.
+  const problem = measured
+    ? null
+    : state.loadError !== null
+      ? S.storage.loadFailed(state.loadError)
+      : usage.measuring || state.refreshing
+        ? null
         : usage.error !== undefined
           ? S.storage.measureFailed(usage.error)
           : S.storage.unavailable;
+  const waiting = !measured && problem === null;
 
   const reviews: ReadonlyArray<{
     page: StorageReview;
@@ -140,11 +142,13 @@ export function StorageSection({ openSubPage, kept }: SettingsPageProps) {
         usage={usage}
         problem={problem}
         refreshing={state.refreshing}
-        onRefresh={refresh}
+        // A measurement that runs already is read again, not started again.
+        onRefresh={!measured && usage.measuring ? load : refresh}
       />
-      <ProjectBreakdown usage={usage} kept={kept} />
+      <ProjectBreakdown usage={usage} waiting={waiting} kept={kept} />
       <FolderBreakdown
         usage={usage}
+        waiting={waiting}
         kept={kept}
         canReveal={state.canReveal}
         onReveal={(body) => void store.getState().reveal(body)}
@@ -207,9 +211,10 @@ function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void 
 /**
  * The first section: the space used, when it was measured, Refresh, and the bar by category.
  *
- * It has one height in every state. Under a card of 28rem the status takes its own line, so its
- * words never push Refresh onto another; the legend keeps the room of every category at its
- * widest size, whatever the measurement finds.
+ * It keeps its height as the numbers come. Under a card of 28rem the status takes its own line, so
+ * its words never push Refresh onto another. Opened while a measurement runs, the legend keeps the
+ * room of every category at its widest size, whatever is found; opened with the numbers there, it
+ * takes only what it needs.
  */
 function UsageOverview({
   usage,
@@ -219,7 +224,7 @@ function UsageOverview({
 }: {
   /** The last answer; null until the first one, when not even whose numbers they are is known. */
   usage: StorageUsage | null;
-  /** Why there is no number, when there is none and none is on its way. */
+  /** Why there is no number, when that can be said. */
   problem: string | null;
   refreshing: boolean;
   onRefresh: () => void;
@@ -227,6 +232,9 @@ function UsageOverview({
   const server = usage?.server;
   const measured = usage !== null && usage.measuredAt !== null;
   const waiting = !measured && problem === null;
+  // Decided once, by the first answer: null until then.
+  const [keepsRoom, setKeepsRoom] = useState<boolean | null>(null);
+  if (usage !== null && keepsRoom === null) setKeepsRoom(!measured || usage.measuring);
   return (
     <InsetGroup aria-busy={waiting || undefined}>
       <InsetGroupLabel>
@@ -261,7 +269,7 @@ function UsageOverview({
               size="sm"
               variant="outline"
               className="ms-auto"
-              disabled={waiting || refreshing || usage?.measuring}
+              disabled={waiting || refreshing || (measured && usage.measuring)}
               onClick={onRefresh}
             >
               <RefreshCwIcon data-icon="inline-start" />
@@ -269,16 +277,18 @@ function UsageOverview({
             </Button>
           </div>
           <div className="grid grid-cols-1 *:[grid-area:1/1]">
-            <UsageBar
-              aria-hidden
-              inert
-              className="invisible"
-              items={widestSegments()}
-              label={S.storage.usageLabel}
-            >
-              <UsageBarTrack />
-              <UsageBarLegend />
-            </UsageBar>
+            {keepsRoom !== false && (
+              <UsageBar
+                aria-hidden
+                inert
+                className="invisible"
+                items={widestSegments()}
+                label={S.storage.usageLabel}
+              >
+                <UsageBarTrack />
+                <UsageBarLegend />
+              </UsageBar>
+            )}
             {measured ? (
               <UsageBar
                 items={categorySegments(server?.categories ?? usage.categories)}

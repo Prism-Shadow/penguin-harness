@@ -19,7 +19,8 @@
  *
  * Until a first measurement has ended the server knows the Projects and not their sizes. Each row
  * then stands in its place with quiet bars for its name, its bar and its size: the order comes with
- * the sizes, so a name shown sooner would jump.
+ * the sizes, so a name shown sooner would jump. With no size on its way (`waiting` is off: a read or
+ * the measurement failed) the names and paths stand there without one, in rows of the same height.
  */
 import type { ReactNode } from "react";
 import {
@@ -63,8 +64,8 @@ const SIZE = "text-end tabular-nums";
  */
 const NAME = "ms-px flex min-w-0 items-center gap-2";
 const GUTTER = "size-4 shrink-0";
-/** A Project's name is as tall as the button of one that opens, so every Project's row is one height. */
-const PROJECT = "min-h-8";
+/** A name that does not open is as tall as the button of one that does, so the rows are one height. */
+const TALL = "min-h-8";
 /** A row one level in: the gutter and the name move one step. */
 const CHILD = "ps-4";
 
@@ -82,7 +83,7 @@ function RowName({ children, className }: { children: string; className?: string
 function RowSkeleton() {
   return (
     <div aria-hidden className={ROW}>
-      <span className={`${NAME} ${PROJECT}`}>
+      <span className={`${NAME} ${TALL}`}>
         <span className={GUTTER} />
         <Skeleton className="h-4 w-28 max-w-full" />
       </span>
@@ -125,9 +126,12 @@ const bySize = <T extends { bytes: number; name: string }>(a: T, b: T) =>
 
 export function ProjectBreakdown({
   usage,
+  waiting,
   kept,
 }: {
   usage: StorageUsage;
+  /** The first sizes are on their way. */
+  waiting: boolean;
   kept: SettingsPageProps["kept"];
 }) {
   const [open, setOpen] = useKeptState<ReadonlySet<string>>(kept, "open-projects", new Set());
@@ -150,8 +154,8 @@ export function ProjectBreakdown({
             <p className="py-2 text-sm text-muted-foreground">{S.storage.noProjects}</p>
           )}
           {projects.map((project) => {
-            if (!measured) return <RowSkeleton key={project.projectId} />;
-            const bar = (
+            if (waiting) return <RowSkeleton key={project.projectId} />;
+            const bar = measured ? (
               <UsageBar
                 items={categorySegments(project.categories)}
                 size="sm"
@@ -159,12 +163,14 @@ export function ProjectBreakdown({
                 label={project.name}
                 className={BAR}
               />
+            ) : (
+              <span aria-hidden className={`h-1.5 ${BAR}`} />
             );
-            const size = <span className={SIZE}>{formatSize(project.bytes)}</span>;
+            const size = <span className={SIZE}>{measured && formatSize(project.bytes)}</span>;
             if (project.agents.length === 0) {
               return (
                 <div key={project.projectId} className={ROW}>
-                  <RowName className={PROJECT}>{project.name}</RowName>
+                  <RowName className={TALL}>{project.name}</RowName>
                   {bar}
                   {size}
                 </div>
@@ -204,10 +210,10 @@ export function ProjectBreakdown({
           {others !== undefined && others.count > 0 && (
             <div className={ROW}>
               <RowName className="@md:col-span-2">{S.storage.otherProjects(others.count)}</RowName>
-              {measured ? (
-                <span className={SIZE}>{formatSize(others.bytes)}</span>
-              ) : (
+              {waiting ? (
                 <SizeSkeleton />
+              ) : (
+                <span className={SIZE}>{measured && formatSize(others.bytes)}</span>
               )}
             </div>
           )}
@@ -219,11 +225,14 @@ export function ProjectBreakdown({
 
 export function FolderBreakdown({
   usage,
+  waiting,
   kept,
   canReveal,
   onReveal,
 }: {
   usage: StorageUsage;
+  /** The first sizes are on their way. */
+  waiting: boolean;
   kept: SettingsPageProps["kept"];
   /** The page is in the desktop shell's own window, whose file manager can show a folder. */
   canReveal: boolean;
@@ -241,7 +250,7 @@ export function FolderBreakdown({
           reveal: { projectId: project.projectId },
         }));
   // One folder has its place already; several take theirs by size.
-  const ordered = measured || folders.length === 1;
+  const ordered = !waiting || folders.length === 1;
   return (
     <InsetGroup>
       <InsetGroupLabel>{S.storage.byFolder}</InsetGroupLabel>
@@ -262,7 +271,7 @@ export function FolderBreakdown({
             <ItemActions className={ordered ? undefined : "invisible"}>
               <CopyButton value={folder.path} aria-label={S.storage.copyPath} />
               <span className="flex w-18 justify-end text-sm tabular-nums">
-                {measured ? formatSize(folder.bytes) : <SizeSkeleton />}
+                {waiting ? <SizeSkeleton /> : measured && formatSize(folder.bytes)}
               </span>
               {canReveal && (
                 <Tooltip>
@@ -288,10 +297,14 @@ export function FolderBreakdown({
           <div className="px-4 py-2">
             {measured ? (
               <ServerFiles entries={server.entries} kept={kept} />
-            ) : (
+            ) : waiting ? (
               <div aria-hidden className={`${NAME} min-h-8`}>
                 <span className={GUTTER} />
                 <Skeleton className="h-4 w-32" />
+              </div>
+            ) : (
+              <div className="flex text-sm">
+                <RowName className={TALL}>{S.storage.serverFiles}</RowName>
               </div>
             )}
           </div>

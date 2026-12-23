@@ -853,6 +853,8 @@ function storageAnswers({ admin, categories }) {
 const EVERY_KIND = Object.fromEntries(Object.keys(NOTHING).map((k, i) => [k, (i + 1.5) * 27 * MB]));
 const ONE_KIND = { ...NOTHING, other: 12 * MB };
 
+/** A first measurement that ends without one. */
+const FAILS = null;
 for (const [who, looks, categories] of [
   ["an admin", { width: 1440 }, EVERY_KIND],
   ["an admin", { width: 390 }, EVERY_KIND],
@@ -860,18 +862,30 @@ for (const [who, looks, categories] of [
   ["an admin", { width: 1440, lang: "en" }, ONE_KIND],
   ["a member", { width: 1440, textSize: "xl" }, EVERY_KIND],
   ["a member", { width: 390 }, ONE_KIND],
+  ["an admin", { width: 390 }, FAILS],
+  ["a member", { width: 1440, textSize: "xl" }, FAILS],
 ]) {
-  const kinds = categories === ONE_KIND ? "one kind of file" : "every kind of file";
+  const kinds =
+    categories === FAILS
+      ? "none, it fails"
+      : categories === ONE_KIND
+        ? "one kind of file"
+        : "every kind of file";
   test(`the storage sizes arrive where their place was kept (${who}, ${Object.values(looks).join(" ")}, ${kinds})`, async ({
     page,
   }) => {
-    const { unmeasured, usage } = storageAnswers({ admin: who === "an admin", categories });
+    const { unmeasured, usage } = storageAnswers({
+      admin: who === "an admin",
+      categories: categories ?? NOTHING,
+    });
+    const answer =
+      categories === FAILS ? { ...unmeasured, measuring: false, error: "EACCES" } : usage;
     const socket = await watchSocket(page);
     const { promise: ended, resolve: end } = Promise.withResolvers();
     socket.answer("GET", "/api/me/storage", { status: 200, body: unmeasured });
     socket.answer("GET", "/api/me/storage?wait=1", async () => {
       await ended;
-      return { status: 200, body: usage };
+      return { status: 200, body: answer };
     });
     await open(page, "conversations", { height: 4000, ...looks });
     const boxes = () =>
@@ -890,7 +904,9 @@ for (const [who, looks, categories] of [
     const before = await boxes();
     end();
     await expect(waiting).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    if (categories === FAILS)
+      await expect(page.locator(`${PAGE} [role=alert]`)).toContainText("EACCES");
+    else await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
     await page.waitForTimeout(500);
     expect(await boxes()).toEqual(before);
   });
