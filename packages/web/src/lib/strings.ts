@@ -3639,6 +3639,8 @@ export const zh = {
     oauthCodeRequired: "请粘贴授权页面上显示的授权码。",
     oauthTimedOut: "没有等到授权结果。可以改为手动填写授权码，或重新开始。",
     oauthRetry: "重新开始",
+    /** The key has arrived and only its saving failed: this saves it again. */
+    oauthSaveAgain: "重试",
     oauthErrors: {
       invalid_request: "授权请求被拒绝，请重新开始。",
       code_rejected: "该授权已失效：可能已过期或被用过，请重新开始。",
@@ -8309,6 +8311,15 @@ export const zh = {
     chooseDefaultModel: { text: "这个 Project 还没有默认模型", label: "选择模型" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      model_oauth_flow_not_found: "这次授权已经过期。请重新开始，再粘贴新的授权码。",
+      model_oauth_flow_used: "这次授权已经用过。请重新开始，再粘贴新的授权码。",
+      platform_auth_flow_not_found: "这次授权已经过期。请重新开始。",
+      platform_unreachable: "无法连接 Penguin Go。请检查网络，然后再试一次。",
+      platform_start_failed: "Penguin Go 未能开始授权。请稍后重新开始。",
+      modelscope_auth_flow_not_found: "这次授权已经过期。请重新开始。",
+      modelscope_unreachable: "无法连接魔搭的授权服务。请检查网络，然后重新开始。",
+      modelscope_rate_limited: "魔搭授权请求过于频繁，请等待倒计时结束后重新开始。",
+      modelscope_start_failed: "魔搭未能开始授权。请稍后重新开始。",
       invalid_credentials: "用户名或密码错误。",
       too_many_attempts: "登录失败次数过多，请稍后重试。",
       password_mismatch: "当前密码不正确。",

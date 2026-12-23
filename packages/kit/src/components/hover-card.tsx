@@ -1,11 +1,15 @@
 "use client"
 
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card"
+import { closesWithPage, portalOfPage } from "../lib/page-overlays"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
+const HoverCardRoot = closesWithPage(PreviewCardPrimitive.Root)
+const PagePortal = portalOfPage(PreviewCardPrimitive.Portal)
+
 function HoverCard({ ...props }: PreviewCardPrimitive.Root.Props) {
-  return <PreviewCardPrimitive.Root data-slot="hover-card" {...props} />
+  return <HoverCardRoot data-slot="hover-card" {...props} />
 }
 
 function HoverCardTrigger({ ...props }: PreviewCardPrimitive.Trigger.Props) {
@@ -28,7 +32,7 @@ function HoverCardContent({
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
   return (
-    <PreviewCardPrimitive.Portal data-slot="hover-card-portal">
+    <PagePortal data-slot="hover-card-portal">
       <PreviewCardPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
@@ -46,7 +50,7 @@ function HoverCardContent({
           {...props}
         />
       </PreviewCardPrimitive.Positioner>
-    </PreviewCardPrimitive.Portal>
+    </PagePortal>
   )
 }
 

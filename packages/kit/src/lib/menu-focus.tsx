@@ -1,6 +1,7 @@
 import * as React from "react"
 import type { Menu } from "@base-ui/react/menu"
 import { isApplePlatform } from "./hotkey"
+import { usePageLeft } from "./page-overlays"
 import { dropHeldKey, giveFocus, mouseInHand, origins, standOf, type Stand } from "./return-focus"
 
 type Place = Menu.Popup.Props["finalFocus"]
@@ -131,10 +132,13 @@ function useMenuFocus(
   own: Place
 ): Pick<Menu.Popup.Props, "render" | "finalFocus" | "onContextMenu"> {
   const back = React.useRef<Stand | null>(null)
+  const isPageLeft = usePageLeft()
   // As the popup leaves the page, for what `MenuPopup` did not reach: a menu that closes without a
   // motion takes the focus with it, onto the page itself. Another menu that opened while this one
   // faded keeps the focus it has.
   const finalFocus: Place = (by) => {
+    // The page that comes has the focus.
+    if (isPageLeft()) return false
     const named = typeof own === "function" ? own(by) : typeof own === "object" ? own?.current : own
     if (named === false || named instanceof HTMLElement) return named
     const lost = () => {

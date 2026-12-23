@@ -68,6 +68,11 @@
   inherits: false;
   initial-value: 0px;
 }
+@property --fold-foot {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 /* The own inset and margin of a box that reaches back over the sidebar's place (`data-fold-reach`),
    how far its margins take it over the box it is in, and how far it reaches: measured, for
    `--sidebar-width` ends at what a page or a dock holds (styles.css). */
@@ -185,6 +190,7 @@
     --fold-rail: var(--sidebar-width-icon);
     --fold-stop: var(--shell-nav-end);
     --fold-gap: calc(var(--spacing) * 2);
+    --fold-foot: var(--rail-foot);
     display: block;
     position: absolute;
     pointer-events: none;
@@ -646,7 +652,7 @@
   }
   /* The three icons over the account's picture (sidebar/account-footer.tsx): the lists end above
      them, so none of a list's own lies under one. */
-  .pk-sidebar-container {
+  .ui-shell {
     --rail-foot: calc(var(--spacing) * 19.5);
   }
   .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
@@ -655,18 +661,23 @@
   .sidebar-foot-rail {
     position: absolute;
     inset-block-end: calc(100% - var(--spacing) * 1.5);
-    inset-inline: calc(var(--spacing) * 2);
+    inset-inline-start: calc(var(--spacing) * 2);
+    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
     border-radius: var(--radius-md);
   }
   .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"],
-  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-only="open"] {
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-sidebar-container
+    [data-only="open"]:not(.sidebar-foot > *) {
     opacity: 0;
   }
   /* The rail's part lies over the lists until the fold is over: the rows seen there take the press. */
-  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"] {
+  .ui-shell[data-sidebar="expanded"]
+    .pk-sidebar-container
+    [data-only="rail"]:not(.sidebar-foot-rail) {
     pointer-events: none;
   }
   .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],

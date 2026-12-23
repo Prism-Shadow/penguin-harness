@@ -242,6 +242,7 @@ import {
   MENU_KEY,
   ThingMenu,
   copyAndSay,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
@@ -1177,12 +1178,7 @@ export function ModelsPage() {
 
   const load = useCallback(async () => {
     if (!projectId) return;
-    setRows(null);
     setLoadError(null);
-    // Speed results are keyed by (provider, model_id) only, so another Project's identically
-    // named model would inherit a timing measured against a different endpoint and key —
-    // drop them along with the rows they annotate whenever the active Project changes.
-    setSpeedResults(new Map());
     try {
       adopt(await api.getModels(projectId, null));
     } catch (e) {
@@ -1200,9 +1196,23 @@ export function ModelsPage() {
     }
   }, [projectId, adopt]);
 
-  useEffect(() => {
+  /** Reads the table from nothing. */
+  const reload = useCallback(() => {
+    setRows(null);
+    // Speed results are keyed by (provider, model_id) only, so another Project's identically
+    // named model would inherit a timing measured against a different endpoint and key —
+    // drop them along with the rows they annotate whenever the active Project changes.
+    setSpeedResults(new Map());
     void load();
   }, [load]);
+
+  // Back on the page, its table stands until the new one is here, and so does a dialog open on it.
+  const readFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (readFor.current === projectId) void load();
+    else reload();
+    readFor.current = projectId;
+  }, [projectId, load, reload]);
 
   /**
    * A tool model's "Use model": the model is chosen for every binding it can serve and is not
@@ -2162,7 +2172,7 @@ export function ModelsPage() {
       </DialogPresence>
 
       {/* NOT gated on `rows`, unlike its neighbours. This dialog outlives a table reload: it
-          stays open after the key lands to report the outcome, and `load()` blanks `rows` on
+          stays open after the key lands to report the outcome, and `reload()` blanks `rows` on
           its first line, so gating it there would unmount it mid-flow — and its mount effect
           opens a NEW authorization, which is how a completed authorization ended up offering
           itself again. `count` is only read while the flow is still running, so a reload's
@@ -2180,7 +2190,7 @@ export function ModelsPage() {
             texts={oauthKeyAuth.texts}
             onClose={() => {
               setOauthFor(null);
-              if (keyLanded.current) void load();
+              if (keyLanded.current) reload();
               endConnect();
             }}
             onApplied={(_applied, offer) => {
@@ -2198,9 +2208,9 @@ export function ModelsPage() {
               // The reload waits for the dismissal rather than racing the open dialog: the key
               // was written server-side, so the table in hand is stale in exactly one place, and
               // reloading brings the masked key back. Gated on a key having landed, because
-              // `load` also drops this Project's speed results — measurements that cost real API
+              // `reload` also drops this Project's speed results — measurements that cost real API
               // quota and live only in page memory — and a cancelled flow changed nothing.
-              if (keyLanded.current) void load();
+              if (keyLanded.current) reload();
               endConnect();
             }}
             onApplied={(_applied, offer) => {
@@ -2536,11 +2546,7 @@ function AddGroupDialog({
   /** Says what is wrong on this render and puts the caret in the first wrong field. */
   const flagWrong = () => {
     setSubmitted(true);
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-        ?.focus(),
-    );
+    focusFirstInvalid();
   };
 
   const confirmCreate = () => {
@@ -3989,11 +3995,7 @@ function ModelDialog({
   const check = (): boolean => {
     setSubmitted(true);
     if (valid) return true;
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-        ?.focus(),
-    );
+    focusFirstInvalid();
     return false;
   };
   // A wrong field inside the closed fold opens it, so no error is said out of view.
@@ -5107,8 +5109,15 @@ function ModelOAuthDialog({
   // A flow is opened as soon as the dialog shows, so the authorize URL is already in hand
   // when the button is pressed — window.open then runs inside that click's own user
   // activation, which is what keeps a popup blocker out of the way.
+  // The effect also runs as the page comes back to the screen: the flow in hand goes on, and one
+  // the server opened meanwhile is taken.
+  const start = useRef<{ asked: string } | null>(null);
   useEffect(() => {
-    let cancelled = false;
+    const asked = JSON.stringify([projectId, provider.id, manual, attempt]);
+    if (start.current?.asked === asked) return;
+    // Its own mark: a switch to the code and back asks for the same again.
+    const mine = { asked };
+    start.current = mine;
     setPhase("starting");
     setFlow(null);
     setError(null);
@@ -5119,19 +5128,16 @@ function ModelOAuthDialog({
           provider: provider.id,
           mode: manual ? "manual" : "callback",
         });
-        if (cancelled) return;
+        if (start.current !== mine) return;
         if (!manual && res.mode === "manual") setRedirectRefused(true);
         setFlow(res);
         setPhase("ready");
       } catch (e) {
-        if (cancelled) return;
+        if (start.current !== mine) return;
         setError(failureNode(e, { what: "a model provider's authorization could not start" }));
         setPhase("failed");
       }
     })();
-    return () => {
-      cancelled = true;
-    };
   }, [projectId, provider.id, manual, attempt]);
 
   // Redirect mode: the outcome lands on the server, so this tab only learns of it by asking.

@@ -13,6 +13,7 @@
  * drops prior scopes (disposing any stashed AttachmentTrays cleanly), and standalone tests that
  * mount components outside a provider receive `null` scope and never leak state across tests.
  */
+import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import type { SavedLine } from "./reading-line";
 import { createContext, createElement, useContext, useMemo, type Key, type ReactNode } from "react";
 import type {
@@ -95,6 +96,10 @@ export interface SessionUiSnapshot {
   filesUntil?: number;
   composer: SessionComposerUiState;
   panels: SessionPanelsUiState;
+  /** While its message box is on the page: takes `recalled` into the box. */
+  takeRecalled?: () => void;
+  /** A queued message taken back that no box had when it came, and the draft `text` with it. */
+  recalled?: { message: RecalledMessageResponse; text: string };
 }
 
 export interface SessionUiContextValue {

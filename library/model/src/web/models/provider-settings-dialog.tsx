@@ -71,7 +71,12 @@ import {
 } from "../../model-catalog/index";
 
 import * as api from "@prismshadow/penguin-web/internal";
-import { formatDateTime, S, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  formatDateTime,
+  S,
+  toastApiError,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
 import { protocolPathForModel } from "./protocol-path";
 import { ProtocolSuffixMenu } from "./protocol-suffix";
 import {
@@ -503,11 +508,7 @@ export function ProviderSettingsDialog({
             if (!form.dirty || busy) return;
             setSubmitted(true);
             if (urlProblem !== null) {
-              requestAnimationFrame(() =>
-                document
-                  .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-                  ?.focus(),
-              );
+              focusFirstInvalid();
               return;
             }
             void save();
