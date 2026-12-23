@@ -32,6 +32,7 @@ import {
   ConfirmationActions,
   ConfirmationDescription,
   ConfirmationTitle,
+  cn,
   Diff,
   DiffContent,
   Image,
@@ -54,11 +55,16 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit";
 import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
-import { ApprovalRequest, RequestStart } from "./approval-request";
+import { ANSWERS, ApprovalRequest, HEAD, RequestStart } from "./approval-request";
 import { LinkedText, findPlainWebUrls } from "./linked-text";
-import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
+import {
+  DETACHED_TOOL_NOTE_PREFIX,
+  textLabel,
+  visibleText,
+} from "@prismshadow/penguin-core/interfaces";
 
 import {
+  EARLY_RING,
   S,
   approvalKey,
   elidedArgumentsPreview,
@@ -67,9 +73,10 @@ import {
   routedUrl,
   stripAnsi,
   toolDisplayName,
+  useStood,
   useTheme,
 } from "@prismshadow/penguin-web/internal";
-import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
+import type { PendingApproval, ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { refreshApprovalKeys, useApprovalKey, useApprovalKeys } from "./approval-keys";
@@ -402,7 +409,15 @@ function toolState(item: ToolCallItem, state: RunState): ToolState {
 }
 
 /** Text that may be cut, with its whole form one hover away when it differs. */
-function Hinted({ text, full, children }: { text: string; full?: string | null | undefined; children: ReactElement }) {
+function Hinted({
+  text,
+  full,
+  children,
+}: {
+  text: string;
+  full?: string | null | undefined;
+  children: ReactElement;
+}) {
   if (!full || full === text) return children;
   return (
     <Tooltip>
@@ -417,7 +432,15 @@ function Hinted({ text, full, children }: { text: string; full?: string | null |
  * scrolled to its end while it streams, left where the reader put it once settled. A failed
  * call's output is the well's "Failed" form.
  */
-function OutputBlock({ text, streaming, failed }: { text: string; streaming: boolean; failed: boolean }) {
+function OutputBlock({
+  text,
+  streaming,
+  failed,
+}: {
+  text: string;
+  streaming: boolean;
+  failed: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!streaming) return;
@@ -458,7 +481,15 @@ function ParameterValue({ value }: { value: unknown }) {
  * in a code well. Arguments that do not parse (still streaming, or folded by a history window)
  * show as they are in the tool's code well.
  */
-function ToolArguments({ name, text, said }: { name: string; text: string; said: ReadonlySet<string> }) {
+function ToolArguments({
+  name,
+  text,
+  said,
+}: {
+  name: string;
+  text: string;
+  said: ReadonlySet<string>;
+}) {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -507,25 +538,34 @@ function ToolArguments({ name, text, said }: { name: string; text: string; said:
 
 /** The block that asks, with the two answers and the keys that give them (approval-keys.ts). */
 function WaitingApproval({
+  asked,
   onDecide,
   children,
 }: {
+  /** The question itself, by its id where it has one: the same call asked again is another one. */
+  asked: string | PendingApproval;
   onDecide: (decision: "allow" | "deny") => Promise<void>;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const counts = useStood(ref, asked, HEAD);
   const live = useApprovalKeys(ref);
   const keys = { allow: useApprovalKey("allow", live), deny: useApprovalKey("deny", live) };
   return (
-    <Confirmation ref={ref} state="approval-requested" shortcutsLive={live} className="ms-6">
+    <Confirmation
+      ref={ref}
+      state="approval-requested"
+      shortcutsLive={live}
+      className={cn("ms-6", EARLY_RING)}
+    >
       {children}
-      <ConfirmationActions>
+      <ConfirmationActions className={ANSWERS}>
         <RequestStart card={ref} />
         <ConfirmationAction
           decision="deny"
           aria-label={S.chat.deny}
           {...keys.deny}
-          onClick={() => onDecide("deny")}
+          onClick={() => counts() && onDecide("deny")}
         >
           {S.chat.deny}
         </ConfirmationAction>
@@ -533,7 +573,7 @@ function WaitingApproval({
           decision="allow"
           aria-label={S.chat.approve}
           {...keys.allow}
-          onClick={() => onDecide("allow")}
+          onClick={() => counts() && onDecide("allow")}
         >
           {S.chat.approve}
         </ConfirmationAction>
@@ -618,11 +658,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
     denied ??
     exitText(item) ??
     (background ? S.chat.backgroundCall : undefined);
-  const metaMounted = usePresence(
-    metaRef,
-    duration !== undefined || note !== undefined,
-    false,
-  );
+  const metaMounted = usePresence(metaRef, duration !== undefined || note !== undefined, false);
 
   return (
     <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
@@ -643,12 +679,13 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
               // Beside a path the description takes its own width at most, and the path the rest.
               className={shown.target !== undefined ? "max-w-1/2 flex-initial" : undefined}
             >
-              {shown.description}
+              {textLabel(shown.description)}
             </ToolTarget>
           )}
           {shown.target !== undefined && (
             <ToolTarget data-detail={shown.target.key} code={shown.target.code}>
-              {shown.target.text}
+              {/* No mark in the text turns the row around, or hides in a path. */}
+              {(PATH_KEYS.has(shown.target.key) ? visibleText : textLabel)(shown.target.text)}
             </ToolTarget>
           )}
           {metaMounted && (
@@ -732,6 +769,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           {pending && (
             // What is approved is what the approval itself carries: the whole call.
             <WaitingApproval
+              asked={pending.id ?? pending}
               onDecide={(d) => ctx.onApprove(item.toolCallId, d, ctx.origin, pending.id)}
             >
               <ConfirmationTitle>{shownName}</ConfirmationTitle>
@@ -756,7 +794,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                       {S.chat.approvalPolicyReason[1]}
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
+                  <TooltipContent className="max-w-xs">
+                    {S.chat.approvalPolicyReasonHint}
+                  </TooltipContent>
                 </Tooltip>
               )}
             </WaitingApproval>
