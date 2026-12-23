@@ -3,9 +3,8 @@
  * for STOOD_MS.
  *
  * A question can come up right under the pointer: the next one as the one before it is answered,
- * the same call asked again, a card that moves as something above it closes. The second press of a
- * double click, or a hand already on its way, would answer what nobody has read. So a press counts
- * only then, whatever gives it: a mouse, a finger or a key.
+ * the same call asked again, a card that moves as something above it closes. So a press counts once
+ * it has stood, whatever gives it: a mouse, a finger or a key.
  *
  * The buttons look the same all the while. A press that comes too early decides nothing, and the
  * card says so: it is ringed. A press on the card itself also brings the focus to it, unless that is
