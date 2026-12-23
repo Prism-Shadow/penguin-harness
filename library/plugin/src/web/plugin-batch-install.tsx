@@ -20,7 +20,15 @@
  *   commit point (the server re-assembling) says 「正在完成…」 and has no cancel; a running row on
  *   a server that never said it can cancel has none either.
  */
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   Alert,
   AlertDescription,
@@ -511,7 +519,9 @@ export function PluginBatchInstallModal({
   /** With `inlinePortal`, the panel is portalled here: inside the caller's own focus scope. */
   const hostRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // An insertion effect ends as the dock is taken down. The other effects also end, and run again,
+  // as its page is left and comes back; the download goes on through that.
+  useInsertionEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -522,9 +532,11 @@ export function PluginBatchInstallModal({
   const incomingKey = `${jobId ?? ""}:${incomingItems
     .map((i) => `${batchItemKey(i)}@${i.version ?? ""}`)
     .join("|")}`;
+  const reviewedKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!open) return;
-    if (runningRef.current) return;
+    if (!open) reviewedKey.current = null;
+    if (!open || runningRef.current || reviewedKey.current === incomingKey) return;
+    reviewedKey.current = incomingKey;
     lockedJobRef.current = null;
     setLockedJob(null);
     setPhase("review");
