@@ -30,3 +30,19 @@ describe("SidebarContent scroll fade (d6 K1-01, d5 K1-06)", () => {
     expect(guarded).not.toContain("--scroll-fade-b-size")
   })
 })
+
+describe("The shared scroll fade lists", () => {
+  // The utility's nested rules compile to `:is(<the whole list>):focus-visible`, which weighs as much
+  // as the heaviest selector. One `[data-wrap]` in the list made a dialog body's focus rule outrank
+  // its own "nothing overflows, no fade".
+  it.each(["x", "y"])("scroll-fade-%s: every selector weighs one class", (axis) => {
+    const list = css.match(new RegExp(`\\n((?: {2}[.:][^\\n]*\\n)+) {4}@apply scroll-fade-${axis};`))?.[1]
+    const selectors = list!
+      .replace(/:where\((?:[^()]|\([^()]*\))*\)/g, "")
+      .replace(/:is\(|\)|\{/g, "")
+      .split(",")
+      .map((selector) => selector.trim())
+    expect(selectors).toContain(".pk-code-block-content")
+    for (const selector of selectors) expect(selector).toMatch(/^\.[\w-]+( \*)?$/)
+  })
+})

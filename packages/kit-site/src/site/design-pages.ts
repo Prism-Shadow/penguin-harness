@@ -20,7 +20,7 @@ export type DesignPage = {
 /** The sidebar groups. The first has no label: Overview and Principles head the section. */
 export const designGroups: { id: string; title?: { en: string; zh: string }; slugs: string[] }[] = [
   { id: "design", slugs: ["index", "principles"] },
-  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "motion", "iconography", "app-icons", "tokens"] },
+  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "menus", "motion", "iconography", "app-icons", "tokens"] },
   { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["writing", "terminology"] },
 ]
 
@@ -40,6 +40,7 @@ export const designPages: DesignPage[] = [
   page("density", "Density and spacing", "密度与间距", "32px controls on a 4px grid.", "32px 的控件，4px 的网格。", ["Density and spacing", "Theme packs"]),
   page("long-content", "Long content", "长内容", "Long names, paths and numbers never widen the page.", "长名称、路径和数字绝不撑宽页面。", ["Long content"]),
   page("focus", "Focus and state", "焦点与状态", "Keyboard focus is always visible.", "键盘焦点始终可见。", ["Focus and state"]),
+  page("menus", "Menus", "菜单", "One menu per thing: words, groups and a key for every action.", "每个对象一份菜单：文字、分组，每个操作一个键。", ["Menus"]),
   page("motion", "Motion", "动效", "Quick and quiet. What moves runs on a spring.", "快而安静。会移动的东西都用弹簧。", ["Motion"]),
   page("iconography", "Iconography", "图标", "Lucide for components, Kubai for PenguinHarness’s sidebar, Simple Icons for brand marks.", "组件用 Lucide，PenguinHarness 的侧边栏用 Kubai，品牌标志用 Simple Icons。", ["Iconography"]),
   page("app-icons", "App icons", "应用图标", "Our apps wear crafted full-colour icons; any other app names a Lucide icon in its manifest.", "我们的应用用精心绘制的全彩图标；其他应用在清单里声明一个 Lucide 图标。"),
