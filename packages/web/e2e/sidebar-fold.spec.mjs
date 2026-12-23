@@ -19,6 +19,7 @@
  *   says the width one sees.
  * - And help, the archived chats and Settings are at the foot in both states: after the account's
  *   name, and folded over its picture.
+ * - And the organization's row leaves a Project's name out before it is cut to a letter or two.
  * - And the row that has the keyboard's focus keeps it, a folded channel's unread count is at
  *   its icon's corner, and a channel that fails to load says so clear of the card's corners.
  * - Given reduced motion, the fold is there on the next frame.
@@ -26,6 +27,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -731,6 +733,74 @@ test("a folded channel shows that messages wait beside its icon, which stays who
   expect(seen.dot).toBeGreaterThan(4);
   expect(seen.aside).toBeGreaterThan(-0.5);
   await expect(row).toHaveAccessibleName(/3/);
+});
+
+test("the organization's row leaves out a Project's name that would be cut to a letter or two", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_project_name", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "marketplace", name: "Plugin Marketplace", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  // Messages wait in its channel, so their count stands in the row as well.
+  const path = `/api/projects/${id}/organizations/marketplace/channels`;
+  const { channels } = await (await page.request.get(`${BASE}${path}`)).json();
+  const body = { channels: channels.map((channel) => ({ ...channel, unread: 3 })) };
+  (await watchSocket(page)).answer("GET", path, { status: 200, body });
+  await page.goto(`${BASE}/org`);
+  const row = page.locator('[data-slot="sidebar-container"] .sidebar-row').first();
+  /** What the row shows of a text: its width on screen and the width it would like. */
+  const shown = (text) =>
+    row.evaluate((el, text) => {
+      const find = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (find.nextNode() && find.currentNode.data !== text);
+      const cut = find.currentNode.parentElement;
+      const box = cut.getBoundingClientRect();
+      const inRow = box.top < el.getBoundingClientRect().bottom - 1;
+      return { width: inRow ? box.width : 0, whole: cut.scrollWidth, x: box.x, end: box.right };
+    }, text);
+  for (const [lang, state] of [
+    ["zh", "运行中"],
+    ["en", "Running"],
+  ]) {
+    await setAccountPrefs(page.request, { lang });
+    for (const name of ["App", "发布流程与插件市场", "Release pipeline and plugins"]) {
+      const renamed = await page.request.patch(`${BASE}/api/projects/${id}`, { data: { name } });
+      expect(renamed.ok(), await renamed.text()).toBe(true);
+      // The narrowest a reader can drag it, the theme's own, and the widest.
+      const cases = { narrowest: "232", default: null, widest: "480" };
+      for (const [at, width] of Object.entries(cases)) {
+        await page.evaluate((width) => {
+          if (width === null) localStorage.removeItem("penguin.sidebarWidth");
+          else localStorage.setItem("penguin.sidebarWidth", width);
+        }, width);
+        await page.reload();
+        await expect(row).toContainText(name);
+        await expect(row.getByText("3", { exact: true })).toBeVisible();
+        const what = `${lang}, ${name}, ${at}`;
+        const [project, organization, pill, count] = [
+          await shown(name),
+          await shown("Plugin Marketplace"),
+          await shown(state),
+          await shown("3"),
+        ];
+        // Some four letters of it, the whole of a shorter one, or nothing.
+        if (project.width > 0)
+          expect(project.width, what).toBeGreaterThan(Math.min(47, project.whole - 1));
+        // Nothing of it beside a name that is cut: the name has the room.
+        if (organization.width < organization.whole - 1) expect(project.width, what).toBe(0);
+        if (at === "widest") expect(project.width, what).toBeGreaterThan(47 * (name !== "App"));
+        expect(pill.width, what).toBeGreaterThan(pill.whole - 1);
+        expect(count.x - pill.end, what).toBeGreaterThan(4);
+        await expect(row).toHaveAccessibleName(new RegExp(name));
+      }
+    }
+  }
 });
 
 test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
