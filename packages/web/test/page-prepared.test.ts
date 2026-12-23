@@ -6,8 +6,8 @@
  * - The page on screen is left from the press on, also before the new address is rendered: the
  *   keyboard is with the box that holds what is typed for the next one (type-ahead.ts in
  *   library/session), and a key that nobody takes does not reach what listens for it there.
- * - Given an entry of a menu led to the next page, that box has the keyboard once the menu closes,
- *   and leaves it alone while the menu stays open.
+ * - Given an entry of a menu led to the next page, that box has the keyboard as the menu closes,
+ *   before the menu gives it back to its button, and leaves it alone while the menu stays open.
  * - Given a deletion leads to the next page, that box does not come: what is typed on was meant for
  *   the conversation that has gone. The one a person asks for after it has the box again.
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
@@ -176,11 +176,15 @@ it("holds what is typed after an entry of a menu that led to another conversatio
 
   // The menu closes in the step that asks for the page.
   open();
+  let next: string | undefined;
   await run(() => {
     void router.navigate("/chat/held");
     close();
+    // The menu gives the focus back to its button now, and the next letter may come.
+    queueMicrotask(() => (next = typedFor()));
   });
-  await waitFor(() => typedFor() === "held");
+  expect(next).toBe("held");
+  expect(typedFor()).toBe("held");
   menu.remove();
 });
 

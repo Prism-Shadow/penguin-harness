@@ -458,15 +458,26 @@ export function DockPanel({
       horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
     ) ?? null;
 
-  const [column, setColumn] = useState({ host: 0, area: 0 });
+  const [column, setColumn] = useState({ host: 0, area: 0, find: 0 });
+  /** The toolbar's height without a find bar. */
+  const toolbarRest = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!horizontal) return;
     const host = rootRef.current?.closest<HTMLElement>("[data-dock-host]");
     const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
     if (!host || !area) return;
     const measure = () => {
-      const next = { host: host.clientHeight, area: area.clientHeight };
-      setColumn((last) => (next.host === last.host && next.area === last.area ? last : next));
+      // In parts of a pixel: rounded, a find bar's line would move the dock's edge by one.
+      const whole = host.getBoundingClientRect().height;
+      const below = area.getBoundingClientRect().height;
+      const toolbar = whole - below;
+      if (host.querySelector("[data-session-toolbar][data-find-open]") === null)
+        toolbarRest.current = toolbar;
+      const find = Math.max(0, toolbar - (toolbarRest.current ?? toolbar));
+      const next = { host: whole, area: below, find };
+      setColumn((last) =>
+        next.host === last.host && next.area === last.area && next.find === last.find ? last : next,
+      );
     };
     measure();
     // In the frame that measured: a plain update would lay the inside out one frame after the box.
@@ -576,8 +587,11 @@ export function DockPanel({
   // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
   // the box's text as it is: the dock follows by layout, and an opening under way goes on. Where the
   // window changes the composer too (its limit, or how its words wrap), the dock follows that at
-  // once as well.
+  // once as well. A toolbar that takes a line or gives it back (the find bar's) changes the text and
+  // not the height, so the dock, and the composer over it, stand still.
+  const toolbar = column.host === 0 ? null : column.host - column.area;
   const [lastBottom, setLastBottom] = useState({
+    toolbar,
     max: bottomMax,
     height: bottomHeight,
     box: bottomBox,
@@ -589,13 +603,11 @@ export function DockPanel({
       lastBottom.height !== bottomHeight ||
       lastBottom.box !== bottomBox)
   ) {
-    setLastBottom({ max: bottomMax, height: bottomHeight, box: bottomBox, composer });
-    if (
-      bottomBox !== lastBottom.box &&
-      ((composer !== lastBottom.composer && composerChangedByRoom()) ||
-        (bottomMax < lastBottom.max && bottomHeight < lastBottom.height))
-    )
-      setSnap(true);
+    setLastBottom({ toolbar, max: bottomMax, height: bottomHeight, box: bottomBox, composer });
+    const toolbarMoved = lastBottom.toolbar !== null && toolbar !== lastBottom.toolbar;
+    const composerGave = composer !== lastBottom.composer && composerChangedByRoom();
+    const gaveWay = bottomMax < lastBottom.max && bottomHeight < lastBottom.height;
+    if (bottomBox !== lastBottom.box && (toolbarMoved || composerGave || gaveWay)) setSnap(true);
   }
   useEffect(() => {
     if (!snap) return;

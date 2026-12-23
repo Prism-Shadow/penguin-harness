@@ -93,7 +93,9 @@ export function DockStartPage({
             moveFocusInGrid(event, event.currentTarget.querySelectorAll("button"));
           }}
           className={cn(
-            "m-auto grid w-full grid-cols-2 gap-1 px-(--dock-gutter) py-3 sm:grid-cols-3",
+            // Up to three columns, by the panel's own width (a sidebar can leave it a phone's in a
+            // wide window) and by the text size; a name that still has no room takes two lines.
+            "m-auto grid w-full grid-cols-[repeat(auto-fill,minmax(max(7.75rem,(100%-2*var(--spacing))/3),1fr))] gap-1 px-(--dock-gutter) py-3",
             !settled && "opacity-0",
           )}
         >
@@ -109,7 +111,7 @@ export function DockStartPage({
                   className="h-auto w-full justify-start gap-3 px-2 py-1.5 text-start font-normal whitespace-normal"
                 >
                   <ToolIcon id={choice.key} icon={choice.icon} size={24} />
-                  <span className="min-w-0 flex-1 truncate text-sm">{choice.name}</span>
+                  <span className="min-w-0 flex-1 text-sm wrap-anywhere">{choice.name}</span>
                 </Button>,
               )}
             </li>

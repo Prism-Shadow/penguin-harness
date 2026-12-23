@@ -5,16 +5,17 @@
  * rather than the viewport's, since a panel in a dock may have far less room than the window.
  */
 
-/** Below this panel width the tree and the preview no longer fit side by side. */
+/** Below this panel width the tree and the preview no longer fit side by side, at the usual text size. */
 export const TREE_LAYOUT_MIN_WIDTH = 480;
 
 /**
  * Whether the panel falls back to the single-column drill-down (tree or preview, never
  * both). An unmeasured width (0, before the first ResizeObserver callback) keeps the
- * two-pane default rather than flashing the fallback for a frame.
+ * two-pane default rather than flashing the fallback for a frame. `textScale` is the text size as
+ * a multiple of the usual one: larger names and buttons need a wider panel for both.
  */
-export function isNarrowLayout(panelWidth: number): boolean {
-  return panelWidth > 0 && panelWidth < TREE_LAYOUT_MIN_WIDTH;
+export function isNarrowLayout(panelWidth: number, textScale = 1): boolean {
+  return panelWidth > 0 && panelWidth < TREE_LAYOUT_MIN_WIDTH * Math.max(1, textScale);
 }
 
 /** Narrowest the tree pane may be dragged: below this a nested name is all ellipsis. */
