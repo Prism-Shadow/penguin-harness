@@ -99,6 +99,7 @@
 @source inline("[&_.recharts-surface]:outline-hidden");
 @source inline("[&_[class*='-axis-tick-value']]:fill-muted-foreground");
 @source inline("[&_[class*='recharts-zIndex-layer']]:outline-hidden");
+@source inline("[&_[data-slot=button]]:justify-start");
 @source inline("[&_a]:hover:text-foreground");
 @source inline("[&_a]:underline");
 @source inline("[&_a]:underline-offset-3");
