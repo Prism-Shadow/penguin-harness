@@ -8,8 +8,10 @@ import { useEffect } from "react";
 
 function fetchCodeFont(): void {
   const names = getComputedStyle(document.documentElement).getPropertyValue("--ui-font-mono");
+  // The first one draws the code. The others would be fetched as well, the one for Chinese too.
+  const first = names.split(",")[0]?.trim();
   // A font that can't be had is no fault here: the text says so by its looks, as without this.
-  if (names) document.fonts?.load(`1em ${names}`).catch(() => undefined);
+  if (first) document.fonts?.load(`1em ${first}`).catch(() => undefined);
 }
 
 export function useCodeFontEarly(): void {
