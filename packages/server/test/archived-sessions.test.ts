@@ -301,6 +301,7 @@ describe("the archive page", () => {
     const ends: Array<() => void> = [];
     const run = async (sessionId: string) => {
       t.deps.manager.adopt(
+        t.deps.sessionsRepo.findById(sessionId)!,
         fakeSession(sessionId, {
           async *run() {
             yield requestBegin();
