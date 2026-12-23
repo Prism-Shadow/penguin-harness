@@ -2,6 +2,7 @@ import * as React from "react"
 import { isApplePlatform } from "./hotkey"
 
 const IN_MENU = '[role="menu"]'
+const CLOSING_MENU = `${IN_MENU}:not([data-open])`
 /** What Base UI lays over the page behind an open menu. */
 const BACKDROP = '[role="presentation"][data-base-ui-inert]'
 
@@ -82,10 +83,11 @@ function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
       <MenuPopup {...props} open={state.open} back={back} fromKey={fromKey} />
     ),
     // As the popup leaves the page, for what the above did not reach: a menu that closes without a
-    // motion takes the focus with it, onto the page itself.
+    // motion takes the focus with it, onto the page itself. Another menu that opened while this one
+    // faded keeps the focus it has.
     finalFocus: () => {
       const at = document.activeElement
-      const lost = at === null || at === document.body || at.closest(IN_MENU) !== null
+      const lost = at === null || at === document.body || at.closest(CLOSING_MENU) !== null
       return lost && (back.current ?? toTrigger)
     },
     // A right-click on an open menu brings up no other.
