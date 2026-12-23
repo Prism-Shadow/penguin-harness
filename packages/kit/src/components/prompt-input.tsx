@@ -425,7 +425,7 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
 }
 
 // A higher box is not stepped over: the hint would stand too far from its item.
-const LOW_BOX = 160
+const LOW_BOX = 240
 
 /** The way from an item of the row, `height` high and centred in it, up over a low box; else 0. */
 function overLowBox(row: HTMLElement | null | undefined, height: number) {
