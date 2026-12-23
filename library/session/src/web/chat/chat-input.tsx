@@ -1817,7 +1817,8 @@ export function ChatInput({
 
   /**
    * The limit that a press beside the emptied field took away, until the person's next press or
-   * key: if that same press leaves the page, the limit stands again.
+   * key: if that same press leaves the page, the limit stands again. Not once that press sent the
+   * goal or ended goal mode.
    */
   const goalBudgetEmptiedRef = useRef<string | null>(null);
   useCloseWithPage(
@@ -1855,6 +1856,7 @@ export function ChatInput({
    */
   const toggleGoal = useCallback(
     (on: boolean) => {
+      goalBudgetEmptiedRef.current = null;
       setGoalOn(on);
       setGoalBudgetOpen(false);
       setGoalBudgetDraft("");
@@ -2874,6 +2876,7 @@ export function ChatInput({
         for (const part of await tray.imageParts(machineId)) {
           goalInput.push({ type: "image_url", ...part });
         }
+        goalBudgetEmptiedRef.current = null;
         const ok = await onSend(goalInput, { budget: goalBudget! }, sent);
         if (ok) {
           rememberRecentModel(projectId, modelRef);
