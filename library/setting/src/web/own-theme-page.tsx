@@ -94,38 +94,46 @@ const FONT_ICONS: Readonly<Record<OwnFontKind, RowIcon>> = {
 /** Longer than the pause between two repeats of a held key. */
 const REST_MS = 120;
 
-/** `value` as it was when the hand last rested: with no pointer down and no key repeating. */
+/**
+ * `value` as the window wears it: a single change at once; while a pointer is down or a key
+ * repeats, once that is over.
+ */
 function useAtRest<T>(value: T): T {
   const [rested, setRested] = useState(value);
   const latest = useRef(value);
   const pressed = useRef(false);
+  const changedAt = useRef(Number.NEGATIVE_INFINITY);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [wait] = useState(() => () => {
-    clearTimeout(timer.current);
-    if (!pressed.current) timer.current = setTimeout(() => setRested(latest.current), REST_MS);
-  });
   useEffect(() => {
+    if (latest.current === value) return;
     latest.current = value;
-    wait();
-  }, [value, wait]);
+    const now = performance.now();
+    const repeats = now - changedAt.current < REST_MS;
+    changedAt.current = now;
+    clearTimeout(timer.current);
+    if (pressed.current) return;
+    if (!repeats) return setRested(value);
+    timer.current = setTimeout(() => setRested(latest.current), REST_MS);
+  }, [value]);
   useEffect(() => {
     const down = () => void (pressed.current = true);
     const up = () => {
       pressed.current = false;
-      wait();
+      clearTimeout(timer.current);
+      // After the change that the same event may still bring.
+      timer.current = setTimeout(() => setRested(latest.current));
     };
     const events = new AbortController();
     const options = { capture: true, signal: events.signal };
     window.addEventListener("pointerdown", down, options);
-    window.addEventListener("pointerup", up, options);
-    window.addEventListener("pointercancel", up, options);
-    // Let go outside the window.
-    window.addEventListener("blur", up, options);
+    // The last two: another window took the pointer, so no `pointerup` comes.
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"])
+      window.addEventListener(name, up, options);
     return () => {
       events.abort();
       clearTimeout(timer.current);
     };
-  }, [wait]);
+  }, []);
   return rested;
 }
 
