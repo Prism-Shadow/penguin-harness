@@ -1108,7 +1108,7 @@ export function DraftView({
         sending.end(null);
         if (lost && openRef.current) void askAfterLost();
         else {
-          toastApiError(e, modelRef ? { modelId: modelRef.modelId } : {});
+          toastApiError(e, modelRef ?? {});
           if (!lost) draftAgain();
         }
         return false;
@@ -1395,7 +1395,8 @@ export function DraftView({
         onSend={onSend}
         sendWaiting={sendWaiting || following || checking}
         sendChecking={checking}
-        modelsPending={models === null}
+        // Until the effect that picks the default one has run, too: an Enter in that moment waits.
+        modelsPending={models === null || (modelInfo === undefined && !noModel)}
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}

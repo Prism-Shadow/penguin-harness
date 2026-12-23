@@ -109,7 +109,6 @@ function FolderNameForm({
               aria-invalid={error !== undefined || undefined}
               value={form.draft}
               maxLength={FOLDER_NAME_MAX * 2}
-              autoFocus
               aria-describedby={`${id}-hint`}
               onChange={(e) => form.setDraft(e.target.value)}
             />

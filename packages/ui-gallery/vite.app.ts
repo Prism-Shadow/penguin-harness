@@ -10,6 +10,7 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import type { Plugin, PluginOption, UserConfig } from "vite";
 import { STATIC_BOOT_SCRIPT } from "../ui/src/boot";
 import { penguinUi } from "../ui/src/vite-plugin";
@@ -59,7 +60,7 @@ export function appDocumentPlugins(): PluginOption[] {
     mockWebNetwork(),
     workbenchAssets(),
     react(),
-    tailwindcss(),
+    minifySurely(tailwindcss({ optimize: false }), import.meta.url),
     penguinUi(),
     katexWoff2Only(),
     frameDocument(),

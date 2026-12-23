@@ -8,6 +8,7 @@ export default defineConfig({
     "src/avatar-limits.ts",
     "src/contained-file.ts",
     "src/errors.ts",
+    "src/given-up.ts",
     "src/heartbeat.ts",
     "src/data-dirs.ts",
     "src/declaration-files.ts",

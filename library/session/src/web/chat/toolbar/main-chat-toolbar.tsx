@@ -9,26 +9,14 @@
  */
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
-import { S, Truncated } from "@prismshadow/penguin-web/internal";
 
+import { ConversationTitle, PlainTitle } from "./conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
 import { useArrival } from "../arrival";
 import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
 import type { MainChatView } from "../body/main-chat-view";
-
-/**
- * The bar's title: the page's h1, in the kit's chat header title type (ChatHeaderTitle is an h2
- * and takes no `render`).
- */
-function ToolbarTitle({ title }: { title: string | null | undefined }) {
-  return (
-    <h1 className="flex min-w-0 font-heading text-sm font-medium leading-tight">
-      <Truncated text={title ?? S.chat.defaultSessionTitle} />
-    </h1>
-  );
-}
 
 const phoneBarCounts = new WeakMap<HTMLElement, number>();
 const phoneBarPendingFlush = new WeakSet<HTMLElement>();
@@ -100,7 +88,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
           className={BAR}
         >
           <ChatHeaderContent data-fold-title="">
-            <ToolbarTitle title={archivedRow.title} />
+            <PlainTitle title={archivedRow.title} />
           </ChatHeaderContent>
         </PhoneBarHeader>
       )}
@@ -112,7 +100,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
           className={BAR}
         >
           <ChatHeaderContent data-fold-title="" className="flex-row items-center gap-3">
-            <ToolbarTitle title={selected.title} />
+            <ConversationTitle session={selected} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
             <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
           </ChatHeaderContent>
