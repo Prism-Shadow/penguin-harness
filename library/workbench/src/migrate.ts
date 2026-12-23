@@ -131,15 +131,31 @@ export async function serializeAgentWorkbenches<T>(
   return next;
 }
 
+/** Whether both steps are over for this Agent, or were never needed: nothing is left to write. */
+async function nothingToMigrate(agentDir: string): Promise<boolean> {
+  const there = (...names: string[]) => exists(path.join(agentDir, ...names));
+  if (!(await there(".workbench-migration", "complete"))) {
+    const old = [[".workbench-migration", "ready"], ...pairs.map(([name]) => [name])];
+    if ((await Promise.all(old.map((names) => there(...names)))).some(Boolean)) return false;
+  }
+  const place = await fs.lstat(path.join(agentDir, "workbenches")).catch((e) => {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  });
+  return place === null || (place.isSymbolicLink() && (await there("agent_state", "workbenches")));
+}
+
 /**
  * Every one-time step an Agent's workbenches need, in order: the Workflow conversion, then the
  * move into Agent State (./migrate-state.ts). Serialized on the per-Agent barrier so it never
- * races Agent archive overwrites or folder mutations.
+ * races Agent archive overwrites or folder mutations. Every reader comes through here first, so
+ * once there is nothing to do it answers at once: a list never waits behind a write.
  */
-export function migrateWorkbenches(
+export async function migrateWorkbenches(
   agentDir: string,
   engine?: GitEngine | (() => GitEngine),
 ): Promise<string[]> {
+  if (await nothingToMigrate(agentDir)) return [];
   return serializeAgentWorkbenches(agentDir, async () => {
     // What the conversion has just published, the server wrote: no Agent is writing it.
     const converted = await convertWorkflows(agentDir);
