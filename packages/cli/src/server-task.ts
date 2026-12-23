@@ -18,7 +18,7 @@ import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
@@ -56,11 +56,18 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   return Number.isInteger(seq) ? { epoch: id.slice(0, sep), seq } : null;
 }
 
+/** Hears of an outage that outlasts the first tries: once when it does, once when it is over. */
+export interface OutageListener {
+  lost(detail: string): void;
+  back(): void;
+}
+
 /**
  * A Session's SSE subscription with Last-Event-ID reconnects. `next()` yields frames
  * across reconnects; `close()` ends it. A subscription that drops MID-TASK reconnects
  * up to `MAX_RECONNECTS` times with a short backoff (the counter resets whenever a
- * frame actually arrives); a still-failing stream throws to the consumer.
+ * frame actually arrives); a still-failing stream throws to the consumer, or, after
+ * `persist()`, goes on trying with growing pauses.
  */
 export class SessionStream {
   private lastEventId: string | undefined;
@@ -68,12 +75,25 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
+  private outage: OutageListener | null = null;
+  /** The outage under way has been told. */
+  private told = false;
+  /** Ends the pause before the next try. */
+  private wake: (() => void) | null = null;
+  /** The subscription was opened anew, and nobody has read its snapshot yet: see SessionView. */
+  reopened = false;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
   private through: { epoch: string; seq: number } | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
   queuedAtReady: ReadonlySet<string> = new Set();
 
   private static readonly MAX_RECONNECTS = 5;
+
+  /** How long to wait before a try, in ms: five quick ones, then ever longer up to 10 s. */
+  static pauseBefore(attempt: number): number {
+    const late = attempt - SessionStream.MAX_RECONNECTS;
+    return late <= 0 ? 300 * attempt : Math.min(2000 * 2 ** (late - 1), 10_000);
+  }
 
   constructor(
     private readonly client: ServerClient,
@@ -84,6 +104,20 @@ export class SessionStream {
   close(): void {
     this.closed = true;
     this.abort.abort();
+    this.wake?.();
+  }
+
+  /**
+   * From here on an outage is no end: the stream asks for the server until it is back, however
+   * long that takes. Only a server that answers and refuses (the Session is gone) ends it.
+   */
+  persist(outage: OutageListener): void {
+    this.outage = outage;
+  }
+
+  /** False from the moment the stream drops until a frame arrives again. */
+  get connected(): boolean {
+    return this.attempts === 0;
   }
 
   /**
@@ -129,7 +163,12 @@ export class SessionStream {
           await this.backoff();
           continue;
         }
+        if (this.attempts > 0) this.reopened = true;
         this.attempts = 0;
+        if (this.told) {
+          this.told = false;
+          this.outage?.back();
+        }
         if (value.id !== undefined) this.lastEventId = value.id;
         if (this.covered(value)) continue;
         return value;
@@ -145,9 +184,21 @@ export class SessionStream {
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      throw new Error(this.t.client.streamLost(detail));
+      const refused = err instanceof ApiError && err.status < 500;
+      if (this.outage === null || refused) throw new Error(this.t.client.streamLost(detail));
+      if (!this.told) {
+        this.told = true;
+        this.outage.lost(detail);
+      }
     }
-    await new Promise((resolve) => setTimeout(resolve, 300 * this.attempts));
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, SessionStream.pauseBefore(this.attempts));
+      this.wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    this.wake = null;
   }
 
   /**
