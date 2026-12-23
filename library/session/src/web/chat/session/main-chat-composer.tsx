@@ -176,6 +176,8 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
         await api.postApproval(selected.sessionId, toolCallId, { decision });
         stream.resolveApproval(key);
       } catch (e) {
+        // Somebody else answered first, or the answer never arrived: it is not this person's.
+        stream.forgetLocalDecision(origin, toolCallId);
         if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key);
       }
     },

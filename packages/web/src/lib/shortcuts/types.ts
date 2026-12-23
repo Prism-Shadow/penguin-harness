@@ -33,6 +33,9 @@ export type CommandId =
   | "chat.new"
   | "find.open"
   | "find.all"
+  | "approval.allow"
+  | "approval.deny"
+  | "undo"
   | "sidebar.toggle"
   | "dock.toggleRight"
   | "dock.toggleBottom"
@@ -65,8 +68,13 @@ export interface ShortcutCommand {
   id: CommandId;
   scope: ShortcutScope;
   group: ShortcutGroup;
-  /** Allows the recovery palette to run over an open dialog or menu. */
+  /** Allows the recovery palette to run over an open dialog. */
   overDialogs?: true;
+  /**
+   * Runs only at times and leaves its key alone at others, so it takes nothing over: what the
+   * browser or the desktop menu does with the same chord goes on working.
+   */
+  sharesKey?: true;
   /**
    * Serialized chords ("Mod+Shift+KeyW"); null = unbound by default. `default` covers every
    * platform without an entry of its own.

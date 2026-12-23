@@ -1,0 +1,68 @@
+/** The most the list's fade takes at its bottom edge, in root ems (the kit's scroll fade). */
+const FADE_REM = 2.5;
+/** What stays between a pinned heading, with the rule under it, and the row it was scrolled to. */
+const UNDER_HEAD_REM = 0.25;
+/** A folder that opens has its height by then. */
+const LONGEST_MS = 1000;
+
+/**
+ * How far a list has to scroll to show `row` between `top` and `bottom`: the least, 0 when it is
+ * there. A row scrolled down to the top keeps `gap` from it.
+ */
+export function leastScroll(
+  row: { top: number; bottom: number },
+  view: { top: number; bottom: number; gap: number },
+): number {
+  const toTop = row.top - view.top - view.gap;
+  if (row.top < view.top) return toTop;
+  return row.bottom > view.bottom ? Math.min(row.bottom - view.bottom, toTop) : 0;
+}
+
+/**
+ * Scrolls the sidebar's list the least that shows a row whole, clear of the headings pinned over
+ * the list's top and of the fade at its bottom. The row may take a moment to be drawn, and in a
+ * folder that is opening the list follows as the folder grows. Only the list itself is scrolled:
+ * `scrollIntoView` would also move what holds it, such as the phone's drawer on its way in.
+ */
+export function bringIntoView(find: () => HTMLElement | null, stop: () => boolean): void {
+  const until = performance.now() + LONGEST_MS;
+  const step = () => {
+    if (stop()) return;
+    const row = find();
+    // A list that is not shown (the desktop's, on a phone) has no box to scroll in.
+    const list = row?.getClientRects().length
+      ? row.closest<HTMLElement>('[data-slot="sidebar-content"]')
+      : null;
+    if (row && list && !follow(row, list)) return;
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  // Not in this frame: the rows are measuring where they stood before the change, and would take
+  // the scroll for a move of their own and glide.
+  requestAnimationFrame(step);
+}
+
+/** One step of it. Returns whether the row's folder is still opening. */
+function follow(row: HTMLElement, list: HTMLElement): boolean {
+  const group = row.closest<HTMLElement>("[data-group-key]");
+  const head = group?.querySelector<HTMLElement>("[data-session-group-head]");
+  const box = list.getBoundingClientRect();
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const pinned = head ? parseFloat(getComputedStyle(head).top) + head.offsetHeight : 0;
+  const by = leastScroll(row.getBoundingClientRect(), {
+    top: box.top + pinned,
+    bottom: box.bottom - FADE_REM * rem,
+    gap: UNDER_HEAD_REM * rem,
+  });
+  if (by !== 0) {
+    list.scrollTop += by;
+    // The browser says so only with the next frame. What keeps the list's view in place as the
+    // folder grows would take the scroll for one it has to undo.
+    list.dispatchEvent(new Event("scroll"));
+  }
+  return (
+    group
+      ?.getAnimations?.({ subtree: true })
+      .some((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity) ===
+    true
+  );
+}

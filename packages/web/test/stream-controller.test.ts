@@ -712,6 +712,29 @@ describe("resync rebuild", () => {
     expect(card.decisionSource).toBe("manual");
   });
 
+  it("an answer that came too late is not kept as this person's", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    const tc = at(
+      toolCall({ name: "x", arguments: "{}", toolCallId: "t1" }),
+      "2026-07-05T00:00:00.000Z",
+    );
+    h.resolveLoad([tc]);
+    await p;
+    h.controller.markLocalDecision("t1");
+    // Somebody else's refusal lands first, and the server turns this end's answer away.
+    h.controller.handleRecord(at(approvalDecision("deny", "t1"), "2026-07-05T00:00:01.000Z"));
+    const card = () => h.controller.model.items.find((i) => i.kind === "tool_call") as ToolCallItem;
+    expect(card().decisionSource).toBe("manual");
+    h.controller.forgetLocalDecision([], "t1");
+    expect(card().decisionSource).toBe("remote");
+
+    h.controller.handleServer({ type: "resync_required" });
+    h.resolveLoad([tc, at(approvalDecision("deny", "t1"), "2026-07-05T00:00:01.000Z")]);
+    await flush();
+    expect(card().decisionSource).toBe("remote");
+  });
+
   it("resync during replay: the current round is voided and the remaining buffer moves to the new round, with no reordering or duplication (#21/#26)", async () => {
     const h = createHarness();
     const p = h.controller.load();
