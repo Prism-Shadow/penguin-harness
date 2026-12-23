@@ -163,6 +163,7 @@ export function FontDialog({
   );
   const pickedKey = picked === null ? null : keyOf(picked);
   const at = rows.findIndex((row) => row.key === pickedKey);
+  const typed = useRef({ text: "", at: 0 });
 
   const { check, slow, bold } = useCheck(kind, picked, themeFont);
   const size = families.find(({ source }) => source.file === picked?.file)?.size;
@@ -226,6 +227,21 @@ export function FontDialog({
     }
   }
 
+  /** The next font whose name begins with what is being typed in the list. */
+  function named(event: KeyboardEvent): Row | undefined {
+    if (event.target instanceof HTMLInputElement) return undefined;
+    if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return undefined;
+    const last = typed.current;
+    const text = event.timeStamp - last.at < 500 ? last.text + event.key : event.key;
+    if (text.trim() === "") return undefined;
+    typed.current = { text, at: event.timeStamp };
+    // One letter goes on to the next name, more of them may still mean the chosen one.
+    const from = Math.max(0, at + (text.length > 1 ? 0 : 1));
+    return [...rows.slice(from), ...rows.slice(0, from)].find(({ font }) =>
+      font.label.toLowerCase().startsWith(text.toLowerCase()),
+    );
+  }
+
   function move(event: KeyboardEvent) {
     const last = rows.length - 1;
     const steps: Record<string, number> = {
@@ -237,7 +253,7 @@ export function FontDialog({
     const fromSearch = event.target instanceof HTMLInputElement;
     if (fromSearch && (event.key === "Home" || event.key === "End")) return;
     if (event.nativeEvent.isComposing) return;
-    const to = rows[steps[event.key] ?? -1];
+    const to = steps[event.key] === undefined ? named(event) : rows[steps[event.key]!];
     if (to === undefined) return;
     event.preventDefault();
     setPicked(to.font);
@@ -252,7 +268,7 @@ export function FontDialog({
   }, [pickedKey, kept, error]);
 
   const usable = picked !== null && check !== null && check !== undefined;
-  const optionId = (key: string) => `${id}-${rows.findIndex((row) => row.key === key)}`;
+  const placeOf = (key: string) => rows.findIndex((row) => row.key === key);
   const group = (label: string, of: readonly Row[], headingId: string) =>
     of.length > 0 && (
       <div role="group" aria-labelledby={headingId}>
@@ -260,7 +276,9 @@ export function FontDialog({
         {of.map((row) => (
           <FontRow
             key={row.key}
-            id={optionId(row.key)}
+            id={`${id}-${placeOf(row.key)}`}
+            place={placeOf(row.key) + 1}
+            of={rows.length}
             row={row}
             sample={FONT_SAMPLES[kind]}
             wanted={wanted}
@@ -321,7 +339,7 @@ export function FontDialog({
             </p>
           )}
         </FileUpload>
-        <DialogBody className="min-h-24 flex-1">
+        <DialogBody className="min-h-20 flex-1">
           <div
             ref={list}
             id={`${id}-list`}
@@ -338,7 +356,9 @@ export function FontDialog({
             {group(words.installed, groups.device, `${id}-device`)}
             {groups.typed !== null && (
               <FontRow
-                id={optionId(groups.typed.key)}
+                id={`${id}-${rows.length - 1}`}
+                place={rows.length}
+                of={rows.length}
                 row={groups.typed}
                 name={words.byName(groups.typed.font.label)}
                 sample={FONT_SAMPLES[kind]}
@@ -429,6 +449,8 @@ function GroupLabel({ id, children }: { id?: string; children: string }) {
 
 const FontRow = memo(function FontRow({
   id,
+  place,
+  of,
   row,
   name,
   sample,
@@ -437,6 +459,8 @@ const FontRow = memo(function FontRow({
   onPick,
 }: {
   id: string;
+  place: number;
+  of: number;
   row: Row;
   name?: string;
   sample: string;
@@ -454,6 +478,8 @@ const FontRow = memo(function FontRow({
       role="option"
       data-key={row.key}
       aria-selected={selected}
+      aria-posinset={place}
+      aria-setsize={of}
       aria-label={name ?? label}
       onClick={() => onPick(row.font)}
       className={cn(
@@ -514,8 +540,8 @@ function Outcome({
   const words = S.settings.ownFont;
   const family = font === null ? themeFont : SAMPLE_FACE;
   return (
-    <div className="flex h-36 shrink-0 flex-col gap-2 overflow-y-auto border-t border-border pt-3">
-      <div className="flex min-h-7 items-start justify-between gap-2">
+    <div className="flex min-h-16 basis-36 flex-col gap-2 overflow-y-auto border-t border-border pt-3">
+      <div className="flex min-h-7 shrink-0 items-start justify-between gap-2">
         <p
           aria-hidden
           className="min-w-0 text-xl leading-snug break-words"
@@ -533,7 +559,10 @@ function Outcome({
           </IconAction>
         )}
       </div>
-      <div role="status" className="flex flex-col gap-1 text-xs text-pretty text-muted-foreground">
+      <div
+        role="status"
+        className="flex shrink-0 flex-col gap-1 text-xs text-pretty text-muted-foreground"
+      >
         {font === null ? (
           <p>{words.pick}</p>
         ) : check === undefined ? (

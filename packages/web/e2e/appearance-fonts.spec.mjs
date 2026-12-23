@@ -4,6 +4,8 @@
  * - Given a font file, adding it shows it with what it would do, using it writes the page in it,
  *   a reload keeps it, and Undo puts the theme's font back.
  * - Given the file is deleted, the page goes back to the theme's font at once.
+ * - Given fonts of several names, the list is walked by arrow, Home, End and a letter.
+ * - Given a low window or a phone at the largest text, the dialog's buttons stay inside it.
  * - Given a file that is no font under a font's name, nothing is added and the dialog says so.
  */
 import { readFileSync } from "node:fs";
@@ -88,3 +90,55 @@ test("a file that is no font adds nothing and is named as such", async ({ page }
   await expect(dialog(page).getByRole("option")).toHaveCount(0);
   await expect(dialog(page).getByRole("button", { name: "Use", exact: true })).toBeDisabled();
 });
+
+test("the list is walked by keys, and says where one stands in it", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const names = ["Alpha", "Beta", "Bold Face", "Gamma"];
+    window.queryLocalFonts = async () =>
+      names.map((family) => ({
+        family,
+        fullName: family,
+        style: "Regular",
+        postscriptName: family,
+      }));
+  });
+  await row(page).getByRole("button", { name: "Other font" }).click();
+  await dialog(page).getByRole("button", { name: "Read font list" }).click();
+  const options = dialog(page).getByRole("option");
+  await expect(options).toHaveCount(4);
+  await expect(options.nth(2)).toHaveAttribute("aria-posinset", "3");
+  await expect(options.nth(2)).toHaveAttribute("aria-setsize", "4");
+  await dialog(page).getByRole("listbox").focus();
+  const chosen = dialog(page).getByRole("option", { selected: true });
+  for (const [key, name] of [
+    ["End", "Gamma"],
+    ["Home", "Alpha"],
+    ["ArrowDown", "Beta"],
+    ["b", "Bold Face"],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(chosen).toHaveAccessibleName(name);
+  }
+});
+
+for (const [width, height, textSize] of [
+  [1024, 520, "m"],
+  [390, 844, "xl"],
+]) {
+  test(`the dialog's buttons stay inside it (${width}x${height}, ${textSize})`, async ({
+    page,
+  }) => {
+    await open(page);
+    await setAccountPrefs(page.request, { textSize });
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    await add(page, plum);
+    await expect(dialog(page).getByText("saved to your account")).toBeAttached();
+    const box = await dialog(page).boundingBox();
+    for (const name of ["Cancel", "Use"]) {
+      const button = await dialog(page).getByRole("button", { name, exact: true }).boundingBox();
+      expect(button.y + button.height, name).toBeLessThanOrEqual(box.y + box.height);
+    }
+  });
+}
