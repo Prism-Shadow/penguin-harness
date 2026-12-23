@@ -12,7 +12,10 @@
  *   goes, all three are on its page and go along into the new chat.
  * - Given a conversation whose Agent is deleted elsewhere, its page says the same.
  * - Given a tool beside the conversation, when it is deleted from its own window's list, the next
- *   conversation opens; its message box has neither the words nor the keyboard.
+ *   conversation opens; its message box has neither the words nor the keyboard, also when that one
+ *   was visited before.
+ * - Given a conversation that was visited and left, when it is deleted from the list, Back finds a
+ *   page that says so and has the words.
  *
  * Standalone spec: shares one server with the other specs, so it registers its own user.
  */
@@ -116,9 +119,11 @@ test("what is typed while another window deletes the conversation never reaches 
   await expect(kept(page)).toHaveValue(words);
   expect(sent).toEqual([]);
 
-  // A reload has the words too; they start a new chat, unsent.
-  await page.reload();
-  await expect(kept(page)).toHaveValue(words);
+  // Every reload has the words too; they start a new chat, unsent.
+  for (let reload = 0; reload < 2; reload++) {
+    await page.reload();
+    await expect(kept(page)).toHaveValue(words);
+  }
   await page.getByRole("button", { name: "Start a new chat with it" }).click();
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(box(page)).toHaveValue(words);
@@ -190,7 +195,10 @@ test("deleting the open conversation beside a tool opens the next one, without i
   page,
 }) => {
   const { open, other } = await seed(page, "deletedhere");
-  await page.goto(`${BASE}/chat/${open}`);
+  await page.goto(`${BASE}/chat/${other}`);
+  await expect(box(page)).toBeFocused();
+  await row(page, open).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${open}$`));
   await expect(box(page)).toBeFocused();
   await page.keyboard.type(WORDS);
   await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
@@ -202,4 +210,22 @@ test("deleting the open conversation beside a tool opens the next one, without i
   await expect(box(page)).toHaveValue("");
   await page.keyboard.type("more");
   await expect(box(page)).toHaveValue("");
+});
+
+test("Back to a conversation that was deleted from the list says so and has the words", async ({
+  page,
+}) => {
+  const { open, other } = await seed(page, "deletedbehind");
+  await page.goto(`${BASE}/chat/${open}`);
+  await expect(box(page)).toBeFocused();
+  await page.keyboard.type(WORDS);
+  await row(page, other).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${other}$`));
+  await expect(box(page)).toHaveValue("");
+  await deleteFromList(page, open);
+  await expect(row(page, open)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/chat/${other}$`));
+  await page.goBack();
+  await expect(gone(page)).toBeVisible();
+  await expect(kept(page)).toHaveValue(WORDS);
 });
