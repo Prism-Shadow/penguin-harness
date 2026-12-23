@@ -39,7 +39,7 @@ import {
   useLocale,
   rememberProject,
 } from "@prismshadow/penguin-web/internal";
-import { WorkbenchExitBall } from "../workbenches";
+import { FullPage, WorkbenchExitBall } from "../workbenches";
 
 export function SystemAppPage() {
   const params = useParams();
@@ -72,9 +72,7 @@ export function SystemAppPage() {
   const paletteShortcut = useShortcutLabel("palette.toggle");
 
   return (
-    // A window of its own (`isolate`), as an Agent workbench's full page is; the theme's canvas
-    // shows through a page that paints no background of its own.
-    <div className="relative isolate h-full w-full bg-background pt-(--window-band-height,0px)">
+    <FullPage>
       {/* The page's heading is the app's name; what the app draws is inside its frame. */}
       {title !== null && <h1 className="sr-only">{title}</h1>}
       {app?.frame !== undefined && title !== null ? (
@@ -103,6 +101,6 @@ export function SystemAppPage() {
         </Empty>
       )}
       <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
-    </div>
+    </FullPage>
   );
 }

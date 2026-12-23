@@ -237,7 +237,7 @@ function OpenRowAction({
     <span
       data-testid="task-open-session"
       className={cn(
-        "inline-flex shrink-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100",
+        "inline-flex shrink-0 transition-opacity duration-(--duration-state) group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100",
         shown ? "opacity-100" : "opacity-0",
       )}
     >
