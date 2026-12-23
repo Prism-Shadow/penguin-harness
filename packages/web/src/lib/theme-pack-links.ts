@@ -20,6 +20,7 @@
  */
 import { INITIAL_THEME_ID, type ThemeBase } from "@prismshadow/penguin-ui";
 import { applyThemeAttributes } from "@prismshadow/penguin-ui/boot";
+import { crossFadeTheme } from "./theme-cross-fade";
 
 /** Marks an imported pack's stylesheet link, valued with the pack's id (the pre-paint script's name). */
 export const THEME_PACK_ATTR = "data-theme-pack";
@@ -60,9 +61,20 @@ export function createThemeSwitcher(doc: Document, hooks: ThemeSwitchHooks): The
   const packLinks = (): HTMLLinkElement[] =>
     Array.from(doc.head.querySelectorAll<HTMLLinkElement>(`link[${THEME_PACK_ATTR}]`));
 
-  const write = (target: ThemeTarget): void => {
-    applyThemeAttributes(doc.documentElement, { themeId: target.id, themeBase: target.base });
-    hooks.applied(target);
+  /**
+   * Another theme comes in on the window's cross-fade, which begins a frame later; the same one,
+   * read again, and the first on a page that names none yet, at once.
+   */
+  const write = (turn: number, target: ThemeTarget, then?: () => void): void => {
+    const change = (): void => {
+      if (turn !== latest) return;
+      applyThemeAttributes(doc.documentElement, { themeId: target.id, themeBase: target.base });
+      hooks.applied(target);
+      then?.();
+    };
+    const shown = doc.documentElement.dataset.theme;
+    if (shown === undefined || shown === target.id) change();
+    else crossFadeTheme(doc, change);
   };
 
   /** After the paint that shows `turn`'s attributes: every pack link but `keep` goes. */
@@ -76,8 +88,7 @@ export function createThemeSwitcher(doc: Document, hooks: ThemeSwitchHooks): The
   const show = (target: ThemeTarget): void => {
     const turn = ++latest;
     if (target.href === null) {
-      write(target);
-      dropAfterPaint(turn, null);
+      write(turn, target, () => dropAfterPaint(turn, null));
       return;
     }
     const current = packLinks().find(
@@ -86,8 +97,7 @@ export function createThemeSwitcher(doc: Document, hooks: ThemeSwitchHooks): The
         link.getAttribute("href") === target.href,
     );
     if (current !== undefined && current.sheet !== null) {
-      write(target);
-      dropAfterPaint(turn, current);
+      write(turn, target, () => dropAfterPaint(turn, current));
       return;
     }
     const link = doc.createElement("link");
@@ -101,8 +111,7 @@ export function createThemeSwitcher(doc: Document, hooks: ThemeSwitchHooks): The
           link.remove();
           return;
         }
-        write(target);
-        dropAfterPaint(turn, link);
+        write(turn, target, () => dropAfterPaint(turn, link));
       },
       { once: true },
     );
@@ -113,7 +122,7 @@ export function createThemeSwitcher(doc: Document, hooks: ThemeSwitchHooks): The
         if (turn !== latest) return;
         // A link the pre-paint script wrote for this pack failed too: it holds nothing.
         current?.remove();
-        if (doc.documentElement.getAttribute("data-theme") === target.id) write(FALLBACK);
+        if (doc.documentElement.getAttribute("data-theme") === target.id) write(turn, FALLBACK);
         hooks.failed(target.id);
       },
       { once: true },
