@@ -5,9 +5,10 @@
  *
  * What an action does to a card is told before it (`follow`), with the cards that may take the
  * focus, first choice first. The focus moves once that card is gone: on the page's own update, or,
- * when the action was in a menu or a dialog, as that closes and hands the focus back (`next`). A
- * person who has gone to another card meanwhile stays there. An Undo is an action like the others:
- * when it takes away the card that has the focus, the focus goes to what it brought back (`back`).
+ * when the action was in a menu or a dialog, as that has faded out (`finalFocus`). Whoever has the
+ * focus by then keeps it: another card a person has gone to, or the dialog that a menu's entry
+ * opened. An Undo is an action like the others: when it takes away the card that has the focus, the
+ * focus goes to what it brought back (`back`).
  */
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
@@ -42,6 +43,12 @@ export const besides = (card: HTMLElement | null, page: HTMLElement | null): Car
   ];
 };
 
+/** Whether the focus is nowhere: on the page itself, or in a menu or dialog that is closing. */
+const lost = (): boolean => {
+  const at = document.activeElement;
+  return at === null || at === document.body || at.closest("[data-closed]") !== null;
+};
+
 export function useCardFocus() {
   /** `card` null: nothing has the focus now. */
   const waiting = useRef<{ card: HTMLElement | null; to: CardRef[] } | null>(null);
@@ -61,6 +68,8 @@ export function useCardFocus() {
     if (at === null || at === document.body) next()?.focus();
     else if (at.matches(CARD)) waiting.current = null;
   });
+  /** For the page's menus and dialogs: where the focus goes as one leaves the page. */
+  const finalFocus = useCallback(() => lost() && (next() ?? true), [next]);
   const follow = useCallback((card: HTMLElement | null, ...to: CardRef[]) => {
     waiting.current = card && { card, to };
   }, []);
@@ -70,5 +79,5 @@ export function useCardFocus() {
     const free = at === null || at === document.body;
     waiting.current = card !== null || free ? { card, to } : null;
   }, []);
-  return useMemo(() => ({ follow, next, back }), [follow, next, back]);
+  return useMemo(() => ({ follow, finalFocus, back }), [follow, finalFocus, back]);
 }

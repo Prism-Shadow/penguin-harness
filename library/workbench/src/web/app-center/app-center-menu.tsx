@@ -19,15 +19,15 @@ export interface MenuRows {
 
 export function AppCenterMenu({
   rowsFor,
-  focusNext,
+  finalFocus,
   children,
   ...area
 }: Omit<ComponentProps<"div">, "ref"> & {
   ref?: ComponentProps<typeof ContextMenuTrigger>["ref"];
   /** The menu for a press on `target`; null for none. Asked again while the menu is open. */
   rowsFor: (target: Element) => MenuRows | null;
-  /** The card the closing menu hands the focus to; null for the one it opened on. */
-  focusNext: () => HTMLElement | null;
+  /** Where the focus goes as the closed menu leaves the page. */
+  finalFocus: ComponentProps<typeof ContextMenuContent>["finalFocus"];
 }) {
   const [target, setTarget] = useState<Element | null>(null);
   const pressing = useRef(false);
@@ -72,11 +72,7 @@ export function AppCenterMenu({
         {children}
       </ContextMenuTrigger>
       {menu && (
-        <ContextMenuContent
-          aria-label={menu.label}
-          className="w-60"
-          finalFocus={() => focusNext() ?? true}
-        >
+        <ContextMenuContent aria-label={menu.label} className="w-60" finalFocus={finalFocus}>
           {menu.rows}
         </ContextMenuContent>
       )}

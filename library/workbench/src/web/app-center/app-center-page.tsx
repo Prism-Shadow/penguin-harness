@@ -464,7 +464,7 @@ export function AppCenterPage() {
 
   /** The card the menu or a key acts on, and where the focus goes when that takes it away. */
   const acted = useRef<HTMLElement | null>(null);
-  const { follow, next: focusNext, back } = useCardFocus();
+  const { follow, finalFocus, back } = useCardFocus();
   const pageRoot = useRef<HTMLDivElement>(null);
   /** The cards nearest to that one, and with none left the search box. */
   const beside = () => [...besides(acted.current, pageRoot.current), searchBox.current];
@@ -967,7 +967,7 @@ export function AppCenterPage() {
           <AppCenterMenu
             ref={gridRoot}
             rowsFor={menuFor}
-            focusNext={focusNext}
+            finalFocus={finalFocus}
             onKeyDown={onCardKey}
             {...dragProps}
             className={cn(
@@ -1094,7 +1094,7 @@ export function AppCenterPage() {
             if (first !== undefined)
               commit(groupApps(grid, apps, { id, name }), S.appCenter.done.grouped(name), first);
           }}
-          focusNext={focusNext}
+          finalFocus={finalFocus}
         />
       )}
       <OnceOpened open={errorOf !== null}>
