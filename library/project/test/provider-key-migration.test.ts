@@ -344,7 +344,7 @@ describe("the provider-key migration of a Project", () => {
       ),
     ).toMatchObject({ "deepseek/deepseek-flash": KEY, "deepseek/deepseek-v4-pro": undefined });
     // The other models run on the environment's key: they stay on it, and the key goes with its model.
-    const only = row("deepseek", "my-own-model", `api_key = "${KEY}"`);
+    const only = row("deepseek", "deepseek-v4-flash", `api_key = "${KEY}"`);
     expect(await restored(only)).toMatchObject({ "deepseek/deepseek-flash": undefined });
     // With none in the environment the key becomes the group's.
     vi.stubEnv("DEEPSEEK_API_KEY", "");
