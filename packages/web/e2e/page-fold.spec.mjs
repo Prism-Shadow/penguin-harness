@@ -6,6 +6,7 @@
  *   text, icon, field and button is carried from there with the card's edge, none jumps and none
  *   is gone.
  * - And a fold turned back halfway goes on from what is on screen.
+ * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  */
 import { test, expect } from "@playwright/test";
@@ -40,9 +41,10 @@ function partsOfPage(STILL) {
     }
     return found;
   };
-  /** Holds every animation of the shell where it is `at` of its way. */
-  const hold = (at) => {
+  /** Holds every animation of the shell, but for `kept`, where it is `at` of its way. */
+  const hold = (at, kept) => {
     for (const run of document.getAnimations()) {
+      if (kept?.has(run)) continue;
       const { endTime } = run.effect.getComputedTiming();
       if (endTime === Infinity || !run.effect.target?.closest(".ui-shell")) continue;
       run.pause();
@@ -55,23 +57,23 @@ function partsOfPage(STILL) {
     `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent ?? "").trim().slice(0, 24)}"`;
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
-    async turn(halfway) {
+    async turn() {
       const before = places();
+      // What is on its way already goes on from where it is held, until the page follows.
+      const held = new Set(document.getAnimations());
       press();
       // The state turns once this script yields; held before that, the fold would be back at its start.
       await null;
       // The page follows some frames after the press; until it has, nothing on it moves either.
       for (let i = 0; i < 8; i += 1) {
-        hold(0);
+        hold(0, held);
         await frame();
       }
-      hold(0);
+      hold(0, held);
       const now = places();
       const off = [];
       for (const [el, was] of before) {
         const is = now.get(el);
-        // A reply's figures come and go on a fade of their own, which halfway is not held.
-        if (halfway && el.closest('[data-slot="message-footer"]') !== null) continue;
         if (is === undefined) off.push(`${nameOf(el)} is gone`);
         else if (Math.abs(is.left - was.left) > STILL || Math.abs(is.top - was.top) > STILL)
           off.push(`${nameOf(el)} by ${(is.left - was.left) | 0}, ${(is.top - was.top) | 0}`);
@@ -87,6 +89,38 @@ function partsOfPage(STILL) {
         if (run.playState === "paused" && run.effect.getComputedTiming().endTime !== Infinity)
           run.finish();
         else if (run.playState === "paused") run.play();
+    },
+    /**
+     * Presses the button, and again after `turnAt` ms if that is given, and tells what went past
+     * the place it came to rest at, or back behind the one it set out from.
+     */
+    async past(turnAt) {
+      const ways = new Map();
+      const note = () => {
+        for (const [el, { left }] of places()) ways.set(el, [...(ways.get(el) ?? []), left]);
+      };
+      press();
+      if (turnAt !== undefined) {
+        const until = performance.now() + turnAt;
+        while (performance.now() < until) await frame();
+        press();
+        // Until the turn is drawn, everything goes on the way it went.
+        await frame();
+        await frame();
+      }
+      note();
+      const until = performance.now() + 1200;
+      while (performance.now() < until) {
+        await new Promise((done) => requestAnimationFrame(done));
+        note();
+      }
+      const off = [];
+      for (const [el, way] of ways) {
+        const [low, high] = [way[0], way.at(-1)].sort((a, b) => a - b);
+        const far = Math.max(low - Math.min(...way), Math.max(...way) - high);
+        if (far > STILL) off.push(`${nameOf(el)} by ${far | 0}`);
+      }
+      return { parts: ways.size, off };
     },
     /** How far the message box starts from the messages, in every frame of a turn. */
     async apart() {
@@ -117,10 +151,7 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
       await foldSidebar(tab, false);
       await tab.waitForTimeout(400);
       const turn = async (what) => {
-        const { parts, off } = await tab.evaluate(
-          (halfway) => window.__page.turn(halfway),
-          what === "turned back halfway",
-        );
+        const { parts, off } = await tab.evaluate(() => window.__page.turn());
         const where = `${entry.name} at ${width}, ${what}`;
         expect.soft(parts, where).toBeGreaterThan(3);
         expect.soft(off, where).toEqual([]);
@@ -135,6 +166,32 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
       await tab.waitForTimeout(200);
     }
   });
+});
+
+test("what a conversation shows goes to its place once, with no way back", async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_talk", "password123");
+  const talk = pages.find(({ name }) => name === "conversation");
+  // At 900 a reply's figures have no room beside the open sidebar.
+  for (const width of [1280, 900]) {
+    await page.setViewportSize({ width, height: 860 });
+    await openShellPage(page, talk);
+    await expect(page.locator('[data-slot="message-footer"]').last()).toBeVisible();
+    for (const [way, folded, turnAt] of [
+      ["folding", false],
+      ["unfolding", true],
+      ["folding, turned back", false, 90],
+      ["unfolding, turned back", true, 90],
+    ]) {
+      await foldSidebar(page, folded);
+      await page.waitForTimeout(600);
+      const { parts, off } = await page.evaluate((at) => window.__page.past(at), turnAt);
+      expect.soft(parts, `${way} at ${width}`).toBeGreaterThan(10);
+      expect.soft(off, `${way} at ${width}`).toEqual([]);
+    }
+  }
 });
 
 test("the message box keeps to the messages' edge in every frame", async ({ page }) => {

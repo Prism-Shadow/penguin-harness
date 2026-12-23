@@ -519,6 +519,13 @@ const SHORTEST_REM = 6.25
 
 type Step = { need: number; least: string[] }
 
+const rows = new WeakMap<Element, () => void>()
+
+/** Fits the details rows in `within` to the width they have now, for who moves a page before the frame is drawn. */
+export function fitPromptInputDetails(within: ParentNode): void {
+  for (const row of within.querySelectorAll('[data-slot="prompt-input-details"]')) rows.get(row)?.()
+}
+
 export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
   React.useLayoutEffect(() => {
     const row = ref.current
@@ -567,7 +574,9 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
     measure()
     const words = new MutationObserver(measure)
     words.observe(row, { childList: true, characterData: true, subtree: true })
-    const size = new ResizeObserver(() => (row.offsetHeight === height && steps.length ? fit() : measure()))
+    const sized = () => (row.offsetHeight === height && steps.length ? fit() : measure())
+    rows.set(row, sized)
+    const size = new ResizeObserver(sized)
     size.observe(row)
     void document.fonts?.ready.then(() => row.isConnected && measure())
     return () => {

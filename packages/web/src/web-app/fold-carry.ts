@@ -13,6 +13,7 @@
  * where its lines wrap to more or fewer. What it holds is laid out with it, so only small boxes do
  * that, and none in a transcript.
  */
+import { fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
 
 /** Where a part stood: its box and, for a part that holds text, where the text begins. */
@@ -42,9 +43,9 @@ const PLACED = '[data-pane="right"], [data-fullscreen="full"] > *';
 const LATE_FRAMES = 6;
 /** A dock may take its width by measuring the page, once that is laid out. */
 const MEASURES = '.pk-dock[data-state="open"]';
-/** Rows that say less as they get narrower, by measuring themselves: such a row keeps its width as a
- * box one sees does, or its words would come and go at once. */
-const FITS = '[data-slot="prompt-input-details"]';
+/** What stands in a row that says less as it gets narrower. The row takes its final words at once,
+ * and an item that got longer or shorter by them opens or closes with the edge, as a box one sees. */
+const WORDS = '[data-slot="prompt-input-details"] > *';
 /** What draws itself anew for every width it is given, however few elements it holds. */
 const DRAWN = "iframe, canvas, .recharts-wrapper";
 /** The most elements a box may hold to be laid out on every frame. */
@@ -158,7 +159,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
       if (
         live &&
         !el.matches(DRAWN) &&
-        (clips || painted(style) || style.display === "table" || el.matches(FITS)) &&
+        (clips || painted(style) || style.display === "table" || el.matches(WORDS)) &&
         el.getElementsByTagName("*").length <= SMALL &&
         el.querySelector(DRAWN) === null
       ) {
@@ -236,11 +237,14 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       found.resizes.forEach(({ el, was, now }, i) => {
         const { marginInlineEnd, marginBlockEnd, table } = ends[i]!;
         const taller = was.height - now.height;
+        const words = el.matches(WORDS);
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
         const at = (fold: number) => {
           const wider = aside(was.width - now.width, fold);
           const width = `${now.width + wider}px`;
           const across = {
+            // An item of a row shows its words as far as it has opened.
+            ...(words ? { overflow: "clip" } : null),
             minWidth: width,
             maxWidth: width,
             marginInlineEnd: `calc(${marginInlineEnd} - ${wider}px)`,
@@ -276,6 +280,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     return found.moves.length + resized.size > 0;
   };
   const roots = [...before.keys()].filter((el) => !before.has(el.parentElement!));
+  // Not from the row's own observer, which has its turn after this one.
+  for (const root of roots) fitPromptInputDetails(root);
   // Where a dock measures the page: after every other observer's turn in this frame, when it has its
   // width. Otherwise at once, which spares the browser a second round of the frame's work.
   const settled = new ResizeObserver(() => {

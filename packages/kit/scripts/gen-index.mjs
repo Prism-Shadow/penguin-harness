@@ -23,6 +23,8 @@ const lines = [
   'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
   'export { spring, type SpringPreset } from "./lib/spring"',
   'export { formatTokenCount } from "./lib/format"',
+  // For an app that gives a page its new width in one step: the message box's row takes its words then.
+  'export { fitPromptInputDetails } from "./lib/prompt-input-layout"',
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
   // What `scroll-fade-x` and `scroll-fade-y` need on a scroller of a consumer's own: they measure
