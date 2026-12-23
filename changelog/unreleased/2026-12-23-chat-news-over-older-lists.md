@@ -13,3 +13,4 @@ A chat that was renamed, started, finished, archived or began to wait for an app
 - The list is asked for once and answers a moment later. What the app hears of a chat in between now stands against that answer: its title, its run state, its background work, its approvals, and changes you make in the window.
 - Before, the older row stayed until the next reload. A new chat's title could be missing until then.
 - A chat you archive while the list is loading stays out of it, and its folder's count is right.
+- Two settings of a chat changed right after each other both stay, whichever is saved last.

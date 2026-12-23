@@ -126,6 +126,7 @@ import {
 } from "./helpers/fetch";
 
 import { stubLocalStorage } from "./helpers/storage";
+import { getSession, patchSession } from "../src/api/endpoints";
 
 /** A server's answer for one Agent: its list, or an HTTP failure. */
 type Answer = SessionsResponse | { status: number; code: string };
@@ -1032,6 +1033,79 @@ describe("news of a Session while an answer read before it is on its way", () =>
     hold.release();
     await reload;
     expect(rowOf(store, "r-01")).toMatchObject({ title: "Renamed", approvalMode: "read-only" });
+  });
+
+  /** The answers about one Session, each read now and delivered when it is let go. */
+  function heldAnswers() {
+    const waiting: (() => void)[] = [];
+    fetch.answer((request) => {
+      if (!request.path.startsWith("/api/sessions/")) return serve(request);
+      const id = request.path.slice("/api/sessions/".length);
+      const row = served.get(key(null, "a1"))!.find((s) => s.sessionId === id)!;
+      Object.assign(row, request.body);
+      const answer = json({ session: row });
+      return new Promise<Response>((resolve) => waiting.push(() => resolve(answer)));
+    });
+    return waiting;
+  }
+
+  it("stands against the answer to a saved change, whose old name is then no news", async () => {
+    const { store, rows } = await listed(3);
+    const answers = heldAnswers();
+    const saved = patchSession("r-01", { approvalMode: "read-only" });
+    // Renamed elsewhere after the server read that row; a reload that knows it is on its way.
+    rows[1]!.title = "Renamed";
+    const hold = holdNextBatch();
+    const reload = store.getState().reload();
+    store.getState().setTitle("r-01", "Renamed");
+    answers[0]!();
+    store.getState().replace((await saved).session);
+    const both = { title: "Renamed", approvalMode: "read-only" };
+    expect(rowOf(store, "r-01")).toMatchObject(both);
+    hold.release();
+    await reload;
+    expect(rowOf(store, "r-01")).toMatchObject(both);
+  });
+
+  it("keeps two changes saved at once, whichever answers last", async () => {
+    const { store } = await listed(3);
+    const answers = heldAnswers();
+    const mode = patchSession("r-01", { approvalMode: "read-only" });
+    const name = patchSession("r-01", { title: "Renamed" });
+    answers[1]!();
+    store.getState().replace((await name).session);
+    answers[0]!();
+    store.getState().replace((await mode).session);
+    expect(rowOf(store, "r-01")).toMatchObject({ title: "Renamed", approvalMode: "read-only" });
+  });
+
+  it("keeps the later of two changes to one setting", async () => {
+    const { store } = await listed(3);
+    const answers = heldAnswers();
+    const first = patchSession("r-01", { approvalMode: "read-only" });
+    const second = patchSession("r-01", { approvalMode: "always-ask" });
+    answers[0]!();
+    store.getState().replace((await first).session);
+    answers[1]!();
+    store.getState().replace((await second).session);
+    expect(rowOf(store, "r-01")).toMatchObject({ approvalMode: "always-ask" });
+  });
+
+  it("stands against the lookup of a chat opened by its address", async () => {
+    const { store, rows } = await listed(15);
+    const below = rows[12]!.sessionId;
+    const answers = heldAnswers();
+    const lookup = getSession(below);
+    store.getState().setTitle(below, "Renamed");
+    answers[0]!();
+    const { session } = await lookup;
+    // The page may keep the row until the list has loaded.
+    store.getState().setBackgroundTasks(below, { processes: 1, subagents: 0 });
+    store.getState().add(session);
+    expect(rowOf(store, below)).toMatchObject({
+      title: "Renamed",
+      backgroundTasks: { processes: 1, subagents: 0 },
+    });
   });
 
   it("asks again when a chat was archived or brought back here", async () => {
