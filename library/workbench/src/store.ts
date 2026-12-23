@@ -164,6 +164,14 @@ function revisionOf(files: readonly SourceFile[]): string {
 
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
+  return (await readFolderSource(dir, id))?.folder ?? null;
+}
+
+/** {@link readFolder}, with the very bytes the revision was taken from. */
+export async function readFolderSource(
+  dir: string,
+  id: string,
+): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
   let raw: string;
   try {
     raw = await fs.readFile(path.join(dir, "package.json"), "utf8");
@@ -183,7 +191,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
   const ui = source
     .filter((f) => f.rel.startsWith(`${UI_DIR}/`))
     .map((f) => ({ ...f, rel: f.rel.slice(UI_DIR.length + 1) }));
-  return {
+  const folder: WorkbenchFolder = {
     id,
     dir,
     files,
@@ -207,6 +215,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
         .icon,
     ),
   };
+  return { folder, source };
 }
 
 /**
