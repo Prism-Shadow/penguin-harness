@@ -146,6 +146,17 @@ function fadeIn(el: HTMLElement, spring = "effects-default") {
   return el.animate([{ opacity: 0, offset: 0 }], timing)
 }
 
+// The element's own height, read while the layout around it is held open below it. Read plainly, a
+// shorter element makes the page shorter in that very layout, and a scroller resting at its end
+// loses its place there, before the glide has given the height back.
+function heldHeight(el: HTMLElement, before: number) {
+  const margin = el.style.marginBottom
+  el.style.marginBottom = `calc(${before}px + 4rem)`
+  const { height } = el.getBoundingClientRect()
+  el.style.marginBottom = margin
+  return height
+}
+
 function useSwapAnimation(
   ref: React.RefObject<HTMLElement | null>,
   key: unknown,
@@ -155,6 +166,7 @@ function useSwapAnimation(
   const lastKey = React.useRef(key)
   const lastHeight = React.useRef<number | null>(null)
   const running = React.useRef<Animation[]>([])
+  const growing = React.useRef<Animation | undefined>(undefined)
   React.useEffect(() => {
     if (!height || typeof ResizeObserver === "undefined") return
     const el = ref.current
@@ -181,16 +193,20 @@ function useSwapAnimation(
       }
       return
     }
-    const before = lastHeight.current
-    const after = height ? el.getBoundingClientRect().height : 0
-    lastHeight.current = after
-    if (typeof el.animate !== "function") return
+    // A change that lands mid-glide goes on from the height drawn, read before the glide is dropped.
+    const gliding = height && growing.current?.playState === "running"
+    const before = gliding ? el.getBoundingClientRect().height : lastHeight.current
     for (const a of running.current) a.cancel()
     running.current = []
+    growing.current = undefined
+    const after = !height ? 0 : before == null ? el.getBoundingClientRect().height : heldHeight(el, before)
+    lastHeight.current = after
+    if (typeof el.animate !== "function") return
     const fading = fade ? fadeIn(el) : undefined
     if (fading) running.current.push(fading)
     const grow = height && before != null ? tweenHeight(el, before, after) : undefined
     if (grow) {
+      growing.current = grow
       const finish = () => {
         running.current = running.current.filter((a) => a !== grow)
       }
