@@ -142,21 +142,29 @@ export function OrgSwitcher({
   );
   const row = (
     <RowFill icon={<OrgMark orgKey={currentKey ?? null} />}>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="min-w-0 truncate font-medium">
-          {current !== null
-            ? current.name
-            : company.orgsLoaded
-              ? S.company.noOrganizations
-              : S.common.loading}
+      {/* The Project stands beside the name where at least some four letters of it fit (all of a
+          shorter one). Where they do not, it wraps onto a second line, which the row cuts away,
+          and the name takes the room: a letter and an ellipsis name nothing, and the hint and the
+          menu say it in full. */}
+      <span className="flex h-full min-w-0 flex-1 flex-wrap content-start overflow-clip">
+        {/* Its own space at the end: the state stands clear of the count without the Project too. */}
+        <span className="flex h-full min-w-0 items-center gap-1.5 pe-1.5">
+          <span className="min-w-0 truncate font-medium">
+            {current !== null
+              ? current.name
+              : company.orgsLoaded
+                ? S.company.noOrganizations
+                : S.common.loading}
+          </span>
+          {/* Never shrinks and never wraps: a CJK label would otherwise break per
+              character before the name gave up a single letter. */}
+          {current !== null && <OrgStatusPill org={current} />}
         </span>
-        {/* Never shrinks and never wraps: a CJK label would otherwise break per
-            character before the name gave up a single letter. */}
-        {current !== null && <OrgStatusPill org={current} />}
-        {/* The Project the organization belongs to gives way first. */}
         {current !== null && (
-          <span className="min-w-0 shrink-[99] truncate text-xs text-muted-foreground">
-            {projectName(current.projectId)}
+          <span className="flex h-full max-w-max min-w-0 grow basis-12 items-center">
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
+              {projectName(current.projectId)}
+            </span>
           </span>
         )}
       </span>
