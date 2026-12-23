@@ -342,10 +342,11 @@
 @source inline("data-ending-style:data-nested-drawer-swiping:ease-(--ease-drawer)");
 @source inline("data-ending-style:data-swiping:duration-[calc(var(--drawer-swipe-strength)*var(--duration-drawer-exit))]");
 @source inline("data-ending-style:data-swiping:ease-(--ease-drawer)");
-@source inline("data-ending-style:delay-0");
 @source inline("data-ending-style:duration-(--duration-spring-effects-fast)");
+@source inline("data-ending-style:duration-(--duration-spring-effects-through)");
 @source inline("data-ending-style:duration-(--duration-spring-spatial-fast)");
 @source inline("data-ending-style:ease-(--ease-spring-effects-fast)");
+@source inline("data-ending-style:ease-(--ease-spring-effects-through)");
 @source inline("data-ending-style:ease-(--ease-spring-spatial-fast)");
 @source inline("data-ending-style:opacity-0");
 @source inline("data-ending-style:opacity-[0.9999]");
@@ -386,7 +387,6 @@
 @source inline("data-vertical:w-px");
 @source inline("data-wrap:whitespace-pre-wrap");
 @source inline("data-wrap:wrap-anywhere");
-@source inline("delay-[calc(var(--duration-spring-effects-fast)/2)]");
 @source inline("disabled:cursor-default");
 @source inline("disabled:cursor-not-allowed");
 @source inline("disabled:opacity-100");
@@ -535,6 +535,7 @@
 @source inline("h-(--title-bar-height)");
 @source inline("h-0");
 @source inline("h-1.5");
+@source inline("h-12");
 @source inline("h-2");
 @source inline("h-2.5");
 @source inline("h-40");
@@ -661,7 +662,6 @@
 @source inline("ml-4");
 @source inline("ml-auto");
 @source inline("motion-chevron");
-@source inline("motion-reduce:delay-0");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
 @source inline("ms-auto");

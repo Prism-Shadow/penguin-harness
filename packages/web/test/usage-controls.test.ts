@@ -37,8 +37,8 @@ import {
   rateRuns,
   rateSeries,
   sumCounts,
+  MAX_NAMED_SERIES,
 } from "../src/lib/usage-controls";
-import { SERIES_COLORS } from "../src/lib/category-colors";
 
 const point = (over: Partial<UsageSeriesPoint>): UsageSeriesPoint => ({
   bucket: "2026-08-20",
@@ -303,10 +303,10 @@ describe("foldEntitySeries", () => {
     expect(foldEntitySeries([], (n) => `other:${n}`, 4)).toEqual([]);
   });
 
-  it("by default keeps as many named series as the palette has colours, and folds the rest", () => {
-    const many = Array.from({ length: SERIES_COLORS.length + 3 }, (_, i) => e(`e${i}`, [1]));
+  it("by default keeps a chart's cap of named series, and folds the rest", () => {
+    const many = Array.from({ length: MAX_NAMED_SERIES + 3 }, (_, i) => e(`e${i}`, [1]));
     const folded = foldEntitySeries(many, (n) => `other:${n}`);
-    expect(folded.filter((series) => !series.other)).toHaveLength(SERIES_COLORS.length);
+    expect(folded.filter((series) => !series.other)).toHaveLength(MAX_NAMED_SERIES);
     expect(folded.at(-1)).toMatchObject({ label: "other:3", other: true });
   });
 });

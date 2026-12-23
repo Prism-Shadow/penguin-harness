@@ -207,6 +207,7 @@ function DockTab({
   value,
   onClose,
   closeLabel,
+  onKeyDown,
   ...props
 }: TabsPrimitive.Tab.Props & {
   /** Shows the close button, and is what it, Delete and a middle click call. */
@@ -299,7 +300,9 @@ function DockTab({
         aria-keyshortcuts={onClose ? "Delete" : undefined}
         className="pk-dock-tab-trigger"
         onKeyDown={(event) => {
-          if (onClose && (event.key === "Delete" || event.key === "Backspace")) {
+          // A menu on the tab listens here too (Shift+F10).
+          onKeyDown?.(event)
+          if (onClose && !event.defaultPrevented && (event.key === "Delete" || event.key === "Backspace")) {
             event.preventDefault()
             close()
           }
@@ -380,8 +383,8 @@ function DockSubBar({
 
 /** One tab's body. It stays mounted while another tab or the dock itself is hidden. */
 function DockContent({ className, keepMounted = true, style, ref, ...props }: TabsPrimitive.Panel.Props) {
-  // Switching tabs fades through, as Tabs does: the old body fades out, lifted out of the flow at
-  // its last place, and the new one fades in where it was once the old one has nearly gone.
+  // Switching tabs fades through, as Tabs does: the old body, lifted out of the flow at its last
+  // place, is gone within a few frames while the new one fades in there from the same frame.
   const panelRef = React.useRef<HTMLDivElement>(null)
   const placeStyle = useLeavePlace(panelRef, style)
   const composedRef = useComposedRefs(ref, panelRef)

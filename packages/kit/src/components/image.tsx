@@ -142,6 +142,7 @@ function ImageLightboxContent({
 }) {
   const t = useKitStrings()
   const [actual, setActual] = React.useState(false)
+  const close = React.useRef<HTMLButtonElement>(null)
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop data-slot="image-lightbox-overlay" className="pk-image-lightbox-overlay fixed inset-0 z-50" />
@@ -149,6 +150,8 @@ function ImageLightboxContent({
         data-slot="image-lightbox-content"
         aria-label={alt || t.viewImage}
         data-zoom={actual ? "actual" : "fit"}
+        // Enter on a picture just opened closes it again; the picture itself is one Tab away.
+        initialFocus={close}
         className={cn("pk-image-lightbox-content fixed inset-0 z-50 flex flex-col items-center justify-center outline-none", className)}
         {...props}
       >
@@ -164,12 +167,22 @@ function ImageLightboxContent({
           <img
             src={src}
             alt={alt}
+            role="button"
+            tabIndex={0}
+            aria-label={alt ? `${alt}, ${t.actualSize}` : t.actualSize}
+            aria-pressed={actual}
             onClick={() => setActual((v) => !v)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return
+              event.preventDefault()
+              setActual((v) => !v)
+            }}
             className="pk-image-lightbox-img pointer-events-auto relative m-auto"
           />
         </div>
         {children ? <div data-slot="image-lightbox-caption" className="pk-image-lightbox-caption relative">{children}</div> : null}
         <DialogPrimitive.Close
+          ref={close}
           data-slot="image-lightbox-close"
           render={<Button variant="secondary" size="icon-sm" className="pk-image-lightbox-close absolute" />}
         >

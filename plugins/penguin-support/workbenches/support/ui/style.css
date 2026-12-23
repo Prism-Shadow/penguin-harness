@@ -19,8 +19,13 @@ footer {
   gap: 12px;
 }
 .page-header {
+  flex-wrap: wrap;
   justify-content: space-between;
   margin-bottom: 24px;
+}
+/* The title breaks before the button leaves its line. */
+.page-header h1 {
+  flex: 1 1 min-content;
 }
 h1 {
   font-size: 1.35rem;
@@ -225,6 +230,11 @@ button.danger {
 @keyframes beat {
   50% {
     opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #activity::before {
+    animation: none;
   }
 }
 #draft {

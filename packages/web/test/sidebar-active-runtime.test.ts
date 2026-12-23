@@ -61,6 +61,7 @@ vi.mock("../src/state/sessions", () => ({
     replace: vi.fn(),
   }),
   useSessionsStore: () => ({ getState: vi.fn(), setState: vi.fn() }),
+  useArchivedWaiting: () => 0,
 }));
 vi.mock("../src/lib/company-context", () => ({ useCompany: () => fixture.company }));
 vi.mock("../src/lib/use-update-badges", () => ({

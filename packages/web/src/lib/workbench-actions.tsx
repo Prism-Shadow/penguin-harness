@@ -9,11 +9,9 @@ import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-serve
 import {
   DownloadIcon,
   HistoryIcon,
-  MoreHorizontalIcon,
   RefreshCwIcon,
   SparklesIcon,
   CircleAlertIcon,
-  Trash2Icon,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -30,11 +28,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Empty,
   EmptyHeader,
   EmptyTitle,
@@ -45,16 +38,15 @@ import {
   ItemGroup,
   ItemTitle,
   Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-// The rows `actions()` hands to an existing menu keep the UI package's row shape (a path
-// glyph): the sidebar's running-app menu draws them (library/session, main-sidebar-apps.tsx).
+// The rows `actions()` hands to the command palette keep the UI package's row shape (a path glyph).
 import { ICONS, type PaletteAction, type RowActionItem } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
+import { ThingMenuButton, deleteEntry } from "../components/ui/thing-menu";
+import { type RowActionItem as MenuEntry } from "../components/ui/session-row-menu";
 import { downloadArchive } from "./archive-download";
 import { formatDateTime } from "./format";
+import { MENU_KEY } from "./menu-keys";
 import { usePaletteActions } from "./palette-actions";
 import { S } from "./strings";
 import { toastApiError } from "./toast-api-error";
@@ -78,9 +70,9 @@ function currentVersionAt(history: History) {
 }
 
 /**
- * The same source, version and removal operations wherever a workbench is managed: `menu` is the
- * settings row's More button, `actions` the same operations as rows for a menu that already
- * exists (a running app's row in the sidebar), and `modals` the dialogs both open.
+ * The same source, version and removal operations wherever a workbench is managed: `menuItems`
+ * are the entries of a settings row's menu and `menuButton` its "…", `actions` the same operations
+ * as rows for the command palette, and `modals` the dialogs they open.
  */
 export function useWorkbenchActions(
   { projectId, agentId, machineId }: WorkbenchScope,
@@ -137,23 +129,69 @@ export function useWorkbenchActions(
     });
   };
 
-  function menu(
+  /** Reload is absent while the workbench does not run: there is nothing to reload. */
+  function menuItems(
     workbench: WorkbenchInfo,
-    title: string,
     running: boolean,
     sourceTitle?: string,
     failed?: LoadFailedActions,
-  ) {
+  ): MenuEntry[] {
+    if (projectId === null || busy) return [];
+    const items: (MenuEntry | false)[] = [
+      running && {
+        id: "reload",
+        label: S.workbenches.reload,
+        icon: <RefreshCwIcon aria-hidden />,
+        group: "open",
+        hotkey: MENU_KEY.reload,
+        onSelect: () => reload(workbench),
+      },
+      failed !== undefined && {
+        id: "repair",
+        label: S.plugins.repair,
+        icon: <SparklesIcon aria-hidden />,
+        group: "change",
+        hotkey: MENU_KEY.fix,
+        onSelect: failed.onRepair,
+      },
+      failed !== undefined && {
+        id: "report",
+        label: S.report.action,
+        icon: <CircleAlertIcon aria-hidden />,
+        group: "change",
+        hotkey: MENU_KEY.report,
+        onSelect: failed.onReport,
+      },
+      {
+        id: "history",
+        label: S.workbenches.historyAction,
+        icon: <HistoryIcon aria-hidden />,
+        group: "copy",
+        hotkey: MENU_KEY.history,
+        onSelect: () => showHistory(workbench),
+      },
+      {
+        id: "export",
+        label: S.workbenches.exportWorkbench,
+        icon: <DownloadIcon aria-hidden />,
+        group: "copy",
+        hotkey: MENU_KEY.download,
+        onSelect: () => void exportWorkbench(workbench),
+      },
+      // Asks first: the remove confirmation in `modals`.
+      deleteEntry(() => setConfirm({ workbench, sourceTitle }), S.workbenches.remove),
+    ];
+    return items.filter((item) => item !== false);
+  }
+
+  /** The "…" with those entries, named for the row; off while an action is under way. */
+  function menuButton(title: string, getItems: () => MenuEntry[]) {
     if (projectId === null) return null;
     return (
-      <WorkbenchRowMenu
-        title={title}
+      <ThingMenuButton
+        label={`${S.workbenches.more} ${title}`}
         disabled={busy}
-        failed={failed}
-        onReload={running ? () => reload(workbench) : undefined}
-        onHistory={() => showHistory(workbench)}
-        onExport={() => void exportWorkbench(workbench)}
-        onRemove={() => setConfirm({ workbench, sourceTitle })}
+        getItems={getItems}
       />
     );
   }
@@ -302,7 +340,7 @@ export function useWorkbenchActions(
     </>
   );
 
-  return { menu, actions, reload, busy, modals };
+  return { menuItems, menuButton, actions, reload, busy, modals };
 }
 
 /**
@@ -346,79 +384,4 @@ export function useWorkbenchPaletteActions(
 export interface LoadFailedActions {
   onRepair: () => void;
   onReport: () => void;
-}
-
-function WorkbenchRowMenu({
-  title,
-  disabled,
-  failed,
-  onReload,
-  onHistory,
-  onExport,
-  onRemove,
-}: {
-  /** The row's title, for the button's and the menu's accessible name. */
-  title: string;
-  disabled: boolean;
-  /** Present while the workbench's files do not load. */
-  failed?: LoadFailedActions | undefined;
-  /** Absent while the workbench does not run: there is nothing to reload. */
-  onReload?: (() => void) | undefined;
-  onHistory: () => void;
-  onExport: () => void;
-  /** Asks first: the tab's remove confirmation. */
-  onRemove: () => void;
-}) {
-  const label = `${S.workbenches.more} ${title}`;
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <DropdownMenuTrigger
-              render={
-                <Button variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} />
-              }
-            />
-          }
-        >
-          <MoreHorizontalIcon aria-hidden />
-        </TooltipTrigger>
-        <TooltipContent>{S.workbenches.more}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="w-56" aria-label={label}>
-        {onReload !== undefined && (
-          <DropdownMenuItem onClick={onReload}>
-            <RefreshCwIcon aria-hidden />
-            <span>{S.workbenches.reload}</span>
-          </DropdownMenuItem>
-        )}
-        {failed !== undefined && (
-          <>
-            <DropdownMenuItem onClick={failed.onRepair}>
-              <SparklesIcon aria-hidden />
-              <span>{S.plugins.repair}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={failed.onReport}>
-              <CircleAlertIcon aria-hidden />
-              <span>{S.report.action}</span>
-            </DropdownMenuItem>
-          </>
-        )}
-        <DropdownMenuItem onClick={onHistory}>
-          <HistoryIcon aria-hidden />
-          <span>{S.workbenches.historyAction}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={onExport}>
-          <DownloadIcon aria-hidden />
-          <span>{S.workbenches.exportWorkbench}</span>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onRemove}>
-          <Trash2Icon aria-hidden />
-          <span>{S.workbenches.remove}</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }

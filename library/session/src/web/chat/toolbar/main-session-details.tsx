@@ -35,11 +35,14 @@ import {
   Truncated,
   formatDateTime,
   formatMessageTime,
+  formatMoney,
+  humanizeTokens,
   nameOnMachine,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import { modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
+import { CountRoom, LiveNumber } from "../live-number";
 import { Presence } from "../presence";
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
@@ -118,6 +121,8 @@ function CreatedAt({ iso }: { iso: string }) {
   );
 }
 
+const countTokens = (n: number) => humanizeTokens(Math.round(n));
+
 export function renderMainSessionDetails(scope: MainChatView) {
   const {
     currency,
@@ -146,6 +151,14 @@ export function renderMainSessionDetails(scope: MainChatView) {
     sameModelRef(m, { provider: selected.provider, modelId: selected.modelId }),
   );
   const modelName = modelRow ? modelLabel(modelRow) : null;
+  const tokensNumber = (
+    <LiveNumber value={hs.tokens} format={countTokens} counting={hs.counting} scope={hs.scope} />
+  );
+  const money = (usd: number) => formatMoney(usd, currency);
+  const costNumber =
+    hs.costUsd != null ? (
+      <LiveNumber value={hs.costUsd} format={money} counting={hs.counting} scope={hs.scope} />
+    ) : null;
   return (
     <Popover open={infoOpen} onOpenChange={setInfoOpen}>
       <PopoverTrigger
@@ -183,11 +196,29 @@ export function renderMainSessionDetails(scope: MainChatView) {
           <Presence inline show={hs.costText != null} height={false} className="flex">
             <StatChip
               icon={CircleDollarSignIcon}
-              value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
+              value={
+                <>
+                  <CountRoom counting={hs.taskOpen} figure={money(hs.costUsd ?? 0)}>
+                    {costNumber}
+                  </CountRoom>
+                  {hs.costUncosted ? " *" : ""}
+                </>
+              }
               label={S.common.costIn(currency)}
             />
           </Presence>
-          <StatChip icon={DatabaseIcon} value={hs.tokensText} label={S.chat.statTokens} />
+          {/* The token and cost figures count to each new value during a run (LiveNumber), on
+              tabular digits. While a Task runs each keeps room for its longest form, so a count does
+              not push the chips beside it; at rest the row is tight (CountRoom). */}
+          <StatChip
+            icon={DatabaseIcon}
+            value={
+              <CountRoom counting={hs.taskOpen} figure={countTokens(hs.tokens)}>
+                {tokensNumber}
+              </CountRoom>
+            }
+            label={S.chat.statTokens}
+          />
           {/* The elapsed time ticks every second while a run is live. Its digits are tabular, and
               the figure keeps the width of the next unit (5.5ch fits `9m59s`, `12.3s`, `350ms`),
               so `58s` → `1m0s` does not push the chips and the panel toggles sideways. */}
@@ -253,11 +284,11 @@ export function renderMainSessionDetails(scope: MainChatView) {
             <CreatedAt iso={selected.createdAt} />
           </Fact>
           <SessionStatsList
-            tokens={hs.tokensText}
+            tokens={tokensNumber}
             usage={usageBuckets}
             cost={
               hs.costText != null
-                ? { text: hs.costText, uncosted: hs.costUncosted, parts: usageCostParts }
+                ? { text: costNumber, uncosted: hs.costUncosted, parts: usageCostParts }
                 : null
             }
             currency={currency}

@@ -467,6 +467,7 @@ function ContextPanel({
         <div aria-hidden className="mt-2 flex h-2 gap-px">
           {pieces.map((p) =>
             p.tokens > 0 ? (
+              // ui-allow clickable-box: a shortcut for the mouse; the legend's row below is the button
               <span
                 key={p.key}
                 onMouseEnter={() => setHovered(p.key)}

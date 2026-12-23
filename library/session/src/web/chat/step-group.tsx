@@ -143,12 +143,12 @@ export function SessionStepGroup({
   // this region, which can only see the rows while they are mounted.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
-  const { denied, failed, all } = undoneWork(steps);
+  const { denied, failed, all, exits } = undoneWork(steps);
   // What the title says of all of them is not counted again.
   const told = head.state === "denied" || (head.state === "failed" && all && !denied.length);
   const undone = told
     ? undefined
-    : S.chat.workGroupUndone(failed.length, denied.length) || undefined;
+    : S.chat.workGroupUndone(failed.length, denied.length, exits) || undefined;
   const rows: ActivityGroupRow[] = [
     ...steps.map((item) => ({
       key: item.id,

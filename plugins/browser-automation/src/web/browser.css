@@ -33,6 +33,7 @@
    site's, whatever the app's theme and mode, so the arrow and its label are fixed in every mode: a
    dark arrow with a light edge and a dark pill with light text read on a white page and on a black
    one. */
+/* ui-allow fixed-color: drawn over a site's colours, not the theme's */
 .browser-agent-cursor {
   --browser-agent-cursor-ink: #1c1b1a;
   --browser-agent-cursor-edge: #ffffff;
@@ -44,6 +45,7 @@
 }
 .browser-agent-cursor-arrow {
   display: block;
+  /* ui-allow fixed-color: the arrow's shade falls on the site's page, not on the theme's */
   filter: drop-shadow(0 1.5px 3px rgb(0 0 0 / 0.36));
 }
 .browser-agent-cursor-arrow path {
@@ -67,6 +69,7 @@
   font-size: 0.75rem;
   line-height: 1.25rem;
   white-space: nowrap;
+  /* ui-allow fixed-color: the label's shade falls on the site's page, not on the theme's */
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.28);
 }
 .browser-agent-cursor[data-flip="true"] .browser-agent-cursor-label {
@@ -87,6 +90,7 @@
   opacity: 0;
 }
 .browser-agent-cursor[data-pressed="true"] .browser-agent-cursor-press {
+  /* ui-allow fixed-duration: as long as agent-cursor.ts keeps the mark (PRESS_MARK_MS) */
   animation: browser-agent-cursor-press 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes browser-agent-cursor-press {
@@ -126,6 +130,7 @@
 /* The start page's favicon plate (new-tab-page.tsx): a site's own icon is drawn for a white page,
    as a browser's new-tab page shows it, so the plate is white in every theme and mode — a dark
    mark (a code host's black logo) still reads on a dark panel. Fixed, not a theme surface. */
+/* ui-allow fixed-color: a site's icon is drawn for white, whatever the theme */
 .browser-site-plate {
   background-color: #ffffff;
 }
