@@ -367,7 +367,9 @@ test("a conversation that rises covers the rows it passes", async ({ page }) => 
     globalThis.glides = [];
     Element.prototype.animate = function (keyframes, timing) {
       const animation = animate.call(this, keyframes, timing);
-      if (this.tagName === "LI" && Array.isArray(keyframes?.transform)) {
+      // No keyframes: the kit's list moves the rows, and this only keeps the row over the others.
+      const glide = keyframes === null || Array.isArray(keyframes?.transform);
+      if (this.tagName === "LI" && glide) {
         animation.pause();
         animation.currentTime = timing.duration / 2;
         globalThis.glides.push(animation);
