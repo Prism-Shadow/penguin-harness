@@ -10,7 +10,8 @@
  * and the rows a compaction adds after its steps (its summary or its hand-over).
  *
  * The count is the run group's: the tool calls started in the group, omitted at zero. Thinking
- * and retry rows are steps on screen but add nothing to it.
+ * and retry rows are steps on screen but add nothing to it. Refused calls are counted beside it, so
+ * a folded group never passes one off as done.
  */
 import { useContext } from "react";
 import type { ReactNode } from "react";
@@ -35,7 +36,7 @@ import { toolRowDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
 import { ladderGoesOn } from "./request-notice";
-import { summarizeWork } from "./work-summary";
+import { summarizeWork, undoneWork } from "./work-summary";
 
 /** Whether a step is still in progress (drives spinner display): streaming, executing, or has a pending approval. */
 export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
@@ -148,6 +149,12 @@ export function SessionStepGroup({
   const { steps: count } = summarizeWork(steps);
   const lastStep = live ? steps.at(-1) : undefined;
   const needsAction = (item: ChatItem) => stepNeedsAction(item, ctx, item === lastStep);
+  const { denied, failed, all } = undoneWork(steps);
+  // What the title says of all of them is not counted again.
+  const told = head.state === "denied" || (head.state === "failed" && all && !denied.length);
+  const undone = told
+    ? undefined
+    : S.chat.workGroupUndone(failed.length, denied.length) || undefined;
   const rows: ActivityGroupRow[] = [
     ...steps.map((item) => ({
       key: item.id,
@@ -163,6 +170,7 @@ export function SessionStepGroup({
       {...head}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
       count={count ? S.chat.workGroupSteps(count) : undefined}
+      undone={undone}
       pending={steps.some(needsAction) || revealedForFind}
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
       {...(persistKey !== undefined ? { persistKey } : {})}

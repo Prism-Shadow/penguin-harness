@@ -112,6 +112,24 @@ export function formatChord(
   return parts.join("+");
 }
 
+/** The chord as `aria-keyshortcuts` writes it: `Control+Meta+Y`. */
+export function ariaChord(
+  chord: Chord,
+  platform: Platform,
+  layout?: ReadonlyMap<string, string>,
+): string {
+  const control = chord.ctrl || (chord.mod && platform !== "mac");
+  return [
+    control && "Control",
+    chord.alt && "Alt",
+    chord.shift && "Shift",
+    chord.mod && platform === "mac" && "Meta",
+    keyLabel(chord.code, platform, layout),
+  ]
+    .filter(Boolean)
+    .join("+");
+}
+
 /** The command's current chord as text, or null when it is unbound. */
 export function formatBinding(
   id: CommandId,

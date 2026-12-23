@@ -50,6 +50,7 @@ import type {
   HistoryHave,
   HistoryLinesFrame,
   HistoryLinesWindow,
+  HistoryNamedFiles,
   HistoryPartFrame,
   HistoryProgress,
   HistoryWindowPart,
@@ -210,6 +211,7 @@ export interface AssembledWindow {
   /** Number of saved Trace records before pending inputs. Only the history-lines transport knows it. */
   committedRecords?: number;
   projectId?: string;
+  namedFiles?: HistoryNamedFiles;
   serverNowMs: number | null;
 }
 
@@ -1306,6 +1308,7 @@ class HistoryJob {
       sources,
       committedRecords: records.length,
       ...(window.projectId !== undefined ? { projectId: window.projectId } : {}),
+      ...(envelope.namedFiles !== undefined ? { namedFiles: envelope.namedFiles } : {}),
       serverNowMs: envelope.serverNowMs,
     };
   }
