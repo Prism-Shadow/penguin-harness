@@ -7,6 +7,8 @@
  * - When it is switched off, then it is off on the return.
  * - When the "New chat" button starts anew with nothing typed, then it is off, as the folder is
  *   the Project's again.
+ * - Given the text was rubbed out and goal mode stayed, when the same words are typed again on another
+ *   device, then the box shows them, in goal mode; also when it hears of both at once.
  * - Given the goal was sent and words typed since stay in the draft, then those start in no goal.
  */
 import { act } from "react";
@@ -29,6 +31,7 @@ import {
   button,
   click,
   hasButton,
+  run,
   type,
   unmountAll,
   waitForMotion,
@@ -94,6 +97,33 @@ it("goes to the sidebar with a written draft, and not into the next New chat", (
   prepareNewChatDraft(USER, PROJECT_ID);
   expect(loadDraft(NEW_CHAT)).toEqual({});
 });
+
+it.each([true, false])(
+  "shows the same words typed again elsewhere once the text was rubbed out (here: %s)",
+  async (isHere) => {
+    const goal = { budget: "500k" };
+    saveDraft(NEW_CHAT, { id: "one", text: "mine phone", goal, v: { laptop: 2, phone: 2 } });
+    await open();
+    const box = document.querySelector("textarea")!;
+    expect(box.value).toBe("mine phone");
+    if (isHere) {
+      await type(box, "");
+      window.dispatchEvent(new Event("pagehide"));
+      expect(loadDraft(NEW_CHAT)).toMatchObject({ goal });
+      expect(loadDraft(NEW_CHAT).text ?? "").toBe("");
+    }
+    await run(() => {
+      const oldValue = localStorage.getItem(NEW_CHAT)!;
+      const known = JSON.parse(oldValue) as { v: Record<string, number> };
+      const newValue = JSON.stringify({ ...known, text: "mine", v: { ...known.v, phone: 4 } });
+      localStorage.setItem(NEW_CHAT, newValue);
+      window.dispatchEvent(new StorageEvent("storage", { key: NEW_CHAT, oldValue, newValue }));
+    });
+    expect(box.value).toBe("mine");
+    expect(loadDraft(NEW_CHAT)).toMatchObject({ text: "mine", goal });
+    expect(hasButton(S.chat.goalBudgetValue("500k"))).toBe(true);
+  },
+);
 
 it("ends with the goal that was sent, not with another message", () => {
   const goal = { budget: "500k" };
