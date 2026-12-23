@@ -964,8 +964,8 @@ const release: MapNodeInput[] = [
     ),
     {
       more: t(
-        "这一步承担候选版的作用：产物能下载来试装，但目前不公开发布候选版（RC）。还要手动运行一次三个系统的完整测试，因为平时的提交只测 Linux。在这里发现问题只需再推送一次；打标签之后才发现，这个版本号就作废。",
-        "This stage does the job of a release candidate: the results can be downloaded and tried, but no candidate (RC) is published today. Also run the full test suite on all three systems by hand, since everyday changes are tested on Linux alone. A problem found here costs a push; found after the tag, it costs the version number.",
+        "产物能下载来试装。还要手动运行一次三个系统的完整测试，因为平时的提交只测 Linux。在这里发现问题只需再推送一次；打标签之后才发现，这个版本号就作废。",
+        "The results can be downloaded and tried. Also run the full test suite on all three systems by hand, since everyday changes are tested on Linux alone. A problem found here costs a push; found after the tag, it costs the version number.",
       ),
       code: [
         at(
