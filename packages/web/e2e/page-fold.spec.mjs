@@ -26,6 +26,8 @@ function partsOfPage(STILL) {
     const found = new Map();
     for (const el of document.querySelectorAll('[data-slot="page-bar"] *')) {
       if (el.closest("svg") !== null && el.tagName !== "svg") continue;
+      // The round button at the edge tucks itself away where it would lie over the messages.
+      if (el.closest('[data-slot="floating-ball-wrapper"]') !== null) continue;
       const text = [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
       if (!text && !/^(svg|img|input|button|textarea|canvas)$/i.test(el.tagName)) continue;
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
@@ -53,7 +55,7 @@ function partsOfPage(STILL) {
     `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent ?? "").trim().slice(0, 24)}"`;
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
-    async turn() {
+    async turn(halfway) {
       const before = places();
       press();
       // The state turns once this script yields; held before that, the fold would be back at its start.
@@ -68,6 +70,8 @@ function partsOfPage(STILL) {
       const off = [];
       for (const [el, was] of before) {
         const is = now.get(el);
+        // A reply's figures come and go on a fade of their own, which halfway is not held.
+        if (halfway && el.closest('[data-slot="message-footer"]') !== null) continue;
         if (is === undefined) off.push(`${nameOf(el)} is gone`);
         else if (Math.abs(is.left - was.left) > STILL || Math.abs(is.top - was.top) > STILL)
           off.push(`${nameOf(el)} by ${(is.left - was.left) | 0}, ${(is.top - was.top) | 0}`);
@@ -94,7 +98,7 @@ function partsOfPage(STILL) {
       while (performance.now() < until) {
         // The lines, not the message's box: of a message taller than the window the fold moves only
         // what is on screen.
-        seen.push(left(".pk-prompt-input-group") - left('[data-slot="message"] p'));
+        seen.push(left(".pk-prompt-input-group") - left('[data-slot="markdown"] p'));
         await new Promise((done) => requestAnimationFrame(done));
       }
       return seen;
@@ -113,7 +117,10 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
       await foldSidebar(tab, false);
       await tab.waitForTimeout(400);
       const turn = async (what) => {
-        const { parts, off } = await tab.evaluate(() => window.__page.turn());
+        const { parts, off } = await tab.evaluate(
+          (halfway) => window.__page.turn(halfway),
+          what === "turned back halfway",
+        );
         const where = `${entry.name} at ${width}, ${what}`;
         expect.soft(parts, where).toBeGreaterThan(3);
         expect.soft(off, where).toEqual([]);
@@ -139,6 +146,7 @@ test("the message box keeps to the messages' edge in every frame", async ({ page
   for (const width of [1440, 900]) {
     await page.setViewportSize({ width, height: 860 });
     await openShellPage(page, talk);
+    await expect(page.locator('[data-slot="markdown"] p').last()).toBeVisible();
     for (const way of ["folding", "unfolding"]) {
       const apart = await page.evaluate(() => window.__page.apart());
       expect(apart.length, "frames").toBeGreaterThan(20);

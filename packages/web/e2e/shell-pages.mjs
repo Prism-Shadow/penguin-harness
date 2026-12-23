@@ -181,7 +181,11 @@ export function shellRoutes() {
  */
 export async function openShellPage(page, entry, { inApp = false } = {}) {
   if (inApp) {
-    const title = () => document.querySelector("h1")?.textContent ?? null;
+    // The page that was left is still mounted, out of sight.
+    const title = () =>
+      [...document.querySelectorAll("h1")].find((h1) =>
+        h1.checkVisibility({ visibilityProperty: true }),
+      )?.textContent ?? null;
     const was = await page.evaluate(title);
     await page.evaluate((path) => {
       history.pushState(null, "", path);
@@ -194,7 +198,9 @@ export async function openShellPage(page, entry, { inApp = false } = {}) {
     await setAccountPrefs(signedIn, { workMode: entry.mode });
     await page.goto(`${BASE}${entry.path}`);
   }
-  await expect(page.locator(entry.ready).first(), entry.name).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(entry.ready).filter({ visible: true }).first(), entry.name).toBeVisible(
+    { timeout: 60_000 },
+  );
   await page.evaluate(() => document.fonts.ready);
   await entry.enter?.(page);
   await foldSidebar(page, false);
