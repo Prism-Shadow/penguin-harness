@@ -21,6 +21,8 @@
  *   it was sent under a key, the next server says under that key that the message arrived, until
  *   the composer has taken it; sent again under the same key instead, it is not handed back as
  *   well.
+ * - Given several runs stopped before their first request, one after the other, and a server that
+ *   dies while the next one waits, only that one comes back: the others are in the transcript.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
@@ -322,6 +324,29 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect(again.status).toBe(202);
     expect((await snapshot(next.api)).returnedSteering).toBeUndefined();
     expect(mock.requests).toHaveLength(1);
+  });
+
+  it("messages whose runs were stopped before a request stay sent, however many there are", async () => {
+    await besideSlowTools();
+    const stopped = ["alpha", "beta", "gamma", "delta"];
+    const connecting = async () => {
+      const res = await api.get(`/api/sessions/${sid}/messages`);
+      const { messages } = (await res.json()) as MessagesResponse;
+      return messages.filter((m) => "type" in m.payload && m.payload.type === "mcp_connect_begin");
+    };
+    for (const [before, text] of stopped.entries()) {
+      await send(text);
+      // Each run gets as far as waiting for the server: Tasks of their own, not one run of words.
+      while ((await connecting()).length === before) await new Promise((go) => setTimeout(go, 20));
+      expect((await api.post(`/api/sessions/${sid}/abort`, {})).status).toBeLessThan(300);
+      await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    }
+    await send("epsilon");
+
+    const next = await afterCrash();
+
+    expect(await transcript(next.api)).toEqual(stopped);
+    expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "epsilon" }]);
   });
 
   it("what the harness queued for itself is not handed to anybody", async () => {
