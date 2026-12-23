@@ -17,7 +17,8 @@ A command's result returns as soon as the command and its output have ended. Bef
 - A background command whose unread output is over the 1 MiB cap no longer costs a copy of all of it for every line it prints: 5,000 lines took 0.9 s of the server's CPU time and take 0.07 s now.
 - A tool that does not return within 5 seconds of an interrupt or a timeout is left behind, and the call ends with what it had produced. Before, such a tool held the turn, and the interrupt, for good. A file tool left behind this way changes no file any more.
 - `write_file` and `edit_file` that are interrupted before their file is replaced leave it as it was.
-- A disk that does not answer can no longer block the file work of the whole server: outside the sandbox, the file tools use at most two of its four file threads. When both have been stuck for 30 seconds, further file calls fail and say why.
+- A disk that does not answer holds up only the calls that use it. Before, four such calls blocked all file work of the server. The file tools now use at most three of its four file threads. When none of them comes back for two seconds, file work moves to a helper process per Session until one does.
+- Under a sandbox, a stopped or timed-out read ends at once, and a stopped call or an aborted image download no longer fails the file operations of other calls.
 - A call that waits for an MCP server whose connection is cancelled ends as a failed call instead of breaking off without an output.
 - A caller that leaves the stream of `executeTool` early stops the tool.
 - `executeTool` is taken apart into `environment/execution/`: the output window, the running call and its bounds, and the outcome. The outputs are the same to the byte.

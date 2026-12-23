@@ -10,10 +10,13 @@
  * bundle that inlines core; it uses only builtin modules and syntax an older Node in a
  * sandbox distro understands. One helper serves a Session, started at its first confined
  * file operation and kept for the next ones; it is started over when the confiner's answer
- * changes (the policy was edited), after a crash, and after an abort, which kills it so an
- * operation the sandbox is stalling cannot outlive the call. An aborted write is called off
- * instead: the helper drops it unless its rename has begun, and says which it was. One that
- * cannot say so in time takes the helper with it, too.
+ * changes (the policy was edited), after a crash, and after an abort, which kills it (when no
+ * other call has work in it) so a stalled operation cannot outlive the call. An aborted write
+ * is called off instead: the helper drops it unless its rename has begun, and says which it
+ * was. One that cannot say so in time ends like the others.
+ *
+ * An unconfined Session has such a helper only while this process's own file threads hang
+ * (see host-fs.ts); that one runs without a confiner and ends when it has no work.
  *
  * Paths cross as the host spells them. Inside a Linux distro serving a Windows host (the
  * WSL backend), a drive path is mapped to its `/mnt/<drive>` spelling on the way in and
@@ -26,7 +29,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import readline from "node:readline";
 import type { ConfinedSpawn } from "../../interfaces/index.js";
-import type { FsDirent, FsFetchResult, FsStat, ToolFs } from "./fs-port.js";
+import type { FsDirent, FsFetchResult, FsPort, FsStat } from "./fs-port.js";
 
 /**
  * The helper's program (CommonJS, builtin modules only — the same shape a hook script
@@ -197,7 +200,7 @@ interface Worker {
 }
 
 /**
- * The Session's helper, started on demand and kept until `dispose`. `portFor` answers a
+ * A Session's helper, started on demand and kept until `dispose`. `portFor` answers a
  * port over the helper the confiner's answer describes, starting one when none runs or the
  * running one was started from a different answer.
  */
@@ -205,36 +208,41 @@ export class SandboxedFsHost {
   private worker: Worker | null = null;
   private nextId = 1;
   private disposed = false;
+  private idle: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly spawnWorker: (spawn: ConfinedSpawn) => ChildProcess = start) {}
+  /** With `idleMs`, a helper that had no work for so long ends; the next request starts another. */
+  constructor(
+    private readonly spawnWorker: (spawn: ConfinedSpawn) => ChildProcess = start,
+    private readonly idleMs?: number,
+  ) {}
 
-  /** A port over a helper started from `confined` (the confiner's answer for the helper argv). */
-  portFor(confined: ConfinedSpawn): ToolFs {
+  /**
+   * A port over a helper started from `confined` (the confiner's answer for the helper argv),
+   * for a call that `signal` stops.
+   */
+  portFor(confined: ConfinedSpawn, signal?: AbortSignal): FsPort {
     const key = JSON.stringify([confined.argv, confined.env ?? null]);
-    const request = (op: string, args: Record<string, unknown>, signal?: AbortSignal) =>
-      this.request(key, confined, op, args, signal);
+    const request = (op: string, args: Record<string, unknown>, stop = signal) =>
+      this.request(key, confined, op, args, stop);
     const buffer = async (op: string, args: Record<string, unknown>): Promise<Buffer> =>
       Buffer.from((await request(op, args)) as string, "base64");
     return {
-      sandboxed: true,
       stat: (p) => request("stat", { p }) as Promise<FsStat>,
       readFile: (p) => buffer("readFile", { p }),
       readRange: (p, position, length) => buffer("readRange", { p, position, length }),
       readdir: (p) => request("readdir", { p }) as Promise<FsDirent[]>,
       realpath: (p) => request("realpath", { p }) as Promise<string>,
       readlink: (p) => request("readlink", { p }) as Promise<string>,
-      mkdir: async (p, signal) => {
-        if (signal?.aborted) throw abortError();
+      mkdir: async (p) => {
         await request("mkdir", { p });
       },
       writeFileAtomic: async (p, content, opts) => {
-        const args = {
+        await request("writeFileAtomic", {
           p,
           content: content.toString("base64"),
           ...(opts.mode !== undefined ? { mode: opts.mode } : {}),
           ...(opts.followSymlinks !== undefined ? { followSymlinks: opts.followSymlinks } : {}),
-        };
-        await request("writeFileAtomic", args, opts.signal);
+        });
       },
       fetch: async (url, opts) => {
         const answer = (await request("fetch", { url, maxBytes: opts.maxBytes }, opts.signal)) as {
@@ -268,13 +276,18 @@ export class SandboxedFsHost {
   ): Promise<unknown> {
     if (this.disposed) return Promise.reject(new Error("the file helper was disposed"));
     if (signal?.aborted) return Promise.reject(abortError());
+    clearTimeout(this.idle);
     const worker = this.ensure(key, confined);
     const id = this.nextId++;
     return new Promise<unknown>((resolve, reject) => {
       let callOff: ReturnType<typeof setTimeout> | undefined;
-      // The sandbox may be stalling the operation; the helper goes with the call.
+      // The operation may be stalled for good, so the helper goes with the call — unless it is
+      // at work for another call too, which this one's end must not fail.
       const leave = (): void => {
-        if (this.worker === worker) this.stop(abortError());
+        worker.pending.delete(id);
+        settled();
+        reject(abortError());
+        if (this.worker === worker && worker.pending.size === 0) this.stop(abortError());
       };
       const onAbort = (): void => {
         if (op !== "writeFileAtomic") return leave();
@@ -354,6 +367,10 @@ export class SandboxedFsHost {
     const pending = worker.pending.get(id);
     if (!pending) return;
     worker.pending.delete(id);
+    if (this.idleMs !== undefined && this.worker === worker && worker.pending.size === 0) {
+      this.idle = setTimeout(() => this.stop(new Error("the file helper was idle")), this.idleMs);
+      this.idle.unref?.();
+    }
     if (msg.ok) {
       pending.resolve(msg.result);
       return;
@@ -369,6 +386,7 @@ export class SandboxedFsHost {
 
   /** Kills the helper and fails what it still owed. */
   private stop(reason: Error): void {
+    clearTimeout(this.idle);
     const worker = this.worker;
     if (worker === null) return;
     this.worker = null;
@@ -398,5 +416,6 @@ function start(confined: ConfinedSpawn): ChildProcess {
   return spawn(program, args, {
     stdio: ["pipe", "pipe", "pipe"],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ...confined.env },
+    windowsHide: true,
   });
 }

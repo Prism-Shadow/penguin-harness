@@ -49,19 +49,27 @@ const chains = new Map<string, LockChain>();
  * write reports it, in the wording the model reads — so a path that cannot be resolved at all
  * (a link cycle) still keys on the real directory holding it. The worst case is a key nothing
  * else shares, which is exactly the unserialized behaviour that preceded the lock.
+ *
+ * `resolve` answers a real path. When it fails without an errno, the path is not the reason (the
+ * call was stopped, a helper died), and so does the key.
  */
-export async function fileLockKey(resolvedPath: string): Promise<string> {
+export async function fileLockKey(
+  resolvedPath: string,
+  resolve: (target: string) => Promise<string> = (target) => realpath(target),
+): Promise<string> {
   try {
-    return await realpath(resolvedPath);
-  } catch {
+    return await resolve(resolvedPath);
+  } catch (err) {
     // Nothing there yet (ENOENT/ENOTDIR), or a path that cannot be resolved at all.
+    assertErrno(err);
   }
   const below = [path.basename(resolvedPath)];
   let ancestor = path.dirname(resolvedPath);
   for (;;) {
     try {
-      return path.join(await realpath(ancestor), ...below);
-    } catch {
+      return path.join(await resolve(ancestor), ...below);
+    } catch (err) {
+      assertErrno(err);
       const parent = path.dirname(ancestor);
       // dirname is a fixpoint at the root, where there is nothing left to fold onto.
       if (parent === ancestor) return path.resolve(resolvedPath);
@@ -69,6 +77,10 @@ export async function fileLockKey(resolvedPath: string): Promise<string> {
       ancestor = parent;
     }
   }
+}
+
+function assertErrno(err: unknown): void {
+  if (typeof (err as { code?: unknown } | null)?.code !== "string") throw err;
 }
 
 /** The rejection a queued caller gets when its signal fires before its turn arrives. */

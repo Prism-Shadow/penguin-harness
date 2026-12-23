@@ -3,56 +3,82 @@
  *
  * Node does all file work of the process on four threads. A thread that waits for a disk which
  * does not answer (a network mount that is gone, a pipe nobody opens) cannot be taken back, not
- * by a stop and not by a timeout: four such waits, and no Session of the server reads or writes
- * a file again. The file tools go where a model points them, so they get half of the threads,
- * and the server keeps the rest.
+ * by a stop and not by a timeout: four such waits, and nothing in the server reads or writes a
+ * file again. The file tools go where a model points them, so one thread is never theirs.
  *
- * An operation that finds both taken waits. When neither has been given back for `STUCK_MS`,
- * the disk behind them is taken for dead: the waiting operations fail, and so does every new
- * one, at once, until a thread comes back.
+ * An operation that finds the share taken waits for its turn. When no thread comes back for
+ * `PATIENCE_MS`, the disks behind them are taken for dead, and until one does come back,
+ * operations run elsewhere (see host-fs.ts).
  */
 
 /** Threads the tools may hold; the libuv pool has four by default. */
-const SHARE = 2;
-/** Far more than a slow disk needs for one file, and still an answer within the call's time limit. */
-const STUCK_MS = 30_000;
+const SHARE = 3;
+/** Rarely reached by a disk that works. Reaching it costs a process start, not the operation. */
+const PATIENCE_MS = 2_000;
 
 let taken = 0;
-let stuck = false;
-let deadline: ReturnType<typeof setTimeout> | null = null;
-const waiting: Array<{ start: () => void; fail: (err: Error) => void }> = [];
+/** False once the whole share was held for `PATIENCE_MS`, until a thread comes back. */
+let answering = true;
+let patience: ReturnType<typeof setTimeout> | undefined;
+/** Those in line for a thread, in order. True gives them one, false sends them elsewhere. */
+const waiting = new Set<(thread: boolean) => void>();
 
-/** Runs one file operation of a tool. It may use one thread at a time and must not call this again. */
-export async function onFileThread<T>(operation: () => Promise<T>): Promise<T> {
-  if (taken < SHARE) taken += 1;
-  else if (stuck) throw notAnswering();
-  else {
-    await new Promise<void>((start, fail) => {
-      waiting.push({ start, fail });
-      deadline ??= setTimeout(giveUp, STUCK_MS);
-    });
-  }
+/**
+ * Runs `operation` on a file thread, or `elsewhere` while none can be had. Neither begins once
+ * `signal` has fired. An operation may use one thread at a time and must not call this again.
+ */
+export async function onFileThread<T>(
+  operation: () => Promise<T>,
+  elsewhere: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  signal?.throwIfAborted();
+  if (!(await takeThread(signal))) return elsewhere();
   try {
     return await operation();
   } finally {
-    stuck = false;
-    if (deadline) clearTimeout(deadline);
-    const next = waiting.shift();
-    if (next)
-      next.start(); // The thread goes on to the next in line
-    else taken -= 1;
-    deadline = waiting.length > 0 ? setTimeout(giveUp, STUCK_MS) : null;
+    giveBack();
   }
 }
 
-function giveUp(): void {
-  deadline = null;
-  stuck = true;
-  for (const { fail } of waiting.splice(0)) fail(notAnswering());
+function takeThread(signal?: AbortSignal): boolean | Promise<boolean> {
+  if (taken < SHARE) {
+    taken += 1;
+    return true;
+  }
+  if (!answering) return false;
+  patience ??= setTimeout(giveUp, PATIENCE_MS);
+  return new Promise((resolve, reject) => {
+    const turn = (thread: boolean): void => {
+      signal?.removeEventListener("abort", leave);
+      resolve(thread);
+    };
+    const leave = (): void => {
+      waiting.delete(turn);
+      reject(signal!.reason);
+    };
+    signal?.addEventListener("abort", leave, { once: true });
+    waiting.add(turn);
+  });
 }
 
-function notAnswering(): Error {
-  return new Error(
-    `file tools are blocked: ${SHARE} earlier file operations have been waiting for a disk that does not answer (a lost network mount, or a named pipe). Try again once it is back; shell commands still work.`,
-  );
+function giveBack(): void {
+  answering = true;
+  clearTimeout(patience);
+  patience = undefined;
+  const [next] = waiting;
+  if (next === undefined) {
+    taken -= 1;
+    return;
+  }
+  waiting.delete(next); // The thread goes on to the next in line
+  next(true);
+  if (waiting.size > 0) patience = setTimeout(giveUp, PATIENCE_MS);
+}
+
+function giveUp(): void {
+  patience = undefined;
+  answering = false;
+  for (const turn of waiting) turn(false);
+  waiting.clear();
 }

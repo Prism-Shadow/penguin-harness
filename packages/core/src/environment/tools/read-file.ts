@@ -49,10 +49,8 @@
  */
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
 import path from "node:path";
-import { realpath } from "node:fs/promises";
-import { onFileThread } from "./file-threads.js";
-import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
-import type { FsPort } from "./fs-port.js";
+import { describeFsError, errorCode, localFs } from "./fs-port.js";
+import type { FsPort, ToolFs } from "./fs-port.js";
 import { imageUrlMessage, partialToolCallOutput, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type {
@@ -119,11 +117,12 @@ const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
  * case-sensitive filesystem the lowercase compare can refuse a differently-cased sibling
  * that is NOT the secret store; for a guard, that false positive is the right trade.
  */
-async function secretStoreHit(resolved: string): Promise<string | null> {
+async function secretStoreHit(resolved: string, fs: ToolFs): Promise<string | null> {
   let target = resolved;
   try {
-    target = await realpath(resolved);
-  } catch {
+    target = await fs.hostRealpath(resolved);
+  } catch (err) {
+    if (errorCode(err) === undefined) throw err; // Not the path's fault, so nothing is known
     // Missing file / permission error: the lexical name is still checked below, and the
     // read path reports the real error afterwards.
   }
@@ -313,7 +312,7 @@ async function* readImageSource(
     }
   }
 
-  const fs = ctx.fs ?? localFsPort;
+  const fs = ctx.fs ?? localFs(signal);
   const res = await loadImage(source, ctx.workspaceDir, signal, fs, fs.sandboxed);
   if (!res.ok) {
     if (res.reason === "aborted") return { status: "aborted" };
@@ -441,14 +440,14 @@ export function createReadFileTool(
       const resolved = path.resolve(ctx.workspaceDir, filePath);
       // Every file-system effect goes through the Session's port: its sandboxed helper
       // when the Session is confined, this process otherwise (see fs-port.ts).
-      const fs = ctx.fs ?? localFsPort;
+      const fs = ctx.fs ?? localFs(signal);
       const { sandboxed } = fs;
       // Secret stores are refused by name: read_file is auto-approved under read-only
       // approval, so it needs its own guard (aligned with the system prompt's ban).
       // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
       // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
       // a symlink pointing at the store.
-      const secretHit = await onFileThread(() => secretStoreHit(resolved));
+      const secretHit = await secretStoreHit(resolved, fs);
       if (secretHit !== null) {
         yield delta(
           `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`,
