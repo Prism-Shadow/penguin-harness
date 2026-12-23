@@ -18,33 +18,19 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import { SidebarMenu, cn } from "@prismshadow/penguin-kit";
+import {
+  SidebarMenu,
+  cn,
+  fadeIn,
+  fadeOut,
+  prefersReducedMotion,
+  timingOf,
+} from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
-
-import { reducedMotion, tokenEase, tokenMs } from "../lib/motion-token";
-
-/** A kit spring (`effects-default`, `effects-fast`) as Web Animations timing, from its tokens. */
-function timing(spring: string): KeyframeAnimationOptions {
-  return {
-    duration: tokenMs(`--duration-spring-${spring}`),
-    easing: tokenEase(`--ease-spring-${spring}`),
-  };
-}
-
-function reduced(el: Element): boolean {
-  return (
-    el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
-  );
-}
 
 function fade(el: HTMLElement, out: boolean): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  const t = timing(out || reduced(el) ? "effects-fast" : "effects-default");
-  if (!t.duration) return undefined;
-  return el.animate(
-    { opacity: out ? ["1", "0"] : ["0", "1"] },
-    out ? { ...t, fill: "forwards" } : t,
-  );
+  return out ? fadeOut(el) : fadeIn(el);
 }
 
 /**
@@ -206,6 +192,78 @@ export function rowSet(ids: readonly string[]): string {
 
 // The glide each row is running, so a reorder mid-glide starts the next from where it is.
 const glides = new WeakMap<Element, Animation>();
+// What makes way for the row that glides over it, while it does.
+const parting = new WeakMap<Element, Animation[]>();
+
+const SAMPLES = 64;
+const progressOf = new Map<string, number[]>();
+
+/** How far a glide of this timing has come at each of `SAMPLES` even steps, from 0 to 1. */
+function progress(timing: KeyframeAnimationOptions): number[] {
+  const key = `${timing.duration} ${timing.easing}`;
+  let steps = progressOf.get(key);
+  if (!steps) {
+    const probe = new Animation(new KeyframeEffect(null, null, timing), null);
+    steps = Array.from({ length: SAMPLES + 1 }, (_, i) => {
+      probe.currentTime = (Number(timing.duration) * i) / SAMPLES;
+      return probe.effect?.getComputedTiming().progress ?? 1;
+    });
+    progressOf.set(key, steps);
+  }
+  return steps;
+}
+
+/** When, as a part of its time, a glide has come as far as `at` (0 to 1). */
+function reached(steps: readonly number[], at: number): number {
+  const next = steps.findIndex((step) => step >= at);
+  if (next <= 0) return next === 0 ? 0 : 1;
+  const before = steps[next - 1]!;
+  return (next - 1 + (at - before) / (steps[next]! - before)) / (steps.length - 1);
+}
+
+/**
+ * A row gliding over another: the other's words fade out before the first letters meet and back in
+ * once they are past. The rows' fills are washes, and over the desktop window's material or a
+ * picture there is no colour to cover the words with. `from` and `to` are how far the two rows'
+ * tops lie apart at the start and at the end, `height` is a row's. It reads the page now and
+ * returns what starts the fade.
+ */
+function makeWay(
+  li: HTMLElement,
+  from: number,
+  to: number,
+  height: number,
+  timing: KeyframeAnimationOptions,
+): () => void {
+  // Rows side by side don't touch; closer than this, a line of one lies on the other's.
+  const near = height * 0.6;
+  const shown = (apart: number) =>
+    Math.min(1, Math.max(0, (Math.abs(apart) - near) / (height - near)));
+  const steps = progress(timing);
+  const marks = [height, near, -near, -height]
+    .map((apart) => (apart * Math.sign(from) - from) / (to - from))
+    .filter((at) => at > 0 && at < 1);
+  const points = [
+    [0, from],
+    ...marks.map((at) => [reached(steps, at), from + (to - from) * at]),
+    [1, to],
+  ] as [number, number][];
+  // The open conversation keeps its fill: only what is written on it makes way.
+  const open = li.querySelector("[data-session-id][data-active]");
+  const parts = open
+    ? [...Array.from(li.children).filter((el) => el !== open), ...Array.from(open.children)]
+    : [li];
+  const rest = parts.map((el) => Number(getComputedStyle(el).opacity));
+  return () => {
+    const fades = parts.map((el, i) =>
+      el.animate(
+        points.map(([offset, apart]) => ({ offset, opacity: rest[i]! * shown(apart) })),
+        { duration: timing.duration! },
+      ),
+    );
+    parting.set(li, fades);
+  };
+}
 
 /**
  * A session list whose rows glide on the compositor when only their order changes (a conversation
@@ -241,6 +299,7 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
     const tops = new Map(rows.map(([id, li]) => [id, li.getBoundingClientRect().top]));
     for (const [, li] of rows) {
       glides.get(li)?.cancel();
+      parting.get(li)?.forEach((fade) => fade.cancel());
       li.style.removeProperty("z-index");
     }
     return tops;
@@ -252,32 +311,40 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
     tops: Map<string, number> | null,
   ): void {
     if (!tops) return;
-    const reduce = reducedMotion();
-    const spring = reduce ? "effects-fast" : "spatial-default";
-    const timing = {
-      duration: tokenMs(`--duration-spring-${spring}`),
-      easing: tokenEase(`--ease-spring-${spring}`),
-    };
+    const root = document.documentElement;
+    const reduce = prefersReducedMotion(root);
+    const timing = timingOf(root, reduce ? "effects-fast" : "spatial-default");
     if (!timing.duration) return;
-    const moves: [HTMLElement, number][] = [];
+    const moves: { li: HTMLElement; dy: number; top: number; height: number }[] = [];
     for (const [id, li] of this.rows()) {
       const from = tops.get(id);
       if (from === undefined || typeof li.animate !== "function") continue;
-      const dy = from - li.getBoundingClientRect().top;
-      if (Math.abs(dy) >= 0.5) moves.push([li, dy]);
+      const { top, height } = li.getBoundingClientRect();
+      if (Math.abs(from - top) >= 0.5) moves.push({ li, dy: from - top, top, height });
     }
-    // The row that travels furthest (the one that jumped places) crosses its neighbours: it is
-    // drawn over them while it glides, so its fill covers the rows it passes and their text never
-    // shows through it. The list is a stacking context of its own, so the row stays under the
+    if (moves.length === 0) return;
+    // The row that travels furthest (the one that jumped places; of two that trade places, the one
+    // that rises) crosses its neighbours: it is drawn over them while it glides, and their words
+    // make way for it. The list is a stacking context of its own, so the row stays under the
     // sidebar's stuck heads.
-    const furthest = Math.max(0, ...moves.map(([, dy]) => Math.abs(dy)));
-    for (const [li, dy] of moves) {
+    const over = moves.reduce((a, b) => {
+      const by = Math.abs(b.dy) - Math.abs(a.dy);
+      return by > 0.5 || (by > -0.5 && b.dy > a.dy) ? b : a;
+    });
+    const fades: (() => void)[] = [];
+    for (const { li, dy, top, height } of reduce ? [] : moves) {
+      const to = top - over.top;
+      const from = to + dy - over.dy;
+      if (from * to < 0) fades.push(makeWay(li, from, to, height, timing));
+    }
+    for (const start of fades) start();
+    for (const { li, dy } of moves) {
       const glide = li.animate(
         reduce ? { opacity: [0, 1] } : { transform: [`translateY(${dy}px)`, "none"] },
         timing,
       );
       glides.set(li, glide);
-      if (reduce || Math.abs(dy) < furthest) continue;
+      if (reduce || li !== over.li) continue;
       li.style.zIndex = layer("raised");
       const lower = () => {
         if (glides.get(li) === glide) li.style.removeProperty("z-index");

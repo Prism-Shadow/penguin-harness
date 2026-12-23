@@ -29,11 +29,11 @@ const chartData = [
 const chartConfig = {
   sessions: {
     label: "Chats",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   approvals: {
     label: "Approvals",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 

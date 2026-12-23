@@ -9,6 +9,9 @@
  * and `.style-penguin .pk-typography :where(p)`. Because the rightmost compound has no top-level
  * class/tag/attribute/id outside `:is(...)`/`:where(...)`, Chromium places all of them in
  * `universal_rules_` and evaluates every rule against every DOM element on every style recalc.
+ *
+ * Every rewritten selector keeps the exact specificity of the one it stands for
+ * (`withSpecificity`); one that can't is left as it was.
  */
 
 function isSpace(ch) {
@@ -80,6 +83,214 @@ function findMatchingParen(str, openIdx) {
     }
   }
   return -1;
+}
+
+/** Find index of matching `]` for `[` at `openIdx`, respecting quotes/escapes. */
+function findMatchingBracket(str, openIdx) {
+  let quote = "";
+  for (let i = openIdx + 1; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === "\\") i++;
+    else if (quote) {
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "]") return i;
+  }
+  return -1;
+}
+
+function compareSpecificity(a, b) {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  if (a[1] !== b[1]) return a[1] - b[1];
+  return a[2] - b[2];
+}
+
+export function equalSpecificity(a, b) {
+  return a !== null && b !== null && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+const LEGACY_PSEUDO_ELEMENTS = new Set(["before", "after", "first-line", "first-letter"]);
+
+/**
+ * Compute CSS Selectors Level 4 specificity `[ids, classes, types]` for a single complex selector,
+ * or return `null` when a construct's specificity cannot be proven so callers bail out safely.
+ */
+export function selectorSpecificity(sel) {
+  const s = sel.trim();
+  if (!s) return null;
+  let ids = 0;
+  let classes = 0;
+  let types = 0;
+  let i = 0;
+  const n = s.length;
+  const skipIdent = () => {
+    const start = i;
+    while (i < n) {
+      const c = s[i];
+      if (c === "\\" && i + 1 < n) {
+        const hex = s.slice(i + 1).match(/^[0-9a-fA-F]{1,6} ?/);
+        if (hex) {
+          i += 1 + hex[0].length;
+          continue;
+        }
+        i += 2;
+        continue;
+      }
+      if (/[A-Za-z0-9_-]/.test(c)) {
+        i++;
+        continue;
+      }
+      break;
+    }
+    return s.slice(start, i);
+  };
+  while (i < n) {
+    const ch = s[i];
+    if (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~" || ch === "*" || ch === "&") {
+      i++;
+      continue;
+    }
+    if (ch === "#") {
+      i++;
+      if (!skipIdent()) return null;
+      ids++;
+      continue;
+    }
+    if (ch === ".") {
+      i++;
+      if (!skipIdent()) return null;
+      classes++;
+      continue;
+    }
+    if (ch === "[") {
+      const end = findMatchingBracket(s, i);
+      if (end < 0) return null;
+      classes++;
+      i = end + 1;
+      continue;
+    }
+    if (ch === ":") {
+      const doubleColon = s[i + 1] === ":";
+      i += doubleColon ? 2 : 1;
+      const name = skipIdent().toLowerCase();
+      if (!name) return null;
+      if (s[i] === "(") {
+        const end = findMatchingParen(s, i);
+        if (end < 0) return null;
+        const inner = s.slice(i + 1, end);
+        i = end + 1;
+        if (doubleColon) {
+          types++;
+        } else if (name === "where") {
+          // :where(...) always contributes (0, 0, 0)
+        } else if (/^(?:is|not|has|nth-child|nth-last-child)$/.test(name)) {
+          // `:nth-child(1 of S)` weighs one class and its heaviest S; without S, one class.
+          const nth = name.startsWith("nth-");
+          const of = nth ? /\sof(?![\w-])/i.exec(inner) : null;
+          if (nth) classes++;
+          if (nth && of === null) continue;
+          const args = splitTopLevel(of ? inner.slice(of.index + of[0].length) : inner, ",");
+          if (args.length === 0) return null;
+          let max = [0, 0, 0];
+          for (const arg of args) {
+            const sp = selectorSpecificity(arg);
+            if (sp === null) return null;
+            if (compareSpecificity(sp, max) > 0) max = sp;
+          }
+          ids += max[0];
+          classes += max[1];
+          types += max[2];
+        } else if (name === "host" || name === "host-context" || name === "slotted") {
+          return null;
+        } else {
+          classes++;
+        }
+      } else if (doubleColon || LEGACY_PSEUDO_ELEMENTS.has(name)) {
+        types++;
+      } else {
+        classes++;
+      }
+      continue;
+    }
+    if (/[A-Za-z_\\-]/.test(ch)) {
+      const ident = skipIdent();
+      if (!ident) return null;
+      if (s[i] === "|") {
+        i++;
+        if (s[i] === "*") i++;
+        else if (skipIdent()) types++;
+        else return null;
+      } else {
+        types++;
+      }
+      continue;
+    }
+    return null;
+  }
+  return [ids, classes, types];
+}
+
+/** The top-level simple selectors and combinators of a complex selector, as `{ text, kind }`. */
+function simpleSelectors(sel) {
+  const out = [];
+  let i = 0;
+  while (i < sel.length) {
+    const start = i;
+    const ch = sel[i];
+    let kind = "combinator";
+    if (ch === "[") {
+      i = findMatchingBracket(sel, i) + 1;
+      kind = "class";
+    } else if (/[.#:A-Za-z_\\-]/.test(ch)) {
+      const pseudo = ch === ":";
+      const element = pseudo && (sel[i + 1] === ":" || /^:(?:before|after|first-line|first-letter)\b/.test(sel.slice(i)));
+      kind = pseudo ? (element ? "element" : "pseudo") : ch === "." ? "class" : ch === "#" ? "id" : "type";
+      i += pseudo && sel[i + 1] === ":" ? 2 : /[.#:]/.test(ch) ? 1 : 0;
+      while (i < sel.length && /[A-Za-z0-9_\\-]/.test(sel[i])) i += sel[i] === "\\" ? 2 : 1;
+      if (pseudo && sel[i] === "(") i = findMatchingParen(sel, i) + 1;
+    } else {
+      i++;
+      if (ch === "*") kind = "any";
+    }
+    if (i <= start) return null;
+    out.push({ text: sel.slice(start, i), kind });
+  }
+  return out;
+}
+
+/**
+ * `sel` with exactly the weight `want`, matching the same elements, or null if there is no way to
+ * write it. A rule may change its form here, never its weight: the rule beside it was written
+ * against that weight. Too heavy: names go into `:where()`, the ones furthest from the element
+ * first. Too light: `:not(._)` adds a class and `:not(_)` a type, and no element is either.
+ */
+export function withSpecificity(sel, want) {
+  const have = selectorSpecificity(sel);
+  if (have === null || want === null || have[0] !== want[0]) return null;
+  if (equalSpecificity(have, want)) return sel;
+  const parts = simpleSelectors(sel.trim());
+  if (parts === null) return null;
+  for (const [at, kind] of [
+    [1, "class"],
+    [2, "type"],
+  ]) {
+    for (const part of parts) {
+      if (have[at] <= want[at]) break;
+      if (part.kind !== kind) continue;
+      part.text = `:where(${part.text})`;
+      have[at]--;
+    }
+    if (have[at] > want[at]) return null;
+  }
+  const more = (n, name) => (n > 0 ? `:not(${name.repeat(n)})` : "");
+  const pad = more(want[1] - have[1], "._") + more(1, "_").repeat(want[2] - have[2]);
+  if (pad) {
+    // On the element itself, after its first name: a type or `*` has to stand first.
+    const subject = parts.findLastIndex((part) => part.kind === "combinator") + 1;
+    parts.splice(parts[subject]?.kind === "element" ? subject : subject + 1, 0, { text: pad });
+  }
+  const out = parts.map((part) => part.text).join("");
+  return equalSpecificity(selectorSpecificity(out), want) ? out : null;
 }
 
 /**
@@ -229,57 +440,19 @@ function bucketOfCompound(compound) {
   if (/\[/.test(top)) return "attr";
   if (/^[A-Za-z]/.test(top)) return "tag";
   if (top.includes(":root")) return "root";
+  // `:where(.x)` and `:is(.p .x)`, a list of one, are looked up by what is in them (Chromium 149:
+  // 1 match attempt for `:where(.x)`, one per element of the page for `:where(.x, .y)`).
+  for (const { text } of simpleSelectors(compound) ?? []) {
+    const inner = /^:(?:is|where)\(([\s\S]*)\)$/.exec(text)?.[1];
+    if (!inner || splitTopLevel(inner, ",").length !== 1) continue;
+    const bucket = bucketOfCompound(splitRightmost(inner).right);
+    if (bucket !== "UNIVERSAL") return bucket;
+  }
   return "UNIVERSAL";
 }
 
 function isBucketed(sel) {
   return bucketOfCompound(splitRightmost(sel).right) !== "UNIVERSAL";
-}
-
-/**
- * Extract leading simple bucketable token (tag, .class, or [attr]) from a compound selector,
- * returning `{ lead, rest }` where `rest` is everything after that token (pseudo-classes, etc.).
- * Returns null if the compound does not start with a tag/class/attr.
- */
-function splitLeadingBucket(compound) {
-  let i = 0;
-  const n = compound.length;
-  if (n === 0) return null;
-  const first = compound[0];
-  if (first === "[") {
-    let quote = "";
-    i = 1;
-    while (i < n) {
-      const ch = compound[i];
-      if (quote) {
-        if (ch === "\\" && i + 1 < n) i++;
-        else if (ch === quote) quote = "";
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === "]") {
-        return { lead: compound.slice(0, i + 1), rest: compound.slice(i + 1) };
-      }
-      i++;
-    }
-    return null;
-  }
-  if (first === "." || /[A-Za-z]/.test(first)) {
-    i = 1;
-    while (i < n) {
-      const ch = compound[i];
-      if (ch === "\\" && i + 1 < n) {
-        i += 2;
-        continue;
-      }
-      if (/[A-Za-z0-9_-]/.test(ch)) {
-        i++;
-        continue;
-      }
-      break;
-    }
-    return { lead: compound.slice(0, i), rest: compound.slice(i) };
-  }
-  return null;
 }
 
 /**
@@ -301,7 +474,7 @@ function rewriteSingleSelector(sel, context, depth = 0) {
     )
   ) {
     return context.accentClasses.map(
-      (cls) => `${cls}:where(:not([data-slot],[class*=pk-],[class*=accent-foreground]))`,
+      (cls) => `:where(${cls}:not([data-slot],[class*=pk-],[class*=accent-foreground]))`,
     );
   }
 
@@ -394,17 +567,20 @@ function rewriteSingleSelector(sel, context, depth = 0) {
           return r !== "*" && !r.endsWith("*");
         });
         if (safeCombinators && noStarTail) {
+          const weight = selectorSpecificity(s);
           const expanded = [];
           let allBucketed = true;
           for (const b of branches) {
             const candidate = prefix ? `${prefix}${combinator}${b}${tail}` : `${b}${tail}`;
             const sub = rewriteSingleSelector(candidate, context, depth + 1);
             for (const item of sub) {
-              if (!isBucketed(item)) {
+              // `:is(a, .b)` weighs as much as `.b`, whichever of the two an element is.
+              const kept = withSpecificity(item, weight);
+              if (kept === null || !isBucketed(kept)) {
                 allBucketed = false;
                 break;
               }
-              expanded.push(item);
+              expanded.push(kept);
             }
             if (!allBucketed || expanded.length > 120) break;
           }
@@ -416,90 +592,17 @@ function rewriteSingleSelector(sel, context, depth = 0) {
     }
   }
 
-  // Pattern D1: `@layer components.recipes` `:where(...)` in rightmost compound
-  // e.g. `.style-penguin .pk-typography :where(p)` -> `:where(.style-penguin .pk-typography) p`
-  // e.g. `.style-penguin .pk-typography :where(a:not([data-slot])):hover`
-  //   -> `:where(.style-penguin .pk-typography) a:where(:not([data-slot])):hover`
-  // e.g. `.style-penguin .pk-markdown[data-streaming]>:where(p,h1,...):last-child:after`
-  //   -> `:where(.style-penguin .pk-markdown[data-streaming])>p:last-child:after, ...`
-  if (context.layer === "components.recipes" && prefix && right.startsWith(":where(")) {
+  // Pattern D: `[<prefix><comb>]:where(b1, b2, ...)<tail>` -> one selector for each, still in its
+  // `:where()`: a list of one is looked up fast and weighs what the list weighed.
+  // e.g. `.style-penguin .pk-markdown>:where(p,h1):last-child` -> `...>:where(p):last-child, ...`
+  if (right.startsWith(":where(")) {
     const close = findMatchingParen(right, 6);
-    if (close > 7) {
-      const inner = right.slice(7, close).trim();
-      const tail = right.slice(close + 1);
-      const branches = splitTopLevel(inner, ",");
-      const nonDescendantComb = combinator && combinator !== " ";
-      const safeCombinators = !nonDescendantComb || branches.every((b) => !hasCombinator(b));
-      if (branches.length >= 1 && branches.length <= 30 && safeCombinators) {
-        const expanded = [];
-        let ok = true;
-        for (const b of branches) {
-          const parts = splitRightmost(b);
-          if (bucketOfCompound(parts.right) === "UNIVERSAL") {
-            ok = false;
-            break;
-          }
-          // Build the zero-specificity ancestor chain + bucketed rightmost compound
-          const outerPrefix = parts.prefix
-            ? `:where(${prefix}${combinator}${parts.prefix})${parts.combinator}`
-            : `:where(${prefix})${combinator}`;
-          const leadSplit = splitLeadingBucket(parts.right);
-          if (!leadSplit) {
-            ok = false;
-            break;
-          }
-          // Keep extra qualifiers inside `:where(...)` when possible so specificity stays minimal
-          // (e.g. `a:where(:not([data-slot]))` has (0,0,1) instead of (0,1,1)), unless `rest`
-          // starts with a pseudo-element `::`.
-          const rest = leadSplit.rest;
-          const rhs =
-            rest && !rest.startsWith("::") && !rest.startsWith(":after") && !rest.startsWith(":before")
-              ? `${leadSplit.lead}:where(${rest})`
-              : parts.right;
-          const candidate = `${outerPrefix}${rhs}${tail}`;
-          if (!isBucketed(candidate)) {
-            ok = false;
-            break;
-          }
-          expanded.push(candidate);
-        }
-        if (ok && expanded.length > 0) {
-          return expanded;
-        }
-      }
-    }
-  }
-
-  // Pattern D2: `@layer base` pure `:where(tag1, tag2, [role=...], ...)` cursor/focus policies.
-  // Because they live in `@layer base`, unrolling them still loses to every `@layer components`,
-  // `@layer components.recipes`, and `@layer utilities` rule while moving them out of
-  // `universal_rules_` into `tag_rules_` / `attr_rules_`.
-  if (context.layer === "base" && !prefix && right.startsWith(":where(")) {
-    const close = findMatchingParen(right, 6);
-    if (close === right.length - 1) {
-      const inner = right.slice(7, close).trim();
-      const branches = splitTopLevel(inner, ",");
-      if (branches.length >= 2 && branches.length <= 30 && branches.every((b) => !hasCombinator(b) && isBucketed(b))) {
-        return branches;
-      }
-    }
-  }
-
-  // Pattern D3: `@layer base` `:where(:root:lang(zh) [lang]:lang(en))`
-  // -> `:where(:root:lang(zh)) [lang]:where(:lang(en))` (bucketed in attr_rules_["lang"])
-  if (context.layer === "base" && !prefix && right.startsWith(":where(")) {
-    const close = findMatchingParen(right, 6);
-    if (close === right.length - 1) {
-      const inner = right.slice(7, close).trim();
-      const branches = splitTopLevel(inner, ",");
-      if (branches.length === 1 && hasCombinator(inner)) {
-        const parts = splitRightmost(inner);
-        const leadSplit = splitLeadingBucket(parts.right);
-        if (leadSplit && bucketOfCompound(parts.right) !== "UNIVERSAL") {
-          const rhs = leadSplit.rest ? `${leadSplit.lead}:where(${leadSplit.rest})` : parts.right;
-          return [`:where(${parts.prefix})${parts.combinator}${rhs}`];
-        }
-      }
+    const branches = splitTopLevel(right.slice(7, close), ",");
+    if (branches.length >= 2 && branches.length <= 30) {
+      const expanded = branches.map(
+        (b) => `${prefix}${combinator}:where(${b})${right.slice(close + 1)}`,
+      );
+      if (expanded.every(isBucketed)) return expanded;
     }
   }
 
@@ -687,7 +790,11 @@ export function optimizeBlinkSelectors(css) {
         let changed = false;
         const nextBranches = [];
         for (const branch of originalBranches) {
-          const rewritten = rewriteSingleSelector(branch, context);
+          const weight = selectorSpecificity(branch.trim());
+          const kept = rewriteSingleSelector(branch, context).map((r) =>
+            weight === null ? null : withSpecificity(r, weight),
+          );
+          const rewritten = kept.includes(null) ? [branch] : kept;
           if (rewritten.length !== 1 || rewritten[0] !== branch) {
             changed = true;
           }

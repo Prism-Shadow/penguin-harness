@@ -6,6 +6,7 @@
  * - Tab walks every filter tab, and each tab finds its own source's rows: a conversation by its
  *   title, an Agent by its description, a workspace folder and a file in it, a system app, a
  *   command, a settings row.
+ * - With nothing typed Enter opens the last conversation, or the one before it when that is open.
  * - The prefixes `>`, `@` and `#` narrow to Commands, Agents and Conversations.
  * - Enter on an Agent opens a new chat with it; ⌘Enter opens its page instead.
  * - An answer that lands late joins below the lit row, and Enter opens that row.
@@ -117,6 +118,24 @@ test.describe("search palette", () => {
     await expect(row(page, "新建对话")).toBeVisible();
   });
 
+  test("⌘K, Enter goes to the last conversation that is not open already, and back", async ({
+    page,
+  }) => {
+    const go = async () => {
+      const from = page.url();
+      await openPalette(page);
+      await expect(panel(page).locator("[role=option][aria-selected=true]")).toBeVisible();
+      await page.keyboard.press("Enter");
+      await expect(panel(page)).toHaveCount(0);
+      await expect(page).not.toHaveURL(from);
+      await expect(page).toHaveURL(/\/chat\/session-/);
+      return page.url();
+    };
+    const last = await go();
+    expect(await go()).not.toBe(last);
+    expect(await go()).toBe(last);
+  });
+
   test("walks every filter tab with Tab, each finding its own rows", async ({ page }) => {
     await openPalette(page);
     const tabs = [
@@ -189,17 +208,25 @@ test.describe("search palette", () => {
 
   test("a late answer joins below the lit row, which Enter opens", async ({ page }) => {
     // The file's name starts with the word, so it would come first; its answer is held back.
+    // It is a plain request, which the next keystroke can end.
     let land;
     const held = new Promise((done) => (land = done));
+    let searches = 0;
     await page.route(/\/search\?workspace=/, async (route) => {
+      searches += 1;
+      const response = await route.fetch();
       await held;
-      await route.continue();
+      await route.fulfill({ response });
     });
+    await page.reload();
+    await expect(page.getByText("Plan the spring regatta").first()).toBeVisible();
     await openPalette(page);
     await field(page).pressSequentially("harbour");
     const lit = row(page, "Chart the northern harbour");
     await expect(lit).toHaveAttribute("aria-selected", "true");
     const { y } = await lit.boundingBox();
+    await expect.poll(() => searches).toBeGreaterThan(0);
+    await expect(row(page, "harbour-map.ts")).toHaveCount(0);
     land();
     await expect(row(page, "harbour-map.ts")).toBeVisible();
     await expect(lit).toHaveAttribute("aria-selected", "true");
@@ -445,23 +472,38 @@ test.describe("search palette", () => {
         });
         expect(text, `${lang}, tab ${i}`).toBeLessThanOrEqual(room);
         const strip = panel(page).locator("[data-palette-foot] [role=group]").locator("..");
-        const goesOn = await strip.evaluate((e) => ({
-          left: e.scrollLeft > 1,
-          right: e.scrollLeft < e.scrollWidth - e.clientWidth - 1,
-          faded: ["s", "e"].map(
-            (side) => parseFloat(e.style.getPropertyValue(`--_sf-${side}`) || "0") > 0,
-          ),
-        }));
-        expect(goesOn.faded, `${lang}, tab ${i}`).toEqual([goesOn.left, goesOn.right]);
+        // The strip is measured once it is on screen, a moment after the panel.
+        await expect
+          .poll(
+            () =>
+              strip.evaluate((e) => {
+                const goesOn = [e.scrollLeft > 1, e.scrollLeft < e.scrollWidth - e.clientWidth - 1];
+                return ["s", "e"].every(
+                  (side, at) =>
+                    parseFloat(e.style.getPropertyValue(`--_sf-${side}`) || "0") > 0 === goesOn[at],
+                );
+              }),
+            `${lang}, tab ${i}: each end that goes on is faded, and no other`,
+          )
+          .toBe(true);
+        const was = await pressedTab(page).textContent();
         await page.keyboard.press("Tab");
-        await page.waitForTimeout(600);
-        // The tab switched to is in sight, whole.
-        const inSight = await pressedTab(page).evaluate((button) => {
-          const box = button.parentElement.parentElement.getBoundingClientRect();
-          const own = button.getBoundingClientRect();
-          return own.left >= box.left - 1 && own.right <= box.right + 1;
-        });
-        expect(inSight, `${lang}, after ${i + 1} switches`).toBe(true);
+        await expect(pressedTab(page)).not.toHaveText(was);
+        // The tab switched to comes into sight, whole, and the strip to rest.
+        const place = () =>
+          pressedTab(page).evaluate((button) => {
+            const box = button.parentElement.parentElement.getBoundingClientRect();
+            const own = button.getBoundingClientRect();
+            const inSight = own.left >= box.left - 1 && own.right <= box.right + 1;
+            return `${inSight ? "in" : "out of"} sight at ${Math.round(own.left)}`;
+          });
+        let last = "";
+        await expect(async () => {
+          const before = last;
+          last = await place();
+          expect(last, `${lang}, after ${i + 1} switches`).toMatch(/^in sight/);
+          expect(last).toBe(before);
+        }).toPass({ intervals: [250] });
       }
       await page.keyboard.press("Escape");
       await expect(panel(page)).toHaveCount(0);

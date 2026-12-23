@@ -17,14 +17,17 @@
  *
  * A model request that failed:
  * - Given each state of a retry ladder (waiting, going out, sent, given up) and a fatal error,
- *   it is one notice line with its presses after it — Retry now and Stop retrying while it waits,
- *   Retry on the last line, and Details on every one — and no "?" anywhere; the provider's own
- *   words are not on the line.
+ *   it is one notice line with its presses after it — Retry now and Stop retrying for as long as
+ *   the ladder goes on, Retry on the last line, and Details on every one — and no "?" anywhere;
+ *   the provider's own words are not on the line.
+ * - Given a ladder's countdown whose seconds read like its attempt, only the seconds count.
  * - Given a retry ladder that has not given up, it sits inside the Running work group rather than
  *   splitting thinking and tool steps into separate groups, and folds away with the group once the
  *   turn finishes; a ladder that gave up sits outside the settled group as the turn's last line.
  * - Given Details pressed, the page is handed the failure: the provider's words, the attempts so
- *   far and the model the request went to.
+ *   far and the model the request went to, and the press that helps with it.
+ * - Given a failure something else than a retry solves, that press comes first and asks the page
+ *   for it, for the model the request went to; it goes with Retry once more follows.
  *
  * Older history above the transcript:
  * - Given the previous window failed to load, the top says so on a notice line with a Retry, the
@@ -52,7 +55,14 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Activity, act, createElement, useState, type ComponentProps, type MouseEvent } from "react";
+import {
+  Activity,
+  act,
+  createElement,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+} from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -268,7 +278,11 @@ describe("MessageStream error banner", () => {
         onAddExcerpt: () => {},
       }),
     );
-  const offersRetry = (html: string) => pressNames(html).includes(S.chat.retryRun);
+  /** Whether a Retry is there to press, not held. */
+  const offersRetry = (html: string) =>
+    pressNames(html.replace(/<button\b[^>]*\bdisabled=""[^>]*>.*?<\/button>/g, "")).includes(
+      S.chat.retryRun,
+    );
   // A Retry run's reply lands right after the line: the held input has been sent again.
   const reply: ChatItem = { kind: "assistant_text", id: 2, text: "Done.", streaming: false };
   const gaveUp: ChatItem = {
@@ -292,6 +306,34 @@ describe("MessageStream error banner", () => {
     expect(offersRetry(stream([ended], true))).toBe(false);
   });
 
+  it("a failed run's presses stand with its line, held until the run is over", () => {
+    const failed: ChatItem = { kind: "llm_error", id: 1, errorCode: "auth", errorMessage: "401" };
+    const names = [S.chat.failure.fix.key, S.chat.retryRun, S.chat.failureReport.open];
+    const show = (item: ChatItem, taskRunning: boolean) =>
+      renderToStaticMarkup(
+        createElement(RouterStream, {
+          items: [item],
+          version: 1,
+          ctx: {
+            ...ctx,
+            taskRunning,
+            onRetry: async () => {},
+            onShowFailure: () => {},
+            onFixRequest: () => {},
+          },
+          onAddExcerpt: () => {},
+        }),
+      );
+    const [running, over] = [show(failed, true), show(failed, false)];
+    expect(pressNames(running)).toEqual(names);
+    expect(running.match(/<button\b[^>]*\bdisabled=""/g)).toHaveLength(2);
+    expect(pressNames(over)).toEqual(names);
+    expect(over).not.toMatch(/<button\b[^>]*\bdisabled=""/);
+    // A Retry that was sent takes them away.
+    const again = { ...failed, sentAgainAtMs: 1 } as ChatItem;
+    expect(pressNames(show(again, true))).toEqual([S.chat.failureReport.open]);
+  });
+
   const t = S.chat.requestRetry;
   const ladder = (over: Partial<Extract<ChatItem, { kind: "reconnect" }>>): ChatItem => ({
     ...(gaveUp as Extract<ChatItem, { kind: "reconnect" }>),
@@ -299,22 +341,22 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
+  const failuresStream = (items: ChatItem[], taskRunning = true) =>
+    createElement(RouterStream, {
+      items,
+      version: 1,
+      ctx: {
+        ...ctx,
+        taskRunning,
+        onRetry: async () => {},
+        onRetryNow: () => {},
+        onGiveUp: () => {},
+        onShowFailure: () => {},
+      },
+      onAddExcerpt: () => {},
+    });
   const failures = (items: ChatItem[], taskRunning = true) =>
-    renderToStaticMarkup(
-      createElement(RouterStream, {
-        items,
-        version: 1,
-        ctx: {
-          ...ctx,
-          taskRunning,
-          onRetry: async () => {},
-          onRetryNow: () => {},
-          onGiveUp: () => {},
-          onShowFailure: () => {},
-        },
-        onAddExcerpt: () => {},
-      }),
-    );
+    renderToStaticMarkup(failuresStream(items, taskRunning));
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
   it.each<[string, ChatItem, boolean, string[]]>([
@@ -328,13 +370,13 @@ describe("MessageStream error banner", () => {
       "a ladder sending its next attempt",
       ladder({}),
       true,
-      [S.chat.workRunning, S.chat.failureReport.open],
+      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder whose attempt went out",
       ladder({ retrying: true }),
       true,
-      [S.chat.workRunning, S.chat.failureReport.open],
+      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     ["a ladder that gave up", gaveUp, false, [S.chat.retryRun, S.chat.failureReport.open]],
     [
@@ -353,6 +395,14 @@ describe("MessageStream error banner", () => {
     },
   );
 
+  it("counts the seconds alone where the attempt reads the same", () => {
+    const html = failures([ladder({ plannedDelayMs: 3_000, arrivedAtMs: Date.now() })]);
+    const line = /data-retry-countdown=""[^>]*>(.*?)<\/span>/.exec(html)![1]!;
+    const [before] = line.split("<");
+    expect(before).toContain("第 3 次");
+    expect(before).toContain("将在");
+  });
+
   it("keeps an in-turn retry inside the single Running group instead of splitting it, and folds it away when done", () => {
     const step1: ChatItem = {
       kind: "thinking",
@@ -369,12 +419,13 @@ describe("MessageStream error banner", () => {
     };
     const runningHtml = failures([step1, retried, step2], true);
     expect(groupHeaders(runningHtml)).toBe(1);
-    expect(runningHtml).toContain(t.retried(t.sent(3, 10), "网络或服务暂时不可用（HTTP 503）"));
+    const record = t.retried("模型服务暂时出了问题", 3);
+    expect(runningHtml).toContain(record);
 
     const settledHtml = failures([step1, retried, step2, reply], false);
     expect(groupHeaders(settledHtml)).toBe(1);
     expect(pressNames(settledHtml)).toEqual([S.chat.workDone]);
-    expect(settledHtml).not.toContain(t.sent(3, 10));
+    expect(settledHtml).not.toContain(record);
 
     // A ladder that gave up stays outside the settled group as the turn's last line.
     const endedHtml = failures([step1, gaveUp], false);
@@ -393,7 +444,7 @@ describe("MessageStream error banner", () => {
       createElement(RouterStream, {
         items: [{ ...gaveUp, model: { provider: "custom", modelId: "claude-4-8" } } as ChatItem],
         version: 1,
-        ctx: { ...ctx, onShowFailure },
+        ctx: { ...ctx, onRetry: async () => {}, onShowFailure },
         onAddExcerpt: () => {},
       }),
     );
@@ -406,8 +457,124 @@ describe("MessageStream error banner", () => {
         message: "503 upstream overloaded",
         model: { provider: "custom", modelId: "claude-4-8" },
       }),
+      expect.objectContaining({ label: S.chat.retryRun }),
     );
     await unmountAll();
+  });
+
+  it("leads with what solves the failure, on the line and in its details", async () => {
+    const model = { provider: "deepseek", modelId: "deepseek-chat" };
+    const refused: ChatItem = {
+      kind: "llm_error",
+      id: 1,
+      errorCode: "auth",
+      errorMessage: "401 invalid api key",
+      model,
+    };
+    const onFixRequest = vi.fn();
+    const onShowFailure = vi.fn();
+    const show = (items: ChatItem[]) =>
+      createElement(RouterStream, {
+        items,
+        version: items.length,
+        ctx: { ...ctx, onRetry: async () => {}, onShowFailure, onFixRequest },
+        onAddExcerpt: () => {},
+      });
+    const changeKey = S.chat.failure.fix.key;
+    expect(pressNames(renderToStaticMarkup(show([refused])))).toEqual([
+      changeKey,
+      S.chat.retryRun,
+      S.chat.failureReport.open,
+    ]);
+    const older = renderToStaticMarkup(show([refused, reply]));
+    expect(pressNames(older)).not.toContain(changeKey);
+    expect(older).toContain(S.chat.failure.what.key("DeepSeek", model.modelId));
+    expect(older).not.toContain(S.chat.failure.todo.key);
+
+    await mount(show([refused]));
+    await click(button(changeKey));
+    expect(onFixRequest).toHaveBeenCalledExactlyOnceWith("key", model);
+    await click(button(S.chat.failureReport.open));
+    const [, press] = onShowFailure.mock.calls[0]!;
+    expect(press.label).toBe(changeKey);
+    press.onClick();
+    expect(onFixRequest).toHaveBeenCalledTimes(2);
+    await unmountAll();
+  });
+
+  it("offers the retry once another model was chosen, over the compaction it took", async () => {
+    const from = { provider: "deepseek", modelId: "deepseek-chat" };
+    const to = { provider: "anthropic", modelId: "claude-haiku" };
+    const failed: ChatItem = {
+      kind: "llm_error",
+      id: 1,
+      errorCode: "denied",
+      errorMessage: "404 The model does not exist",
+      model: from,
+    };
+    const compaction: ChatItem = {
+      kind: "compaction",
+      id: 2,
+      reason: "manual",
+      mode: "summarize",
+      running: false,
+      status: "completed",
+    };
+    const change: ChatItem = { kind: "model_change", id: 3, from, to };
+    const onRetry = vi.fn(async () => {});
+    const onShowFailure = vi.fn();
+    const show = (items: ChatItem[], taskRunning = false) =>
+      createElement(RouterStream, {
+        items,
+        version: items.length,
+        ctx: { ...ctx, taskRunning, onRetry, onShowFailure, onFixRequest: () => {} },
+        onAddExcerpt: () => {},
+      });
+    const html = renderToStaticMarkup(show([failed, compaction, change]));
+    expect(html).toContain(S.chat.failure.switched(to.modelId));
+    expect(html).not.toContain(S.chat.failure.todo.model);
+    expect(html).not.toContain(S.chat.failure.fix.model);
+    // While the conversation is made ready for the new model, and once the message went to it,
+    // there is nothing to retry.
+    for (const over of [
+      show([failed, { ...compaction, running: true }], true),
+      show([failed, compaction, change, reply]),
+    ])
+      expect(pressNames(renderToStaticMarkup(over))).not.toContain(S.chat.retryRun);
+
+    await mount(show([failed, compaction, change]));
+    await click(button(S.chat.retryRun));
+    expect(onRetry).toHaveBeenCalledOnce();
+    await click(button(S.chat.failureReport.open));
+    expect(onShowFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ switchedTo: to }),
+      expect.objectContaining({ label: S.chat.retryRun }),
+    );
+    await unmountAll();
+  });
+
+  it("keeps the room of the longest sentence a ladder has had", async () => {
+    const at = (attempt: number, errorMessage: string, plannedDelayMs: number) =>
+      failuresStream([ladder({ attempt, errorMessage, plannedDelayMs, arrivedAtMs: Date.now() })]);
+    const room = () => document.querySelector("[data-room]")!.getAttribute("data-room")!;
+    const { rerender } = await mount(at(4, "429 Too many requests (Retry-After: 9 s)", 9_000));
+    const asked = room();
+    expect(asked).toContain(S.chat.failure.asksToWait(9));
+    // The ladder's own wait is longer now, so the provider's is not named any more.
+    await rerender(at(5, "429 Too many requests (Retry-After: 9 s)", 16_000));
+    expect(document.body.textContent).not.toContain(S.chat.failure.asksToWait(9));
+    expect(room()).toBe(asked);
+    await unmountAll();
+  });
+
+  it("counts the seconds of a wait without reading them out", () => {
+    const html = failures([ladder({ plannedDelayMs: 9_000, arrivedAtMs: Date.now() })]);
+    const page = document.createElement("div");
+    page.innerHTML = html;
+    const seconds = page.querySelector("[data-retry-countdown]")!;
+    expect(seconds.textContent).toMatch(/\d/);
+    expect(seconds.closest("[aria-live], [role=status]")!.getAttribute("aria-live")).toBe("off");
+    expect(seconds.parentElement!.closest("[role=status]")).not.toBeNull();
   });
 });
 
@@ -529,6 +696,33 @@ describe("MessageStream older history", () => {
     });
     return onLoad;
   };
+
+  it("stands a first part that older messages join at the window's foot, and leaves it there", async () => {
+    const stream = (hasMore: boolean, read = true) =>
+      createElement(Activity, {
+        mode: read ? "visible" : "hidden",
+        children: createElement(RouterStream, {
+          items: read ? [reply] : [],
+          version: read ? 1 : 0,
+          ctx,
+          onAddExcerpt: () => {},
+          findRegion: "main",
+          older: { hasMore, loading: hasMore, error: null, prependedCount: 0, onLoad: () => {} },
+        }),
+      });
+    const atFoot = () =>
+      document.querySelector('[data-find-region="main"]')!.classList.contains("content-end-safe");
+    // The page draws the transcript, unseen, before it is read.
+    const page = await mount(stream(false, false));
+    await page.rerender(stream(true));
+    expect(atFoot()).toBe(true);
+    await page.rerender(stream(false));
+    expect(atFoot()).toBe(true);
+    await unmountAll();
+    await mount(stream(false));
+    expect(atFoot()).toBe(false);
+    await unmountAll();
+  });
 
   it("held: the top offers Load earlier, its press asks for the previous window, and scrolling up asks nothing", async () => {
     expect(pressNames(top({ held: true }))).toEqual([S.chat.loadEarlier]);

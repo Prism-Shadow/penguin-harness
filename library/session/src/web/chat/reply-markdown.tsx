@@ -196,12 +196,14 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       renderFence={renderDocumentFence}
       blockRehypePlugins={arrivals.length > 0 ? blockRehypePlugins : undefined}
       after={
-        live ? (
+        // Text that fades in needs no caret, and without one the last paragraph is the last child
+        // from the start: a margin that only goes with the caret would move the text at the end.
+        !live ? (
+          children
+        ) : reveal === "fade" ? null : (
           <span data-slot="caret" aria-hidden="true" className="text-muted-foreground">
             ▌
           </span>
-        ) : (
-          children
         )
       }
     >

@@ -38,6 +38,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 5. **每次 Request 都附带用量。** `token_usage` 在该 Request 的 `request_end` 之前：`request` 是这次 Request 的计数，`session` 是 Session 的累计值，两者都是 `{cache_read, cache_write, output, total}`，有非文本时另带按模态细分 `modalities`（见 [`token_usage`](/amsp-records)）。
 6. **流即 Trace，外加分片。** 主 Session 写入 Trace 的每条记录，都在写入之时、按 Trace 的顺序在流上出现恰好一次。例外如下：
    - 有两类记录只写 Trace、从不上流：压缩自身请求的 `request_begin` / `request_end`，以及 `subagent` 指针；
+   - `record_unsaved` 事件在 Trace 中占着一条被磁盘拒绝的记录的位置，从不上流：那条记录本身在被拒绝时已经上流；
    - 子 Agent 的记录带 `origin`，只在父 Session 的流上出现，持久保存在子 Session 自己的 Trace 中；
    - 新上下文开启时，其 `mcp_connect_begin` / `mcp_connect_end` 与 `tool_list_ready` 在上下文开启时上流，新文件开出后才写入；模型切换开启下一个上下文时所带的 `[model_switch_from]` 交接说明亦然。
 7. **`compaction_begin` 与 `compaction_end` 之间的内容属于压缩。** 其中的文本是摘要，不是回答。
@@ -220,6 +221,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 | --- | --- |
 | `user_abort` | 运行被中止：经 `POST …/abort`、运行流的调用方断开连接，或有人在 Web App 中中止 |
 | `backoff_interrupted`、`compaction_interrupted` | 中止发生在引擎等待重试期间，或压缩期间 |
+| `server_shutdown` | 运行进行中服务端关闭（重启、更新或停止）；不认识该错误码的读取方按普通中断显示，只带 `error_message`、不显示错误码 |
 | `max_turns` | Task 达到轮次上限；`error_message` 写明上限 |
 | `timeout` | 模型连接没有了动静 |
 | `network` | 连接中断、没有更具体错误码的供应商错误，或无法归类的故障 |

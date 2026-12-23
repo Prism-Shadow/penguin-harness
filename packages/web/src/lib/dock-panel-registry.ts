@@ -25,7 +25,7 @@
  * moment of registration, not from the first subscriber: the built-ins register at module load,
  * before any component is mounted to listen, and their later `offered` flips must still reach it.
  */
-import { useMemo, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 import { PuzzleIcon } from "lucide-react";
 import type {
@@ -53,8 +53,6 @@ export interface DockPanelBodyProps {
  * plus what only the app's own panels set.
  */
 export interface DockPanelDefinition extends PanelDefinition {
-  /** The dock its tab lands in when it has none yet and nothing asked for one. Default: right. */
-  defaultPosition?: "bottom" | "right";
   /** A command that opens or toggles it; its tile on an empty dock's start page names its keys. */
   shortcut?: CommandId;
 }
@@ -154,12 +152,26 @@ export function dockPanelsVersion(): number {
   return version;
 }
 
-/** Hook form: re-renders on registration and on `offered` changes. */
+/**
+ * The panels `read` lists: the same array, and no render, until the list is another one. The
+ * registry reports every change of what a panel's offer hangs on, most of them (a conversation
+ * opened) without a panel coming or going, and the whole shell reads this list.
+ */
+function usePanelList(read: () => DockPanelDefinition[]): DockPanelDefinition[] {
+  const kept = useRef<DockPanelDefinition[]>([]);
+  const list = () => {
+    const now = read();
+    const same =
+      now.length === kept.current.length && now.every((panel, i) => panel === kept.current[i]);
+    if (!same) kept.current = now;
+    return kept.current;
+  };
+  return useSyncExternalStore(subscribeDockPanels, list);
+}
+
+/** Hook form: re-renders when a panel comes or goes, by its registration or its offer. */
 export function useDockPanels(): DockPanelDefinition[] {
-  const current = useSyncExternalStore(subscribeDockPanels, dockPanelsVersion);
-  // Rebuilt only when the registry changed: the list is read on every render of every dock
-  // surface, and a fresh array each time would defeat the memoised props downstream.
-  return useMemo(() => dockPanels(), [current]);
+  return usePanelList(dockPanels);
 }
 
 /** The definition an id stands for: its own, or a docked Session tool page's tool's. */
@@ -185,6 +197,5 @@ export function panelIcon(id: PanelId): PanelDefinition["icon"] {
 /** A scoped tool or its directory can be opened before a chat dock has mounted. */
 export function useSessionWorkbenchPanels(localSession = false): DockPanelDefinition[] {
   const isAdmin = useAuth().user?.isAdmin === true;
-  const revision = useSyncExternalStore(subscribeDockPanels, dockPanelsVersion);
-  return useMemo(() => dockPanels({ isAdmin, localSession }), [revision, isAdmin, localSession]);
+  return usePanelList(() => dockPanels({ isAdmin, localSession }));
 }

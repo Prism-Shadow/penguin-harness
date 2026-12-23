@@ -165,6 +165,7 @@ const page = (icon: KubaiIconComponent, line: KubaiIconComponent, color: string)
  * page by the registry name its data carries (`hardDrive`, `globe`…), and the Project settings
  * tabs by theirs. A name this map lacks gets the plain app window.
  */
+// ui-allow fixed-color: each page's own accent, which tells it from its neighbours in any theme
 export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   // Settings: personal
   profile: page(UserRoundIcon, Line.UserRoundIcon, "#3B82F6"),
@@ -988,7 +989,7 @@ export function PagedDialog<K extends string>({
             fades at both of its own edges; from `md` up it is the column beside the page. */}
         <div
           data-slot="paged-dialog-rail"
-          className="flex min-h-0 shrink-0 border-b bg-surface max-md:pe-11 md:w-56 md:border-e md:border-b-0"
+          className="flex min-h-0 shrink-0 border-b bg-sidebar max-md:pe-11 md:w-56 md:border-e md:border-b-0"
         >
           <nav
             ref={setRail}
@@ -1128,7 +1129,7 @@ function resolvePageFocus(
   return pane;
 }
 
-/** One page on the rail: its drawing, its name and its count; the active page takes the accent fill. */
+/** One page on the rail: its drawing, its name and its count; the active page lights up. */
 const RailEntry = memo(function RailEntry<K extends string>({
   item,
   active,
@@ -1153,11 +1154,11 @@ const RailEntry = memo(function RailEntry<K extends string>({
       onClick={() => onSelectKey(item.key)}
       className={cn(
         "shrink-0 justify-start gap-2 px-2 font-normal",
-        // Selected is the accent fill in ink at 500; hover is a half-step fill and leaves the
-        // text muted, so a hovered row never reads as a second selected one.
+        // The sidebar's rule: the selected row is lighter than its ground, with an edge; hover is a
+        // weak step the same way and leaves the text muted, so it never reads as a second one.
         active
-          ? "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent"
-          : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-muted-foreground",
+          ? "bg-sidebar-accent font-medium text-foreground ring-1 ring-edge-soft hover:bg-sidebar-accent active:bg-sidebar-accent"
+          : "text-muted-foreground hover:bg-sidebar-accent/30 hover:text-muted-foreground active:bg-sidebar-accent/65",
       )}
     >
       {icon}
@@ -1356,13 +1357,13 @@ export type RowIcon = KubaiIconComponent;
  * The row's tile: its line icon, or the caller's own mark (a plugin's icon). `tile={false}` stands
  * a mark that is a whole shape of its own, an avatar, on the card itself.
  */
-function RowMedia({
+export function RowMedia({
   icon,
   media,
   tile = true,
 }: {
   icon: RowIcon | undefined;
-  media: ReactNode;
+  media?: ReactNode;
   tile?: boolean | undefined;
 }) {
   if (!shown(media) && icon === undefined) return null;

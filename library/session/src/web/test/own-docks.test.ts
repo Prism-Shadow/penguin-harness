@@ -6,7 +6,7 @@
  * - Given a dock that is open, when its conversation comes on screen, then it is open, with no
  *   opening motion: the first time, and again after a dock was opened there by hand.
  * - Given another conversation has come on screen, the one before keeps the docks it had, open
- *   ones and none alike.
+ *   ones and none alike. So it does when a page without docks takes over.
  * - Given a conversation on screen, opening and closing a dock there plays the motion.
  */
 import { act, createElement as h } from "react";
@@ -20,25 +20,30 @@ import { openPanel, setDockScope, toggleDock } from "../dock/dock-state";
 
 let root: Root;
 const docks: Record<string, ReturnType<typeof useMainChatDock>["rightMount"]> = {};
-function Chat({ id, shown }: { id: string; shown: boolean }) {
+function Chat({ id, shown, host }: { id: string; shown: boolean; host: boolean }) {
   docks[id] = useMainChatDock({
     routeSessionId: id,
     projectId: "p",
     paneFocused: shown,
-    hostsAppPanel: false,
+    hostsAppPanel: host,
     navigate() {},
   } as never).rightMount;
   return null;
 }
-/** Both conversations stay mounted; the route is on `id`, and the store follows it. */
-const show = (id: string) =>
+/**
+ * Both conversations stay mounted; the route is on `id` (null: a page without docks), and the store
+ * follows it. `host` has an app docked beside it, which it keeps while it leaves.
+ */
+const show = (id: string | null, host?: string) =>
   act(() => {
     setDockScope(id);
     root.render(
       h(
         MemoryRouter,
         null,
-        ["files", "plain"].map((each) => h(Chat, { key: each, id: each, shown: each === id })),
+        ["files", "plain"].map((each) =>
+          h(Chat, { key: each, id: each, shown: each === id, host: each === host }),
+        ),
       ),
     );
   });
@@ -76,6 +81,15 @@ it("leaves each conversation the docks it had when another comes on screen", () 
   show("files");
   expect(docks.files).toMatchObject({ open: true, animateEntrance: false });
   expect(docks.plain).toMatchObject({ open: false, view: null });
+});
+
+it("leaves a conversation its docks when a page without any takes over, with an app beside it too", () => {
+  for (const host of [undefined, "files"]) {
+    show("files", host);
+    show(null, host);
+    expect(docks.files).toMatchObject({ open: true, animateEntrance: false });
+    expect(docks.files!.view?.tabs).toHaveLength(1);
+  }
 });
 
 it("plays the motion for a dock closed and opened there, once", () => {

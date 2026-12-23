@@ -39,6 +39,7 @@ import {
   docksOnScreen,
   openPanel,
   panelBroughtBack,
+  panelInUse,
   setShownShell,
   shownShell,
   subscribeDock,
@@ -51,9 +52,6 @@ import { useDockOwner } from "./dock-owner";
 
 /** The terminal panel's id in the registry and the dock store (and its stored tab key). */
 export const TERMINAL_PANEL = "terminal";
-
-/** Where the panel's tab lands when it has none yet and nothing asked for a dock. */
-const TERMINAL_DOCK: DockPosition = "bottom";
 
 /** Where a new shell starts when no Workspace is known: the user's home directory. */
 const HOME_CWD = "~";
@@ -149,20 +147,49 @@ export function selectTerminal(id: string, group?: SessionWorkbenchScope): void 
  * The shell the panel shows: the one last shown here while it is still one of the
  * conversation's live shells, else the newest; null when it has none. With `docked`, `group` is
  * the Session the docks on screen belong to, and their arrangement keeps which shell was shown.
+ * `ended` are shells of it that are gone but still listed; one is shown when it was shown last, or
+ * when no other is left.
  */
-export function shownTerminalId(group?: SessionWorkbenchScope, docked = false): string | null {
+export function shownTerminalId(
+  group?: SessionWorkbenchScope,
+  docked = false,
+  ended: TerminalInfo[] = [],
+): string | null {
   const own = ownTerminals(group);
   const kept = shownShell(group && !docked ? terminalSelectionScope(group) : undefined);
-  if (kept !== null && own.some((t) => t.id === kept)) return kept;
-  return own.at(-1)?.id ?? null;
+  if (kept !== null && [...own, ...ended].some((t) => t.id === kept)) return kept;
+  return (own.at(-1) ?? ended.at(-1))?.id ?? null;
 }
 
 /**
- * Whether the panel came back with the window and its shells did not (a restart ends them all): it
- * then says so, where one just opened starts a shell.
+ * Conversations whose terminal has had a shell since the window's load, and how it was left: with
+ * one ("open"), or after the reader saw the last one end or closed it ("closed").
  */
-export function shellEndedAway(group?: SessionWorkbenchScope, docked = false): boolean {
-  return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group, docked) === null;
+const leftWith = new Map<string, "open" | "closed">();
+
+/** A shell shows in this conversation's panel, or the last one went before the reader's eyes. */
+export function noteShells(sessionId: string, left: "open" | "closed"): void {
+  leftWith.set(sessionId, left);
+  panelInUse(TERMINAL_PANEL);
+}
+
+/**
+ * What a panel without a shell does: one just opened starts a shell ("start"). One that came back
+ * and had a shell starts none; it says that it "ended" meanwhile (a restart ends them all), unless
+ * the reader knows ("none"). Until the page knows its conversation, one that came back waits.
+ */
+export function emptyTerminal(
+  group?: SessionWorkbenchScope,
+  docked = false,
+): "start" | "ended" | "none" | "wait" {
+  const back = panelBroughtBack(TERMINAL_PANEL);
+  if (back === null || shownTerminalId(group, docked) !== null) return "start";
+  const sessionId = group?.sessionId ?? dockSessionId();
+  if (sessionId === null) return "wait";
+  const left = leftWith.get(sessionId);
+  // What stood in one that the window's load brought back is not known: most likely a shell.
+  if (left === undefined) return back === "load" ? "ended" : "start";
+  return left === "open" ? "ended" : "none";
 }
 
 /** Whether the panel is offered here: a server with terminals, and a Session to own them. */
@@ -278,12 +305,12 @@ export async function createShell(
 }
 
 /**
- * Puts the terminal panel on screen in `position` (where its tab lives, else the bottom dock).
+ * Puts the terminal panel on screen in `position` (where its tab lives, else the right dock).
  * The visible panel attaches to or starts its first shell in this Session.
  */
 export function openTerminalPanel(position?: DockPosition): void {
   if (dockSessionId() === null) return;
-  openPanel(TERMINAL_PANEL, position, TERMINAL_DOCK);
+  openPanel(TERMINAL_PANEL, position);
 }
 
 /**

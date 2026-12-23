@@ -37,6 +37,7 @@ import type {
 import type { SandboxDimension, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import {
   HttpError,
+  isDiskFull,
   isMissingCredential,
   modelCredentialMissing,
 } from "@prismshadow/penguin-library-http/errors";
@@ -459,6 +460,7 @@ export class SessionService {
     const messagingChannel = this.deps.messagingChannel?.(row.sessionId) ?? null;
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
+    const unsaved = this.deps.manager.unsavedOf(row.sessionId);
     const pendingModel = this.deps.manager.pendingModel(row.sessionId);
     return {
       sessionId: row.sessionId,
@@ -484,6 +486,7 @@ export class SessionService {
       ...(orgId !== undefined ? { orgId } : {}),
       ...(row.client !== null && row.client !== undefined ? { client: row.client } : {}),
       ...(backgroundTasks !== undefined ? { backgroundTasks } : {}),
+      ...(unsaved !== undefined ? { unsaved } : {}),
     };
   }
 
@@ -581,7 +584,8 @@ export class SessionService {
    * picker's "recently used") and once over the active ones (`workspaceLatestActive`) — so the
    * sidebar can list every Workspace that holds active Sessions (not only the ones its loaded
    * pages happen to touch) and place the groups by the recency of what they show, all without
-   * loading them.
+   * loading them. It also returns the user's own archived conversations with a run going on
+   * (`archivedAtWork`): archiving stops no work, and what they ask has to reach the person.
    *
    * `workspaceGroup` filters the same way, to one Workspace group (see workspace-group.ts),
    * so a sidebar grouped by Workspace pages each group down its OWN stream instead of
@@ -628,6 +632,7 @@ export class SessionService {
     workspaceCounts?: Record<string, SessionCategoryCounts>;
     workspaceLatest?: Record<string, string>;
     workspaceLatestActive?: Record<string, string>;
+    archivedAtWork?: SessionInfo[];
   }> {
     const {
       paging,
@@ -676,6 +681,7 @@ export class SessionService {
     const workspaceCounts: Record<string, SessionCategoryCounts> = {};
     const workspaceLatest: Record<string, string> = {};
     const workspaceLatestActive: Record<string, string> = {};
+    const atWork: SessionRow[] = [];
     const matched: SessionRow[] = [];
     for (const [i, row] of sorted.entries()) {
       // Rows above a cursor are the client's already: never served, and classified only for
@@ -691,6 +697,9 @@ export class SessionService {
       if (withCounts) {
         const ws = (workspaceCounts[row.workspace] ??= { active: 0, archived: 0 });
         ws[cat] += 1;
+        if (cat === "archived" && this.deps.manager.statusOf(row.sessionId) !== "idle") {
+          atWork.push(row);
+        }
         // A path's newest Session by creation, whichever order the walk is in — and apart, its
         // newest active one: an archived Session must not move a sidebar group it is not in.
         const latest = workspaceLatest[row.workspace];
@@ -712,9 +721,17 @@ export class SessionService {
       if (wanted && matched.length < want) matched.push(row);
     }
     const sessions = await toPage(paging ? matched.slice(skip, want) : matched);
-    return withCounts
-      ? { sessions, counts, workspaceCounts, workspaceLatest, workspaceLatestActive }
-      : { sessions };
+    if (!withCounts) return { sessions };
+    // What a program runs in a Session of its own is not the person's to answer.
+    const archivedAtWork = (await toPage(atWork)).filter((s) => s.source === "user");
+    return {
+      sessions,
+      counts,
+      workspaceCounts,
+      workspaceLatest,
+      workspaceLatestActive,
+      archivedAtWork,
+    };
   }
 
   /**
@@ -954,6 +971,8 @@ export class SessionService {
       // by code); other core errors (the pair naming no configured entry, Workspace
       // not existing, etc.) are collapsed to 400 — the guard already blocks most cases.
       if (isMissingCredential(err)) throw modelCredentialMissing(modelId);
+      // Nothing is wrong with the request: `handleError` says what is.
+      if (isDiskFull(err)) throw err;
       throw new HttpError(
         400,
         "session_create_failed",

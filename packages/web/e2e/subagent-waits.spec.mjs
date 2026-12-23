@@ -14,6 +14,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { answer } from "./approvals.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -73,22 +74,35 @@ const question = (page) => dock(page).locator('[data-slot="confirmation"]');
 const allow = (page) => question(page).getByRole("button", { name: "允许" });
 const sign = (page) => page.getByTestId("agents-waiting-sign").filter({ visible: true });
 
-/** The question's command and its two buttons are on top where they stand, inside the window. */
-async function expectQuestion(page, at) {
+/**
+ * The question's command and its two buttons are on top where they stand, inside the window. In the
+ * lowest one (`tight`) the command may begin above: a button beside the two says so, and brings
+ * its first line.
+ */
+async function expectQuestion(page, at, tight = false) {
   const card = question(page);
   await expect(card).toBeVisible();
-  const parts = {
-    command: card.getByText(COMMAND).first(),
-    allow: allow(page),
-    deny: card.getByRole("button", { name: "拒绝" }),
-  };
+  const command = { command: card.getByText(COMMAND).first() };
+  const buttons = { allow: allow(page), deny: card.getByRole("button", { name: "拒绝" }) };
+  const start = card.getByRole("button", { name: "开头在上方" });
+  if (!tight) return expectOnTop({ ...command, ...buttons }, at);
+  await expectOnTop(buttons, at);
+  if (await start.isVisible()) await start.click();
+  await expectOnTop(command, at, true);
+}
+
+async function expectOnTop(parts, at, firstLine = false) {
   await expect(async () => {
     for (const [name, part] of Object.entries(parts)) {
-      const seen = await part.evaluate((el) => {
+      const seen = await part.evaluate((el, firstLine) => {
         const box = el.getBoundingClientRect();
-        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        return box.bottom <= innerHeight && top !== null && (el.contains(top) || top.contains(el));
-      });
+        const line = parseFloat(getComputedStyle(el).lineHeight);
+        const y = box.y + (firstLine ? line : box.height) / 2;
+        const x = box.x + (firstLine ? 8 : box.width / 2);
+        const top = document.elementFromPoint(x, y);
+        const whole = firstLine || box.bottom <= innerHeight;
+        return whole && top !== null && (el.contains(top) || top.contains(el));
+      }, firstLine);
       expect(seen, `${name} at ${at}`).toBe(true);
     }
   }).toPass({ timeout: 5_000 });
@@ -160,7 +174,7 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
 
   await sign(page).click();
   await expectQuestion(page, "1440x900");
-  await allow(page).click();
+  await answer(allow(page));
   await expect(sign(page)).toHaveCount(0);
   await expect(status(page)).toHaveCount(0);
   await expect(dock(page).locator('[data-slot="waiting"]')).toHaveCount(0);
@@ -205,8 +219,8 @@ test("the question can be seen and answered in every window", async ({ page }) =
     await page.setViewportSize({ width, height });
     await page.goto(`${BASE}/chat/${id}`);
     await status(page).click();
-    await expectQuestion(page, `${width}x${height}`);
+    await expectQuestion(page, `${width}x${height}`, height === 460 && width === 320);
   }
-  await allow(page).click();
+  await answer(allow(page));
   await expect(status(page)).toHaveCount(0);
 });

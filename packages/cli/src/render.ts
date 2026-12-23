@@ -745,8 +745,16 @@ export class StreamRenderer {
     redraw?.();
   }
 
-  /** One line about a question, between it and what was decided while it is open; a locked screen stays locked. */
-  noteQuestion(text: string): void {
+  /** The question on the screen gets no answer: the cursor goes on from behind it. */
+  leaveQuestion(): void {
+    this.out.write("\n");
+  }
+
+  /**
+   * One line beside what is being typed or asked, which stays: about a question (between it and
+   * what was decided while it is open) or the connection. A locked screen stays locked.
+   */
+  note(text: string): void {
     const redraw = this.hideInput?.();
     this.finishLine();
     this.out.write(`${dim(text, this.c)}\n`);

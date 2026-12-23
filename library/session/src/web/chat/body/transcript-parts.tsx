@@ -79,6 +79,7 @@ import {
   FileTextIcon,
   HourglassIcon,
   PauseIcon,
+  RotateCwIcon,
 } from "lucide-react";
 import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
 import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
@@ -340,7 +341,7 @@ export function RetryPresses({
  * Marker, the kit's one-line note between messages. A failure (a model request that failed or is
  * retrying, a part of the conversation that could not be read) is an Alert in its own place, as
  * Degraded service has it: the mark and `title` (what failed, in a word or two) on one line with
- * the presses at its end, and one plain sentence under it. Without a title the sentence takes the
+ * the presses at its end, and one plain sentence (or none) under it. Without a title the sentence takes the
  * title's place beside the presses. A long sentence is clamped at three lines with Show more.
  */
 export function NoticeLine({
@@ -354,8 +355,11 @@ export function NoticeLine({
   /** What failed, in a word or two, beside the mark; the sentence then goes under it. */
   title?: ReactNode;
   actions?: ReactNode;
-  /** `neutral` for a stop the reader made; `warning` while it retries; `error` once it failed. */
-  tone?: "neutral" | "warning" | "error";
+  /**
+   * `neutral` for a stop the reader made; `warning` while it retries; `settled` for the record that
+   * it did; `error` once it failed.
+   */
+  tone?: "neutral" | "warning" | "settled" | "error";
   className?: string;
 }) {
   const words =
@@ -384,15 +388,17 @@ export function NoticeLine({
   return (
     <Alert
       data-slot="notice-line"
-      variant={tone === "warning" ? "warning" : "destructive"}
-      role={tone === "warning" ? "status" : "alert"}
+      variant={tone === "error" ? "destructive" : tone === "warning" ? "warning" : "default"}
+      role={tone === "error" ? "alert" : "status"}
       className={className}
     >
-      {tone === "warning" ? <Spinner /> : <CircleAlertIcon />}
+      {tone === "error" ? <CircleAlertIcon /> : tone === "warning" ? <Spinner /> : <RotateCwIcon />}
       {title !== undefined ? (
         <>
           <AlertTitle>{title}</AlertTitle>
-          <AlertDescription className="wrap-break-word">{words}</AlertDescription>
+          {words !== null && (
+            <AlertDescription className="wrap-break-word">{words}</AlertDescription>
+          )}
         </>
       ) : (
         // No title: the sentence stands on the mark's line, in the title's column.
@@ -406,9 +412,9 @@ export function NoticeLine({
 }
 
 /**
- * A sentence whose seconds count down ("Retrying in 12s"): the seconds keep the width they started
- * with, so the words after them do not move as they shrink, and the sentence is not announced on
- * every tick.
+ * A sentence whose seconds count down ("Retrying in 12s"). From 10 to 9 its last words close up:
+ * room kept beside the figure would read as a hole. The digit's room goes to the sentence's end
+ * instead, so the presses after it do not move. It is not announced on every tick.
  */
 export function CountdownText({
   sentence,
@@ -420,21 +426,32 @@ export function CountdownText({
   /** The wait being counted (its end). */
   wait: number;
 }) {
-  // The sentence around the kit's Countdown: the seconds tick inside it, held at the width of
-  // the first reading so the words after them do not move.
-  const said = sentence(seconds);
-  const at = said.indexOf(String(seconds));
+  // The sentence around the kit's Countdown: the seconds tick inside it. Their place is asked for
+  // with a number no sentence holds otherwise: the count of attempts beside them may read the same.
+  const [before = "", after] = sentence(NaN).split("NaN");
   const [digits] = useState(() => String(seconds).length);
-  if (at < 0) return <span>{said}</span>;
+  const said = sentence(seconds);
+  // Seconds ticking in their place have to read as the sentence does: a long wait names minutes.
+  if (said !== `${before}${seconds}${after}`)
+    return (
+      <span data-retry-countdown="" aria-live="off">
+        {said}
+      </span>
+    );
+  const spare = digits - String(seconds).length;
   return (
-    <span data-retry-countdown="">
-      {said.slice(0, at)}
+    <span
+      data-retry-countdown=""
+      aria-live="off"
+      style={spare > 0 ? { paddingInlineEnd: `${spare}ch` } : undefined}
+    >
+      {before}
       <Countdown
         to={wait}
         format={(ms) => String(Math.ceil(ms / 1000))}
-        style={{ minWidth: `${digits}ch` }}
+        style={{ minWidth: 0 }}
       />
-      {said.slice(at + String(seconds).length)}
+      {after}
     </span>
   );
 }
@@ -654,7 +671,6 @@ export function HarnessNote({
   const button = (
     <Marker
       data-slot="harness-note"
-      // kit-native: Marker's documented render for a marker that leads somewhere
       render={<button type="button" aria-label={action.name} onClick={action.onClick} />}
       className={cn("my-2 hover:text-foreground", className)}
     >
@@ -814,8 +830,10 @@ export function PaneState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex h-full items-center justify-center overflow-y-auto px-4 py-10", className)}>
-      <Empty className="max-w-md">
+    <div className={cn("flex h-full overflow-y-auto px-4", className)}>
+      {/* Centred by its margins: the box can get as low as its room, and what is taller than the
+          room starts at the top of it instead of being cut there. */}
+      <Empty className="m-auto max-w-md">
         <EmptyHeader>
           {icon !== undefined && <EmptyMedia variant="icon">{icon}</EmptyMedia>}
           <EmptyTitle className="wrap-break-word">{title}</EmptyTitle>
@@ -847,10 +865,7 @@ export function ImageTile({
 }) {
   return (
     <ImageLightbox>
-      <ImageLightboxTrigger
-        // kit-native: ImageLightboxTrigger's documented render, a button around the thumbnail
-        render={<button type="button" className="block shrink-0" />}
-      >
+      <ImageLightboxTrigger render={<button type="button" className="block shrink-0" />}>
         <Image
           src={src}
           alt={alt}

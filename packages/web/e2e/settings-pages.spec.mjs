@@ -52,12 +52,12 @@ test.beforeEach(async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
 });
 
-/** The title of the page on screen; one that is leaving is inert until it is gone. */
-const titleOf = (page) => page.locator("h1:not([inert] *)");
+/** The title of the page on screen; one that is leaving is marked or inert until it is gone. */
+const titleOf = (page) => page.locator("h1:not(:is([inert], [data-leaving]) *)");
 
 /** What scrolls on the page on screen. */
 const frameOf = (page) =>
-  page.locator('[data-settings-page] [data-slot="page-frame"]:not([inert] *)');
+  page.locator('[data-settings-page] [data-slot="page-frame"]:not(:is([inert], [data-leaving]) *)');
 
 /** Moves within the app, so a sweep is one page load: the router, once mounted, follows a popstate. */
 async function go(page, path) {
@@ -85,7 +85,9 @@ for (const width of [320, 1280])
       const title = titleOf(page);
       if (path !== PAGES[0]) await expect(title).not.toHaveText(last);
       last = await title.innerText();
-      const icon = page.locator('[data-slot="settings-hero-media"] svg').first();
+      const icon = page
+        .locator('[data-slot="settings-hero-media"]:not(:is([inert], [data-leaving]) *) svg')
+        .first();
       await expect(icon).toBeVisible();
       const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
       const [size, line] = await title.evaluate((e) => {
@@ -190,7 +192,9 @@ test("a storage cleanup is a page: linked to, left and come back to as it was", 
   const before = await frame.evaluate((e) => e.scrollTop);
   await row.click();
   await expect(page).toHaveURL(/\/settings\/conversations\/storage\/all-chats$/);
-  const days = page.locator('[data-slot="storage-review"] input[type="number"]');
+  const days = page.locator(
+    '[data-slot="storage-review"]:not(:is([inert], [data-leaving]) *) input[type="number"]',
+  );
   await days.fill("12");
   await page.goBack();
   await expect(page).toHaveURL(/\/settings\/conversations#storage$/);

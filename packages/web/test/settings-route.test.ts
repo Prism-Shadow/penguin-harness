@@ -15,11 +15,13 @@
  * - Given a plugin page asked for before the plugins are known, no other page shows meanwhile.
  * - Given the old plugins and sandbox keys, they land on plugin sources and the Agent sandbox.
  * - Given a phone, `/settings` is a page with its title, a search field and the categories; what is
- *   typed there shows results in the categories' place, and Enter opens the first.
+ *   typed there shows results in the categories' place, and Enter opens the first. Back from a
+ *   screen outside Settings finds the search as it was left.
  * - Notifications is one card: the switch and what this device allows.
  * - After the language is changed the language select has focus again, though the app is redrawn.
  * - After Escape closes the dialog that adds a user, the button that opened it has focus again.
  * - Each option on Plugin sources has a drawing of its own.
+ * - Where the plugins' settings cannot be read, the page says why and asks again on request.
  * - On the Agent sandbox page the sandbox's switch saves alone; a backend's line opens its page.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -183,6 +185,8 @@ function server(
     holdLibrary?: boolean;
     requests?: PluginModuleRequestsResponse;
     entries?: PluginConfigEntry[];
+    /** The plugins' settings cannot be read, for as long as `now` holds. */
+    unread?: { now: boolean };
   } = {},
 ) {
   let releaseLibrary: () => void = () => {};
@@ -212,6 +216,7 @@ function server(
       return json(opts.requests);
     }
     if (request.path === "/api/admin/plugin-config") {
+      if (opts.unread?.now === true) return apiError(500, "internal");
       return me.user.isAdmin
         ? json({ plugins: opts.entries ?? ENTRIES })
         : apiError(403, "forbidden");
@@ -384,6 +389,26 @@ describe("Settings as a route", () => {
     expect(here()).toBe(path);
   });
 
+  it.each([
+    ["Agent sandbox", "/settings/sandbox", () => document.querySelector('[role="switch"]')],
+    ["Plugins", "/settings/plugins", () => document.querySelector(`a[href$="${HELPER}"]`)],
+  ])(
+    "says on %s that the plugins' settings could not be read, and asks again",
+    async (_, path, content) => {
+      const unread = { now: true };
+      server(ADMIN_ME, { unread });
+      await open(path);
+      await waitFor(() => hasButton(en.common.retry));
+      const reason = en.plugins.machineUnreadable(en.plugins.thisServer, "");
+      expect(document.body.textContent).toContain(reason);
+      expect(content()).toBeNull();
+      unread.now = false;
+      await click(button(en.common.retry));
+      await waitFor(() => content() !== null);
+      expect(document.body.textContent).not.toContain(reason);
+    },
+  );
+
   it("saves the sandbox's switch alone, and opens a backend's page from its line", async () => {
     const { fetch } = server(ADMIN_ME);
     await open("/settings/sandbox");
@@ -418,6 +443,40 @@ describe("Settings as a route", () => {
       );
       await settle();
       expect(here()).toBe("/settings/network#proxy-address");
+    } finally {
+      window.innerWidth = width;
+    }
+  });
+
+  it("finds a search again on the way back from a screen outside Settings", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      server(ADMIN_ME);
+      router = createMemoryRouter(
+        [
+          { path: "/settings/*", element: settingsTree() },
+          { path: "*", element: h("main") },
+        ],
+        { initialEntries: ["/settings"] },
+      );
+      await mount(h(RouterProvider, { router }));
+      await settle();
+      const search = () => field(en.settingsPage.searchLabel) as HTMLInputElement;
+      await type(search(), "models");
+      const hit = document.querySelector('a[href="/models"]');
+      expect(hit).not.toBeNull();
+      await go("/models");
+      expect(document.querySelector("a")).toBeNull();
+      await run(() => void router!.navigate(-1));
+      await settle();
+      expect(search().value).toBe("models");
+      expect(document.querySelector('a[href="/models"]')).not.toBeNull();
+      // Opened anew, Settings starts with nothing searched for.
+      await go("/models");
+      await go("/settings");
+      await settle();
+      expect(search().value).toBe("");
     } finally {
       window.innerWidth = width;
     }

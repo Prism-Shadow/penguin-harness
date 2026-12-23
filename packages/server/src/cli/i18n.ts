@@ -221,7 +221,7 @@ const en: Messages = {
     server:
       "Server URL to connect to (defaults to PENGUIN_API_URL, then the local running server, then auto-start)",
     timeout:
-      "Wait at most this long (30s / 5m / 2h, or bare seconds), then detach and leave the task running (exit 0)",
+      "Wait at most this long (30s / 5m / 2h, or bare seconds), then detach and leave the task running (exit 0, or 3 when `run` or `session input` waited and the task needs an approval)",
     latestAgentId: "Agent whose most recent session is used when no session id is given",
     titleInvalid: (length, max) => `--title must be 1–${max} characters (got ${length}).`,
   },
@@ -261,6 +261,9 @@ const en: Messages = {
     sessionAmbiguous: (ref, candidates) =>
       `"${ref}" matches ${candidates.length} sessions:\n  ${candidates.join("\n  ")}\nUse a longer fragment or the full id.`,
     streamLost: (detail) => `Lost the server stream and reconnecting failed: ${detail}`,
+    streamWaiting: (detail) =>
+      `Lost the connection to the server (${detail}). Trying again until it is back; Ctrl-C leaves the chat.`,
+    streamBack: () => "Connected to the server again.",
     streamResynced: () =>
       "[stream] reconnected past the server's replay buffer; some output may be missing here (penguin session log shows the full history)",
     timeoutInvalid: (value) =>
@@ -323,7 +326,7 @@ const zh: Messages = {
     json: "输出原始 JSON，不做渲染",
     server: "要连接的服务器地址（缺省依次取 PENGUIN_API_URL、本机运行中的服务器、自动拉起）",
     timeout:
-      "最长等待时长（30s / 5m / 2h，或纯数字秒数）；到时脱开、任务继续在服务端运行（退出码 0）",
+      "最长等待时长（30s / 5m / 2h，或纯数字秒数）；到时脱开、任务继续在服务端运行（退出码 0；`run` 或 `session input` 等待后任务仍需审批时为 3）",
     latestAgentId: "省略 session id 时，取哪个 Agent 的最近一次会话",
     titleInvalid: (length, max) => `--title 须为 1–${max} 个字符（实际 ${length} 个）。`,
   },
@@ -362,6 +365,9 @@ const zh: Messages = {
     sessionAmbiguous: (ref, candidates) =>
       `「${ref}」匹配到 ${candidates.length} 个会话：\n  ${candidates.join("\n  ")}\n请使用更长的片段或完整 id。`,
     streamLost: (detail) => `与服务器的输出流断开且重连失败：${detail}`,
+    streamWaiting: (detail) =>
+      `与服务器的连接断开（${detail}）。会一直重试到恢复为止；按 Ctrl-C 退出对话。`,
+    streamBack: () => "已重新连上服务器。",
     streamResynced: () =>
       "[stream] 重连时已超出服务端回放缓冲，此处可能缺少部分输出（penguin session log 可查看完整历史）",
     timeoutInvalid: (value) => `--timeout 值「${value}」无效：应为 30s、5m、2h 或纯数字秒数。`,

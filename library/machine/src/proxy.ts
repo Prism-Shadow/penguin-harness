@@ -15,6 +15,7 @@
 import http from "node:http";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
+import { CLOSING_GIVES_UP_HEADER, isGivenUp } from "@prismshadow/penguin-library-http/given-up";
 import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-trace/listing";
 import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { MachineAnswers, keepable, keptResponse } from "./answer-cache.js";
@@ -224,6 +225,8 @@ export function proxyThroughSession(
     headers["cookie"] = cookie;
     if (target.adoptedAt !== null) headers[ADOPTED_AT_HEADER] = target.adoptedAt;
     headers["accept-encoding"] = ASKED_ENCODINGS;
+    const writes = request.method !== "GET" && request.method !== "HEAD";
+    if (writes) headers[CLOSING_GIVES_UP_HEADER] = "1";
     let read: KeptRead | null = null;
     if (request.method === "GET" && reader !== undefined && !encoded) {
       const key = MachineAnswers.key(
@@ -254,9 +257,11 @@ export function proxyThroughSession(
     // The caller gave up (an API socket call cancelled at its answer timeout aborts its
     // Request, socket/serve.ts): drop the forward rather than hold it open until the machine
     // answers someone who is gone. That is the caller's doing, not the machine's, so it is
-    // not reported as an unreachable machine.
+    // not reported as an unreachable machine. A write whose caller only went away goes on: the
+    // machine would read the close as a write given up on (given-up.ts).
     let cancelled = false;
     const cancel = () => {
+      if (writes && !isGivenUp(request.signal)) return;
       cancelled = true;
       upstream.destroy();
     };

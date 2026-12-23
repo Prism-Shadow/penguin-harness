@@ -42,3 +42,11 @@ export interface SubagentQuestions {
 export function waitingCalls(waiting: readonly WaitingSubagent[]): number {
   return waiting.reduce((sum, subagent) => sum + subagent.count, 0);
 }
+
+/** How many wait in the subagent at `origin` and in those it has started; at `[]`, in all. */
+export function waitingWithin(
+  waiting: readonly WaitingSubagent[],
+  origin: readonly string[],
+): number {
+  return waitingCalls(waiting.filter((one) => origin.every((id, i) => one.origin[i] === id)));
+}

@@ -98,7 +98,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.getByRole("button", { name: /^权限/ }).click();
   await page.getByRole("menuitemradio", { name: /放行只读/ }).click();
   await expect(page.getByRole("button", { name: /^权限/ })).toHaveAttribute(
-    "data-tooltip",
+    "aria-description",
     /审批: 放行只读/,
   );
 
@@ -149,7 +149,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
     .toBe(true);
   await expect(page.getByRole("button", { name: "选择模型" })).toContainText("claude-4-8-mini");
   await expect(page.getByRole("button", { name: /^权限/ })).toHaveAttribute(
-    "data-tooltip",
+    "aria-description",
     /审批: 放行只读/,
   );
   // The thinking level is NOT draft state: it restores from the Agent config (written through above), not the cache.
@@ -174,7 +174,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   ).json();
   const meta = replay.messages.find((m) => m.type === "session_meta");
   expect(meta?.payload?.thinking_level).toBeUndefined();
-  await expect(thinkingBtn).toHaveAttribute("data-tooltip", "思考等级：高");
+  await expect(thinkingBtn).toContainText("高");
 
   // On a successful send the cache clears — except the model selection, which carries over as
   // the next conversation's default (switch-becomes-default, like the thinking level above).
@@ -348,13 +348,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // The model-picker dialog, named for what /model does (it has no visible title bar).
   await expect(page.getByRole("dialog", { name: "换模型开新会话" })).toBeVisible();
   await expect(ta).toHaveValue(""); // the command consumed its own token
-  await page.getByPlaceholder(/搜索模型/).fill("claude-4-8");
+  await page.getByRole("combobox", { name: /^搜索 \d+ 个模型/ }).fill("claude-4-8");
   // Both models match the query (one id is the other's prefix); pick the non-mini one, i.e. not
   // the model this Session already runs on.
-  await page
-    .getByRole("button", { name: /claude-4-8/ })
-    .filter({ hasNotText: "mini" })
-    .click();
+  await page.getByRole("option", { name: /^claude-4-8,/ }).click();
 
   // Nothing was sent: we are still in the same Session, with the pick pinned as a chip — which
   // is why the body can be typed AFTER the pick and still ride along.

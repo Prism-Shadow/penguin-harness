@@ -1,5 +1,19 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { matchPath, useLocation, useNavigate } from "react-router";
+import {
+  startTransition,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+import {
+  UNSAFE_DataRouterContext as RouterContext,
+  matchPath,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { leaveWindow, pathWithAt, windowAt, windowInFront } from "./app-window-address";
 import { parseSessionWorkbenchPage } from "./session-workbenches";
 import { closeApp, useRunningAppRecords } from "./running-apps";
@@ -10,6 +24,8 @@ import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
 import { useSessionsStore, useSessionTitle } from "../state/sessions";
+import { endTyping, holdsKey } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { addressIsAhead, askForPages, goAhead, holdWhatIsTyped, pagesAsked } from "./page-asked";
 import {
   closePage,
   emptyLayout,
@@ -30,6 +46,7 @@ import {
   dockPageId,
 } from "./session-app-dock";
 import { confirmClose } from "./dock-close-guard";
+import { commandKeyHeld } from "./shortcuts/mod-held";
 import { openFullPage, returnToHostEntry } from "./host-history";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -48,6 +65,20 @@ import {
 /** The docks a conversation's page uses: its own, or its window's (dock-scope.tsx). */
 const dockOwner = (page: OpenPage) =>
   page.id.startsWith("scoped-chat:") ? page.id : pageSessionId(page);
+
+/** Keys that do nothing by themselves. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
+/** Where a key is the element's own, whatever page is on screen. */
+const TAKES_KEYS =
+  "input, textarea, select, iframe, [contenteditable], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]";
+
+/** The conversation an address names: its own, or the one its page stands beside. */
+function addressedSession({ pathname, search }: { pathname: string; search: string }) {
+  const own = matchPath("/chat/:sessionId", pathname)?.params.sessionId;
+  return (
+    own ?? new URLSearchParams(search).get("beside") ?? sessionToolTarget(pathname + search) ?? null
+  );
+}
 
 type DockPosition = NonNullable<PageAskedBy["to"]>;
 interface DockOperations {
@@ -158,9 +189,16 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       resourceHost: resourceOwners.current.get(current.id),
     };
   }
-  const [layout, setLayout] = useState<PageLayout>(() =>
+  const [arranged, setLayout] = useState<PageLayout>(() =>
     current ? visitPage(emptyLayout, current) : emptyLayout,
   );
+  // The next conversation was pressed while this one was still being prepared: it is not shown on
+  // the way there, and nothing more is rendered for it. What is on screen stands until the next.
+  const prepared = useRef(new WeakSet<PageLayout>());
+  const onScreen = useRef(arranged);
+  const passedBy =
+    prepared.current.has(arranged) && current !== null && !arranged.visible.includes(current.id);
+  const layout = passedBy ? onScreen.current : arranged;
   // Attachments belong to the open window. An ordinary navigation to another Session
   // can restore its own app without transferring this Session's right-hand tab.
   // A global visit can open the same catalog or app in another folder or without
@@ -168,11 +206,72 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const bySession = useRef(new Map<string, OpenPage>());
   const byApp = useRef(new Map<string, { session: OpenPage; app: OpenPage }>());
   const readNumber = useRef(0);
-  const ref = useRef(layout);
-  ref.current = layout;
+  // The arrangement last asked for: a conversation in it may still be on its way to the screen.
+  const ref = useRef(arranged);
   const publish = useCallback((next: PageLayout) => {
     ref.current = next;
+    askForPages(null);
     setLayout(next);
+  }, []);
+  /** The same for a conversation, which is rendered in small pieces while the page on screen
+   * stands, and takes its place in one frame, whole. The page on screen has been left already. */
+  const prepare = useCallback((next: PageLayout) => {
+    ref.current = next;
+    prepared.current.add(next);
+    askForPages(next);
+    startTransition(() => setLayout(next));
+  }, []);
+  useLayoutEffect(() => {
+    onScreen.current = layout;
+    if (layout === ref.current) askForPages(null);
+  }, [layout]);
+  // The router has a new address at once, and React renders it in a transition: a page that is not
+  // of that address has been left already.
+  const router = useContext(RouterContext)?.router;
+  const shownKey = useRef(location.key);
+  const followed = useRef<string | undefined>(location.key);
+  const follow = useCallback(() => {
+    const to = router?.state.location;
+    const session = to ? addressedSession(to) : null;
+    goAhead(!to || to.key === shownKey.current ? null : { session });
+    // Only the conversation that is addressed now may have the keyboard before it is there. The
+    // router also reports what is no new address. One that an unsaved form holds back ends it too.
+    const { blockers = new Map() } = router?.state ?? {};
+    const isHeldBack = [...blockers.values()].some(({ state }) => state === "blocked");
+    if (to && (to.key !== followed.current || isHeldBack)) endTyping((id) => id !== session);
+    followed.current = to?.key;
+    holdWhatIsTyped();
+  }, [router]);
+  useLayoutEffect(() => router?.subscribe(follow), [router, follow]);
+  // A key pressed while a conversation is being prepared is meant for that one: it is brought at
+  // once, and then the key does what it does there. A key held down steps on through the
+  // conversations, and waits for none of them; neither does a letter, which the box that stands in
+  // for the conversation's takes (type-ahead.ts). Before that, while not even the address is rendered,
+  // a key that no element takes for itself would act on the page that was left: it does nothing.
+  useLayoutEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const { key, repeat } = event;
+      if (MODIFIERS.has(key)) return;
+      if (addressIsAhead()) {
+        const holder = document.activeElement;
+        if (commandKeyHeld(event) || holder?.closest(TAKES_KEYS)) return;
+        // A focused button or row keeps what moves on from it and what presses it.
+        const free = holder === null || holder === document.body;
+        if (!free && key !== "Escape" && (key.length > 1 || key === " ")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      const next = pagesAsked();
+      if (next === null || repeat || holdsKey(event)) return;
+      flushSync(() => setLayout(next));
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      askForPages(null);
+      goAhead(null);
+    };
   }, []);
   // Selecting a tab goes through the same leave guard as an ordinary link. Keep its
   // arrangement and any window to close pending until that history entry really arrives.
@@ -200,7 +299,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       hosts.current.clear();
       resourceOwners.current.clear();
       readNumber.current++;
-      setLayout(current ? visitPage(emptyLayout, current) : emptyLayout);
+      ref.current = current ? visitPage(emptyLayout, current) : emptyLayout;
+      setLayout(ref.current);
     }
   }
   const lastScope = useRef(lifetime.scope);
@@ -219,7 +319,15 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     current?.kind === "system" && location.state?.nativeAppFullScreen === current.id;
   const dockedFullScreen =
     current?.kind === "window" && location.state?.dockedFullScreen === current.id;
+  // Whether the page on screen is one of the arrangement, and can stand until the next is ready. One
+  // outside it (Agents, Settings) goes with its address.
+  const canStand = useRef(false);
   useLayoutEffect(() => {
+    // The address, and with it the sidebar's row, has changed already.
+    const stands = canStand.current;
+    canStand.current = current !== null;
+    const show = (next: PageLayout) =>
+      stands && current?.kind === "session" && next !== layout ? prepare(next) : publish(next);
     const request = pending.current;
     const arrived =
       request?.to === path &&
@@ -227,7 +335,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     if (arrived && request) {
       pending.current = null;
       if (request.closed) closeApp(request.closed);
-      publish(
+      show(
         sessionAppPair(request.layout)
           ? request.layout
           : current
@@ -256,9 +364,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       } else if (!nativeFullScreen && !dockedFullScreen && !toolSession) {
         byApp.current.delete(current.id);
       }
-      publish(next);
+      show(next);
     }
-  }, [path, location.key, currentId, title, publish]);
+    // What is asked for now takes over from the address: a page that was left stays left.
+    shownKey.current = location.key;
+    follow();
+  }, [path, location.key, currentId, title, publish, prepare, follow]);
   function go(next: PageLayout, replace = false, closed?: string) {
     // The last open draft already occupies /chat/new. Dismissing it must reveal another surface.
     const fallback =

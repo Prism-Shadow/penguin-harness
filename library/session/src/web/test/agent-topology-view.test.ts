@@ -138,6 +138,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: null,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -157,6 +158,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
+        waitingOf: () => 0,
         onSelect: () => {},
         pager: h("span", { "data-testid": "turn-pager" }, "Page 2"),
       }),
@@ -183,6 +185,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -215,6 +218,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -296,6 +300,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -321,6 +326,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -341,6 +347,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: otherTurnChild.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );

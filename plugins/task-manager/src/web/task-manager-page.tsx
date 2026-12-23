@@ -110,25 +110,17 @@ import {
   Truncate,
   cn,
   toast,
+  writeClipboard,
 } from "@prismshadow/penguin-kit";
 import {
   AppWindowIcon,
-  ArchiveIcon,
   ArrowDownIcon,
   ArrowRightIcon,
   ArrowUpIcon,
   ChevronRightIcon,
-  CircleStopIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  HashIcon,
   MessagesSquareIcon,
-  OctagonXIcon,
   RefreshCwIcon,
-  TerminalIcon,
-  Trash2Icon,
   UserIcon,
-  ZapIcon,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -245,7 +237,7 @@ function OpenRowAction({
     <span
       data-testid="task-open-session"
       className={cn(
-        "inline-flex shrink-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100",
+        "inline-flex shrink-0 transition-opacity duration-(--duration-state) group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100",
         shown ? "opacity-100" : "opacity-0",
       )}
     >
@@ -580,12 +572,10 @@ function useTaskTree(): Loaded & {
   return { ...state, idleLimit, loadingMore, retry: read, refresh, expandIdle, collapseIdle };
 }
 
-/** Copies `text` and confirms it with `done`. */
-function copyText(text: string, done: string) {
-  if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-    void navigator.clipboard.writeText(text);
-  }
-  toast.success(done);
+/** Copies `text` and says `done`, or `failed` when it did not reach the clipboard. */
+async function copyText(text: string, done: string, failed: string) {
+  if (await writeClipboard(text)) toast.success(done);
+  else toast.error(failed);
 }
 
 /**
@@ -1440,34 +1430,39 @@ function SessionRows({
           <UsageCells cpu={session.cpu} memory={session.memory} />
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onClick={openSession}>
-            <MessagesSquareIcon />
+          <ContextMenuItem hotkey="o" onClick={openSession}>
             {words.openSession}
           </ContextMenuItem>
           <ContextMenuItem
+            hotkey="w"
             onClick={() => {
               if (typeof window !== "undefined") {
                 window.open(sessionPath, "_blank", "noopener,noreferrer");
               }
             }}
           >
-            <ExternalLinkIcon />
             {words.openInNewTab}
           </ContextMenuItem>
           {hasProcesses && (
-            <ContextMenuItem onClick={toggleProcesses}>
-              <TerminalIcon />
+            <ContextMenuItem hotkey="p" onClick={toggleProcesses}>
               {open ? words.collapseProcesses : words.expandProcesses}
             </ContextMenuItem>
           )}
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => copyText(session.sessionId, words.copiedSessionId)}>
-            <CopyIcon />
+          <ContextMenuItem
+            hotkey="c"
+            onClick={() =>
+              void copyText(session.sessionId, words.copiedSessionId, words.copyFailed)
+            }
+          >
             {words.copySessionId}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem variant="destructive" onClick={() => setConfirmKill(true)}>
-            <ArchiveIcon />
+          <ContextMenuItem
+            hotkey="backspace"
+            variant="destructive"
+            onClick={() => setConfirmKill(true)}
+          >
             {words.killSession}
           </ContextMenuItem>
         </ContextMenuContent>
@@ -1684,57 +1679,64 @@ function ProcessRow({
         <ContextMenuContent>
           {subagentSessionPath !== null && (
             <>
-              <ContextMenuItem onClick={() => openSubagentSession?.()}>
-                <MessagesSquareIcon />
+              <ContextMenuItem hotkey="o" onClick={() => openSubagentSession?.()}>
                 {words.openSession}
               </ContextMenuItem>
               <ContextMenuItem
+                hotkey="w"
                 onClick={() => {
                   if (typeof window !== "undefined") {
                     window.open(subagentSessionPath, "_blank", "noopener,noreferrer");
                   }
                 }}
               >
-                <ExternalLinkIcon />
                 {words.openInNewTab}
               </ContextMenuItem>
               <ContextMenuSeparator />
             </>
           )}
+          <ContextMenuItem
+            hotkey="c"
+            onClick={() =>
+              void copyText(display.code, words.copiedProcessCommand, words.copyFailed)
+            }
+          >
+            {words.copyProcessCommand}
+          </ContextMenuItem>
+          {process.pid !== null && (
+            <ContextMenuItem
+              hotkey="p"
+              onClick={() =>
+                void copyText(String(process.pid), words.copiedProcessPid, words.copyFailed)
+              }
+            >
+              {words.copyProcessPid}
+            </ContextMenuItem>
+          )}
+          <ContextMenuSeparator />
           {process.status !== "exited" ? (
             <>
-              <ContextMenuItem onClick={() => sendSignal("SIGTERM")}>
-                <CircleStopIcon />
-                {words.signalSigterm}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => sendSignal("SIGINT")}>
-                <ZapIcon />
+              <ContextMenuItem hotkey="i" onClick={() => sendSignal("SIGINT")}>
                 {words.signalSigint}
               </ContextMenuItem>
-              <ContextMenuItem onClick={() => sendSignal("SIGHUP")}>
-                <RefreshCwIcon />
+              <ContextMenuItem hotkey="h" onClick={() => sendSignal("SIGHUP")}>
                 {words.signalSighup}
               </ContextMenuItem>
-              <ContextMenuItem variant="destructive" onClick={() => setConfirmKill(true)}>
-                <OctagonXIcon />
+              <ContextMenuItem hotkey="x" onClick={() => sendSignal("SIGTERM")}>
+                {words.signalSigterm}
+              </ContextMenuItem>
+              {/* The one that asks first. */}
+              <ContextMenuItem
+                hotkey="backspace"
+                variant="destructive"
+                onClick={() => setConfirmKill(true)}
+              >
                 {words.signalSigkill}
               </ContextMenuItem>
             </>
           ) : (
-            <ContextMenuItem variant="destructive" onClick={() => sendSignal("SIGTERM", true)}>
-              <Trash2Icon />
+            <ContextMenuItem hotkey="x" onClick={() => sendSignal("SIGTERM", true)}>
               {words.removeExitedProcess}
-            </ContextMenuItem>
-          )}
-          <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => copyText(display.code, words.copiedProcessCommand)}>
-            <CopyIcon />
-            {words.copyProcessCommand}
-          </ContextMenuItem>
-          {process.pid !== null && (
-            <ContextMenuItem onClick={() => copyText(String(process.pid), words.copiedProcessPid)}>
-              <HashIcon />
-              {words.copyProcessPid}
             </ContextMenuItem>
           )}
         </ContextMenuContent>

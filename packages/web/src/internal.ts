@@ -54,6 +54,7 @@ export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";
 export * from "./lib/default-models-request";
+export * from "./lib/model-settings-request";
 export * from "./lib/defer-after-paint";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
@@ -68,6 +69,7 @@ export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
 export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
+export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
@@ -104,6 +106,7 @@ export { useImagesSettled } from "./lib/use-images-settled";
 export * from "./lib/todo-dismissals";
 export * from "./lib/offer-undo";
 export * from "./lib/toast-api-error";
+export * from "./lib/server-reach";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
 export * from "./lib/use-document-title";
@@ -129,7 +132,9 @@ export * from "./components/ui/chord-kbd";
 export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
+export * from "./components/ui/thing-menu";
 export * from "./components/ui/work-mark";
+export * from "./components/waiting-chats";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
 export { KUBAI_STROKE, kubaiSize } from "./lib/kubai-size";
@@ -218,7 +223,6 @@ export {
   splitAttachments,
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
-export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
@@ -238,16 +242,21 @@ export type { DockPanelBodyProps, DockPanelDefinition, PanelId } from "./lib/doc
 export {
   draftUploads,
   forgetDraftUploads,
+  adoptDraftUploads,
   hasDraftUploads,
+  draftUploadsWait,
   parkDraftUploads,
   passOnDraftUploads,
+  takeUpDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
+  forgetSessionFiles,
   keepFiles,
+  leftFilesDraft,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
@@ -302,11 +311,19 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, PaneFocus, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export {
+  PageArrival,
+  PageIdentity,
+  PaneFocus,
+  usePageArrival,
+  usePaneFocus,
+} from "./lib/page-focus";
+export { goAhead, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
+export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {
@@ -390,7 +407,6 @@ export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export * from "./lib/upload-limits";
 export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
-export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { AppInfoPanel } from "./components/account/app-info-dialog";
 export { useVersionInfo } from "./lib/use-version-info";
@@ -444,6 +460,7 @@ export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
 export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
+export { COMMAND_ICONS } from "./lib/shortcuts/command-icons";
 export * from "./lib/shortcuts/plain-key";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
@@ -479,6 +496,7 @@ export * from "@prismshadow/penguin-library-trace/web";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
+export * from "./lib/stood";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";

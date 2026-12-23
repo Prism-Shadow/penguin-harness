@@ -55,6 +55,7 @@ import {
   getSessionReleaseGen,
   readSessionUiSnapshot,
 } from "../session-ui-state";
+import { cameAfterDelete, isLeaving, leftSession } from "../../lib/leaving-session";
 import type { useMainChatInputs } from "./main-chat-inputs";
 
 /** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
@@ -70,6 +71,9 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   const hostsAppPanel =
     !!workspace?.current &&
     sessionAppPair(workspace.layout)?.session.id === (slot?.id ?? "chat:" + routeSessionId);
+  // The docks on screen are this page's: it has the focus, or a page in its own dock has it, as
+  // after a reload with that page in front.
+  const ownsDocks = paneFocused || hostsAppPanel;
   // The docks' arrangement lives in the dock store (features/dock) — tabs, active tab,
   // sizes, all global and persisted. This page re-renders on any dock change and owns only
   // the stream-driven JUMP COMMANDS the panel bodies consume: each is a fresh object per
@@ -338,10 +342,10 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * the open conversation. See resolveRoutedSession.
    */
   const [fetchedSession, setFetchedSession] = useState<SessionInfo | null>(null);
-  // A Session this page deleted, or heard was deleted, is not shown from a stale lookup either:
-  // its route probes, fails at once on the tombstone, and moves on.
+  // A Session this page deleted, or heard was deleted, is not shown from a stale lookup either.
+  const deleted = !draft && routeSessionId !== null && isSessionDeleted(routeSessionId);
   const listed =
-    draft || (routeSessionId !== null && isSessionDeleted(routeSessionId))
+    draft || deleted
       ? null
       : (scopedHost?.session ??
         resolveRoutedSession(routeSessionId, sessions, fetchedSession, projectId));
@@ -355,9 +359,11 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * screen has gone anywhere, so the render must not take them for it — dropping `selected`
    * for that tick paints the skeleton over a conversation the reader is in the middle of.
    *
-   * Held only for the route it was seen on, and only until the direct lookup SAYS it is gone:
-   * `routeSessionPending` and the redirect below still read `listed`, so a Session actually
-   * deleted still probes, still fails, and still redirects — one tick later than before.
+   * Held only for the route it was seen on, and only until it is known to be gone. A lookup that
+   * got no answer about it settles nothing, so the conversation stays through that too.
+   *
+   * Deleted from this window, it stays the frames until the page has left for the next one
+   * (leaving-session.ts), or they would show the deleted conversation's page.
    */
   const probeKey = projectId && routeSessionId ? sessionProbeKey(projectId, routeSessionId) : null;
   const [offlineOwner, setOfflineOwner] = useState<{
@@ -368,15 +374,51 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   const [probeFailedKey, setProbeFailedKey] = useState<string | null>(null);
   /** The probe that failed did so with a 404: the server has no such Session for this user. */
   const [probeMissingKey, setProbeMissingKey] = useState<string | null>(null);
+  /** The probe that failed got no answer about the Session at all, and why. */
+  const [probeError, setProbeError] = useState<{ key: string; cause: unknown } | null>(null);
+  const missing = probeKey !== null && probeMissingKey === probeKey;
+  const probeUnanswered = probeKey !== null && probeError?.key === probeKey ? probeError : null;
   const heldSession = useRef<SessionInfo | null>(null);
   heldSession.current = heldRouteSession(
     heldSession.current,
     listed,
     routeSessionId ?? null,
-    probeKey !== null && probeFailedKey === probeKey,
+    deleted
+      ? !isLeaving(routeSessionId)
+      : probeKey !== null && probeFailedKey === probeKey && probeUnanswered === null,
     projectId,
   );
   const routed = draft ? null : heldSession.current;
+  // Decided once per navigation: a page in the background keeps the address it was left with. The
+  // mark stays until the page has left the screen: pressing its row again, which the list handed
+  // the keyboard to, is not yet a wish to write in it.
+  const { key: visit, state: visitState } = scope.location;
+  const arrival = useRef<{
+    visit: string;
+    sessionId: string | null;
+    sentHere: boolean;
+    left: boolean;
+  } | null>(null);
+  if (arrival.current?.visit !== visit) {
+    const before = arrival.current;
+    const stayed = before !== null && before.sessionId === routeSessionId && !before.left;
+    arrival.current = {
+      visit,
+      sessionId: routeSessionId,
+      sentHere: cameAfterDelete(visitState) || (stayed && before.sentHere),
+      left: false,
+    };
+  }
+  useEffect(() => {
+    if (arrival.current) arrival.current.left = false;
+    if (routeSessionId === null) return undefined;
+    return () => {
+      leftSession(routeSessionId);
+      if (arrival.current) arrival.current.left = true;
+    };
+  }, [routeSessionId]);
+  /** The routed conversation is gone, and its page says so: what was typed in it stays with it. */
+  const goneSessionId = routed === null && !draft && (deleted || missing) ? routeSessionId : null;
   /**
    * An archived Session the route names is shown as a stub (archived-session-stub.tsx), never as
    * a conversation (routedView). None of the conversation's machinery — its stream and history,
@@ -466,14 +508,14 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   );
   // Before the paint: what the docks offer depends on it, and the first frame shows it.
   useLayoutEffect(() => {
-    if (draft || !paneFocused) return;
+    if (draft || !ownsDocks) return;
     setDockConversation({
       projectId: dockSession?.projectId,
       sessionId: dockSession?.sessionId ?? null,
       workspace: dockSession?.workspace ?? null,
       machineId: dockSession?.machineId ?? null,
     });
-  }, [draft, dockSession, paneFocused]);
+  }, [draft, dockSession, ownsDocks]);
 
   // Currently effective model (session state, the model reference comes from the Session DTO): model selection in draft state is handled internally by DraftView.
   const activeModelRef = selected
@@ -487,6 +529,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     ...scope,
     paneFocused,
     hostsAppPanel,
+    ownsDocks,
     dockSession,
     scopedHost,
     routeSessionId,
@@ -520,6 +563,13 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     setProbeFailedKey,
     probeMissingKey,
     setProbeMissingKey,
+    setProbeError,
+    deleted,
+    missing,
+    probeUnanswered,
+    goneSessionId,
+    /** A deletion sent the page to this conversation, not the person: its box waits for them. */
+    sentHere: arrival.current.sentHere,
     heldSession,
     routed,
     selected,

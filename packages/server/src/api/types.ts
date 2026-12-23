@@ -257,6 +257,7 @@ import type {
   ApprovalReason,
   ApprovalMode,
   SessionBackgroundTasks,
+  SessionUnsaved,
 } from "@prismshadow/penguin-library-session";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
@@ -852,7 +853,7 @@ export type {
 
 /** The background-task counts moved to @prismshadow/penguin-library-session (the AgentState
  * closed shape reaches them); re-exported here for the `@prismshadow/penguin-server/api` path. */
-export type { SessionBackgroundTasks };
+export type { SessionBackgroundTasks, SessionUnsaved };
 
 /**
  * History-only transport metadata; neither field is ever persisted into Trace JSONL.
@@ -922,6 +923,7 @@ export type {
   FilesMoveRequest,
   FilesStatRequest,
   FilesStatResponse,
+  WorkspaceTrouble,
   FilesWriteRequest,
   WorkspaceFileEntry,
   WorkspaceFilesResponse,

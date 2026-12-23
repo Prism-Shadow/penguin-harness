@@ -56,11 +56,15 @@ import type {
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
 import type { NamedFiles } from "./named-files";
-import type { RequestFailure } from "./request-failure-report";
+import type { LockedSettings } from "./failure-help";
+import type { FailurePress, RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
+import { runEnd } from "./run-end";
+import { useTranscriptAnnouncement } from "./use-transcript-announcement";
 import { readOnlyActions } from "./a2ui-answered";
 
+import { WaitingRow, awaitedAnswer, useAnswerRoom } from "./waiting-row";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
@@ -72,12 +76,16 @@ import {
   scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
+import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./reading-line";
+import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
+import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Place, StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
 import { createFlag, useFlag, type Flag } from "./flag-store";
+import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
 import { ReplyTableRule } from "./reply-table-box";
@@ -122,12 +130,15 @@ const VirtualScrollContext = createContext<{
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
+  evenOutRef: RefObject<(() => void) | null>;
 } | null>(null);
 
 /** Upper bound (≤ 1 s) before an unresolved scroll-anchor restore gives up and falls back to bottom follow. */
 const ANCHOR_RESTORE_TIMEOUT_MS = 800;
 /** How long after a glide's landing the rows around the end may still be measured, on a slow machine. */
 const LANDING_SETTLE_MS = 1000;
+/** How long the groups may go on opening or folding once a search has set them off. */
+const GROUPS_SETTLE_MS = 1000;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -289,11 +300,22 @@ export interface StreamRenderContext {
    */
   onEditStopped?: (message: StoppedMessage) => Promise<boolean>;
   /**
-   * Opens a failed or retrying model request's details — 「[详情]」 on its line: a report to copy
-   * or to file as a GitHub issue. On every level (a subagent's request fails the same way). The
-   * action does not render if this isn't wired up.
+   * Opens a failed or retrying model request's details — 「[详情]」 on its line — with the press
+   * that helps, when the line has one. On every level (a subagent's request fails the same way).
+   * The action does not render if this isn't wired up.
    */
-  onShowFailure?: (failure: RequestFailure) => void;
+  onShowFailure?: (failure: RequestFailure, press: FailurePress | null) => void;
+  /**
+   * Opens what helps with a failed request (failure-help.ts): where the model's key is set, the
+   * model's own settings, the proxy's, or the model picker. `model` is the model the request went to,
+   * null when the records do not say. Offered where Retry is; no button renders if this isn't wired up.
+   */
+  onFixRequest?: (
+    fix: "key" | "settings" | "network" | "model",
+    model: { provider: string; modelId: string } | null,
+  ) => void;
+  /** Which of those settings the person may not change: a failed request then offers another way on. */
+  lockedSettings?: LockedSettings;
   /**
    * Opens the Files panel and navigates to this file (a file-summary card's row, or a link in
    * the stream's Markdown naming a Workspace file; takes a Workspace-relative path). The card
@@ -401,11 +423,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
   if (still !== undefined) keptActions.current = still;
 
-  // The stream's last item, the one place the line a run ended on may offer Retry. The ended
-  // Task's own stats row can settle after it; anything else that follows — a message, a new
-  // run's reply — has already sent the unfinished turn's input again.
-  let tailAt = items.length - 1;
-  while (tailAt >= 0 && items[tailAt]!.kind === "task_stats") tailAt--;
+  // The one place the line a run ended on may offer Retry.
+  const { at: tailAt, switchedTo } = runEnd(items, ctx.taskRunning);
   const tail = items[tailAt];
   // A stop marker there may also offer Edit: the message the stopped run holds, if any.
   const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
@@ -443,6 +462,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         ctx={ctx}
         last={seg.item === tail}
         {...(seg.item === tail && stopped !== null ? { stopped } : {})}
+        {...(seg.item === tail && switchedTo !== undefined ? { switchedTo } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />
     );
@@ -612,6 +632,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
         restoreEpoch={virtualCtx.restoreEpoch}
         preparePrependAnchor={virtualCtx.preparePrependAnchor}
+        evenOutRef={virtualCtx.evenOutRef}
       />
     );
   }
@@ -643,52 +664,14 @@ export interface OlderHistoryControls {
    * on: only then does reaching the beginning say so. Absent = true (every window counts).
    */
   beyondTail?: boolean;
+  /** Changes when the transcript was read again and took its own place: the reader stays put. */
+  rereads?: number;
   /**
    * Older history no longer loads by itself (the page holds as much as it loads unasked, see
    * HISTORY_AUTO_LOAD_BYTES): scrolling to the top loads nothing, and the row offers Load
    * earlier, one window per press.
    */
   held?: boolean;
-}
-
-/**
- * What a screen reader hears from the main conversation, politely and once: a reply finishing
- * and a tool call starting to wait for the person. Not the streamed text, token by token.
- * What is on screen when the stream mounts (history, an approval already waiting) is the
- * baseline, and is not announced.
- */
-function useTranscriptAnnouncement(
-  items: ChatItem[],
-  pending: ReadonlyMap<string, PendingApproval>,
-  enabled: boolean,
-): string {
-  const [said, setSaid] = useState("");
-  const seenStats = useRef<number | null>(null);
-  const seenApprovals = useRef<Set<string> | null>(null);
-  let lastStats = -1;
-  for (const item of items)
-    if (item.kind === "task_stats" && item.id > lastStats) lastStats = item.id;
-  useEffect(() => {
-    if (!enabled) return;
-    const words: string[] = [];
-    if (seenStats.current !== null && lastStats > seenStats.current) {
-      words.push(S.chat.announceReplyDone);
-    }
-    seenStats.current = Math.max(seenStats.current ?? -1, lastStats);
-    const known = seenApprovals.current;
-    const now = new Set(pending.keys());
-    if (known !== null) {
-      for (const [key, approval] of pending) {
-        if (!known.has(key)) words.push(S.chat.announceApproval(approval.toolCall.payload.name));
-      }
-    }
-    seenApprovals.current = now;
-    // The same words twice (two replies in a row) still change the region: a trailing
-    // no-break space alternates, which a screen reader does not read.
-    const text = words.join(". ");
-    if (words.length > 0) setSaid((prev) => (prev === text ? `${text}\u00a0` : text));
-  }, [enabled, lastStats, pending]);
-  return said;
 }
 
 /**
@@ -774,8 +757,17 @@ export const MessageStream = memo(function MessageStream({
   // page table — a conversation, /org…, a workbench) is one the Router made, with its history
   // entry and its unsaved-form guard.
   const navigate = useNavigate();
-  // A search of this region opens its collapsed work groups (lib/find-expand.ts).
-  const revealedForFind = useRegionRevealed(scrollRef);
+  // A search of this region opens its collapsed work groups (lib/find-expand.ts), around the line
+  // the reader is at.
+  const heldLineRef = useRef<(ReadingLine & { until: number }) | null>(null);
+  const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
+    const el = scrollRef.current;
+    const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
+    heldLineRef.current = line === null ? null : { ...line, until: Infinity };
+  });
+  const revealedForFind = revealed !== null;
+  const revealedForFindRef = useRef(revealedForFind);
+  revealedForFindRef.current = revealedForFind;
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt, items, ctx);
   // Painted: the first frame after the conversation first showed messages; reset on hide and
   // unmount, so rows that joined while it was off screen are there when it comes back.
@@ -871,6 +863,8 @@ export const MessageStream = memo(function MessageStream({
     if (!el || followRef.current?.snaps) return;
     pendingSliceAnchorRef.current = captureAnchorBlock(el);
   }, []);
+  /** Set by the rows: makes up for the part of a pixel that a scroll position can't have. */
+  const evenOutRef = useRef<(() => void) | null>(null);
   const initialAnchorKey =
     !anchorMissingInLoadedItems && pendingRestoreAnchorRef.current !== null
       ? pendingRestoreAnchorRef.current.anchorBlockKey
@@ -879,7 +873,7 @@ export const MessageStream = memo(function MessageStream({
   const virtualScrollValue = useMemo(
     () => ({
       scrollRef: rowsScrollerRef,
-      disabled: revealedForFind,
+      disabled: revealed === "all",
       isFollowing,
       savedHeights,
       initialAnchorKey,
@@ -887,9 +881,10 @@ export const MessageStream = memo(function MessageStream({
       hasPendingAnchorRestore,
       restoreEpoch,
       preparePrependAnchor,
+      evenOutRef,
     }),
     [
-      revealedForFind,
+      revealed,
       isFollowing,
       savedHeights,
       initialAnchorKey,
@@ -966,10 +961,27 @@ export const MessageStream = memo(function MessageStream({
     );
   };
 
+  useOlderArriving(
+    scrollRef,
+    older !== undefined && older.hasMore && older.loading && older.error === null,
+  );
+  // A conversation opens on the newest messages that fit one small read, and the ones before them
+  // join above. Where that first part is shorter than the window it stands at the foot, by the
+  // message box, from its first frame on: what joins above it moves nothing. It stays there when
+  // nothing more comes, so a conversation that is short as a whole does not go up either.
+  // Not asked when this mounts: the page draws it, unseen, before its messages are read.
+  const [fromFoot, setFromFoot] = useState(false);
+  if (!fromFoot && older?.hasMore === true) setFromFoot(true);
+
   /** Held refs for prepend scroll anchoring (see the layout effect below). */
   const olderRef = useRef(older);
   olderRef.current = older;
   const lastPrependedRef = useRef(older?.prependedCount ?? 0);
+  // Read before the commit that puts the transcript read again on screen: the old one still is.
+  const lastRereadsRef = useRef(older?.rereads);
+  const readingPlaceRef = useRef<ReadingPlace | null>(null);
+  if (older?.rereads !== lastRereadsRef.current && scrollRef.current !== null)
+    readingPlaceRef.current = readingPlace(scrollRef.current);
   const lastHeightRef = useRef(0);
   /**
    * Where the oldest loaded prompt sat in the viewport at the last scroll or commit: what
@@ -1031,6 +1043,10 @@ export const MessageStream = memo(function MessageStream({
       anchorBlockKey: captured.anchorBlockKey,
       anchorOffsetPx: captured.anchorOffsetPx,
     };
+    const at = readingLine(el);
+    const row = at?.line.closest<HTMLElement>("[data-stream-block]");
+    if (at !== null && row?.dataset.streamBlock === captured.anchorBlockKey)
+      next.line = { ...saveLine(row, at), found: revealedForFindRef.current };
     lastSavedScrollRef.current = next;
     const snap = ensureSessionUiSnapshot(ui.scopeKey, ui.sessionId);
     if (snap) snap.scroll = next;
@@ -1107,8 +1123,17 @@ export const MessageStream = memo(function MessageStream({
       `[data-stream-block="${CSS.escape(pending.anchorBlockKey)}"]`,
     );
     if (!node) return false;
-    const rel = measureBlockRelativeTop(el, node);
-    const targetTop = Math.max(0, el.scrollTop + (rel.top - pending.anchorOffsetPx));
+    // Its groups may stand another way than when it was left: with the find bar opened or closed.
+    const { line } = pending;
+    const again =
+      line !== undefined && line.found !== revealedForFindRef.current
+        ? lineAgain(node, line)
+        : null;
+    const drift =
+      again !== null
+        ? driftOf(el, again)
+        : measureBlockRelativeTop(el, node).top - pending.anchorOffsetPx;
+    const targetTop = Math.max(0, el.scrollTop + drift);
     // Clear pending restore BEFORE setting scrollTop so any scroll event fired by this assignment
     // is never misclassified as user scroll cancelling a pending restore.
     pendingRestoreAnchorRef.current = null;
@@ -1131,12 +1156,13 @@ export const MessageStream = memo(function MessageStream({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorMissingInLoadedItems]);
+  // Every row is mounted for a search: a place that has not been taken by then is not in them.
   useLayoutEffect(() => {
-    if (revealedForFind && pendingRestoreAnchorRef.current !== null) {
+    if (revealed === "all" && pendingRestoreAnchorRef.current !== null) {
       dropPendingAnchorRestore(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealedForFind]);
+  }, [revealed]);
   useEffect(() => {
     if (!hasItems || pendingRestoreAnchorRef.current === null) return;
     restoreTimeoutRef.current = window.setTimeout(() => {
@@ -1175,6 +1201,9 @@ export const MessageStream = memo(function MessageStream({
     if (pendingRestoreAnchorRef.current !== null) {
       dropPendingAnchorRestore(false);
     }
+    // Moved by the reader, or to a hit: the line the groups open and fold around is let go.
+    const line = heldLineRef.current;
+    if (line !== null && Math.abs(driftOf(el, line)) > 1) heldLineRef.current = null;
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
@@ -1340,6 +1369,11 @@ export const MessageStream = memo(function MessageStream({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen, follow]);
 
+  // Where the answer will be, until the model sends the first of it (waiting-row.tsx); its room
+  // is kept before anything below reads how tall the transcript is.
+  const awaited = awaitedAnswer(items, ctx.taskRunning);
+  useAnswerRoom(scrollRef, awaited !== null);
+
   // Prepend scroll anchoring runs synchronously before paint when older history lands above the
   // viewport while scrolled up. Ordinary mount, session switch, and streaming growth defer layout
   // reads out of the React commit task into ResizeObserver (which runs after Blink's natural
@@ -1347,6 +1381,16 @@ export const MessageStream = memo(function MessageStream({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const prepended = older?.prependedCount ?? 0;
+    const place = readingPlaceRef.current;
+    readingPlaceRef.current = null;
+    lastRereadsRef.current = older?.rereads;
+    if (el && place !== null && !follow.snaps && !returningRef.current) {
+      el.scrollTop += movedSince(el, place);
+      evenOutRef.current?.();
+      lastTopRef.current = el.scrollTop;
+      follow.placed(el);
+      lastPrependedRef.current = prepended;
+    }
     const didPrepend = prepended > lastPrependedRef.current;
     if (el && didPrepend && !follow.snaps && !returningRef.current) {
       const a = anchorRef.current;
@@ -1380,7 +1424,7 @@ export const MessageStream = memo(function MessageStream({
     scheduleFollowSync();
     // syncJump is recreated per render; the effect intentionally keys on stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, follow, older?.prependedCount]);
+  }, [version, follow, older?.prependedCount, older?.rereads]);
 
   // Register ResizeObserver in useLayoutEffect so it observes before Frame 1 layout/paint on
   // initial mount and <Activity> reveal, snapping scrollTop to the latest reply pre-paint.
@@ -1425,6 +1469,22 @@ export const MessageStream = memo(function MessageStream({
             lastTopRef.current = el.scrollTop;
           }
         }
+      } else if (heldLineRef.current !== null && !follow.snaps) {
+        const line = heldLineRef.current;
+        const now = performance.now();
+        if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
+        const drift = driftOf(el, line);
+        if (Math.abs(drift) >= 0.5) {
+          el.scrollTop = Math.max(0, el.scrollTop + drift);
+          lastTopRef.current = el.scrollTop;
+          follow.placed({
+            scrollTop: el.scrollTop,
+            scrollHeight: el.scrollHeight,
+            clientHeight: el.clientHeight,
+            clientWidth: el.clientWidth,
+          });
+        }
+        if (now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const restore = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
@@ -1466,6 +1526,10 @@ export const MessageStream = memo(function MessageStream({
     // syncJump is recreated per render; the observer only needs the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow]);
+
+  // After the observer above: it puts the view where it belongs at each width, and this then sees
+  // what is far from there.
+  useFarText(scrollRef);
 
   // The wheel is heard natively, by a listener that is not passive and never prevents the
   // default. React registers its wheel handlers as passive, and the browser then scrolls on the
@@ -1597,7 +1661,7 @@ export const MessageStream = memo(function MessageStream({
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
       // The vertical padding is the content's, not the scrollport's: a work group's head sticks
       // to the scrollport's own top edge, with nothing of the transcript showing above it.
-      className="px-4 md:px-6"
+      className={fromFoot ? "content-end-safe px-4 md:px-6" : "px-4 md:px-6"}
       // At the end the last line stands clear above the composer, whose foot lies over the
       // scrollport's last 3 units (ComposerFooter).
       contentClassName="mx-auto max-w-3xl pt-4 pb-7"
@@ -1716,6 +1780,7 @@ export const MessageStream = memo(function MessageStream({
                     <ReplyTableRule>
                       <MessageItems items={items} ctx={ctx} />
                     </ReplyTableRule>
+                    {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
                   </VirtualScrollContext.Provider>
                 </EnterRefContext.Provider>
               </ElidedBodiesContext.Provider>

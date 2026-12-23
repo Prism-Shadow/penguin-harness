@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b42c36e5dd79 */}
+{/* en: sha256:269f2c36828d */}
 
 <ComponentPreview
   name="chart-demo"
@@ -102,11 +102,11 @@ import { type ChartConfig } from "@prismshadow/penguin-kit"
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   web: {
     label: "Web",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
@@ -291,11 +291,11 @@ const chartConfig = {
   desktop: {
     label: "Desktop",
     icon: MonitorIcon,
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   web: {
     label: "Web",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
@@ -304,7 +304,10 @@ const chartConfig = {
 
 ## 主题 \{#theming\}
 
-系列使用组件库的图表 Token：`--chart-1` 到 `--chart-5`。它们是一条蓝色色阶，深浅交替，相邻的系列不会混在一起；切换到深色模式时会自动换成对应的色阶。按顺序使用，从 `--chart-1` 开始。
+颜色要么表示多少，要么表示哪一种，不能兼用。切换到深色模式时会自动更换。
+
+- **表示多少**：蓝色色阶，单个度量用 `--chart-1`。
+- **表示哪一种**：种类颜色 `--kind-1` 到 `--kind-7`，按顺序使用。两个有名称的系列就是两种。
 
 ### CSS 变量 \{#css-variables\}
 
@@ -321,6 +324,14 @@ const chartConfig = {
   --chart-3: oklch(0.68 0.12 248);
   --chart-4: oklch(0.45 0.12 248);
   --chart-5: oklch(0.9 0.04 248);
+
+  --kind-1: oklch(0.62 0.19 261);
+  --kind-2: oklch(0.66 0.176 41);
+  --kind-3: oklch(0.59 0.102 189);
+  --kind-4: oklch(0.515 0.2 303);
+  --kind-5: oklch(0.505 0.104 101);
+  --kind-6: oklch(0.66 0.21 340);
+  --kind-7: oklch(0.6 0.17 141);
 }
 
 .dark {
@@ -329,6 +340,14 @@ const chartConfig = {
   --chart-3: oklch(0.62 0.14 248);
   --chart-4: oklch(0.86 0.07 248);
   --chart-5: oklch(0.4 0.1 248);
+
+  --kind-1: oklch(0.699 0.16 249);
+  --kind-2: oklch(0.62 0.15 40);
+  --kind-3: oklch(0.62 0.107 181);
+  --kind-4: oklch(0.625 0.2 294);
+  --kind-5: oklch(0.697 0.14 97);
+  --kind-6: oklch(0.69 0.2 350);
+  --kind-7: oklch(0.695 0.17 147);
 }
 ```
 
@@ -338,28 +357,28 @@ const chartConfig = {
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   web: {
     label: "Web",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
 
 </Steps>
 
-### 五个及以上的系列 \{#five-or-more-series\}
+### 种类 \{#kinds\}
 
-每个系列依次用下一个 Token。图表必须靠色相区分五个及以上的系列时，自己传入颜色；`color` 接受任何 CSS 颜色。
+每个种类依次用下一个 `--kind` Token，其他种类缺席时也不换颜色。第七种之后的并成一个「其余」部分，用 `var(--muted-foreground)`。
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartConfig = {
-  build: { label: "Build", color: "var(--chart-1)" },
-  test: { label: "Test", color: "var(--chart-2)" },
-  review: { label: "Review", color: "var(--chart-3)" },
-  deploy: { label: "Deploy", color: "var(--chart-4)" },
-  docs: { label: "Docs", color: "var(--chart-5)" },
+  build: { label: "Build", color: "var(--kind-1)" },
+  test: { label: "Test", color: "var(--kind-2)" },
+  review: { label: "Review", color: "var(--kind-3)" },
+  deploy: { label: "Deploy", color: "var(--kind-4)" },
+  docs: { label: "Docs", color: "var(--kind-5)" },
 } satisfies ChartConfig
 ```
 
@@ -438,11 +457,11 @@ const chartConfig = {
   },
   laptop: {
     label: "This machine",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   build: {
     label: "build-box-02",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
@@ -488,11 +507,11 @@ const chartData = [
 const chartConfig = {
   laptop: {
     label: "This machine",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   build: {
     label: "build-box-02",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```

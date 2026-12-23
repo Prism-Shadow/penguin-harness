@@ -11,6 +11,13 @@ import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { Strings } from "./strings";
 
+/**
+ * A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. What isn't a
+ * number reads as seconds: a countdown asks with `NaN` for the place of its seconds.
+ */
+const waitOf = (s: number): string =>
+  s >= 7200 ? `${Math.ceil(s / 3600)} h` : s >= 120 ? `${Math.ceil(s / 60)} min` : `${s} s`;
+
 export const en: Strings = {
   appName: "PenguinHarness",
 
@@ -102,7 +109,8 @@ export const en: Strings = {
     mainNav: "Main navigation",
     /** The column's Search row: opens the search palette. */
     search: "Search",
-    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
+    /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
+    docs: "Documentation",
     help: "Help",
     roleMember: "Member",
     shortcuts: "Keyboard shortcuts",
@@ -289,6 +297,7 @@ export const en: Strings = {
       use: "Use",
       settings: "Settings",
       copyRoot: "Copy data directory",
+      busy: "Working",
       syncConfig: "Sync config",
       delete: "Delete",
       more: "More actions",
@@ -487,7 +496,7 @@ export const en: Strings = {
       "find.all": "Find in all areas",
       "approval.allow": "Allow the waiting step",
       "approval.deny": "Deny the waiting step",
-      undo: "Undo the last action",
+      "notice.undo": "Undo the last action",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
@@ -520,10 +529,10 @@ export const en: Strings = {
     resetAll: "Reset all",
     resetAllBody: (n: number): string =>
       n === 1 ? "Restore 1 shortcut to its default?" : `Restore ${n} shortcuts to their defaults?`,
-    conflictSame: (other: string): string =>
-      `Shares its shortcut with "${other}"; only the first in the list fires`,
+    conflictWins: (other: string): string => `Same keys as "${other}"`,
+    conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
-      `In ${surface}, "${other}" takes this shortcut first`,
+      `Taken by "${other}" in ${surface}`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
@@ -565,6 +574,10 @@ export const en: Strings = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `exit code ${code}`,
+    linkDown: "Reconnecting, typing is kept",
+    /** The last line of a shell that ended while its conversation was off screen. */
+    endedAway: (how: string): string => `This shell ended while you were away (${how})`,
+    endedBySignal: (signal: string): string => `signal ${signal}`,
     touchKeys: {
       label: "Terminal keys",
       esc: "Escape",
@@ -626,11 +639,13 @@ export const en: Strings = {
     addTab: "Add panel",
     startPage: "Start page",
     closeTab: "Close panel",
+    closeOtherTabs: "Close other panels",
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
+    rightDockKept: "open here, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -751,6 +766,7 @@ export const en: Strings = {
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
+      proxyProbe: "Checks the saved settings: save an edited address first.",
       traceProject: "Lists only the Projects you own.",
       traceAgent: "The imported conversation belongs to this Agent.",
       traceFile: "A .jsonl file; the import starts as soon as you pick it.",
@@ -760,13 +776,25 @@ export const en: Strings = {
     },
     commandHints: {
       "palette.toggle": "Search and run any command, or jump to a page.",
-      "sessions.search": "Find a conversation among all of yours.",
+      "search.open": "Find chats, Agents, Workspace files or settings.",
+      "sessions.search": "Find a chat among all of yours.",
+      "chat.new": "Open an empty chat.",
       "find.open": "Find text in the area you are working in.",
       "find.all": "Find text in every area of the page at once.",
-      "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
-      "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
-      undo: "Works while a notice with Undo is showing.",
-    } as Partial<Record<string, string>>,
+      "sidebar.toggle": "Your chats and pages, on the left.",
+      "dock.toggleRight": "The tools to the right of a chat.",
+      "dock.toggleBottom": "The tools below a chat.",
+      "dock.closeTab": "Works while you are in a panel.",
+      "terminal.toggle": "The terminal of the chat you are in.",
+      "terminal.new": "Open one more terminal in this chat’s Workspace.",
+      "terminal.close": "End the terminal you are typing in. It asks first.",
+      "editor.save": "Save the file you are editing.",
+      "settings.open": "Appearance, keyboard, account and every other option.",
+      "approval.allow": "Answers the approval whose keys are not dimmed, even while you type.",
+      "approval.deny": "Answers the approval whose keys are not dimmed, even while you type.",
+      "notice.undo": "Works while a notice with Undo is showing.",
+    },
+    pluginOptions: "This plugin’s options.",
     open: "Open",
     chatCard: "Chats",
     closeToTrayNote:
@@ -891,18 +919,19 @@ export const en: Strings = {
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
-    proxyInfo:
-      "Server-global; applies at once, no restart. The test checks the saved settings, so save an edited address before testing.",
+    proxyInfo: "Server-global; applies at once, no restart.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = system proxy",
+    proxyAddressPlaceholder: "System proxy",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "Reachability test",
+    /** The row of its button: every provider listed under it is asked. */
+    proxyProbeAll: "All providers",
     proxyProbeRun: "Test",
     proxyProbeRunning: "Testing…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
@@ -1295,6 +1324,9 @@ export const en: Strings = {
     },
     tabsLabel: "Filter results",
     headings: {
+      underWay: "Active",
+      underWayElsewhere: "Active in other Projects",
+      ofMany: (heading: string, n: number) => `${heading} (${n} in all)`,
       recentQueries: "Recent searches",
       conversations: "Conversations",
       agents: "Agents",
@@ -1322,6 +1354,7 @@ export const en: Strings = {
     showAll: (n: string): string => `Show all ${n}`,
     latestListed: (n: number): string => `The latest ${n} are listed. Type to find the others.`,
     firstListed: (n: number): string => `The first ${n} are listed. Type more to narrow them down.`,
+    waitsShort: "Waiting",
     keySelect: "select",
     keyOpen: "open",
     keyTabs: "switch",
@@ -1384,7 +1417,22 @@ export const en: Strings = {
   },
   modelPicker: {
     clearAssignment: "Clear assignment",
-    hideModelsWithoutKey: "Hide models without a key",
+    search: (n: number): string => `Search ${n} ${n === 1 ? "model" : "models"}`,
+    providers: "Providers",
+    all: "All",
+    recent: "Recent",
+    matches: (n: number): string => `${n} ${n === 1 ? "match" : "matches"}`,
+    matchesInAll: (n: number): string => `${n} ${n === 1 ? "match" : "matches"} in all providers`,
+    matchesIn: (n: number, provider: string): string =>
+      `${n} ${n === 1 ? "match" : "matches"} in ${provider}`,
+    modelsWithoutKey: "Models without a key",
+    backToKeyed: "Back to usable models",
+    setKey: "Set up key",
+    setKeyOf: (provider: string): string => `Set up key: ${provider}`,
+    manage: "Manage models",
+    manageShort: "Manage",
+    readsImages: "Reads images",
+    fastMode: "Fast mode",
     noKeyTitle: "No model has an API key configured",
     noKeyHint: "Connect a model provider or configure an API key in Models",
     goToModels: "Go to Models",
@@ -1453,7 +1501,6 @@ export const en: Strings = {
     remove: "Remove",
     exitToWindow: "Exit full screen (back to the app window)",
     exitFullPageButton: "Exit full screen",
-    exitBallTuck: "Tuck to the edge",
     exitBallShow: "Show the exit button",
     retryHistory: "Retry",
     exitHint: (palette: string | null): string =>
@@ -1536,9 +1583,7 @@ export const en: Strings = {
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
-    search: "Search apps",
     sort: "Sort apps",
-    noMatches: "No matching apps",
     order: { default: "Page order", name: "Name", recent: "Recently used" },
     title: "Apps",
     manage: "Manage apps",
@@ -2122,8 +2167,8 @@ export const en: Strings = {
     logoutConfirmBody:
       "This ends your session here and returns to the login page. Running conversations keep going on the server.",
     admin: "Admin",
-    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); `{command}` is drawn in code type. */
-    forgotAdminNote: "Forgot the admin password? Stop the server, then run {command}.",
+    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
+    forgotAdminNote: "Forgot the admin password? Stop the server, then run:",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "Signing in for the first time",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -2169,7 +2214,7 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank = username",
+    displayNamePlaceholder: "Username",
   },
 
   account: {
@@ -3200,6 +3245,7 @@ export const en: Strings = {
       name: "Name (A→Z)",
     },
     groupSettingsEntry: "Group settings…",
+    copyModelId: "Copy model ID",
     groupSettingsTitle: (label: string): string => `${label} group settings`,
     clearGroupKey: "Clear the group key",
     baseUrlDefault: "Leave blank to use the default base URL",
@@ -3361,8 +3407,6 @@ export const en: Strings = {
     empty: "No models configured yet",
     noKey: "No key",
     readFromEnv: "Read from environment variable",
-    showModelsWithoutKey: (n: number): string =>
-      `Show model${n === 1 ? "" : "s"} without a key (${n})`,
     modelIdExists: "This model id already exists",
     /** Under an empty model id, after Add or Save: what to put there. */
     modelIdRequired: "Enter the model id as the provider names it, such as deepseek-chat.",
@@ -5245,6 +5289,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     replyTable: "Table",
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
     announceReplyDone: "Reply finished",
+    announceReplyCut: "Reply interrupted",
     announceApproval: (tool: string): string => `${tool} is waiting for approval`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
@@ -5359,8 +5404,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
-     * localized whole (its message only restates the cap in English). A legacy Trace without a
-     * code renders its English `reason` prose as-is.
+     * localized whole (its message only restates the cap in English). A code this build does not
+     * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
+     * there is none. A legacy Trace without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
@@ -5371,25 +5417,24 @@ Example: Optimize the current app's interface so complete beginners with no tech
             ? "stopped while waiting to retry"
             : item?.errorCode === "compaction_interrupted"
               ? "stopped during compaction"
-              : (item?.errorCode ?? item?.reason ?? "");
-      const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
+              : item?.errorCode === "server_shutdown"
+                ? "PenguinHarness was closed or restarted"
+                : item?.errorCode === undefined
+                  ? (item?.reason ?? "")
+                  : "";
+      // A code this build does not know drops out; its free-text detail still shows.
+      const text = cause
+        ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
+        : (item?.errorMessage ?? "");
       return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `Attempt ${n}/${m} in ${seconds} s`,
-      sending: (n: number, m: number) => `Sending attempt ${n}/${m}`,
-      sent: (n: number, m: number) => `Attempt ${n}/${m} sent`,
-      retrying: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
-      retried: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
+      waiting: (what, seconds, n, asks) =>
+        `${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
+      trying: (what, n) => `${what}. Attempt ${n} is running.`,
+      retried: (what, n) => `${what}. It was sent again, as attempt ${n}.`,
       titleRetrying: "Retrying",
       titleRetried: "Retried",
-      titleFailed: "Request failed",
-      failed: (attempts: number, why: string) =>
-        attempts > 2
-          ? `All ${attempts} requests failed: ${why}`
-          : attempts === 2
-            ? `Both requests failed: ${why}`
-            : `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
@@ -5418,19 +5463,105 @@ Example: Optimize the current app's interface so complete beginners with no tech
                               : kind === "denied"
                                 ? "the provider will not serve this account or model: no balance, no permission, or no such model"
                                 : null,
-      unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
-    /** Run-ending LLM failure line (request_end status fatal): why in short when it is known; the provider's own words are in the failure details. */
-    llmErrorTitle: "Model request failed",
-    llmErrorUnknown: "The provider gave no reason. The full record is in Details.",
+    /** What a failed model request means to the person (see the zh dictionary). */
+    failure: {
+      provider: "the model provider",
+      model: "this model",
+      what: {
+        key: (p) => `${p} doesn’t accept this API key`,
+        credit: (p) => `The account at ${p} is out of credit`,
+        quota: (p) => `The account at ${p} has used up its quota`,
+        model: (p, m) => `${p} has no model called ${m}`,
+        permission: (_p, m) => `This API key isn’t allowed to use ${m}`,
+        turnedAway: (p) => `${p} doesn’t accept requests from here`,
+        busy: (p) => `Too many requests to ${p} right now`,
+        slow: (p) => `${p} took too long to answer`,
+        down: (p) => `${p} is having a problem`,
+        offline: (p) => `Can’t connect to ${p}`,
+        notRunning: (p) => `The connection to ${p} was refused`,
+        certificate: (p) => `The connection to ${p} can’t be trusted`,
+        webPage: (p) => `A web page answered instead of ${p}`,
+        proxy: (p) => `The proxy on the way to ${p} asks for a password`,
+        tooLong: (_p, m) => `This is more than ${m} can read at once`,
+        fastMode: (_p, m) => `${m} has no fast mode`,
+        image: (_p, m) => `${m} couldn’t read an image you sent`,
+        cutOff: () => "The answer was too long and got cut off",
+        garbled: (p) => `The answer from ${p} arrived incomplete`,
+        refused: (p) => `${p} refused this request`,
+        ours: () => "PenguinHarness couldn’t send this request",
+        unknown: () => "The request failed",
+      },
+      noSuchModel: (p) => `${p} doesn’t have this model`,
+      withStatus: (what, status) => `${what} (HTTP ${status})`,
+      todo: {
+        key: "Enter a key that works, then retry.",
+        credit: "Top up the account, or choose another model.",
+        quota: "Check its plan and payments there, or choose another model.",
+        model: "Choose another model to go on.",
+        permission: "Choose another model, or a key that is allowed to use it.",
+        turnedAway:
+          "It says that it doesn’t serve this country or region. Choose a model from another provider.",
+        busy: "Wait a moment, then retry.",
+        slow: "Retry, and if that doesn’t help, choose another model.",
+        down: "This usually passes. Retry in a few minutes, or choose another model.",
+        offline: "Check your internet connection, then retry.",
+        notRunning: "Make sure that the model’s server, or your proxy, is running, then retry.",
+        certificate:
+          "Its certificate wasn’t accepted. Check this computer’s date, and any proxy or security software, then retry.",
+        webPage: "Check your network and your proxy, then retry.",
+        proxy: "Put the user name and password into the proxy’s address, then retry.",
+        tooLong: "Choose a model that can read more, or start a new chat with a shorter message.",
+        fastMode: "Turn fast mode off in the model’s settings, then retry.",
+        image: "Choose a model that can read images.",
+        cutOff: "Retry, or ask for a shorter answer.",
+        garbled: "Retrying usually helps.",
+        refused: "Another model may accept it.",
+        ours: "This is a fault in PenguinHarness. Please report it.",
+        unknown: "Retry, and if that doesn’t help, choose another model.",
+      },
+      ownTodo: {
+        webPage: "Check the address in the model’s settings, then retry.",
+        refused: "Check the address in the model’s settings, or choose another model.",
+        garbled: "Retry. If it happens again, check the address in the model’s settings.",
+        offline: "Check your connection and the address in the model’s settings, then retry.",
+        notRunning: "Make sure that the model’s server is running and its address is right.",
+        certificate:
+          "Its certificate wasn’t accepted. Check the address in the model’s settings, and this computer’s date.",
+      },
+      lockedTodo: {
+        key: "Only the project’s owner can change the key. Choose another model to go on.",
+        account: "Choose another model to go on, or tell the project’s owner.",
+        settings:
+          "Only the project’s owner can change the model’s settings. Choose another model to go on.",
+        network: "Check your network, or ask an admin to check the proxy, then retry.",
+        proxy:
+          "Ask an admin to put the user name and password into the proxy’s address, then retry.",
+      },
+      itSays: (words) => `It says: “${words}”`,
+      switched: (m: string) => `${m} is chosen now. Retry to go on.`,
+      fix: {
+        key: "Change key",
+        model: "Choose another model",
+        settings: "Model settings",
+        network: "Proxy settings",
+        again: "Retry",
+        report: "Report issue",
+      },
+      fixAccount: (p: string) => `Open ${p}`,
+      said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
+      asksToWait: (s) => `It asks to wait ${waitOf(s)}. `,
+      thenRetry: "Retry after that.",
+      tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
+      sentAgain: "It was sent again.",
+    },
     failureReport: {
       open: "Details",
       title: "Request failure details",
-      lead: "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       check:
-        "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
+        "The full record is below. Keys are taken out of it; still check it for anything private before you pass it on.",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "Retry",
@@ -5538,8 +5669,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionRefusedHint:
       "The conversation is still there, but that machine refuses this server's reads.",
     sessionNotFound: "This conversation does not exist or was deleted",
-    sessionNotFoundHint:
-      "The conversation this link points to is gone, or you do not have access to it.",
+    sessionNotFoundHint: "It is gone, or you do not have access to it.",
+    sessionDeleted: "This conversation was deleted",
+    typedBefore: "What you typed and did not send",
+    newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
     machineAway: {
@@ -5575,6 +5708,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
           ? "Messages can't be sent until it's back. What you've typed is kept."
           : "Messages can't be sent until it's back."),
       dockNote: "The panels resume once it's back.",
+    },
+    unsaved: {
+      disk_full:
+        "Part of this conversation isn't saved: the disk is full on the computer PenguinHarness runs on. Keep PenguinHarness running and free some space, and it is saved by itself.",
+      no_permission:
+        "Part of this conversation isn't saved: PenguinHarness isn't allowed to write to its data folder. Keep it running until it is, and the rest is saved by itself.",
+      other:
+        "Part of this conversation isn't saved: PenguinHarness can't write to its data folder. Keep it running; its log says why.",
     },
     machineRestartNeeded: {
       body: (alias: string) =>
@@ -5670,7 +5811,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextPartToolRequests: "Tool requests",
     contextPartToolResults: "Tool results",
     contextTopTools: "Top 5 tools",
-    contextWindowIs: (n: string): string => `Max context ${n}`,
+    contextFree: "Free space",
+    contextNoToolTraffic: "No tool calls in this context",
+    contextEstimateHint: "The model service reports the total; the parts are estimated by length",
     contextTopToolsHint:
       "Ranked by the context each tool's calls and results occupy (definitions count under “Tool definitions”)",
     contextTopFiles: "Top 5 files",
@@ -5684,11 +5827,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Just compacted — the next request reports the usage, and the composition with it",
     contextBreakdownEmpty: "Nothing in the current context to break down yet",
     contextBreakdownFailed: "Could not read the context composition",
-    contextThresholdCutter: "Compaction threshold",
-    contextThresholdHover: (n: string): string => `Compaction threshold ${n} (drag to adjust)`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold:
-      "Room past the compaction threshold: compaction fires first, so this part is not usable yet",
+    contextThreshold: "Compaction threshold",
+    contextThresholdOff: "Off",
+    contextThresholdMax: "Model maximum",
+    contextThresholdOther: "Other…",
+    contextWindow: "Max context",
     contextThresholdTitle: "Change the compaction threshold",
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
@@ -5742,6 +5885,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     modelSwitchTargetTitle: (model: string) =>
       `Sending opens a new conversation on ${model} that continues this one; this conversation stays as it is`,
     modelSwitchRemove: "Remove the model for the new conversation",
+    folderGone: {
+      before: {
+        missing: "The folder this chat works in, “",
+        locked: "There’s no permission to read the folder this chat works in, “",
+        unplugged: "The folder this chat works in, “",
+      },
+      after: {
+        missing: "”, no longer exists.",
+        locked: "”.",
+        unplugged: "”, is on a drive that isn’t connected.",
+      },
+      move: "New chat in another folder",
+    },
     modelSwitchBusyHint:
       "The new conversation waits for this turn to finish: it continues from this session's record",
     modelSwitchFrom: (prevModel?: string) =>
@@ -5805,6 +5961,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     compactionHandover: "Hand-off note",
     compactionHandoverTrace: (tracePath: string): string => `Trace file: ${tracePath}`,
     compactionHandoverUnasked: "the previous model was unavailable, so no summary was requested",
+    partMissing: "Part of this conversation is missing here because it isn't saved.",
     modelChanged: (from: string, to: string): string => `Model switched · ${from} → ${to}`,
     modelChangedByTrace: (from: string, to: string): string =>
       `Model switched · ${from} → ${to} · handed over by Trace`,
@@ -5859,6 +6016,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolParamContent: "Content",
     toolParamChange: "Change",
     workRunning: "Running",
+    awaitingAnswer: "Waiting for the answer",
     workThinking: "Thinking",
     workThought: "Thought",
     workDone: "Done",
@@ -5869,9 +6027,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "Failed",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} failed`,
+        denied && `${denied} denied`,
+        exits.length > 1 ? `${exits.length} nonzero exit codes` : exits[0]?.replace("Exit", "exit"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyPlain: "Copy as plain text",
@@ -7047,7 +7214,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noEmployees: "This organization has no employees yet",
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
-      temporary: (n: number): string => `Temporary (${n})`,
+      temporary: "Temporary",
       temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
@@ -7703,8 +7870,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
   },
+  /** The banner while the page cannot reach the server it came from. */
+  serverAway: {
+    title: "Can’t reach PenguinHarness",
+    /** While the page itself asked for the restart (an update being installed). */
+    restarting: "PenguinHarness is restarting",
+    /** Behind the title's "?": the notice lies over the page, so it is one line high. */
+    trying: "It was closed, or the connection was lost. This page keeps trying.",
+    /** Once it has lasted: what the person can do. */
+    long: "If it doesn’t come back, start it again on the computer it runs on.",
+    longDesktop: "If it doesn’t come back, quit it and open it again.",
+    tryNow: "Try now",
+    tryingNow: "Trying…",
+  },
   errors: {
-    networkError: "Network error, please check your connection",
+    networkError: "Couldn’t reach PenguinHarness. Please try again",
+    noAnswer: "No answer came. Please try again in a moment",
     projectConfigUnreadable: (file: string, line: string) =>
       `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {
@@ -7719,6 +7900,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Model ${modelId} has no API key yet — configure it on the Models page first`,
     noDefaultModel:
       "This project has no default model yet — set one under Default model settings on the Models page",
+    enterModelKey: { text: (modelId) => `Model ${modelId} has no API key yet`, label: "Enter key" },
+    modelsOwnerOnly:
+      "Only the project’s owner can change keys and model settings. Choose another model to go on.",
+    chooseDefaultModel: { text: "This project has no default model yet", label: "Choose a model" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
       invalid_credentials: "Incorrect username or password.",
@@ -7752,6 +7937,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       machine_answered: "The machine's answer could not be used; try again.",
       trace_changed: "The conversation's Trace kept changing while it was read; try again.",
       internal: "The server hit an internal error. Please try again shortly.",
+      disk_full:
+        "The disk is full on the computer PenguinHarness runs on. Free some space and try again.",
       agent_not_found: "This agent no longer exists.",
       job_running: "A job is running on that machine; wait for it to finish.",
       password_refused:
@@ -7806,7 +7993,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       not_a_dir: "That path is not a directory.",
       path_not_found: "That path does not exist.",
       reveal_failed: "Could not open the folder.",
-      workspace_missing: "This Session's Workspace no longer exists.",
+      workspace_missing: "The folder this chat works in no longer exists.",
+      workspace_locked: "There’s no permission to read the folder this chat works in.",
+      workspace_unplugged: "The folder this chat works in is on a drive that isn’t connected.",
       workspace_not_found: "That Workspace does not exist, or is not a directory.",
       session_not_found: "This Session no longer exists, or you do not have access.",
       session_forbidden: "You do not have access to this Session.",

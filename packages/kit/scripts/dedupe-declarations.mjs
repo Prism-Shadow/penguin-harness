@@ -127,8 +127,45 @@ export function dropDeadDeclarations(css) {
     }
   }
   flush();
-  // Join without the separators a dropped declaration leaves: its own ";", and a ";" that would
-  // now stand right before a "}".
+  return { code: join(out), dropped };
+}
+
+/**
+ * Drops Tailwind's private variables (`--tw-*`) that nothing in the sheet reads, with their
+ * `@property`: each `font-*` writes its weight a second time into `--tw-font-weight`, which only a
+ * text size with a weight of its own would read, and the kit has none. A name that stands anywhere
+ * else (in a value, a selector, a query) counts as read.
+ */
+export function dropUnreadTailwindVariables(css) {
+  const out = tokenize(css);
+  const NAME = /--tw-[\w-]+/g;
+  const isDeclaration = (i) => out[i + 1] !== "{" && /^\s*--tw-[\w-]+\s*:/.test(out[i] ?? "");
+  const isRegistration = (i) => /^\s*@property\s+--tw-[\w-]+\s*$/.test(out[i] ?? "");
+  let dropped = 0;
+  for (;;) {
+    const read = new Set();
+    for (let i = 0; i < out.length; i++) {
+      const names = out[i]?.match(NAME) ?? [];
+      for (const name of isDeclaration(i) || isRegistration(i) ? names.slice(1) : names)
+        read.add(name);
+    }
+    const before = dropped;
+    for (let i = 0; i < out.length; i++) {
+      if (!(isDeclaration(i) || isRegistration(i)) || read.has(out[i].match(NAME)[0])) continue;
+      const end = isRegistration(i) ? out.indexOf("}", i) : i;
+      out.fill(null, i, end + 1);
+      dropped++;
+    }
+    // What a dropped one named may be read by nothing now.
+    if (dropped === before) return { code: join(out), dropped };
+  }
+}
+
+/**
+ * The tokens as text, without the separators a dropped declaration leaves: its own ";", and a ";"
+ * that would now stand right before a "}".
+ */
+function join(out) {
   const kept = [];
   for (let i = 0; i < out.length; i++) {
     const tok = out[i];
@@ -139,5 +176,5 @@ export function dropDeadDeclarations(css) {
     if (tok === "}" && kept[kept.length - 1] === ";") kept.pop();
     kept.push(tok);
   }
-  return { code: kept.join(""), dropped };
+  return kept.join("");
 }

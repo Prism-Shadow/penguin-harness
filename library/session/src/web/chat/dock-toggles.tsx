@@ -8,16 +8,18 @@
  *
  * While a subagent waits for the person, an hourglass rides the toggle of the dock
  * that holds the agents tab (the right one while the panel is closed — the default edge panels open
- * on), and a press that opens the dock goes to the question.
+ * on), and a press that opens the dock goes to the question. A crossed-out eye says that a right
+ * dock this conversation has open is kept back for want of room (`isDockKeptBack`).
  */
 import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
-import { PanelBottomIcon, PanelRightIcon } from "lucide-react";
+import { EyeOffIcon, PanelBottomIcon, PanelRightIcon } from "lucide-react";
 import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
-import { CornerStatus, S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
+import { CornerIcon, CornerStatus, S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
 
 import {
   dockVersion,
+  isDockKeptBack,
   isDockVisible,
   isNarrow,
   mergedDockOpen,
@@ -32,11 +34,15 @@ import {
 } from "../dock";
 import type { SubagentQuestions } from "../lib/waiting-subagents";
 
+/** Over the corner of the icon, which has room beside it in its button. */
+const ON_ICON = "end-1";
+
 /**
  * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
  * label and hinted by its tooltip (the label with its shortcut, or why it cannot open). An
  * unavailable one stays focusable and hoverable, so the reason can be read, and does nothing.
- * What waits behind it is an hourglass on its corner, and its name and tooltip say so.
+ * What waits behind it is an hourglass on its corner, a panel that is kept back a crossed-out eye;
+ * the one place shows what waits first. Its name and tooltip say both.
  */
 function PanelToggle({
   testId,
@@ -45,6 +51,7 @@ function PanelToggle({
   icon: Icon,
   active,
   pending = false,
+  keptBack = false,
   unavailable = false,
   onToggle,
 }: {
@@ -55,17 +62,21 @@ function PanelToggle({
   active: boolean;
   /** A subagent behind this toggle waits for the person. */
   pending?: boolean;
+  keptBack?: boolean;
   unavailable?: boolean;
   onToggle: () => void;
 }) {
-  const waits = pending ? ` · ${S.dock.launcherPending}` : "";
+  const notes = [pending && S.dock.launcherPending, keptBack && S.dock.rightDockKept]
+    .filter(Boolean)
+    .map((note) => ` · ${note}`)
+    .join("");
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Toggle
             size="sm"
-            aria-label={`${label}${waits}`}
+            aria-label={`${label}${notes}`}
             data-testid={testId}
             pressed={active}
             aria-disabled={unavailable || undefined}
@@ -78,9 +89,13 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {pending && <CornerStatus status="pending" />}
+        {pending ? (
+          <CornerStatus status="pending" className={ON_ICON} />
+        ) : (
+          keptBack && <CornerIcon icon={EyeOffIcon} className={ON_ICON} />
+        )}
       </TooltipTrigger>
-      <TooltipContent>{`${tooltip}${waits}`}</TooltipContent>
+      <TooltipContent>{`${tooltip}${notes}`}</TooltipContent>
     </Tooltip>
   );
 }
@@ -88,9 +103,25 @@ function PanelToggle({
 export interface DockTogglesProps {
   /** Subagents that wait for the person; null while none does. */
   agents: SubagentQuestions | null;
+  /** Without the bottom dock's own button. */
+  rightOnly?: boolean;
 }
 
-export function DockToggles({ agents }: DockTogglesProps) {
+/** New chat has no bar for the buttons: the right dock's stands there while it is kept back. */
+export function KeptBackToggle() {
+  useSyncExternalStore(subscribeDock, dockVersion);
+  if (!useOwnDocks(isDockKeptBack())) return null;
+  return (
+    <div
+      data-no-drag=""
+      className="absolute end-0 top-0 z-raised flex h-(--pane-header-height) items-center pe-[calc(var(--controls-room,0px)+--spacing(4))]"
+    >
+      <DockToggles agents={null} rightOnly />
+    </div>
+  );
+}
+
+export function DockToggles({ agents, rightOnly = false }: DockTogglesProps) {
   useSyncExternalStore(subscribeDock, dockVersion);
   // The mark follows the agents tab's dock (a panel opened beside the conversation sits there under
   // its page's key); with the panel closed it sits on the right toggle, the edge the panel opens on.
@@ -105,6 +136,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
   const rightOpen = useOwnDocks(isDockVisible("right"));
   const bottomOpen = useOwnDocks(isDockVisible("bottom"));
   const mergedOpen = useOwnDocks(mergedDockOpen());
+  const rightKept = useOwnDocks(isDockKeptBack());
 
   const bottomTitle = useShortcutTitle(S.dock.bottomDock, "dock.toggleBottom");
   const rightTitle = useShortcutTitle(S.dock.rightDock, "dock.toggleRight");
@@ -121,6 +153,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
           icon={PanelBottomIcon}
           active={mergedOpen}
           pending={pending}
+          keptBack={rightKept}
           onToggle={press(mergedOpen, true, toggleMergedView)}
         />
       </div>
@@ -131,15 +164,17 @@ export function DockToggles({ agents }: DockTogglesProps) {
   // holding unsaved work has nothing to lose and nothing to ask.
   return (
     <div data-testid="panels-toolbar" className="flex shrink-0 items-center gap-1">
-      <PanelToggle
-        testId="dock-toggle-bottom"
-        label={S.dock.bottomDock}
-        tooltip={bottomTitle}
-        icon={PanelBottomIcon}
-        active={bottomOpen}
-        pending={pending && agentsDock === "bottom"}
-        onToggle={press(bottomOpen, agentsDock === "bottom", () => toggleDock("bottom"))}
-      />
+      {!rightOnly && (
+        <PanelToggle
+          testId="dock-toggle-bottom"
+          label={S.dock.bottomDock}
+          tooltip={bottomTitle}
+          icon={PanelBottomIcon}
+          active={bottomOpen}
+          pending={pending && agentsDock === "bottom"}
+          onToggle={press(bottomOpen, agentsDock === "bottom", () => toggleDock("bottom"))}
+        />
+      )}
       <PanelToggle
         testId="dock-toggle-right"
         label={S.dock.rightDock}
@@ -147,6 +182,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
         icon={PanelRightIcon}
         active={rightOpen}
         pending={pending && agentsDock === "right"}
+        keptBack={rightKept}
         onToggle={press(rightOpen, agentsDock === "right", () => toggleDock("right"))}
       />
     </div>

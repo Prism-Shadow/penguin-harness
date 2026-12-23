@@ -13,8 +13,9 @@
  *   Rename takes the whole old name. A row that leaves hands the focus to the next one.
  * - Archiving over a slow link moves nobody who has opened another conversation by then, and neither
  *   does undoing it; a refused archive says so. ⌘Z in a message box emptied since is the box's own.
- * - Archiving stops no work: a conversation that waits for an approval says so in that line, on the
- *   start page and in the archived chats, and deleting its folder names it before the press.
+ * - Archiving stops no work: a conversation that waits for an approval says so in that line, and
+ *   deleting its folder names it before the press. After a reload too, the Archived chats button
+ *   counts it, open and folded, and the start page and the top of the archived chats open it.
  * - A parked draft has a menu too; its heading, which has none, selects no word on a right-click.
  * - The same key pressed with no menu open does nothing, and no app shortcut runs behind a menu.
  * - An entry that can't be used now says why where its key would stand.
@@ -25,6 +26,7 @@
  *   (copy, quote, fork at a reply), a web link, a file from its link or its card, marked while the
  *   menu is open. A press selects no word the menu would then be about, and a place with nothing to
  *   act on opens no menu.
+ * - A panel's tab, a terminal and its tab, and the files of the Files panel answer the same way.
  */
 import { test, expect, request } from "@playwright/test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
@@ -414,14 +416,35 @@ test("archiving a conversation that waits for an approval says that it still doe
   await page.keyboard.press("a");
   await expect(page.getByText("Archived, still waiting for your approval")).toBeVisible();
   await expect(row).toHaveCount(0);
+  const archived = page.getByRole("button", {
+    name: "Archived chats · 1 waiting for you",
+    exact: true,
+  });
+  await expect(archived).toBeVisible();
+
+  await page.goto(`${BASE}/chat/${ids[QUIET]}`);
+  await expect(archived.locator("[data-corner-count]")).toHaveText("1");
+  await expect(row).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.locator('[data-slot="sidebar"]').first()).toHaveAttribute(
+    "data-state",
+    "collapsed",
+  );
+  await expect(archived.locator("[data-corner-count]")).toHaveText("1");
+  await page.keyboard.press("ControlOrMeta+b");
   await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();
   await expect(page.locator('[data-slot="waiting"]')).toContainText("Paint the boats");
-  await sidebarOf(page).getByRole("button", { name: "Archived chats" }).click();
+  await archived.click();
   await expect(
     page.locator('[data-slot="archived-list"]').getByRole("img", { name: "1 pending approval" }),
   ).toBeVisible();
-  await page.goto(`${BASE}/chat/${sessionId}`);
+  await page.getByRole("button", { name: "Waiting for you: Paint the boats" }).click();
+  await expect(page).toHaveURL(new RegExp(sessionId));
   await expect(page.getByText("It is waiting for your approval.")).toBeVisible();
+
+  // Its run stopped, it waits for nobody.
+  await page.request.post(`${url}/abort`);
+  await expect(page.getByRole("button", { name: "Archived chats", exact: true })).toBeVisible();
   await page.request.delete(url);
 });
 
@@ -503,6 +526,17 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   }
   await expect(message).toHaveValue("Compare it it it it it it");
 
+  // A second menu opened while the first still fades keeps the focus, so its keys are its own.
+  await chat(page, QUIET).click({ button: "right" });
+  await expect(openMenu(page)).toBeVisible();
+  await page.mouse.click(900, 200);
+  await folderRow(page, "harbour").click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem", { name: "Copy path" })).toBeVisible();
+  await expect(page.locator('[role="menu"]')).toHaveCount(1);
+  await page.keyboard.press("c");
+  await expect(openMenu(page)).toHaveCount(0);
+  await expect(message).toHaveValue("Compare it it it it it it");
+
   // Opened from the keyboard, it goes back to the row.
   await chat(page, QUIET).focus();
   await page.keyboard.press("Shift+F10");
@@ -514,7 +548,9 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   await rightClick(page, folderRow(page, "harbour"));
   await page.keyboard.press("n");
   await expect(page).toHaveURL(/\/chat\/new/);
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  // The page left behind fades out, its message box with it.
+  await expect(message).toHaveCount(1);
+  await expect(message).toBeFocused();
 });
 
 test("in a conversation the menu is about what is under the pointer", async ({ page }) => {
@@ -644,14 +680,176 @@ test("a reply forks from its own menu, and a selection has its own entries", asy
   }
   await words.selectText();
   await page.locator('[data-slot="bubble-content"]').last().click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(2);
   await page.keyboard.press("c");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("message menu test");
 
   await words.click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(4);
   await page.keyboard.press("f");
   await expect(page).not.toHaveURL(new RegExp(ids[REPLIED]));
   await expect(page).toHaveURL(/\/chat\/session-/);
   await expect(words).toBeVisible();
+});
+
+/** The keys of the menu that is open, by their entries' words. */
+const keysOf = async (page) => (await entriesOf(page)).map(([words, , key]) => [words, key]);
+
+test("a panel's tab has the header's moves on that tab, and closing", async ({ page }) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[QUIET]}`);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused({ timeout: 60_000 });
+  await page.keyboard.press("Control+Backquote");
+  const tab = (name) => page.locator('[data-testid="dock-tab"]').filter({ hasText: name });
+  await expect(tab("Terminal")).toBeVisible({ timeout: 60_000 });
+  const addPanel = page.getByRole("button", { name: "Add panel" }).first();
+
+  await tab("Terminal").click({ button: "right" });
+  expect(await keysOf(page), "the only tab").toEqual([
+    ["Full screen", "f"],
+    ["Move to the bottom", "m"],
+    ["Close panel", "x"],
+  ]);
+  await expect(tab("Terminal"), "the tab the menu is about").toHaveAttribute("data-popup-open", "");
+  await page.keyboard.press("Escape");
+  await expect(openMenu(page)).toHaveCount(0);
+
+  await addPanel.click();
+  await page.getByRole("menuitem", { name: "Files" }).click();
+  await expect(tab("Files")).toBeVisible();
+  await tab("Files").click({ button: "right" });
+  expect((await keysOf(page)).at(-1)).toEqual(["Close other panels", "o"]);
+  await page.keyboard.press("o");
+  await expect(tab("Terminal")).toHaveCount(0);
+  await expect(tab("Files")).toBeVisible();
+
+  // To the other edge and back, then full screen and out.
+  for (const place of ["Move to the bottom", "Move to the right"]) {
+    await tab("Files").click({ button: "right" });
+    expect((await keysOf(page))[1]).toEqual([place, "m"]);
+    await page.keyboard.press("m");
+    await expect(openMenu(page)).toHaveCount(0);
+  }
+  await tab("Files").click({ button: "right" });
+  await page.keyboard.press("f");
+  await expect(page.getByTestId("dock-fullscreen")).toHaveAttribute("aria-pressed", "true");
+  await tab("Files").click({ button: "right" });
+  expect(await keysOf(page), "full screen has no other edge").toEqual([
+    ["Exit full screen", "f"],
+    ["Close panel", "x"],
+  ]);
+  await page.keyboard.press("f");
+  await expect(page.getByTestId("dock-fullscreen")).toHaveAttribute("aria-pressed", "false");
+  await tab("Files").click({ button: "right" });
+  await page.keyboard.press("x");
+  await expect(tab("Files")).toHaveCount(0);
+});
+
+test("a terminal copies and pastes from its menu, and its tab asks before it ends the shell", async ({
+  page,
+}) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[QUIET]}`);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused({ timeout: 60_000 });
+  await page.keyboard.press("Control+Backquote");
+  const screen = page.locator('[data-testid="dock-terminal-body"][data-status="ready"]');
+  await expect(screen).toBeVisible({ timeout: 60_000 });
+  const rightClickScreen = async () => {
+    await screen.click({ button: "right", position: { x: 220, y: 220 } });
+    await expect(openMenu(page)).toBeVisible();
+  };
+
+  await page.evaluate(() => navigator.clipboard.writeText("echo tide-$((40 + 2))"));
+  await rightClickScreen();
+  expect(await keysOf(page), "nothing selected").toEqual([
+    ["Paste", "v"],
+    ["Select all", "a"],
+  ]);
+  await page.keyboard.press("v");
+  await expect(openMenu(page)).toHaveCount(0);
+  // The cursor is back in the shell, and the letter of the menu did not reach it.
+  await page.keyboard.press("Enter");
+  await expect(screen).toContainText("tide-42", { timeout: 30_000 });
+  await rightClickScreen();
+  await page.keyboard.press("a");
+  await rightClickScreen();
+  expect((await keysOf(page))[0]).toEqual(["Copy", "c"]);
+  await page.keyboard.press("c");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("\ntide-42");
+
+  const shell = page.getByTestId("terminal-tab");
+  await shell.click({ button: "right" });
+  expect(await keysOf(page)).toEqual([
+    ["New terminal", "n"],
+    ["Copy path", "c"],
+    ["Kill this terminal", "x"],
+  ]);
+  await page.keyboard.press("c");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(folderPath);
+  await shell.click({ button: "right" });
+  await page.keyboard.press("n");
+  await expect(shell).toHaveCount(2);
+  await shell.last().click({ button: "right" });
+  await page.keyboard.press("x");
+  await page.getByRole("button", { name: "Kill this terminal", exact: true }).last().click();
+  await expect(shell).toHaveCount(1);
+});
+
+test("a file, a folder and the empty space of the Files panel", async ({ page }) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[QUIET]}`);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused({ timeout: 60_000 });
+  await page.keyboard.press("Control+Backquote");
+  await page.getByRole("button", { name: "Add panel" }).first().click({ timeout: 60_000 });
+  await page.getByRole("menuitem", { name: "Files" }).click();
+  const panel = page.locator("[data-dock-panel]").filter({ hasText: "plan.md" });
+  const row = panel.getByText("plan.md", { exact: true }).first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+
+  await row.click({ button: "right" });
+  expect(await keysOf(page), "a file").toEqual([
+    ["Open", "o"],
+    ["Rename or move", "r"],
+    ["Add to conversation", "a"],
+    ["Copy relative path", "c"],
+    ["Download", "d"],
+    ["Delete", "backspace"],
+  ]);
+  await page.keyboard.press("c");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("plan.md");
+  // ⌫ asks, and what it asks about is still there after Cancel.
+  await row.click({ button: "right" });
+  await page.keyboard.press("Backspace");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(row).toBeVisible();
+
+  const box = await panel.boundingBox();
+  await page.mouse.click(box.x + 80, box.y + box.height / 2, { button: "right" });
+  expect(await keysOf(page), "the empty space").toEqual([
+    ["New text file", "n"],
+    ["New folder", "f"],
+    ["Upload", "u"],
+    ["Refresh", "r"],
+  ]);
+  await page.keyboard.press("f");
+  const name = page.getByRole("dialog").getByRole("textbox");
+  await name.fill(`tides-${process.pid}`);
+  await name.press("Enter");
+  // Made and opened, so the path over the tree names it too.
+  const tree = panel.getByLabel("File tree", { exact: true });
+  const folder = tree.getByText(`tides-${process.pid}`, { exact: true });
+  await expect(folder).toBeVisible();
+  await folder.click({ button: "right" });
+  expect(await keysOf(page), "a folder").toEqual([
+    ["New text file", "n"],
+    ["New folder", "f"],
+    ["Upload here", "u"],
+    ["Rename or move", "r"],
+    ["Add to conversation", "a"],
+    ["Copy relative path", "c"],
+  ]);
 });

@@ -62,22 +62,23 @@ const FIRST_LOGIN_DOCS_URL = "https://penguin.ooo/docs/web-app";
 const RESET_ADMIN_COMMAND = "penguin server reset-admin-password";
 
 /**
- * "Forgot the admin password? … run `penguin server reset-admin-password`." with the command in
- * code type and a copy button beside it, so the command never has to be retyped.
+ * "Forgot the admin password? Stop the server, then run:" over the command in code type. The
+ * command and its copy button share one line of their own, so neither the button nor a mark of
+ * punctuation is ever left on a line alone; on a screen too narrow for it the command itself wraps.
  */
 function ForgotAdminNote() {
-  const [before, after = ""] = S.auth.forgotAdminNote.split("{command}");
   return (
     <>
-      {before}
-      <code className="font-mono whitespace-nowrap text-foreground">{RESET_ADMIN_COMMAND}</code>
-      <CopyButton
-        value={RESET_ADMIN_COMMAND}
-        aria-label={S.auth.copyCommand}
-        size="icon-xs"
-        className="ms-0.5 align-middle"
-      />
-      {after}
+      {S.auth.forgotAdminNote}
+      <span className="-mx-6 flex items-center justify-center gap-1">
+        <code className="min-w-0 font-mono text-xs text-foreground">{RESET_ADMIN_COMMAND}</code>
+        <CopyButton
+          value={RESET_ADMIN_COMMAND}
+          aria-label={S.auth.copyCommand}
+          size="icon-xs"
+          className="shrink-0"
+        />
+      </span>
     </>
   );
 }
@@ -170,6 +171,7 @@ export function LoginPage() {
     // lighter of the two, with its ring. The column is anchored from the top, at the offset that
     // centres it while the form is at rest (about 110 spacing units tall): an error under a field
     // then grows the card downward, and no field above it moves.
+    // ui-allow page-background: before sign-in there is no shell and no wallpaper to cover
     <main className="flex min-h-full flex-col items-center gap-6 bg-background p-6 pt-[max(calc(var(--window-band-height,0px)_+_1.5rem),calc(50svh_-_var(--spacing)_*_55))] md:px-10 md:pb-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex items-center gap-2 self-center font-medium">
@@ -238,7 +240,7 @@ export function LoginPage() {
             </form>
           </CardContent>
         </Card>
-        {/* One line for the one rescue the page can name; the first sign-in steps live in the
+        {/* The one rescue the page can name; the first sign-in steps live in the
             docs, a link away. */}
         <FieldDescription className="flex flex-col items-center gap-1 px-6 text-center">
           <span>

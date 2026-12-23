@@ -2,9 +2,9 @@
  * A conversation's side and bottom panels belong to it: they are there when it comes on screen and
  * go when it goes. Only a person's own press opens or closes one with a motion.
  *
- * Every painted frame is read between its layout and its paint (an observer made in the frame's
- * own callback runs behind the app's). For each conversation drawn in it, the one leaving
- * included, the reading holds the size of its panel and the width its header has beside it.
+ * Every frame is read as it is painted (painted-frames.mjs). For each conversation drawn in it, the
+ * one leaving included, the reading holds the size of its panel and the width its header has beside
+ * it.
  *
  * Scenarios, for the right and the bottom panel, on the first visit and again:
  * - A conversation whose panel is open comes on screen with it, at its full size.
@@ -20,12 +20,15 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { watchApi } from "./api-socket.mjs";
+import { paintedFrames } from "./painted-frames.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const MODEL = { provider: "custom", modelId: "claude-4-8" };
 
 test.use({ viewport: { width: 1440, height: 860 } });
+test.beforeEach(({ page }) => page.addInitScript(paintedFrames));
 
 /** Three empty conversations of a new account; answers their ids by name. */
 async function setUp(page, name) {
@@ -62,7 +65,6 @@ const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${
 const watch = (page) =>
   page.evaluate(() => {
     const frames = [];
-    let on = true;
     const read = () => {
       const frame = {};
       for (const slot of document.querySelectorAll('[data-workspace-page^="chat:"]')) {
@@ -82,18 +84,9 @@ const watch = (page) =>
       }
       if (Object.keys(frame).length > 0) frames.push(frame);
     };
-    const tick = () => {
-      if (!on) return;
-      const observer = new ResizeObserver(() => {
-        observer.disconnect();
-        read();
-      });
-      observer.observe(document.documentElement);
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    const stop = window.__painted(read);
     window.__frames = () => {
-      on = false;
+      stop();
       return frames;
     };
   });
@@ -217,12 +210,25 @@ test("a conversation being left keeps its own terminal and asks for nothing", as
   test.setTimeout(480_000);
   const { files: shell, plain } = await setUp(page, "panelshell");
   const rows = pane(page, shell).locator(".xterm-rows");
+  const { api } = await watchApi(page);
   await page.goto(`${BASE}/chat/${shell}`);
   await pane(page, shell).getByTestId("dock-toggle-bottom").click();
   await pane(page, shell).getByTestId("dock-pick-terminal").click();
   await expect(rows).toContainText(/\S/, { timeout: 60_000 });
   await page.keyboard.type("echo left-behind");
   await expect(rows).toContainText("left-behind", { timeout: 60_000 });
+  // The shell draws its prompt when it is ready, also behind what was typed before.
+  let text = "";
+  await expect
+    .poll(
+      async () => {
+        const before = text;
+        text = await rows.innerText();
+        return text === before;
+      },
+      { intervals: [2000], timeout: 60_000 },
+    )
+    .toBe(true);
 
   // The list as this computer's own server gives it: within a few milliseconds.
   const list = await (await page.request.get(`${BASE}/api/terminals`)).text();
@@ -239,20 +245,20 @@ test("a conversation being left keeps its own terminal and asks for nothing", as
   for (const round of [1, 2, 3]) {
     await expect(rows).toContainText("left-behind", { timeout: 60_000 });
     await row(page, plain).hover();
-    const asked = [];
-    const hear = (request) => {
-      if (request.url().includes(shell)) asked.push(`${request.method()} ${request.url()}`);
-    };
-    const frames = await during(page, async () => {
-      page.on("request", hear);
-      await row(page, plain).click();
-    });
-    page.off("request", hear);
+    const from = api.length;
+    const frames = await during(page, () => row(page, plain).click());
+    const asked = api
+      .slice(from)
+      .filter((call) => call.path.includes(shell))
+      .map((call) => `${call.method} ${call.path}`);
     const drawn = frames.filter((frame) => shell in frame);
     expect(drawn.length, "the conversation being left fades").toBeGreaterThan(1);
     const texts = [...new Set(drawn.map((frame) => frame[shell].shell))];
     expect.soft(texts, `round ${round}: one picture of the terminal`).toHaveLength(1);
-    expect.soft(texts[0], `round ${round}: its own text`).toContain("left-behind");
+    // A long folder name in the prompt can wrap the line anywhere.
+    expect
+      .soft(texts[0].replaceAll(/\s/g, ""), `round ${round}: its own text`)
+      .toContain("left-behind");
     expect.soft(asked, `round ${round}: asked for the conversation being left`).toEqual([]);
     expect.soft(started, `round ${round}: shells started`).toEqual([]);
     await row(page, shell).click();

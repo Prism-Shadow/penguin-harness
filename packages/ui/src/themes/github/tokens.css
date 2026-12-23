@@ -55,9 +55,9 @@
   /* ---- Colour — surfaces ---- */
   --ui-canvas: #ffffff;
   --ui-surface: #ffffff;
-  --ui-surface-muted: var(--color-gray-50);
+  --ui-surface-muted: var(--color-gray-100);
   --ui-fill-neutral: var(--color-gray-100);
-  --ui-inset: var(--color-gray-50);
+  --ui-inset: var(--color-gray-100);
   --ui-overlay: #ffffff;
   --ui-overlay-backdrop: rgb(0 0 0 / 0.3); /* Fluent's Smoke, the same in both modes */
   --ui-icon-plate: #ffffff;
@@ -65,7 +65,8 @@
   /* ---- Colour — text ---- */
   --ui-fg: var(--color-gray-900);
   --ui-fg-emphasis: var(--ui-fg);
-  --ui-fg-muted: var(--color-gray-500);
+  /* A trace under gray-500, for 4.5:1 on the muted surfaces too. */
+  --ui-fg-muted: oklch(54% 0.027 264.364);
   --ui-fg-subtle: var(--color-gray-400);
   --ui-fg-link: #0b57d0; /* brand-700 */
   --ui-fg-link-hover: #1a73e8; /* brand-600 */
@@ -160,7 +161,7 @@
   --ui-chart-bar-opacity: 1;
 
   /* ---- Colour — code ---- */
-  --ui-code-bg: var(--color-gray-50);
+  --ui-code-bg: var(--color-gray-100);
   --ui-code-line: var(--color-gray-200);
   --ui-code-gutter: var(--color-gray-400);
   --ui-code-selection: oklch(90.1% 0.058 230.902); /* sky-200 */
@@ -196,13 +197,14 @@
   --ui-glass-line: var(--ui-line);
 
   /* ---- Shell: the window chrome (title bar and sidebar, one plane) a grey step under the white
-     canvas, as dark as the muted ink allows on it (4.5:1); the sidebar clear over it, one rule
+     canvas, dark enough for the sidebar's current row to light up on it; the sidebar clear over it, one rule
      between the columns, no inset, no corner, no shadow. Dark sets its own field. ---- */
-  --ui-shell-field: #f7f8f9;
+  --ui-shell-field: #dfe2e6;
   --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
-  --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
-  --ui-shell-main-bg: var(--ui-canvas);
+  --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 80%, var(--ui-fg));
+  /* A step under the white surfaces, so a message box is told from the page. */
+  --ui-shell-main-bg: #fbfcfc;
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
   --ui-shell-radius: 0px;
@@ -297,10 +299,9 @@
   --ui-h5-tracking: normal;
   --ui-h5-transform: none;
   --ui-h5-font: var(--ui-font-sans);
-  /* The h6 rung is the group label's (the eyebrow's): the app sets the Sessions label, its time
-     and Agent groups and the settings dialog's rail in 11 px semibold capitals tracked wide, in
-     px so they hold at every root size. */
-  --ui-h6-size: 11px;
+  /* The h6 rung is the group label's (the eyebrow's): small semibold capitals tracked wide, which
+     grow with the text size like the list under them. */
+  --ui-h6-size: 0.75rem;
   --ui-h6-lh: 1rem;
   --ui-h6-weight: 600;
   --ui-h6-tracking: 0.025em;
@@ -357,7 +358,7 @@
   --ui-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ui-ease-overlay-in: ease-out;
   --ui-ease-overlay-out: ease-in;
-  --ui-live-timing: linear;
+  --ui-live-timing: steps(20);
   /* Presence, reveal and layout: the app's own feel — a layer fades in over 150ms with a 4px
      slide from its edge and leaves faster, streamed text fades in, the sidebar's width eases. */
   --ui-dur-enter: 150ms;
@@ -392,10 +393,10 @@
   --ui-icon-tint-violet: oklch(54.1% 0.281 293.009); /* violet-600 */
   --ui-icon-tint-pink: oklch(59.2% 0.249 0.584); /* pink-600 */
   --ui-icon-tint-red: oklch(57.7% 0.245 27.325); /* red-600 */
-  --ui-icon-tint-orange: oklch(64.6% 0.222 41.116); /* orange-600 */
+  --ui-icon-tint-orange: oklch(55.3% 0.195 38.402); /* orange-700 */
   --ui-icon-tint-amber: oklch(55.5% 0.163 48.998); /* amber-700 */
   --ui-icon-tint-green: oklch(52.7% 0.154 150.069); /* green-700 */
-  --ui-icon-tint-teal: oklch(60% 0.118 184.704); /* teal-600 */
+  --ui-icon-tint-teal: oklch(51.1% 0.096 186.391); /* teal-700 */
   --ui-icon-tint-slate: oklch(55.4% 0.046 257.417); /* slate-500 */
 
   /* App tiles: the shadow an app icon casts (its colours are its own): on a hairline. */
@@ -557,6 +558,7 @@
   /* ---- Planes (DESIGN.md §Elevation): the chrome darkest (L 0.129), the inset 0.14, the canvas
      0.182, cards and overlays 0.218; the ramp's colours doubled ---- */
   --ui-shell-field: #070707;
+  --ui-shell-main-bg: var(--ui-canvas);
   --ui-shadow-ambient: rgb(0 0 0 / 0.24);
   --ui-shadow-key: rgb(0 0 0 / 0.28);
 }

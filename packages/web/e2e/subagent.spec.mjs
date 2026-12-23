@@ -25,6 +25,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { answer } from "./approvals.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -257,12 +258,12 @@ test("subagent renders as a chip; the panel shows the call graph and child conve
   expect(childMeta.payload.source).toBe("subagent");
 
   // --- Sidebar: the child session (source=subagent) is in no list — the Agent panel is its
-  // one door. After a reload the sidebar holds the parent and no folder at all, and the chip
-  // still opens the child in the panel. ---
+  // one door. After a reload the sidebar holds the parent and no folder at all (已归档对话 is the
+  // button at its foot), and the chip still opens the child in the panel. ---
   await page.reload();
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByText("Subagent TODO summary")).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: /^后台会话|^已归档/ })).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: /^后台会话|^已归档(?!对话)/ })).toHaveCount(0);
   await openPanelViaChip(page);
   await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
 });
@@ -379,14 +380,15 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
     .click();
 
   // Approve the parent's run_subagent in the main stream.
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // The child's exec_command approval surfaces on the chip (待审批 joins its accessible name)
-  // and as the hourglass on the right-dock toggle — discoverable with the panel closed.
+  // and as a mark on the right-dock toggle, which its name says — discoverable with the panel closed.
   const pendingChip = page.getByRole("button", { name: /子会话.*待审批/ });
   await expect(pendingChip).toBeVisible();
   const rightToggle = page.getByTestId("dock-toggle-right");
-  await expect(rightToggle.locator('[data-corner-status="pending"]')).toBeVisible();
+  await expect(rightToggle).toHaveAccessibleName(/子 Agent 有待审批/);
+  await expect(rightToggle.locator("[data-corner-status=pending]")).toBeVisible();
 
   // Open the panel from the chip and approve the child's tool call from inside it.
   await pendingChip.click();
@@ -394,14 +396,15 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
     page.getByRole("tab", { name: "Agent 面板", exact: true, selected: true }),
   ).toBeVisible();
   await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // The child completes inside the panel, and the parent's turn then runs to completion.
   await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   // The pending badge is gone once the approval is decided (asserted on the always-visible
   // toolbar toggle — the chip itself collapses with its group when the turn ends).
-  await expect(rightToggle.locator('[data-corner-status="pending"]')).toHaveCount(0);
+  await expect(rightToggle).not.toHaveAccessibleName(/子 Agent 有待审批/);
+  await expect(rightToggle.locator("[data-corner-status=pending]")).toHaveCount(0);
 });
 
 test("draft flow: the panel auto-opens on the first live spawn and the child conversation shows its user prompt", async ({
@@ -486,7 +489,10 @@ test("previous and next turns retain the original child through another send and
   const previous = dock.getByRole("button", { name: "上一轮", exact: true });
   const next = dock.getByRole("button", { name: "下一轮", exact: true });
   await expect(previous).toBeEnabled();
-  const readout = dock.locator('[aria-live="polite"]').filter({ hasText: /^第 \d+ 轮$/ });
+  // A narrow panel shows the pager in a bar of its own; either way one of them is on screen.
+  const readout = dock
+    .locator('[aria-live="polite"]')
+    .filter({ hasText: /^第 \d+ 轮$/, visible: true });
   await expect(readout).toHaveText("第 2 轮");
   await expect(next).toBeDisabled();
   const title = await dock.getByText("调用关系", { exact: true }).boundingBox();
@@ -553,7 +559,8 @@ test("previous and next turns retain the original child through another send and
   await expect(cold).toHaveURL(new RegExp(`/chat/${firstId}$`));
 
   await setAccountPrefs(cold.request, { lang: "en" });
-  await cold.setViewportSize({ width: 1280, height: 750 });
+  // High enough for the call graph in a panel as narrow as the drag below makes it.
+  await cold.setViewportSize({ width: 1280, height: 920 });
   await cold.goto(`${BASE}/chat/${sessionId}`);
   const narrow = cold
     .getByTestId("dock")
@@ -570,10 +577,10 @@ test("previous and next turns retain the original child through another send and
   await expect(previousEn.or(englishPick)).toBeVisible();
   if (await englishPick.isVisible()) await englishPick.click();
   await expect(previousEn).toBeVisible();
-  await expect(narrow.getByText("Page 3", { exact: true })).toBeVisible();
+  await expect(narrow.getByText("Page 3", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(previousEn).toBeEnabled();
   await previousEn.click();
-  const englishPage = narrow.getByText("Page 2", { exact: true });
+  const englishPage = narrow.getByText("Page 2", { exact: true }).filter({ visible: true });
   await expect(englishPage).toBeVisible();
   const handle = cold.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]:visible');
   const grip = await handle.boundingBox();
@@ -591,6 +598,10 @@ test("previous and next turns retain the original child through another send and
   expect(
     Math.abs(readoutBox.y + readoutBox.height / 2 - (headingBox.y + headingBox.height / 2)),
   ).toBeLessThan(3);
+  // In a lower window the graph gives way to a line of its own, which has the pager too.
+  await cold.setViewportSize({ width: 1280, height: 640 });
+  await expect(narrow.getByText("Call graph", { exact: true })).toBeHidden();
+  await expect(englishPage).toBeVisible();
 });
 
 test("a fork can read the copied messages without acquiring its source's child in the Agents panel", async ({

@@ -59,7 +59,7 @@ export function useSessionShortcuts(
     name: panel.label(),
     icon: <panel.icon />,
     ...(panel.shortcut !== undefined ? { shortcut: panel.shortcut } : {}),
-    choose: () => openPanel(panel.id, position, panel.defaultPosition),
+    choose: () => openPanel(panel.id, position),
   }));
   if (
     workspace &&

@@ -43,6 +43,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
+import { minifySurely } from "../../../scripts/tailwind-optimize.mjs";
 import { build as esbuild } from "esbuild";
 import { rollup } from "rollup";
 import { dts } from "rollup-plugin-dts";
@@ -288,7 +289,7 @@ async function buildStyles() {
     imports: [join(PKG, "scripts/styles.entry.css"), join(PKG, ENTRIES.index)],
     assetsDir: "assets",
     plugins: [
-      tailwindcss(),
+      minifySurely(tailwindcss({ optimize: false }), import.meta.url),
       {
         name: "katex-woff2-only",
         enforce: "pre",

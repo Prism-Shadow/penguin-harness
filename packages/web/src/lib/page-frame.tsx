@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef } from "react";
 import { documentLangFor, useLocale } from "../state/locale";
+import { useWallpaper } from "../state/background";
 import { useTheme } from "../state/theme";
 import { useFrameAudio } from "./frame-audio";
 import { stampFrameContext } from "./frame-context";
@@ -36,6 +37,7 @@ export interface PageFrameProps extends FrameLocation {
 
 export function PageFrame({ src, title, projectId, appKey, ...location }: PageFrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
+  const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const loaded = useFrameLocation(frameRef, src, location);
@@ -44,9 +46,9 @@ export function PageFrame({ src, title, projectId, appKey, ...location }: PageFr
   const context = useRef({ lang, projectId });
   context.current = { lang, projectId };
   const stamp = useCallback(() => {
-    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document));
+    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document, wallpaper));
     stampFrameContext(frameRef.current, context.current);
-  }, []);
+  }, [wallpaper]);
   // Past the commit: the provider that stamps the appearance on the app's document is an
   // ancestor, and its effect runs after this one's.
   useEffect(() => {

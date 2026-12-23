@@ -147,7 +147,7 @@ When a tool call needs your approval, it shows allow and deny buttons in the con
 - When the start of a tall card is out of sight, **Starts above** next to the buttons brings it into view.
 - The agent's own description of the call stands under it, marked as the agent's.
 
-A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
+A subagent's pending approval shows as an hourglass on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
 
 ### Send a tool call to the background
 
@@ -232,7 +232,7 @@ The fork is a new Session with the same agent, model, Workspace and approval mod
 - **Tool cards** expand to show arguments and output, with a live timer while running. A card is headed by the description the model wrote or a shortened file path. Built-in tools go by short names (`read_file` reads as "read", with the full name in the tooltip); turn this off with **Tool short names** under [Settings › Appearance](/settings#appearance). Other tools, MCP tools included, always use their own names.
 - **Compaction** leaves a row whose title is its status: **Compacting** while it runs and **Compacted** when it ends (**Clearing** and **Cleared** for a context clear), with its time. While it runs, the row opens a thinking section once the request's thinking arrives, and a result section when the summary starts; both are collapsed by default, each with its own time. The row folds back to one line when the compaction ends. A failed compaction keeps the title **Compaction** (or **Clear**) over a one-line reason.
 - **MCP connect**, the first connection to the agent's MCP servers, leaves a row with the number of tools found and the names of unavailable servers. It expands into one group per server, with its status, tool count and connect time, and each group opens to its tool list or the error.
-- **Subagents** each leave a row with their avatar, name, short Session id, a spinner while running, and an amber dot while one of their tool calls awaits approval. Selecting the row opens the **Agents panel**: a call graph of that Task at the top, with each node's elapsed time, and the selected subagent's live conversation below. Nested tool cards and approvals work as in the main chat, the subagent has a composer of its own, and **Jump to this session** opens it as a full conversation. Subagent Sessions are not listed in the sidebar or under archived chats, so this panel is the way to reach one. When the current Task starts a subagent, the Agents panel opens by itself, once per Task.
+- **Subagents** each leave a row with their avatar, name, short Session id, a spinner while running, and an hourglass while one of their tool calls awaits approval. Selecting the row opens the **Agents panel**: a call graph of that Task at the top, with each node's elapsed time, and the selected subagent's live conversation below. In a low panel a line with a list of the subagents takes the graph's place. A subagent that waits for approval wears the hourglass there too. Nested tool cards and approvals work as in the main chat, the subagent has a composer of its own, and **Jump to this session** opens it as a full conversation. Subagent Sessions are not listed in the sidebar or under archived chats, so this panel is the way to reach one. When the current Task starts a subagent, the Agents panel opens by itself, once per Task.
 
 ### Rich output blocks
 
@@ -284,7 +284,7 @@ The chat page has two docks for panels: the right sidebar and the bottom panel. 
 | **Remote control** | Binding the conversation to a messaging app; see [Remote control](/remote-control) |
 | **Scheduled tasks** | Tasks that send prompts to this conversation on a schedule; see [Scheduled tasks](/schedules) |
 
-Each conversation remembers its own panel layout in this browser, and switching conversations restores it. Hiding a dock keeps its panels as they were, including unsaved edits. While a subagent waits for approval, an amber dot marks the button of the dock that holds the Agents panel, or the **Right sidebar** button when the panel is closed.
+Each conversation remembers its own panel layout in this browser, and switching conversations restores it. Hiding a dock keeps its panels as they were, including unsaved edits. While a subagent waits for approval, an hourglass marks the button of the dock that holds the Agents panel, or the **Right sidebar** button when the panel is closed. A press on the marked button of a closed panel goes to the request.
 
 To make a dock as large as it goes, select **Full screen** in its header, or drag its edge past the widest (for the bottom panel, tallest) it can be. The right sidebar then covers the conversation and the bottom panel grows up to the toolbar; the toolbar with the title and statistics, and the sidebar on the left, stay where they are. Its tabs and **Add panel** keep working. To come back, select **Exit full screen** in the same place, or drag the edge back. Full screen also ends when you switch conversations, hide the dock or close its last tab, or when a panel opens in a dock it covers.
 
@@ -302,14 +302,14 @@ Good to know:
 - Up and down arrows move through the button and its entries, and Home and End jump to either end. Esc, a click elsewhere, scrolling, or tabbing away folds the fan.
 - Near the top or bottom of the conversation, the fan shortens to what fits.
 - Drag the button up or down along the edge; a short press is still a click. It springs back to the edge, never rests over the toolbar or the composer, and keeps its position in this browser for every conversation.
-- While the right sidebar is closed and a subagent awaits approval, the button and its Agents panel entry show the amber dot.
+- While the right sidebar is closed and a subagent awaits approval, the button and its Agents panel entry show the hourglass.
 - **Hide launcher** puts the button away for good, and a message says where to turn it back on: the **Shortcuts launcher** switch under [Settings › Appearance](/settings#appearance).
 
 ### Use a terminal
 
 In the docks, terminals live in one **Terminal** panel per conversation; they also open on the standalone `/terminal` page. The panel's top row holds the conversation's terminals as tabs, each with its number and title: select a tab to switch, **+** to start another terminal, and a tab's × to close that terminal after a confirmation. When the last terminal is closed or exits on its own (after `exit`, say), the panel closes with it. A terminal belongs to the conversation that opened it: it shows up only in that conversation's panel, and no other conversation can see or open it; terminals opened for the conversation on another device or browser are listed there too. A new conversation has no terminal until its first message is sent. Each runs your login shell with your own startup files, then puts this installation's `penguin` first on PATH, the same one agents get (see [PATH launcher](/configuration#path-launcher)).
 
-- Ctrl+` shows or hides the Terminal panel, opening it if it is not open yet and starting a terminal if the conversation has none.
+- Ctrl+` shows or hides the Terminal panel, opening it in the right sidebar if it is not open yet and starting a terminal if the conversation has none.
 - Ctrl+Shift+` starts another terminal in the panel.
 - Ctrl+Alt+`, with a terminal focused, closes that terminal after a confirmation, like the × on its tab. The keystroke never reaches the shell. Ctrl+W does: it is readline's delete-word.
 
@@ -344,16 +344,17 @@ The context ring at the right of the toolbar shows how full the context is, meas
 
 Select the ring to open the context panel:
 
-- The used and threshold figures.
-- A bar as long as the model's full window ("Max context N"), split into **System prompt**, **Tool definitions**, **User messages**, **Model messages**, **Tool requests** and **Tool results**. Select a segment or a legend row to keep it highlighted, and select it again to release it.
+- How much is used, out of the room up to where compaction starts.
+- A bar of that room, one color per kind: **System prompt**, **Tool definitions**, **User messages**, **Model messages**, **Tool requests** and **Tool results**, then **Free space**. The percentages count against the same room, so they add up to the figure at the top. Select a piece of the bar or its row to keep it highlighted, and select it again to release it.
+- The **Compaction threshold** and the model's **Max context**.
 - **Top 5 tools** or **Top 5 files**, switched by the **Tools** and **Files** buttons. Files are listed by name, with the full path on hover.
 
-The dashed marker on the bar is the compaction threshold. The hatched stretch past it is room the model has but the Session cannot use yet, because compaction starts first.
+The model service reports the total. The size of each part is an estimate.
 
 ### Change the compaction threshold
 
-1. Drag the dashed marker, or focus it and press the left and right arrow keys: each press moves 1,000 Tokens, or 10,000 with Shift.
-2. Release, or press Enter. The **Change the compaction threshold** dialog opens, and you can still edit the number. Esc cancels.
+1. Open the menu beside **Compaction threshold** and pick a size. **Model maximum** is the most the current model allows, and **Other…** takes any number.
+2. The **Change the compaction threshold** dialog opens, and you can still edit the number. Esc cancels.
 3. Confirm. The threshold is saved to the agent and holds in all its conversations; it applies to this one at once, even mid-run. The message that follows offers **Undo** for ten seconds.
 
 A value above the model's window is accepted, with a note that the window's size is what takes effect. When the model's window is smaller than a threshold you set, a notice above the composer says at what size compaction starts instead, with a button that changes the setting to that size and **Dismiss**. An agent on the threshold it was created with shows no notice. The same place tells you when the provider refused a request and the conversation went on from a Trace hand-off note: the model's context window is probably set larger than the provider serves, so correct it or lower the threshold (see [When the provider refuses a request](/configuration#when-the-provider-refuses-a-request)). Only one of the two notices shows at a time.
@@ -427,7 +428,6 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Backspace | At the start of the text, remove a staged `/agent` or `/model` chip |
 | Shift+F10 | Open the menu of the focused conversation row, or of the Files panel |
 | Esc | Close a menu or the find bar; fold the shortcuts launcher; cancel a pending threshold change |
-| Left / Right | Move the focused compaction threshold marker by 1,000 Tokens (10,000 with Shift) |
 | Ctrl+Alt+S | Open **Search chats** in the sidebar |
 | Ctrl+Alt+N | Start a new chat |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
