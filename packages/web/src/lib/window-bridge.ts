@@ -36,10 +36,6 @@ export interface WindowBridge {
    * in it, and the page's `prefers-color-scheme` follows it too ("system" follows the system's).
    */
   setAppearance?(mode: "light" | "dark" | "system"): void;
-  /** Whether Chromium composites on the GPU (`app.getGPUFeatureStatus().gpu_compositing`). */
-  gpuCompositing?(): Promise<boolean>;
-  /** Calls `listener` when that changes (a GPU process that falls back to software). */
-  onGpuCompositingChange?(listener: (on: boolean) => void): () => void;
 }
 
 /** The bridge, when the page runs in one of the desktop shell's own windows; null anywhere else. */

@@ -38,7 +38,6 @@ import {
   APPEARANCE_REPORT_GRACE_MS,
   WINDOW_FILL,
   WINDOW_MATERIAL_CHANNEL,
-  gpuCompositingOn,
   installWindowMaterial,
   materialWindowOptions,
 } from "../src/window-material.js";
@@ -91,7 +90,6 @@ function setup(
   platform: NodeJS.Platform,
   options: {
     reduced?: boolean;
-    gpuCompositing?: boolean;
     systemDark?: boolean;
     /** The pages of both windows are on screen already; what that did to them is cleared. */
     painted?: boolean;
@@ -115,7 +113,6 @@ function setup(
     appearance,
     platform,
     (line) => log.push(line),
-    () => options.gpuCompositing ?? true,
     (appearance) => remembered.push(appearance),
     (centerY) => rows.push(centerY),
   );
@@ -461,27 +458,5 @@ describe("installWindowMaterial: who may drive it", () => {
     expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, stranger)).toBe(false);
     expect(window.calls).toEqual([]);
     expect(log.length).toBeGreaterThan(0);
-  });
-});
-
-describe("GPU compositing", () => {
-  it("reads the feature status: only an enabled one composites on the GPU", () => {
-    for (const on of ["enabled", "enabled_force", "enabled_on", "enabled_readback", undefined])
-      expect(gpuCompositingOn(on)).toBe(true);
-    for (const off of [
-      "disabled_software",
-      "disabled_off",
-      "unavailable_software",
-      "unavailable_off",
-    ])
-      expect(gpuCompositingOn(off)).toBe(false);
-  });
-
-  it("tells the app's own pages, and only them, whether the GPU composites", () => {
-    const software = setup("darwin", { gpuCompositing: false });
-    expect(software.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, software.page)).toBe(false);
-    expect(software.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, {})).toBe(true);
-    const gpu = setup("linux");
-    expect(gpu.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, gpu.page)).toBe(true);
   });
 });

@@ -453,7 +453,7 @@ export const en: GalleryStrings = {
     },
     hookJobs: {
       "ui-glass":
-        "a frosted surface: a transient layer over content, and Frost's plugin and skill tiles",
+        "a floating layer: a transient surface over content, and Frost's plugin and skill tiles",
       "ui-eyebrow": "a group label naming the items below it",
       "ui-display": "the one display title of a page or hero",
       "ui-live": "motion for something running right now",
