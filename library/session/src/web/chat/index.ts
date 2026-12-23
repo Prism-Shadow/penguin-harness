@@ -6,6 +6,8 @@
  * helpers, the transcript's follow-the-bottom scroller, which conversations are still in memory
  * and the short Session id.
  */
+export { findForkPosition } from "./fork-position";
+
 export { ChatDrafts } from "./iface";
 export type { ParkedDraft } from "./iface";
 export { DRAFT_SESSION_ID, parkActiveDraft } from "./draft-sessions";
