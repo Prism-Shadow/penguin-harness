@@ -178,8 +178,15 @@ test("a queued message, the words in the box and a file go along into the new ch
   await page.getByRole("button", { name: "Start a new chat with it" }).click();
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(box(page)).toHaveValue(words);
-  await expect(page.getByText("lamps.csv")).toBeVisible();
+  // In front, too, the page that is leaving still has it.
+  const file = page.locator("[data-pane]").getByText("lamps.csv");
+  await expect(file).toBeVisible();
   expect(sent).toEqual(before);
+  // All of it went along: the page it comes from has nothing any more.
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "New chat", exact: true }).last()).toBeVisible();
+  await expect(kept(page)).toHaveCount(0);
+  await expect(file).toHaveCount(0);
 });
 
 test("the page of a conversation whose Agent was deleted says so", async ({ page }) => {

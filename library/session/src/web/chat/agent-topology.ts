@@ -26,6 +26,9 @@ import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
 /** Marker tag of a harness completion notice; the cheap prefilter before the marker parse. */
 const BACKGROUND_DONE_TAG = "background_task_done";
 
+/** An end of a run that is not a finished answer. */
+export type RunOutcome = "failed" | "stopped";
+
 export interface TopologyNode {
   sessionId: string;
   /** Agent running this node: the child's session_meta capture first, else the run_subagent `agent_id` argument; null when unknown (root: filled by the view from the Session DTO). */
@@ -36,6 +39,8 @@ export interface TopologyNode {
   spawnThinkingLevel: string | null;
   /** Still running — the spawning card's output hasn't completed (root: the Task's own running state; a standalone item has no card, so it reads as done). */
   running: boolean;
+  /** How its last run ended, where it did not simply finish; read only while nothing runs. */
+  outcome?: RunOutcome | undefined;
   /** 0 = the main session; +1 per spawn hop. */
   depth: number;
   /** Origin chain used to render this node's conversation as ctx.origin (ends with this node's own session id; empty for the root). */
@@ -375,6 +380,31 @@ function isSubagentRunning(
   return latest === "running";
 }
 
+/**
+ * How the last run in `items` ended. The records that end one early each leave an item behind
+ * what the run had written; anything the model wrote after it belongs to a run that went on.
+ */
+function runOutcome(items: readonly ChatItem[]): RunOutcome | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    switch (item.kind) {
+      case "abort":
+        return "stopped";
+      case "llm_error":
+        return "failed";
+      case "reconnect":
+        return item.gaveUp ? "failed" : undefined;
+      case "assistant_text":
+      case "thinking":
+      case "tool_call":
+      case "user_text":
+      case "user_image":
+        return undefined;
+    }
+  }
+  return undefined;
+}
+
 /** Shared walker behind both extractions: builds the node list from one Task slice of the main items. */
 function extractFromSlice(
   slice: readonly ChatItem[],
@@ -392,6 +422,7 @@ function extractFromSlice(
       description: null,
       spawnThinkingLevel: null,
       running: root.running,
+      outcome: runOutcome(slice),
       depth: 0,
       origin: [],
       parentId: null,
@@ -430,6 +461,7 @@ function extractFromSlice(
       // input_subagent revival or a panel-started round flips it running again the moment
       // the child's state pings (issue #274's frozen checkmark and stopped timer).
       running: liveStates?.get(sessionId) ?? running,
+      outcome: runOutcome(child.items),
       depth: origin.length,
       origin,
       parentId,

@@ -82,7 +82,7 @@ You can still pass `className`. Define your own classes in the app’s style she
 
 ### Style a plugin
 
-Inside PenguinHarness, the host already loads the kit once. Import components from `@prismshadow/penguin-kit` and put your own rules in the `plugin` layer. Scope each rule to your plugin’s root so it leaves other pages alone.
+A plugin whose screens live in the PenguinHarness repo (`plugins/*/src/web`) is built with the Web App, which already loads the kit once. Import components from `@prismshadow/penguin-kit` and put your own rules in the `plugin` layer. Scope each rule to your plugin’s root so it leaves other pages alone.
 
 ```css title="plugin.css"
 @layer plugin {
@@ -99,6 +99,8 @@ The host declares the layers in this order, from lowest to highest priority for 
 ```
 
 The host’s theme bridge reads the active pack, including the user’s accent and font choices. Use semantic tokens such as `--background` and `--primary` and target a documented `data-slot` when styling a part. Leave Base UI imports and the kit’s internal paths to the kit.
+
+A Workbench page, or a plugin installed at run time, can’t import the kit yet.
 
 ### Put `style-penguin` on an ancestor
 
@@ -118,7 +120,7 @@ Mount these once, at the root:
 
 - `KitProvider` sets the language of the kit’s built-in text, such as “Close”. The default is English. See [i18n](i18n.md).
 - `TooltipProvider` shares one delay: once a tooltip is open, the next one opens at once.
-- `` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
+- `<Toaster />` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
 
 ```tsx fragment title="src/main.tsx"
 import * as React from "react"

@@ -3,6 +3,9 @@
  * The transcript's place while a conversation's history loads, and the line at its top while a
  * read runs behind it (features/chat/history-loading.tsx).
  *
+ * - Given a read that is over in a few frames, no bar is drawn: they fade in only after that. Given
+ *   bars that stood for the conversation's record, those for its messages stand from their first
+ *   frame, and the next conversation starts from nothing again.
  * - Given a conversation on a machine, the skeleton stands for the first second — a fast read
  *   never flashes anything else — and then the transfer row names the machine and says how far
  *   the messages have come: the amount against the whole, and a bar with the same reading.
@@ -32,8 +35,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryProgress } from "@prismshadow/penguin-server/api";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import {
+  HistoryBars,
   HistoryLoading,
   HistoryTransferLine,
+  HistoryWait,
 } from "@prismshadow/penguin-library-session/web/chat/history-loading";
 import { S, type MachinesAccount } from "@prismshadow/penguin-web/internal";
 import { button, click, mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -98,7 +103,33 @@ const progress = (waiting: HistoryProgress["waiting"] = null): HistoryProgress =
 const bar = (container: HTMLElement) => container.querySelector('[role="progressbar"]');
 const words = S.chat.historyTransfer;
 
+/** How long the bars hold back from the frame they are mounted on, in ms. */
+const heldBack = (container: HTMLElement) => {
+  const bars = container
+    .querySelector('[data-slot="skeleton"]')
+    ?.closest<HTMLElement>(".animate-in");
+  return bars ? parseFloat(bars.style.animationDelay) : null;
+};
+
 describe("the transcript's place while history loads", () => {
+  it("shows no bar for a read of a few frames, and keeps the bars that stood for the record", async () => {
+    const page = (waiting: boolean, key: string) =>
+      h(HistoryWait, { waiting, children: waiting ? h(HistoryBars, { key }) : null });
+    const { container, rerender } = await mount(page(true, "record"));
+    const first = heldBack(container)!;
+    expect(first).toBeGreaterThan(100);
+    expect(container.querySelector(".fill-mode-backwards.fade-in-0")).not.toBeNull();
+
+    await run(() => vi.advanceTimersByTime(400));
+    await rerender(page(true, "messages"));
+    expect(heldBack(container)).toBeLessThan(first - 390);
+
+    await rerender(page(false, "messages"));
+    expect(heldBack(container)).toBeNull();
+    await rerender(page(true, "another"));
+    expect(heldBack(container)).toBeGreaterThan(100);
+  });
+
   it("shows the skeleton for a second, then names the machine and how far its messages have come", async () => {
     const { container } = await mount(
       h(HistoryLoading, {

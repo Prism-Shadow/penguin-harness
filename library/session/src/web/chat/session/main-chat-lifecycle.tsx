@@ -266,6 +266,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const [compactionLimit, setCompactionLimit] = useState(
     () => lastAgentSettings.get(userId, settingsScope)?.compactionLimit,
   );
+  /** Both were asked for once, by this page or the last one, and answered; a refusal is an answer. */
+  const [agentSettingsRead, setAgentSettingsRead] = useState(
+    () => lastAgentSettings.get(userId, settingsScope) !== null,
+  );
   // Exchanged on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
@@ -297,7 +301,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         if (settingsScope !== null) lastAgentSettings.set(userId, settingsScope, read);
         setAgentThinkingLevel(read.thinkingLevel);
         setCompactionLimit(read.compactionLimit);
+        setAgentSettingsRead(true);
       },
+      () => setAgentSettingsRead(true),
     );
     agentConfigRefresher.current = refresher;
     refresher.refresh();
@@ -988,6 +994,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     agentSkills,
     agentSkillsAnswer,
     agentThinkingLevel,
+    agentSettingsRead,
     setAgentThinkingLevel,
     compactionLimit,
     setCompactionLimit,

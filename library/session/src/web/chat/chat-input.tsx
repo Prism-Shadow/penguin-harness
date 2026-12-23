@@ -177,7 +177,6 @@ import {
   ItemDescription,
   Kbd,
   MotionItem,
-  MotionList,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -298,7 +297,7 @@ import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
-import { QueuedMessageLine, QueuedSteering, queuedSummary } from "./queued-steering";
+import { QueuedMessageLine, QueuedRows, QueuedSteering, queuedSummary } from "./queued-steering";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
@@ -468,18 +467,31 @@ function SlashList({
   onActiveChange: (index: number) => void;
   onRun: (index: number) => void;
 }) {
+  const lit = items[active]?.command ?? "";
+  const listRef = useRef<HTMLDivElement>(null);
+  const pointedRef = useRef("");
+  // The list follows the keys, and stays where it is under a pointer.
+  useLayoutEffect(() => {
+    if (lit === pointedRef.current) return;
+    pointedRef.current = "";
+    const rows = listRef.current?.querySelectorAll('[data-slot="command-item"]');
+    rows?.[active]?.scrollIntoView?.({ block: "nearest" });
+  }, [lit, active]);
   return (
     <Command
       shouldFilter={false}
-      value={items[active]?.command ?? ""}
+      value={lit}
       onValueChange={(value) => {
         const i = items.findIndex((item) => item.command === value);
-        if (i >= 0) onActiveChange(i);
+        if (i < 0) return;
+        pointedRef.current = value;
+        onActiveChange(i);
       }}
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
     >
-      <CommandList aria-label={S.chat.slashHint} className="max-h-64">
+      {/* The room at its foot keeps the lit row clear of the fade there. */}
+      <CommandList ref={listRef} aria-label={S.chat.slashHint} className="max-h-64 scroll-pb-6">
         {items.map((item, i) => (
           <CommandItem
             key={item.command}
@@ -490,7 +502,6 @@ function SlashList({
             aria-busy={item.busy || undefined}
             // An entry acts and is never checked: the words take the check mark's room.
             className="[&>.pk-command-item-indicator]:hidden"
-            ref={i === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
             {item.failed && <TriangleAlertIcon aria-hidden="true" />}
@@ -1053,6 +1064,24 @@ const dismissedNotices = new Set<string>();
 /** How long a send goes without a sign of it on the button. */
 const SLOW_SEND_MS = 400;
 
+/** How long the row under the box waits for a read that neither answers nor fails. */
+const ROW_WAIT_MS = 5000;
+
+/**
+ * The row's words come from several reads, and each longer or shorter word moves its neighbours: it
+ * shows once, when all are there. After that it stays, whatever is read again.
+ */
+function useRowStands(read: boolean): boolean {
+  const [stands, setStands] = useState(read);
+  if (read && !stands) setStands(true);
+  useEffect(() => {
+    if (stands) return;
+    const timer = setTimeout(() => setStands(true), ROW_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [stands]);
+  return stands || read;
+}
+
 export function ChatInput({
   status,
   onSend,
@@ -1129,6 +1158,7 @@ export function ChatInput({
   draftUploads,
   resizableDraft = false,
   details,
+  detailsRead = true,
   variant = "session",
   cover = null,
 }: {
@@ -1443,6 +1473,8 @@ export function ChatInput({
    * the Agent, the folder and the machine. The permission, the model and the context gauge follow.
    */
   details?: ReactNode;
+  /** What the row says has been read, or will not be. Until then it keeps its room, empty. */
+  detailsRead?: boolean;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -2702,6 +2734,16 @@ export function ChatInput({
     // Another conversation was asked for and this one is only still drawn: the message was meant
     // for that one, and stays here unsent.
     if (leaving || isPageLeft()) return;
+    // A command of the open list and nothing else: the button does what Enter does. Escape closes
+    // the list, and then the words go out as they are.
+    const command = slashMatches.find((item) => item.cmd === text.trim());
+    if (command) {
+      // The button may be off a moment later: the keyboard goes back to the text, or on to the
+      // list the command opens.
+      focusAfterSend(textareaRef.current);
+      command.run();
+      return;
+    }
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
@@ -2903,7 +2945,8 @@ export function ChatInput({
     }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send();
+      // Held since it opened this conversation from its row, it was never meant for the draft here.
+      if (!e.repeat) void send();
     }
   };
 
@@ -3488,38 +3531,36 @@ export function ChatInput({
         </Presence>
 
         <Presence show={pendingFollowUps.length > 0} className="flow-root">
-          <div className="relative mb-2 flex flex-col gap-1">
-            <MotionList>
-              {pendingFollowUps.map((p) => (
-                <MotionItem key={p.id}>
-                  <QueuedMessageLine
-                    text={
-                      p.interrupt
-                        ? S.chat.interruptQueuedItem(queuedSummary(p))
-                        : S.chat.followUpQueuedItem(queuedSummary(p))
-                    }
-                    disabled={recallingId !== null || leaving}
-                    {...(hasRecallFollowUp
-                      ? {
-                          onRecall: () => {
-                            const fn = liveRef.current.onRecallFollowUp;
-                            if (fn) void liveRef.current.recallQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                    {...(hasInterruptFollowUp && !p.interrupt
-                      ? {
-                          onInterrupt: () => {
-                            const fn = liveRef.current.onInterruptFollowUp;
-                            if (fn) void liveRef.current.interruptQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                  />
-                </MotionItem>
-              ))}
-            </MotionList>
-          </div>
+          <QueuedRows items={pendingFollowUps}>
+            {pendingFollowUps.map((p) => (
+              <MotionItem key={p.id} render={<li />}>
+                <QueuedMessageLine
+                  text={
+                    p.interrupt
+                      ? S.chat.interruptQueuedItem(queuedSummary(p))
+                      : S.chat.followUpQueuedItem(queuedSummary(p))
+                  }
+                  disabled={recallingId !== null || leaving}
+                  {...(hasRecallFollowUp
+                    ? {
+                        onRecall: () => {
+                          const fn = liveRef.current.onRecallFollowUp;
+                          if (fn) void liveRef.current.recallQueued(p.id, fn);
+                        },
+                      }
+                    : {})}
+                  {...(hasInterruptFollowUp && !p.interrupt
+                    ? {
+                        onInterrupt: () => {
+                          const fn = liveRef.current.onInterruptFollowUp;
+                          if (fn) void liveRef.current.interruptQueued(p.id, fn);
+                        },
+                      }
+                    : {})}
+                />
+              </MotionItem>
+            ))}
+          </QueuedRows>
         </Presence>
         <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
           <BoxHint>{S.chat.followUpQueuedChip(queuedFollowUps)}</BoxHint>
@@ -4023,13 +4064,20 @@ export function ChatInput({
     ],
   );
 
+  const rowStands = useRowStands(detailsRead);
   // What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the machine's
   // word, the Agent's, the permission's, the thinking level, the model's family; the folder is then
   // cut to some eight letters and after that left to its icon. The model's own name goes after
   // that, then the word for a machine out of reach; the gauge never does.
   const detailsNode = useMemo(
     () => (
-      <PromptInputDetails>
+      <PromptInputDetails
+        aria-busy={!rowStands || undefined}
+        className={cn(
+          "transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+          !rowStands && "invisible opacity-0",
+        )}
+      >
         {details}
         <PermissionSelect
           approvalMode={approvalMode}
@@ -4046,6 +4094,7 @@ export function ChatInput({
       </PromptInputDetails>
     ),
     [
+      rowStands,
       details,
       approvalMode,
       approvalModes,

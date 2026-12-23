@@ -8,8 +8,9 @@
 import type { ComponentType, Ref, SVGProps } from "react";
 import { cn, StatusIcon, type RunStatus } from "@prismshadow/penguin-kit";
 
-/** The most a count shows in full; past it the exact number is in the name and the hint. */
-export const shownCount = (count: number): string => (count > 99 ? "99+" : String(count));
+/** A count, up to the `most` shown in full; past it the exact number is in the name and the hint. */
+export const shownCount = (count: number, most = 99): string =>
+  count > most ? `${most}+` : String(count);
 
 /**
  * How many things wait behind it: "something is waiting" without "how much" would send the reader
@@ -17,11 +18,14 @@ export const shownCount = (count: number): string => (count > 99 ? "99+" : Strin
  */
 export function CornerCount({
   count,
+  most,
   tone = "neutral",
   className,
   ref,
 }: {
   count: number;
+  /** The most it shows in full: 9 where the icon is small and a longer number would cover it. */
+  most?: number;
   /** `attention`: someone asks for the reader (a mention). */
   tone?: "neutral" | "attention";
   className?: string;
@@ -42,7 +46,7 @@ export function CornerCount({
         className,
       )}
     >
-      {shownCount(count)}
+      {shownCount(count, most)}
     </span>
   );
 }
