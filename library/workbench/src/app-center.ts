@@ -450,6 +450,26 @@ async function inView(view: ShortcutView, dir: string, manifest: AppCenterManife
   return manifest.appCenter?.show === (view !== "hidden");
 }
 
+/**
+ * A workbench's manifest as its newest App Center switch leaves it, without waiting for the write.
+ * A write that ended during the read may have been missed by it, so the file is read once more.
+ */
+async function manifestAsAsked(
+  dir: string,
+  id: string,
+  switching: (workbenchId: string) => boolean | undefined,
+): Promise<AppCenterManifest> {
+  const before = switching(id);
+  let manifest = await readAppCenterManifest(dir, id);
+  if (before !== undefined && switching(id) === undefined) {
+    manifest = await readAppCenterManifest(dir, id);
+  }
+  const show = switching(id);
+  return show === undefined
+    ? manifest
+    : { ...manifest, appCenter: { ...manifest.appCenter, show } };
+}
+
 /** Names in the order a reader counts them: "Report 2" before "Report 10". */
 const byName = new Intl.Collator(undefined, { numeric: true });
 
@@ -467,6 +487,8 @@ export async function agentShortcuts(
   /** Which filter: the App Center's, or the sidebar's ({@link inView}); the reading is the same. */
   view: ShortcutView = "appCenter",
   unavailable?: AppCenterUnavailable,
+  /** What a switch still being written will leave (`show`); undefined when none is. */
+  switching: (workbenchId: string) => boolean | undefined = () => undefined,
 ): Promise<AppCenterShortcut[]> {
   const entries = await fs
     .readdir(base, { withFileTypes: true })
@@ -478,7 +500,7 @@ export async function agentShortcuts(
   for (const entry of entries) {
     if (!entry.isDirectory() || !isWorkbenchId(entry.name)) continue;
     const dir = path.join(base, entry.name);
-    const manifest = await readAppCenterManifest(dir, entry.name);
+    const manifest = await manifestAsAsked(dir, entry.name, switching);
     if (!(await inView(view, dir, manifest)) || (view !== "hidden" && (await isSwitchedOff(dir)))) {
       if (view === "appCenter" && manifest.appCenter?.show !== false) {
         unavailable?.apps.push(`${agent.agentId}/${entry.name}`);
