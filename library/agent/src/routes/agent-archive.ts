@@ -38,11 +38,13 @@ export interface AgentArchiveRouteDeps extends AgentExportDeps {
   workbenches: AgentArchiveWorkbenches;
   now: () => Date;
   /**
-   * The one-time workbench layout migration and the link fix after an import — the workbench
-   * domain sits above this package, so the server (its own AgentRoutes component) supplies the
-   * functions (`migrateWorkbenches`, `ensureWorkbenchLinkTarget`).
+   * The one-time workbench layout migration, per-Agent serialization barrier, and the link fix
+   * after an import — the workbench domain sits above this package, so the server (its own
+   * AgentRoutes component) supplies the functions (`migrateWorkbenches`,
+   * `serializeAgentWorkbenches`, `ensureWorkbenchLinkTarget`).
    */
-  migrateWorkbenches: (dir: string) => Promise<void>;
+  migrateWorkbenches: (dir: string) => Promise<string[] | void>;
+  serializeAgentWorkbenches?: <T>(dir: string, run: () => Promise<T>) => Promise<T>;
   ensureWorkbenchLinkTarget: (dir: string) => Promise<void>;
 }
 
@@ -55,9 +57,20 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfig.requireExists(projectId, agentId);
     await refuseSystemAgentChange(deps.agentConfig, projectId, agentId, "export");
-    // Workbenches still in an older layout move into agent_state/ first, so the package has them.
-    await deps.migrateWorkbenches(agentDir(deps.root, projectId, agentId));
-    const zip = await exportAgent(deps, projectId, agentId, c.req.query() as AgentArchiveQuery);
+    const query = c.req.query() as AgentArchiveQuery;
+    if (query.workbenches !== "0") {
+      // Workbenches still in an older layout move into agent_state/ first, so the package has them.
+      const pending =
+        (await deps.migrateWorkbenches(agentDir(deps.root, projectId, agentId))) ?? [];
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before export: ${pending.join(", ")}`,
+        );
+      }
+    }
+    const zip = await exportAgent(deps, projectId, agentId, query);
     const day = formatLocalDate(deps.now()).replaceAll("-", "");
     return new Response(new Uint8Array(zip), {
       headers: {
@@ -109,15 +122,27 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
       // the backup taken before the swap holds them and the package's cannot take their ids; then
       // what the server holds open there lets go until the swap is over (Windows cannot rename a
       // watched directory).
-      await deps.migrateWorkbenches(dir);
-      const imported = await deps.workbenches.whileReleased(projectId, agentId, async () => {
-        const done = await deps.snapshots.importArchive(projectId, agentId, pkg, {
-          preSnapshot: true,
+      const runOverwrite = async () => {
+        const pending = (await deps.migrateWorkbenches(dir)) ?? [];
+        if (pending.length > 0) {
+          throw new HttpError(
+            503,
+            "workbench_migration_pending",
+            `Workbenches awaiting migration before overwrite: ${pending.join(", ")}`,
+          );
+        }
+        return deps.workbenches.whileReleased(projectId, agentId, async () => {
+          const done = await deps.snapshots.importArchive(projectId, agentId, pkg, {
+            preSnapshot: true,
+          });
+          // A State without workbenches would leave the old place's link leading nowhere.
+          await deps.ensureWorkbenchLinkTarget(dir);
+          return done;
         });
-        // A State without workbenches would leave the old place's link leading nowhere.
-        await deps.ensureWorkbenchLinkTarget(dir);
-        return done;
-      });
+      };
+      const imported = await (deps.serializeAgentWorkbenches
+        ? deps.serializeAgentWorkbenches(dir, runOverwrite)
+        : runOverwrite());
       res = { mode: "overwritten", ...imported };
     }
     const meta = await deps.agentConfig.readCardMeta(projectId, agentId);

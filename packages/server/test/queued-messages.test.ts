@@ -461,6 +461,17 @@ describe("messages no run has recorded, across the end of the server", () => {
     ]);
   });
 
+  it("a recording without words, delivered on a full disk, doesn't come back either", async () => {
+    await steer({ audio: ["data:audio/wav;base64,UklGRi1XQVZF"] });
+    noRoom();
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect(texts()).toHaveLength(1);
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+  });
+
   it("a waiting follow-up comes back though steering with the same words was delivered", async () => {
     await send("go on", { queueIfBusy: true });
     await send("go on", { queueIfBusy: true });

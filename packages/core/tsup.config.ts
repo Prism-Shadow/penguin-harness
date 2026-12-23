@@ -34,6 +34,14 @@ export default defineConfig([
       "src/llm/context-limits.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
+      // Minimal Node-only runtime defaults shared by CLI and server pre-bind paths.
+      "src/runtime-env.ts",
+      // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).
+      "src/plugin/host.ts",
+      // Zero-SDK atomic file/stream replacement writer.
+      "src/internal/atomic-write.ts",
+      // Zero-import SDK version identity and User-Agent helper.
+      "src/internal/version.ts",
     ],
     format: ["esm"],
     target: "node24",
@@ -44,7 +52,9 @@ export default defineConfig([
     // static export of core; it has no dependency of its own and holds no state, so the copy in
     // core's dist and the one a host imports beside it are the same pure functions.
     noExternal: ["@prismshadow/amsp", "@prismshadow/skills"],
-    ...declarations(),
+    // Members tagged `@internal` are core's own plumbing, not SDK surface, and stay out of the
+    // declarations.
+    ...declarations({ stripInternal: true }),
     // `package.json` `"build"` cleans `dist/` once before running tsup so the two concurrent
     // configs below never race on cleanup and watch rebuilds never wipe `dist/penguin-kit/cli.js`.
     clean: false,

@@ -522,8 +522,8 @@ const supportsFieldSizing =
   typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content")
 
 /**
- * The text body. It grows up to about six lines, then scrolls. Enter sends, Shift+Enter adds a line,
- * and Enter that confirms an IME composition does neither.
+ * The text body. It grows up to about six lines, then scrolls. Enter sends (or the Enter `sends`
+ * says), Shift+Enter adds a line, and Enter that confirms an IME composition does neither.
  */
 function PromptInputTextarea({
   className,
@@ -532,11 +532,14 @@ function PromptInputTextarea({
   onPaste,
   name = "message",
   hints,
+  sends,
   ref,
   ...props
 }: React.ComponentProps<typeof InputGroupTextarea> & {
   /** Placeholders, longest first: the first that fits its line whole is shown, or none. */
   hints?: readonly string[]
+  /** Whether this Enter sends, where people choose the key. Any other Enter adds a line. */
+  sends?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => boolean
 }) {
   const t = useKitStrings()
   const context = usePromptInput()
@@ -594,6 +597,7 @@ function PromptInputTextarea({
         if (event.key !== "Enter" || event.shiftKey) return
         // keyCode 229 is Safari's Enter that confirms a composition; isComposing covers the rest.
         if (event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (sends && !sends(event)) return
         event.preventDefault()
         const form = event.currentTarget.form
         const submit = form?.querySelector<HTMLButtonElement>('[data-slot="prompt-input-submit"]')

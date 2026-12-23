@@ -5,6 +5,8 @@
  *
  * - With CNY chosen, a $1.50 machine total reads `¥10.50`; with USD, `$1.50`.
  * - A change of currency in Settings re-reads the open page's total without reopening it.
+ * - By default, changing the system language changes the total's currency.
+ * - A fixed currency survives language changes until the viewer clears that choice.
  * - A charge below a tenth of a cent reads `<$0.001` instead of reading as zero.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
@@ -13,8 +15,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { TaskTreeResponse } from "../../../plugins/task-manager/src/types";
 import { TaskManagerPage } from "../../../plugins/task-manager/src/web/task-manager-page";
-import { LocaleProvider } from "../src/state/locale";
-import { ThemeProvider, useTheme } from "../src/state/theme";
+import { LocaleProvider, useLocale, type LangPref } from "../src/state/locale";
+import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { CURRENCY_KEY } from "../src/state/theme-prefs";
 import { mount, run, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
@@ -42,16 +44,18 @@ const unmatchedQuery = (media: string) => ({
 });
 
 /** The Settings currency switch, as any component under the app's theme reaches it. */
-let chooseCurrency: (currency: "USD" | "CNY") => void = () => undefined;
+let chooseCurrency: (currency: CurrencyPref) => void = () => undefined;
+let chooseLanguage: (lang: LangPref) => void = () => undefined;
 function CurrencySetting() {
   chooseCurrency = useTheme().setCurrency;
+  chooseLanguage = useLocale().setLang;
   return null;
 }
 
 /** The page as the app mounts it, with `currency` chosen and the tree's total at `cost`. */
-async function open(cost: number, currency: "USD" | "CNY"): Promise<HTMLElement> {
+async function open(cost: number, currency?: "USD" | "CNY"): Promise<HTMLElement> {
   vi.stubGlobal("matchMedia", unmatchedQuery);
-  localStorage.setItem(CURRENCY_KEY, currency);
+  if (currency) localStorage.setItem(CURRENCY_KEY, currency);
   stubFetch((request) =>
     request.path === "/api/me/tasks" ? json(tree(cost)) : apiError(404, "not_found"),
   );
@@ -64,10 +68,32 @@ async function open(cost: number, currency: "USD" | "CNY"): Promise<HTMLElement>
 
 afterEach(async () => {
   await unmountAll();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
 describe("the Task Manager page's total cost", () => {
+  it("follows the system language by default without saving a fixed currency", async () => {
+    const language = vi.spyOn(navigator, "language", "get").mockReturnValue("zh-CN");
+    const page = await open(1.5);
+    expect(page.textContent).toContain("¥10.50");
+    language.mockReturnValue("en-US");
+    await run(() => window.dispatchEvent(new Event("languagechange")));
+    expect(page.textContent).toContain("$1.50");
+    expect(localStorage.getItem(CURRENCY_KEY)).toBeNull();
+  });
+
+  it("keeps a fixed currency across language changes until the viewer follows language", async () => {
+    const page = await open(1.5, "USD");
+    await run(() => chooseLanguage("zh"));
+    expect(page.textContent).toContain("$1.50");
+    await run(() => chooseCurrency("language"));
+    expect(page.textContent).toContain("¥10.50");
+    expect(localStorage.getItem(CURRENCY_KEY)).toBeNull();
+    await run(() => chooseLanguage("en"));
+    expect(page.textContent).toContain("$1.50");
+  });
+
   it("reads in the currency the viewer chose", async () => {
     expect((await open(1.5, "CNY")).textContent).toContain("¥10.50");
     await unmountAll();

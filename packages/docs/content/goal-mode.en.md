@@ -86,7 +86,7 @@ The file always holds the goal's current state, and the Web server restores the 
 
 Each round starts with a protocol message: plain user text stamped `sender: "harness"`, with no marker block. The stamp alone marks it as sent by the harness. In the Web App it appears as a compact collapsed card, **Injected by the harness**, in the same form as background notices; expand the card to read the full text.
 
-Round 1 sends your own message first, exactly as you wrote it, with its text, images and skill-invocation blocks. The protocol message follows it and points back at your message as the objective. Later rounds restate the objective from the goal file.
+Round 1 sends your own message first, exactly as you wrote it, with its text, images, audio clips and skill-invocation blocks. The protocol message follows it and points back at your message as the objective. Later rounds restate the objective from the goal file.
 
 The protocol message embeds the `GOAL.json` the hook has just written, including the round, the Tokens used and the budget, so the model sees exactly the file it is asked to edit. It also sets the working rules:
 
@@ -104,11 +104,11 @@ When the Task ends, the stop hook reads the Trace and the goal file, and acts on
 6. **The budget is used up.** One wrap-up round runs next.
 7. **Otherwise**, the next round starts.
 
-### Images in an objective
+### Images and audio in an objective
 
-An objective can include images. They are sent in round 1 as ordinary input, and the model sees them then. Later rounds re-inject only the objective text.
+Describe the objective in text. You can include images in round 1, along with WAV or MP3 clips if the model supports audio input. Later rounds repeat only the objective text.
 
-An image cannot replace the text: a picture alone does not state an objective, so a goal input without text is rejected. File attachments are refused, because nothing carries them from one round to the next.
+Goal mode does not accept ordinary file attachments.
 
 ## Token budget
 

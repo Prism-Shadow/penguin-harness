@@ -63,8 +63,8 @@ for (const shared of [true, false]) {
     const buttons = [...document.querySelectorAll("button")];
     expect(buttons.some((b) => b.textContent?.includes(en.plugins.deletePlugin))).toBe(false);
     const removes = buttons.filter(
-      // Shipped with the build: its server module is disabled for this Project, never uninstalled.
-      (b) => b.getAttribute("aria-label") === `${en.plugins.installModel.disableModule} mixed`,
+      // Shipped with the build: its server module is removed from this Project, never uninstalled.
+      (b) => b.getAttribute("aria-label") === `${en.plugins.uninstallRun.fromProject} · mixed`,
     );
     expect(removes.length).toBeGreaterThan(0);
     // A held control keeps the pointer for its reason: `aria-disabled` rather than `disabled`.

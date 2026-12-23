@@ -13,6 +13,8 @@
  * - Given the same words pasted over themselves, they stay; given a key that changes nothing, they go.
  * - Given a queued message is taken back and another conversation opened before it comes, it is in
  *   the box of its own conversation, once: opened again before or after that, or loaded again.
+ * - Given two messages with a clip each are taken back and both come while another conversation is
+ *   open, their own one has the words and the clips of both.
  */
 import { createElement as h, useState, type ComponentProps } from "react";
 import { afterEach, expect, it } from "vitest";
@@ -225,3 +227,35 @@ it.each(["opened again after", "opened again before", "loaded again"])(
     expect(loadDraft(keyOf("b"))).toMatchObject({ text: "written in b", skills: ["two"] });
   },
 );
+
+it("two messages taken back while away keep the clips of both", async () => {
+  draftWorld();
+  const clip = (bytes: string) => `data:audio/wav;base64,${bytes}`;
+  const recall = `button[aria-label="${S.chat.recallQueued}"]`;
+  await mountInWorld(h(Page));
+  const come: Array<() => void> = [];
+  for (const [text, bytes] of [
+    ["the first one", "UklGRg=="],
+    ["the second one", "UklGRgAA"],
+  ] as const) {
+    await run(() => open("a"));
+    await waitFor(() => document.querySelector(recall) !== null, 40);
+    await click(document.querySelector(recall)!);
+    const back = takenBack;
+    come.push(() => back({ text, images: [], files: [], audio: [clip(bytes)] }));
+    await run(() => open("b"));
+    await waitFor(() => document.querySelector(recall) === null, 40);
+  }
+  for (const it of come) await run(it);
+  await later(50);
+  expect(document.querySelectorAll("audio")).toHaveLength(0);
+
+  await run(() => open("a"));
+  await waitFor(() => box().value !== "", 40);
+  expect(box().value).toBe("the second one\nthe first one");
+  await waitFor(() => document.querySelectorAll("audio").length > 0, 40);
+  expect([...document.querySelectorAll("audio")].map((el) => el.src)).toEqual([
+    clip("UklGRgAA"),
+    clip("UklGRg=="),
+  ]);
+});

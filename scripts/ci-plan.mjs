@@ -68,7 +68,7 @@ const OS_COUPLED_PACKAGES = new Set([
 ]);
 const isOsCoupledDir = (dir) =>
   /^library\/(?:terminal|sandbox)(?:\/|$)/.test(dir) ||
-  /^plugins\/(?:sandbox-[a-z]+|agent-state-git)(?:\/|$)/.test(dir);
+  /^plugins\/(?:sandbox-[a-z]+|agent-state-(?:gix|gitcl))(?:\/|$)/.test(dir);
 /**
  * Packages that read a library package's web half alone: a library change on the server side
  * skips them, and a change on the web side skips the server, which imports only the root barrel.
@@ -214,7 +214,7 @@ export function planCI({
   // it guards the web app against the server it runs against, and a library's server-side half
   // is covered by the server's own suite.
   let serverForApp = false;
-  // verify-packed-cli.mjs, the runtime job's bundled-CLI check, executes agent-state-git's own
+  // verify-packed-cli.mjs, the runtime job's bundled-CLI check, executes agent-state-gix's own
   // test/packed script, so a change to that script needs the runtime job.
   let runtimeForPackedChecks = false;
   // Library changes on the server side: the packages built against the server's tsconfig reach
@@ -727,7 +727,8 @@ export function planCI({
    * - a plugin's sources and builds: the server's registry and library suites read every
    *   plugin's src/index and manifest, so the server runs for any of them; the Web App imports
    *   the `./web` half of the plugins that ship one; core runs the goal hooks' scripts;
-   *   agent-state-git is read by the desktop's suite and executed by the runtime job's check;
+   *   agent-state-gix is read by the desktop's suite and executed by the runtime job's check;
+   *   agent-state-gitcl is imported by the workbench, server, and agent-state-gix test suites;
    * - a plugin's catalog metadata: the landing hub lists every plugin from disk and the
    *   server's registry suites read the manifest and icons;
    * - a library's web half: the Web App's imports and, through them, the gallery; the server
@@ -750,6 +751,12 @@ export function planCI({
     }
     if (owner.dir.startsWith("plugins/")) {
       const rest = file.slice(owner.dir.length + 1);
+      const addGitclConsumers = () => {
+        // library/workbench and plugins/agent-state-gix test suites import @penguinharness/agent-state-gitcl.
+        const workbench = projects.find((project) => project.dir === "library/workbench");
+        if (workbench) addDirect(workbench.name);
+        addDirect("@penguinharness/agent-state-gix");
+      };
       addDirect(owner.name);
       if (PLUGIN_METADATA.test(rest)) {
         addDirect(`${prefix}landing`);
@@ -759,11 +766,14 @@ export function planCI({
         // with its dependents, when the change removes the export a web half shipped through.
         if (rest === "package.json" && pluginHasWebHalf(owner)) add(`${prefix}web`);
         if (rest === "package.json" && pluginHasCliHalf(owner)) addDirect(`${prefix}cli`);
-        if (owner.dir === "plugins/agent-state-git") {
-          // Desktop depends directly on agent-state-git and packed runtime checks exercise what
+        if (owner.dir === "plugins/agent-state-gix") {
+          // Desktop depends directly on agent-state-gix and packed runtime checks exercise what
           // its manifest packs (e.g. files / exports / bin).
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
+        }
+        if (rest === "package.json" && owner.dir === "plugins/agent-state-gitcl") {
+          addGitclConsumers();
         }
       } else if (rest.startsWith("src/web/")) {
         // The plugin's web half: only the Web App imports it.
@@ -779,11 +789,14 @@ export function planCI({
         if (pluginHasWebHalf(owner)) add(`${prefix}web`);
       } else if (rest.startsWith("src/server/")) {
         addServerAppEdge();
-        // The desktop's suite imports the agent-state-git module the packed app carries, and
+        // The desktop's suite imports the agent-state-gix module the packed app carries, and
         // the runtime job's bundled-CLI check exercises the plugin the app packs.
-        if (owner.dir === "plugins/agent-state-git") {
+        if (owner.dir === "plugins/agent-state-gix") {
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
+        }
+        if (owner.dir === "plugins/agent-state-gitcl") {
+          addGitclConsumers();
         }
       } else if (rest.startsWith("src/") || PLUGIN_BUILD_CONFIG.test(rest)) {
         if (PLUGIN_BUILD_CONFIG.test(rest)) {
@@ -798,9 +811,12 @@ export function planCI({
           if (pluginHasWebHalf(owner)) add(`${prefix}web`);
         }
         addServerAppEdge();
-        if (owner.dir === "plugins/agent-state-git") {
+        if (owner.dir === "plugins/agent-state-gix") {
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
+        }
+        if (owner.dir === "plugins/agent-state-gitcl") {
+          addGitclConsumers();
         }
       } else if (rest.startsWith("hooks/")) {
         // Hooks are loaded at runtime; core and server suites install and execute the goal hooks' scripts.
@@ -809,7 +825,7 @@ export function planCI({
           addServerAppEdge();
         }
       } else if (rest.startsWith("test/")) {
-        if (owner.dir === "plugins/agent-state-git") {
+        if (owner.dir === "plugins/agent-state-gix") {
           // The desktop's suite reads this plugin, and the runtime job runs its packed check.
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
@@ -1063,7 +1079,7 @@ export function planCI({
     // `gallery`: the component library's browser layout checks run in the job that tests the
     // gallery, beside its unit suite, rather than lengthening browser-smoke.
     shard("rest", linuxRest, {
-      must_run: "sandbox-bwrap,sandbox-dsh,agent-state-git",
+      must_run: "sandbox-bwrap,sandbox-dsh",
       gallery: linuxRest.includes(`${prefix}ui-gallery`),
     }),
   ].filter((s) => s.packages.length);
@@ -1096,7 +1112,7 @@ export function planCI({
     shard("server", server, { build: serverBuild }),
     shard("rest", nativeRest, {
       smoke: nativeAffected.has(`${prefix}desktop`),
-      must_run: "sandbox-seatbelt,sandbox-dsh,agent-state-git",
+      must_run: "sandbox-seatbelt,sandbox-dsh",
     }),
     shard("sites", sites),
   ].filter((s) => s.packages.length);
@@ -1108,7 +1124,7 @@ export function planCI({
         tests: command(server, `exec vitest run --shard=${i + 1}/${WINDOWS_SERVER_SHARDS}`),
       }),
     ),
-    shard("rest", nativeRest, { must_run: "sandbox-dsh,agent-state-git" }),
+    shard("rest", nativeRest, { must_run: "sandbox-dsh" }),
     ...halves("sites", sites),
   ].filter((s) => s.packages.length);
   const types = selected.filter((p) => p.scripts.typecheck).map((p) => p.name);
@@ -1122,7 +1138,7 @@ export function planCI({
         /^(packages|plugins|library)\/[^/]+\/(package\.json|tsup\.config\.[^/]+|vite\.config\.[^/]+)$/.test(
           file,
         ) ||
-        /^(packages\/core\/src\/index\.ts|packages\/server\/src\/plugin\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry)\.test\.ts)/.test(
+        /^(packages\/core\/src\/(index|internal\/version)\.ts|packages\/server\/src\/plugin\/|library\/toolchain\/src\/gen-ifaces\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry|plugin-distribution)\.test\.ts)/.test(
           file,
         ),
     );
@@ -1137,6 +1153,7 @@ export function planCI({
     files.some((file) => CI_ONLY.get(file) === "packaging") ||
     files.includes("packages/landing/src/lib/download-source.ts") ||
     files.includes("packages/core/src/index.ts") ||
+    files.includes("packages/core/src/internal/version.ts") ||
     files.some((file) => file.startsWith("packages/cli/")) ||
     files.some((file) => /(^|\/)install\.(sh|ps1)$/.test(file));
   // The app electron-builder packs is the desktop with the dependencies it resolves.
