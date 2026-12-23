@@ -137,7 +137,12 @@ class Fold {
     const back = this.folded ? null : this.left;
     const waited = at !== null && at === this.kept;
     if (!this.folded) this.left = this.kept = null;
-    if (back !== null && waited) return back.focus({ preventScroll: true });
+    // The row may have left the list by now, or stand in it as a deleted one (inert): it takes no
+    // focus then, and the search below finds a place.
+    if (back !== null && waited) {
+      back.focus({ preventScroll: true });
+      if (document.activeElement === back) return;
+    }
     const [hides, shows] = this.folded ? ["open", "rail"] : ["rail", "open"];
     const going = at?.closest(`.pk-sidebar-container [data-only="${hides}"]`);
     if (!at || !going || !this.shell.contains(going)) return;

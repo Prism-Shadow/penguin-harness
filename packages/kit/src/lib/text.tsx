@@ -67,6 +67,27 @@ export function truncateText(
 }
 
 /**
+ * How far the one line in `el` runs past its room, in px; 0 when it fits. A browser draws the
+ * ellipsis for any fraction of a pixel, while `scrollWidth` and `clientWidth` are whole ones: a
+ * text 1.3px too long reads there as 1px over, or as none. So a difference that small is measured
+ * on the text itself.
+ */
+export function overflowPx(el: HTMLElement): number {
+  const whole = el.scrollWidth - el.clientWidth
+  if (whole > 1) return whole
+  if (whole < 0 || !el.firstChild || typeof document.createRange !== "function") return 0
+  const range = document.createRange()
+  if (typeof range.getBoundingClientRect !== "function") return 0
+  range.selectNodeContents(el)
+  const style = getComputedStyle(el)
+  const edges = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]
+  const room = el.getBoundingClientRect().width - edges.reduce((sum, edge) => sum + (parseFloat(edge) || 0), 0)
+  const over = range.getBoundingClientRect().width - room
+  // Layout counts in 64ths of a pixel, so less than two of them is the same width.
+  return over > 1 / 32 ? over : 0
+}
+
+/**
  * A ref for an element whose text may end in an ellipsis: while it (or, with `deep`, a descendant
  * span) overflows, the element carries the cut text as its `title` (api-spec 7.2). Re-checks on
  * resize and on text changes.
@@ -99,7 +120,7 @@ function textBox(el: HTMLElement) {
 
 function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
   const cut = (node: HTMLElement) =>
-    node.scrollWidth > node.clientWidth + 1 ||
+    overflowPx(node) > 0 ||
     (entry.lines && node.scrollHeight > node.clientHeight + 1)
   const on = typeof entry.enabled === "function" ? entry.enabled() : entry.enabled
   const over = !on

@@ -241,6 +241,22 @@ test("a dragged edge is the only one lit", async ({ page }) => {
   }
 });
 
+test("either edge lights the same under the pointer", async ({ page }) => {
+  await openChat(page);
+  await openPanel(page, "memory");
+  const lines = [];
+  for (const edge of [sidebarEdge(page), panelEdge(page)]) {
+    await edge.hover();
+    lines.push(
+      await edge.evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true }).map((one) => one.finished));
+        return getComputedStyle(el, "::after").backgroundColor;
+      }),
+    );
+  }
+  expect(lines[0]).toBe(lines[1]);
+});
+
 /** What a panel can hold, and how it comes to stand there. */
 const CONTENTS = {
   "an app": async (page) => {
