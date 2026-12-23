@@ -235,15 +235,6 @@ export const nodes: MapNodeInput[] = [
       ],
     },
   ),
-  entrance(
-    "editor",
-    t("代码编辑器", "Code editor"),
-    t(
-      "在编辑器里用同一个 Agent，不来回切窗口。",
-      "The same Agent inside your editor, with no window switching.",
-    ),
-    { status: "planned", weight: 2 },
-  ),
 ];
 
 export const edges: MapEdge[] = [

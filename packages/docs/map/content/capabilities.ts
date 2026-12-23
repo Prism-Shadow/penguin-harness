@@ -1767,48 +1767,6 @@ const ideas: MapNodeInput[] = [
     ),
   ),
   planned(
-    "workspace/undo-changes",
-    t("撤销一轮改动", "Undo a turn"),
-    t("把文件恢复到这一轮开始之前。", "Put the files back to how they were before this turn."),
-    t(
-      "现在可以分叉对话，但文件不会跟着回去。没有用 Git 的文件夹，改错了很难找回。",
-      "Forking brings the conversation back but not the files. In a folder without Git, a wrong edit is hard to recover from.",
-    ),
-  ),
-  planned(
-    "workspace/separate-copies",
-    t("各改各的副本", "A copy for each chat"),
-    t(
-      "几段对话同时改一个仓库，互不覆盖。",
-      "Several chats change one repository without colliding.",
-    ),
-    t(
-      "现在同一个仓库里的两段对话改的是同一批文件，想并行只能自己准备多份代码。",
-      "Two chats in one repository edit the same files today. To work in parallel you have to prepare the copies yourself.",
-    ),
-  ),
-  planned(
-    "trigger/events",
-    t("事件触发", "Start on an event"),
-    t("收到新 Issue、邮件或回调时开始工作。", "Start work on a new issue, an email or a webhook."),
-    t(
-      "现在只能按时间触发，想及时响应就得频繁空跑。",
-      "Time is the only trigger today, so reacting quickly means running often for nothing.",
-    ),
-  ),
-  planned(
-    "chat/automatic-approval",
-    t("自动判断审批", "Ask only when it matters"),
-    t(
-      "由模型先看一遍，有风险的才来问你。",
-      "A model looks first, and only risky calls come to you.",
-    ),
-    t(
-      "全部放行不放心，每次询问又太频繁。安全策略能拦住写好的规则，拦不住没想到的情况。",
-      "Approving everything is uneasy and asking every time is tiring. The security policy stops what you wrote a rule for, not what you did not think of.",
-    ),
-  ),
-  planned(
     "session/needs-you",
     t("等你处理", "Waiting for you"),
     t(
@@ -1830,27 +1788,6 @@ const ideas: MapNodeInput[] = [
     t(
       "目标模式和公司模式已经有预算，普通对话和定时任务还没有。",
       "Goal mode and Company mode have budgets. Ordinary chats and scheduled tasks do not.",
-    ),
-  ),
-  planned(
-    "world/voice",
-    t("听懂语音", "Voice messages"),
-    t(
-      "飞书和 Telegram 的语音也能直接交代工作。",
-      "Hand over work by voice in Feishu and Telegram too.",
-    ),
-    t(
-      "现在只有 QQ 和微信的语音能用，靠的是平台自带的转写。",
-      "Voice works in QQ and WeChat only, through the transcript those apps provide.",
-    ),
-  ),
-  planned(
-    "project/finer-roles",
-    t("更细的权限", "Finer roles"),
-    t("只能看、能用、能改，分开授予。", "Separate the right to look, to use and to change."),
-    t(
-      "现在只有所有者和成员，成员都能新建 Agent、删除对话。",
-      "There are only owners and members today, and every member can create Agents and delete conversations.",
     ),
   ),
 ];
