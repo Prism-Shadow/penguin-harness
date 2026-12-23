@@ -130,7 +130,7 @@ describe("a media file in the Files panel", () => {
   it("says that a file deleted meanwhile no longer exists", async () => {
     disk();
     await open(DELETED);
-    await waitFor(() => document.body.textContent?.includes(S.files.previewMissing) === true);
+    await waitFor(() => document.body.textContent?.includes(S.files.previewGone) === true);
     expect(document.body.textContent).not.toContain(S.files.previewUnsupported);
   });
 });
