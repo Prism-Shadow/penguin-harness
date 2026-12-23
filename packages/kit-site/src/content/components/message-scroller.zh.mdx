@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:338e9fd14c91 */}
+{/* en: sha256:64c8fd1f8618 */}
 
 <ComponentPreview
   name="message-scroller-demo"
@@ -343,6 +343,8 @@ const { start, end } = useMessageScrollerScrollable()
 行头固定住时，视口会在它上面设置 `data-stuck`，它带上填充色和下方的一条细线。填充色是 `--trace-sticky-background`，默认为 `var(--background)`；滚动器位于其他表面（比如卡片）上时设置它。两者都横跨整个滚动器的宽度，与这一行的缩进无关。
 
 行头从到达固定线开始，到完全离开为止都算固定，包括被这一行的结尾往上推的时候，所以它始终盖住滑到它下面的内容。只有最下面那个固定的行头画细线。
+
+从固定的行头收起一行时，内容向行头下方收拢，行头留在点击时的位置。
 
 把 `--message-scroller-sticky-top` 设为盖在滚动器顶部的元素（比如标题栏）的高度。给某一行传 `sticky={false}`，它的行头就不会固定。
 

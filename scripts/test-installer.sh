@@ -133,7 +133,8 @@ sed -i 's/^TAG=.*/TAG="${TEST_RELEASE_TAG:?}"/' "$STAMP_SCRIPT"
 grep -q 'SH_HAS_MARKER' "$STAMP_SCRIPT" \
   || fail_test "release workflow stamping block could not be extracted"
 
-# Mirrors the three stamped constants of packages/core/src/index.ts. `make_stamp_case legacy`
+# Models older tags where the three stamped constants lived in packages/core/src/index.ts
+# (current checkouts moved them to packages/core/src/internal/version.ts). `make_stamp_case legacy`
 # drops BUILD_COMMIT, standing in for a tag cut before that constant existed.
 make_stamp_case() {
   case_dir="$1"

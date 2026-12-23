@@ -11,7 +11,7 @@
  * screen and nothing else, so an unsaved edit on one page is still there after visiting another.
  */
 import type { ReactNode } from "react";
-import type { CommandPolicyRuleDto } from "@prismshadow/penguin-library-machine/contract";
+import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
 import {
   Badge,
   Pagination,

@@ -20,7 +20,6 @@
  * for them either; syncing presets is owner-only, so a member never sees the Models trail (and
  * `use-project-todos.ts` does not even make that request).
  */
-import { useMemo } from "react";
 import { S } from "./strings";
 import { joinedNote, type NavNote } from "./nav-note";
 import { useUpdateFlow } from "./use-update-flow";
@@ -38,7 +37,6 @@ import {
 import {
   kernelUpdateTodo,
   pluginUpdateTodo,
-  presetUpdateTodo,
   raisedTodo,
   unexpectedErrorTodo,
   type Todo,
@@ -47,7 +45,7 @@ import {
 
 import { useTodoDismissals } from "./todo-dismissals";
 import { useProjectTodos } from "./use-project-todos";
-import { catalogDelta } from "./model-catalog-sync";
+import { presetTodoOf } from "./preset-todo";
 import { usePluginModuleRequests } from "./plugin-modules";
 import { useProject } from "../state/project";
 
@@ -97,12 +95,7 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
 
   const software = softwareUpdate(flow);
 
-  // Memoized on the cached response's identity: this walks the whole built-in catalog, and the
-  // hook re-runs on every render of the pages that read it (a keystroke in the model search box).
-  const presetTodo = useMemo(
-    () => (probes.models === null ? null : presetUpdateTodo(catalogDelta(probes.models.models))),
-    [probes.models],
-  );
+  const presetTodo = probes.models === null ? null : presetTodoOf(probes.models);
   // Markers still in flight (`null`) close every gate: raising a dot and putting it down a
   // moment later, on a trail the user had already dealt with, is worse than a late dot.
   const raise = (todo: Todo | null, key: TodoKey): Todo | null =>

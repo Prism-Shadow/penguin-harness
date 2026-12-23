@@ -26,14 +26,29 @@ const SETTLES = 1000;
 /** What stays free between the control and the page's edge. */
 const EDGE = 16;
 
-/** The middle of what the pointer rests on. */
+/** How far the column may pass the page's edge: less than the margin its cards stand in. */
+const MARGIN = 8;
+
+/**
+ * The middle of what the pointer rests on, where it comes to rest: a knob that still glides to the
+ * place just pressed is measured at the end of that way, not on it.
+ */
 function middle(el: Element): [number, number] {
+  const ways = el.getAnimations().map((way) => ({ way, at: way.currentTime }));
+  for (const { way } of ways) {
+    const end = Number(way.effect?.getComputedTiming().endTime);
+    // Just short of the end, which would finish it.
+    if (Number.isFinite(end)) way.currentTime = end - 0.01;
+  }
   const box = el.getBoundingClientRect();
+  for (const { way, at } of ways) way.currentTime = at;
   return [box.left + box.width / 2, box.top + box.height / 2];
 }
 
 export function useHoldInPlace(
   control: RefObject<HTMLElement | null>,
+  /** The part the hand is on, by its selector (a slider's knob); the pressed option when left out. */
+  part?: string,
 ): (change: () => void) => void {
   /** Lets the page go; set while it is held. */
   const release = useRef<(() => void) | null>(null);
@@ -48,7 +63,10 @@ export function useHoldInPlace(
       if (!el || !frame || !(column instanceof HTMLElement)) return change();
       cancelAnimationFrame(next.current);
       // The option that was pressed: the control's own width may change around it.
-      const pressed = [...el.children].find((option) => option.matches(":hover")) ?? el;
+      const pressed =
+        part === undefined
+          ? ([...el.children].find((option) => option.matches(":hover")) ?? el)
+          : (el.querySelector(part) ?? el);
       let [x, y] = offsetOf(column);
       const [left, top] = middle(pressed);
       flushSync(change);
@@ -58,10 +76,12 @@ export function useHoldInPlace(
         const [nowLeft, nowTop] = middle(pressed);
         const scroll = frame.scrollTop - y + nowTop - top;
         frame.scrollTop = Math.max(0, scroll);
-        // As far as the whole control stays on the page: its other options are to be pressed too.
-        const [box, page] = [el.getBoundingClientRect(), frame.getBoundingClientRect()];
-        const back = page.left + EDGE - box.left;
-        const on = page.right - EDGE - box.right;
+        // As far as the whole control stays on the page, its other options are to be pressed too, and
+        // no further than the column's own margin: nothing on the page is cut for it.
+        const [box, all, page] = [el, column, frame].map((part) => part.getBoundingClientRect());
+        if (!box || !all || !page) return;
+        const back = Math.max(page.left + EDGE - box.left, page.left - MARGIN - all.left);
+        const on = Math.min(page.right - EDGE - box.right, page.right + MARGIN - all.right);
         if (back <= on) x += Math.min(Math.max(left - nowLeft, back), on);
         y = frame.scrollTop - scroll;
         column.style.translate = `${x}px ${y}px`;
@@ -79,9 +99,11 @@ export function useHoldInPlace(
       next.current = requestAnimationFrame(follow);
       if (release.current !== null) return;
       // A page that moves under a hand at rest sends `pointerleave` too: only a hand that moves
-      // off the control, or presses beside it, lets go.
+      // off the control, or presses beside it, lets go. A new press on the control keeps the page
+      // where it is: a knob that is dragged again must not pull the page along.
       const away = (event: PointerEvent) => {
         if (!(event.target instanceof Node && el.contains(event.target))) go();
+        else if (event.type === "pointerdown") cancelAnimationFrame(next.current);
       };
       const go = () => {
         cancelAnimationFrame(next.current);
@@ -97,6 +119,6 @@ export function useHoldInPlace(
       document.documentElement.addEventListener("pointerleave", go);
       release.current = go;
     },
-    [control],
+    [control, part],
   );
 }

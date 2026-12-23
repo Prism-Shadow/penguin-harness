@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useReturnFocus } from "../lib/return-focus"
 import { syncScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -15,9 +16,13 @@ import { useKitStrings } from "./kit-provider"
 import { Button } from "./button"
 import { useOpenAfterMount } from "../lib/presence"
 
+const DialogRoot = staysWithPage(DialogPrimitive.Root)
+const DialogPopup = popupOfPage(DialogPrimitive.Popup)
+const PagePortal = portalOfPage(DialogPrimitive.Portal)
+
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   const open = useOpenAfterMount(props.open)
-  return <DialogPrimitive.Root data-slot="dialog" {...props} open={open} />
+  return <DialogRoot data-slot="dialog" {...props} open={open} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -25,7 +30,7 @@ function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+  return <PagePortal data-slot="dialog-portal" {...props} />
 }
 
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
@@ -67,14 +72,15 @@ function DialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef, !isCommand)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
-  const { render, finalFocus } = useReturnFocus(popupRef)
+  const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
   return (
     <DialogPortal>
       <DialogOverlay
         ref={overlayRef}
         data-command-dialog={isCommand ? ((props as { "data-variant"?: string })["data-variant"] ?? "") : undefined}
       />
-      <DialogPrimitive.Popup
+      <DialogPopup
         ref={composedRef}
         tabIndex={showCloseButton ? -1 : undefined}
         data-slot="dialog-content"
@@ -82,7 +88,7 @@ function DialogContent(
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
         data-has-footer={hasFooter ? "" : undefined}
-        initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        initialFocus={initialFocus}
         render={render}
         finalFocus={finalFocus}
         className={cn(
@@ -108,7 +114,7 @@ function DialogContent(
             <span className="sr-only">{t.close}</span>
           </DialogPrimitive.Close>
         )}
-      </DialogPrimitive.Popup>
+      </DialogPopup>
     </DialogPortal>
   )
 }

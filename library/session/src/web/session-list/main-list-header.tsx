@@ -127,7 +127,12 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
         chooseMachine
         clearable={false}
         trigger={(finderOpen, toggle) => (
-          <ListIconButton label={newEntityLabel} aria-expanded={finderOpen} onClick={toggle}>
+          <ListIconButton
+            label={newEntityLabel}
+            aria-haspopup="dialog"
+            aria-expanded={finderOpen}
+            onClick={toggle}
+          >
             <LineIcon icon={FolderPlusIcon} />
           </ListIconButton>
         )}

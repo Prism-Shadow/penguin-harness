@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { textsAreWatchedBy } from "../lib/measure-order"
 import { overflowPx } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -376,6 +377,16 @@ function getSharedTruncateRO(): ResizeObserver | null {
   return sharedTruncateRO
 }
 
+function watchTruncates() {
+  const ro = getSharedTruncateRO()
+  if (ro && !sharedTruncateFontsAttached && typeof document !== "undefined") {
+    sharedTruncateFontsAttached = true
+    document.fonts?.addEventListener?.("loadingdone", onTruncateFonts)
+  }
+  return ro
+}
+textsAreWatchedBy(watchTruncates)
+
 function Truncate({
   children,
   position = "end",
@@ -396,7 +407,7 @@ function Truncate({
   const [isCut, setCut] = React.useState(false)
   const [collapsed, setCollapsed] = React.useState(false)
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const partOf = (name: string) =>
@@ -495,14 +506,10 @@ function Truncate({
         fonts?.removeEventListener?.("loadingdone", update)
       }
     }
-    const ro = getSharedTruncateRO()
+    const ro = watchTruncates()
     if (!ro) return
     cuts.set(el, cut)
     ro.observe(el)
-    if (!sharedTruncateFontsAttached && typeof document !== "undefined") {
-      sharedTruncateFontsAttached = true
-      document.fonts?.addEventListener?.("loadingdone", onTruncateFonts)
-    }
     return () => {
       ro.unobserve(el)
       cuts.delete(el)

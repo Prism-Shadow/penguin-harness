@@ -24,9 +24,14 @@ export const JS_ONLY = process.env.PENGUIN_BUILD_JS_ONLY === "1";
  * output directory another build of the package owns. A JavaScript-only build also leaves an
  * earlier build's declarations, so that a dev start does not take away the types an editor and
  * `pnpm typecheck` read; a package that ships its `dist/` as it stands (a plugin) passes
- * `{ ships: true }` and is left with none rather than old ones.
+ * `{ ships: true }` and is left with none rather than old ones. `stripInternal` leaves members
+ * tagged `@internal` out of the declarations.
  */
-export function declarations({ keep = [], ships = false } = {}) {
+export function declarations({ keep = [], ships = false, stripInternal = false } = {}) {
   const kept = JS_ONLY && !ships ? [...keep, EARLIER] : keep;
-  return { dts: !JS_ONLY, clean: kept.length === 0 ? true : kept.map((file) => `!${file}`) };
+  const dts = stripInternal ? { compilerOptions: { stripInternal: true } } : true;
+  return {
+    dts: JS_ONLY ? false : dts,
+    clean: kept.length === 0 ? true : kept.map((file) => `!${file}`),
+  };
 }

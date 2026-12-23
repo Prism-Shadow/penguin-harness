@@ -63,7 +63,6 @@ import {
   hostPaletteField,
   paletteGone,
   paletteState,
-  paletteTrigger,
   usePaletteState,
 } from "../../lib/palette/palette-store";
 import {
@@ -157,14 +156,9 @@ function keepCaret(event: ReactMouseEvent<HTMLElement>): void {
     event.preventDefault();
 }
 
-/** The panel has left the page: who has the keyboard now. */
-function giveBackCaret(): void {
-  if (paletteState().open) return;
-  // A page an item went to takes the caret first (its composer waited for this).
-  paletteGone();
-  // Nothing took it (Escape, the scrim, a command that stays here): back to where it was.
-  if (document.activeElement === null || document.activeElement === document.body)
-    paletteTrigger()?.focus();
+/** The panel has left the page: a page an item went to takes the caret (its composer waited). */
+function leftThePage(): void {
+  if (!paletteState().open) paletteGone();
 }
 
 /** The panel, mounted by a host; it draws nothing while the palette is closed. */
@@ -215,7 +209,7 @@ export function PaletteDialog({
       }}
       onOpenChangeComplete={(next: boolean) => {
         // The panel is told of its close before it leaves the page: a frame later it has.
-        if (!next) afterPaint(giveBackCaret);
+        if (!next) afterPaint(leftThePage);
       }}
       title={S.commandPalette.title}
       description={S.commandPalette.placeholder.all}

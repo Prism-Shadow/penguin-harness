@@ -3,7 +3,7 @@
  * and pale ink on plum paper in dark mode. The navigation and welcome desk share the
  * pencil-riding penguin. The accent presets live in accents.css.
  */
-:root[data-theme="doodle"] {
+:is(:root, [data-theme-scope])[data-theme="doodle"] {
   /* ---- Gray bridge: a warm stationery ramp from vanilla paper through biscuit to roasted cocoa
      ink. white = the crisp sticker surface. ---- */
   --color-white: var(--ui-surface);
@@ -284,7 +284,7 @@
 }
 
 /* Dark: warm pastel chalk on dark cocoa paper. Only what the mode changes. */
-:root[data-theme="doodle"].dark {
+:is(:root, [data-theme-scope])[data-theme="doodle"].dark {
   /* ---- Gray bridge ---- */
   --color-white: #ffffff;
   --color-gray-50: #f7f0e4;

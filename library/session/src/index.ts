@@ -47,6 +47,7 @@ export type {
   PendingSteeringEntry,
   QueuedFollowUp,
   QueuedMessage,
+  OwedRow,
   QueuedMessages,
   RecallStore,
   RecallableFile,
@@ -65,6 +66,8 @@ export type {
   ProjectRole,
 } from "./ports.js";
 export type {
+  GoalServerEvent,
+  SessionServerEvent,
   SessionCreatedEvent,
   SessionArchivedEvent,
   SessionDeletedEvent,

@@ -32,7 +32,15 @@
  * text size and font pairing before the first frame; the effects here keep them in sync
  * afterwards, through the same applyThemeAttributes the package defines.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
 import {
@@ -53,9 +61,10 @@ import {
   readThemePrefs,
 } from "./theme-prefs";
 import { shownTheme, type ThemeEntry } from "./theme-entries";
+import { useResolvedLocale } from "./locale";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
 import { useThemePackList } from "../lib/account-sync/theme-packs";
-import { syncThemeColor } from "../lib/theme-color";
+import { syncThemeColorAfterPaint } from "../lib/theme-color";
 import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
 import { windowBridge } from "../lib/window-bridge";
@@ -74,6 +83,7 @@ export type Accent = AccentChoice;
 export type TerminalThemeMode = "light" | "dark" | "app";
 /** Display currency (prices are always stored as USD/million Tokens; conversion happens only for display and input). */
 export type Currency = "USD" | "CNY";
+export type CurrencyPref = Currency | "language";
 export { USD_TO_CNY } from "./theme-prefs";
 
 const MODE_KEY = THEME_STORAGE_KEYS.mode;
@@ -119,7 +129,8 @@ interface ThemeContextValue {
   setAccent: (accent: Accent) => void;
   /** Display currency for prices (shared by Cost Center and Model Library; always stored as USD). */
   currency: Currency;
-  setCurrency: (currency: Currency) => void;
+  currencyPref: CurrencyPref;
+  setCurrency: (currency: CurrencyPref) => void;
   terminalMode: TerminalThemeMode;
   setTerminalMode: (mode: TerminalThemeMode) => void;
   /** How work groups show thinking and tool steps: Standard, Expanded or Compact. */
@@ -158,8 +169,9 @@ function initialActivityDisplayMode(): ActivityDisplayMode {
   );
 }
 
-function initialCurrency(): Currency {
-  return localStorage.getItem(CURRENCY_KEY) === "CNY" ? "CNY" : "USD";
+function initialCurrencyPref(): CurrencyPref {
+  const stored = localStorage.getItem(CURRENCY_KEY);
+  return stored === "USD" || stored === "CNY" ? stored : "language";
 }
 
 function systemDark(): boolean {
@@ -185,7 +197,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [fontLatin, setFontLatinState] = useState<FontLatin>(initial.fontLatin);
   const [fontCjk, setFontCjkState] = useState<FontCjk>(initial.fontCjk);
   const [accent, setAccentState] = useState<Accent>(initial.accent);
-  const [currency, setCurrencyState] = useState<Currency>(initialCurrency);
+  const locale = useResolvedLocale();
+  const [currencyPref, setCurrencyPref] = useState(initialCurrencyPref);
+  const currency = currencyPref === "language" ? (locale === "zh" ? "CNY" : "USD") : currencyPref;
   const [terminalMode, setTerminalModeState] = useState<TerminalThemeMode>(initialTerminalMode);
   const [activityDisplayMode, setActivityDisplayModeState] = useState(initialActivityDisplayMode);
   const [toolAliases, setToolAliasesState] = useState<boolean>(initialToolAliases);
@@ -202,7 +216,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setFontLatinState(next.fontLatin);
         setFontCjkState(next.fontCjk);
         setAccentState(next.accent);
-        setCurrencyState(initialCurrency());
+        setCurrencyPref(initialCurrencyPref());
         setTerminalModeState(initialTerminalMode());
         setToolAliasesState(initialToolAliases());
         setActivityDisplayModeState(initialActivityDisplayMode());
@@ -236,12 +250,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const dark = mode === "system" ? sysDark : mode === "dark";
   const terminalDark = terminalMode === "app" ? dark : terminalMode === "dark";
 
-  // One cross-fade of the whole window (lib/theme-cross-fade.ts). The theme colour is read again
-  // inside it, since the class may land a frame after the effects below.
+  // One cross-fade of the whole window (lib/theme-cross-fade.ts). It begins a frame later, and
+  // takes the mode as it is by then. The theme colour is asked for inside it for the same reason.
+  const darkNow = useRef(dark);
   useEffect(() => {
-    crossFadeTheme(document, dark, () => {
-      applyThemeAttributes(document.documentElement, { dark });
-      syncThemeColor(document);
+    darkNow.current = dark;
+    if (document.documentElement.classList.contains("dark") === dark) return;
+    crossFadeTheme(document, () => {
+      applyThemeAttributes(document.documentElement, { dark: darkNow.current });
+      syncThemeColorAfterPaint(document);
     });
   }, [dark]);
 
@@ -265,10 +282,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyThemeAttributes(document.documentElement, { accent });
   }, [accent]);
 
-  // After the attribute effects above, so the canvas read is the one now painted.
   useEffect(() => {
-    syncThemeColor(document);
-  }, [dark, appliedTheme]);
+    syncThemeColorAfterPaint(document);
+  }, [appliedTheme]);
 
   // The desktop window takes the mode as its own appearance, so macOS draws the sidebar's
   // material in it rather than in the system's (lib/window-bridge.ts). A pinned mode pins the
@@ -330,9 +346,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setAccentState(next);
   }, []);
 
-  const setCurrency = useCallback((next: Currency) => {
-    writeCached(CURRENCY_KEY, next);
-    setCurrencyState(next);
+  const setCurrency = useCallback((next: CurrencyPref) => {
+    // Clear the override so each device can follow its own resolved interface language.
+    writeCached(CURRENCY_KEY, next === "language" ? null : next);
+    setCurrencyPref(next);
   }, []);
 
   const setTerminalMode = useCallback((next: TerminalThemeMode) => {
@@ -371,6 +388,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         accent,
         setAccent,
         currency,
+        currencyPref,
         setCurrency,
         terminalMode,
         setTerminalMode,

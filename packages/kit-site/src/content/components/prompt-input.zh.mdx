@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d09f5fcd785d */}
+{/* en: sha256:c6182970c61a */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -239,6 +239,7 @@ PromptInputDock
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `hints` | `string[]` | - | 提示文字的几种长度，从长到短。显示放得下的最长一条，不会从词中间截断。用它代替 `placeholder`。 |
+| `sends` | `(event) => boolean` | - | 这次 Enter 是否发送，用在可以自选发送键的地方（设置里的「发送消息」）。其他 Enter 换行。不传时 Enter 发送，Shift+Enter 换行。 |
 
 ### PromptInputBody
 

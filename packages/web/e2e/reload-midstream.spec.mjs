@@ -15,6 +15,7 @@
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -92,6 +93,7 @@ test("in-progress tool output survives a reload: prefix back promptly, still gro
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
+  await setAccountPrefs(page.request, { activityDisplayMode: "standard" });
 
   // --- Control run (never reloaded): capture the final tool output to compare against ---
   const controlId = await createSession(page, "always-ask");

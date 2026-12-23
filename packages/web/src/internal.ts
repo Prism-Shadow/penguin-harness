@@ -163,6 +163,7 @@ export type {
   MemoryChangeRow,
   MemoryLocateTarget,
 } from "./lib/amsp/memory-changes";
+export type { WaitingFollowUp } from "./lib/amsp/pending-follow-ups";
 export {
   FIRST_PAINT_BYTES,
   FIRST_READ,
@@ -191,6 +192,7 @@ export {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  sessionRunning,
 } from "./lib/amsp/stream-model";
 export type {
   ChatItem,
@@ -326,6 +328,7 @@ export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/pag
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
+export { settleOverlays, useAskingPage, useCloseOutsidePages } from "./lib/page-overlays";
 export * from "./lib/page-slot";
 export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
@@ -401,9 +404,10 @@ export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-se
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { kitLayerOpen } from "./lib/kit-layers";
+export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
+export { saysTheSame } from "./lib/keep-rows";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";
@@ -460,6 +464,7 @@ export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";
 export * from "./lib/notification-pref";
+export * from "./lib/send-shortcut-pref";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
