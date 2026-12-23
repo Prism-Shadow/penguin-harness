@@ -23,10 +23,10 @@ import type { useSessionDraft } from "./use-session-draft";
 export interface ReturnedMessages {
   /**
    * What it says, left where it is; null when it is not to be had (gone, or another person's), and
-   * "later" when this time it could not be read, or another page is taking it. "failed" when the
-   * server has a fault with it, and had one before: nothing else should wait for that.
+   * "taken" while another page is taking it. "soon" when it could not be read for the first time,
+   * "later" when that has happened before.
    */
-  read: (id: string) => Promise<RecalledMessageResponse | "later" | "failed" | null>;
+  read: (id: string) => Promise<RecalledMessageResponse | "taken" | "soon" | "later" | null>;
   /** Where its words are: in the draft, sent with it since, or neither. */
   whereIs: (id: string) => "here" | "sent" | null;
   /** Writes the draft, with the message in it, at once. */
@@ -45,6 +45,9 @@ export interface ReturnedMessages {
  * server keeps a message for the page that takes it for three times as long.
  */
 export const ASK_AGAIN_MS = 60_000;
+
+/** The same after the first request for a message that did not get through. */
+export const ASK_SOON_MS = 3_000;
 
 type Draft = Pick<
   ReturnType<typeof useSessionDraft>,
@@ -87,26 +90,31 @@ export function useReturnedMessages(
   const { whereIs, holds, isStored, takeBack, confirmTaken } = draft;
   const storedRef = useRef(isStored);
   storedRef.current = isStored;
-  /** Those whose fault has been shown: it is not shown again with each attempt. */
-  const told = useRef(new Set<string>());
+  /** Those that could not be read. One fault is shown for all of them, and not with each attempt. */
+  const unread = useRef(new Set<string>());
   const read = useCallback(
     async (id: string) => {
       if (sessionId === null) return null;
       try {
         const taker = takerName(storedRef.current);
-        return await api.readReturned(sessionId, id, taker).catch((e: unknown) => {
+        const message = await api.readReturned(sessionId, id, taker).catch((e: unknown) => {
           // A server from before this: there a message comes with the request that removes it.
           if (has(e, 404)) return api.recallSteer(sessionId, id);
           throw e;
         });
+        unread.current.delete(id);
+        return message;
       } catch (e) {
-        if (has(e, 409) && (e as ApiError).code === "being_taken") return "later";
+        if (has(e, 409) && (e as ApiError).code === "being_taken") return "taken";
         if (has(e, 409)) onSettled?.(id);
-        if (has(e, 409) || has(e, 404)) return null;
-        const again = told.current.has(id);
-        if (!again) toastApiError(e);
-        told.current.add(id);
-        return again && has(e, 500) ? "failed" : "later";
+        if (has(e, 409) || has(e, 404)) {
+          unread.current.delete(id);
+          return null;
+        }
+        if (unread.current.has(id)) return "later";
+        if (unread.current.size === 0) toastApiError(e);
+        unread.current.add(id);
+        return "soon";
       }
     },
     [sessionId, onSettled],

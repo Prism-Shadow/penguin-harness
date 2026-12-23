@@ -264,7 +264,7 @@ import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
 import { textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
-import { ASK_AGAIN_MS, type ReturnedMessages } from "./use-returned-messages";
+import { ASK_AGAIN_MS, ASK_SOON_MS, type ReturnedMessages } from "./use-returned-messages";
 
 import { PermissionSelect } from "./permission-select";
 import { DetailTip } from "./body/detail-tip";
@@ -1942,14 +1942,15 @@ export function ChatInput({
   // returns its original content. One recall at a time; the id doubles as the busy flag so
   // every recall button disables while one is in flight.
   const [recallingId, setRecallingId] = useState<string | null>(null);
-  /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first), attachments likewise; caret parked at the end, applyHistory-style. */
-  const applyRecalled = (r: RecalledMessageResponse): string => {
+  /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first) but below the words `above` that were sent before it, attachments likewise; caret parked at the end, applyHistory-style. */
+  const applyRecalled = (r: RecalledMessageResponse, above?: string): string => {
     // The recall round-trip may have taken keystrokes: read the live value off the controlled
     // textarea rather than this closure's render-time `text`, or anything typed while the
     // DELETE was in flight would be overwritten by the merge.
     const { text: merged, dropGoal } = mergeRecalledDraft({
       recalledText: r.text,
       currentText: textareaRef.current?.value ?? text,
+      above,
       recalledFiles: r.files.length,
       goalOn,
     });
@@ -2034,7 +2035,9 @@ export function ChatInput({
    * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
    * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
    * and a retry on the next render would spin. One that did not get through is asked for again with
-   * the next list the server sends, or in a minute, and the older ones wait for it (nextReturned).
+   * the next list the server sends, or in some seconds and then every minute; the older ones do not
+   * wait for it, and it finds its place below them. They do wait while another page is taking it
+   * (nextReturned).
    */
   const asked = useRef({
     of: returnedSteering,
@@ -2044,6 +2047,14 @@ export function ChatInput({
   /** Of these, the ones this box has been given, and the ones the server is done with. */
   const givenIds = useRef(new Set<string>());
   const doneIds = useRef(new Set<string>());
+  /** All that were offered here, oldest first, each with its words once the box has them. */
+  const offered = useRef(new Map<string, string>());
+  /** The words in the box of those that were sent before `id`. */
+  const wordsBefore = (id: string) => {
+    const ids = [...offered.current.keys()];
+    const older = ids.slice(0, ids.indexOf(id)).map((one) => offered.current.get(one));
+    return older.filter(Boolean).join("\n");
+  };
   const [minutes, askAgain] = useReducer((n: number) => n + 1, 0);
   const mounted = useRef(false);
   useEffect(() => {
@@ -2052,14 +2063,14 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
-  const askLater = (id: string) =>
+  const askLater = (id: string, ms = ASK_AGAIN_MS) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
       asked.current.ids.delete(id);
       asked.current.awaited.delete(id);
       askAgain();
-    }, ASK_AGAIN_MS);
-  /** It is not in the box yet, and the older ones go above it. */
+    }, ms);
+  /** Another page is taking it, and will take the older ones. */
   const awaitIt = (id: string) => {
     asked.current.awaited.add(id);
     askLater(id);
@@ -2076,8 +2087,9 @@ export function ChatInput({
     if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
       const message = await read(id);
       if (message === null) return done();
-      if (message === "later") return awaitIt(id);
-      if (message === "failed") return void askLater(id);
+      if (message === "taken") return awaitIt(id);
+      if (message === "soon") return void askLater(id, ASK_SOON_MS);
+      if (message === "later") return void askLater(id);
       await filesSettled();
       if (!mounted.current) return;
       if (leavingRef.current) {
@@ -2086,10 +2098,12 @@ export function ChatInput({
         return;
       }
       const missing = notInTray(message, tray.getSnapshot());
-      if (whereIs(id) === null) putInDraft(id, applyRecalled({ ...message, ...missing }));
+      if (whereIs(id) === null)
+        putInDraft(id, applyRecalled({ ...message, ...missing }, wordsBefore(id)));
       // Read before, and the page went before the server heard so: its words came back with the draft,
       // and its files did unless they were still being written.
       else tray.restore(missing);
+      offered.current.set(id, message.text);
       givenIds.current.add(id);
     }
     setRecallingId(null);
@@ -2101,6 +2115,8 @@ export function ChatInput({
   takeReturnedRef.current = takeReturned;
   useEffect(() => {
     if (!returned || leaving || recallingId !== null) return;
+    for (const { id } of returnedSteering ?? [])
+      if (!offered.current.has(id)) offered.current.set(id, "");
     if (asked.current.of !== returnedSteering)
       asked.current = {
         of: returnedSteering,
