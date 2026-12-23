@@ -44,7 +44,6 @@ const tagOf = (alias: string) => en.chat.machineTag(alias);
 /** The cards on the page, top to bottom. */
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card]")];
 
-
 /** What a card is: its name, and the machine tag after it when it has one. */
 function describeCard(card: HTMLElement): string {
   const name = card.querySelector("[data-agent-name]")?.getAttribute("data-agent-name") ?? "";
@@ -102,12 +101,15 @@ describe("a machine's Agents on the Agents page", () => {
     ["skills", en.skills.skillCount(0)],
     ["hooks", en.hooks.hookCount(0)],
     ["workbenches", en.workbenches.count(0)],
-  ])("opens a machine Agent's %s from its count in the row's menu, on that machine", async (tab, count) => {
-    const { router } = await openPage([GPU]);
-    await waitFor(() => cards().length === 3);
-    await pressCardMenu(cardOf("helper", "gpu-box"), count);
-    expect(whereIs(router)).toBe(`/agents/helper?machine=gpu1&tab=${tab}`);
-  });
+  ])(
+    "opens a machine Agent's %s from its count in the row's menu, on that machine",
+    async (tab, count) => {
+      const { router } = await openPage([GPU]);
+      await waitFor(() => cards().length === 3);
+      await pressCardMenu(cardOf("helper", "gpu-box"), count);
+      expect(whereIs(router)).toBe(`/agents/helper?machine=gpu1&tab=${tab}`);
+    },
+  );
 
   it("deletes a machine's Agent through that machine, after naming it, and keeps this server's", async () => {
     const { server } = await openPage([GPU]);

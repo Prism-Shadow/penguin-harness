@@ -4,7 +4,7 @@
  * closing a Session page beside it leaves it running. Switching Project or leaving the shell
  * releases these windows.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { AppWindow } from "../app-window";
 import {
@@ -24,14 +24,17 @@ import {
   useProject,
   PageSlot,
   sessionAppPair,
+  slotDomId,
   usePageReloads,
   usePageWorkspace,
+  usePanelPlace,
   useDocumentTitle,
   S,
 } from "@prismshadow/penguin-web/internal";
 
 import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";
+import { useWarmAppCenter } from "./use-app-center";
 
 /** The window in front names the browser tab: "<app> · App Center" (p4-r1-a11y-015). */
 function FrontWindowTitle({ title }: { title: string }) {
@@ -39,11 +42,26 @@ function FrontWindowTitle({ title }: { title: string }) {
   return null;
 }
 
+/** An app's window: the page area's, or laid over the panel it stands in. */
+function RunningWindow({
+  id,
+  front,
+  children,
+}: {
+  id: string;
+  front: boolean;
+  children: ReactNode;
+}) {
+  const standing = usePanelPlace(id) !== null;
+  return <AppWindow shown={front || standing}>{children}</AppWindow>;
+}
+
 export function AppCenterWindows() {
   const workspace = usePageWorkspace();
   const apps = useRunningAppRecords();
   const reloads = usePageReloads();
   const projectId = useProject().currentProject?.projectId ?? null;
+  useWarmAppCenter(projectId);
   const { locale } = useLocale();
   const location = useLocation();
   const navigate = useNavigate();
@@ -53,9 +71,13 @@ export function AppCenterWindows() {
     const previous = previousFront.current;
     previousFront.current = front;
     if (previous !== null && front === null && location.pathname === APP_CENTER_PATH) {
-      const ticket = requestAnimationFrame(() =>
-        document.getElementById(appTriggerId(previous))?.focus({ preventScroll: true }),
-      );
+      const ticket = requestAnimationFrame(() => {
+        // The window may still stand in the conversation's other panel: nothing was left, and the
+        // focus is where the reader has just put it.
+        if (document.getElementById(slotDomId("app:" + previous))?.hasAttribute("inert") === false)
+          return;
+        document.getElementById(appTriggerId(previous))?.focus({ preventScroll: true });
+      });
       return () => cancelAnimationFrame(ticket);
     }
   }, [front, location.pathname]);
@@ -83,7 +105,7 @@ export function AppCenterWindows() {
           workspace?.current?.id === "app:" + app.key && !!workspace.exitFullScreen;
         return (
           <PageSlot key={app.key} id={"app:" + app.key} keepRunning>
-            <AppWindow shown={shown}>
+            <RunningWindow id={"app:" + app.key} front={shown}>
               {/* Full screen names the tab after the app alone (AppCenterWindow). */}
               {shown && !fullScreen && (
                 <FrontWindowTitle
@@ -120,7 +142,7 @@ export function AppCenterWindows() {
                   else if (app.key === front) leave();
                 }}
               />
-            </AppWindow>
+            </RunningWindow>
           </PageSlot>
         );
       })}

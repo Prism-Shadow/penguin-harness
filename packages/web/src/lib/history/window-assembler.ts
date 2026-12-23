@@ -13,6 +13,7 @@
  */
 import type {
   HistoryMessage,
+  HistoryNamedFiles,
   HistoryPage,
   HistoryRecords,
   MessagesLiveTail,
@@ -25,6 +26,7 @@ export interface HistoryWindow {
   messages: HistoryMessage[];
   page?: MessagesPageInfo;
   live?: MessagesLiveTail;
+  namedFiles?: HistoryNamedFiles;
   serverNowMs: number | null;
   /** Bytes of the window's record lines, as its `page` said. */
   bytes: number;
@@ -93,6 +95,7 @@ export class WindowAssembler {
       messages: this.#messages,
       ...(page.page !== undefined ? { page: page.page } : {}),
       ...(page.live !== undefined ? { live: page.live } : {}),
+      ...(page.namedFiles !== undefined ? { namedFiles: page.namedFiles } : {}),
       serverNowMs: page.serverNowMs,
       bytes: page.bytes,
     };

@@ -59,7 +59,9 @@ export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
+export * from "./lib/arrived";
 export * from "./lib/instant-setting";
+export { leavingClip } from "./lib/leaving-clip";
 export * from "./lib/local-first";
 export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
@@ -146,6 +148,7 @@ export {
 } from "./lib/amsp/stream-controller";
 export type {
   HistoryTransfer,
+  NamedFilesReading,
   OlderHistoryState,
   PendingApproval,
   StreamController,
@@ -220,7 +223,12 @@ export {
   parkDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
-export { AttachmentTray } from "./lib/attachment-tray";
+export {
+  AttachmentTray,
+  forgetKeptFiles,
+  keepFiles,
+  sessionFilesDraft,
+} from "./lib/attachment-tray";
 export type {
   ImageQuality,
   IntakeRefusal,
@@ -236,6 +244,8 @@ export {
   splitDroppedFiles,
 } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
+export { readPaste } from "./lib/paste-files";
+export { TEXT_ONLY_BOX, refusePastedFiles } from "./lib/text-only-box";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
@@ -271,7 +281,7 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export { PageIdentity, PaneFocus, usePageArrival, usePaneFocus } from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";

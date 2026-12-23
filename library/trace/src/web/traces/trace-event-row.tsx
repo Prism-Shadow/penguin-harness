@@ -263,7 +263,9 @@ function UsageTable({ p }: { p: Record<string, unknown> }) {
     <TableRow>
       <TableCell className="text-muted-foreground">{label}</TableCell>
       <TableCell className="text-right tabular-nums">{humanizeTokens(r.cache_read ?? 0)}</TableCell>
-      <TableCell className="text-right tabular-nums">{humanizeTokens(r.cache_write ?? 0)}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        {humanizeTokens(r.cache_write ?? 0)}
+      </TableCell>
       <TableCell className="text-right tabular-nums">{humanizeTokens(r.output ?? 0)}</TableCell>
       <TableCell className="text-right tabular-nums">{humanizeTokens(r.total ?? 0)}</TableCell>
     </TableRow>
@@ -348,7 +350,9 @@ function SessionMetaBody({ p }: { p: Record<string, unknown> }) {
         {rows.map(([k, v]) => (
           <DescriptionListItem key={k}>
             <DescriptionListTerm className="font-mono">{k}</DescriptionListTerm>
-            <DescriptionListDetails className="font-mono break-all">{v || "—"}</DescriptionListDetails>
+            <DescriptionListDetails className="font-mono break-all">
+              {v || "—"}
+            </DescriptionListDetails>
           </DescriptionListItem>
         ))}
       </DescriptionList>
@@ -466,7 +470,9 @@ function EventBody({ msg }: { msg: AmspRecord }) {
       return <TraceImage src={String(p.image_url ?? "")} />;
     case "inline_data":
       // base64 bytes + mime → render directly as a data URL.
-      return <TraceImage src={`data:${String(p.mime_type ?? "")};base64,${String(p.data ?? "")}`} />;
+      return (
+        <TraceImage src={`data:${String(p.mime_type ?? "")};base64,${String(p.data ?? "")}`} />
+      );
     case "tool_call":
       return (
         <div className="space-y-1.5">

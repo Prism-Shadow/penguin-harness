@@ -19,7 +19,9 @@ describe("update confirm", () => {
     expect(page).toContain("label: S.machines.detail.toolbar.update,");
     expect(page).toContain("body: c.updateBody,");
     expect(zh).toContain("updateTitle: (alias: string) => `更新 ${alias}？`");
-    expect(zh).toContain('updateBody: "将重装程序、重启服务并重新连接，期间正在用它的人会短暂断开。"');
+    expect(zh).toContain(
+      'updateBody: "将重装程序、重启服务并重新连接，期间正在用它的人会短暂断开。"',
+    );
     expect(en).toContain("updateTitle: (alias: string) => `Update ${alias}?`");
     expect(en).toContain(
       '"It reinstalls the program, restarts its server and reconnects; anyone using it is briefly cut off."',

@@ -61,6 +61,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -108,6 +109,7 @@ import {
 } from "lucide-react";
 import {
   LiveSize,
+  keepReadingPlace,
   languageForFileName,
   readCodePlace,
   restoreCodePlace,
@@ -116,6 +118,8 @@ import {
   toastSuccess,
   useMarkdownReader,
   type CodePlace,
+  type KeptPlace,
+  type ReadingPlace,
 } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
@@ -264,7 +268,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "gone";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -565,14 +569,22 @@ export function WorkspaceBrowser({
   const pendingRestoreViewRef = useRef<{
     scopeKey: string;
     selectedPath: string | null;
-    previewScrollTop: number;
+    /** Where that file was being read; `path` stays once `selectedPath` has been asked for. */
+    place: { path: string; at: ReadingPlace } | null;
     treeScrollTop: number;
   } | null>(
     initialViewSnapshot.current
       ? {
           scopeKey,
           selectedPath: initialViewSnapshot.current.selectedPath,
-          previewScrollTop: initialViewSnapshot.current.previewScrollTop,
+          place:
+            initialViewSnapshot.current.selectedPath !== null &&
+            initialViewSnapshot.current.previewPlace !== null
+              ? {
+                  path: initialViewSnapshot.current.selectedPath,
+                  at: initialViewSnapshot.current.previewPlace,
+                }
+              : null,
           treeScrollTop: initialViewSnapshot.current.treeScrollTop,
         }
       : null,
@@ -589,7 +601,6 @@ export function WorkspaceBrowser({
     return () => unregisterMountedFilesScope(scopeKey);
   }, [scopeKey]);
   const lastTreeScrollTopRef = useRef(initialViewSnapshot.current?.treeScrollTop ?? 0);
-  const lastPreviewScrollTopRef = useRef(initialViewSnapshot.current?.previewScrollTop ?? 0);
 
   // ------------------------------------------------------------------------------- tree
   const [listings, setListings] = useState<Listings>(() => new Map());
@@ -781,7 +792,6 @@ export function WorkspaceBrowser({
   if (renderedScopeKey !== scopeKey) {
     pendingRestoreViewRef.current = null;
     lastTreeScrollTopRef.current = 0;
-    lastPreviewScrollTopRef.current = 0;
     setRenderedScopeKey(scopeKey);
     setListings(new Map());
     setExpanded(new Set());
@@ -838,6 +848,7 @@ export function WorkspaceBrowser({
       : 0,
   );
   const layout = useFilesLayout(rootRef, treeWidth, initialDockWidth);
+  const treeToggle = useRef<HTMLButtonElement>(null);
   const narrow = layout.narrow;
 
   // --------------------------------------------------------------------------- loading
@@ -954,7 +965,13 @@ export function WorkspaceBrowser({
   const previewPath = useCallback(
     async (
       filePath: string,
-      opts?: { refresh?: boolean; preserveRichView?: boolean; prefetchToken?: object | null },
+      opts?: {
+        refresh?: boolean;
+        preserveRichView?: boolean;
+        prefetchToken?: object | null;
+        /** Kept from an earlier visit, so it may be gone: asked first, where nothing is read here. */
+        kept?: boolean;
+      },
     ) => {
       const refresh = opts?.refresh === true;
       const preserveRichView = refresh || opts?.preserveRichView === true;
@@ -988,6 +1005,13 @@ export function WorkspaceBrowser({
       if (byUrl && reachRef.current.reading !== null) {
         discardPrefetchToken(prefetchToken);
         return;
+      }
+      if (byUrl && opts?.kept) {
+        const res = await fetch(files.fileUrl(filePath), { method: "HEAD" }).catch(() => null);
+        if (res?.status === 404) {
+          present({ path: filePath, name, kind: "gone", nonce });
+          return;
+        }
       }
       // Video and audio stream into the browser's player from the content URL: nothing is read
       // here, so a long recording is never pulled into the page to be looked at.
@@ -1073,8 +1097,10 @@ export function WorkspaceBrowser({
         if (reachRef.current.caught(err)) return;
         reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
-        // preview the user is looking at; only a fresh open reports it as unsupported.
-        if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
+        // preview the user is looking at; only a fresh open reports it.
+        if (refresh) return;
+        const gone = err instanceof ApiError && err.code === "path_not_found";
+        present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
       }
     },
     [scopeKey, files, waitForMountPaint],
@@ -1482,7 +1508,11 @@ export function WorkspaceBrowser({
     }
     pending.selectedPath = null;
     if (previewRef.current?.path !== savedPath) {
-      void previewPath(savedPath, { preserveRichView: true, prefetchToken: openRequest });
+      void previewPath(savedPath, {
+        preserveRichView: true,
+        prefetchToken: openRequest,
+        kept: true,
+      });
     } else if (openRequest && openRequest.path === savedPath) {
       discardPrefetchToken(openRequest);
     }
@@ -1503,13 +1533,12 @@ export function WorkspaceBrowser({
       currentDir,
       selectedPath,
       richView,
-      previewScrollTop: lastPreviewScrollTopRef.current,
       treeScrollTop: lastTreeScrollTopRef.current,
     });
   }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
 
-  // Capture tree & preview scroll offsets passively so even an <Activity> hide before unmount
-  // preserves the last visible scroll positions. When unmounting because the user closed the
+  // Capture the tree's scroll offset passively so even an <Activity> hide before unmount
+  // preserves the last visible one. When unmounting because the user closed the
   // Workspace tab (×) in this session's dock scope, clear the snapshot so re-adding starts fresh.
   const scopeSessionId = scope.kind === "session" ? scope.sessionId : null;
   useEffect(() => {
@@ -1519,11 +1548,9 @@ export function WorkspaceBrowser({
     const onScroll = (event: Event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
-      if (target.hasAttribute("data-tree-scroll")) {
-        lastTreeScrollTopRef.current = target.scrollTop;
-      } else if (target === previewBodyRef.current) {
-        lastPreviewScrollTopRef.current = target.scrollTop;
-      }
+      if (!target.hasAttribute("data-tree-scroll")) return;
+      lastTreeScrollTopRef.current = target.scrollTop;
+      writeFilesViewSnapshot(viewScopeKey, scopeKey, { treeScrollTop: target.scrollTop });
     };
     host.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => {
@@ -1540,7 +1567,6 @@ export function WorkspaceBrowser({
         return;
       }
       writeFilesViewSnapshot(viewScopeKey, scopeKey, {
-        previewScrollTop: lastPreviewScrollTopRef.current,
         treeScrollTop: lastTreeScrollTopRef.current,
       });
     };
@@ -1558,16 +1584,34 @@ export function WorkspaceBrowser({
     if (treeScroller) treeScroller.scrollTop = top;
   }, [scopeKey, hasRootListing]);
 
-  // Restore saved preview scroll position once the preview content renders.
-  useEffect(() => {
+  // What is being read in the open file stays there: while the panel's width changes, and in a
+  // panel mounted anew (the other dock, a conversation come back to), which takes the file up at
+  // that place before it is first drawn. Checked on each commit and with each scroll box that
+  // arrives, as it is another element with each file, view and editor.
+  const kept = useRef<KeptPlace | null>(null);
+  const keepPlace = (): void => {
+    const box = preview === null ? null : (editorHost.current ?? previewBodyRef.current);
+    if (box === (kept.current?.box ?? null)) return;
+    kept.current?.release();
+    kept.current = null;
+    if (box === null || preview === null) return;
     const pending = pendingRestoreViewRef.current;
-    if (!pending || pending.scopeKey !== scopeKey || preview === null) return;
-    const top = pending.previewScrollTop;
-    if (top <= 0) return;
-    pending.previewScrollTop = 0;
-    const body = previewBodyRef.current;
-    if (body) body.scrollTop = top;
-  }, [scopeKey, preview]);
+    const saved = pending !== null && pending.scopeKey === scopeKey ? pending.place : null;
+    if (pending !== null) pending.place = null;
+    kept.current = keepReadingPlace(box, {
+      at: saved?.path === preview.path ? saved.at : null,
+      onRest: (previewPlace) =>
+        writeFilesViewSnapshot(viewScopeKey, scopeKey, { previewPlace }),
+    });
+  };
+  useLayoutEffect(keepPlace);
+  useLayoutEffect(
+    () => () => {
+      kept.current?.release();
+      kept.current = null;
+    },
+    [],
+  );
 
   // Unsaved changes: the browser's leave-page prompt (reload, tab close — the only text the
   // browser shows is its own), and the dock's close guard for the tab's ×, the one gesture
@@ -2439,7 +2483,7 @@ export function WorkspaceBrowser({
   );
 
   /** An HTML file, which also opens as a page of its own in a new tab. */
-  const htmlFile = preview !== null && /\.html?$/i.test(preview.name);
+  const htmlFile = preview !== null && preview.kind !== "gone" && /\.html?$/i.test(preview.name);
 
   /**
    * What acts on the text on screen (wrap, copy, open the page): the leading part of the path
@@ -2662,7 +2706,10 @@ export function WorkspaceBrowser({
         truncatedNote,
       };
     }
-    return { kind: "unsupported", message: S.files.previewUnsupported };
+    return {
+      kind: "unsupported",
+      message: p.kind === "gone" ? S.files.previewGone : S.files.previewUnsupported,
+    };
   };
 
   /**
@@ -2711,16 +2758,18 @@ export function WorkspaceBrowser({
         )}
         {richToggle}
         {editButton}
-        <FilesAction
-          label={S.files.download}
-          onClick={() => downloadFile(preview.path)}
-          // In the editor it would fetch the file on disk, not the draft: a slot like the others
-          // there, which a narrow bar gives up to the draft's words.
-          className={editingShown ? reservedSlot : undefined}
-        >
-          <DownloadIcon />
-        </FilesAction>
-        {isShellWindow && (
+        {preview.kind !== "gone" && (
+          <FilesAction
+            label={S.files.download}
+            onClick={() => downloadFile(preview.path)}
+            // In the editor it would fetch the file on disk, not the draft: a slot like the others
+            // there, which a narrow bar gives up to the draft's words.
+            className={editingShown ? reservedSlot : undefined}
+          >
+            <DownloadIcon />
+          </FilesAction>
+        )}
+        {isShellWindow && preview.kind !== "gone" && (
           <FilesAction
             label={S.files.revealInFolder}
             onClick={() => void revealInFolder(preview.path)}
@@ -2794,6 +2843,7 @@ export function WorkspaceBrowser({
             bodyScrollOnReturn.current = null;
             restoreCodePlace(el, at);
           }
+          if (el !== null) keepPlace();
         }}
         // The same menu the file's own tree row offers, plus the selection entry while there is
         // one. A right-click inside the HTML or PDF preview never arrives here — those are
@@ -2871,6 +2921,7 @@ export function WorkspaceBrowser({
             onBack={backToTree}
             treeVisible={treeVisible}
             onTreeVisibleChange={setTree}
+            treeToggleRef={treeToggle}
             labels={{ back: S.files.backToList, tree: S.files.treeLabel }}
             crumbs={crumbSegments}
             crumbTitle={crumbPath}
@@ -2890,7 +2941,10 @@ export function WorkspaceBrowser({
           preview={previewPane}
           dividerLabel={S.files.treeWidth}
           onTreeWidthCommit={writeTreeWidth}
-          onTreeCollapsed={() => setTree(false)}
+          onTreeCollapsed={(focused) => {
+            setTree(false);
+            if (focused) treeToggle.current?.focus();
+          }}
         >
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,

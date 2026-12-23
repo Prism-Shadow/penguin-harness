@@ -99,7 +99,11 @@ export function findPlainWebUrls(text: string): PlainWebUrl[] {
   for (const match of text.matchAll(URL_RUN)) {
     const raw = trimEnd(match[0]);
     // A bare scheme or `www.` with nothing after it is not an address.
-    if (/^(?:https?:\/\/|www\.)$/i.test(raw) || !/[A-Za-z0-9]\.?[A-Za-z0-9]/.test(raw.replace(/^(?:https?:\/\/|www\.)/i, ""))) continue;
+    if (
+      /^(?:https?:\/\/|www\.)$/i.test(raw) ||
+      !/[A-Za-z0-9]\.?[A-Za-z0-9]/.test(raw.replace(/^(?:https?:\/\/|www\.)/i, ""))
+    )
+      continue;
     const start = match.index;
     out.push({ start, end: start + raw.length, href: /^www\./i.test(raw) ? `http://${raw}` : raw });
   }
@@ -108,7 +112,13 @@ export function findPlainWebUrls(text: string): PlainWebUrl[] {
 
 const LINK_CLASS = linkVariants({ variant: "inline" });
 
-export function LinkedText({ text, plain }: { text: string; plain?: (run: string) => ReactNode }): ReactNode {
+export function LinkedText({
+  text,
+  plain,
+}: {
+  text: string;
+  plain?: (run: string) => ReactNode;
+}): ReactNode {
   const urls = useMemo(() => findPlainWebUrls(text), [text]);
   const resolve = useContext(PlainLinksContext);
   return useMemo(() => {

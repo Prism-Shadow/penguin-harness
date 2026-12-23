@@ -34,6 +34,8 @@ import {
 
 const fields = ["terminalMaxOpen", "browserMaxOpen"] as const;
 const FIELD_ICONS = { terminalMaxOpen: SquareTerminalIcon, browserMaxOpen: AppWindowIcon };
+/** Where each row's search result lands. */
+const ANCHORS = { terminalMaxOpen: "limit-terminals", browserMaxOpen: "limit-browsers" };
 type Limits = Pick<ServerSettings, (typeof fields)[number]>;
 const defaults: Limits = {
   terminalMaxOpen: DEFAULT_TERMINAL_LIMIT,
@@ -94,8 +96,10 @@ export function ResourceLimitsSection() {
     };
   }, [retry]);
   const valid = fields.every((field) => positiveInteger(form.draft[field]) !== null);
-  // Checked on Save (the kit's Forms pattern); after the first press, as the fields change.
+  // A box is checked once it has been left, and both once Save is pressed; from then on as they
+  // change. Save itself is never held back (the kit's Forms pattern).
   const [submitted, setSubmitted] = useState(false);
+  const [left, setLeft] = useState<ReadonlySet<keyof Limits>>(new Set());
   async function save() {
     if (!stored || busy || !form.dirty) return;
     setSubmitted(true);
@@ -114,6 +118,7 @@ export function ResourceLimitsSection() {
       const { settings } = await adminPutSettings(changes);
       adopt(settings);
       setSubmitted(false);
+      setLeft(new Set());
       toastSuccess(S.common.saved);
     } catch (err) {
       toastApiError(err);
@@ -165,6 +170,7 @@ export function ResourceLimitsSection() {
             onReset={() => {
               form.reset();
               setSubmitted(false);
+              setLeft(new Set());
             }}
             onSave={() => void save()}
             saveLabel={S.common.save}
@@ -175,12 +181,15 @@ export function ResourceLimitsSection() {
         {fields.map((field) => {
           const id = `resource-limit-${field}`;
           const invalid =
-            submitted && stored !== null && positiveInteger(form.draft[field]) === null;
+            (submitted || left.has(field)) &&
+            stored !== null &&
+            positiveInteger(form.draft[field]) === null;
           return (
             // The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
             // integers) is said under the name rather than silently clamped.
             <SettingsRow
               key={field}
+              anchor={ANCHORS[field]}
               icon={FIELD_ICONS[field]}
               label={words[field]}
               labelFor={id}
@@ -195,6 +204,8 @@ export function ResourceLimitsSection() {
                     form.patch({ [field]: value === null ? "" : String(value) })
                   }
                   step={1}
+                  min={1}
+                  allowOutOfRange
                   disabled={!stored || busy}
                   required
                 >
@@ -203,6 +214,7 @@ export function ResourceLimitsSection() {
                     <NumberInputInput
                       id={id}
                       aria-invalid={invalid || undefined}
+                      onBlur={() => setLeft((now) => new Set(now).add(field))}
                       {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
                     />
                     <NumberInputIncrement />

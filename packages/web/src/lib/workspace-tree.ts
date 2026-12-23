@@ -33,6 +33,7 @@ export {
   defaultTreeWidth,
   isNarrowLayout,
   maxTreeWidth,
+  treeWidthCss,
 } from "@prismshadow/penguin-ui";
 
 // -------------------------------------------------------------------------------- paths
