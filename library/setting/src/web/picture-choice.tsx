@@ -68,6 +68,8 @@ export function PictureChoice({
           "transition-shadow duration-(--duration-state) ease-(--ease-out)",
           "group-hover/choice:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6",
           "peer-data-checked:ring-2 peer-data-checked:ring-primary peer-data-checked:ring-offset-2 peer-data-checked:ring-offset-card",
+          // The chosen one keeps its ring under the pointer.
+          "peer-data-checked:group-hover/choice:ring-primary",
           className,
         )}
       >
@@ -75,7 +77,8 @@ export function PictureChoice({
       </span>
       <span
         id={id}
-        className="min-w-0 max-w-full text-muted-foreground wrap-anywhere peer-data-checked:font-medium peer-data-checked:text-foreground"
+        // A name may be a little wider than its picture: no word breaks for a letter.
+        className="-mx-1 self-stretch text-muted-foreground wrap-break-word peer-data-checked:font-medium peer-data-checked:text-foreground"
       >
         {name}
         {note !== undefined && (
