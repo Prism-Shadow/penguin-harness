@@ -140,8 +140,9 @@ async function compilePrebuiltCss() {
     // `color-mix()`, then the real one in an `@supports` block. Every colour token is `oklch()`,
     // and a browser that reads those and runs Tailwind 4 (Chrome 111, Safari 16.4, Firefox 128)
     // has `color-mix()`, so the first is never seen. The web build drops it too
-    // (packages/web/scripts/optimize-web-css.mjs).
-    polyfills: Polyfills.AtProperty,
+    // (packages/web/scripts/optimize-web-css.mjs). The initial values it repeats for browsers
+    // without `@property` stand behind a condition that all three fail.
+    polyfills: Polyfills.None,
     onDependency() {},
   });
   const rawCss = compiler.build([]);
