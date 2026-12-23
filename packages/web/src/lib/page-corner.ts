@@ -9,7 +9,8 @@
  *   progress cards and the downloads (corner-clearance.ts), and whatever is marked
  *   `data-corner-keep="always"` (a call waiting for approval).
  * - Covered only when the reader asks for the panel: what is marked `data-corner-keep="content"`,
- *   the page's own content (the messages, the start page's column, the dock launcher).
+ *   the page's own content (the messages, the start page's column, the dock launcher), and the
+ *   whole of a page that registers no area (the plugins, the App Center).
  * - It takes the lowest free space that holds it, whole or with its body scrolling
  *   (`minHeight`). When none does without covering content, it is told that it does not fit, and
  *   given a place that covers content only: it can fold itself, or stand there if asked for.
@@ -138,14 +139,16 @@ const boxesOf = (elements: readonly HTMLElement[]) =>
 function measure(panel: HTMLElement | null, minHeightRem: number | undefined): PageCorner | null {
   const main = viewport();
   if (main === null || main.querySelector("[data-fullscreen]") !== null) return null;
-  const area = [...areas].filter(onScreen).at(-1) ?? main;
+  const named = [...areas].filter(onScreen).at(-1);
+  const area = named ?? main;
   const obstacles = {
     always: boxesOf([
       ...cornerSurfaces().filter(onScreen),
       ...document.querySelectorAll<HTMLElement>("[data-corner-column]"),
       ...kept(main, "always"),
     ]),
-    content: boxesOf(kept(main, "content")),
+    // A page that names no area is content all over: a list, a form.
+    content: boxesOf(named === undefined ? [main] : kept(main, "content")),
   };
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   return placeInPageCorner(

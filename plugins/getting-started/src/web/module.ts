@@ -12,7 +12,7 @@ import { guideSettingsPage } from "./settings-page";
     "WebAppModule.serverModules": [
       { id: "getting-started.server", module: "GettingStartedModule" },
     ],
-    "WebAppModule.layers": [{ id: "getting-started.layer", order: 60 }],
+    "WebAppModule.layers": [{ id: "getting-started.layer", order: 45 }],
     "WebAppModule.firstRunGuides": [{ id: "getting-started.first-run", order: 10 }],
     "SettingsModule.sections": [
       {

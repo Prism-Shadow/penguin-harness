@@ -99,7 +99,7 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "Build a refund bot; in the background it is scored, improved and tried again. The agent takes the new version only if it scores higher, else it stays as it was. Measured with DeepSeek flash: 6 to 20 minutes and 0.37 to 1.09 USD at peak price. Other models differ.",
+        "Build a refund bot, scored and tried again in the background. The agent changes only if it then scores higher. Measured with DeepSeek flash: 6 to 20 min, 0.37 to 1.09 USD at peak price; other models differ.",
       action: "Open the example",
     },
     evolveRunning: {

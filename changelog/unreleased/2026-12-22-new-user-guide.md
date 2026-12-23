@@ -18,6 +18,10 @@ A small panel in the page's bottom-right corner takes a new account through six 
 - Settings › Get started lists the steps and shows the guide again. Once every step is done or skipped the guide says one closing line and does not come back by itself.
 - Accounts that already used the product do not get it opened. While it takes a new account to its first model, the model setup dialog does not open by itself; with the plugin off, the dialog works as before.
 
+## Fixed on the way
+
+- An app installed from its page in the plugin market (a link to it, or its detail) was downloaded but never put on the agent: the install stopped once the download was done. It now goes on to the agent, also when the page is closed meanwhile.
+
 ## For plugin authors
 
 - New slot `WebAppModule.firstRunGuides`: a plugin says whether it is leading the first run (`pending`, `active`, `idle`), and the app's own first-run dialog leaves the first word to it.
