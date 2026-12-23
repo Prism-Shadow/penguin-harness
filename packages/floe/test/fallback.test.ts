@@ -104,11 +104,11 @@ describe("a reply where blocks cannot be drawn", () => {
           {name: "Fees", values: [66, 100], max: 100 ${mark}}]} />`,
         { lang: "en" },
       );
-    expect(run("improved")).toContain("without knowing which version");
-    expect(run("rolled_back")).toContain("without knowing which version");
-    expect(run("kept")).not.toContain("without knowing which version");
+    expect(run("improved")).toContain("without knowing which answer");
+    expect(run("rolled_back")).toContain("without knowing which answer");
+    expect(run("kept")).not.toContain("without knowing which answer");
     // Trials gave every point.
-    expect(run("improved", ", measured: true")).not.toContain("without knowing which version");
+    expect(run("improved", ", measured: true")).not.toContain("without knowing which answer");
   });
 
   it("shows no markup, broken blocks included", () => {
@@ -144,6 +144,44 @@ describe("a run that did not improve", () => {
     );
     expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain(
       "but lower on a similar task",
+    );
+  });
+});
+
+describe("a run in rounds", () => {
+  const run = (rest: string, lang: "en" | "zh" = "en"): string =>
+    toFallback(
+      `<Evolution phase="done" agent={{from: 4, to: 4}} versions={["First", "Round 1", "Round 2"]} ${rest} />`,
+      { lang },
+    );
+  const total = (...values: number[]): string =>
+    `scores={[{name: "Total", values: [${values.join(", ")}], max: 100, total: true}]}`;
+
+  it("keeps the better result apart from the version that stays", () => {
+    const text = run(
+      `outcome="rolled_back" best="Round 1" rejected={["Round 2"]} ${total(60, 88, 70)} check={{from: 80, to: 64}}
+  better={[{what: "Floor", before: "two thirds", after: "one half"}]}`,
+    );
+    expect(text).toContain("**You have a better result (60 → 88 / 100). The Agent stays on v4.");
+    expect(text).toContain("did not help on another task");
+    expect(text).toContain("- Floor: two thirds → one half");
+    // The change is that of the result in use, not of the last round.
+    expect(text).toContain("| **Total** | 60 / 100 | 88 / 100 | 70 / 100 | +28 |");
+  });
+
+  it("gives one score where the first result stands", () => {
+    expect(run(`outcome="rolled_back" best="First" ${total(62, 58, 60)}`)).toContain(
+      "It did not score higher this time (62 / 100)",
+    );
+    expect(run(`outcome="rolled_back" best="First" ${total(62, 80, 60)}`)).toContain(
+      "The gain was not confirmed (62 / 100)",
+    );
+  });
+
+  it("says when the scores are about another task than the reader's", () => {
+    const task = 'outcome="improved" best="Round 2" task="苏州的一名文员"';
+    expect(run(`${task} ${total(40, 60, 90)}`, "zh")).toContain(
+      "打分的是一道更难的同类题：「苏州的一名文员」",
     );
   });
 });

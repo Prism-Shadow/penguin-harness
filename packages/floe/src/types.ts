@@ -363,10 +363,22 @@ export interface FloeEvolutionLesson {
   summary?: string;
 }
 
+/** One thing that is better about the result in use, in words: how it was and how it is. */
+export interface FloeEvolutionGain {
+  what: string;
+  before: string;
+  after: string;
+}
+
 /** A scored version as the reader knows it. */
 export interface FloeEvolutionVersion {
-  /** The Agent's version (`v5`), or `Attempt 1` for one that never became a version. */
+  /**
+   * What the run calls it (`Round 2`). Where it wrote only `V1`, `V2`: the Agent's version (`v5`),
+   * or `Attempt 1` for one that never became a version.
+   */
   name: string;
+  /** The number in a name the run gave, for a place too narrow for the name. */
+  round?: number;
   adopted: boolean;
   /** Scored and turned down; false as well while the run is still deciding. */
   rejected: boolean;
@@ -383,6 +395,12 @@ export interface FloeEvolutionProps {
   agent?: { from: number; to: number };
   /** One key per scored version. What to call each is `evolutionVersions`' to say. */
   versions: readonly string[];
+  /** The version whose result is in use, by index in `versions`; absent in an older report. */
+  best?: number;
+  /** The harder task the scores are about, where they are not about the reader's own. */
+  task?: string;
+  /** What is better about the result in use, the thing noticed first in front. */
+  better: readonly FloeEvolutionGain[];
   scores: readonly FloeEvolutionScore[];
   /** Versions that were scored and not adopted, by index in `versions`. */
   rejected: readonly number[];
