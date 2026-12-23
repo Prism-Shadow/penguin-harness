@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`, `agent`, `trace`, `session`, `platform`, `server`, `web`, `docs`
+- **PR:** [#2343](https://github.com/Prism-Shadow/penguin-harness/pull/2343)
 
 [English](2026-12-23-unsaved-conversation.md)
 
