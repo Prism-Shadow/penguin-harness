@@ -1,7 +1,6 @@
 /** Types for scripts/lib/app-plugins.mjs, imported by typechecked server tests. */
 export declare const APP_PLUGINS_DIR: string;
 export declare const APP_PLUGINS_MANIFEST: string;
-export declare const APP_PLUGINS_HOST_REL: string;
 export declare const REQUIRED_APP_PLUGINS_DEFINE: string;
 
 export interface LibraryPluginPackage {
@@ -22,5 +21,4 @@ export declare function assertAppPluginsBuilt(plugins: readonly LibraryPluginPac
 export declare function stageAppPlugins(
   destDir: string,
   plugins: readonly LibraryPluginPackage[],
-  options?: { bodies?: boolean },
 ): Promise<Record<string, string>>;

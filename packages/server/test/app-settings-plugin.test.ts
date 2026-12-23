@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import { PLATFORM_DB_RESOURCE_ID, type Db } from "@prismshadow/penguin-library-db";
-import { installPackageTarballToDirectory } from "@prismshadow/penguin-library-bootstrap/tarball";
+import * as tar from "tar";
 import { packPackageDirectory } from "@prismshadow/penguin-library-plugin/install";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { APP_PLUGINS_DIR } from "../src/hmr/platform.js";
@@ -72,11 +72,8 @@ describe("app-root settings plugin", () => {
     const settingDir = path.join(appPluginsDir, SETTING_PKG.name);
     const archive = await packPackageDirectory(SETTING_PKG.dir, workDir);
     await fsp.rm(settingDir, { recursive: true });
-    await installPackageTarballToDirectory(archive, settingDir, SETTING_PKG.name, {
-      expectedVersion: SETTING_PKG.version,
-      expectedTop: "package",
-      admissionMode: "entry-closure",
-    });
+    await fsp.mkdir(settingDir, { recursive: true });
+    await tar.x({ file: archive, cwd: settingDir, strip: 1 });
 
     appHandle = await createTestApp({ durableDatabase: true, appPluginsDir });
     const session = await loginAdmin(appHandle.app);
@@ -103,7 +100,9 @@ describe("app-root settings plugin", () => {
         .get(session.user.userId),
     ).toEqual(row);
     const baseInstallId = await installId();
-    expect(baseInstallId).toBe((await fsp.readFile(path.join(appHandle.root, "install-id"), "utf8")).trim());
+    expect(baseInstallId).toBe(
+      (await fsp.readFile(path.join(appHandle.root, "install-id"), "utf8")).trim(),
+    );
 
     // Invalid pushed app-plugins/ rejects reload rather than falling through to installed.
     const badPushed = path.join(workDir, "bad-pushed");

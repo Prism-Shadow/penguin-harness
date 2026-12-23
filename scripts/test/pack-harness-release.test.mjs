@@ -6,11 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
-import {
-  appPluginsContainerManifest,
-  libraryPluginPackages,
-  stageAppPlugins,
-} from "../lib/app-plugins.mjs";
+import { libraryPluginPackages, stageAppPlugins } from "../lib/app-plugins.mjs";
 import { composeManifest, packHarnessRelease } from "../pack-harness-release.mjs";
 
 const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
@@ -153,49 +149,6 @@ it("packs unmodified npm library tarballs via stock npm pack --json with verifia
     assert.equal(meta.version, "0.2.23");
     const tgz = fs.readFileSync(path.join(outDir, meta.filename));
     assert.equal(`sha512-${createHash("sha512").update(tgz).digest("base64")}`, meta.integrity);
-  } finally {
-    fs.rmSync(work, { recursive: true, force: true });
-  }
-});
-
-it("stages body-free app-plugins container manifest while wiping prior bodies", async () => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-app-plugins-container-test-"));
-  try {
-    const mkLib = (slug) => {
-      const name = `@prismshadow/penguin-library-${slug}`;
-      const dir = path.join(work, "libs", slug);
-      fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
-      fs.writeFileSync(
-        path.join(dir, "package.json"),
-        `${JSON.stringify({ name, version: "0.2.23", type: "module", main: "./dist/index.js", exports: { ".": { import: "./dist/index.js" } }, files: ["dist", "ifaces.json"] }, null, 2)}\n`,
-      );
-      fs.writeFileSync(path.join(dir, "dist", "index.js"), `export default { slug: "${slug}" };\n`);
-      fs.writeFileSync(path.join(dir, "ifaces.json"), JSON.stringify({ ifaces: {}, modules: {} }));
-      return {
-        name,
-        version: "0.2.23",
-        dir,
-        entry: "dist/index.js",
-        files: ["dist", "ifaces.json"],
-      };
-    };
-    const libs = [mkLib("setting"), mkLib("db")];
-    const dest = path.join(work, "dist", "app-plugins");
-
-    await stageAppPlugins(dest, libs);
-    assert.ok(
-      fs.existsSync(path.join(dest, "@prismshadow", "penguin-library-setting", "dist", "index.js")),
-    );
-
-    await stageAppPlugins(dest, libs, { bodies: false });
-    assert.deepEqual(fs.readdirSync(dest), ["package.json"]);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dest, "package.json"), "utf8")), {
-      private: true,
-      dependencies: {
-        "@prismshadow/penguin-library-db": "0.2.23",
-        "@prismshadow/penguin-library-setting": "0.2.23",
-      },
-    });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

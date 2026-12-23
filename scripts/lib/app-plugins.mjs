@@ -13,7 +13,6 @@ import path from "node:path";
 
 export const APP_PLUGINS_DIR = "app-plugins";
 export const APP_PLUGINS_MANIFEST = path.join("packages", "server", "package.json");
-export const APP_PLUGINS_HOST_REL = "lib/node_modules/@prismshadow/penguin-server/dist/app-plugins";
 export const REQUIRED_APP_PLUGINS_DEFINE = "__PENGUIN_REQUIRED_APP_PLUGINS__";
 
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
@@ -109,24 +108,17 @@ export function assertAppPluginsBuilt(plugins) {
   }
 }
 
-/**
- * Stages built library packages into flat `destDir/package.json` plus (when `bodies` is true)
- * `destDir/<name>/{package.json,ifaces.json,dist}` without rewriting manifests or wiping `destDir`
- * before all required artifacts are verified. Pass `{ bodies: false }` for a manifest release host
- * so it carries only the matching container declaration.
- */
-export async function stageAppPlugins(destDir, plugins, { bodies = true } = {}) {
-  if (bodies) assertAppPluginsBuilt(plugins);
+/** Verify the complete set before replacing the host's installed app plugins. */
+export async function stageAppPlugins(destDir, plugins) {
+  assertAppPluginsBuilt(plugins);
   await fsp.rm(destDir, { recursive: true, force: true });
   await fsp.mkdir(destDir, { recursive: true });
-  if (bodies) {
-    for (const plugin of plugins) {
-      const target = path.join(destDir, ...plugin.name.split("/"));
-      await fsp.mkdir(target, { recursive: true });
-      for (const rel of ["package.json", "ifaces.json", "dist"]) {
-        const from = path.join(plugin.dir, rel);
-        await fsp.cp(from, path.join(target, rel), { recursive: true });
-      }
+  for (const plugin of plugins) {
+    const target = path.join(destDir, ...plugin.name.split("/"));
+    await fsp.mkdir(target, { recursive: true });
+    for (const rel of ["package.json", "ifaces.json", "dist"]) {
+      const from = path.join(plugin.dir, rel);
+      await fsp.cp(from, path.join(target, rel), { recursive: true });
     }
   }
   const container = appPluginsContainerManifest(plugins);
