@@ -109,6 +109,13 @@ test("an address opens the map where it points", async ({ page }) => {
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
 });
 
+test("the map and the text of a place stay when the text cannot be formatted", async ({ page }) => {
+  await page.route(/map-markdown/, (route) => route.abort());
+  await open(page, "/map/capabilities/chat/");
+  await expect(page.locator(".map-about p").first()).toContainText("Session");
+  await expect(place(page, "capabilities/chat")).toBeVisible();
+});
+
 test("finds a place by name and flies there", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Control+k");

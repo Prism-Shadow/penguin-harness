@@ -23,7 +23,20 @@ import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
 import { PlaceLink } from "./place-link";
 
-const MapMarkdown = lazy(() => import("./map-markdown"));
+/** The text as it is written, for when the chunk that formats it does not arrive. */
+function PlainText({ text }: { text: string }) {
+  const paragraphs = text.split(/\n{2,}/);
+  return (
+    <>
+      {paragraphs.map((paragraph) => (
+        <p key={paragraph}>{paragraph}</p>
+      ))}
+    </>
+  );
+}
+
+// A failed chunk throws out of `lazy`, and would take the whole map with it.
+const MapMarkdown = lazy(() => import("./map-markdown").catch(() => ({ default: PlainText })));
 
 const regionOf = (id: string) => id.split("/", 1)[0] as RegionId;
 
