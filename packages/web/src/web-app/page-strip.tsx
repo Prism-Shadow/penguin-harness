@@ -24,6 +24,10 @@ import { usePresence } from "../lib/swap-fade";
 /** The conversation's column under its header (chat/drop-zone.tsx), and a page's own head. */
 const CONVERSATION = "[data-chat-region]";
 const PAGE_HEAD = '[data-slot="page-header"], [data-slot="settings-hero"]';
+/** A page's own box: what holds it reaches under the open sidebar (window-chrome.css). */
+const PAGE = '[data-slot="page-bar"]';
+/** The window's top row, and the notices that stay (app-layout.tsx), which lie right under it. */
+const ROWS = '[data-slot="page-bar-row"], [data-shell-notices]';
 /** How far the strip may reach into what follows the air: its rule on the next box's edge. */
 const TOUCH = 2;
 
@@ -41,9 +45,8 @@ function footOf(head: HTMLElement): number {
   return Math.max(...drawn.map((it) => it.getBoundingClientRect().bottom));
 }
 
-/** The air under a page's head: down to what the next box after it holds. */
-function airUnder(head: HTMLElement, area: Element): number {
-  const foot = footOf(head);
+/** The air under a page's head, from `foot` down to what the next box after it holds. */
+function airUnder(head: HTMLElement, foot: number, area: Element): number {
   for (let at: Element | null = head; at !== null && at !== area; at = at.parentElement) {
     let air = Infinity;
     for (let next = at.nextElementSibling; next !== null; next = next.nextElementSibling) {
@@ -64,17 +67,27 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: Element): void {
   const conversation = find(CONVERSATION);
   const head = conversation === undefined ? find(PAGE_HEAD) : undefined;
   const height = strip.offsetHeight;
-  const header = head && airUnder(head, area) >= height - TOUCH ? head : undefined;
-  const column = (conversation ?? header?.closest("[data-pane]") ?? anchor).getBoundingClientRect();
+  // The air is under the rows over the page too, on one of which its head may be.
+  const rows = [...area.querySelectorAll<HTMLElement>(ROWS)].filter(onScreen);
+  const foot =
+    head && Math.max(footOf(head), ...rows.map((row) => row.getBoundingClientRect().bottom));
+  const header =
+    head && foot !== undefined && airUnder(head, foot, area) >= height - TOUCH ? head : undefined;
+  const column = (
+    conversation ??
+    header?.closest(PAGE) ??
+    find(PAGE) ??
+    anchor
+  ).getBoundingClientRect();
   anchor.style.height = (conversation ?? header) ? "" : `${height}px`;
   strip.style.left = `${column.left - from.left}px`;
   strip.style.width = `${column.width}px`;
   strip.style.top =
     conversation !== undefined
       ? `${column.top - from.top}px`
-      : header !== undefined
+      : header !== undefined && foot !== undefined
         ? // A header scrolled off takes the strip up with it, as far as the page's top edge.
-          `${Math.max(0, footOf(header) - from.top)}px`
+          `${Math.max(0, foot - from.top)}px`
         : "0px";
 }
 
