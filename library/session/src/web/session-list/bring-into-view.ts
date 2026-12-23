@@ -20,9 +20,9 @@ export function leastScroll(
 
 /**
  * Scrolls the sidebar's list the least that shows a row whole, clear of the headings pinned over
- * the list's top and of the fade at its bottom: in one step, once the row is drawn and its folder
- * stands open. Only the list itself is scrolled: `scrollIntoView` would also move what holds it,
- * such as the phone's drawer on its way in.
+ * the list's top and of the fade at its bottom: in one step where its folder stands open, else as
+ * far as the folder is open. Only the list itself is scrolled: `scrollIntoView` would also move what
+ * holds it, such as the phone's drawer on its way in.
  *
  * `arriving`: the list is new, or folded away as this begins: it is seen in its place from its first
  * frame on the screen, be it this one or a later one.
@@ -33,6 +33,8 @@ export function bringIntoView(
   arriving = false,
 ): void {
   const until = performance.now() + LONGEST_MS;
+  /** The share of the way that is behind the list. */
+  let behind = 0;
   const step = () => {
     if (stop()) return;
     const row = find();
@@ -40,7 +42,13 @@ export function bringIntoView(
     const list = row?.getClientRects().length
       ? row.closest<HTMLElement>('[data-slot="sidebar-content"]')
       : null;
-    if (row && list && !isOpening(row)) return show(row, list);
+    if (row && list) {
+      const open = openShare(row);
+      // Of what is left: the folder may be too short yet for the list to have come all the way.
+      if (open > behind) show(row, list, (open - behind) / (1 - behind));
+      behind = Math.max(behind, open);
+      if (behind === 1) return;
+    }
     // How long a folder takes to open is not for the clock to say: on a busy machine its first
     // frame alone can come after a second.
     if (list || performance.now() < until) requestAnimationFrame(step);
@@ -61,21 +69,20 @@ export function bringIntoView(
 }
 
 /**
- * Whether the row's folder is on its way open. By the folder's own height: over the window's
+ * How far the row's folder is open, 1 when it stands. By the folder's own height: over the window's
  * material a row's box also has an animation that runs with the scrolling and never ends.
  */
-function isOpening(row: HTMLElement): boolean {
+function openShare(row: HTMLElement): number {
   const panel = row.closest<HTMLElement>('[data-slot="collapsible-content"]');
-  if (panel === null) return false;
-  return (
-    panel.hasAttribute("data-starting-style") ||
-    (panel.getAnimations?.() ?? []).some(
-      (a) => a.playState === "running" && (a as CSSTransition).transitionProperty === "height",
-    )
-  );
+  if (panel?.hasAttribute("data-starting-style")) return 0;
+  const opening = panel
+    ?.getAnimations?.()
+    .find((a) => a.playState === "running" && (a as CSSTransition).transitionProperty === "height");
+  return opening ? Math.min(opening.effect?.getComputedTiming().progress ?? 0, 1) : 1;
 }
 
-function show(row: HTMLElement, list: HTMLElement): void {
+/** Scrolls the list a `share` of the way to where the row shows. */
+function show(row: HTMLElement, list: HTMLElement, share: number): void {
   const head = row
     .closest("[data-group-key]")
     ?.querySelector<HTMLElement>("[data-session-group-head]");
@@ -88,7 +95,7 @@ function show(row: HTMLElement, list: HTMLElement): void {
     gap: UNDER_HEAD_REM * rem,
   });
   if (by === 0) return;
-  list.scrollTop += by;
+  list.scrollTop += by * share;
   // The browser says so only with the next frame. What keeps the list's view in place would take
   // the scroll for one it has to undo.
   list.dispatchEvent(new Event("scroll"));

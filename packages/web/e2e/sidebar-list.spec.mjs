@@ -614,7 +614,7 @@ test("a conversation opened from elsewhere shows its row, and a click moves noth
   expect(await places(page)).toEqual(before);
 });
 
-test("a conversation found by the search shows its row in one step", async ({ page }) => {
+test("a conversation found by the search shows its row as its folder opens", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 });
   await openList(page);
   const folder = sidebarOf(page).getByRole("button", { name: "many", exact: true });
@@ -626,15 +626,19 @@ test("a conversation found by the search shows its row in one step", async ({ pa
   await palette.getByRole("combobox").pressSequentially(OLDEST);
   const found = palette.getByRole("option", { name: OLDEST }).first();
   await expect(found).toBeVisible();
-  // Every place the list is drawn at from here on.
+  // From here on, for every painted frame: where the list is, and whether the folder is opening.
   await page.evaluate(() => {
     const list = document.querySelector('[data-sidebar="content"]');
-    globalThis.stops = [list.scrollTop];
-    const look = () => {
-      if (list.scrollTop !== globalThis.stops.at(-1)) globalThis.stops.push(list.scrollTop);
-      requestAnimationFrame(look);
+    const frames = (globalThis.frames = []);
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const opening = list
+        .getAnimations({ subtree: true })
+        .some((a) => a.transitionProperty === "height" && a.playState === "running");
+      frames.push({ top: list.scrollTop, opening });
+      requestAnimationFrame(() => channel.port2.postMessage(0));
     };
-    requestAnimationFrame(look);
+    channel.port2.postMessage(0);
   });
   await found.click();
   await expect(folder).toHaveAttribute("aria-expanded", "true");
@@ -643,7 +647,20 @@ test("a conversation found by the search shows its row in one step", async ({ pa
   expect(shown.row).toContain(OLDEST);
   expect(shown.above).toBeGreaterThanOrEqual(0);
   await page.waitForTimeout(700);
-  expect(await page.evaluate(() => globalThis.stops)).toHaveLength(2);
+  const frames = await page.evaluate(() => globalThis.frames);
+  const [from, to] = [frames[0].top, frames.at(-1).top];
+  expect(to).toBeGreaterThan(from);
+  const between = ({ top }) => top > from && top < to;
+  expect(
+    frames.some((frame) => frame.opening && between(frame)),
+    "on its way with the folder",
+  ).toBe(true);
+  expect(
+    frames.filter((frame) => !frame.opening && between(frame)),
+    "a stop of its own",
+  ).toEqual([]);
+  const tops = frames.map(({ top }) => top);
+  expect(tops, "never back").toEqual([...tops].sort((a, b) => a - b));
 });
 
 test("the list stays where the reader is scrolling it", async ({ page }) => {
