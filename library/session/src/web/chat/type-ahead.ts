@@ -125,6 +125,19 @@ function isInUse(sessionId: string): boolean {
   return page === null || isPageOf(page, sessionId);
 }
 
+/** Not a word: a key of the page itself, which an empty stand-in would keep from it. */
+const PAGE_KEY = /^(Page|Arrow|Home$|End$|Tab$|Escape$)/;
+
+/**
+ * Whether a stand-in has the keyboard for a conversation on its way and keeps the key `event`: a
+ * letter, an Enter. The conversation need not be brought at once for it.
+ */
+export function holdsKey({ key, metaKey, ctrlKey }: KeyboardEvent): boolean {
+  const box = document.activeElement;
+  if (!(box instanceof HTMLTextAreaElement) || !onTheWay.has(box)) return false;
+  return !metaKey && !ctrlKey && !(box.value === "" && PAGE_KEY.test(key));
+}
+
 /**
  * Takes the keyboard for the conversation `sessionId`, which was asked for and is not on screen
  * yet, unless someone else has it or the primary pointer is a finger. Asked again while the
@@ -156,8 +169,7 @@ export function holdWords(sessionId: string): void {
       if (e.repeat || along.message !== undefined || box.value.trim() === "") return;
       along.message = box.value;
       box.value = "";
-    } else if (box.value === "" && /^(Page|Arrow|Home$|End$|Tab$|Escape$)/.test(e.key)) {
-      // Not a word: the page's own key, which this box would keep from it.
+    } else if (box.value === "" && PAGE_KEY.test(e.key)) {
       box.blur();
     }
   });

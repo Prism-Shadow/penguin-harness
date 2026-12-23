@@ -6,6 +6,7 @@
  * - The page on screen is left from the press on, also before the new address is rendered: the
  *   keyboard is with the box that holds what is typed for the next one (type-ahead.ts in
  *   library/session), and a key that nobody takes does not reach what listens for it there.
+ * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
@@ -26,9 +27,14 @@ let ready: () => void;
 let slow: Promise<void>;
 /** What stood on screen, one entry for each commit that changed it. */
 let shown: string[];
+/** How often the slow conversation was begun to be drawn. */
+let tries: number;
 
 function Words({ id }: { id: string }) {
-  if (id === "chat:slow") use(slow);
+  if (id === "chat:slow") {
+    tries += 1;
+    use(slow);
+  }
   return h("textarea");
 }
 function PageArea() {
@@ -48,6 +54,7 @@ beforeEach(() => {
   HTMLElement.prototype.getAnimations = () => [];
   setActiveStrings(en);
   shown = [];
+  tries = 0;
   slow = new Promise((resolve) => (ready = resolve));
   agentServer();
 });
@@ -165,6 +172,19 @@ it("leaves the page on screen at the press, and never shows one that was pressed
   await run(() => router.navigate("/chat/slow"));
   expect(page("chat:here")!.dataset.pane).toBe("full");
   expect(typedFor()).toBe("slow");
+  // Words and an Enter wait in its box. They don't bring it at once: the Enter would come to a box
+  // that has just handed its words over, and be lost.
+  const box = document.activeElement as HTMLTextAreaElement;
+  const before = tries;
+  for (const key of ["a", "Enter"]) {
+    await run(() =>
+      box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
+    );
+    expect(tries, key).toBe(before);
+    expect(document.activeElement).toBe(box);
+    if (key === "a") box.value = "a";
+  }
+  expect(box.value).toBe("");
 
   await run(() => router.navigate("/chat/next"));
   expect(page("chat:next")!.dataset.pane).toBe("full");

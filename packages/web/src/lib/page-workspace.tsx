@@ -24,7 +24,7 @@ import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
 import { useSessionsStore, useSessionTitle } from "../state/sessions";
-import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { endTyping, holdsKey } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { addressIsAhead, askForPages, goAhead, holdWhatIsTyped, pagesAsked } from "./page-asked";
 import {
   closePage,
@@ -242,7 +242,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   useLayoutEffect(() => router?.subscribe(follow), [router, follow]);
   // A key pressed while a conversation is being prepared is meant for that one: it is brought at
   // once, and then the key does what it does there. A key held down steps on through the
-  // conversations, and waits for none of them. Before that, while not even the address is rendered,
+  // conversations, and waits for none of them; neither does a letter, which the box that stands in
+  // for the conversation's takes (type-ahead.ts). Before that, while not even the address is rendered,
   // a key that no element takes for itself would act on the page that was left: it does nothing.
   useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -259,7 +260,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         return;
       }
       const next = pagesAsked();
-      if (next === null || repeat) return;
+      if (next === null || repeat || holdsKey(event)) return;
       flushSync(() => setLayout(next));
     };
     window.addEventListener("keydown", onKeyDown, true);
