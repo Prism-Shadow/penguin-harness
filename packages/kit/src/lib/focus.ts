@@ -55,7 +55,7 @@ export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElemen
   if (nav) return nav
   // The corner X is a child of the window itself.
   const close = closes.filter(isVisible)
-  return close.find((el) => el.parentElement !== popup) ?? (popup.hasAttribute("tabindex") ? popup : (close[0] ?? true))
+  return close.find((el) => el.parentElement !== popup) ?? (popup.hasAttribute("tabindex") && isVisible(popup) ? popup : (close[0] ?? true))
 }
 
 // Where a popover puts focus when it opens: on a calendar's focusable day (the selected day,
