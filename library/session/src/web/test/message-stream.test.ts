@@ -82,6 +82,7 @@ import {
   type ChatItem,
   type LinkBehavior,
   PagesContext,
+  READER_JUMP,
   S,
   setActiveStrings,
   zh,
@@ -1058,15 +1059,47 @@ describe("MessageStream Activity reveal follow", () => {
   // The row of a queued message leaves: the view is taller, the transcript shorter for a moment,
   // and the browser has pulled the view up. No one scrolled.
   const HAND_OFF = 420;
-  const type = (kind: string, target: EventTarget = document) =>
-    target.dispatchEvent(new Event(kind, { bubbles: true }));
-  for (const [name, before, follows] of [
-    ["a press elsewhere that moved nothing", ["pointerdown", "pointerup"], true],
-    ["a key that moved nothing", ["keydown"], true],
-    ["the mouse still down on the scrollbar", ["pointerdown"], false],
-  ] as const)
-    for (const quick of [false, true])
-      it(`${name}, ${quick ? "at once" : "a while"} before the layout changes: the view ${follows && !quick ? "stays with the end" : "is the reader's"}`, async () => {
+  const type = (kind: string, target: EventTarget = document.body, key?: string) =>
+    target.dispatchEvent(
+      key === undefined
+        ? new Event(kind, { bubbles: true })
+        : new KeyboardEvent(kind, { key, bubbles: true }),
+    );
+  type Given = readonly [kind: string, where: "transcript" | "elsewhere", key?: string];
+  const cases: [name: string, before: Given[], atOnce: boolean, later: boolean][] = [
+    ["a press on a panel's button", [["pointerdown", "elsewhere"]], true, true],
+    ["a shortcut", [["keydown", "elsewhere", "j"]], true, true],
+    ["the wheel turned over a panel", [["wheel", "elsewhere"]], true, true],
+    ["Page Up with nothing focused", [["keydown", "elsewhere", "PageUp"]], false, true],
+    ["Page Up in the transcript", [["keydown", "transcript", "PageUp"]], false, true],
+    ["Tab", [["keydown", "elsewhere", "Tab"]], false, true],
+    [
+      "a press in the transcript that moved nothing",
+      [
+        ["pointerdown", "transcript"],
+        ["pointerup", "transcript"],
+      ],
+      false,
+      true,
+    ],
+    [
+      "words dragged out of the transcript",
+      [
+        ["pointerdown", "transcript"],
+        ["dragend", "transcript"],
+      ],
+      false,
+      true,
+    ],
+    ["the mouse still down on the scrollbar", [["pointerdown", "transcript"]], false, false],
+    ["a jump of the outline or the search", [[READER_JUMP, "transcript"]], false, true],
+  ];
+  for (const [name, before, atOnce, later] of cases)
+    for (const [when, follows] of [
+      ["at once", atOnce],
+      ["a while", later],
+    ] as const)
+      it(`${name}, ${when} before the layout changes: the view ${follows ? "stays with the end" : "is the reader's"}`, async () => {
         const scrollElRef = { current: null as HTMLDivElement | null };
         const ctx: StreamRenderContext = {
           pendingApprovals: new Map(),
@@ -1103,19 +1136,20 @@ describe("MessageStream Activity reveal follow", () => {
           });
           await act(async () => {
             type("scroll", el);
-            for (const kind of before) type(kind);
-            if (!quick) await new Promise((resolve) => setTimeout(resolve, HAND_OFF));
+            for (const [kind, where, key] of before)
+              type(kind, where === "transcript" ? el : document.body, key);
+            if (when === "a while") await new Promise((resolve) => setTimeout(resolve, HAND_OFF));
             [scrollHeight, clientHeight, top] = [2089, 500, 1470];
             type("scroll", el);
           });
           const away = document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`);
-          expect(away === null).toBe(follows && !quick);
+          expect(away === null).toBe(follows);
         } finally {
           await unmountAll();
         }
       });
 
-  it("a press in the message box ends what an earlier press elsewhere counted for", async () => {
+  it("a press in the message box ends what an earlier one in the transcript counted for", async () => {
     const scrollElRef = { current: null as HTMLDivElement | null };
     const ctx: StreamRenderContext = {
       pendingApprovals: new Map(),
@@ -1153,8 +1187,8 @@ describe("MessageStream Activity reveal follow", () => {
       });
       await act(async () => {
         type("scroll", el);
-        type("pointerdown");
-        type("pointerup");
+        type("pointerdown", el);
+        type("pointerup", el);
         type("pointerdown", document.querySelector('[data-slot="prompt-input-dock"] button')!);
         [scrollHeight, clientHeight, top] = [2089, 500, 1470];
         type("scroll", el);

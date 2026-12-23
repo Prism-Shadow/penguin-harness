@@ -85,7 +85,8 @@ export function TreePane({
   wrapBody,
   children,
 }: TreePaneProps) {
-  // Under 11.25rem of tree column even the box beside the one menu cannot hold its placeholder:
+  // Under 11.25rem of tree column (12.5rem in a phone's window, where a field's text is larger)
+  // even the box beside the one menu cannot hold its placeholder:
   // there it waits as a search button, and opened (or holding a query) it takes the whole row.
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -137,7 +138,9 @@ export function TreePane({
           size="sm"
           className={cn(
             "min-w-0 flex-1",
-            tight && !searching && "@max-[11.25rem]/file-tree:hidden",
+            tight &&
+              !searching &&
+              "@max-[11.25rem]/file-tree:hidden max-md:@max-[12.5rem]/file-tree:hidden",
           )}
           value={search.value}
           onValueChange={search.onChange}
@@ -149,13 +152,16 @@ export function TreePane({
           <FilesAction
             label={search.label}
             onClick={() => setSearchOpen(true)}
-            className="hidden @max-[11.25rem]/file-tree:inline-flex"
+            className="hidden @max-[11.25rem]/file-tree:inline-flex max-md:@max-[12.5rem]/file-tree:inline-flex"
           >
             <SearchIcon />
           </FilesAction>
         )}
         {tight && !searching && (
-          <span aria-hidden className="hidden flex-1 @max-[11.25rem]/file-tree:block" />
+          <span
+            aria-hidden
+            className="hidden flex-1 @max-[11.25rem]/file-tree:block max-md:@max-[12.5rem]/file-tree:block"
+          />
         )}
         <div
           className={cn(
@@ -169,7 +175,8 @@ export function TreePane({
           <div
             className={cn(
               "hidden shrink-0 items-center @max-[16rem]/file-tree:flex",
-              searching && "@max-[11.25rem]/file-tree:hidden",
+              searching &&
+                "@max-[11.25rem]/file-tree:hidden max-md:@max-[12.5rem]/file-tree:hidden",
             )}
           >
             {compactActions}

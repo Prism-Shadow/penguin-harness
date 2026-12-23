@@ -9,9 +9,9 @@
  * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
  * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
  * the cost, then the token counts, last the time it took); whatever left is one press away
- * behind the "…" at the line's end, which lists all five by name. Below sm elapsed also loses
- * excess decimals (the compact duration variant; cost already carries at most three decimals at
- * every width).
+ * behind the "…" at the line's end, which lists all five by name. The timestamp gives way after
+ * them. Below sm elapsed also loses excess decimals (the compact duration variant; cost already
+ * carries at most three decimals at every width).
  * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
  * the reply or the line itself — matching the same convention, font size, and color as the user
  * message footer: the AI's footer sits bottom-left, the user's sits bottom-right, symmetric on
@@ -63,6 +63,7 @@ import {
 } from "lucide-react";
 import {
   S,
+  Truncated,
   formatMessageTime,
   formatMoney,
   formatTaskStats,
@@ -281,7 +282,7 @@ export function TaskStatsLine({
         </>
       )}
       <span className="ms-1 flex min-w-0 items-center gap-x-2 sm:gap-x-3">
-        {atMs !== undefined && <span>{formatMessageTime(atMs, locale)}</span>}
+        {atMs !== undefined && <Truncated text={formatMessageTime(atMs, locale)} />}
         {stats && b && (
           <>
             <Stat

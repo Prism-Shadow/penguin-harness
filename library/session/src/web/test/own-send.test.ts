@@ -270,7 +270,7 @@ describe("rows measured around the end", () => {
 
   it("do not hold back a reader who takes the scrollbar just then", async () => {
     await sendAndLand();
-    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    scroller.current!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     await pulledUp();
     const left = end() - 40;
     await grow([...HISTORY, MINE], 3400);
@@ -284,7 +284,7 @@ describe("rows measured around the end", () => {
     });
     await grow([...HISTORY, MINE], 3100);
     await pass(64);
-    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    scroller.current!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     for (let i = 0; i < 100 && top !== end(); i++) await pass(16);
     await pass(16);
     await pulledUp();

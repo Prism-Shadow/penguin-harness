@@ -41,6 +41,7 @@ function DropdownMenuContent({
   fromKey = false,
   className,
   children,
+  finalFocus,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
@@ -53,7 +54,7 @@ function DropdownMenuContent({
   // A menu given its own anchor keeps it; otherwise inside a PopupAnchorProvider on a phone it
   // takes the provider's footprint (popover.tsx).
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
-  const focus = useMenuFocus(anchor === undefined, () => fromKey)
+  const focus = useMenuFocus(anchor === undefined, () => fromKey, finalFocus)
   const footprint = anchor === undefined ? position : undefined
   return (
     <MenuPrimitive.Portal>

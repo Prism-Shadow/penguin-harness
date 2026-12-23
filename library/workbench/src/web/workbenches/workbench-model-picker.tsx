@@ -20,8 +20,9 @@ import {
   pickerLevels,
   thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
+import { modelMarkData, type ModelMarkData } from "@prismshadow/penguin-web/internal-hub";
 
-type Choice = ModelRefDto & { label: string };
+type Choice = ModelRefDto & { label: string; mark?: ModelMarkData | null };
 type Request = { id: string; op: "choose" | "get"; current: ModelRefDto | null };
 type ThinkingOptions = {
   defaultLevel: string;
@@ -36,11 +37,13 @@ type Answer =
   | { model: Choice | null }
   | { error: string };
 
-const choiceOf = (row: ModelRefDto & Parameters<typeof modelLabel>[0]): Choice => ({
-  provider: row.provider,
-  modelId: row.modelId,
-  label: modelLabel(row),
-});
+/** The model as the picker's list shows it: its name, and the mark it wears there. */
+export function choiceOf(row: ModelRefDto & Parameters<typeof modelLabel>[0]): Choice {
+  const { provider, modelId } = row;
+  const label = modelLabel(row);
+  const mark = modelMarkData(provider, modelId, label);
+  return { provider, modelId, label, ...(mark !== undefined && { mark }) };
+}
 
 /** The `{ provider, modelId }` a page named, or null for anything else. */
 function modelRefOf(value: unknown): ModelRefDto | null {

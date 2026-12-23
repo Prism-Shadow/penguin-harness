@@ -1163,6 +1163,13 @@ export function PluginCard(props: PluginCardProps) {
    */
   const installCount = props.pending === true ? 0 : (usage?.usedBy.length ?? 0);
   const serverInstalled = row.module?.state === "active" || row.module?.state === "pending";
+  /** Whether that badge is the number of Agents: nothing else in the row repeats it then. */
+  const badgeCounts =
+    status !== "incompatible" &&
+    status !== "not-here" &&
+    plugin !== undefined &&
+    agentInstallable(plugin) &&
+    installCount > 0;
   const stateBadge: PluginStateBadge | null =
     props.pending === true
       ? null
@@ -1170,7 +1177,7 @@ export function PluginCard(props: PluginCardProps) {
         ? { label: S.plugins.status.incompatible, tone: "warning", hint: note ?? hint }
         : status === "not-here"
           ? { label: S.plugins.status["not-here"], tone: "secondary", hint }
-          : plugin !== undefined && agentInstallable(plugin) && installCount > 0
+          : badgeCounts
             ? { label: S.plugins.marketAgentInstalls(installCount), tone: "secondary" }
             : serverInstalled
               ? { label: S.plugins.marketServerInstalled, tone: "secondary" }
@@ -1631,11 +1638,9 @@ export function PluginCard(props: PluginCardProps) {
         : main.kind === "install"
           ? S.plugins.market.installNamed(title)
           : `${main.label} · ${title}`;
-    /** The quiet line under the description: version, who uses it, where it comes from. */
+    /** The quiet line under the description: who uses it, unless the badge has said so. */
     const metaWords = [
-      usage !== null && props.pending !== true && usage.usedBy.length > 0
-        ? S.plugins.usedByAgents(usage.usedBy.length)
-        : null,
+      installCount > 0 && !badgeCounts ? S.plugins.usedByAgents(installCount) : null,
       behind.length > 0 ? S.plugins.market.updatable : null,
       row.module?.unsatisfied !== undefined ? S.plugins.market.cannotRunHere : null,
       row.origin?.label ? S.chat.machineTag(row.origin.label) : null,

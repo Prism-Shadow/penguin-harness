@@ -73,6 +73,23 @@ function agentStateGitArt(pigment: "orange" | "blue"): AppArt {
   };
 }
 
+/** Backup — this server's data kept safe elsewhere: a white safe, its dial yellow. */
+const BACKUP_ART: AppArt = {
+  tile: "sky",
+  hue: "sky",
+  layers: [
+    { d: rect(10, 38, 7, 5, 1.6) + rect(31, 38, 7, 5, 1.6), fill: t("sky", 200) },
+    { d: rect(5.5, 6, 37, 34, 6.5), fill: porcelain("sky") },
+    { d: rect(11, 11.5, 26, 23, 3.6), fill: lit("sky") },
+    {
+      d: polyline(24, 14.4, 24, 31.6) + polyline(15.4, 23, 32.6, 23),
+      fill: W,
+      stroke: 3.2,
+    },
+    { d: circle(24, 23, 5.4), fill: lit("yellow") },
+  ],
+};
+
 /** Computer use — Agents operate desktop apps: a silver monitor, a white pointer on its blue screen. */
 const COMPUTER_USE_ART: AppArt = {
   tile: "white",
@@ -361,12 +378,33 @@ const FIRECRAWL_ART: AppArt = {
   ],
 };
 
+/** Humanizer — writing in a person's own hand: a white pen nib, the yellow line it wrote. */
+const HUMANIZER_ART: AppArt = {
+  tile: "red",
+  hue: "red",
+  layers: [
+    {
+      d: "M8.5 41.5C13 36.4 16 36.4 19.5 40.4S28 44.4 39.5 38.6",
+      fill: t("yellow", 300),
+      stroke: 3.4,
+    },
+    { d: rect(16.8, 4, 14.4, 6, 2), fill: t("red", 100) },
+    {
+      d: "M18 12H30L35 21.4Q36 23.4 34.8 25.2L24 38.4L13.2 25.2Q12 23.4 13 21.4Z",
+      fill: porcelain("red"),
+    },
+    { d: polyline(24, 23, 24, 34.4), fill: t("red", 500), stroke: 2.2 },
+    { d: circle(24, 21.6, 3), fill: t("red", 500) },
+  ],
+};
+
 /** Our plugins' artwork, by the package's short name. */
 export const PLUGIN_ART: ReadonlyMap<string, AppArt> = new Map<string, AppArt>([
   ["agent-company", COMPANY_ART],
   ["agent-development", AGENT_DEVELOPMENT_ART],
   ["agent-state-gitcl", agentStateGitArt("blue")],
   ["agent-state-gix", agentStateGitArt("orange")],
+  ["backup", BACKUP_ART],
   ["browser-automation", BROWSER_ART],
   ["computer-use", COMPUTER_USE_ART],
   ["data-analysis", DATA_ANALYSIS_ART],
@@ -388,6 +426,7 @@ export const PLUGIN_ART: ReadonlyMap<string, AppArt> = new Map<string, AppArt>([
   // The built-in plugins other repositories publish.
   ["a2ui", A2UI_ART],
   ["continual-learning", CONTINUAL_LEARNING_ART],
+  ["humanizer", HUMANIZER_ART],
   ["rsi-workbench", BENCHMARK_ART],
   ["skill-porting", SKILL_PORTING_ART],
   ["use-firecrawl", FIRECRAWL_ART],

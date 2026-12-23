@@ -242,7 +242,7 @@ import {
   ModelCatalogSelect,
   ModelPickerModal,
   ModelWords,
-  ProviderMark,
+  ModelMark,
   SELECTABLE_THINKING_LEVELS,
   SkillIcon,
   SkillPickList,
@@ -3191,8 +3191,8 @@ export function ChatInput({
   /**
    * The staged chips the chip row lists: the /agent handoff target (the Agent avatar — the
    * identity tile used everywhere Agents are picked — and its id, so the chip reads as "this
-   * goes to that Agent" without spelling the sentence out), the /model switch (provider logo and
-   * model name, matching the composer's own model display; sending forks the conversation onto
+   * goes to that Agent" without spelling the sentence out), the /model switch (the model's mark and
+   * name, matching the composer's own model display; sending forks the conversation onto
    * it), and the selected skills. Their ×: the switch chips hand the caret back to the text, a
    * skill just drops.
    */
@@ -3227,9 +3227,10 @@ export function ChatInput({
             key: "model",
             label: modelLabel(pendingModel),
             icon: (
-              <ProviderMark
-                id={pendingModel.provider}
-                label={pendingModel.provider}
+              <ModelMark
+                provider={pendingModel.provider}
+                modelId={pendingModel.modelId}
+                name={modelLabel(pendingModel)}
                 className="size-3.5 shrink-0"
               />
             ),
