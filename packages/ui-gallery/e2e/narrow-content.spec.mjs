@@ -107,3 +107,22 @@ test("tabs come to rest at the same place however late the font arrives", async 
   expect(soon).toBeGreaterThan(0);
   expect(await rest(1500)).toBe(soon);
 });
+
+test("tabs that someone has moved stay there when one gets wider", async ({ page }) => {
+  await open(page, "/agents/docs-expert?tab=overview", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  await expect(list).toBeVisible();
+  const [moved, after] = await list.evaluate(async (el) => {
+    const drawn = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await drawn();
+    el.scrollLeft = el.scrollWidth;
+    await drawn();
+    const moved = el.scrollLeft;
+    el.querySelector('[role="tab"]:not([aria-selected="true"])').append(" and more");
+    await drawn();
+    return [moved, el.scrollLeft];
+  });
+  expect(moved).toBeGreaterThan(0);
+  expect(after).toBe(moved);
+});

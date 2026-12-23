@@ -87,12 +87,14 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
     if (!list || typeof MutationObserver === "undefined") return
     /** Where this left the list, nowhere yet at first; null once it was moved, or another tab chosen. */
     let placed: number | null | undefined
-    const reveal = (glide: boolean) => {
+    const noteMove = () => {
+      if (typeof placed !== "number") return
       // Narrower tabs may have pulled the list back; that is nobody's doing.
-      const room = list.scrollWidth - list.clientWidth
-      const left = typeof placed === "number" ? Math.min(Math.abs(placed), Math.max(0, room)) : null
-      if (left !== null && Math.abs(Math.abs(list.scrollLeft) - left) >= 1) placed = null
-      if (room <= 1) return
+      const left = Math.min(Math.abs(placed), Math.max(0, list.scrollWidth - list.clientWidth))
+      if (Math.abs(Math.abs(list.scrollLeft) - left) >= 1) placed = null
+    }
+    const reveal = (glide: boolean) => {
+      if (list.scrollWidth <= list.clientWidth + 1) return
       const tab = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
       if (!tab) return
       const box = list.getBoundingClientRect()
@@ -125,6 +127,8 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
     // laid the list out.
     const sized = nativeRO
       ? new ResizeObserver((entries) => {
+          noteMove()
+          // A tab's new width moves no list that someone has moved.
           if (placed !== null || entries.some((entry) => entry.target === list)) reveal(false)
         })
       : null
