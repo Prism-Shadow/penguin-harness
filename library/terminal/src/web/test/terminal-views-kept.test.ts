@@ -25,6 +25,8 @@
  *   at the size it was written for, and the shell hears of the new one after it.
  * - Given its panel leaves in the middle of a drag, it settles at the size it left with, also after
  *   what was written meanwhile, and its scrollback has the usual limit again.
+ * - Given the reader leaves and is back before the page has faded, the terminal has the keyboard
+ *   again if it had it, before the message box asks for it.
  * - Given the link of the shell on screen goes down, the panel says so after a second, beside its
  *   tabs, and no longer once the shell has got what was typed meanwhile. Where the mouse
  *   was meanwhile is not told to a program later; whether the terminal has the keyboard is.
@@ -38,7 +40,7 @@ import * as terminal from "@prismshadow/penguin-library-session/web/dock/dock-te
 import { releaseSessionCache } from "@prismshadow/penguin-library-session/web/lib/session-cache-release";
 import { DockPanelProvider } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import type { DockPanelHandle } from "@prismshadow/penguin-library-session/web/dock/panel-context";
-import { AuthProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
+import { AuthProvider, PageArrival, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import {
   click,
   mount,
@@ -171,7 +173,7 @@ afterEach(async () => {
 let seq = 0;
 /** The app with its terminal panel; `show` puts a conversation on screen, or none. */
 async function app({ strict = false } = {}) {
-  const tree = (session: string | null) => {
+  const tree = (session: string | null, arrival: number) => {
     const handle: DockPanelHandle = {
       id: terminal.TERMINAL_PANEL,
       position: "bottom",
@@ -192,20 +194,26 @@ async function app({ strict = false } = {}) {
           AuthProvider,
           null,
           h(TerminalDockRuntime),
-          session === null ? null : h("div", { key: session }, panel),
+          session === null
+            ? null
+            : h(
+                PageArrival.Provider,
+                { key: session, value: arrival },
+                h("div", { "data-dock-area": "" }, h("textarea", { name: "message" }), panel),
+              ),
         ),
       ),
     );
   };
-  const mounted = await mount(tree(null));
-  return async (session: string | null) => {
+  const mounted = await mount(tree(null, 0));
+  return async (session: string | null, arrival = 0) => {
     if (session !== null)
       await run(async () => {
         dock.setDockScope(session);
         terminal.setDockConversation({ sessionId: session, workspace: "/work", machineId: null });
         await refreshTerminals();
       });
-    await mounted.rerender(tree(session));
+    await mounted.rerender(tree(session, arrival));
     await settle();
   };
 }
@@ -596,6 +604,32 @@ it("settles at the size it left with, after leaving in the middle of a drag", as
   expect(read).toEqual([80]);
   expect(stream!.told).toEqual([100]);
   expect(terminal.options.scrollback).toBe(usual);
+});
+
+it("has the keyboard again after a return so quick that its page never hid", async () => {
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1);
+  const field = screen()!.querySelector("textarea");
+  const message = document.querySelector<HTMLTextAreaElement>("[name=message]")!;
+  // A page that leaves is inert, which takes the keyboard from whoever had it.
+  const quickly = async (time: number) => {
+    (document.activeElement as HTMLElement).blur();
+    await show(session!, time);
+  };
+
+  expect(document.activeElement).toBe(field);
+  await quickly(1);
+  expect(document.activeElement).toBe(field);
+
+  message.focus();
+  await quickly(2);
+  expect(document.activeElement, "the composer's own to take").toBe(document.body);
+
+  field!.focus();
+  await quickly(3);
+  expect(document.activeElement).toBe(field);
 });
 
 it("says after a second that the link is down, and hands over what was typed", async () => {

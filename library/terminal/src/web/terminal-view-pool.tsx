@@ -125,6 +125,13 @@ function park(container: HTMLElement): void {
   moveInto(parking, container);
 }
 
+/** Gives terminal `id` the keyboard; a view still opening takes it by itself. */
+export function focusTerminalView(id: string): void {
+  terminalViewContainer(id)
+    .querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")
+    ?.focus({ preventScroll: true });
+}
+
 /** Puts terminal `id`'s view into `body` until the returned function is called. */
 export function showTerminalView(id: string, body: HTMLElement): () => void {
   const release = claimTerminalView(id);
@@ -139,9 +146,7 @@ export function showTerminalView(id: string, body: HTMLElement): () => void {
     });
     sizeObserver.observe(container);
   }
-  container
-    .querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")
-    ?.focus({ preventScroll: true });
+  focusTerminalView(id);
   return () => {
     if (container.parentElement === body) park(container);
     release();

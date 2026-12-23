@@ -46,7 +46,7 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import { S, machineForTerminal } from "@prismshadow/penguin-web/internal";
+import { S, machineForTerminal, usePageArrival } from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -77,6 +77,7 @@ import type { TerminalInfo } from "./terminal-view";
 import {
   dismissEndedTerminal,
   endedTerminals,
+  focusTerminalView,
   showTerminalView,
   subscribeTerminalCloseRequests,
   subscribeTerminalViewStates,
@@ -100,11 +101,30 @@ function TerminalScreen({ id, active }: { id: string; active: boolean }) {
     terminalViewState(active ? id : null),
   );
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  // Whether the terminal was the last in its page to have the keyboard.
+  const typing = useRef(false);
+  useLayoutEffect(() => {
+    const page = bodyRef.current?.closest("[data-dock-area]");
+    const note = ({ target }: Event) => {
+      typing.current = bodyRef.current?.contains(target as Node) === true;
+    };
+    page?.addEventListener("focusin", note);
+    return () => page?.removeEventListener("focusin", note);
+  }, []);
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body || !active) return;
     return showTerminalView(id, body);
   }, [id, active]);
+  // A page brought back within its leave fade never hid: nothing is shown anew, and the composer
+  // is about to take the keyboard, which nobody has.
+  const arrival = usePageArrival();
+  const arrived = useRef(arrival);
+  useLayoutEffect(() => {
+    if (arrived.current === arrival) return;
+    arrived.current = arrival;
+    if (active && typing.current) focusTerminalView(id);
+  }, [arrival, id, active]);
   return (
     <div
       ref={bodyRef}

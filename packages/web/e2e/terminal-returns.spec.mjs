@@ -12,8 +12,9 @@
  * - The panel was dragged taller in the other conversation: the screen fits it from the first frame.
  * - Left in the moment its own panel was dragged: on the return the screen fits as well.
  * - Typing right after the return: the keys arrive in their order.
- * - Ended meanwhile: the first frame has its last screen with a line saying so, nothing starts in
- *   its place, and it is gone the next time.
+ * - Back before the page has faded: what is typed goes to the terminal, not to the message box.
+ * - Ended meanwhile: the first frame has its last screen with a line saying so. The next time the
+ *   panel says that it has ended; nothing starts in its place until the button is pressed.
  * - Through all of it: each shell is attached to once, for its view goes on while it is away.
  */
 import { test, expect } from "@playwright/test";
@@ -215,6 +216,21 @@ test("a terminal is there as it was left when its conversation comes back", asyn
   // The line typed, and what it printed.
   await expect(rows).toContainText(/(one two three four five six.*){2}/s, { timeout: 60_000 });
 
+  await page.evaluate(
+    async (ids) => {
+      const [plain, shell] = ids.map((id) =>
+        document.querySelector(`[data-slot=sidebar] [data-session-id="${id}"]`),
+      );
+      plain.click();
+      await new Promise((passed) => setTimeout(passed, 50));
+      shell.click();
+      await new Promise((passed) => setTimeout(passed, 300));
+    },
+    [plain, shell],
+  );
+  await page.keyboard.type("echo quick\n");
+  await expect(rows).toContainText(/(quick.*){2}/s, { timeout: 60_000 });
+
   await page.keyboard.type("sleep 4; exit 3\n");
   await expect(rows).toContainText("sleep 4; exit 3");
   const started = [];
@@ -230,9 +246,16 @@ test("a terminal is there as it was left when its conversation comes back", asyn
     expect.soft(text).toContain("one two three four five six");
     expect.soft(text).toMatch(said);
   }
+  const panel = pane(page, shell).getByTestId("terminal-panel");
+  for (const _time of [1, 2]) {
+    await away(500);
+    await row(page, shell).click();
+    await expect(panel).toContainText(
+      /The terminal that was open here has ended|之前打开的终端已经结束/,
+    );
+  }
   expect(started, "shells started in its place").toEqual([]);
-  await away(500);
-  await row(page, shell).click();
+  await panel.getByTestId("terminal-new-tab").click();
   await expect(rows).toContainText(/\S/, { timeout: 60_000 });
   await expect(rows).not.toContainText(said);
   expect(attached, "shells attached to a second time").toEqual([...new Set(attached)]);
