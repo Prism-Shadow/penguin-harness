@@ -560,6 +560,14 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
   await bottom.getByTestId("dock-fullscreen").click();
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
   await expect(toolTab(bottom, "workspace")).toHaveAttribute("data-active", "true");
+
+  // Beside the folded sidebar the panel fills the card from its top edge, and has all its corners.
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toBeVisible();
+  const corners = (locator) => locator.evaluate((el) => getComputedStyle(el).borderRadius);
+  const card = await corners(page.locator('[data-slot="shell-card"]'));
+  expect(parseFloat(card)).toBeGreaterThan(0);
+  await expect.poll(() => corners(bottom.locator("[data-dock-content]"))).toBe(card);
 });
 
 test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing that fails says so", async ({

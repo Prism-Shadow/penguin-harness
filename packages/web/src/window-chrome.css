@@ -315,6 +315,13 @@
     > [data-pane="right"] {
     border-start-start-radius: var(--card-radius);
   }
+  .ui-shell[data-sidebar="collapsed"]
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-dock[data-side="bottom"]
+    [data-fullscreen]
+    > [data-dock-content] {
+    border-start-end-radius: var(--card-radius);
+  }
   .ui-shell[data-page-folding] [data-fullscreen="full"] > [data-dock-content] {
     overflow: visible;
   }
