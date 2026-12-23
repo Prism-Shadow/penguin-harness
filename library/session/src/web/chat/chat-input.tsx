@@ -2613,7 +2613,7 @@ export function ChatInput({
       const now = composerUiMirrorRef.current;
       const { text = "", references = [] } = kept ?? now;
       return {
-        text: textAfterSend(text, took.text),
+        text: textAfterSend(text, took),
         references: references.filter((r) => !quoted.includes(r)),
         skills: now.selectedSkills.filter((name) => !took.skills.includes(name)),
       };

@@ -132,6 +132,7 @@ import {
   isUnderWay,
   landedAt,
   latestMark,
+  markAfterEdit,
   messageKey,
   notePosted,
   passOn,
@@ -741,6 +742,7 @@ export function DraftView({
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
+      markRef.current = markAfterEdit(markRef.current, text);
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") idRef.current = randomHex(16);
       const acceptedExample = text === requestedExample.current;

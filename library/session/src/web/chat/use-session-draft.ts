@@ -42,7 +42,14 @@ import {
   type SendingMark,
 } from "./draft-cache";
 import { onPageLeave } from "./on-page-leave";
-import { isUnderWay, messageKey, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
+import {
+  isUnderWay,
+  markAfterEdit,
+  messageKey,
+  noteMark,
+  sentFromStored,
+  type SentDraft,
+} from "./sent-draft";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -209,6 +216,7 @@ export function useSessionDraft(sessionId: string | null): {
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
+      sendingRef.current = markAfterEdit(sendingRef.current, text);
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") idRef.current = newDraftId();
       cancelPending();
