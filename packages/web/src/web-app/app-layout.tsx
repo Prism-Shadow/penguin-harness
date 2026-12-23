@@ -301,20 +301,27 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const [openSearchOnExpand, setOpenSearchOnExpand] = useState(false);
   useEffect(() => {
     const offs = [
-      onCommand("sidebar.toggle", () => {
-        if (!pinnedSidebarOnScreen()) return false;
-        setOpenSearchOnExpand(false);
-        toggleShown();
-      }),
-      onCommand("chat.new", () => {
-        if (!inDefaultMode) return false;
-        newChat();
-      }),
-      onCommand("sessions.search", () => {
-        if (!inDefaultMode || !pinnedSidebarOnScreen() || !shownCollapsed) return false;
-        setOpenSearchOnExpand(true);
-        toggleShown();
-      }),
+      onCommand(
+        "sidebar.toggle",
+        () => {
+          setOpenSearchOnExpand(false);
+          toggleShown();
+        },
+        pinnedSidebarOnScreen,
+      ),
+      onCommand(
+        "chat.new",
+        () => newChat(),
+        () => inDefaultMode,
+      ),
+      onCommand(
+        "sessions.search",
+        () => {
+          setOpenSearchOnExpand(true);
+          toggleShown();
+        },
+        () => inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed,
+      ),
     ];
     return () => {
       for (const off of offs) off();
