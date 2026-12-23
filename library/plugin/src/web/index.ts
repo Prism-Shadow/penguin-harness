@@ -10,7 +10,13 @@ export {
 } from "./plugin-status";
 export type { AgentInstalls, AgentModuleMark } from "./plugin-status";
 
-export { agentInstalls, installsKey, installsOf, useInstalledOn } from "./agent-installs";
+export {
+  agentInstalls,
+  installsKey,
+  installsOf,
+  useInstalledOn,
+  useInstallsAsked,
+} from "./agent-installs";
 
 export {
   askModuleOnAgent,

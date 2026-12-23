@@ -14,6 +14,7 @@ import { getToolBindings, patchToolBinding } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../api/tool-types";
 import { apiErrorText } from "../lib/api-error";
+import { keepEqual } from "../lib/keep-equal";
 import { subscribeUserEvents } from "../lib/amsp/user-events";
 import { onPluginsChanged } from "../lib/project-change-events";
 
@@ -48,7 +49,7 @@ export function useToolBindings(
         const { bindings } = await getToolBindings(projectId, server, signal);
         if (signal.aborted || active.current !== key) return null;
         setFailure(null);
-        setSnapshot({ key, bindings });
+        setSnapshot((held) => keepEqual(held, { key, bindings }));
         return bindings;
       } catch (reason) {
         if (!signal.aborted && active.current === key) {

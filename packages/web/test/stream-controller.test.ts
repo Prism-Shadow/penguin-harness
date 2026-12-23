@@ -73,7 +73,7 @@
  * - Given an older page, loading it adds that page's updates without mixing them into the tail.
  * - Given a reconnect, rebuilding the tail preserves its updates without duplicating them.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isReportable } from "@prismshadow/penguin-ui";
 import {
   approvalDecision,
@@ -536,6 +536,19 @@ describe("in-stream task_state is the authoritative running state (history-closi
       "assistant_text",
       "task_stats",
     ]);
+  });
+
+  it("the same idle said again draws nothing: a conversation that comes back hears it each time", async () => {
+    const onModelChange = vi.fn();
+    const h = createHarness({ onModelChange });
+    const p = h.controller.load();
+    h.resolveLoad(HISTORY_TASK);
+    await p;
+    onModelChange.mockClear();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    expect(onModelChange).toHaveBeenCalledTimes(1);
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    expect(onModelChange).toHaveBeenCalledTimes(1);
   });
 
   it("subscription snapshot running: no early close; only the later idle event closes", async () => {

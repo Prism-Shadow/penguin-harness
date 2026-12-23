@@ -122,18 +122,23 @@ function cellsOf(items: (Place | undefined)[], columns: number) {
 /**
  * Sees to the grids in `root` that have another number of columns now than in `before`. The places in
  * `before` of what changed its cell become those of the cell it is in, and the copies are added
- * there, so what carries a page (fold-carry.ts) carries both with their cells. Such a grid keeps the
- * width it has now all the way, also in a box whose own goes with the fold: `letGo` ends that.
+ * there, so what carries a page (fold-carry.ts) carries both with their cells.
+ *
+ * What moves nothing is left to `lay`, for when all has been read: the copies that lie in a card, and
+ * the width such a grid keeps all the way, also in a box whose own goes with the fold (`letGo` ends
+ * that). Put there at once, they would have the page laid out once more in the frame of the press.
  */
 export function regrid(
   root: HTMLElement,
   before: Map<HTMLElement, Place>,
   placeOf: (el: HTMLElement) => Place,
   { columns, seen }: Grids,
-): { grids: HTMLElement[]; copies: HTMLElement[]; fades: Fade[] } {
+): { grids: HTMLElement[]; copies: HTMLElement[]; fades: Fade[]; lay: () => void } {
   const grids: HTMLElement[] = [];
   /** The copies, each with what it goes into. That is once all are made, so none is copied itself. */
   const made = new Map<HTMLElement, Element>();
+  const layers = new Map<HTMLElement, Element>();
+  const widths = new Map<HTMLElement, string>();
   const fades: Fade[] = [];
   for (const grid of root.querySelectorAll<HTMLElement>(GRIDS)) {
     if (!before.has(grid)) continue;
@@ -144,19 +149,18 @@ export function regrid(
     const [old, cells] = [cellsOf(was, columns.get(grid)!), cellsOf(now, columnsOf(grid))];
     if (old.columns === cells.columns || !old.even || !cells.even) continue;
     const origin = placeOf(grid);
-    const copyOf = (el: Element, into: Element, style: Partial<CSSStyleDeclaration>) => {
+    const copyOf = (el: Element, style: Partial<CSSStyleDeclaration>) => {
       const left = el.cloneNode(true) as HTMLElement;
       for (const named of [left, ...left.querySelectorAll("[id]")]) named.removeAttribute("id");
       left.inert = true;
       left.setAttribute(COPY, "");
       // Once it has faded, until everything is let go of.
       Object.assign(left.style, { position: "absolute", opacity: "0", ...style });
-      made.set(left, into);
       return left;
     };
     /** The copy of what stood at `from`, laid out at `to`, where its cell is now. */
     const copy = (el: HTMLElement, from: Place, to: { x: number; y: number }, width?: number) => {
-      const left = copyOf(el, grid, {
+      const left = copyOf(el, {
         left: `${to.x - origin.x}px`,
         top: `${to.y - origin.y}px`,
         width: `${width ?? from.width}px`,
@@ -166,15 +170,17 @@ export function regrid(
       const card = before.get(el.firstElementChild as HTMLElement);
       if (card !== undefined) before.set(left.firstElementChild as HTMLElement, card);
       before.set(left, { ...from, text: null });
+      made.set(left, grid);
+      grid.style.position = "relative";
       return left;
     };
     /** The copy of the card in `el`, as a layer of the one in `on`. */
-    const layer = (el: HTMLElement, on: HTMLElement) =>
-      copyOf(el.firstElementChild!, on.firstElementChild!, {
-        inset: "0",
-        width: "auto",
-        aspectRatio: "auto",
-      });
+    const layer = (el: HTMLElement, on: HTMLElement) => {
+      const style = { inset: "0", width: "auto", aspectRatio: "auto" };
+      const left = copyOf(el.firstElementChild!, style);
+      layers.set(left, on.firstElementChild!);
+      return left;
+    };
     /** What is in `el` stood `x` and `y` further. */
     const shift = (el: HTMLElement, x: number, y: number) => {
       const at = before.get(el);
@@ -197,8 +203,7 @@ export function regrid(
     if (changed.length > MOST) continue;
     const apart = items.length <= FEW;
     grids.push(grid);
-    const width = `${origin.width}px`;
-    Object.assign(grid.style, { minWidth: width, maxWidth: width, position: "relative" });
+    widths.set(grid, `${origin.width}px`);
     for (const { el, from, to, was: stood } of changed) {
       const shown = seen.get(el) ?? WHOLE;
       const cell = old.at(to[0]!, to[1]!);
@@ -240,7 +245,12 @@ export function regrid(
     }
   }
   for (const [left, into] of made) into.append(left);
-  return { grids, copies: [...made.keys()], fades };
+  const lay = () => {
+    for (const [left, into] of layers) into.append(left);
+    for (const [grid, width] of widths)
+      Object.assign(grid.style, { minWidth: width, maxWidth: width, position: "relative" });
+  };
+  return { grids, copies: [...made.keys(), ...layers.keys()], fades, lay };
 }
 
 export function letGo(grids: readonly HTMLElement[], copies: readonly HTMLElement[]): void {

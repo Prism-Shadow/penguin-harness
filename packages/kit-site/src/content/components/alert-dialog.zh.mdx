@@ -10,7 +10,7 @@ links:
   api: https://base-ui.com/react/components/alert-dialog#api-reference
 ---
 
-{/* en: sha256:15cad50c80f8 */}
+{/* en: sha256:e5adceecb0df */}
 
 <ComponentPreview
   name="alert-dialog-demo"
@@ -77,7 +77,9 @@ AlertDialog
 
 `AlertDialogContent` 是纵向的 flex 布局，不像 shadcn/ui 那样用 grid。要按网格排列子元素，就用带 grid 类名的 `div` 包住它们。
 
-在较宽的屏幕上，放不下的底部按钮会换到第二行。给 `AlertDialogFooter` 加 `sm:flex-nowrap` 可以让它们留在一行。
+底栏和对话框是同一个表面，上方没有色带或分隔线。底栏里的 `outline` 和 `secondary` 按钮是没有描边的柔和填充，所以「取消」照旧用 `variant="outline"`。
+
+三个普通按钮能排在一行。在较宽的屏幕上，放不下的按钮会换到第二行。给 `AlertDialogFooter` 加 `sm:flex-nowrap` 可以让它们留在一行。
 
 从对话框里打开警示对话框时，不会叠加第二层遮罩层。下面的对话框会变暗（`--dialog-nested-dim`），只有警示对话框看起来处于活动状态。从警示对话框里再打开对话框时，它也同样变暗。
 
