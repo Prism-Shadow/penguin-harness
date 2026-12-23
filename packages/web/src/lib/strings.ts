@@ -1806,6 +1806,9 @@ export const zh = {
       moveTo: "移动到…",
       moveForward: "向前移动",
       moveBackward: "向后移动",
+      /** Why it can't be moved further, at the entry's end. */
+      isFirst: "已在最前",
+      isLast: "已在最后",
       removeFromFolder: "移出分组",
       removeFromAppCenter: "从应用中心隐藏",
       viewInSettings: "在 Agent 设置中查看",
@@ -1813,12 +1816,23 @@ export const zh = {
       rename: "重命名",
       dissolve: "解散分组",
       restoreDefault: "恢复默认排列",
+      isDefault: "已是默认",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
       newFolder: "新建分组…",
       /** The first row of the "Move to…" page, back to the menu. */
       back: "返回",
       /** "Move to…": the folders it can join, then the apps it can make a new folder with. */
       toFolders: "移入分组",
+    },
+    /** The line after a change, beside its Undo: what was done first, since a long name is cut. */
+    done: {
+      moved: (name: string) => `已移动「${name}」`,
+      movedInto: (name: string, group: string) => `已将「${name}」移入「${group}」`,
+      grouped: (group: string) => `已新建分组「${group}」`,
+      ungrouped: (group: string) => `已解散分组「${group}」`,
+      renamed: (group: string) => `分组已改名为「${group}」`,
+      hidden: (name: string) => `已在整个项目中隐藏「${name}」`,
+      restored: "已恢复默认排列",
     },
     restoreTitle: "恢复默认排列",
     restoreBody: "应用中心将回到默认顺序：你的排序与分组都会清除，应用本身不受影响。",
@@ -5543,7 +5557,7 @@ export const zh = {
     statusRunning: "运行中",
     statusCompacting: "压缩中",
     /** Settled Session that finished since the user last opened it (the unread dot; a Session already read shows no glyph, so it needs no label). */
-    statusCompletedUnread: "运行完毕，未读",
+    statusCompletedUnread: "运行结束，未读",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => `${n} 个后台任务`,
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
@@ -7086,6 +7100,8 @@ export const zh = {
     empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",
     nodeDone: "已完成",
+    nodeFailed: "失败",
+    nodeStopped: "已停止",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
     openAsSession: "打开为完整对话",
     /** The sign that a subagent waits, where a press goes to its question. */

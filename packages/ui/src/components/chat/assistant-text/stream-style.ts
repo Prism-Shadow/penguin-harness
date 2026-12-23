@@ -122,26 +122,37 @@ function snapshot(): StreamStyle {
   return cached;
 }
 
+/** Whether <html> changed while no reply was mounted to hear it. */
+let missed = false;
+
+function catchUp(): void {
+  const next = nextStreamStyle(cached, readRoot());
+  if (next === cached) return;
+  cached = next;
+  for (const l of listeners) l();
+}
+
+/**
+ * The watch, once begun, is kept: every reply on a page ends its subscription as the page is
+ * hidden and takes it up again as it returns, and to begin afresh is to read the root's computed
+ * style, which works out the style of the whole page coming in, in the middle of its return.
+ * With no reply mounted a change is only noted, and read when one subscribes.
+ */
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (observer === null) {
-    // No one watched <html> while no reply was mounted: catch up once, keeping the same object
-    // when nothing changed in the meantime.
     if (cached !== null) cached = nextStreamStyle(cached, readRoot());
     observer = new MutationObserver(() => {
-      const next = nextStreamStyle(cached, readRoot());
-      if (next === cached) return;
-      cached = next;
-      for (const l of listeners) l();
+      if (listeners.size === 0) missed = true;
+      else catchUp();
     });
     observer.observe(document.documentElement, { attributes: true });
+  } else if (missed) {
+    missed = false;
+    catchUp();
   }
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) {
-      observer?.disconnect();
-      observer = null;
-    }
   };
 }
 

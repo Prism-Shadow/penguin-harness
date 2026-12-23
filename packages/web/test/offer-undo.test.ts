@@ -60,7 +60,7 @@ describe("offerUndo", () => {
     expect(undo).toHaveBeenCalledTimes(1);
   });
 
-  it("lets a newer line take the place of the one before it", async () => {
+  it("undoes what was done in a row in a row, one line at a time", async () => {
     const [first, second] = [vi.fn(), vi.fn()];
     await say("First.", first);
     await say("Second.", second);
@@ -69,6 +69,43 @@ describe("offerUndo", () => {
     await press();
     expect(second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
+    expect(button()).toHaveLength(1);
+    expect(document.body.textContent).toContain("First.");
+    expect(document.body.textContent).not.toContain("Second.");
+    await press();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect((await press()).defaultPrevented).toBe(false);
+  });
+
+  it("withdraws what did not happen, and leaves the one before it", async () => {
+    const [first, second] = [vi.fn(), vi.fn()];
+    await say("First.", first);
+    let withdraw = () => {};
+    await act(async () => void (withdraw = offerUndo("Second.", second)));
+    await act(async () => withdraw());
+    await settle();
+    expect(document.body.textContent).toContain("First.");
+    expect(document.body.textContent).not.toContain("Second.");
+    await press();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+    // Withdrawn once more, it takes nothing of a later offer away.
+    await say("Third.", vi.fn());
+    await act(async () => withdraw());
+    expect(document.body.textContent).toContain("Third.");
+  });
+
+  it("ends them all with the line", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const [first, second] = [vi.fn(), vi.fn()];
+    act(() => offerUndo("First.", first));
+    act(() => offerUndo("Second.", second));
+    await act(async () => vi.advanceTimersByTime(11_000));
+    vi.useRealTimers();
+    expect((await press()).defaultPrevented).toBe(false);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
   });
 
   it("leaves the shortcut to a field with text in it, and to the page once nothing is offered", async () => {

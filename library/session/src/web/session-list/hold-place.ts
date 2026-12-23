@@ -14,6 +14,8 @@
  * The cut has to hold without script because scrolling runs without it. A change to the list
  * cannot: it is made by script, so this one is never late.
  */
+import { reducedMotion, tokenEase, tokenMs } from "../lib/motion-token";
+
 const GROUPS = "[data-session-group]";
 const PANEL = ':scope > [data-slot="collapsible-content"]';
 const ROWS = '[data-sidebar="menu-item"]';
@@ -22,6 +24,8 @@ const ROWS = '[data-sidebar="menu-item"]';
 const PRESSED = "[data-session-group-head], [data-list-more]";
 /** The change a click makes starts within this; one that comes later is not the click's. */
 const ANSWER_MS = 1000;
+/** A folder that has not moved for this long is closed. */
+const CLOSED_MS = 150;
 
 /** Where each group, and each row that shows, stands in the list's length. */
 type Places = Map<HTMLElement, number>;
@@ -46,6 +50,8 @@ export function leastMove(moves: readonly number[]): number {
 export interface HeldPlace {
   /** Makes up for a change to the list now, before anything measures where the rows went. */
   settle: () => void;
+  /** The reader's hand is gone from the list: it has nothing to keep in place for a second click. */
+  letGo: (isGone: () => boolean) => void;
   stop: () => void;
 }
 
@@ -67,12 +73,21 @@ export function holdPlace(
   let clicked: { row: HTMLElement; y: number; at: number } | null = null;
 
   const answering = () => clicked !== null && performance.now() - clicked.at <= ANSWER_MS;
+  /** The list on its way up, and how far it still has to go: its rows are at their places already. */
+  let gliding: Animation | undefined;
+  const ahead = () =>
+    gliding === undefined ? 0 : new DOMMatrix(getComputedStyle(list).transform).m42;
   const onScreen = (row: HTMLElement) =>
-    row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - ahead();
+  const animate = (frames: PropertyIndexedKeyframes): Animation | undefined => {
+    const duration = tokenMs("--duration-spring-spatial-default");
+    if (duration === 0 || reducedMotion() || typeof list.animate !== "function") return undefined;
+    return list.animate(frames, { duration, easing: tokenEase("--ease-spring-effects-default") });
+  };
 
   /**
    * Keeps the list as long as the view needs, or its end would pull a clicked row down as the rows
-   * under it go. The room goes as the reader scrolls away from it.
+   * under it go. The room goes as the reader scrolls away from it, or once their hand is gone.
    */
   const keepRoom = () => {
     const around = scroller.scrollHeight - list.offsetHeight;
@@ -82,6 +97,31 @@ export function holdPlace(
     list.style.minHeight = needed === 0 || filled ? "" : `${needed}px`;
   };
 
+  /** The room on its way out. */
+  let leaving: Animation | undefined;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Left as it is, the room looks like a list with nothing in it. It closes over some frames, and
+   * the browser keeps the end of the list at the end of the view: all of it comes down in one go.
+   */
+  const letGo = (isGone: () => boolean) => {
+    if (list.style.minHeight === "" || !isGone()) return;
+    // Where the list ends is known once the folder is closed.
+    const closing = clicked === null ? 0 : clicked.at + CLOSED_MS - performance.now();
+    if (closing > 0) {
+      clearTimeout(later);
+      later = setTimeout(letGo, closing, isGone);
+      return;
+    }
+    const from = list.offsetHeight;
+    const end = list.lastElementChild?.getBoundingClientRect().bottom ?? 0;
+    const to = end - list.getBoundingClientRect().top;
+    // Before the room goes: in between, the browser would cut the scrolling to what is left.
+    if (from > to) leaving = animate({ minHeight: [`${from}px`, `${to}px`] });
+    clicked = null;
+    list.style.minHeight = "";
+  };
+
   const click = (event: MouseEvent) => {
     const row = event.target instanceof Element ? event.target.closest<HTMLElement>(PRESSED) : null;
     const y = row === null ? -1 : onScreen(row);
@@ -89,6 +129,9 @@ export function holdPlace(
     const seen = row !== null && y >= 0 && y < scroller.clientHeight;
     clicked = seen ? { row, y, at: performance.now() } : null;
     if (seen) keepRoom();
+    leaving?.cancel();
+    gliding?.cancel();
+    atOnce = false;
   };
   /** Whether the clicked row says where the list is to be: not once more came in above it. */
   const holdClicked = (): boolean => {
@@ -101,10 +144,26 @@ export function holdPlace(
     return true;
   };
 
+  /** Whether rows came or went at once since the sizes last changed, and not over frames. */
+  let atOnce = false;
+  /**
+   * "Show less" can leave too few rows above it for it to stay where it was clicked. Then the list
+   * starts from there and goes up in one glide.
+   */
+  const glideUp = () => {
+    if (clicked === null || !answering() || !clicked.row.isConnected) return;
+    const by = clicked.y - onScreen(clicked.row);
+    if (by < 1) return;
+    clicked = null;
+    gliding = animate({ transform: [`translateY(${by}px)`, "none"] });
+    const over = () => (gliding = undefined);
+    gliding?.finished.then(over, over);
+  };
+
   const measure = (): Places => {
     const found: Places = new Map();
     // A group's place is exact: an offset is rounded, and over a folder's frames that would add up.
-    const start = scroller.getBoundingClientRect().top - scroller.scrollTop;
+    const start = scroller.getBoundingClientRect().top - scroller.scrollTop + ahead();
     for (const group of list.querySelectorAll<HTMLElement>(GROUPS)) {
       const top = group.getBoundingClientRect().top - start;
       found.set(group, top);
@@ -125,7 +184,14 @@ export function holdPlace(
   };
 
   const watched = new WeakSet<Element>();
-  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => hold());
+  const sizes =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(() => {
+          hold();
+          if (atOnce) glideUp();
+          atOnce = false;
+        });
   const hold = () => {
     // By the scrolling before the change: a list that got shorter has been moved to its new end.
     if (scroller.scrollTop !== top) scroller.scrollTop = top;
@@ -181,6 +247,7 @@ export function holdPlace(
       const group = target instanceof Element ? target.closest(GROUPS) : null;
       if (group !== null) inside.delete(group);
     }
+    atOnce = true;
     hold();
   };
   const changes = new MutationObserver(changed);
@@ -190,7 +257,11 @@ export function holdPlace(
       const records = changes.takeRecords();
       if (records.length > 0) changed(records);
     },
+    letGo,
     stop: () => {
+      clearTimeout(later);
+      leaving?.cancel();
+      gliding?.cancel();
       list.removeEventListener("click", click, { capture: true });
       scroller.removeEventListener("scroll", scrolled);
       changes.disconnect();

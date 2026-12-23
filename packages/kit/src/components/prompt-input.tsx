@@ -89,6 +89,9 @@ const PromptInputContext = React.createContext<PromptInputContextValue | null>(n
 /** The composer's surface (the rounded InputGroup): the footprint of its toolbar's popups on a phone. */
 const PromptInputSurfaceContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null)
 
+/** The row under the box, for its hints. */
+const PromptInputDetailsContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null)
+
 /** The composer's state, for a part of your own: the staged files and the file dialog. */
 function usePromptInput() {
   const context = React.useContext(PromptInputContext)
@@ -410,22 +413,37 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
   useDetailsFit(localRef)
   useReturnToText(localRef)
   return (
-    <div
-      ref={composedRef}
-      data-slot="prompt-input-details"
-      className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
-      {...props}
-    />
+    <PromptInputDetailsContext.Provider value={localRef}>
+      <div
+        ref={composedRef}
+        data-slot="prompt-input-details"
+        className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
+        {...props}
+      />
+    </PromptInputDetailsContext.Provider>
   )
 }
 
-/** The tooltip of an item in the row: under it, or above it where there is no room. */
+// A higher box is not stepped over: the hint would stand too far from its item.
+const LOW_BOX = 240
+
+/** The way from an item of the row, `height` high and centred in it, up over a low box; else 0. */
+function overLowBox(row: HTMLElement | null | undefined, height: number) {
+  const box = row?.closest("[data-slot=prompt-input-dock]")?.querySelector("[data-slot=prompt-input-group]")
+  if (!row || !box) return 0
+  const at = row.getBoundingClientRect()
+  const way = at.top + (at.height - height) / 2 - box.getBoundingClientRect().top
+  return way > 0 && way <= LOW_BOX ? way + 4 : 0
+}
+
+/** The tooltip of an item in the row: under it, or above a low box where there is no room. */
 function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<typeof TooltipContent>) {
+  const row = React.useContext(PromptInputDetailsContext)
   return (
     <TooltipContent
       side="bottom"
-      // Under the item it uses the item's own padding; above it, it stands clear of the words.
-      sideOffset={({ side }) => (side === "bottom" ? -5 : 0)}
+      // Under the item it uses the item's own padding. Above, it leaves what is being written free.
+      sideOffset={({ side, anchor }) => (side === "bottom" ? -5 : overLowBox(row?.current, anchor.height))}
       collisionPadding={0}
       // Never beside the item: a name as wide as the window would then lie over the row.
       collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}

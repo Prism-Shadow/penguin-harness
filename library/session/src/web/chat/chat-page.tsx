@@ -13,7 +13,8 @@ import { createMainChatView } from "./body/main-chat-view";
 import { renderMainChatToolbar } from "./toolbar/main-chat-toolbar";
 import { VoiceScope } from "./voice/voice-scope";
 import { useSwapFade } from "./presence";
-import { renderMainChatBody } from "./body/main-chat-body";
+import { awaitsHistory, renderMainChatBody } from "./body/main-chat-body";
+import { HistoryWait } from "./history-loading";
 import { renderMainChatDialogs } from "./session/main-chat-dialogs";
 import { SessionUiStateProvider } from "./session-ui-state";
 
@@ -95,7 +96,9 @@ function ChatPageBody({
               sessionId={controller.draft ? undefined : controller.selected?.sessionId}
               active={focused}
             >
-              {renderMainChatBody(view, renderMainChatToolbar(view))}
+              <HistoryWait waiting={awaitsHistory(view)}>
+                {renderMainChatBody(view, renderMainChatToolbar(view))}
+              </HistoryWait>
             </VoiceScope>
           </div>
         </div>

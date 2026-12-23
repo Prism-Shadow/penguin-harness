@@ -9,7 +9,7 @@
  * - `?section=<key>` is a page only the contributions can place (a plugin's page): it is resolved
  *   here, where they are known, and replaced by its place.
  * - A category this viewer does not have resolves like an unknown one, to their first.
- * - Esc leaves Settings for the address it was opened from (settings-escape.ts).
+ * - Esc leaves Settings for the address it was opened from (escape-leaves.ts).
  *
  * Every way off a page with unsaved edits — a category, a search result, back and forward,
  * leaving — is a route change, which the app's NavigationGuard asks about first.
@@ -38,6 +38,7 @@ import {
   settingsRequestPath,
   settingsTargetFor,
   useAuth,
+  useEscapeLeaves,
   type SettingsCategoryKey,
 } from "@prismshadow/penguin-web/internal";
 import { SettingsNavigationProvider, type SettingsNavigation } from "./settings-navigation";
@@ -47,8 +48,7 @@ import {
   rememberSettingsCategory,
   useSettingsHistory,
 } from "./settings-runtime";
-import { useEscapeLeaves } from "./settings-escape";
-import { SettingsNavList } from "./settings-sidebar";
+import { SettingsNavList, useLeaveSettings } from "./settings-sidebar";
 import { useSettingsSearchField } from "./settings-search-field";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsPlace } from "./settings-scroll";
@@ -132,7 +132,7 @@ export function SettingsRoutePage() {
 
 /** The category list as a page of its own: a phone's `/settings`. */
 function SettingsIndex() {
-  useEscapeLeaves();
+  useEscapeLeaves(useLeaveSettings());
   const search = useSettingsSearchField();
   return (
     <PageFrame
@@ -167,7 +167,7 @@ function SettingsFrame({
   const [actions, setActions] = useState<HTMLElement | null>(null);
   /** The room under the page's scroller (`SettingsPageProps.foot`). */
   const [foot, setFoot] = useState<HTMLElement | null>(null);
-  useEscapeLeaves();
+  useEscapeLeaves(useLeaveSettings());
 
   // A page's link to another Settings page (a sandbox backend's line to its plugin's page) goes
   // through the router like any other, so it is guarded and has a history entry.

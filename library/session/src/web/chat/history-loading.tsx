@@ -1,8 +1,9 @@
 /**
  * How a conversation's history coming over from its machine is shown.
  *
- * `HistoryLoading` stands in for the transcript until its newest messages arrive. For the first
- * second it is the skeleton the page always showed, so a fast read never flashes anything else;
+ * `HistoryLoading` stands in for the transcript until its newest messages arrive. Most reads are
+ * over in a few frames, so it says nothing at first and the skeleton (`HistoryBars`) fades in after
+ * that. For the rest of the first second it is all there is, so a fast read flashes nothing else;
  * a conversation on this server keeps the skeleton throughout, since its reads report no
  * progress. Past that second, for a conversation on a machine: the transfer row (where the
  * messages come from, the amount against the whole, a thin bar), centred where the could-not-load
@@ -26,7 +27,7 @@
  * started with), and the link's state is said by what the server reports of it — a machine that
  * is not connected is not one that is slow to answer.
  */
-import { useState } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
 import type { HistoryProgress } from "@prismshadow/penguin-server/api";
 import { Skeleton, Spinner } from "@prismshadow/penguin-kit";
 import { HourglassIcon } from "lucide-react";
@@ -41,6 +42,8 @@ import {
 import { machineAway } from "./machine-away";
 import {
   RetryRow,
+  TRANSCRIPT_COLUMN,
+  TRANSCRIPT_SIDES,
   TransferLine,
   useCountdown,
   useElapsedPast,
@@ -48,6 +51,44 @@ import {
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;
+
+/** How long the page waits before it shows bars: gone again after a few frames, they only flash. */
+const QUIET_MS = 150;
+
+const WaitingSince = createContext<number | null>(null);
+
+/**
+ * Remembers since when the page waits for the conversation it opens, first for its record and then
+ * for its messages: the bars of the second wait stand where those of the first one stood.
+ */
+export function HistoryWait({ waiting, children }: { waiting: boolean; children: ReactNode }) {
+  const [since, setSince] = useState<number | null>(null);
+  if (waiting && since === null) setSince(Date.now());
+  if (!waiting && since !== null) setSince(null);
+  return <WaitingSince value={since}>{children}</WaitingSince>;
+}
+
+/**
+ * The transcript's place while it is read: bars where its first lines will stand, on the same
+ * column, with the scrollbar's gutter kept free as the scroller keeps it.
+ */
+export function HistoryBars() {
+  const since = use(WaitingSince);
+  // Below zero, the fade is that far along when the bars mount.
+  const [delay] = useState(() => QUIET_MS - (since === null ? 0 : Date.now() - since));
+  return (
+    <div
+      className={`animate-in overflow-hidden scrollbar-thin scrollbar-gutter-stable fade-in-0 fill-mode-backwards ${TRANSCRIPT_SIDES}`}
+      style={{ animationDelay: `${delay}ms` }}
+    >
+      <div className={`${TRANSCRIPT_COLUMN} space-y-3`}>
+        <Skeleton className="h-5 w-1/3" />
+        <Skeleton className="h-5 w-2/3" />
+        <Skeleton className="h-5 w-1/2" />
+      </div>
+    </div>
+  );
+}
 
 /**
  * A machine's alias from the live machines account, and whether the account has answered: a
@@ -167,13 +208,7 @@ export function HistoryLoading({
   const machineId = progress?.machineId ?? machineForSession(sessionId);
   const { alias, known } = useMachineAlias(machineId);
   if (!past || machineId === null || !known) {
-    return (
-      <div className="space-y-3 p-6">
-        <Skeleton className="h-5 w-1/3" />
-        <Skeleton className="h-5 w-2/3" />
-        <Skeleton className="h-5 w-1/2" />
-      </div>
-    );
+    return <HistoryBars />;
   }
 
   const away = machineAway(machines.state, machines.settled, machineId);

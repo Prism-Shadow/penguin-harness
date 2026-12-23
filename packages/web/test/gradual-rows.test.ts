@@ -28,6 +28,12 @@ async function frame(): Promise<void> {
 beforeEach(() => {
   frames = [];
   vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  // jsdom has no `matchMedia`; the list asks it whether the reader wants less motion.
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 });
 afterEach(async () => {
   await unmountAll();
@@ -144,8 +150,10 @@ describe("a list drawn a few rows per frame", () => {
   it("reserves the rows' own height for when the browser skips them", async () => {
     await mount(list(3));
     const rows = document.querySelector<HTMLElement>("[data-session-rows]")!;
-    // Three rows of 6.5 units, two gaps of a half.
-    expect(rows.style.getPropertyValue("min-block-size")).toContain("* 20.5)");
+    // Three rows at the kit's height (a finger gets a taller one), two gaps of half a unit.
+    expect(rows.style.getPropertyValue("min-block-size")).toBe(
+      "calc(var(--sidebar-row) * 3 + var(--spacing) * 1)",
+    );
   });
 
   it("keeps a waiting row out of what a screen reader reads", async () => {

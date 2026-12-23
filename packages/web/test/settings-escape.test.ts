@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Escape in Settings (library/setting/src/web/settings-escape.ts), with the sidebar beside the
+ * Escape in Settings (lib/escape-leaves.ts), with the sidebar beside the
  * page as the app draws them.
  *
  * - It leaves Settings from wherever the focus is: nothing focused, a category, a switch, a

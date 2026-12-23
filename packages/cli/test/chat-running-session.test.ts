@@ -61,8 +61,8 @@
  *   that comes when it is back already stops the Task as ever.
  * - Given the server was away while the chat waited at its prompt, then nothing is said, and the
  *   next message goes through and is followed.
- * - Given the server is back without the Session, then the chat says once that the run is lost
- *   and gives the prompt back.
+ * - Given the server is back without the Session, then the chat says once what the server answers,
+ *   at once and not as a lost connection, and gives the prompt back.
  */
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1090,7 +1090,7 @@ describe("chat while its server is away", () => {
     expect(chat.printed()).not.toContain(away);
   });
 
-  it("says once that the run is lost when the server is back without the Session", async () => {
+  it("passes on once what the server says when it is back without the Session", async () => {
     runningSession();
     const chat = await resumeRunning();
     server.vanish();
@@ -1099,9 +1099,12 @@ describe("chat while its server is away", () => {
     const prompt = chat.next("> ");
     server.comeBack();
     await prompt();
+    const asked = pauses.length;
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(occurrences(chat.printed(), lost)).toBe(1);
+    expect(occurrences(chat.printed(), "Session does not exist.")).toBe(1);
+    expect(chat.printed()).not.toContain(lost);
     expect(chat.printed()).not.toContain(back);
+    expect(pauses).toHaveLength(asked); // nothing goes on asking
     chat.type("/exit\n");
     await chat.done;
   });

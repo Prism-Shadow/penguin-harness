@@ -234,21 +234,24 @@ describe("one conversation for another", () => {
     expect([waits(), stand()]).toEqual([false, []]);
   });
 
-  it("is shown with everything that moved in it at its end, but for what never ends", async () => {
+  it("is shown with what moved in it at its end, but for what never ends or has not begun", async () => {
     await opens();
-    const motion = (endTime: number) => ({
+    const motion = (endTime: number, delay = 0) => ({
       timeline: document.timeline,
-      effect: { getComputedTiming: () => ({ endTime }) },
+      effect: { getComputedTiming: () => ({ endTime, delay, localTime: 80 }) },
       finish: vi.fn(),
     });
     const [fade, spinner] = [motion(232), motion(Infinity)];
-    slot("chat:b").getAnimations = () => [fade, spinner] as unknown as Animation[];
+    const [late, begun] = [motion(300, 150), motion(300, 60)];
+    slot("chat:b").getAnimations = () => [fade, spinner, late, begun] as unknown as Animation[];
     await frame();
     expect(fade.finish).not.toHaveBeenCalled();
     load();
     await frame();
     expect(fade.finish).toHaveBeenCalledTimes(1);
+    expect(begun.finish).toHaveBeenCalledTimes(1);
     expect(spinner.finish).not.toHaveBeenCalled();
+    expect(late.finish).not.toHaveBeenCalled();
   });
 
   it("does not stand for one that has to fetch its messages: it is there from the first frame", async () => {

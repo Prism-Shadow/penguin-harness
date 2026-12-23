@@ -36,7 +36,7 @@ import { pageTableFor } from "../src/web-app/contributions";
 import type { WebAppPage } from "../src/web-app/page-table";
 import { AGENT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
-import { button, click, menuItem, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, entryWords, menuItem, unmountAll, waitFor } from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { hint } from "./helpers/kit-dom";
 
@@ -108,12 +108,10 @@ const tile = (key: string) =>
 /** A kit menu row by its text (a submenu's trigger included). */
 const menuRow = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].find(
-    (row) => row.textContent?.trim() === label,
+    (row) => entryWords(row) === label,
   )!;
 const menuRows = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map(
-    (row) => row.textContent?.trim() ?? "",
-  );
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map(entryWords);
 
 async function openMenu(target: HTMLElement): Promise<void> {
   await act(async () => {
@@ -157,7 +155,6 @@ it("offers only opening and arranging on a system app, and moves it into an exis
     en.appCenter.menu.moveTo,
     en.appCenter.menu.moveForward,
     en.appCenter.menu.moveBackward,
-    en.appCenter.menu.restoreDefault,
   ]);
   await click(menuRow(en.appCenter.menu.moveTo));
   await click(menuItem(folder.name));

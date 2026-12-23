@@ -42,7 +42,8 @@ export function RecentRow<T>({
     if (!hasNativeResizeObserver()) measure();
     if (typeof ResizeObserver === "undefined") return;
     let first = true;
-    // The first count lands before the first paint, so the row never paints a surplus line.
+    // A first count that drops a card lands before the first paint, so the row never paints a
+    // surplus line; one that drops none can wait, and the row isn't drawn twice in that frame.
     // On Activity hide/reveal with the exact same width, skip getComputedStyle and flushSync.
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? -1;
@@ -51,7 +52,7 @@ export function RecentRow<T>({
         return;
       }
       if (width > 0) lastWidthRef.current = width;
-      if (first) flushSync(measure);
+      if (first && (columnsOf(element) ?? Infinity) < element.childElementCount) flushSync(measure);
       else measure();
       first = false;
     });

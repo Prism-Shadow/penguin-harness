@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   Command,
   CommandDialog,
@@ -152,5 +152,42 @@ describe("CommandDialog", () => {
     const title = document.getElementById(dialog.getAttribute("aria-labelledby")!)
     expect(title?.textContent).toBe("Choose agent")
     expect(dialog.contains(title)).toBe(true)
+  })
+})
+
+describe("scrolling to the lit item", () => {
+  it("follows keys pressed in the menu or in its message box, and nothing else", () => {
+    const seen = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {})
+    const list = (
+      <Command>
+        <CommandInput placeholder="Search" />
+        <CommandList>
+          <CommandItem>One</CommandItem>
+        </CommandList>
+      </Command>
+    )
+    const el = render(
+      <>
+        <button type="button">Elsewhere</button>
+        {list}
+        <form data-slot="prompt-input">
+          {list}
+          <textarea />
+        </form>
+      </>
+    )
+    const [alone, inBox] = el.querySelectorAll<HTMLElement>('[data-slot="command-item"]')
+    const scrolls = (item: HTMLElement, focus: string) => {
+      el.querySelector<HTMLElement>(focus)!.focus()
+      seen.mockClear()
+      item.scrollIntoView({ block: "nearest" })
+      return seen.mock.calls.length > 0
+    }
+    expect(scrolls(alone, "button")).toBe(false)
+    expect(scrolls(alone, "input")).toBe(true)
+    expect(scrolls(alone, "textarea")).toBe(false)
+    expect(scrolls(inBox, "button")).toBe(false)
+    expect(scrolls(inBox, "textarea")).toBe(true)
+    seen.mockRestore()
   })
 })

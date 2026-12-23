@@ -135,6 +135,7 @@ Before the Recall button sits an **Interrupt** text link. It works like sending 
 
 - A steering message that already reached the agent cannot be recalled, and neither can a follow-up that has started.
 - When the run ends before a steering message is delivered, for example because you pressed **Stop** while a tool was running, the message returns to the composer by itself, attachments and all.
+- When the server stops before the agent has received your messages, for example because you quit the desktop app, the run they were for is over and none of them is sent. They return to the composer the next time you open the conversation: in the order you sent them, as one text, with their attachments. A message the agent had already received stays in the conversation and does not come back.
 
 ### Approve tool calls
 
@@ -286,7 +287,7 @@ The chat page has two docks for panels: the right sidebar and the bottom panel. 
 
 Each conversation remembers its own panel layout in this browser, and switching conversations restores it. Hiding a dock keeps its panels as they were, including unsaved edits. While a subagent waits for approval, an hourglass marks the button of the dock that holds the Agents panel, or the **Right sidebar** button when the panel is closed. A press on the marked button of a closed panel goes to the request.
 
-To make a dock as large as it goes, select **Full screen** in its header, or drag its edge past the widest (for the bottom panel, tallest) it can be. The right sidebar then covers the conversation and the bottom panel grows up to the toolbar; the toolbar with the title and statistics, and the sidebar on the left, stay where they are. Its tabs and **Add panel** keep working. To come back, select **Exit full screen** in the same place, or drag the edge back. Full screen also ends when you switch conversations, hide the dock or close its last tab, or when a panel opens in a dock it covers.
+To make a dock as large as it goes, select **Full screen** in its header, or drag its edge past the widest (for the bottom panel, tallest) it can be. The right sidebar then covers the conversation and the bottom panel grows up to the toolbar; the toolbar with the title and statistics, and the sidebar on the left, stay where they are. Its tabs and **Add panel** keep working. To come back, press Esc, select **Exit full screen** in the same place, or drag the edge back. In a terminal and in an app, Esc is theirs. Full screen also ends when you switch conversations, hide the dock or close its last tab, or when a panel opens in a dock it covers.
 
 ### Open panels with the shortcuts launcher
 
@@ -432,7 +433,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+N | Start a new chat |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
 | Ctrl+Shift+F | Find in every area on screen |
-| Ctrl+Z | While a notice with **Undo** is showing, undo what it names |
+| Ctrl+Z | While a notice with **Undo** is showing, undo what it names; press again for the change before it |
 | Ctrl+Alt+1 | Show or hide the sidebar |
 | Ctrl+Alt+2 | Show or hide the right sidebar |
 | Ctrl+Alt+3 | Show or hide the bottom panel |

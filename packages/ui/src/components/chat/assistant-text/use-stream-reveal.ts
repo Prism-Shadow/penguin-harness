@@ -19,6 +19,9 @@
  * once the reveal has caught up — the stream paused, or ended — the last runs are let go when
  * they have finished fading, with a single render, so the text they sat in is plain again.
  *
+ * A stream whose view goes away midway (the reader opens another conversation) leaves what was on
+ * screen behind (`LeftMidway`), and the view that brings it back starts there.
+ *
  * The pacing state lives in a ref the loop advances and the render reads; a counter state
  * re-renders the owner when the prefix changes. A theme switch mid-stream carries on from
  * whatever was on screen: under `instant` the ref is kept level with the text, so switching to a
@@ -29,6 +32,7 @@ import { usePrefersReducedMotion } from "../../../motion/use-reduced-motion";
 import type { RevealArrival } from "../../content/prose/stream-arrivals";
 import { effectiveReveal, useStreamStyle } from "./stream-style";
 import {
+  LeftMidway,
   noteArrival,
   receiveText,
   revealFrameMs,
@@ -47,6 +51,7 @@ export interface StreamRevealView {
 }
 
 const NONE: readonly RevealArrival[] = [];
+const leftMidway = new LeftMidway();
 
 interface Pacer {
   state: RevealState;
@@ -69,10 +74,11 @@ export function useStreamReveal(text: string, streaming: boolean): StreamRevealV
   const pacerRef = useRef<Pacer | null>(null);
   if (pacerRef.current === null) {
     const now = performance.now();
-    const state = startReveal(text, now, { streaming: streaming && paced, rate });
+    const seen = streaming && paced ? leftMidway.seen(text) : 0;
+    const state = startReveal(text, now, { streaming: streaming && paced, rate }, seen);
     pacerRef.current = {
       state,
-      shown: visibleLength(state, mode, streaming, now),
+      shown: Math.max(visibleLength(state, mode, streaming, now), seen),
       shownAt: now,
       arrivals: NONE,
     };
@@ -135,6 +141,13 @@ export function useStreamReveal(text: string, streaming: boolean): StreamRevealV
       if (release !== 0) window.clearTimeout(release);
     };
   }, [text, streaming, paced, mode, rate, fadeMs]);
+
+  const live = useRef("");
+  live.current =
+    paced && (streaming || pacerRef.current.shown < text.length)
+      ? text.slice(0, pacerRef.current.shown)
+      : "";
+  useEffect(() => () => leftMidway.leave(live.current), []);
 
   if (!paced) return { revealed: text, arrivals: NONE };
   const pacer = pacerRef.current;
