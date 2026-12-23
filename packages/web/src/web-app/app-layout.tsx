@@ -1,4 +1,4 @@
-import { backgroundStyle, useBackground } from "../state/background";
+import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/background";
 /**
  * The app's layout route, the kit's app-shell block bound to the app's state:
  *
@@ -79,7 +79,7 @@ import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard } from "./shell-fold";
-import { WindowNav } from "./window-chrome";
+import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
@@ -90,7 +90,9 @@ const DEFAULT_SIDEBAR_WIDTH = "20rem";
 /**
  * The narrowest the reader can drag it: a session row's title floor, two marks and its state
  * still fit (the list drops a marked row's time below 17rem, main-session-row.tsx). A width kept
- * from before this floor is drawn at it.
+ * from before this floor is drawn at it. In macOS's window the row over it also holds the traffic
+ * lights, the fold control, back and forward side by side; zoomed out, the page's pixels shrink
+ * and the lights do not, so the floor grows by what they take more (`useSidebarMinWidth`).
  */
 const SIDEBAR_MIN_WIDTH = 232;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -132,17 +134,20 @@ function rootFontPx(): number {
   return px;
 }
 
+function useSidebarMinWidth(): number {
+  return SIDEBAR_MIN_WIDTH + Math.ceil(useTrafficLightsGrowth());
+}
+
 /** The expanded column's width in px: the dragged width, else the app's own (20rem). */
-function expandedSidebarPx(dragged: number | null): number {
-  if (dragged !== null) return Math.max(SIDEBAR_MIN_WIDTH, dragged);
-  return 20 * rootFontPx();
+function expandedSidebarPx(dragged: number | null, min: number): number {
+  return Math.max(min, dragged ?? 20 * rootFontPx());
 }
 
 /**
  * Whether the open right dock would crowd the chat beside the expanded column, re-read on every
  * dock change and window resize. A boolean snapshot, so the shell re-renders only when it flips.
  */
-function useDockCrowdsChat(dragged: number | null): boolean {
+function useDockCrowdsChat(dragged: number | null, min: number): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const off = dock.subscribeDock(onChange);
@@ -154,7 +159,7 @@ function useDockCrowdsChat(dragged: number | null): boolean {
     },
     () =>
       pinnedSidebarOnScreen() &&
-      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged)),
+      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min)),
   );
 }
 
@@ -263,6 +268,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
+  const sidebarMin = useSidebarMinWidth();
   // The command palette's way back to a closed download window (the window itself floats in the
   // app's corner column, web-app/corner-stack.tsx).
   useDownloadsPalette();
@@ -320,18 +326,22 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       fullScreen={fullScreen}
       wallpaper={background.image !== null}
       sidebarWidth={sidebarWidth.width}
+      sidebarMin={sidebarMin}
       inDefaultMode={inDefaultMode}
     >
       {/* The keyboard's first stop: past the title bar and the sidebar to the page
             (p4-r1-a11y-005). The target is PageArea's <main>. */}
       <AppShellSkipLink target={PAGE_MAIN_ID} />
       {background.image !== null && (
-        <div
-          aria-hidden="true"
-          data-wallpaper-layer
-          className="pointer-events-none absolute inset-0"
-          style={backgroundStyle(background.image, background.settings)}
-        />
+        <>
+          <style>{pinnedHeadsRule(background.image, background.settings)}</style>
+          <div
+            aria-hidden="true"
+            data-wallpaper-layer
+            className="pointer-events-none absolute inset-0"
+            style={backgroundStyle(background.image, background.settings)}
+          />
+        </>
       )}
       {!fullScreen && <WindowNav />}
       <AppShellBody>
@@ -343,7 +353,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                   it out would restyle the whole column on the press. A double click drops the kept
                   width, so the column follows the app's own again. */}
             <SidebarResizeHandle
-              min={SIDEBAR_MIN_WIDTH}
+              min={sidebarMin}
               max={SIDEBAR_MAX_WIDTH}
               onValueCommitted={sidebarWidth.onChange}
               onReset={() => sidebarWidth.onChange(null)}
@@ -459,6 +469,7 @@ function FoldingShell({
   fullScreen,
   wallpaper,
   sidebarWidth,
+  sidebarMin,
   inDefaultMode,
   children,
 }: {
@@ -467,6 +478,8 @@ function FoldingShell({
   wallpaper: boolean;
   /** The width the reader dragged the sidebar to, or null for the app's own. */
   sidebarWidth: number | null;
+  /** The narrowest it is drawn, in px. */
+  sidebarMin: number;
   /** The sidebar's default mode is current: its New chat and session search are on screen. */
   inDefaultMode: boolean;
   children: ReactNode;
@@ -479,7 +492,7 @@ function FoldingShell({
   // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
   // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
   // persisted, so the stored preference stays the reader's own.
-  const dockCrowds = useDockCrowdsChat(sidebarWidth);
+  const dockCrowds = useDockCrowdsChat(sidebarWidth, sidebarMin);
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!dockCrowds) setHeld(false);
@@ -539,8 +552,8 @@ function FoldingShell({
         {
           "--sidebar-width":
             sidebarWidth === null
-              ? DEFAULT_SIDEBAR_WIDTH
-              : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth)}px`,
+              ? `max(${DEFAULT_SIDEBAR_WIDTH}, ${sidebarMin}px)`
+              : `${Math.max(sidebarMin, sidebarWidth)}px`,
           "--sidebar-width-icon": "calc(var(--spacing) * 10.5)",
         } as CSSProperties
       }

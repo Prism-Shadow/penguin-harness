@@ -9,8 +9,13 @@
  *   keys typed during lookup, during the upgrade and after the socket opens.
  * - Closing a view during attach discards its input, even if the same terminal reopens.
  * - An open socket holds keys and paste operations in order until its Restore is parsed.
+ * - A view looked at again asks its open socket for a sign of life, and holds what is typed until
+ *   there is one. Without one it takes a new link, which gets all of it, once. If the link is
+ *   down, it reattaches at once.
  * - Clipboard reads reserve input in gesture order; a denied read releases later keys,
- *   and a read from a lost connection cannot deliver its text to a reattached shell.
+ *   also when the link goes down before the read is done.
+ * - What is typed while the link is down waits for it, and reaches the shell in order and once,
+ *   however often the link comes and goes. If the shell is gone by then, nobody gets it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -146,15 +151,16 @@ describe("terminal connection", () => {
     denied();
     expect(socket.inputText()).toBe("pasted!");
 
-    const stale = h.connection.reserveInput();
-    send("old");
+    const slow = h.connection.reserveInput();
+    send(" after it");
     socket.drop();
     h.connection.wake();
     await settle();
     h.sockets[1]!.open();
-    stale(() => send("old paste"));
-    send("new");
-    expect(h.sockets[1]!.inputText()).toBe("new");
+    expect(h.sockets[1]!.inputText()).toBe("");
+    slow(() => send("slow paste"));
+    send(" and more");
+    expect(h.sockets[1]!.inputText()).toBe("slow paste after it and more");
   });
 
   it("delivers each opening view's complete input to its own terminal", async () => {
@@ -173,7 +179,7 @@ describe("terminal connection", () => {
     a.connection.send(input("ho A"));
     socketB.open();
     expect(socketB.inputText()).toBe("echo B\r");
-    expect(socketA.sent).toEqual([]);
+    expect(socketA.inputText()).toBe("");
     socketA.open();
     a.connection.send(input("\r"));
     expect(socketA.inputText()).toBe("echo A\r");
@@ -182,7 +188,7 @@ describe("terminal connection", () => {
     a.connection.wake();
     await settle();
     a.sockets[1]!.open();
-    expect(a.sockets[1]!.sent).toEqual([]);
+    expect(a.sockets[1]!.inputText()).toBe("");
   });
 
   it("discards a closed view's input when the same terminal reopens", async () => {
@@ -200,7 +206,7 @@ describe("terminal connection", () => {
     await settle();
     first.sockets[0]!.open();
     reopened.sockets[0]!.open();
-    expect(first.sockets[0]!.sent).toEqual([]);
+    expect(first.sockets[0]!.inputText()).toBe("");
     expect(reopened.sockets[0]!.inputText()).toBe("echo reopened\r");
   });
 
@@ -221,10 +227,10 @@ describe("terminal connection", () => {
     const current = h.sockets[1]!;
     current.open(false);
     parses[0]!();
-    expect(current.sent).toEqual([]);
+    expect(current.inputText()).toBe("");
     current.deliver(TerminalOpcode.Restore);
     send(" after");
-    expect(current.sent).toEqual([]);
+    expect(current.inputText()).toBe("");
     expect(h.statuses.at(-1)?.status).toBe("reconnecting");
     parses[1]!();
     expect(current.inputText()).toBe("before paste after");
@@ -433,19 +439,120 @@ describe("terminal connection", () => {
     expect(socket.closed).toBe(false);
   });
 
-  it("drops input typed into a gap rather than replaying it later", async () => {
+  it("sends what is typed into a view looked at again once the server has answered", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const type = (text: string) => h.connection.send(encodeFrame(TerminalOpcode.Input, text));
+    h.connection.start();
+    await settle();
+    const socket = h.sockets[0] as FakeSocket;
+    socket.open();
+    socket.deliver(TerminalOpcode.Pong, "1");
+
+    h.connection.wake();
+    type("echo ");
+    await vi.advanceTimersByTimeAsync(4_000);
+    h.connection.wake(); // left and looked at again meanwhile
+    expect(socket.inputText()).toBe("");
+    socket.deliver(TerminalOpcode.Pong, "2");
+    type("x\r");
+    expect(socket.inputText()).toBe("echo x\r");
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.sockets).toHaveLength(1);
+    expect(socket.closed).toBe(false);
+  });
+
+  it("gives what was typed into a silently dead link to the next one, once", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const type = (text: string) => h.connection.send(encodeFrame(TerminalOpcode.Input, text));
+    h.connection.start();
+    await settle();
+    const dead = h.sockets[0] as FakeSocket;
+    dead.open();
+    dead.deliver(TerminalOpcode.Pong, "1");
+
+    h.connection.wake();
+    type("echo ");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(dead.closed).toBe(true);
+    type("x");
+    await vi.advanceTimersByTimeAsync((RETRY_DELAYS_MS[0] as number) * 1.2);
+    h.sockets[1]?.open();
+    type("\r");
+
+    expect(h.sockets.map((socket) => socket.inputText())).toEqual(["", "echo x\r"]);
+  });
+
+  it("holds nothing back for a server that answers no probe", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.connection.start();
+    await settle();
+    const socket = h.sockets[0] as FakeSocket;
+    socket.open();
+
+    h.connection.wake();
+    h.connection.send(encodeFrame(TerminalOpcode.Input, "x"));
+    expect(socket.inputText()).toBe("x");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(socket.closed).toBe(false);
+  });
+
+  it("knows from the start whether a server answers", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.connection.start();
+    await settle();
+    const socket = h.sockets[0] as FakeSocket;
+    socket.open();
+
+    expect(socket.opcodes()).toEqual([TerminalOpcode.Ping]);
+  });
+
+  it("keeps what is typed while the link is down, and sends it once and in order", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const type = (text: string) => h.connection.send(encodeFrame(TerminalOpcode.Input, text));
+    h.connection.start();
+    await settle();
+    h.sockets[0]?.open();
+    type("before ");
+    h.sockets[0]?.drop();
+
+    type("echo ");
+    await vi.advanceTimersByTimeAsync((RETRY_DELAYS_MS[0] as number) * 1.2);
+    h.sockets[1]?.drop();
+    type("x\r");
+    await vi.advanceTimersByTimeAsync((RETRY_DELAYS_MS[1] as number) * 1.2);
+    h.sockets[2]?.open();
+    type("y");
+    h.sockets[2]?.drop();
+    h.connection.wake();
+    await settle();
+    h.sockets[3]?.open();
+
+    expect(h.sockets.map((socket) => socket.inputText())).toEqual(["before ", "", "echo x\ry", ""]);
+  });
+
+  it("gives what was typed to nobody once the shell is gone", async () => {
     vi.useFakeTimers();
     const h = harness();
     h.connection.start();
     await settle();
     h.sockets[0]?.open();
     h.sockets[0]?.drop();
+    h.connection.send(encodeFrame(TerminalOpcode.Input, "echo x\r"));
 
-    h.connection.send(encodeFrame(TerminalOpcode.Input, "echo reconnect\r"));
+    h.setPresent(false);
     await vi.advanceTimersByTimeAsync((RETRY_DELAYS_MS[0] as number) * 1.2);
-    h.sockets[1]?.open();
+    h.setPresent(true);
+    h.connection.wake();
+    await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(h.sockets[1]?.sent).toEqual([]);
+    expect(h.statuses.at(-1)?.status).toBe("error");
+    expect(h.sockets).toHaveLength(1);
   });
 
   it("stops for good once the pane is gone", async () => {
