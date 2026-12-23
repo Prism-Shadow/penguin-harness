@@ -205,7 +205,7 @@ function FaceRow<T extends string>({
       className="scroll-mt-6"
     >
       <SettingsRow icon={icon} label={label} labelId={id} description={description} rowId={id} />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(6.5rem,40%),1fr))] gap-3 px-4 pt-1 pb-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(6rem,40%),1fr))] gap-3 px-4 pt-1 pb-4">
         <PictureChoices
           value={value}
           onChange={onChange}
