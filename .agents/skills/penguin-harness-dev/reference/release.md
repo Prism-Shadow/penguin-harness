@@ -199,7 +199,9 @@ What the workflow does differently is in the header of `release.yml`: a GitHub p
 - **A plugin with its own version is published for good.** npm gets Computer Use under `rc`, at the
   version the release will carry, so a later change to it needs the next version. The release then
   finds it on npm and warns that npm's `latest` of it still names the old one; a maintainer moves it
-  with the command in that warning.
+  with the command in that warning. The plugin's file also holds a piece of core, which
+  `check-plugin-versions.mjs` does not see: before any tag, look at the "npm packaging" job of the
+  branch's CI, and raise the plugin's version if it warns that npm has it with other bytes.
 
 Afterwards, check that nothing released moved:
 

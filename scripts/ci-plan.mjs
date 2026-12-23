@@ -137,6 +137,7 @@ const CI_ONLY = new Map([
   ["scripts/test/release-channel.test.mjs", null],
   ["scripts/test/publish-candidate-release.test.mjs", null],
   ["scripts/test/release-npm-publish.test.mjs", null],
+  ["scripts/test/workflow-steps.mjs", null],
   ["scripts/test/publish-release-to-oss.test.mjs", null],
 ]);
 /**

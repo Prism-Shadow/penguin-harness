@@ -24,12 +24,15 @@ case "$dist_tag" in
     ;;
 esac
 
-# A release names no dist-tag: npm applies `latest`, and still refuses a version older than the one
-# that holds it.
-tag_args=()
-if [ "$dist_tag" = rc ]; then tag_args=(--tag rc); fi
-
 on_npm() { npm view "$1" "$2" 2>/dev/null || true; }
+
+# Whether npm's latest of $1 is known and below $2, a plain x.y.z.
+latest_below() {
+  local latest
+  latest="$(on_npm "$1" dist-tags.latest)"
+  [ -n "$latest" ] && [ "$latest" != "$2" ] &&
+    [ "$(printf '%s\n' "$latest" "$2" | sort -V | head -n 1)" = "$latest" ]
+}
 
 published=()
 for file in "$dir"/*.tgz; do
@@ -43,7 +46,7 @@ for file in "$dir"/*.tgz; do
   version="$(field version)"
   integrity="sha512-$(openssl dgst -sha512 -binary "$file" | base64 -w0)"
   if [ -z "$(on_npm "$name" name)" ]; then
-    echo "::error::$name has never been published to npm. Publish $(basename "$file") once by hand (npm publish <file> --access public), set its Trusted Publisher to this workflow and the npm environment, then re-run this job."
+    echo "::error::npm does not know $name, or did not answer: re-run this job once. If the name has never been published, publish $(basename "$file") once by hand (npm publish <file> --access public), set its Trusted Publisher to this workflow and the npm environment, then re-run this job."
     exit 1
   fi
   existing="$(on_npm "$name@$version" dist.integrity)"
@@ -53,8 +56,9 @@ for file in "$dir"/*.tgz; do
     fi
     echo "$name@$version already on the registry, skipping."
     # A candidate published it under `rc`, and trusted publishing may not move a tag alone.
-    if [ "$dist_tag" = latest ] && [ "$(on_npm "$name" dist-tags.latest)" != "$version" ]; then
-      echo "::warning::npm's latest of $name is not $version, which this release carries. A maintainer moves it once: npm dist-tag add $name@$version latest"
+    # An older release dispatched again finds latest above its own version, where it belongs.
+    if [ "$dist_tag" = latest ] && latest_below "$name" "$version"; then
+      echo "::warning::npm's latest of $name is below $version, which this release carries. A maintainer moves it once: npm dist-tag add $name@$version latest"
     fi
     continue
   fi
@@ -64,6 +68,13 @@ for file in "$dir"/*.tgz; do
     /*) spec="$file" ;;
     *) spec="./$file" ;;
   esac
+  # Left to its default, npm compares a version with the highest it has, one a candidate put under
+  # `rc` included, and refuses a hotfix below it. So a release names `latest` when that moves it
+  # forward. When it would not, npm is left to refuse.
+  tag_args=()
+  if [ "$dist_tag" = rc ] || latest_below "$name" "$version"; then
+    tag_args=(--tag "$dist_tag")
+  fi
   npm publish "$spec" ${tag_args[@]+"${tag_args[@]}"} --provenance --access public
   published+=("$name@$version")
 done

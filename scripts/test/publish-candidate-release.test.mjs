@@ -5,10 +5,13 @@
  * - a pattern that matches no built file publishes nothing: the job made less than a release holds;
  * - run again on a candidate that is public and complete, it changes nothing and succeeds;
  * - an answer that may pass (HTTP 502) is asked for again;
- * - a release, or a tag GitHub holds no draft for, is refused.
+ * - a release, a tag GitHub holds no draft for, and one it holds two for are refused.
+ * And the workflow around it: check-release takes a draft for a release still to be made, and the
+ * release job's last steps, run in the order of the file with the release action's own habit of
+ * publishing a pre-release before its files, end with a candidate that is public and complete.
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -16,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { steps } from "./workflow-steps.mjs";
 
 const script = fileURLToPath(new URL("../publish-candidate-release.mjs", import.meta.url));
 const TAG = "v0.3.0-rc.1";
@@ -145,4 +149,67 @@ it("refuses a release, and a tag GitHub holds nothing for", async () => {
   assert.equal(release.status, 1);
   assert.deepEqual(release.changes, []);
   assert.equal((await run([])).status, 1);
+});
+
+it("refuses two drafts of one candidate, either of which may be the incomplete one", async () => {
+  const { status, output, changes } = await run([draft(complete()), draft([], { id: 8 })]);
+  assert.equal(status, 1);
+  assert.match(output, /Delete the drafts/);
+  assert.deepEqual(changes, []);
+});
+
+it("the release job ends with a candidate that is public and complete, and with a release as before", async () => {
+  for (const [tag, candidate] of [
+    [TAG, "true"],
+    ["v0.3.0", "false"],
+  ]) {
+    const releases = [];
+    const contexts = {
+      needs: { "check-release": { outputs: { candidate } } },
+      github: { event_name: "push", ref_name: tag, token: "unused" },
+      steps: { notes: { outputs: {} } },
+    };
+    for (const step of steps("release", "Publish GitHub Release", contexts)) {
+      if (step.uses?.startsWith("softprops/action-gh-release@")) {
+        // The action: a draft takes the files and is published after them unless it was asked to
+        // stay one; a pre-release that was not asked for as a draft is public before its files,
+        // and an immutable release then takes none.
+        const prerelease = step.with.prerelease === "true";
+        const asked = step.with.draft === "true";
+        const lost = prerelease && !asked;
+        releases.push(
+          draft(lost ? [] : complete(), { tag_name: step.with.tag_name, prerelease, draft: asked }),
+        );
+      } else {
+        assert.match(step.run, /^node scripts\/publish-candidate-release\.mjs /);
+        const { status, output } = await run(releases, { tag: step.env.TAG });
+        assert.equal(status, 0, output);
+      }
+    }
+    assert.equal(releases.length, 1);
+    assert.equal(releases[0].draft, false, tag);
+    assert.equal(releases[0].prerelease, candidate === "true");
+    assert.equal(releases[0].assets.length, Object.keys(BUILT).length);
+  }
+});
+
+it("a draft an earlier attempt left does not count as the published release", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-check-"));
+  cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  const contexts = { github: { event_name: "push", ref_name: TAG, token: "unused" } };
+  const [check] = steps("check-release", undefined, contexts).slice(-1);
+  const exists = (isDraft) => {
+    const answer = isDraft === null ? "exit 1" : `echo ${isDraft}`;
+    fs.writeFileSync(path.join(root, "gh"), `#!/bin/sh\n${answer}\n`, { mode: 0o755 });
+    const output = path.join(root, "output");
+    fs.writeFileSync(output, "");
+    const { status } = spawnSync("bash", ["-eo", "pipefail", "-c", check.run], {
+      env: { PATH: `${root}:${process.env.PATH}`, GITHUB_OUTPUT: output, ...check.env },
+    });
+    assert.equal(status, 0);
+    return fs.readFileSync(output, "utf8").trim();
+  };
+  assert.equal(exists(false), "exists=true");
+  assert.equal(exists(true), "exists=false");
+  assert.equal(exists(null), "exists=false");
 });
