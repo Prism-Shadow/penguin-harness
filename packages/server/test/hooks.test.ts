@@ -7,7 +7,7 @@
  *   a package written by hand whose manifest names only the hook point it uses.
  * - A zip installs under its top directory's name, or the manifest's for a root layout, and
  *   uninstalls; a manifest the loader or a Session could not run is refused, writing nothing; a
- *   user_prompt command's trigger is kept.
+ *   command's trigger and its when are kept.
  * - Zip-slip paths, malformed bodies, an entry over the per-file cap (however small the
  *   archive) and an entry lying about its size are refused, writing nothing.
  * - Installing over an installed package is a 409 hook_exists; overwrite replaces the whole
@@ -273,6 +273,17 @@ describe("hooks api", () => {
         "a non-string trigger",
         packageFiles("h", { ...MANIFEST, user_prompt: [{ command: "stop.mjs", trigger: true }] }),
       ],
+      [
+        "a when that is not an object",
+        packageFiles("h", { ...MANIFEST, stop: [{ command: "stop.mjs", when: "STATE.json" }] }),
+      ],
+      [
+        "a when that looks outside the scratchpad",
+        packageFiles("h", {
+          ...MANIFEST,
+          stop: [{ command: "stop.mjs", when: { scratchpad_file: "../STATE.json" } }],
+        }),
+      ],
     ];
     for (const [label, files] of cases) {
       const res = await member.post(url, { dataBase64: zipB64(files) });
@@ -307,6 +318,20 @@ describe("hooks api", () => {
       await fs.readFile(manifestFile("zip_trigger_agent", "flow"), "utf8"),
     );
     expect(written.user_prompt).toEqual(userPrompt);
+  });
+
+  it("archive: a command's when is kept in the written manifest, a condition from a later version included", async () => {
+    await createPlainAgent("zip_when_agent");
+    const stop = [
+      { command: "stop.mjs", when: { scratchpad_file: "flow/STATE.json" } },
+      { command: "stop.mjs", when: { moon_phase: "full" } },
+    ];
+    const res = await member.post(`${base("zip_when_agent")}/archive`, {
+      dataBase64: zipB64(packageFiles("h", { ...MANIFEST, stop })),
+    });
+    expect(res.status).toBe(201);
+    const written = JSON.parse(await fs.readFile(manifestFile("zip_when_agent", "h"), "utf8"));
+    expect(written.stop).toEqual(stop);
   });
 
   it("archive: zip-slip entry paths and malformed bodies are rejected with 400, nothing written", async () => {

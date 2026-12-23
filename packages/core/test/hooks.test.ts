@@ -23,6 +23,7 @@ import {
 import type {
   CommandPolicyConfig,
   EnvironmentInterface,
+  HookCondition,
   HookPayload,
   HookSubagentRequest,
   HookSubagentSpawned,
@@ -311,6 +312,93 @@ describe("script hooks under the sandbox", () => {
   });
 });
 
+describe("a command with a `when`", () => {
+  const when = { scratchpad_file: "flow/STATE.json" };
+  let dir: string;
+  let scratchpadDir: string;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-hooks-when-"));
+    scratchpadDir = path.join(dir, "scratchpad", "s1");
+    await fs.writeFile(
+      path.join(dir, "note.mjs"),
+      'import fs from "node:fs"; fs.appendFileSync("started", "x"); process.stdout.write(JSON.stringify({ decision: "stop", context: "noted" }));\n',
+    );
+  });
+  afterEach(async () => {
+    await rmEventually(dir);
+  });
+
+  const options = () => ({ when, scope: { workspaceDir: dir, scratchpadDir } });
+  const starts = async () =>
+    (await fs.readFile(path.join(dir, "started"), "utf8").catch(() => "")).length;
+  const writeState = async () => {
+    await fs.mkdir(path.join(scratchpadDir, "flow"), { recursive: true });
+    await fs.writeFile(path.join(scratchpadDir, "flow", "STATE.json"), "{}");
+  };
+  const run = {
+    stop: () => scriptStopHook("demo", dir, "note.mjs", options()).run(stopInput()),
+    pre_tool_use: () =>
+      scriptPreToolUseHook("demo", dir, "note.mjs", options()).run({
+        sessionId: "s1",
+        toolName: "exec_command",
+        toolCallId: "c1",
+        argumentsJson: "{}",
+      }),
+    user_prompt: () =>
+      scriptUserPromptHook("demo", dir, "note.mjs", options()).run({
+        sessionId: "s1",
+        scratchpadDir,
+        prompt: "go",
+      }),
+  };
+
+  it.each(["stop", "pre_tool_use", "user_prompt"] as const)(
+    "at %s: has no opinion and starts no process while the file is missing, and runs while it is there",
+    async (point) => {
+      expect(await run[point]()).toBeUndefined();
+      expect(await starts()).toBe(0);
+      await writeState();
+      expect(await run[point]()).toBeDefined();
+      expect(await starts()).toBe(1);
+      await fs.rm(path.join(scratchpadDir, "flow"), { recursive: true });
+      expect(await run[point]()).toBeUndefined();
+      expect(await starts()).toBe(1);
+    },
+  );
+
+  it("reads a file standing where the path needs a folder as the file being missing", async () => {
+    await fs.mkdir(scratchpadDir, { recursive: true });
+    await fs.writeFile(path.join(scratchpadDir, "flow"), "");
+    expect(await run.stop()).toBeUndefined();
+    expect(await starts()).toBe(0);
+  });
+
+  it("runs when it cannot tell whether the condition holds", async () => {
+    // No scratchpad to look in, a name no file system will look up, and a condition of a later
+    // version.
+    const later = { moon_phase: "full" } as HookCondition;
+    await scriptStopHook("demo", dir, "note.mjs", { when }).run(stopInput());
+    await scriptStopHook("demo", dir, "note.mjs", {
+      ...options(),
+      when: { scratchpad_file: "STATE\0.json" },
+    }).run(stopInput());
+    await scriptStopHook("demo", dir, "note.mjs", { ...options(), when: later }).run(stopInput());
+    expect(await starts()).toBe(3);
+  });
+
+  it("a Stop during the lookup ends the hook before its script starts, one from before it does not", async () => {
+    await writeState();
+    const controller = new AbortController();
+    const hook = scriptStopHook("demo", dir, "note.mjs", options());
+    const running = hook.run(stopInput({ signal: controller.signal }));
+    controller.abort();
+    await expect(running).rejects.toThrow("aborted");
+    expect(await starts()).toBe(0);
+    expect(await hook.run(stopInput({ signal: controller.signal }))).toBeDefined();
+    expect(await starts()).toBe(1);
+  });
+});
+
 describe("script pre-tool-use hooks", () => {
   let dir: string;
   beforeEach(async () => {
@@ -534,6 +622,65 @@ describe("Session stop hooks", () => {
       "continue",
       "stop",
     ]);
+  });
+
+  /** A `stop` command that runs only while `STATE.json` is in the Session's scratchpad, and says so. */
+  const conditionalHook = async (): Promise<StopHook> => {
+    await fs.writeFile(
+      path.join(dir, "stop.mjs"),
+      'process.stdout.write(JSON.stringify({ decision: "stop", reason: "saw the file" }));\n',
+    );
+    return scriptStopHook("conditional", dir, "stop.mjs", {
+      when: { scratchpad_file: "STATE.json" },
+      scope: { workspaceDir: dir, scratchpadDir: path.join(dir, "scratchpad", "session-1") },
+    });
+  };
+  const writeState = async () => {
+    await fs.mkdir(path.join(dir, "scratchpad", "session-1"), { recursive: true });
+    await fs.writeFile(path.join(dir, "scratchpad", "session-1", "STATE.json"), "{}");
+  };
+  const reasons = async (session: Session): Promise<Array<string | undefined>> => {
+    const out: Array<string | undefined> = [];
+    for await (const msg of session.run([userText("go")], { approve: async () => "allow" })) {
+      if (isEventMessage(msg) && msg.payload.type === "hook") {
+        out.push((msg.payload as HookPayload).reason);
+      }
+    }
+    return out;
+  };
+
+  it("a file the Task itself writes counts for a conditional hook at that Task's end", async () => {
+    let turn = 0;
+    const llm: LLMInterface = {
+      async *streamGenerate() {
+        turn += 1;
+        if (turn === 2) yield toolCall({ name: "write", arguments: "{}", toolCallId: "c1" });
+        else yield assistantText("done");
+        yield tokenUsage(usage(1), usage(1));
+        return { status: "completed" } satisfies LLMOutcome;
+      },
+    };
+    const environment: EnvironmentInterface = {
+      ...fakeEnvironment,
+      executeTool: async function* ({ toolCall: tc }) {
+        await writeState();
+        yield toolCallOutput({
+          output: "written",
+          toolCallId: tc.payload.tool_call_id,
+          status: "completed",
+        });
+      },
+    };
+    const session = makeSession([await conditionalHook()], llm, { environment });
+    // The first Task writes nothing; the second one's tool call writes the file.
+    expect(await reasons(session)).toEqual([]);
+    expect(await reasons(session)).toEqual(["saw the file"]);
+  });
+
+  it("a file an earlier hook writes at the same Task end counts for the conditional hook after it", async () => {
+    const writer: StopHook = { name: "writer", run: writeState };
+    const session = makeSession([writer, await conditionalHook()], echoLLM());
+    expect(await reasons(session)).toEqual(["saw the file"]);
   });
 
   it("never continues after the signal is aborted, even when a hook asks to", async () => {

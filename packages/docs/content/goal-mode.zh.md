@@ -149,7 +149,7 @@ Task 结束后，stop 钩子读取 Trace 和目标文件，按下面的顺序逐
 目标模式并不内置在核心里。`goal` 插件是一个[钩子包](/skills#钩子包)，包含两个脚本：
 
 - `start.mjs` 是它由宿主触发的 [`user_prompt` 钩子](/agent-loop#user-prompt-hook)，标记为 `"trigger": "host"`：只在目标启动时运行，普通的 Prompt 不会触发它。它写入目标文件，并以第 1 轮的协议消息作为扩展 `context` 作答。
-- `stop.mjs` 是一个 [stop 钩子](/agent-loop#stop-hook)：每个 Task 结束后读取 Session 的 Trace，应答 `continue` 并附上下一轮的消息，或者应答 `stop`。
+- `stop.mjs` 是一个 [stop 钩子](/agent-loop#stop-hook)：每个 Task 结束后读取 Session 的 Trace，应答 `continue` 并附上下一轮的消息，或者应答 `stop`。它在清单里的条目带 `"when": { "scratchpad_file": "GOAL.json" }`，因此从未有过目标的 Session 连脚本都不会启动。
 
 核心 SDK 完全不知道目标是什么，询问钩子的那个循环是通用的。
 

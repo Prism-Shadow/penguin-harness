@@ -20,6 +20,7 @@ import {
   installHook,
   listInstalledHooks,
   predatesEveryPromptHooks,
+  sessionScratchpadDir,
   systemConfigPath,
   userPromptTrigger,
 } from "../src/index.js";
@@ -141,6 +142,59 @@ describe("a hook package written by hand", () => {
       { command: "ok.mjs" },
       { command: "flow/start.mjs", timeout: 5, trigger: "host" },
     ]);
+  });
+
+  it("keeps a `when` it can read, and the command without one it cannot", async () => {
+    await createAgent();
+    const state = { scratchpad_file: "flow/STATE.json" };
+    await writePackage("conditional", {
+      stop: [
+        { command: "a.mjs", timeout: 5, when: state },
+        // A condition from a later version beside one this version knows.
+        { command: "b.mjs", when: { ...state, moon_phase: "full" } },
+        { command: "c.mjs", when: { moon_phase: "full" } },
+        { command: "d.mjs", when: "STATE.json" },
+        { command: "e.mjs", when: { scratchpad_file: "../../agent_state/AGENTS.md" } },
+        { command: "f.mjs", when: { scratchpad_file: "/etc/passwd" } },
+        { command: "g.mjs", when: { scratchpad_file: "..\\STATE.json" } },
+        { command: "h.mjs", when: { scratchpad_file: "C:STATE.json" } },
+        { command: "i.mjs", when: { scratchpad_file: 7 } },
+      ],
+    });
+
+    const listed = await listInstalledHooks(tmpRoot, ...ids);
+    expect(listed.find((h) => h.name === "conditional")?.stop).toEqual([
+      { command: "a.mjs", timeout: 5, when: state },
+      { command: "b.mjs", when: { ...state, moon_phase: "full" } },
+      { command: "c.mjs", when: { moon_phase: "full" } },
+      ...["d", "e", "f", "g", "h", "i"].map((name) => ({ command: `${name}.mjs` })),
+    ]);
+  });
+
+  it("gives a Session a command that waits for a file in that Session's own scratchpad", async () => {
+    const agent = await createAgent();
+    await writePackage(
+      "conditional",
+      {
+        user_prompt: [
+          { command: "expand.mjs", trigger: "host", when: { scratchpad_file: "STATE.json" } },
+        ],
+      },
+      FILES,
+    );
+    const ws = path.join(tmpRoot, "ws");
+    await fs.mkdir(ws, { recursive: true });
+
+    const session = await agent.createSession({ workspaceDir: ws });
+    try {
+      expect(await session.runUserPromptHook("conditional", "hi")).toEqual({});
+      const scratchpad = sessionScratchpadDir(tmpRoot, ...ids, session.sessionId);
+      await fs.mkdir(scratchpad, { recursive: true });
+      await fs.writeFile(path.join(scratchpad, "STATE.json"), "{}");
+      expect(await session.runUserPromptHook("conditional", "hi")).toEqual({ context: "expanded" });
+    } finally {
+      session.dispose();
+    }
   });
 
   it("gives a Session a hook that runs on every Prompt, not one a host starts by name", async () => {

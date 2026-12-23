@@ -65,6 +65,8 @@ import { parse as parseYaml } from "yaml";
 import {
   comparePluginVersions,
   groupPlugins,
+  hooksDir,
+  installPlugin,
   libraryParts,
   libraryPlugin,
   libraryPluginPackage,
@@ -541,7 +543,7 @@ describe("the library's reading, on a fixture library", () => {
   it("reads a hook package: the manifest it installs, with its points as declared, and every hooks/ file", async () => {
     const hooks = {
       version: "2026.10.04.1",
-      stop: [{ command: "stop.mjs", timeout: 60 }],
+      stop: [{ command: "stop.mjs", timeout: 60, when: { scratchpad_file: "STATE.json" } }],
       user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
     };
     await library({
@@ -567,6 +569,24 @@ describe("the library's reading, on a fixture library", () => {
       user_prompt: hooks.user_prompt,
     });
     expect(Object.keys(looper.hooks!.files).sort()).toEqual(["lib.mjs", "start.mjs", "stop.mjs"]);
+  });
+
+  it("installs a hook command's `when` as the plugin wrote it, conditions of a later version included", async () => {
+    const stop = [
+      { command: "stop.mjs", when: { scratchpad_file: "STATE.json", moon_phase: "full" } },
+      { command: "stop.mjs", when: { moon_phase: "full" } },
+    ];
+    await library({
+      looper: {
+        content: { hooks: { version: "2026.12.23.1", stop } },
+        files: { "hooks/stop.mjs": "export {};\n" },
+      },
+    });
+    const data = path.join(root!, "data");
+    await installPlugin(data, "p1", "a1", libraryPlugin("looper")!);
+
+    const file = path.join(hooksDir(data, "p1", "a1"), "looper", "hooks.json");
+    expect(JSON.parse(await fs.readFile(file, "utf8"))).toMatchObject({ stop });
   });
 });
 
