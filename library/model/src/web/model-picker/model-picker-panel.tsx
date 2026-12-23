@@ -1,0 +1,423 @@
+/**
+ * The model picker's inside, the same in every popup that holds it (model-picker-modal.tsx): a
+ * search box over two columns, the providers on the left and their models on the right.
+ *
+ * - **The left side** says where to look: everything, each provider with how many models it has,
+ *   and last the models without a key. With one provider there is nothing to choose, so it is not
+ *   there. In a sheet it is a row that scrolls sideways, over the list.
+ * - **The list** (PickerList) draws only the lines in sight. A line carries its maker's mark, its
+ *   name, small words for what the Project or the price adds, and at fixed places the picture
+ *   icon, the key icon and the tick; it names its provider only where providers are mixed.
+ * - **Search** goes through every provider, whichever one is chosen: the left side stands on
+ *   "All" with the matches counted per provider, and one press narrows them to one.
+ * - **Keyboard**: the search box keeps the focus and ↑/↓ walk the lines, Enter chooses; ← at its
+ *   start goes to the providers, → or Enter comes back. ⌥1–9 (Alt off macOS) go to a provider;
+ *   while ⌥ is held each shows its digit. Escape empties the search, then closes.
+ * - **The foot** holds the way to the Models page and what the host adds (the thinking level).
+ */
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
+import { useNavigate } from "react-router";
+import { KeyRoundIcon, LayoutGridIcon, Settings2Icon } from "lucide-react";
+import type { ModelInfo } from "@prismshadow/penguin-server/api";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Kbd,
+  SearchInput,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { S, rememberProject } from "@prismshadow/penguin-web/internal";
+import { ProviderMark } from "../brand-mark";
+import { setKeyPath } from "../models/connect-link";
+import {
+  ALL_VIEW,
+  KEYLESS_VIEW,
+  countOf,
+  groupShortcutIndex,
+  isTyping,
+  moveHighlight,
+  pickerAction,
+} from "./model-picker-logic";
+import { MARK_TILE, PickerList, type PickerListHandle } from "./model-picker-list";
+import { ROW, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
+
+/** The left side's ground, one step darker than the list, and the chosen entry lighter than it. */
+const GROUND = "bg-[color-mix(in_oklab,var(--popover),light-dark(#0000000f,#00000038))]";
+
+export interface ModelPickerPanelProps
+  extends Omit<ModelPickerOptions, "projectId" | "purpose" | "models"> {
+  picker: ModelPicker;
+  /** In a sheet at the bottom of a narrow window, or in a popup of its own. */
+  layout: "popup" | "sheet";
+  onChoose: (model: ModelInfo) => void;
+  /** Closes the popup without a pick. */
+  onClose: () => void;
+  /** What the host adds to the foot. */
+  foot?: ReactNode;
+}
+
+export function ModelPickerPanel({
+  picker,
+  layout,
+  value,
+  defaultModel,
+  onChoose,
+  onClear,
+  clearLabel,
+  onOpenModels,
+  stay = false,
+  held,
+  foot,
+  onClose,
+}: ModelPickerPanelProps) {
+  const navigate = useNavigate();
+  const search = useRef<HTMLInputElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const list = useRef<PickerListHandle>(null);
+  const listId = useId();
+  const [altHeld, setAltHeld] = useState(false);
+  const { catalog, solo, items, active, view, query } = picker;
+  const sheet = layout === "sheet";
+
+  const openModels = (provider?: string) => {
+    onClose();
+    if (onOpenModels) {
+      onOpenModels();
+      return;
+    }
+    if (picker.projectId) rememberProject(picker.projectId);
+    void navigate(provider === undefined ? "/models" : setKeyPath(provider));
+  };
+
+  if (!catalog.keyed) {
+    return (
+      <Empty data-testid="model-picker-no-key-overlay" className="border-0">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <KeyRoundIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.modelPicker.noKeyTitle}</EmptyTitle>
+          <EmptyDescription>{S.modelPicker.noKeyHint}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" onClick={() => openModels()}>
+            {S.modelPicker.goToModels}
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  const choose = (index: number) => {
+    const item = items[index];
+    if (item === undefined || (held !== undefined && item.kind !== "keyless" && item.kind !== "back")) {
+      return;
+    }
+    if (item.kind === "model") onChoose(item.model);
+    else if (item.kind === "clear") onClear?.();
+    else if (item.kind === "keyless") picker.setView(KEYLESS_VIEW);
+    else if (item.kind === "back") picker.setView(ALL_VIEW);
+  };
+
+  const views = [
+    ALL_VIEW,
+    ...catalog.groups.map((g) => g.id),
+    ...(catalog.keyless.length > 0 ? [KEYLESS_VIEW] : []),
+  ];
+  const go = (index: number, focus?: boolean) => {
+    const next = views[index];
+    if (next === undefined) return;
+    picker.setView(next);
+    if (focus) rail.current?.querySelectorAll<HTMLElement>("[role=tab]")[index]?.focus();
+  };
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    setAltHeld(e.key === "Alt" || e.altKey);
+    const jump = groupShortcutIndex(e);
+    if (jump === null) return;
+    // Claimed even past the last provider, so Option+digit never types its symbol (¡, ™, …) into
+    // the search box while the picker is up.
+    e.preventDefault();
+    if (!solo && jump < catalog.groups.length) go(jump + 1);
+  };
+
+  const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      choose(active);
+      return;
+    }
+    const box = e.currentTarget;
+    const plain = !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
+    if (e.key === "ArrowLeft" && plain && !solo && box.selectionEnd === 0) {
+      e.preventDefault();
+      go(views.indexOf(view), true);
+      return;
+    }
+    const action = pickerAction(e);
+    if (action === null) return;
+    e.preventDefault();
+    const next = moveHighlight(items, active, action, list.current?.page() ?? 1);
+    if (next >= 0) picker.setActive(next, "nearest");
+  };
+
+  const onRailKey = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const at = views.indexOf(view);
+    const [back, forth, across] = sheet
+      ? ["ArrowLeft", "ArrowRight", "ArrowDown"]
+      : ["ArrowUp", "ArrowDown", "ArrowRight"];
+    const to =
+      e.key === back
+        ? (at - 1 + views.length) % views.length
+        : e.key === forth
+          ? (at + 1) % views.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? views.length - 1
+              : null;
+    if (to !== null && !e.altKey) {
+      e.preventDefault();
+      go(to, true);
+    } else if (e.key === across || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      search.current?.focus();
+    } else if (isTyping(e)) {
+      // The character lands in the box the focus has just moved to.
+      search.current?.focus();
+    }
+  };
+
+  const manage = !stay;
+  const total = countOf(catalog.groups);
+  const manageWord = (
+    <>
+      <Settings2Icon />
+      {S.modelPicker.manage}
+    </>
+  );
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      onKeyDown={onKeyDown}
+      onKeyUp={(e) => setAltHeld(e.altKey)}
+      onBlur={() => setAltHeld(false)}
+      // A press on a provider or a model leaves the focus in the search box, so typing goes on.
+      onMouseDown={(e) => {
+        if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+      }}
+    >
+      <div className="flex shrink-0 items-center border-b pe-1.5">
+        <SearchInput
+          ref={search}
+          // kit-native: the list draws only its lines in sight, which the kit's Command cannot.
+          role="combobox"
+          aria-expanded
+          aria-controls={listId}
+          aria-autocomplete="list"
+          {...(active >= 0 ? { "aria-activedescendant": `${listId}-${active}` } : {})}
+          value={query}
+          onValueChange={picker.setQuery}
+          placeholder={S.modelPicker.search(total)}
+          aria-label={S.modelPicker.search(total)}
+          onKeyDown={onSearchKey}
+          className={cn(
+            "flex-1 rounded-none! border-0! bg-transparent! ps-2 shadow-none! ring-0! ring-offset-0!",
+            sheet ? "h-12!" : "h-11!",
+          )}
+        />
+        {sheet && manage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={S.modelPicker.manage}
+            onClick={() => openModels()}
+            className="text-muted-foreground"
+          >
+            <Settings2Icon />
+            {S.modelPicker.manageShort}
+          </Button>
+        )}
+      </div>
+      {held !== undefined && (
+        <p className="shrink-0 border-b px-4.5 py-2 text-sm text-pretty text-muted-foreground">
+          {held}
+        </p>
+      )}
+      <div
+        className={cn(
+          "grid min-h-0 flex-1",
+          solo
+            ? "grid-rows-[minmax(0,1fr)_auto]"
+            : sheet
+              ? "grid-rows-[auto_minmax(0,1fr)_auto]"
+              : "grid-cols-[calc(var(--spacing)*46)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
+        )}
+      >
+        {!solo && (
+          <div
+            ref={rail}
+            // kit-native: the kit's Tabs own their panels; these choose what one list shows.
+            role="tablist"
+            aria-label={S.modelPicker.providers}
+            aria-orientation={sheet ? "horizontal" : "vertical"}
+            onKeyDown={onRailKey}
+            className={cn(
+              GROUND,
+              "flex p-1.5 [--scroll-fade-size:--spacing(6)]",
+              sheet
+                ? "no-scrollbar gap-1 overflow-x-auto overscroll-x-contain border-b scroll-fade-x"
+                : "no-scrollbar min-h-0 flex-col gap-px overflow-y-auto overscroll-contain border-e scroll-fade-y",
+            )}
+          >
+            {views.map((id, index) => (
+              <RailEntry
+                key={id}
+                id={id}
+                label={
+                  id === ALL_VIEW
+                    ? S.modelPicker.all
+                    : id === KEYLESS_VIEW
+                      ? S.models.noKey
+                      : catalog.groups[index - 1]!.provider.label
+                }
+                count={picker.counts.get(id) ?? 0}
+                chosen={id === view}
+                digit={altHeld && index > 0 && index <= Math.min(9, catalog.groups.length) ? index : null}
+                sheet={sheet}
+                controls={listId}
+                onChoose={() => picker.setView(id)}
+              />
+            ))}
+          </div>
+        )}
+        <PickerList
+          ref={list}
+          id={listId}
+          picker={picker}
+          row={ROW[layout]}
+          sheet={sheet}
+          value={value}
+          {...(defaultModel !== undefined ? { defaultModel } : {})}
+          clearLabel={clearLabel ?? S.modelPicker.clearAssignment}
+          held={held !== undefined}
+          onChoose={choose}
+          {...(stay || onOpenModels !== undefined ? {} : { onSetKey: openModels })}
+        />
+        {(solo || sheet) && ((manage && !sheet) || foot) ? (
+          <div
+            className={cn(
+              "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-t px-1.5 py-1.5",
+              sheet && "pb-[max(--spacing(1.5),env(safe-area-inset-bottom))]",
+            )}
+          >
+            {manage && !sheet && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => openModels()}
+                className="text-muted-foreground"
+              >
+                {manageWord}
+              </Button>
+            )}
+            {foot}
+          </div>
+        ) : null}
+        {!solo && !sheet && (manage || foot) ? (
+          <Fragment>
+            <div className={cn(GROUND, "flex items-center border-e border-t px-1.5")}>
+              {manage && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openModels()}
+                  className="w-full justify-start gap-2.5 px-2.5 text-muted-foreground"
+                >
+                  {manageWord}
+                </Button>
+              )}
+            </div>
+            <div className="flex min-h-11 flex-wrap items-center border-t px-1.5 py-1.5">{foot}</div>
+          </Fragment>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** One entry of the left side: a mark, a name that is never cut, and a count. */
+function RailEntry({
+  id,
+  label,
+  count,
+  chosen,
+  digit,
+  sheet,
+  controls,
+  onChoose,
+}: {
+  id: string;
+  label: string;
+  count: number;
+  chosen: boolean;
+  /** The ⌥ digit that goes to it, shown in the count's place while ⌥ is held. */
+  digit: number | null;
+  sheet: boolean;
+  controls: string;
+  onChoose: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (chosen) button.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [chosen]);
+  return (
+    <Button
+      ref={button}
+      variant="ghost"
+      // kit-native: see the tablist it is in.
+      role="tab"
+      aria-selected={chosen}
+      aria-controls={controls}
+      tabIndex={chosen ? 0 : -1}
+      onClick={onChoose}
+      className={cn(
+        "h-auto min-h-8 shrink-0 justify-start rounded-md px-2.5 text-start font-normal",
+        sheet ? "gap-1.5" : "w-full gap-2.5 whitespace-normal",
+        chosen && "bg-popover font-medium shadow-[0_0_0_1px_var(--edge-soft)] hover:bg-popover",
+        count === 0 && "text-muted-foreground",
+      )}
+    >
+      {id === ALL_VIEW || id === KEYLESS_VIEW ? (
+        <span aria-hidden className="grid size-4.5 shrink-0 place-items-center">
+          {id === ALL_VIEW ? <LayoutGridIcon /> : <KeyRoundIcon />}
+        </span>
+      ) : (
+        <ProviderMark id={id} label={label} className={cn(MARK_TILE, count === 0 && "opacity-50")} />
+      )}
+      <span className={cn("min-w-0", !sheet && "flex-1 py-1 leading-4.5 wrap-anywhere")}>{label}</span>
+      <span className="relative text-xs text-muted-foreground tabular-nums">
+        <span className={digit === null ? undefined : "invisible"}>{count}</span>
+        {digit !== null && (
+          <Kbd aria-hidden className="absolute end-0 top-1/2 -translate-y-1/2">
+            {digit}
+          </Kbd>
+        )}
+      </span>
+    </Button>
+  );
+}

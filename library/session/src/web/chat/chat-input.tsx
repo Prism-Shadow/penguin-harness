@@ -227,6 +227,8 @@ import {
   useAuth,
   useKeepCornerClear,
   useLocale,
+  rememberRecentModel,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelCatalogSelect,
@@ -1750,6 +1752,7 @@ export function ChatInput({
   // Display-only model badge text (see the badge below): the catalog's display name when the
   // model is known, the raw id otherwise.
   const modelRow = models?.find((x) => sameModelRef(x, modelRef));
+  const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const lockedModelLabel = modelRow ? modelLabel(modelRow) : (modelRef?.modelId ?? "…");
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
@@ -2400,6 +2403,7 @@ export function ChatInput({
         }
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
+          rememberRecentModel(projectId, modelRef);
           setText("");
           setExpanded(false);
           tray.clear({ consumedOn: machineId });
@@ -2459,6 +2463,8 @@ export function ChatInput({
           : await post(input, null);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
+        // A hand-off goes to another Agent, on a model of its own.
+        if (!target) rememberRecentModel(projectId, switchModel ?? modelRef);
         setText("");
         setExpanded(false);
         tray.clear({ consumedOn: destination });
@@ -3533,6 +3539,7 @@ export function ChatInput({
   const lockedModel = (
     <ModelWords
       provider={modelRef?.provider ?? "custom"}
+      modelId={modelRef?.modelId ?? ""}
       label={lockedModelLabel}
       {...(effortSuffix !== undefined ? { level: effortSuffix } : {})}
     />
@@ -3731,7 +3738,7 @@ export function ChatInput({
             : {})}
           {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
           {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
-          {...(effortChoices !== null ? { header: effortChoices } : {})}
+          {...(effortChoices !== null ? { foot: effortChoices } : {})}
         />
       ) : effortChoices !== null ? (
         <Popover>
@@ -3750,7 +3757,7 @@ export function ChatInput({
               {lockedModel}
             </PopoverTrigger>
           </DetailTip>
-          <PopoverContent side="top" align="end" className="w-auto p-0">
+          <PopoverContent side="top" align="end" className="w-auto p-1.5">
             {effortChoices(() => undefined)}
           </PopoverContent>
         </Popover>
