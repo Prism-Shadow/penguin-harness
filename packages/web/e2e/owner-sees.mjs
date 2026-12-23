@@ -7,9 +7,10 @@
  * - `comesWith`: the branch that brings a spec that is not in this tree yet. It runs from the
  *   moment it is here; the entry can lose the line then. A spec that is missing without it stops
  *   the job, so a renamed one is not left out unseen.
- * - `known`: tests that are red because of a fault somebody is repairing, by the start of their
- *   title, with the branch that repairs it. They run and are named in the summary, and do not turn
- *   the job red.
+ * - `known`: faults somebody is repairing. `title` is how the title of the red test begins, `says`
+ *   how its error does (the page and width, say), `branch` the one that repairs it. Such a test runs
+ *   and is named in the summary, and does not turn the job red. Anything else that goes wrong in it
+ *   does.
  *
  * Run as a program, it prints the filters for Playwright.
  */
@@ -45,9 +46,35 @@ export const OWNER_SEES = [
   {
     spec: "page-fold",
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
-    // The start page of the right panel, App Center, an Agent, Usage and a company's calendar still
-    // lose or move a part for a frame at some widths.
-    known: [{ title: "nothing on a page jumps as the sidebar folds", branch: "kit/fold-in-sight" }],
+    known: [
+      {
+        title: "nothing on a page jumps as the sidebar folds",
+        says: [
+          "right dock at 1280",
+          "app center at 1440",
+          "app center at 1024",
+          "app center at 900",
+        ],
+        branch: "kit/fold-costs",
+      },
+      {
+        title: "nothing on a page jumps as the sidebar folds",
+        says: [
+          "agent at 1024",
+          "agent at 900",
+          "company calendar at",
+          "company finance at 900",
+          "company handbook at 1280",
+          "plugins at 1280, unfolding",
+          "plugins at 1024, unfolding",
+          "plugins at 900, unfolding",
+          "tasks at 1024",
+          "tasks at 900",
+          "usage at",
+        ],
+        branch: "kit/fold-forms",
+      },
+    ],
   },
   {
     spec: "fold-icons",
@@ -74,12 +101,6 @@ export const OWNER_SEES = [
   {
     spec: "context-menus",
     breaks: "A right-click menu or its keys do the wrong thing, or nothing",
-    known: [
-      {
-        title: "words typed at once after New chat in a folder's menu",
-        branch: "kit/typing-presses-nothing",
-      },
-    ],
   },
   // The message box.
   { spec: "composer-box", breaks: "The message box jumps, or loses the keyboard or typed text" },

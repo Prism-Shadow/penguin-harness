@@ -1,7 +1,8 @@
 /**
  * Says in plain words what broke: in the log, in the summary of the GitHub run and as a note on
  * the line that failed. What each spec means stands in owner-sees.mjs. A run that is red only
- * through faults that list names as known ends green, with their names.
+ * through faults that list names as known ends green, with their names. Known is what an entry says
+ * goes wrong: anything else that goes wrong in the same test is new.
  */
 import { appendFileSync } from "node:fs";
 import { basename, relative } from "node:path";
@@ -16,14 +17,19 @@ const plainLines = (error) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-/** The first line of what went wrong, and what was expected and found where the test says it. */
-function reason(test) {
-  const result = test.results.findLast((each) => each.errors.length > 0) ?? test.results.at(-1);
-  const error = result?.errors[0];
-  if (error === undefined) return result?.status ?? "did not run";
+/** An error's first line, and what was expected and found where the test says it. */
+function said(error) {
   const lines = plainLines(error);
   const facts = lines.slice(1).filter((line) => /^(Expected|Received)\b/.test(line));
   return [(lines[0] ?? "").replace(/^Error: /, ""), ...facts.slice(0, 2)].join("; ");
+}
+
+/** What went wrong in a test, over all its tries, each thing once. */
+function reasons(test) {
+  const all = test.results.flatMap(({ errors, status }) =>
+    errors.length > 0 ? errors.map(said) : status === "passed" ? [] : [status],
+  );
+  return all.length > 0 ? [...new Set(all)] : ["did not run"];
 }
 
 /** One line for a GitHub command: it ends at a line's end, and reads `%` itself. */
@@ -52,36 +58,48 @@ export default class OwnerSeesReporter {
     const unnamed = [...others].map((spec) => ({ spec, breaks: `Something ${spec} watches` }));
     for (const { spec, breaks, known: faults = [] } of [...OWNER_SEES, ...unnamed]) {
       const tests = all.filter((test) => specOf(test) === spec);
-      const faultOf = (test) => faults.find(({ title }) => test.title.startsWith(title));
+      const faultsOf = (test) => faults.filter(({ title }) => test.title.startsWith(title));
+      const isOf = (reason) => (fault) => fault.says.some((words) => reason.startsWith(words));
+      const isKnown = (test) => (reason) => faultsOf(test).some(isOf(reason));
       const red = tests.filter((test) => test.outcome() === "unexpected");
-      const fresh = red.filter((test) => faultOf(test) === undefined);
+      const fresh = red.filter((test) => !reasons(test).every(isKnown(test)));
       unknown += fresh.length;
       known += red.length - fresh.length;
       if (fresh.length > 0) {
         lines.push("", `### ${breaks}`, "");
         for (const test of fresh) {
-          lines.push(`- ${spec}: "${test.title}"`, `  - ${reason(test)}`);
+          const found = reasons(test).filter((reason) => !isKnown(test)(reason));
+          lines.push(`- ${spec}: "${test.title}"`, ...found.map((reason) => `  - ${reason}`));
           if (process.env.GITHUB_ACTIONS) {
-            const at = test.results.at(-1)?.errors[0]?.location ?? test.location;
+            const errors = test.results.flatMap((each) => each.errors);
+            const error = errors.find((each) => found.includes(said(each)));
+            const at = error?.location ?? test.location;
             const file = relative(process.env.GITHUB_WORKSPACE ?? process.cwd(), at.file);
             console.log(
-              `::error file=${file},line=${at.line},title=${escaped(breaks).replace(/[:,]/g, " ")}::${escaped(`${test.title}: ${reason(test)}`)}`,
+              `::error file=${file},line=${at.line},title=${escaped(breaks).replace(/[:,]/g, " ")}::${escaped(`${test.title}: ${found[0]}`)}`,
             );
           }
         }
       }
-      for (const test of red.filter(faultOf))
-        lines.push(
-          "",
-          `Known, being repaired in ${faultOf(test).branch}: ${breaks} (${spec}: "${test.title}")`,
-        );
-      for (const test of tests.filter((test) => test.outcome() === "expected" && faultOf(test)))
-        lines.push(
-          "",
-          `Repaired: ${spec}, "${test.title}". Its line in owner-sees.mjs under "known" can go.`,
-        );
+      for (const test of tests)
+        for (const fault of faultsOf(test)) {
+          const { branch } = fault;
+          const seen = reasons(test).filter((reason) => isOf(reason)(fault));
+          if (seen.length > 0)
+            lines.push(
+              "",
+              `Known, being repaired in ${branch}: ${breaks} (${spec}: "${test.title}")`,
+              "",
+              ...seen.map((reason) => `- ${reason}`),
+            );
+          else
+            lines.push(
+              "",
+              `Not seen this time: what ${branch} repairs in ${spec}, "${test.title}" (${fault.says.join("; ")}). If it is repaired, its line in owner-sees.mjs can go.`,
+            );
+        }
       for (const test of tests.filter((test) => test.outcome() === "flaky"))
-        lines.push("", `Passed only when repeated: ${spec}, "${test.title}" (${reason(test)})`);
+        lines.push("", `Passed only when repeated: ${spec}, "${test.title}" (${reasons(test)[0]})`);
     }
     for (const error of this.errors) lines.push("", `Outside every test: ${error}`);
     const stopped = result.status !== "passed" && unknown + known === 0;
