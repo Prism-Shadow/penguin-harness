@@ -25,13 +25,20 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
   const [total, first, second, third] = t.criteria;
   const scores = (
     rows: readonly (readonly (number | null)[])[],
-    mark?: "judged" | "unverified",
+    /** Nobody could look the last one up. */
+    open = false,
   ): string =>
     js([
       { name: total, values: rows[0], max: 100, total: true },
-      { name: first, values: rows[1], max: 40 },
-      { name: second, values: rows[2], max: 40 },
-      { name: third, values: rows[3], max: 20, ...(mark ? { [mark]: true } : {}) },
+      { name: first, values: rows[1], max: 40, judged: true },
+      { name: second, values: rows[2], max: 40, judged: true },
+      {
+        name: third,
+        values: rows[3],
+        max: 20,
+        judged: true,
+        ...(open ? { unverified: true } : {}),
+      },
     ]);
   const causes = `causes={${js(t.causes)}}`;
   const check = (from: number, to: number) =>
@@ -42,15 +49,12 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
       id: "improved",
       caption: t.improved,
       reply: `<Evolution phase="done" outcome="improved" agent={{ from: 4, to: 5 }} versions={["V1", "V2"]}
-  scores={${scores(
-    [
-      [60, 100],
-      [0, 40],
-      [40, 40],
-      [20, 20],
-    ],
-    "judged",
-  )}}
+  scores={${scores([
+    [60, 100],
+    [0, 40],
+    [40, 40],
+    [20, 20],
+  ])}}
   ${check(70, 85)} ${causes} ${lesson} />
 
 ${reportButtons(t, true)}`,
@@ -66,7 +70,7 @@ ${reportButtons(t, true)}`,
       [30, 30, 30],
       [0, 0, 0],
     ],
-    "unverified",
+    true,
   )}}
   ${causes} />
 
@@ -137,7 +141,7 @@ ${reportButtons(t, true)}`,
     { name: total, values: [58, 73, 86], max: 100, total: true },
     { name: t.measuredCriteria[0], values: [25, 35, 40], max: 40, measured: true },
     { name: t.measuredCriteria[1], values: [20, 25, 30], max: 40, measured: true },
-    { name: t.measuredCriteria[2], values: [13, 13, 16], max: 20 },
+    { name: t.measuredCriteria[2], values: [13, 13, 16], max: 20, judged: true },
   ])}}
   ${lesson} />
 

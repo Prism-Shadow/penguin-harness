@@ -393,6 +393,10 @@
   font-weight: normal;
   color: var(--ui-fg-muted);
 }
+/* The one that holds for the whole table is read before its figures. */
+.floe-table-group[data-whole] {
+  color: var(--ui-fg);
+}
 .floe-fact > .floe-stat-label {
   padding-top: 0.1em;
 }

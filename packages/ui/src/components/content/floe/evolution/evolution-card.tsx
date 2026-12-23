@@ -70,7 +70,7 @@ export function EvolutionCard({
   const { lang } = useFloeHost();
   const e = t.evolution;
   const view = evolutionView(props, lang);
-  const { state, total, shownIndex, trials, versions } = view;
+  const { state, total, shownIndex, trials, opinion, versions } = view;
   const series = scoreSeries(props.scores, e.score);
   const change =
     total?.from !== undefined && total.to !== undefined
@@ -154,6 +154,11 @@ export function EvolutionCard({
                   {e.trials(trials.passed, trials.total, trials.before)}
                 </div>
               )}
+              {opinion !== undefined && state !== "running" && (
+                <div className="floe-stat-change text-fg-muted">
+                  {e.noTest(opinion.testPossible)}
+                </div>
+              )}
             </div>
           )}
           {agent !== undefined && (
@@ -195,6 +200,7 @@ export function EvolutionCard({
           versions={versions}
           series={series}
           shownIndex={shownIndex}
+          kept={state === "kept"}
           {...(props.trials !== undefined ? { trials: props.trials } : {})}
         />
       )}

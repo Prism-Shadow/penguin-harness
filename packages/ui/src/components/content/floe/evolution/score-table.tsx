@@ -1,7 +1,8 @@
 /**
  * The points behind the chart: each criterion with its full marks, every version, and the change.
- * Where a run counted trials, what they measured stands under its own heading, the count first,
- * and what judges decided under another.
+ * A point is measured only where the report says so. What trials measured stands under one
+ * heading, their count first, and what people decided under another; where nothing was measured,
+ * one heading over the whole table says that every point is an opinion.
  */
 import { Fragment } from "react";
 import { formatChange } from "@prismshadow/floe";
@@ -33,12 +34,15 @@ export function ScoreTable({
   versions,
   series,
   shownIndex,
+  kept,
   trials,
 }: {
   versions: readonly FloeEvolutionVersion[];
   series: readonly ScoreSeries[];
   /** The version the change is measured to; 0 when there is none to compare. */
   shownIndex: number;
+  /** The run ended with its reviewers; no judges scored a second version. */
+  kept: boolean;
   trials?: FloeEvolutionTrials;
 }) {
   const t = useFloeStrings();
@@ -46,30 +50,28 @@ export function ScoreTable({
   const compared = shownIndex > 0;
   const rowOf = ({ name, score }: ScoreSeries): Row => ({
     name,
-    notes: [
-      e.outOf(figure(score.max)),
-      ...(score.judged ? [e.judged] : []),
-      ...(score.unverified ? [e.unverified] : []),
-    ],
+    notes: [e.outOf(figure(score.max)), ...(score.unverified ? [e.unverified] : [])],
     values: score.values,
     strong: score.total,
   });
   const rows = (keep: (score: ScoreSeries["score"]) => boolean): Row[] =>
     series.filter(({ score }) => keep(score)).map(rowOf);
   const measured = rows((score) => !score.total && score.measured);
-  const groups: { title?: string; rows: Row[] }[] =
-    trials === undefined
-      ? [{ rows: series.map(rowOf) }]
+  const groups: { title?: string; whole?: boolean; rows: Row[] }[] =
+    trials === undefined && measured.length === 0
+      ? [{ title: e.allOpinion(kept), whole: true, rows: series.map(rowOf) }]
       : [
           { rows: rows((score) => score.total) },
           {
-            title: e.measured(trials.total),
+            title: e.measured(trials?.total),
             rows: [
-              { name: e.trialsPassed, notes: [], values: trials.passed, of: trials.total },
+              ...(trials !== undefined
+                ? [{ name: e.trialsPassed, notes: [], values: trials.passed, of: trials.total }]
+                : []),
               ...measured,
             ],
           },
-          { title: e.byJudges, rows: rows((score) => !score.total && !score.measured) },
+          { title: e.byJudges(kept), rows: rows((score) => !score.total && !score.measured) },
         ];
 
   return (
@@ -85,7 +87,7 @@ export function ScoreTable({
         {compared && <TableHeaderCell align="right">{e.change}</TableHeaderCell>}
       </TableHead>
       <TableBody>
-        {groups.map(({ title, rows }, g) =>
+        {groups.map(({ title, whole, rows }, g) =>
           rows.length === 0 ? null : (
             <Fragment key={g}>
               {title !== undefined && (
@@ -93,6 +95,7 @@ export function ScoreTable({
                   <th
                     scope="colgroup"
                     colSpan={versions.length + (compared ? 2 : 1)}
+                    data-whole={whole}
                     className="floe-table-group"
                   >
                     {title}

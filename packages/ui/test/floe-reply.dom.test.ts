@@ -212,7 +212,36 @@ describe("what a self-evolution report says about its scores", () => {
     );
     await unmountAll();
     await reply(report(""));
-    expect(rows().join()).not.toMatch(/Measured|Scored by judges/);
+    expect(rows().join()).toContain("Measured by running it");
+    expect(rows().join()).toContain("Scored by judges");
+  });
+
+  it("says over the whole table that every point is opinion when nothing was measured", async () => {
+    const plain = (marks: readonly string[], outcome = "improved") =>
+      `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[
+        { name: "Total", values: [66, 100], max: 100, total: true },
+        { name: "Amount", values: [46, 80], max: 80 ${marks[0]} },
+        { name: "Clear", values: [20, 20], max: 20 ${marks[1]} }]} />`;
+    const label = "All points are the judges' opinion";
+    const said = () => rows().filter((row) => row!.includes("opinion"));
+    await reply(plain([", judged: true", ", judged: true"]));
+    expect(rows()[1]).toBe(label);
+    expect(said()).toEqual([label]);
+    expect(page().textContent).toContain("No test could be run");
+    // An older report marks one row or none: the others are no more verified for that.
+    for (const marks of [
+      ["", ", judged: true"],
+      ["", ""],
+    ]) {
+      await unmountAll();
+      await reply(plain(marks));
+      expect(said()).toEqual([label]);
+      expect(page().textContent).toContain("No test was run");
+    }
+    // A version that was kept had reviewers and no judges.
+    await unmountAll();
+    await reply(plain([", judged: true", ", judged: true"], "kept"));
+    expect(said()).toEqual(["All points are the reviewers' opinion"]);
   });
 });
 
