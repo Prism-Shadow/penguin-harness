@@ -45,7 +45,14 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
 import { PlainLinksProvider } from "./linked-text";
-import { LineAction, NoticeLine, PaneState, ReportAction } from "./body/transcript-parts";
+import {
+  LineAction,
+  NoticeLine,
+  PaneState,
+  ReportAction,
+  TRANSCRIPT_COLUMN,
+  TRANSCRIPT_SIDES,
+} from "./body/transcript-parts";
 import type {
   ChatItem,
   ComposerReference,
@@ -1683,10 +1690,10 @@ export const MessageStream = memo(function MessageStream({
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
       // The vertical padding is the content's, not the scrollport's: a work group's head sticks
       // to the scrollport's own top edge, with nothing of the transcript showing above it.
-      className={fromFoot ? "content-end-safe px-4 md:px-6" : "px-4 md:px-6"}
+      className={fromFoot ? `content-end-safe ${TRANSCRIPT_SIDES}` : TRANSCRIPT_SIDES}
       // At the end the last line stands clear above the composer, whose foot lies over the
       // scrollport's last 3 units (ComposerFooter).
-      contentClassName="mx-auto max-w-3xl pt-4 pb-7"
+      contentClassName={`${TRANSCRIPT_COLUMN} pb-7`}
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}

@@ -42,6 +42,8 @@ import {
 import { machineAway } from "./machine-away";
 import {
   RetryRow,
+  TRANSCRIPT_COLUMN,
+  TRANSCRIPT_SIDES,
   TransferLine,
   useCountdown,
   useElapsedPast,
@@ -66,19 +68,24 @@ export function HistoryWait({ waiting, children }: { waiting: boolean; children:
   return <WaitingSince value={since}>{children}</WaitingSince>;
 }
 
-/** The transcript's place while it is read. */
+/**
+ * The transcript's place while it is read: bars where its first lines will stand, on the same
+ * column, with the scrollbar's gutter kept free as the scroller keeps it.
+ */
 export function HistoryBars() {
   const since = use(WaitingSince);
   // Below zero, the fade is that far along when the bars mount.
   const [delay] = useState(() => QUIET_MS - (since === null ? 0 : Date.now() - since));
   return (
     <div
-      className="animate-in space-y-3 p-6 fade-in-0 fill-mode-backwards"
+      className={`animate-in overflow-hidden scrollbar-thin scrollbar-gutter-stable fade-in-0 fill-mode-backwards ${TRANSCRIPT_SIDES}`}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <Skeleton className="h-5 w-1/3" />
-      <Skeleton className="h-5 w-2/3" />
-      <Skeleton className="h-5 w-1/2" />
+      <div className={`${TRANSCRIPT_COLUMN} space-y-3`}>
+        <Skeleton className="h-5 w-1/3" />
+        <Skeleton className="h-5 w-2/3" />
+        <Skeleton className="h-5 w-1/2" />
+      </div>
     </div>
   );
 }

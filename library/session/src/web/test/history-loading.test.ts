@@ -105,7 +105,9 @@ const words = S.chat.historyTransfer;
 
 /** How long the bars hold back from the frame they are mounted on, in ms. */
 const heldBack = (container: HTMLElement) => {
-  const bars = container.querySelector('[data-slot="skeleton"]')?.parentElement;
+  const bars = container
+    .querySelector('[data-slot="skeleton"]')
+    ?.closest<HTMLElement>(".animate-in");
   return bars ? parseFloat(bars.style.animationDelay) : null;
 };
 
