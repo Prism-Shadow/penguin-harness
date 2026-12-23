@@ -132,6 +132,34 @@ test("a menu of the app's opens under its button on the row, by hand and by key"
   }
 });
 
+test("Cmd+S saves the deck with the focus on the row and after a menu's entry", async ({
+  page,
+}) => {
+  const { row, frame, file, menu } = await deck(page);
+  // Hears the key after the page has: only one the page did not take.
+  await page.evaluate(() => {
+    window.missed = 0;
+    window.addEventListener("keydown", (event) => (window.missed += event.key === "s"), true);
+  });
+  const missed = () => page.evaluate(() => window.missed);
+  const rail = row.getByRole("button", { name: "AI 对话" });
+  await rail.click();
+  await expect(rail).toBeFocused();
+  await page.keyboard.press("Meta+s");
+  expect(await missed(), "on a button of the row").toBe(0);
+  await file.click();
+  await menu.filter({ visible: true }).getByRole("menuitem").nth(2).click();
+  await expect(menu.filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator("iframe:focus")).toHaveCount(1);
+  await page.keyboard.press("Meta+s");
+  expect(await missed(), "after an entry picked by mouse").toBe(0);
+  // In the list of decks there is nothing to save.
+  await row.getByRole("button").first().click();
+  await expect(frame.locator("#start-blank")).toBeVisible();
+  await page.keyboard.press("Meta+s");
+  expect(await missed(), "on the start page").toBe(1);
+});
+
 test("the row follows the page as it changes", async ({ page }) => {
   const { row, frame, file } = await deck(page);
   const own = frame.locator("#file-button");

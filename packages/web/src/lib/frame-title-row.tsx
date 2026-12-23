@@ -8,6 +8,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -92,6 +93,9 @@ function usePress(frame: RefObject<HTMLIFrameElement | null>, shut: boolean): Pr
   return useCallback(
     (from, id, value) => {
       last.current = { from, opened: false };
+      // A menu used by mouse leaves the focus on nothing. It goes back into the page, where the caret
+      // was; what the press opens there takes it.
+      if (document.activeElement === document.body) frame.current?.focus();
       frame.current?.contentWindow?.postMessage(
         { type: TITLE_ROW_PRESS_MESSAGE, id, ...(value === undefined ? {} : { value }) },
         window.location.origin,
@@ -158,22 +162,28 @@ function RowChoice({ button, off, press }: PartProps) {
   // The choice stands at once; what the page says next holds.
   const [value, setValue] = useState(button.value);
   useEffect(() => setValue(button.value), [button]);
+  const id = useId();
   return (
-    <NativeSelect
-      aria-label={button.label}
-      value={value}
-      disabled={off}
-      onChange={({ target }) => {
-        setValue(target.value);
-        press(target, button.id, target.value);
-      }}
-    >
-      {button.choices!.map((choice) => (
-        <NativeSelectOption key={choice.value} value={choice.value}>
-          {choice.label}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    <span className="flex items-center gap-2">
+      <label htmlFor={id} className="text-sm whitespace-nowrap text-muted-foreground">
+        {button.label}
+      </label>
+      <NativeSelect
+        id={id}
+        value={value}
+        disabled={off}
+        onChange={({ target }) => {
+          setValue(target.value);
+          press(target, button.id, target.value);
+        }}
+      >
+        {button.choices!.map((choice, index) => (
+          <NativeSelectOption key={index} value={choice.value}>
+            {choice.label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </span>
   );
 }
 

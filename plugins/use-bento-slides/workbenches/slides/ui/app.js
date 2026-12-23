@@ -243,7 +243,8 @@ try {
   const host = window.parent;
   if (host !== window) {
     const onHostKey = (event) => {
-      if (pressedAround(event, frameElement, host)) saveKey(event);
+      const onRow = document.documentElement.hasAttribute("data-title-row");
+      if (pressedAround(event, frameElement, host, onRow)) saveKey(event);
     };
     host.addEventListener("keydown", onHostKey, true);
     window.addEventListener(
