@@ -361,8 +361,9 @@ for (const [what, key, name] of [
     const { left, top, right, bottom } = await rect(
       page.locator(`li[data-folder="${FOLDER}"] > button`),
     );
-    // On the group, or on the empty stretch left of it.
-    const at = key === "r" ? [(left + right) / 2, (top + bottom) / 2] : [left - 8, top + 8];
+    // On the group, or on the gap between it and the next card.
+    const at =
+      key === "r" ? [(left + right) / 2, (top + bottom) / 2] : [right + 6, (top + bottom) / 2];
     await page.mouse.click(...at, { button: "right" });
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
