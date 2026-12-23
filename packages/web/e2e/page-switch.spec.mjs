@@ -246,8 +246,12 @@ for (const [width, height] of [
     socket.slowDown((call) => (isRead(call) ? 1500 : 0));
     /** Opens the second conversation, new to this window, and says where its box is on every frame. */
     const visit = async (arrived) => {
+      const listed = socket.nextAnswer(({ path }) => path.endsWith("/sessions/batch"));
       await page.goto(`/chat/${a}`);
       await expect(lastRow(page, a)).toBeVisible();
+      // A conversation the window has not heard of yet has no box to show.
+      await listed;
+      await page.waitForTimeout(500);
       asked = [];
       const stop = await record(page);
       // By the address: a narrow window has no list beside the page.

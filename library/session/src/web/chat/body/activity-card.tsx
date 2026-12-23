@@ -450,6 +450,15 @@ export function ActivityGroup({
   if (shown) everShownRef.current = true;
   const renderBody = shown || everShownRef.current;
 
+  // A row appended while the group is open arrives (row-arrivals.ts).
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useRowArrivals(
+    rowsRef,
+    rows?.map((row) => row.key),
+    shown,
+    state === "running" || state === "waiting",
+  );
+
   if (!expandable) {
     return (
       <div

@@ -487,6 +487,9 @@ jobs:
       - name: Terminal smoke (node-pty under Electron's Node)
         if: matrix.smoke
         run: node packages/desktop/scripts/terminal-smoke.mjs
+      - name: Quit smoke (nothing lost by the shell's hard end)
+        if: matrix.smoke
+        run: node packages/desktop/scripts/quit-smoke.mjs
 
   # Windows. The runner is the slowest and the most I/O-variable of the three, so the
   # server suite — the longest here by a wide margin — is split across vitest shards (how
