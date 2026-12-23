@@ -153,9 +153,11 @@ before any request. The helpers decide, so a call site never does:
   what it should beat. The kit's own dialogs, sheets, menus and popovers stand at 50, outside that list:
   what you fix over the whole app and a dialog must cover takes `z-handle` or a lower layer, never
   `z-menu`.
-- The chat window and each Workbench window are their own stacking contexts, so nothing inside one rises
-  over another. Something drawn over a window from outside it must be told when that window hides; what a
-  hidden window holds reads `useWindowShown()` for what doesn't stop by itself.
+- The chat and each Workbench window are their own stacking contexts, so nothing inside one rises over
+  another. Something drawn over a window from outside it must be told when that window hides. A hidden
+  Workbench window stays mounted: what it holds asks `useWindowShown` from
+  `library/workbench/src/web/app-window.tsx` for what doesn't stop by itself. The hook of the same name in
+  `@prismshadow/penguin-ui` always answers "shown" here.
 
 ## Motion
 
