@@ -1,9 +1,10 @@
 import { sidebarDeps } from "./deps";
 import { currentModeIndex, sectionsIn } from "./modes";
 import { useLocale } from "../../state/locale";
-import { useMemo } from "react";
+import { useMemo, type ReactElement } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
+  ContextMenuTrigger,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -11,6 +12,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { ArchiveIcon, HistoryIcon, SettingsIcon, SquarePenIcon } from "kubai-icons-react/line";
 
@@ -31,6 +33,8 @@ import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
 import { AccountAvatar } from "./account-avatar";
 import { CornerCount } from "../../components/ui/corner-mark";
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
+import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
 import type { NavNote } from "../../lib/nav-note";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
@@ -68,7 +72,18 @@ const RAIL_ITEM = "justify-center";
  * strings as the pinned nav's, so the rail follows the UI language with it.
  */
 export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
-  const { user } = useAuth();
+  const { user, sessionVia } = useAuth();
+  /** An entry with the right-click menu of the page `menuFor`, where that opens in a window of its own. */
+  const railEntry = (key: string, menuFor: string | null, button: ReactElement) =>
+    menuFor !== null && opensInOwnWindow(menuFor, { sessionVia }) ? (
+      <RowContextMenu key={key} getItems={() => pageMenu(menuFor)}>
+        <SidebarMenuItem>
+          <ContextMenuTrigger render={button} />
+        </SidebarMenuItem>
+      </RowContextMenu>
+    ) : (
+      <SidebarMenuItem key={key}>{button}</SidebarMenuItem>
+    );
   const navPages = navPagesOf(useWebAppPages());
   /** On a system app's page the App Center's entry is lit (lib/system-apps.ts). */
   const onSystemApp = useOnSystemApp();
@@ -103,8 +118,44 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
     navigate(`/chat/${lastSession.sessionId}`);
   };
 
+  const lastChatEntry = railEntry(
+    "last-chat",
+    lastSession ? `/chat/${lastSession.sessionId}` : null,
+    <SidebarMenuButton
+      aria-label={S.nav.lastConversation}
+      tooltip={S.nav.lastConversation}
+      isActive={onConversation}
+      aria-disabled={!lastSession && !loading ? true : undefined}
+      className={cn(RAIL_ITEM, ROW_MENU_MARK, "aria-disabled:opacity-50")}
+      onClick={() => {
+        if (lastSession || loading) openLastSession();
+      }}
+    >
+      <ControlIcon icon={HistoryIcon} />
+    </SidebarMenuButton>,
+  );
+
   /** Mirrors the pinned sidebar's "New chat" (use-new-chat.ts): parks any typed-but-unsent draft text first, then opens a draft that names nothing, so it starts on the Project's new-chat defaults. */
   const newChat = useNewChat();
+  const newChatEntry = railEntry(
+    "new-chat",
+    `/chat/${DRAFT_SESSION_ID}`,
+    <SidebarMenuButton
+      aria-label={S.chat.newSessionMenu}
+      tooltip={{
+        children: (
+          <>
+            {S.chat.newSessionMenu} <CommandKbd id="chat.new" />
+          </>
+        ),
+      }}
+      isActive={activeSessionId === DRAFT_SESSION_ID}
+      className={cn(RAIL_ITEM, ROW_MENU_MARK)}
+      onClick={newChat}
+    >
+      <ControlIcon icon={SquarePenIcon} />
+    </SidebarMenuButton>,
+  );
 
   /** Page entries (after the top slot and new chat): the pinned nav's manifest, routes
       and labels, in its order. Traces is not among them: reading a Trace happens in the chat
@@ -188,43 +239,12 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                   </SidebarMenuItem>
                 ) : null
               ) : (
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    aria-label={S.nav.lastConversation}
-                    tooltip={S.nav.lastConversation}
-                    isActive={onConversation}
-                    aria-disabled={!lastSession && !loading ? true : undefined}
-                    className={`${RAIL_ITEM} aria-disabled:opacity-50`}
-                    onClick={() => {
-                      if (lastSession || loading) openLastSession();
-                    }}
-                  >
-                    <ControlIcon icon={HistoryIcon} />
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                lastChatEntry
               )}
               {/* 2. New chat: lit while on the draft page (pinned-sidebar convention). Company
                 mode leaves this slot empty — a channel is made rarely, from the channel list's
                 own header, and the rail carries no create control of its own. */}
-              {!inCompany && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    aria-label={S.chat.newSessionMenu}
-                    tooltip={{
-                      children: (
-                        <>
-                          {S.chat.newSessionMenu} <CommandKbd id="chat.new" />
-                        </>
-                      ),
-                    }}
-                    isActive={activeSessionId === DRAFT_SESSION_ID}
-                    className={RAIL_ITEM}
-                    onClick={newChat}
-                  >
-                    <ControlIcon icon={SquarePenIcon} />
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )}
+              {!inCompany && newChatEntry}
               {/* 3 onward. Page entries. Two sit on badge trails — Agents (an outdated kernel) and
                 the App Center, whose one count covers the system apps' trails (Plugins, Models and
                 the Cost Center) and whose name joins their sentences. This rail's icons have no
@@ -238,26 +258,27 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                     isCurrentPath(to, location.pathname),
                   ) ||
                     (item.to === APP_CENTER_PATH && onSystemApp));
-                return (
-                  <SidebarMenuItem key={item.key}>
-                    <SidebarMenuButton
-                      aria-label={label}
-                      tooltip={label}
-                      isActive={active}
-                      disabled={item.to === null}
-                      {...(item.to !== null
-                        ? {
-                            render: (
-                              <Link to={item.to} aria-current={active ? "page" : undefined} />
-                            ),
-                          }
-                        : {})}
-                      className={`relative overflow-visible ${RAIL_ITEM}`}
-                    >
-                      <DestinationIcon name={item.icon} />
-                      {item.note !== null && <CornerCount count={item.note.count} />}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                const { to } = item;
+                const button = (
+                  <SidebarMenuButton
+                    aria-label={label}
+                    tooltip={label}
+                    isActive={active}
+                    disabled={to === null}
+                    {...(to !== null
+                      ? { render: <Link to={to} aria-current={active ? "page" : undefined} /> }
+                      : {})}
+                    className={cn("relative overflow-visible", RAIL_ITEM, ROW_MENU_MARK)}
+                  >
+                    <DestinationIcon name={item.icon} />
+                    {item.note !== null && <CornerCount count={item.note.count} />}
+                  </SidebarMenuButton>
+                );
+                // In a browser a link keeps the browser's own menu (main-navigation.tsx).
+                return railEntry(
+                  item.key,
+                  isDesktopShellWindow({ sessionVia }) ? to : null,
+                  button,
                 );
               })}
             </SidebarMenu>

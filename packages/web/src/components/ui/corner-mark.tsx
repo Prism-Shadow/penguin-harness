@@ -1,6 +1,6 @@
 /**
- * What an icon wears on its corner where there is no room for a word: a folded sidebar row, the
- * phone's menu button, a dock's button, a card. It is a count, or a state as an icon with a shape of
+ * What an icon wears on its corner where there is no room for a word: a folded sidebar row, a dock's
+ * button, a card (and beside the phone's menu button, too small to wear it). It is a count, or a state as an icon with a shape of
  * its own, never a bare dot, which says nothing but its colour. It is hidden from assistive
  * technology: what wears it says the same in its own name and its tooltip.
  */

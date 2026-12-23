@@ -431,7 +431,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+` | Close the focused terminal, after confirmation |
 | Ctrl+S | Save in the Files panel's editor or the handbook |
 
-On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
+On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+Z, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
 
 ## Limits
 

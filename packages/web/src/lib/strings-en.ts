@@ -118,8 +118,6 @@ export const en: Strings = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "Collapse",
     expandGroup: "Expand",
-    pinGroup: "Pin group",
-    unpinGroup: "Unpin group",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "Overview",
@@ -672,7 +670,6 @@ export const en: Strings = {
     moreGroups: (n: number): string => `More groups (${n})`,
     empty: "No archived chats.",
     noMatches: "No archived chats match.",
-    running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
@@ -1537,6 +1534,7 @@ export const en: Strings = {
     restore: "Restore",
     workbenches: "Workbenches",
     separate: "Open in a new window",
+    separateTab: "Open in new tab",
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
@@ -2015,12 +2013,13 @@ export const en: Strings = {
 
   common: {
     save: "Save",
+    open: "Open",
     cancel: "Cancel",
     close: "Close",
     create: "Create",
     delete: "Delete",
-    undo: "Undo",
     edit: "Edit",
+    rename: "Rename",
     settings: "Settings",
     confirm: "Confirm",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -2052,6 +2051,7 @@ export const en: Strings = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "Copy",
     copied: "Copied",
+    copyFailed: "Couldn't copy it.",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "More info",
     /** The same, named for what it explains — so the trigger never repeats the heading it sits in. */
@@ -5037,10 +5037,17 @@ export const en: Strings = {
     deleteWorkspace: "Delete workspace",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "Browse files",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
-        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
+    copyWorkspacePath: "Copy path",
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} ${running === 1 ? "is" : "are"} still running`,
+        waiting > 0 && `${waiting} ${waiting === 1 ? "is" : "are"} waiting for your approval`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? ` ${now.join(" and ")}; archiving stops nothing.` : "";
+      return count > 0
+        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched.${going} Unarchive any of them under Archived chats and the workspace comes back.`
+        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`;
+    },
     deleteWorkspaceArchived: (count: number) =>
       `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
@@ -5048,7 +5055,6 @@ export const en: Strings = {
     tempWorkspaces: "Temporary workspaces",
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
     machineTag: (machine: string) => `on ${machine}`,
-    newSessionInWorkspace: "New chat in this workspace",
     start: {
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
@@ -5417,6 +5423,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session ID",
     copySessionId: "Copy session ID",
+    copyId: "Copy ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
     processStop: "Stop",
@@ -5840,7 +5847,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
+    copyPlain: "Copy as plain text",
     copyReply: "Copy reply",
+    copyImage: "Copy picture",
+    copyImageFailed: "Couldn't copy this picture.",
+    quote: "Quote",
     a2ui: {
       lang: "en",
       fill: "Fill in",
@@ -5923,6 +5934,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This copies the conversation up to this reply into a new chat. The original chat stays unchanged.",
     forkSessionConfirmAction: "Fork",
     forkSessionFailed: "This reply could not be located. Refresh and try again.",
+    forkSessionNothing: "This chat has no finished reply to fork from yet.",
+    forkNoReply: "No reply yet",
+    sessionArchived: "Archived",
+    sessionArchivedRunning: "Archived, still running",
+    sessionArchivedWaiting: "Archived, still waiting for your approval",
     copyMessage: "Copy message",
     deleteSession: "Delete chat",
     renameSession: "Rename chat",
@@ -5957,6 +5973,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     archivedStub: {
       note: "This chat is archived. Unarchive it to read it; it returns to the sidebar.",
+      running: "It is still running.",
+      waiting: "It is waiting for your approval.",
     },
     /** The skills note's fixed phrase (the count picks the plural); the skill names follow it as `nameList`. */
     skillsLabel: (count: number): string => `Using skill${count === 1 ? "" : "s"}`,

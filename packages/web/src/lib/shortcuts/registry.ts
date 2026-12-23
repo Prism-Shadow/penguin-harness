@@ -8,7 +8,7 @@
  * `Ctrl+` token is reserved for the case where the macOS binding must NOT follow ⌘, and the
  * registry test holds that line. Where the usual desktop shortcut is a browser navigation
  * command, the browser and desktop hosts each supply their own default.
- * `overDialogs` lets a command through while a dialog or menu is open (see dispatcher.ts).
+ * `overDialogs` lets a command through while a dialog is open (see dispatcher.ts).
  */
 import { normalizeChord, parseChord } from "./chord";
 import type { Chord, CommandId, HostKind, Platform, ShortcutCommand, ShortcutGroup } from "./types";

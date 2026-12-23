@@ -135,8 +135,6 @@ export const zh = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "折叠",
     expandGroup: "展开",
-    pinGroup: "置顶分组",
-    unpinGroup: "取消置顶",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "概览",
@@ -785,8 +783,6 @@ export const zh = {
     moreGroups: (n: number): string => `更多分组（${n}）`,
     empty: "没有已归档的对话。",
     noMatches: "没有匹配的已归档对话。",
-    /** The busy glyph's tooltip on a row whose Session is running. */
-    running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
@@ -1676,6 +1672,8 @@ export const zh = {
     restore: "恢复",
     workbenches: "工作台",
     separate: "在新窗口打开",
+    /** The same in a browser, which opens a tab for it. */
+    separateTab: "在新标签页中打开",
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
@@ -2180,12 +2178,14 @@ export const zh = {
 
   common: {
     save: "保存",
+    open: "打开",
     cancel: "取消",
     close: "关闭",
     create: "创建",
     delete: "删除",
-    undo: "撤销",
     edit: "编辑",
+    /** Gives a thing another name: the same word in every menu. */
+    rename: "重命名",
     settings: "设置",
     confirm: "确认",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -2216,6 +2216,7 @@ export const zh = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "复制",
     copied: "已复制",
+    copyFailed: "没能复制。",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "说明",
     /** The same, named for what it explains — so the trigger never repeats the heading it sits in. */
@@ -5290,11 +5291,20 @@ export const zh = {
     renameWorkspaceHint: "留空则使用目录名",
     deleteWorkspace: "删除工作区",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
-    browseWorkspaceFiles: "打开文件浏览",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
-        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`,
+    browseWorkspaceFiles: "浏览文件",
+    /** A Workspace group's menu: its directory's full path. */
+    copyWorkspacePath: "复制路径",
+    /** `running` and `waiting`: how many of the `count` are at work, or need an approval, now. */
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} 个还在运行`,
+        waiting > 0 && `${waiting} 个在等你确认`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? `现在有 ${now.join("，")}，归档不会中断。` : "";
+      return count > 0
+        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。${going}在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
+        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`;
+    },
     /** The toast once a delete archived the group's conversations (the server's count). */
     deleteWorkspaceArchived: (count: number) =>
       `已归档 ${count} 个对话，可在「已归档对话」中取消归档。`,
@@ -5306,7 +5316,6 @@ export const zh = {
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
     /** The same mark on its own, for a row that is attributed to a machine rather than named after one. */
     machineTag: (machine: string) => `在 ${machine} 上`,
-    newSessionInWorkspace: "在此工作区新建对话",
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
       examplesTitle: "示例与快捷指令",
@@ -5698,6 +5707,8 @@ export const zh = {
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "会话 ID",
     copySessionId: "复制会话 ID",
+    /** In a conversation's own menu, which has said what the ID is of. */
+    copyId: "复制 ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "会话进程",
     processStop: "停止",
@@ -6166,7 +6177,12 @@ export const zh = {
       [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
+    copyPlain: "复制为纯文本",
     copyReply: "复制回复",
+    /** The conversation's own menu, on a picture and on a message or the text selected in it. */
+    copyImage: "复制图片",
+    copyImageFailed: "没能复制这张图片。",
+    quote: "引用",
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI
@@ -6278,6 +6294,14 @@ export const zh = {
     forkSessionConfirmBody: "将把这段对话（截至这条回复）复制为一个新对话，原对话保持不变。",
     forkSessionConfirmAction: "分叉",
     forkSessionFailed: "无法定位这条回复，请刷新后重试。",
+    /** Fork from the list, on a conversation with no finished reply to fork at. */
+    forkSessionNothing: "这个对话还没有完成的回复，无法分叉。",
+    /** Why Fork is grey on a conversation that has not run: stands where the entry's key would. */
+    forkNoReply: "还没有回复",
+    /** The toast once a conversation left the list for the archive; its button brings it back. */
+    sessionArchived: "已归档",
+    sessionArchivedRunning: "已归档，仍在运行",
+    sessionArchivedWaiting: "已归档，还在等你确认",
     copyMessage: "复制消息",
     deleteSession: "删除对话",
     renameSession: "重命名对话",
@@ -6318,6 +6342,8 @@ export const zh = {
     /** An archived conversation opened by its URL: what the stub in place of the transcript says. */
     archivedStub: {
       note: "这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。",
+      running: "它仍在运行。",
+      waiting: "它在等你确认。",
     },
     /** The skills note's fixed phrase (the count picks the en plural); the skill names follow it as `nameList`. */
     skillsLabel: (_count: number): string => "使用技能",

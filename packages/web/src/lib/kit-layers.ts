@@ -6,9 +6,10 @@
  * Escape layers (main.tsx joins the two). Tooltips are not layers: they take no keys.
  */
 const DIALOG = '[data-slot][data-open][role="dialog"]';
+const MENU = '[data-slot][data-open][role="menu"]';
 const OTHERS = [
   '[data-slot][data-open][role="alertdialog"]',
-  '[data-slot][data-open][role="menu"]',
+  MENU,
   '[data-slot][data-open][role="listbox"]',
   '[data-slot="select-content"][data-open]',
   '[data-slot="combobox-content"][data-open]',
@@ -20,6 +21,11 @@ export function kitLayerOpen(
   doc: Pick<Document, "querySelector"> | undefined = globalThis.document,
 ): boolean {
   return doc !== undefined && doc.querySelector(OPEN_KIT_LAYER) !== null;
+}
+
+/** Whether a menu is open. */
+export function kitMenuOpen(): boolean {
+  return document.querySelector(MENU) !== null;
 }
 
 /** The same without popovers: what an open one holds is worked in like the page beside it. */

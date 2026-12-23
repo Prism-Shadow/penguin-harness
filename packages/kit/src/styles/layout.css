@@ -661,6 +661,7 @@
 @source inline("min-w-16");
 @source inline("min-w-24");
 @source inline("min-w-32");
+@source inline("min-w-4");
 @source inline("min-w-[14ch]");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
@@ -849,6 +850,7 @@
 @source inline("top-full");
 @source inline("touch-manipulation");
 @source inline("touch-none");
+@source inline("tracking-normal");
 @source inline("transform");
 @source inline("transform-[translate3d(var(--translate-x,0px),var(--translate-y,0px),0)_scale(var(--stack-scale))]");
 @source inline("transition");

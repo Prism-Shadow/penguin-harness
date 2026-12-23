@@ -59,6 +59,7 @@ vi.mock("../src/state/sessions", () => ({
     remove: vi.fn(),
     replace: vi.fn(),
   }),
+  useSessionsStore: () => ({ getState: vi.fn(), setState: vi.fn() }),
 }));
 vi.mock("../src/lib/company-context", () => ({ useCompany: () => fixture.company }));
 vi.mock("../src/lib/use-update-badges", () => ({
