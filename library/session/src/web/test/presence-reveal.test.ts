@@ -25,7 +25,7 @@ beforeEach(() => {
   for (const spring of ["effects-fast", "effects-default", "spatial-fast", "spatial-default"]) {
     root.setProperty(`--duration-spring-${spring}`, "200ms");
   }
-  HTMLElement.prototype.animate = function (frames) {
+  HTMLElement.prototype.animate = function (frames: unknown) {
     ran(frames);
     return { finished: new Promise(() => {}), cancel() {}, addEventListener() {} };
   } as unknown as typeof animate;
