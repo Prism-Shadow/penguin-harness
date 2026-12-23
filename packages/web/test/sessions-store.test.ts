@@ -379,11 +379,18 @@ const page = (
     ...(workspaceCounts === undefined ? {} : { workspaceCounts }),
   }) as SessionsResponse;
 
+const booted: ReturnType<typeof createSessionsStore>[] = [];
 function boot(machineIds: string[] = [], offlineMachineIds: string[] = [], agentIds = ["a1"]) {
   const store = createSessionsStore();
   store.setState({ projectId: "p", agentIds, machineIds, offlineMachineIds });
+  booted.push(store);
   return store;
 }
+// A store goes on asking after its test (a silent server again in 2 s, a flush, a machine's rest),
+// and would ask the next test's servers. Without a Project it asks for nothing.
+afterEach(() => {
+  for (const store of booted.splice(0)) store.setState({ projectId: null });
+});
 
 const ids = (store: ReturnType<typeof boot>) => store.getState().sessions.map((s) => s.sessionId);
 
