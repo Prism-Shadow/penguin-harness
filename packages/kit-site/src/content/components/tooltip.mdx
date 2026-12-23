@@ -98,6 +98,8 @@ Set `side` to place the hint and `code` for monospace text. Elements with their 
 One tooltip for a whole list, where a `Tooltip` around each row would cost too much. Spread `area` on the list and render `tooltip` beside its rows.
 
 ```tsx
+import { useTooltipArea } from "@prismshadow/penguin-kit"
+
 const { area, tooltip } = useTooltipArea(
   (target) => target.closest<HTMLElement>("[data-hint]"),
   (row) => row.dataset.hint
