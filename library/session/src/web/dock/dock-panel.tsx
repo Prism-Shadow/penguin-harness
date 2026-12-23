@@ -524,7 +524,7 @@ export function DockPanel({
           name: definition.label(),
           icon: <definition.icon />,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
-          choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
+          choose: () => openNativePanel(definition.id, position),
         }));
 
   // Every bar action in a dock is the kit's ghost icon-sm (DockClose's default) with its 16px glyph.
