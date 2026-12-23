@@ -54,6 +54,7 @@ export * from "./lib/default-models-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/first-run-guide";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/instant-setting";

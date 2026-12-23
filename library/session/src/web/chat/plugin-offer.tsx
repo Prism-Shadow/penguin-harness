@@ -7,6 +7,8 @@
  *   for this Agent (lib/plugin-offers.ts). Whatever cannot be told is not offered.
  * - Nothing is written to the Agent before the click. Add is the ordinary plugin installation,
  *   for this Agent only.
+ * - A new user's guide has the first word (`WebAppModule.firstRunGuides`): nothing is offered until
+ *   it is finished or closed.
  * - It is one notice: of several plugins the first to be offered shows, and the composer draws it
  *   only while nothing else stands above the text box.
  */
@@ -26,6 +28,7 @@ import {
   pluginOffers,
   toastApiError,
   toastInstall,
+  useFirstRunGuideStatus,
   useMachines,
   useModuleGates,
   useNoticeDismissed,
@@ -60,6 +63,8 @@ export function PluginOfferNotice(props: {
 }): ReactElement | null {
   useModuleGates();
   const machines = useMachines();
+  const guide = useFirstRunGuideStatus();
+  if (guide !== "idle") return null;
   const { machineId } = props.target;
   if (machineId !== null && machineRestartNeeded(machines.state, machineId) !== null) return null;
   const offers = pluginOffers().filter((offer) => contributionShown(offer.from));

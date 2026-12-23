@@ -58,6 +58,8 @@ export type {
   SessionWorkbenchScope,
   DockScopeChange,
   DockScopeListener,
+  FirstRunGuide,
+  FirstRunGuideStatus,
   LinkAction,
   LinkRow,
   Ordered,

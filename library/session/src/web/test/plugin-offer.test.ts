@@ -12,11 +12,14 @@
  * - It is not made to an Agent that has the plugin or is newer than it, where the Project does not
  *   list the module or it does not run, by a server that does not say what is newer, or when the
  *   Agent's plugins cannot be read.
+ * - While a new user's guide is on screen, or cannot be told yet, nothing is offered; once it is
+ *   finished or closed, the offer comes.
  * - A plugin removed from the Agent in the Web App, whole or as its Skill, is not offered again.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
+import type { FirstRunGuide, FirstRunGuideStatus } from "@prismshadow/penguin-web-plugin";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import type { FakeFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
@@ -85,7 +88,14 @@ const offered = () => document.body.textContent?.includes(PROMISE) ?? false;
 const writes = () => fetch.requests.filter((r) => r.method !== "GET");
 
 /** A fresh page (new modules, so an unread account) with the composer's offer for `agentId`. */
-async function page(agentId = "old", { machineId = null as string | null, begun = true } = {}) {
+async function page(
+  agentId = "old",
+  {
+    machineId = null as string | null,
+    begun = true,
+    guide = undefined as FirstRunGuide | undefined,
+  } = {},
+) {
   await unmountAll();
   vi.resetModules();
   const web = await import("@prismshadow/penguin-web/internal");
@@ -101,6 +111,7 @@ async function page(agentId = "old", { machineId = null as string | null, begun 
       from: "ChartsWebModule",
     },
   ]);
+  if (guide !== undefined) web.setFirstRunGuides([{ from: "GuideWebModule", guide }]);
   await mount(
     h(PluginOfferNotice, {
       target: { projectId: "p", agentId, machineId },
@@ -204,6 +215,32 @@ describe("a plugin offered to an Agent made before it", () => {
     });
     expect(offered()).toBe(false);
   });
+
+  it.each<FirstRunGuideStatus>(["pending", "active", "open"])(
+    "waits while a new user's guide is %s, and comes once it is over",
+    async (at) => {
+      let status = at;
+      let changed = () => {};
+      const { web } = await page("old", {
+        guide: {
+          status: () => status,
+          subscribe: (listener) => {
+            changed = listener;
+            return () => {};
+          },
+        },
+      });
+      expect(offered()).toBe(false);
+      const { act } = await import("react");
+      await act(async () => {
+        status = "idle";
+        changed();
+      });
+      await settle();
+      expect(offered()).toBe(true);
+      expect(writes()).toEqual([]);
+    },
+  );
 
   it("is not offered again after the plugin was removed from the Agent, whole or as its Skill", async () => {
     for (const which of [{ plugin: "charts" }, { skill: "charts" }]) {
