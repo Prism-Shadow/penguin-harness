@@ -478,7 +478,7 @@ export function InstallGuide(props: InstallGuideProps) {
               : cancelled
                 ? flow.cancelledTitle(props.title)
                 : words.installingTitle(props.title)}
-          {at !== -1 && (
+          {at !== -1 && plan.length > 1 && (
             <>
               {" "}
               <span className="text-xs font-normal whitespace-nowrap text-muted-foreground">
