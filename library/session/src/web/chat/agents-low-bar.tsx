@@ -124,6 +124,7 @@ export function AgentsLowBar({
               <DropdownMenuRadioItem
                 key={node.sessionId}
                 value={node.sessionId}
+                closeOnClick
                 data-waiting={waitingOf(node) > 0 ? "" : undefined}
                 onClick={() => onSelect(node)}
               >

@@ -117,7 +117,8 @@ export function useShownSubagent({
       return;
     }
     if (!opens || named) return;
-    // Opened with no subagent named (or up already as the page loads): on the one that waits.
+    // Opened with no subagent named: on the one that waits. A panel that is up already as the page
+    // loads looks before the open questions have come, and stays: they are marked, one press away.
     const first = waiting[0];
     if (first !== undefined) jump(first);
     else if (command !== null && selected === null) jump(command);

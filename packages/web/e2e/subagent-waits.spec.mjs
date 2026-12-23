@@ -6,6 +6,8 @@
  *   the parent's turn is over, and the panel neither switches nor moves a line that is being read.
  * - Given that, when the sign is pressed, then the question is on screen with its command and both
  *   buttons, and once it is answered every sign of it is gone.
+ * - Given a low panel, when another subagent is chosen from its list, then the list closes, that one
+ *   is shown, and the next press on the sign goes back to the question.
  * - Given a window of any width from 320 px and any height from 460 px with the panel closed, when
  *   the sign in the toolbar is pressed, then the command and both buttons can be seen and pressed.
  * Mock branches: "two subagents test" in mock-llm.mjs.
@@ -162,6 +164,26 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
   await expect(sign(page)).toHaveCount(0);
   await expect(status(page)).toHaveCount(0);
   await expect(dock(page).locator('[data-slot="waiting"]')).toHaveCount(0);
+});
+
+test("a low panel lists its subagents, and the list goes with a choice", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  const id = await askForTwo(page, "waitsuser3");
+  await allowLaunch(page, id, "Read the release notes aloud");
+  await allowLaunch(page, id, "Count the TODO items in the repository");
+  await page.goto(`${BASE}/chat/${id}`);
+  await status(page).click();
+  await expectQuestion(page, "1440x600");
+
+  const list = page.getByRole("menu");
+  await page.getByTestId("agents-low-bar").getByRole("button").first().click();
+  await expect(list.getByRole("menuitemradio", { name: new RegExp(WORDS) })).toHaveCount(1);
+  await list.getByRole("menuitemradio", { name: /Read the release notes aloud/ }).click();
+  await expect(list).toHaveCount(0);
+  await expect(dock(page).getByText(/^Note 24\./)).toBeVisible();
+
+  await sign(page).click();
+  await expectQuestion(page, "1440x600, back from the other one");
 });
 
 test("the question can be seen and answered in every window", async ({ page }) => {
