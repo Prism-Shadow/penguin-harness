@@ -1,7 +1,8 @@
 /**
  * 新手引导: the task panel in the page's corner, from the package — live, a step's button ticking it
- * and Skip passing it; held to a short box, its body scrolling; the pill at three counts; and the
- * closing line. The steps here are samples: which there are is the caller's.
+ * and Skip passing it; held to a short box, its body scrolling; the pill at three counts, and named
+ * where it stands in for a panel without room; and the closing line. The steps here are samples:
+ * which there are is the caller's.
  */
 import { useState } from "react";
 import { Button, GuideClosing, GuidePanel, GuidePill } from "@prismshadow/penguin-ui";
@@ -84,6 +85,7 @@ export function GuideBoard() {
           {[0, 2, 5].map((done) => (
             <GuidePill key={done} done={done} total={6} label={t.progress(done, 6)} onOpen={noop} />
           ))}
+          <GuidePill done={2} total={6} title={t.title} label={t.progress(2, 6)} onOpen={noop} />
         </div>
       </BoardGroup>
       <BoardGroup title={t.closing}>
