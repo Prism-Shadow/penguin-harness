@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `server`、`cli`、`desktop`、`web`
-- **PR:** PRLINK
+- **PR:** [#2412](https://github.com/Prism-Shadow/penguin-harness/pull/2412)
 
 [English](2026-12-23-rsi-workbench-0.2.2.md)
 
