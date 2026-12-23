@@ -44,7 +44,7 @@ function Pieces({ line }: { line: VisibleLine }) {
         <span
           key={i}
           data-exact-mark=""
-          className="mx-px rounded-sm bg-warning/12 px-0.5 font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]"
+          className="mx-px rounded-sm bg-warning/12 px-0.5 font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--warning)_45%,var(--foreground))]"
         >
           {piece.mark}
         </span>
