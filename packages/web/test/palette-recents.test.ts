@@ -8,6 +8,8 @@
  * What waits for the person or runs is one group over every Project, those that wait first. The
  * other Projects' come from the same answer, no Project is asked twice, and the next opening
  * begins with what the last one learned.
+ *
+ * The highlight starts on the last conversation that is not open already.
  */
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -101,9 +103,9 @@ const ACTIONS = {
 };
 let now: PaletteSourceResult;
 let underWay: PaletteSourceResult;
-function Reader({ query }: { query: PaletteQuery }) {
+function Reader({ query, openId = null }: { query: PaletteQuery; openId?: string | null }) {
   underWay = useUnderWay(query, ACTIONS);
-  now = useConversations(query, ACTIONS);
+  now = useConversations(query, ACTIONS, openId);
   return null;
 }
 const titles = () => now.items.map((i) => i.title);
@@ -226,4 +228,15 @@ describe("what is under way", () => {
     );
     expect(underWay.of).toBe(8);
   });
+});
+
+it("starts on the last conversation that is not open already", async () => {
+  const older = session(HERE, "Oil the winch", "2026-12-19T09:00:00.000Z");
+  Object.assign(list, { sessions: [OWN, older], loading: false });
+  const { rerender } = await mount(
+    createElement(Reader, { query: QUERY, openId: older.sessionId }),
+  );
+  expect(now.start).toBe(`session:${OWN.sessionId}`);
+  await act(async () => rerender(createElement(Reader, { query: QUERY, openId: OWN.sessionId })));
+  expect(now.start).toBe(`session:${older.sessionId}`);
 });

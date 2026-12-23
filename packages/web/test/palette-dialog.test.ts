@@ -534,6 +534,14 @@ describe("the palette panel", () => {
       ]);
     });
 
+    it("starts where the last conversations' answer says", async () => {
+      told.set("conversations", { start: "conversations:Fix the dock" });
+      await open();
+      expect(highlighted()).toBe("conversations:Fix the dock");
+      await key("Enter");
+      expect(ran).toEqual(["conversations:Fix the dock"]);
+    });
+
     it("says the state in its short form where the panel is narrow", async () => {
       const said = () =>
         [...document.querySelectorAll("[data-palette-state]")].map((e) => e.textContent).join("");

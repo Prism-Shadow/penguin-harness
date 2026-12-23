@@ -10,7 +10,7 @@
  * Nothing here is read before the panel opens: a source runs only while it is on screen.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useMatch, useNavigate } from "react-router";
 import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   AgentAvatar,
@@ -211,8 +211,10 @@ function named(
   return { s, title: s.title ?? S.chat.defaultSessionTitle, detail: where.join(" / ") };
 }
 
+const rowId = (sessionId: string | null): string => `session:${sessionId ?? ""}`;
+
 const sessionItem = ({ s, title, detail }: NamedSession, actions: ShellActions): PaletteItem => ({
-  id: `session:${s.sessionId}`,
+  id: rowId(s.sessionId),
   title,
   detail,
   icon: CONVERSATION_MARK,
@@ -374,7 +376,12 @@ interface FoundSessions {
  * Agent's finds once something is typed, and on the source's own tab the latest ones past the
  * loaded pages; the other Projects in the place answer with their recent or matching ones.
  */
-export function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
+export function useConversations(
+  query: PaletteQuery,
+  actions: ShellActions,
+  /** The conversation on screen: the highlight starts on the one before it. */
+  openId: string | null = null,
+): PaletteSourceResult {
   const { sessions, loading, machineIds, workspaceCountsByAgent, activityWatermarkFor } =
     useSessions();
   const { currentProject, agents } = useProject();
@@ -550,9 +557,11 @@ export function useConversations(query: PaletteQuery, actions: ShellActions): Pa
     if (recent) {
       // This Project's total is known without asking; another's is once any answer told it.
       const elsewhere = others.map((p) => fetched.data?.totals.get(p.projectId));
+      const start = items.find((item) => item.id !== rowId(openId))?.id;
       return {
         ...again,
         items,
+        ...(start !== undefined ? { start } : {}),
         pending: waiting,
         total: Math.max(
           items.length,
@@ -590,6 +599,7 @@ export function useConversations(query: PaletteQuery, actions: ShellActions): Pa
     total,
     machinesWhole,
     allAsked,
+    openId,
   ]);
 }
 
@@ -1129,7 +1139,12 @@ export function ShellPalette() {
         order: 10,
         starts: true,
         heading: () => S.commandPalette.headings.conversations,
-        use: (q) => useConversations(q, useShellActions()),
+        use: (q) =>
+          useConversations(
+            q,
+            useShellActions(),
+            useMatch("/chat/:sessionId")?.params.sessionId ?? null,
+          ),
       },
       {
         id: "agents",

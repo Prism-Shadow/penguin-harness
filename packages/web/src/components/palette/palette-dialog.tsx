@@ -857,7 +857,8 @@ const PaletteResults = memo(function PaletteResults({
     });
   const starting = recent ? active.find((s) => s.starts === true) : undefined;
   const rowRem = rowHeight(finger, pixelsPerRem());
-  const startId = starting && answers.get(starting.id)!.items[0]?.id;
+  const from = starting && answers.get(starting.id)!;
+  const startId = from?.start ?? from?.items[0]?.id;
   const view = layOut(key, text, entries, startId, rowRem);
 
   const run = (item: PaletteItem, second: boolean) => {

@@ -93,6 +93,8 @@ export interface PaletteSourceResult {
   total?: number;
   /** How many this group is about, of which `items` are the first: its heading says so. */
   of?: number;
+  /** For a source that `starts`: the item the highlight begins on, when that is not the first. */
+  start?: string;
   /** There may be more than the source can tell: the count is what it knows of, and says so. */
   more?: boolean;
   /**
@@ -126,8 +128,9 @@ export interface PaletteSource {
    */
   laterHeading?: () => string;
   /**
-   * While nothing is typed the highlight starts on this source's first item, wherever in the list
-   * that stands, and on no other row before the source has answered.
+   * While nothing is typed the highlight starts on this source's first item, or the one its answer
+   * names (`start`), wherever in the list that stands, and on no other row before the source has
+   * answered.
    */
   starts?: boolean;
   use: (query: PaletteQuery) => PaletteSourceResult;
