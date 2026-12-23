@@ -278,8 +278,11 @@ const LIST_BOX = "h-[min(26rem,calc(100dvh-16rem))] overflow-x-hidden overflow-y
  * out by the room it keeps inside.
  */
 const FIELD_BOX = "flex h-12 shrink-0 items-center gap-3 border-b border-border ps-4.5 pe-5";
-const META_BOX = "flex min-h-10 items-center gap-3 px-5 py-1.5 text-xs text-muted-foreground";
-const FOOT_BOX = "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-5";
+// Under a finger what can be pressed is 44 pixels high, at every text size.
+const META_BOX =
+  "flex min-h-10 items-center gap-3 px-5 py-1.5 text-xs text-muted-foreground pointer-coarse:min-h-[max(2.75rem,44px)] pointer-coarse:py-0";
+const FOOT_BOX =
+  "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-5 pointer-coarse:h-[max(3.25rem,52px)]";
 
 /** Held for a chord, they say nothing on their own. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
@@ -321,7 +324,8 @@ function PalettePanel({
   );
   const [text, setText] = useState(initialQuery);
   const [placeOpen, setPlaceOpen] = useState(false);
-  const wide = useWide();
+  const wide = useWindowAtLeast(WIDE_PX);
+  const roomy = useWindowAtLeast(Math.max(WIDE_PX, PLACEHOLDER_REM * pixelsPerRem()));
   const inputRef = useRef<HTMLInputElement | null>(null);
   const list = useRef<PaletteListHandle | null>(null);
   const link = useRef<PanelLink | null>(null);
@@ -600,7 +604,7 @@ function PalettePanel({
           autoCorrect="off"
           spellCheck={false}
           placeholder={
-            (wide ? S.commandPalette.placeholder : S.commandPalette.placeholderShort)[tab]
+            (roomy ? S.commandPalette.placeholder : S.commandPalette.placeholderShort)[tab]
           }
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
         />
@@ -928,16 +932,19 @@ const PaletteResults = memo(function PaletteResults({
   return (shown.current = (
     <>
       <div data-palette-meta="" className={META_BOX}>
-        <span className="shrink-0 font-medium text-foreground">
+        {/* Where all three have no room beside each other the place gives way first, down to its
+            mark, then this; the count is always whole. */}
+        <span className="min-w-0 grow truncate font-medium text-foreground">
           {recent ? S.commandPalette.listed[tab] : S.commandPalette.results}
         </span>
-        <div className="ml-auto flex min-w-0 items-center gap-3">
-          <PlaceSlot />
-          {/* Room for the longest it mostly says: the place beside it keeps still. */}
-          <span data-palette-count="" className="min-w-18 shrink-0 text-end tabular-nums">
-            {pending && total === 0 ? S.commandPalette.searching : untold ? "" : says}
-          </span>
-        </div>
+        <PlaceSlot />
+        {/* Room for the longest it mostly says: the place beside it keeps still. */}
+        <span
+          data-palette-count=""
+          className="min-w-max shrink-999 basis-18 text-end whitespace-nowrap tabular-nums"
+        >
+          {pending && total === 0 ? S.commandPalette.searching : untold ? "" : says}
+        </span>
       </div>
       <PaletteRows
         ref={list}
@@ -982,16 +989,22 @@ const PaletteResults = memo(function PaletteResults({
 });
 
 /** From here on the panel stands at its full width; under it, a phone's or a narrow window's. */
-const WIDE = "(min-width: 640px)";
+const WIDE_PX = 640;
+/**
+ * What the longest placeholder takes, with the panel around it. A field with the caret in it cuts
+ * a longer one in the middle of a letter: it can say "…" only once the caret has left.
+ */
+const PLACEHOLDER_REM = 38;
 
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      const media = window.matchMedia?.(WIDE);
+function useWindowAtLeast(px: number): boolean {
+  const query = `(min-width: ${px}px)`;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const media = window.matchMedia?.(query);
       media?.addEventListener("change", changed);
       return () => media?.removeEventListener("change", changed);
     },
-    () => window.matchMedia?.(WIDE).matches ?? true,
+    [query],
   );
 }
 
@@ -1000,8 +1013,12 @@ function PlaceSlot() {
   return useContext(PanelNowContext).picker;
 }
 
+  return useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? true);
 /** The filter tabs, and the keys that act on them and on the lit row. */
 function PaletteFoot({
+/** The text size, a style of the root itself (penguin-ui/boot): to read it asks for no style pass. */
+const pixelsPerRem = (): number => parseFloat(document.documentElement.style.fontSize) || 16;
+
   tabs,
   wide,
   waits,
@@ -1078,7 +1095,7 @@ const TabButton = memo(function TabButton({
       tabIndex={-1}
       aria-pressed={pressed}
       data-palette-tab=""
-      className="font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+      className="font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground pointer-coarse:h-[max(2.75rem,44px)]"
       onClick={() => onTab(tab)}
     >
       {S.commandPalette.tabs[tab]}
@@ -1204,7 +1221,13 @@ function PaletteEmpty({
         <EmptyDescription className="max-w-md text-xs break-keep">{hint}</EmptyDescription>
       </EmptyHeader>
       {act !== undefined && (
-        <Button variant="outline" size="sm" tabIndex={-1} onClick={act}>
+        <Button
+          variant="outline"
+          size="sm"
+          tabIndex={-1}
+          className="pointer-coarse:h-[max(2.75rem,44px)]"
+          onClick={act}
+        >
           {label}
         </Button>
       )}

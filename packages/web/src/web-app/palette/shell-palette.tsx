@@ -924,7 +924,8 @@ function usePlacePicker(
   const triggerProps = {
     variant: "ghost",
     size: "xs",
-    className: "min-w-0 gap-1 px-1.5 text-xs font-normal text-foreground",
+    className:
+      "min-w-11 shrink-999 gap-1 px-1.5 text-xs font-normal text-foreground pointer-coarse:h-[max(2.75rem,44px)]",
     "aria-label": `${S.commandPalette.placeLabel}: ${label}`,
     "aria-haspopup": "menu",
     "aria-keyshortcuts": "Alt+ArrowDown",
@@ -934,7 +935,12 @@ function usePlacePicker(
   const face = (
     <>
       <LineIcon icon={FolderIcon} box={14} />
-      <span className="truncate">{label}</span>
+      {/* One line of a wrapping box, whose first item never wraps: a name with no room for a few
+          letters goes to the next line, out of sight. */}
+      <span className="flex h-4 min-w-0 flex-wrap overflow-hidden leading-4">
+        <span className="h-4 w-0" />
+        <span className="max-w-full min-w-6 flex-1 basis-auto truncate">{label}</span>
+      </span>
       <LineIcon icon={ChevronDownIcon} box={12} />
     </>
   );
