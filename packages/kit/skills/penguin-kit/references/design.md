@@ -42,7 +42,7 @@ Every neutral is achromatic (chroma 0). The planes (chrome, sheet, recessed, rai
 | `input` | `oklch(0.922 0 0)` | white at 15% | The edge of inputs, selects, textareas and outline buttons: a hairline as light as `border`, with no shadow. A field is identified by its edge, placeholder and label; focus (the ring) and invalid (destructive) carry the contrast |
 | `input-fill` | = `input` | = `input` | Fills derived from the field edge: a disabled field (`/50`), a dark-mode field well (`/30`), the active tab or segment in dark (`/30` with the `input` edge), the command palette's search well (`/30`); a search overlay's field (`CommandDialog variant="search"`) is a plain row over a hairline instead |
 | `control-edge` | black at 43% | white at 35% | The unchecked edge of a checkbox, a radio and a switch, and the edge of a slider thumb: these controls have nothing else to identify them, so this edge keeps 3:1 against the canvas, the card and `muted` (WCAG 1.4.11; 43% and 35% are the lightest that do, at 3.10:1 on light `muted` and 3.14:1 on the dark canvas). An edge only, never a fill: the unchecked switch track is `input`, inside this edge (in dark a switch draws its own, below). Nowhere else |
-| `edge` / `edge-soft` | black at 10% / 6% | white at 10% / 7% | The 1px ring every elevated surface keeps: `edge` on cards and overlays, `edge-soft` on the main pane sheet and the composer |
+| `edge` / `edge-soft` | black at 10% / 6% | white at 10% / 7% | The 1px ring every elevated surface keeps: `edge` on cards and overlays, `edge-soft` on the main pane sheet and a composer at rest |
 | `sidebar` | = `chrome` | = `chrome` | Sidebar fill: one plane with the title bar, untinted. `sidebar-accent` is the light of its current row: white at 90%, at 14% in dark. `sidebar-muted-foreground` is the secondary text on it |
 | `ring` / `info` | glacier, hue 248 | lighter | Focus and information. The focus ring is the one cool color always on screen, because it has to be found |
 | `success` / `warning` / `destructive` | hues 162 / 52 / 25 | lighter | Status only, never decoration |
@@ -152,7 +152,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
 | Destination card (a grid of places to open: the App Center) | `muted`, 3% towards the ink; 7% on hover, 12% pressed | none | none |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
-| A conversation's composer (`PromptInput variant="raised"`), in every layout | `card` | `shadow-4` | the ring |
+| A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
 | Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
