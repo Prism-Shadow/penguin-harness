@@ -35,6 +35,7 @@ import {
   draftWorld,
   mountInWorld,
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
+import { windowEvents } from "@prismshadow/penguin-web/test-helpers/history-stream";
 import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
 
@@ -65,6 +66,19 @@ const title = (sessionId: string, words: string) =>
   says({ type: "session_title", projectId: PROJECT_ID, sessionId, title: words });
 /** A frame, and what it sets off. */
 const frames = () => run(() => new Promise((resolve) => setTimeout(resolve, 120)));
+/**
+ * The server answers the page's read of its messages: there are none yet. Until then the page is
+ * not at rest: a second into the wait it draws the read's progress in place of the bars.
+ */
+async function answersHistory(sessionId: string) {
+  const path = `/api/sessions/${sessionId}/history`;
+  await waitFor(() => socketWorld.streams.some((stream) => stream.path.includes(path)));
+  await run(() => {
+    for (const { name, data } of windowEvents({ messages: [] })) socketWorld.emit(path, name, data);
+    socketWorld.emit(path, "filled", {});
+  });
+  await waitForMotion(() => document.querySelector('[data-slot="skeleton"]') === null);
+}
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === name);
 
@@ -106,6 +120,7 @@ afterEach(unmountAll);
 it("is not drawn again for another conversation", async () => {
   await open("/chat/session-1");
   await waitFor(() => box() !== null && store.getState().sessions.length === 2);
+  await answersHistory("session-1");
   // This Project's model has no key, which a dialog says over everything.
   await waitForMotion(() => button(S.defaultModels.later) !== undefined);
   await click(button(S.defaultModels.later)!);
