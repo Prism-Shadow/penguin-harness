@@ -105,7 +105,7 @@ export const backupEn: BackupText = {
             : "it could not be read"
       }`,
     incomplete:
-      "The download did not finish: the file was removed. Try again; the server's log says why.",
+      "The download did not finish; nothing was saved. Try again; the server's log says why.",
     problem: {
       not_a_backup: "This file is not a PenguinHarness backup.",
       damaged: "This backup is damaged or incomplete; nothing was restored.",
@@ -209,7 +209,7 @@ export const backupZh: BackupText = {
             ? "配置文件无法读取"
             : "无法读取"
       }`,
-    incomplete: "下载没有完成，文件已删除。请重试；原因见服务端日志。",
+    incomplete: "下载没有完成，没有保存任何文件。请重试；原因见服务端日志。",
     problem: {
       not_a_backup: "这个文件不是 PenguinHarness 的备份。",
       damaged: "这个备份已损坏或不完整，没有恢复任何内容。",
