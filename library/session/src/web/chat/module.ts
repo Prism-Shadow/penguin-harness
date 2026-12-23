@@ -76,7 +76,9 @@ export class ChatModule {
   @Bind("chat.page") page!: ComponentType;
   @Bind("chat.agents-panel") agentsPanel = { mainDefinitions: [mainPanelagents] };
   @Bind("chat.memory-panel") memoryPanel = { mainDefinitions: [mainPanelmemory] };
-  @Bind("chat.typing") typing: DockScopeListener = ({ scope }) => endTyping((id) => id !== scope);
+  // New chat's docks are its Project's: `project:new`.
+  @Bind("chat.typing") typing: DockScopeListener = ({ scope }) =>
+    endTyping((id) => id !== scope && scope?.endsWith(`:${id}`) !== true);
   @Provide() drafts: ChatDrafts = chatDrafts;
   setup({ contributions }: ClassCtx) {
     setSessionHandovers(

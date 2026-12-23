@@ -48,8 +48,14 @@ export interface PluginStateBadge {
   hint?: string | undefined;
 }
 
+/** What lifts a word with a hover note over a card's stretched title (see `noted` below). */
+interface Noted {
+  className: string;
+  onClick: () => void;
+}
+
 /** A plugin's state as a Badge (never a button), its meaning on hover when there is more to say. */
-export function StateBadge({ label, tone, hint }: PluginStateBadge) {
+export function StateBadge({ label, tone, hint, ...noted }: PluginStateBadge & Partial<Noted>) {
   const badge = (
     <Badge variant={tone} data-testid="plugin-state">
       {label}
@@ -58,7 +64,7 @@ export function StateBadge({ label, tone, hint }: PluginStateBadge) {
   if (hint === undefined || hint === "") return badge;
   return (
     <Tooltip>
-      <TooltipTrigger render={badge} />
+      <TooltipTrigger {...noted} render={badge} />
       <TooltipContent className="max-w-72">{hint}</TooltipContent>
     </Tooltip>
   );
@@ -146,6 +152,11 @@ export function MarketPluginCard({
   state = null,
 }: MarketPluginCardProps) {
   const progress = typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
+  // For a word with a hover note: under a cover card's stretched title the pointer never reaches it
+  // and the note never shows. Positioned, and after the title in the card, it lies over it; a press
+  // there still opens the card.
+  const noted: Partial<Noted> =
+    layout === "cover" ? { className: "relative cursor-default", onClick: onOpen } : {};
   const actions =
     action === "pending" ? (
       <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
@@ -164,6 +175,7 @@ export function MarketPluginCard({
     ) : (
       <Tooltip>
         <TooltipTrigger
+          {...noted}
           render={
             <span
               data-store-meta=""
@@ -239,7 +251,7 @@ export function MarketPluginCard({
             {metaLine !== null && <MetaLineItem className="min-w-0 truncate">{metaLine}</MetaLineItem>}
             {state !== null && (
               <MetaLineItem>
-                <StateBadge {...state} />
+                <StateBadge {...state} {...noted} />
               </MetaLineItem>
             )}
           </MetaLine>

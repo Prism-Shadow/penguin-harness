@@ -1087,6 +1087,7 @@ export abstract class Traces {
     agentId: string,
     sourceSessionId: string,
     position: TracePosition,
+    atMs?: number,
   ): Promise<ForkTraceResult>;
   abstract contextBreakdown(
     projectId: string,

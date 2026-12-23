@@ -79,18 +79,18 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await search.waitFor();
   // Filter by the session id tail — deterministic regardless of the generated title.
   await search.fill(idTail);
-  const row = page.locator("button").filter({ hasText: idTail });
-  await expect(row.first()).toBeVisible();
-  await row.first().click();
-  // The trigger now shows the bound session (its title), not the placeholder.
-  await expect(dlg().getByRole("combobox", { name: "请选择要绑定的对话" })).not.toContainText(
-    "请选择要绑定的对话",
-  );
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option").filter({ hasText: idTail }).click();
+  // The trigger now shows the bound session, not the placeholder: a chat without a title of its
+  // own is told apart by the end of its id.
+  const bound = dlg().getByRole("combobox", { name: "请选择要绑定的对话" });
+  await expect(bound).toContainText(idTail);
+  await expect(bound).not.toContainText("请选择要绑定的对话");
 
   // --- Details card Session id + copy ---
   // The id is selectable mono text with the copy button beside it (not inside it); the
   // copied feedback is the button's own icon flipping to the check — NO text changes: no
-  // "已复制" label, the tooltip keeps naming the action (#312), and "Session id" is untouched.
+  // "已复制" label, the tooltip keeps naming the action (#312), and "会话 ID" is untouched.
   await page.goto(`${BASE}/chat/${sessionId}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
   await page.getByRole("button", { name: /会话信息$/ }).click();
@@ -107,8 +107,8 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await expect(page.getByText("已复制", { exact: true })).toHaveCount(1);
   // …and the announcement clears once the copied flash ends (1.5s).
   await expect(page.getByText("已复制", { exact: true })).toHaveCount(0, { timeout: 5_000 });
-  // The section label above the id is not the feedback target — it stays "Session id".
-  await expect(page.getByText("Session id", { exact: true })).toBeVisible();
+  // The row's label is not the feedback target — it stays "会话 ID".
+  await expect(page.getByText("会话 ID", { exact: true })).toBeVisible();
 });
 
 test("the thinking level can be changed while the Agent works", async ({ page }) => {
@@ -128,7 +128,7 @@ test("the thinking level can be changed while the Agent works", async ({ page })
   await page.getByPlaceholder(/输入消息/).fill("Help me set up @theme");
   await page.getByRole("button", { name: "发送" }).click();
   // The Task waits for an approval, so it runs for as long as this takes.
-  await expect(page.getByRole("button", { name: /^允许/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /, 选择模型$/ }).click();
   const levels = page.getByRole("radiogroup", { name: "思考等级" });
   await expect(levels.getByRole("radio").last()).toBeEnabled();

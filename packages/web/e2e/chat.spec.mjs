@@ -120,8 +120,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
   // The manual decision is part of the tool header, with no separate visible pill.
-  await expect(toolCard).toContainText("已批准 · 手动");
-  await expect(toolCard.getByText("已批准 · 手动")).toHaveClass(/sr-only/);
+  await expect(toolCard).toContainText("你已批准");
+  await expect(toolCard.getByText("你已批准", { exact: true })).toHaveClass(/sr-only/);
 
   // External chat links open in a new tab and never navigate the SPA away — including bare URLs
   // the chat Markdown autolinks (the mock reply carries one inside a CJK sentence). A reply's link
@@ -286,9 +286,11 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(page.frameLocator("iframe").locator("#shim-ok")).toHaveText("1");
 
   // --- sidebar collapse / expand ---
+  // While it folds the window's row and the rail each have the button; then one is left.
   await page.getByRole("button", { name: "收起侧栏" }).click();
-  await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "展开侧栏" })).toHaveCount(1);
   await page.getByRole("button", { name: "展开侧栏" }).click();
+  await expect(page.getByRole("button", { name: "收起侧栏" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "收起侧栏" })).toBeVisible();
 
   const sidebar = page.getByRole("complementary");

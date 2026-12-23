@@ -411,7 +411,9 @@ test("reopened ten-step history keeps its compact header together on desktop and
         // A phone's line has room for the clock alone.
         if (width < 640) expect(tally).toBeNull();
         const figures = tally === null ? [clock] : [tally, clock];
-        const offsets = figures.flatMap((part) => [part.x - box.x, part.y - box.y]);
+        // An open head is padded for when it sticks, and pulled back by as much: its words stay put.
+        const pad = await head.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
+        const offsets = figures.flatMap((part) => [part.x - box.x, part.y - box.y - pad]);
         const reference = positions.get(width) ?? offsets;
         positions.set(width, reference);
         for (const [i, value] of offsets.entries()) {

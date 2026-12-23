@@ -225,6 +225,8 @@ import {
   TEXT_ONLY_BOX,
   useAgentAvatarSrc,
   useAuth,
+  useIsPageLeft,
+  usePageSession,
   useKeepCornerClear,
   useLocale,
   rememberRecentModel,
@@ -1074,6 +1076,7 @@ export function ChatInput({
   contextNow,
   contextStale = false,
   sessionId,
+  onLeaveTray,
   vision,
   approvalMode,
   approvalModes,
@@ -1295,6 +1298,8 @@ export function ChatInput({
    * the plain readout it has always been there.
    */
   sessionId?: string;
+  /** The box goes off the page: true takes over what is attached, uploads in flight included. */
+  onLeaveTray?: (tray: AttachmentTray) => boolean;
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
   /** Null while it is not known yet (a draft whose server has not answered): no level is drawn. */
@@ -1479,10 +1484,12 @@ export function ChatInput({
   const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
   /** The tray went on to another conversation (sent-draft.ts `passOn`), which keeps it from then on. */
   const trayGone = useRef(false);
+  const takeTrayRef = useRef(onLeaveTray);
+  takeTrayRef.current = onLeaveTray;
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
-      if (trayGone.current) return;
+      if (trayGone.current || takeTrayRef.current?.(tray)) return;
       // Read the latest session id via ref so an in-place id heal never stashes/disposes the
       // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
       const latestUi = persistUiRef.current;
@@ -1567,12 +1574,20 @@ export function ChatInput({
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
   // What was typed for this conversation before its composer was on screen.
-  useTypeAhead(textareaRef, rootRef, sessionId ?? null, (typed) => {
-    if (typed === textRef.current) return;
-    setText(typed);
-    onTextChange?.(typed);
-    setCaret(typed.length);
-  });
+  const pageSession = usePageSession();
+  const draftRef = useRef({ isEmpty: true, send: async () => {} });
+  useTypeAhead(
+    textareaRef,
+    rootRef,
+    sessionId ?? (autoFocus === true ? pageSession : null),
+    (typed) => {
+      if (typed === textRef.current) return;
+      setText(typed);
+      onTextChange?.(typed);
+      setCaret(typed.length);
+    },
+    draftRef,
+  );
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   const running = status === "running";
@@ -2638,8 +2653,11 @@ export function ChatInput({
     }
   };
 
+  const isPageLeft = useIsPageLeft();
   const send = async () => {
-    if (leaving) return;
+    // Another conversation was asked for and this one is only still drawn: the message was meant
+    // for that one, and stays here unsent.
+    if (leaving || isPageLeft()) return;
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
@@ -2721,6 +2739,7 @@ export function ChatInput({
     }
     await sendNormal();
   };
+  draftRef.current = { isEmpty: !draftHasContent, send };
 
   /**
    * Applies a history step: the recalled text goes through the normal draft path
