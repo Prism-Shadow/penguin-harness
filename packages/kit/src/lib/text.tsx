@@ -93,11 +93,13 @@ export function overflowPx(el: HTMLElement): number {
  * resize and on text changes.
  *
  * A caller's own `title` always wins: pass it as `title` and the hook leaves the attribute alone.
- * With `enabled: false` (for example while a tooltip already carries the label) it sets nothing.
+ * With `enabled: false` (for example while a tooltip already carries the label) it sets nothing; a
+ * function that stays the same between renders is asked at each check.
  * It only ever removes a title it set itself. With `lines`, a line clamp that cuts the text
  * counts as overflow too.
  */
-type OverflowEntry = { deep: boolean; lines: boolean; owned: string | null }
+type OverflowEnabled = boolean | (() => boolean)
+type OverflowEntry = { deep: boolean; lines: boolean; enabled: OverflowEnabled; owned: string | null }
 const overflowTargets = new WeakMap<HTMLElement, OverflowEntry>()
 let overflowListening = false
 
@@ -105,7 +107,14 @@ function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
   const cut = (node: HTMLElement) =>
     overflowPx(node) > 0 ||
     (entry.lines && node.scrollHeight > node.clientHeight + 1)
-  const over = cut(el) ? el : entry.deep ? Array.from(el.querySelectorAll("span")).find(cut) : undefined
+  const on = typeof entry.enabled === "function" ? entry.enabled() : entry.enabled
+  const over = !on
+    ? undefined
+    : cut(el)
+      ? el
+      : entry.deep
+        ? Array.from(el.querySelectorAll("span")).find(cut)
+        : undefined
   const text = over?.textContent?.trim()
   if (text) {
     if (el.title !== text) el.title = text
@@ -159,20 +168,20 @@ export function useOverflowTitle<T extends HTMLElement>({
   enabled = true,
   lines = false,
   title,
-}: { deep?: boolean; enabled?: boolean; lines?: boolean; title?: string } = {}) {
+}: { deep?: boolean; enabled?: OverflowEnabled; lines?: boolean; title?: string } = {}) {
   const ref = React.useRef<T>(null)
-  const active = enabled && title == null
+  const active = enabled !== false && title == null
   React.useEffect(() => {
     const el = ref.current
     if (!el || !active) return
     ensureOverflowListeners()
-    const entry: OverflowEntry = { deep, lines, owned: null }
+    const entry: OverflowEntry = { deep, lines, enabled, owned: null }
     overflowTargets.set(el, entry)
     return () => {
       overflowTargets.delete(el)
       if (entry.owned != null && el.getAttribute("title") === entry.owned) el.removeAttribute("title")
     }
-  }, [deep, lines, active])
+  }, [deep, lines, enabled, active])
   return ref
 }
 

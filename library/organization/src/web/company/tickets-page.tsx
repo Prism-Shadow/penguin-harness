@@ -396,13 +396,14 @@ export function TicketsPage() {
       actions={
         <>
           <SearchInput
-            className="w-full sm:w-56"
+            size="sm"
             aria-label={S.company.tickets.searchPlaceholder}
             placeholder={S.company.tickets.searchPlaceholder}
             value={query}
             onValueChange={setQuery}
           />
           <Toggle
+            size="sm"
             variant="outline"
             pressed={blockedOnly}
             onPressedChange={(v) => {
@@ -413,7 +414,7 @@ export function TicketsPage() {
             <OctagonPauseIcon />
             {S.company.tickets.blockedOnly}
           </Toggle>
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
             <PlusIcon />
             {S.company.tickets.create}
           </Button>

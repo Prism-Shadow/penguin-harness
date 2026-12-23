@@ -130,13 +130,13 @@ describe("the plugins page header", () => {
     const html = header(false);
     expect(html).not.toContain(`aria-label="${en.plugins.groupByLabel}"`);
     expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
-    expect(html).not.toContain(`aria-label="${en.plugins.moreActions}"`);
+    expect(html).not.toContain('aria-label="More actions"');
   });
 
   it("offers an admin Import plugin, then the More menu (Settings is in it: plugins-page-tabs)", () => {
     const html = header(true);
     expect(buttonWords(html).filter(Boolean)).toEqual([en.plugins.importPlugin]);
-    expect(html.indexOf(`aria-label="${en.plugins.moreActions}"`)).toBeGreaterThan(
+    expect(html.indexOf('aria-label="More actions"')).toBeGreaterThan(
       html.indexOf(en.plugins.importPlugin),
     );
   });

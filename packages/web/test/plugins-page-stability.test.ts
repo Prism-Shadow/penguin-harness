@@ -106,7 +106,7 @@ const headerControls = () =>
   [...document.querySelectorAll("button")]
     .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "")
     .filter((name) =>
-      [en.plugins.viewMachine, en.plugins.importPlugin, en.plugins.moreActions].includes(name),
+      [en.plugins.viewMachine, en.plugins.importPlugin, "More actions"].includes(name),
     );
 /** The entries of the open machine picker. */
 const pickerEntries = () =>
@@ -281,11 +281,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     await openPage();
     await waitFor(() => hasButton(en.plugins.viewMachine) && textOf(COUNT) !== null, 40);
     const controls = headerControls();
-    expect(controls).toEqual([
-      en.plugins.viewMachine,
-      en.plugins.importPlugin,
-      en.plugins.moreActions,
-    ]);
+    expect(controls).toEqual([en.plugins.viewMachine, en.plugins.importPlugin, "More actions"]);
 
     await setReachable(server, false);
     expect(headerControls()).toEqual(controls);

@@ -70,9 +70,9 @@ import type {
 import {
   RefreshCwIcon,
   BotIcon,
+  CheckIcon,
   CircleAlertIcon,
   DownloadIcon,
-  EllipsisIcon,
   LayoutGridIcon,
   ListIcon,
   PuzzleIcon,
@@ -98,11 +98,6 @@ import {
   Spinner,
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -121,6 +116,7 @@ import {
   PageFrame,
   PageHeader,
   PageHeaderActions,
+  PageHeaderMore,
   PageHeaderContent,
   PageHeaderTitle,
   SearchInput,
@@ -1886,37 +1882,35 @@ export function PluginsPage() {
               <InfoPopover subject={S.plugins.pageTitle}>{S.plugins.pageDesc}</InfoPopover>
             </PageHeaderTitle>
           </PageHeaderContent>
-          <PageHeaderActions>
-            <PluginsHeaderActions
-              isAdmin={isAdmin}
-              batch={
-                isAdmin && projectId !== null && (batchMode || rows.some(isBatchEligible))
-                  ? {
-                      on: batchMode,
-                      onToggle: () =>
-                        setBatchMode((was) => {
-                          if (was) setBatchSelected([]);
-                          return !was;
-                        }),
-                    }
-                  : null
-              }
-              machinePicker={
-                otherMachines.length > 0 ? (
-                  <MachinePicker
-                    aria-label={S.plugins.viewMachine}
-                    choices={machineChoices}
-                    value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
-                    onChange={(id) => {
-                      if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
-                    }}
-                  />
-                ) : null
-              }
-              onOpenSettings={() => requestSettings({ section: "plugins" })}
-              onImport={() => setImportOpen(true)}
-            />
-          </PageHeaderActions>
+          <PluginsHeaderActions
+            isAdmin={isAdmin}
+            batch={
+              isAdmin && projectId !== null && (batchMode || rows.some(isBatchEligible))
+                ? {
+                    on: batchMode,
+                    onToggle: () =>
+                      setBatchMode((was) => {
+                        if (was) setBatchSelected([]);
+                        return !was;
+                      }),
+                  }
+                : null
+            }
+            machinePicker={
+              otherMachines.length > 0 ? (
+                <MachinePicker
+                  aria-label={S.plugins.viewMachine}
+                  choices={machineChoices}
+                  value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
+                  onChange={(id) => {
+                    if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
+                  }}
+                />
+              ) : null
+            }
+            onOpenSettings={() => requestSettings({ section: "plugins" })}
+            onImport={() => setImportOpen(true)}
+          />
         </PageHeader>
         {/* The page's notices, one stack: what waits, what is degraded, what cannot run. */}
         <div className="flex flex-col gap-3 empty:hidden">
@@ -2788,38 +2782,32 @@ export function PluginsHeaderActions({
 }) {
   if (!isAdmin) return null;
   return (
-    <>
+    <PageHeaderActions>
       {machinePicker}
       <Button size="sm" variant="outline" onClick={onImport}>
         <UploadIcon />
         {S.plugins.importPlugin}
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button size="icon-sm" variant="ghost" aria-label={S.plugins.moreActions} />}
-        >
-          <EllipsisIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={onOpenSettings}>
-            <SettingsIcon />
-            {S.plugins.openSettings}
-          </DropdownMenuItem>
-          {batch !== null && (
-            <DropdownMenuCheckboxItem
-              data-testid="batch-download-toggle"
-              // The switch's effect is on the page under the menu: the menu gets out of its way.
-              closeOnClick
-              checked={batch.on}
-              onCheckedChange={batch.onToggle}
-            >
-              <DownloadIcon />
-              {S.plugins.installModel.batch.selectMode}
-            </DropdownMenuCheckboxItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
+      <PageHeaderMore>
+        <Button size="sm" variant="outline" onClick={onOpenSettings}>
+          <SettingsIcon />
+          {S.plugins.openSettings}
+        </Button>
+        {batch !== null && (
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="batch-download-toggle"
+            aria-pressed={batch.on}
+            onClick={batch.onToggle}
+          >
+            <DownloadIcon />
+            {S.plugins.installModel.batch.selectMode}
+            {batch.on && <CheckIcon className="ms-auto" />}
+          </Button>
+        )}
+      </PageHeaderMore>
+    </PageHeaderActions>
   );
 }
 

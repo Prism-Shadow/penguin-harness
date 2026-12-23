@@ -40,6 +40,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -653,70 +654,89 @@ function TasksHeader({
   ];
   const desc = sort.dir === "desc";
   const Arrow = desc ? ArrowDownIcon : ArrowUpIcon;
+  // Whether the table is stacked, read off a mark that stands in the page: the header itself may
+  // stand outside it, in the window's top row.
+  const mark = useRef<HTMLSpanElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const el = mark.current;
+    if (el === null) return;
+    const read = () => setStacked(getComputedStyle(el).display !== "none");
+    read();
+    if (typeof ResizeObserver === "undefined" || el.parentElement === null) return;
+    const observer = new ResizeObserver(read);
+    observer.observe(el.parentElement);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <PageHeader>
-      <PageHeaderContent>
-        <PageHeaderTitle className="flex items-center gap-1">
-          {words.title}
-          <InfoPopover subject={words.title}>{words.info}</InfoPopover>
-        </PageHeaderTitle>
-      </PageHeaderContent>
-      <PageHeaderActions>
-        {/* On a narrow page the figure columns fold into each row, and their sortable heads with
+    <>
+      <span ref={mark} aria-hidden className={cn("absolute", STACKED)} />
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle className="flex items-center gap-1">
+            {words.title}
+            <InfoPopover subject={words.title}>{words.info}</InfoPopover>
+          </PageHeaderTitle>
+        </PageHeaderContent>
+        <PageHeaderActions>
+          {/* On a narrow page the figure columns fold into each row, and their sortable heads with
             them: the sort is chosen here instead. */}
-        <div className={cn("flex min-w-0 flex-1 items-center gap-1", STACKED)}>
-          <Select
-            items={sortKeys}
-            value={sort.key}
-            onValueChange={(key) => {
-              if (key !== null) onSort({ key: key as SortKey, dir: "desc" });
-            }}
+          {stacked && (
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              <Select
+                items={sortKeys}
+                value={sort.key}
+                onValueChange={(key) => {
+                  if (key !== null) onSort({ key: key as SortKey, dir: "desc" });
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label={words.sortBy}
+                  data-testid="sort-select"
+                  className="min-w-0 flex-1"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortKeys.map((k) => (
+                    <SelectItem key={k.value} value={k.value}>
+                      {k.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      data-testid="sort-direction"
+                      aria-label={words.sortDirection(desc)}
+                      onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
+                    />
+                  }
+                >
+                  <Arrow />
+                </TooltipTrigger>
+                <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
+              </Tooltip>
+            </div>
+          )}
+          <Segmented
+            size="sm"
+            value={viewMode}
+            onValueChange={(v) => onViewMode(v as ViewMode)}
+            aria-label={words.viewLabel}
           >
-            <SelectTrigger
-              size="sm"
-              aria-label={words.sortBy}
-              data-testid="sort-select"
-              className="min-w-0 flex-1"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {sortKeys.map((k) => (
-                <SelectItem key={k.value} value={k.value}>
-                  {k.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  data-testid="sort-direction"
-                  aria-label={words.sortDirection(desc)}
-                  onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
-                />
-              }
-            >
-              <Arrow />
-            </TooltipTrigger>
-            <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
-          </Tooltip>
-        </div>
-        <Segmented
-          size="sm"
-          value={viewMode}
-          onValueChange={(v) => onViewMode(v as ViewMode)}
-          aria-label={words.viewLabel}
-        >
-          <SegmentedItem value="flat">{words.viewFlat}</SegmentedItem>
-          <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
-        </Segmented>
-        <RefreshButton busy={refreshing} onRefresh={onRefresh} />
-      </PageHeaderActions>
-    </PageHeader>
+            <SegmentedItem value="flat">{words.viewFlat}</SegmentedItem>
+            <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
+          </Segmented>
+          <RefreshButton busy={refreshing} onRefresh={onRefresh} />
+        </PageHeaderActions>
+      </PageHeader>
+    </>
   );
 }
 
@@ -758,7 +778,7 @@ export function TaskManagerPage() {
   );
   // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
   const frame =
-    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 [--window-row-side:--spacing(4)] *:shrink-0 md:gap-6 lg:p-6";
+    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6";
 
   if (tree === null) {
     return (
