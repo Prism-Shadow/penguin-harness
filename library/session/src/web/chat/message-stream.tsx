@@ -1454,12 +1454,15 @@ export const MessageStream = memo(function MessageStream({
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
       // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
       // Hidden before it was put back at the message it was left at, it is not at its place yet:
-      // its offset says nothing, and that message still does.
-      const top = el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
-      savedScrollTopRef.current =
-        pendingRestoreAnchorRef.current !== null || top === null
+      // its offset says nothing, and that message still does. One that follows its end comes back
+      // there: to read its offset would style and lay out a page that is about to go.
+      const top =
+        follow.stick || pendingRestoreAnchorRef.current !== null
           ? null
-          : { top, edges: placeRef.current };
+          : el && el.scrollHeight > 0
+            ? el.scrollTop
+            : lastTopRef.current;
+      savedScrollTopRef.current = top === null ? null : { top, edges: placeRef.current };
       hiddenRef.current = true;
     };
     // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.
