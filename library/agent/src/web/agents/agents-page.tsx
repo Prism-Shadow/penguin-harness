@@ -67,7 +67,6 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
-  PageHeaderMore,
   PageHeaderSecondary,
   PageHeaderTitle,
   SearchInput,
@@ -847,7 +846,8 @@ export function AgentsPage() {
           <AgentAvatar id={a.agentId} size="sm" src={avatarSrc(a.agentId, machineId)} />
         </ItemMedia>
         <ItemContent className="min-w-[min(100%,16rem)] gap-1">
-          <ItemTitle className="gap-2">
+          {/* The name comes first: what no longer fits beside it goes to a line of its own. */}
+          <ItemTitle className="flex-wrap gap-x-2 gap-y-1">
             <AgentNameLink
               agentId={a.agentId}
               name={agentDisplayName(a)}
@@ -981,7 +981,6 @@ export function AgentsPage() {
           <PageHeaderActions>
             <SearchInput
               size="sm"
-              className="w-48 @max-4xl/page-frame:min-w-24 @max-4xl/page-frame:flex-1 @max-lg/page-frame:basis-full"
               value={query}
               onValueChange={setQuery}
               placeholder={S.agent.searchPlaceholder}
@@ -1019,29 +1018,6 @@ export function AgentsPage() {
                 {S.agent.importAgent}
               </Button>
             </PageHeaderSecondary>
-            <PageHeaderMore>
-              <DropdownMenu>
-                <Tip label={S.agent.moreWaysToAdd}>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button variant="outline" size="icon-sm" aria-label={S.agent.moreWaysToAdd} />
-                    }
-                  >
-                    <EllipsisIcon aria-hidden />
-                  </DropdownMenuTrigger>
-                </Tip>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={openCreate}>
-                    <HandIcon aria-hidden />
-                    {S.aiCreate.manual}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setImportOpen(true)}>
-                    <UploadIcon aria-hidden />
-                    {S.agent.importAgent}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </PageHeaderMore>
             <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />
           </PageHeaderActions>
         </PageHeader>

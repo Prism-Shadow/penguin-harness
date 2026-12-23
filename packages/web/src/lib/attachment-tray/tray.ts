@@ -179,6 +179,8 @@ export class AttachmentTray {
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
   #keep: TrayKeep | null = null;
+  /** What has left with a message: read back later (`bringBack`), it stays away. */
+  readonly #sent = new Set<string>();
 
   constructor(private readonly ports: TrayPorts = BROWSER_PORTS) {}
 
@@ -192,6 +194,11 @@ export class AttachmentTray {
   /** Nothing staged at all. */
   get isEmpty(): boolean {
     return this.#images.length === 0 && this.#files.length === 0;
+  }
+
+  /** Every staged item's id: what a message sent now takes along. */
+  get ids(): string[] {
+    return this.#all().map((i) => i.id);
   }
 
   /** Items still being processed or uploaded: a message cannot carry them yet. */
@@ -383,6 +390,7 @@ export class AttachmentTray {
     const images: TrayImage[] = [];
     const files: TrayFile[] = [];
     for (const { id, kind, name, size, type, server, blob, url, upload } of kept) {
+      if (this.#sent.has(id)) continue;
       const item = { id, name, progress: 0, error: null, server, blob, url, upload };
       if (blob === null && url === null) {
         files.push({
@@ -430,17 +438,18 @@ export class AttachmentTray {
   }
 
   /**
-   * Empties the tray once a message carrying it was accepted. The server consumed the staged
-   * copies it named; any it did not (an item sent inline) is dropped here.
+   * Takes out what an accepted message carried (`ids`, as they stood when it was sent); what was
+   * staged since stays. The server consumed the staged copies the message named on `consumedOn`;
+   * any it did not (an item sent inline) is dropped here.
    */
-  clear(sent: { consumedOn: string | null } | null = null): void {
+  clearSent(ids: readonly string[], consumedOn: string | null): void {
+    for (const id of ids) this.#sent.add(id);
     for (const item of this.#all()) {
-      const consumed =
-        sent !== null && item.upload !== null && item.upload.server === sent.consumedOn;
-      this.#release(item, !consumed);
+      if (!ids.includes(item.id)) continue;
+      this.#release(item, !(item.upload !== null && item.upload.server === consumedOn));
     }
-    this.#images = [];
-    this.#files = [];
+    this.#images = this.#images.filter((i) => !ids.includes(i.id));
+    this.#files = this.#files.filter((f) => !ids.includes(f.id));
     this.#emit();
   }
 

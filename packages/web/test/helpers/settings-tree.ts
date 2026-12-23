@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { vi } from "vitest";
-import { SidebarProvider } from "@prismshadow/penguin-kit";
+import { SidebarProvider, TooltipProvider } from "@prismshadow/penguin-kit";
 import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/settings-route";
 import { SettingsRuntime } from "@prismshadow/penguin-library-setting/web/settings-runtime";
 import { CompanyContext, type CompanyContextValue } from "../../src/lib/company-context";
@@ -53,6 +53,7 @@ export function settingsTree(...beside: ReactNode[]): ReactElement {
     AuthProvider,
     LocaleScope,
     ProjectProvider,
+    TooltipProvider,
     Sessions,
   ];
   return nesting.reduceRight<ReactElement>((tree, Provider) => h(Provider, null, tree), inside);

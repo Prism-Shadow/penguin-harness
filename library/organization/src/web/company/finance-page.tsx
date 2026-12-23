@@ -480,6 +480,7 @@ export function FinancePage() {
   const periodSwitch =
     previous !== null ? (
       <Segmented
+        size="sm"
         aria-label={S.nav.org.finance}
         value={target === previous ? previous : currentPeriod}
         onValueChange={setPeriod}

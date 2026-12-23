@@ -8,7 +8,7 @@ import remarkMath from "remark-math"
 import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly"
 import { type VariantProps } from "class-variance-authority"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
-import { drawnSize, keepPictureSize, pictureAhead, pictureSize, type PictureSize } from "../lib/picture-size"
+import { keepPictureSize, pictureAhead, pictureSize, placeOf, sizeOf, type PictureSize } from "../lib/picture-size"
 import { useNearViewport } from "../lib/scroll"
 import { cn } from "../lib/utils"
 
@@ -461,8 +461,8 @@ function MarkdownImage({ node: _node, alt, src, ...props }: React.ComponentProps
       alt={alt ?? ""}
       loading="lazy"
       src={src}
-      {...(size ?? undefined)}
-      onLoad={({ currentTarget }) => settle(drawnSize(currentTarget))}
+      {...placeOf(size)}
+      onLoad={({ currentTarget }) => settle(sizeOf(currentTarget))}
       onError={() => settle(null)}
       {...props}
     />

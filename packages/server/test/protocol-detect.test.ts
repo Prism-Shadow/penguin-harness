@@ -1126,6 +1126,46 @@ describe("POST /api/projects/:p/models/detect", () => {
     }
   });
 
+  it("a draft that moves a model off its group's address is probed without the group's key", async () => {
+    const seen: Array<{ path: string; auth?: string; xApiKey?: string }> = [];
+    const server = antOnlyServer(seen);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      await api.put(`/api/projects/${projectId}/models`, {
+        // The group's address is never called: only the draft's is probed.
+        providers: { "my-lab": { baseUrl: "http://lab.invalid/v1", apiKey: "sk-lab-group-0002" } },
+        models: [
+          { provider: "my-lab", modelId: "follows", clientType: "openai-chat" },
+          {
+            provider: "my-lab",
+            modelId: "keyed",
+            clientType: "openai-chat",
+            apiKey: "sk-lab-row-0003",
+          },
+        ],
+      });
+      const keysSentFor = async (modelId: string) => {
+        seen.length = 0;
+        const res = await api.post(detectUrl(), {
+          baseUrl: `http://127.0.0.1:${port}`,
+          provider: "my-lab",
+          modelId,
+        });
+        expect(((await res.json()) as ModelProtocolDetectResponse).detected).toBe("ant-messages");
+        return seen.map((c) => c.auth);
+      };
+      expect(await keysSentFor("follows")).toEqual([undefined, undefined]);
+      // The model's own key belongs to the model and goes along.
+      expect(await keysSentFor("keyed")).toEqual([
+        "Bearer sk-lab-row-0003",
+        "Bearer sk-lab-row-0003",
+      ]);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it("a Penguin Go probe sends no environment key to the relay endpoint, the retired relay variable included", async () => {
     const seen: Array<{ path: string; auth?: string; xApiKey?: string }> = [];
     const server = antOnlyServer(seen);
