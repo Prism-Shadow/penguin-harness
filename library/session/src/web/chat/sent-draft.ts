@@ -72,18 +72,33 @@ export interface DraftRest {
   skills: string[];
 }
 
-/** The messages whose words were changed in their box while they were on their way, by `sentAt`. */
+/**
+ * The messages whose words were changed in their box while they were on their way, by `sentAt`. From
+ * the first change what stands there is the next message, also when it begins with the same words.
+ */
 const rewritten = new Set<string>();
 
 /**
- * The mark of a message on its way, once the draft it leaves reads `text`. From the first change
- * of its words what stands there is the next message, also when it begins with the same ones: the
- * mark then names no words, and none leave the draft with it.
+ * A draft that `sent` is leaving reads `text` now. `editedAt` is where an edit by hand began: words
+ * pasted over the message can begin like it, and only the place tells.
  */
-export function markAfterEdit(mark: SendingMark | null, text: string): SendingMark | null {
-  if (mark === null || text.startsWith(mark.text)) return mark;
-  rewritten.add(mark.sentAt);
-  return { ...mark, text: "" };
+export function noteEdit(
+  sent: Pick<SendingMark, "sentAt" | "text">,
+  text: string,
+  editedAt = Infinity,
+): void {
+  if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
+}
+
+/** The mark of a message after such an edit: it names no words once they were changed. */
+export function markAfterEdit(
+  mark: SendingMark | null,
+  text: string,
+  editedAt?: number,
+): SendingMark | null {
+  if (mark === null) return null;
+  noteEdit(mark, text, editedAt);
+  return rewritten.has(mark.sentAt) ? { ...mark, text: "" } : mark;
 }
 
 /**

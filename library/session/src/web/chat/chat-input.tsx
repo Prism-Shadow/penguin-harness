@@ -262,7 +262,7 @@ import type {
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
-import { textAfterSend, type SentDraft } from "./sent-draft";
+import { noteEdit, textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
 import { ASK_AGAIN_MS, ASK_SOON_MS, type ReturnedMessages } from "./use-returned-messages";
 
@@ -1441,7 +1441,7 @@ export function ChatInput({
    * that point the parent has already cleared the draft cache entirely, and calling back would
    * resurrect it.
    */
-  onTextChange?: (text: string) => void;
+  onTextChange?: (text: string, editedAt?: number) => void;
   /**
    * This session's previous composer inputs (oldest → newest) for shell-style ↑/↓ recall
    * (see input-history.ts for what qualifies). Omitted in draft state — a draft has no
@@ -2633,6 +2633,23 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   const lastSent = useRef<SentDraft | null>(null);
+  // Whoever changes the words of a message on its way writes the next one: seen here, so that it
+  // holds for every box, and from the moment of sending on.
+  const editedAt = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const editor = editorRef.current;
+    const onEdit = ({ target }: Event) => {
+      if (target !== textareaRef.current) return;
+      const { value, selectionStart } = textareaRef.current;
+      editedAt.current = selectionStart;
+      if (lastSent.current !== null) noteEdit(lastSent.current, value, selectionStart);
+    };
+    editor?.addEventListener("beforeinput", onEdit);
+    return () => editor?.removeEventListener("beforeinput", onEdit);
+  }, []);
+  useLayoutEffect(() => {
+    if (lastSent.current !== null) noteEdit(lastSent.current, text);
+  }, [text]);
   /** What a message takes from the composer (sent-draft.ts), `quoted` included. */
   const sentDraft = (
     took: Pick<SentDraft, "text" | "skills" | "goal" | "sentAt" | "attachments">,
@@ -2894,7 +2911,6 @@ export function ChatInput({
             setSteerPending(true);
           }
           setSteeringSkills([]);
-          if (selectedSkills.length > 0) onSkillsChange?.(sent.left().skills, []);
           clearSent(sent, machineId);
         }
       } finally {
@@ -4353,7 +4369,8 @@ export function ChatInput({
                       caretNow = Math.max(0, caretNow - prefix[0].length);
                     }
                     setText(value);
-                    onTextChange?.(value);
+                    onTextChange?.(value, editedAt.current);
+                    editedAt.current = undefined;
                     // Caret state only drives slash matching: skip state updates when no `/` is present.
                     if (value.includes("/")) {
                       setCaret(caretNow);
