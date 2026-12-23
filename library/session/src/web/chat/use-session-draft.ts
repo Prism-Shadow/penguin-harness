@@ -42,7 +42,14 @@ import {
   type SendingMark,
 } from "./draft-cache";
 import { onPageLeave } from "./on-page-leave";
-import { isUnderWay, messageKey, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
+import {
+  isUnderWay,
+  markAfterEdit,
+  messageKey,
+  noteMark,
+  sentFromStored,
+  type SentDraft,
+} from "./sent-draft";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -86,7 +93,7 @@ function markOf({
 export function useSessionDraft(sessionId: string | null): {
   /** Initial draft value for the current session (recomputed with sessionId; consumed by ChatInput after it remounts on sessionId). */
   initial: DraftCache;
-  onTextChange: (text: string) => void;
+  onTextChange: (text: string, editedAt?: number) => void;
   onHandoffTargetChange: (agentId: string | null) => void;
   /** Staged `/model` switch target change (picked/removed); like the handoff target, a discrete action writes immediately. */
   onPendingModelChange: (ref: ModelRefDto | null) => void;
@@ -207,8 +214,18 @@ export function useSessionDraft(sessionId: string | null): {
   );
 
   const onTextChange = useCallback(
-    (text: string) => {
+    (text: string, editedAt?: number) => {
+      // A message taken back can come once this conversation has left the page: the refs can be
+      // another one's by then, and what is stored may have been written by another page of it.
+      if (openKey.current !== key && key) {
+        const { sending, ...stored } = loadDraft(key);
+        const mark = markAfterEdit(sending ?? null, text, editedAt) ?? undefined;
+        writeDraft(key, { ...stored, text, sending: mark });
+      }
+      if (seededKey.current !== key) return;
       textRef.current = text;
+      sendingRef.current = markAfterEdit(sendingRef.current, text, editedAt);
+      if (openKey.current !== key) return;
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") idRef.current = newDraftId();
       cancelPending();
@@ -217,7 +234,7 @@ export function useSessionDraft(sessionId: string | null): {
         persistNow();
       }, SAVE_DEBOUNCE_MS);
     },
-    [cancelPending, persistNow],
+    [key, cancelPending, persistNow],
   );
 
   const onHandoffTargetChange = useCallback(

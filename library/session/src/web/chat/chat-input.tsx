@@ -99,7 +99,6 @@ import type {
   ApprovalMode,
   ModelInfo,
   ModelRefDto,
-  PendingFollowUpInfo,
   PendingSteeringInfo,
   RecalledMessageResponse,
   SessionSandbox,
@@ -262,6 +261,7 @@ import type {
   PermissionPick,
   TrayFile,
   TrayImage,
+  WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
 import { useClipRecording } from "./voice/clip-recording";
@@ -270,7 +270,7 @@ import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { AudioTile } from "./audio-tile";
 import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
-import { textAfterSend, type SentDraft } from "./sent-draft";
+import { noteEdit, noteResent, textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
 import { ASK_AGAIN_MS, ASK_SOON_MS, type ReturnedMessages } from "./use-returned-messages";
 
@@ -320,6 +320,7 @@ import {
   readSessionUiSnapshot,
   resolveHealedSessionUiId,
   useSessionUiContext,
+  type SessionUiContextValue,
 } from "./session-ui-state";
 
 /** One staged chip above the text body: a mark, a name, an optional control, and its ×. */
@@ -1253,7 +1254,7 @@ export function ChatInput({
    * with a recall button — instead of the bare count; empty on old servers (the count hint
    * stays as the fallback).
    */
-  pendingFollowUps?: PendingFollowUpInfo[];
+  pendingFollowUps?: readonly WaitingFollowUp[];
   /** Recall a queued follow-up (#287): same contract as onRecallSteering, for the follow-up queue. */
   onRecallFollowUp?: (followUpId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -1461,7 +1462,7 @@ export function ChatInput({
    * that point the parent has already cleared the draft cache entirely, and calling back would
    * resurrect it.
    */
-  onTextChange?: (text: string) => void;
+  onTextChange?: (text: string, editedAt?: number) => void;
   /**
    * This session's previous composer inputs (oldest → newest) for shell-style ↑/↓ recall
    * (see input-history.ts for what qualifies). Omitted in draft state — a draft has no
@@ -2008,11 +2009,66 @@ export function ChatInput({
     setRecallingId(id);
     try {
       const r = await recall(id);
-      if (r) applyRecalled(r);
+      if (r && (textareaRef.current !== null || !persistUi)) applyRecalled(r);
+      else if (r) keepRecalled(r, persistUi!);
     } finally {
       setRecallingId(null);
     }
   };
+
+  /**
+   * A recalled message whose conversation was left before it came: for the box that shows it by
+   * now, or the next one to. The server no longer has it, so the stored draft does until then.
+   */
+  const keepRecalled = (
+    r: RecalledMessageResponse,
+    { scopeKey, sessionId }: SessionUiContextValue,
+  ) => {
+    const snap = ensureSessionUiSnapshot(scopeKey, resolveHealedSessionUiId(scopeKey, sessionId));
+    if (!snap) return;
+    const { recalled, composer } = snap;
+    const { text } = mergeRecalledDraft({
+      recalledText: r.text,
+      currentText: recalled?.text ?? composer.text ?? "",
+      recalledFiles: r.files.length,
+      goalOn: false,
+    });
+    const first = recalled?.message;
+    snap.recalled = {
+      message: {
+        ...r,
+        text: [r.text, first?.text].filter(Boolean).join("\n"),
+        images: [...r.images, ...(first?.images ?? [])],
+        audio: [...(r.audio ?? []), ...(first?.audio ?? [])],
+        files: [...r.files, ...(first?.files ?? [])],
+      },
+      text,
+    };
+    if (snap.takeRecalled) snap.takeRecalled();
+    else onTextChange?.(text);
+  };
+  const applyRecalledRef = useRef(applyRecalled);
+  applyRecalledRef.current = applyRecalled;
+  useLayoutEffect(() => {
+    // One that is leaving goes first: what is put in front of it would stay with it.
+    if (persistUi === null || leaving) return undefined;
+    const snap = ensureSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+    if (!snap) return undefined;
+    const take = () => {
+      const { recalled } = snap;
+      if (!recalled) return;
+      snap.recalled = undefined;
+      // A box that began with the stored draft has its words already.
+      const { message, text } = recalled;
+      const there = textareaRef.current?.value === text;
+      applyRecalledRef.current(there ? { ...message, text: "" } : message);
+    };
+    snap.takeRecalled = take;
+    take();
+    return () => {
+      if (snap.takeRecalled === take) snap.takeRecalled = undefined;
+    };
+  }, [persistUi, leaving]);
 
   /**
    * A sent message put back for editing (ComposerControl.restoreMessage): the recall's own
@@ -2660,6 +2716,28 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   const lastSent = useRef<SentDraft | null>(null);
+  // Whoever changes the words of a message on its way writes the next one: seen here, so that it
+  // holds for every box, and from the moment of sending on. A key that changes nothing (Backspace
+  // at the start) is no `input`; words pasted over the same words are.
+  const editedAt = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const editor = editorRef.current;
+    const onEdit = ({ type, target }: Event) => {
+      const box = textareaRef.current;
+      if (box === null || target !== box) return;
+      if (type === "beforeinput") editedAt.current = box.selectionStart;
+      else if (lastSent.current !== null) noteEdit(lastSent.current, box.value, editedAt.current);
+    };
+    editor?.addEventListener("beforeinput", onEdit);
+    editor?.addEventListener("input", onEdit);
+    return () => {
+      editor?.removeEventListener("beforeinput", onEdit);
+      editor?.removeEventListener("input", onEdit);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (lastSent.current !== null) noteEdit(lastSent.current, text);
+  }, [text]);
   /** What a message takes from the composer (sent-draft.ts), `quoted` included. */
   const sentDraft = (
     took: Pick<SentDraft, "text" | "skills" | "goal" | "sentAt" | "attachments">,
@@ -2671,7 +2749,7 @@ export function ChatInput({
       const now = composerUiMirrorRef.current;
       const { text = "", references = [] } = kept ?? now;
       return {
-        text: textAfterSend(text, took.text),
+        text: textAfterSend(text, took),
         references: references.filter((r) => !quoted.includes(r)),
         skills: now.selectedSkills.filter((name) => !took.skills.includes(name)),
       };
@@ -2758,9 +2836,11 @@ export function ChatInput({
   // `post` never gets a goal: those go out through onSend itself, above.
   const sendNormal = async (
     post: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean> = onSend,
+    first?: SentDraft,
   ) => {
     const t = text.trim();
     const sent = takeDraft(selectedSkills);
+    if (first !== undefined) noteResent(first, sent);
     // Goal mode: the trimmed text is the objective (no file attachments, no staged switch —
     // both are cleared when the chip goes on). Selected skills prefix the round-1 message as a
     // [use_skills] block, exactly like a normal send — the server strips leading marker blocks
@@ -2920,7 +3000,6 @@ export function ChatInput({
             setSteerPending(true);
           }
           setSteeringSkills([]);
-          if (selectedSkills.length > 0) onSkillsChange?.(sent.left().skills, []);
           clearSent(sent, machineId);
         }
       } finally {
@@ -2933,7 +3012,7 @@ export function ChatInput({
       // seam: it starts immediately when idle, or queues behind the last sliver of the old run.
       // A plain Task POST could race the manager's idle flip and return 409, stranding the draft
       // on a reloaded page (#89).
-      if (res === "not_running") await sendNormal(onQueueFollowUp ?? onSend);
+      if (res === "not_running") await sendNormal(onQueueFollowUp ?? onSend, sent);
       return;
     }
     if (!canSend) return;
@@ -3683,7 +3762,7 @@ export function ChatInput({
                       ? S.chat.interruptQueuedItem(queuedSummary(p))
                       : S.chat.followUpQueuedItem(queuedSummary(p))
                   }
-                  disabled={recallingId !== null || leaving}
+                  disabled={recallingId !== null || leaving || p.starting === true}
                   {...(hasRecallFollowUp
                     ? {
                         onRecall: () => {
@@ -4433,7 +4512,8 @@ export function ChatInput({
                       caretNow = Math.max(0, caretNow - prefix[0].length);
                     }
                     setText(value);
-                    onTextChange?.(value);
+                    onTextChange?.(value, editedAt.current);
+                    editedAt.current = undefined;
                     // Caret state only drives slash matching: skip state updates when no `/` is present.
                     if (value.includes("/")) {
                       setCaret(caretNow);

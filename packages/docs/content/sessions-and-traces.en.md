@@ -36,6 +36,7 @@ The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by d
         │   │                         # each with its own MEMORY.md index
         │   └── workbenches/          # one folder per workbench: source, ui/, state.json
         ├── agent_state.git/          # bare git repository the server writes: workbench versions
+        ├── workbench-builds/         # what each workbench's compiled output was made from, written by the server
         ├── app/                      # workbench folders beside the Agent State: data/<workbench>/
         │                             # (exported with the workbench's data) and cache/<workbench>/;
         │                             # data/benchmark/ holds the Self-Evolution Workbench's
