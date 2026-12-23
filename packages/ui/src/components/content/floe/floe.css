@@ -517,7 +517,6 @@
   .floe-table tr > :first-child:not([colspan]) {
     position: sticky;
     left: 0;
-    z-index: 1;
     background: var(--ui-surface);
   }
   /* The change keeps its sign and its colour; the arrow makes room. */
