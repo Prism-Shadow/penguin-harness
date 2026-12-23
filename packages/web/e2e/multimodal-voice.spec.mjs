@@ -175,16 +175,13 @@ test("The model library displays chat audio support without an editable switch",
 }) => {
   await seed(page);
   await page.goto(`${BASE}/models`);
-  await page.getByPlaceholder(/Search models/).fill("Gemini 4 Argon");
-  const card = page
-    .locator('[data-slot="card"]')
-    .filter({ has: page.getByText("Gemini 4 Argon", { exact: true }) })
-    .filter({ has: page.getByText("Audio", { exact: true }) })
-    .first();
-  await card.locator('[data-slot="name"]').click();
-  const dialog = page.getByRole("dialog").last();
-  const badges = dialog.locator("span").filter({ has: page.getByText("Vision", { exact: true }) });
-  await expect(badges.getByText("Audio", { exact: true })).toBeVisible();
+  await page.getByRole("searchbox").first().fill("Gemini 4 Argon");
+  const card = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
+  await expect(card.getByText("Audio", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
+  await expect(dialog.getByText("Vision", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Audio", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Details" }).click();
   await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
@@ -195,8 +192,8 @@ test("Recording and file hints explain when the model cannot take audio", async 
   await seed(page);
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
-  const upload = page.getByRole("menuitem", { name: /^Upload file/ });
-  const record = page.getByRole("menuitem", { name: /^Record audio/ });
+  const upload = page.getByRole("menuitemcheckbox", { name: /^Upload file/ });
+  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
   await expect(upload).not.toHaveAttribute("aria-disabled", "true");
   await expect(record).toHaveAttribute("aria-disabled", "true");
   await expect(record).toContainText("The current model does not support audio");
@@ -228,7 +225,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   });
   await page.goto(`${BASE}/chat/new`);
   const more = page.getByRole("button", { name: "More input options" });
-  const record = page.getByRole("menuitem", { name: /^Record audio/ });
+  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const composer = page.locator('[data-slot="composer"]');
   await composer.locator("textarea").fill("Compare these clips");
@@ -257,7 +254,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
     await more.click();
     const [picker] = await Promise.all([
       page.waitForEvent("filechooser"),
-      page.getByRole("menuitem", { name: /^Upload file/ }).click(),
+      page.getByRole("menuitemcheckbox", { name: /^Upload file/ }).click(),
     ]);
     await picker.setFiles({ name, mimeType: "audio/x-wav", buffer: toneWav() });
   };
