@@ -472,6 +472,12 @@
   .floe-table :is(th, td) {
     padding-inline: calc(var(--ui-space-unit) * 1);
   }
+  .floe-table :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .floe-table :is(th, td):last-child {
+    padding-right: 0;
+  }
   /* The change keeps its sign and its colour; the arrow makes room. */
   .floe-table [data-direction] > svg {
     display: none;
@@ -481,6 +487,12 @@
   }
   .floe-stats {
     --_min: 7rem;
+  }
+  /* A criterion's name may need the whole width, so the words before the choices stand above them. */
+  .floe-compare {
+    flex-direction: column;
+    flex-basis: 100%;
+    align-items: stretch;
   }
   /* Two scores to one decimal and their arrow, in half a phone's width. */
   .floe-stats .floe-figure {

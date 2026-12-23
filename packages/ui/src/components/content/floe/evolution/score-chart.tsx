@@ -267,7 +267,7 @@ export function ScoreChart({
           {lead.name}
         </span>
         {criteria.length > 0 && (
-          <div className="flex min-w-0 flex-1 basis-64 items-baseline gap-2">
+          <div className="floe-compare flex min-w-0 flex-1 basis-64 items-baseline gap-2">
             <span id={compareId} className="shrink-0 text-fg-muted">
               {t.evolution.compare}
             </span>
