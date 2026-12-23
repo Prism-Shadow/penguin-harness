@@ -8,7 +8,8 @@
  *   every action the page has at 1440 is still there, on the row or in its "…" menu.
  * - Given a narrower window, down to 320 px, then the header stands in the page, where nothing of
  *   it lies over the rest or leaves the window.
- * - And the same holds at the extra large text size.
+ * - And the same holds at the extra large text size, but for a conversation's title: it may be
+ *   narrower there, down to 3rem.
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
  *   "…" menu; at 900 px the menu has three of them, each a row from the menu's one edge to the
  *   other that starts at its leading edge; and at 1440 px again they are back on the row.
@@ -87,13 +88,18 @@ function header(phone) {
     );
     const own = Math.max(...texts.map((el) => el.scrollWidth));
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const least = Math.min(own, 10 * rem);
+    // At the largest text the buttons beside a conversation's title leave it less.
+    const less = rem > 16 && head.matches("[data-session-toolbar]");
+    const least = Math.min(own, (less ? 3 : 10) * rem);
     const shown = title.getBoundingClientRect().width;
     if (!phone && shown < least - 1.5)
       faults.push(`the title is ${shown | 0} px wide, under ${least | 0}`);
-    for (const el of texts)
-      if (el.scrollWidth > el.clientWidth + 1 && el.closest("[title]") === null)
-        cut = el.textContent.trim();
+    for (const el of texts) {
+      if (el.scrollWidth <= el.clientWidth + 1) continue;
+      if (getComputedStyle(el).textOverflow !== "ellipsis")
+        faults.push("the title ends in no dots");
+      if (el.closest("[title]") === null) cut = el.textContent.trim();
+    }
   }
   for (const field of head?.querySelectorAll("input[placeholder]") ?? []) {
     if (!seen(field) || field.closest('[data-slot="popover-content"]')) continue;
