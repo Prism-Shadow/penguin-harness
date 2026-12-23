@@ -103,4 +103,17 @@ describe("words of the code that are also utilities", () => {
     ]);
     expect(used('const B = part("div", "pk-b", "static flex")')).toEqual(["static"]);
   });
+
+  it("finds one in a constant, a table of sizes, twMerge and an object's className", () => {
+    expect(used('const ROW = "table w-full"; const A = () => <p className={ROW} />')).toEqual([
+      "table",
+    ]);
+    expect(
+      used('const S = { sm: "static h-6", lg: "h-8" }; const A = ({ size }) => <p className={cn(S[size])} />'),
+    ).toEqual(["static"]);
+    expect(used('const A = () => <p className={twMerge("visible", c)} />')).toEqual(["visible"]);
+    expect(used('mergeProps({ className: "table", title: "outline" }, props)')).toEqual(["table"]);
+    // One that no className names stays a plain word.
+    expect(used('const KIND = "outline"; const A = () => <Button variant={KIND} />')).toEqual([]);
+  });
 });
