@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`, `library/session`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2393](https://github.com/Prism-Shadow/penguin-harness/pull/2393)
 
 [English](2026-12-23-command-before-its-list.md)
 
