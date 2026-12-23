@@ -436,10 +436,12 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
   // The list follows the keys: round to the last command, and on down from the first.
   await page.keyboard.press("ArrowUp");
   const lit = list.locator('[data-slot="command-item"][data-selected="true"]');
-  await expect(lit).toBeInViewport({ ratio: 1 });
+  // The last row ends on a fraction of a pixel.
+  const whollySeen = { ratio: 0.98 };
+  await expect(lit).toBeInViewport(whollySeen);
   await page.keyboard.press("ArrowDown");
   for (let i = 0; i < 8; i += 1) {
-    await expect(lit, `${i} down`).toBeInViewport({ ratio: 1 });
+    await expect(lit, `${i} down`).toBeInViewport(whollySeen);
     await page.keyboard.press("ArrowDown");
   }
   await page.setViewportSize({ width: 844, height: 720 });
