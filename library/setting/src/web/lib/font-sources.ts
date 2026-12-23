@@ -36,13 +36,16 @@ export interface KeptFamily {
   size: number;
 }
 
-/** The account's files, one entry to a family, in the order the families came. */
+/**
+ * The account's files, one entry to a family, in the order the families came. Files come oldest
+ * first; of two that hold the same cut the newer one is used, since it was added to replace it.
+ */
 export function keptFamilies(fonts: readonly StoredFont[]): KeptFamily[] {
   const families = new Map<string, StoredFont[]>();
   for (const font of fonts) families.set(font.name, [...(families.get(font.name) ?? []), font]);
   return [...families].map(([name, files]) => {
     const { plain, bold } = cuts(
-      files,
+      [...files].reverse(),
       (font) => font.weight,
       (font) => font.italic,
     );

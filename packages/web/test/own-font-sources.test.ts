@@ -52,6 +52,17 @@ describe("the account's files", () => {
     expect(entry!.source).toEqual({ label: "Fig", name: "Fig", file: "all", variable: true });
   });
 
+  it("takes the newer of two files with the same cut", () => {
+    const [entry] = keptFamilies([
+      stored("old", "Plum"),
+      stored("old-bold", "Plum", { weight: 700 }),
+      stored("new", "Plum"),
+      stored("new-bold", "Plum", { weight: 700 }),
+    ]);
+    expect(entry!.source).toMatchObject({ file: "new", bold: "new-bold" });
+    expect(entry!.files).toHaveLength(4);
+  });
+
   it("takes a lone bold file as it is", () => {
     const [entry] = keptFamilies([stored("bold", "Pear", { weight: 700 })]);
     expect(entry!.source).toEqual({ label: "Pear", name: "Pear", file: "bold" });

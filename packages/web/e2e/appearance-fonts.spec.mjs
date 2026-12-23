@@ -64,7 +64,9 @@ test("a font file is added, used, kept over a reload and undone", async ({ page 
   await expect.poll(() => choice(page)).toBe(null);
 
   await add(page, plum);
-  await dialog(page).getByRole("button", { name: "Use", exact: true }).click();
+  await expect(dialog(page).getByRole("button", { name: "Use", exact: true })).toBeEnabled();
+  await dialog(page).getByRole("listbox").press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
   await page.waitForTimeout(1_000);
   await page.reload();
   await expect(row(page).getByRole("radio").nth(5)).toBeChecked({ timeout: 60_000 });
@@ -116,6 +118,8 @@ test("the list is walked by keys, and says where one stands in it", async ({ pag
     ["Home", "Alpha"],
     ["ArrowDown", "Beta"],
     ["b", "Bold Face"],
+    ["PageDown", "Gamma"],
+    ["PageUp", "Alpha"],
   ]) {
     await page.keyboard.press(key);
     await expect(chosen).toHaveAccessibleName(name);
