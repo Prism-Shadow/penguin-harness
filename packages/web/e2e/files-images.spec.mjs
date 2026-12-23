@@ -101,8 +101,7 @@ for (const [theme, dimensions] of ["modern", "github", "geek"].flatMap((theme) =
     await image.click();
     const enlarged = page
       .getByRole("dialog", { name: "viewbox.svg" })
-      .getByRole("button", { name: "viewbox.svg, 实际大小" })
-      .locator("img");
+      .getByRole("button", { name: "viewbox.svg, 实际大小" });
     await expect(enlarged).toBeVisible();
     await expect.poll(() => enlarged.evaluate((img) => img.clientWidth)).toBeGreaterThan(100);
     const large = await enlarged.evaluate((img) => ({
