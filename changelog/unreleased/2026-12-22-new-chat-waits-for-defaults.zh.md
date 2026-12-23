@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `session`, `web`, `docs`
+- **PR:** [#2333](https://github.com/Prism-Shadow/penguin-harness/pull/2333)
 
 [English](2026-12-22-new-chat-waits-for-defaults.md)
 
