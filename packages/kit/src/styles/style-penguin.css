@@ -1618,8 +1618,9 @@
 
   /* A ghost button at a row's end stands on the card's end line by what is seen of it, its glyph
      or its label. Its box hangs over the line, so it may be wider than the actions by the overhang
-     (a fold's trigger has one on both sides): held to their width, a label that fits would break. */
-  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:last-child {
+     (a fold's trigger has one on both sides): held to their width, a label that fits would break.
+     An open menu puts its focus guards beside its button, which then still is the last. */
+  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])) {
     max-width: calc(100% + var(--spacing) * 5) !important;
     margin-inline-end: calc(var(--spacing) * -2);
   }
@@ -5159,14 +5160,14 @@
 
   /* An icon button at either end of a bar (or at either end of a group there) pulls out by its
      inset, so its glyph, not its box, is on the gutter. icon-sm and icon-xs both inset their
-     glyph by --spacing(1.5). */
-  .pk-dock-sub-bar > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):first-child,
-  .pk-dock-sub-bar > :first-child > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):first-child {
+     glyph by --spacing(1.5). The focus guards an open menu puts beside its button don't count. */
+  .pk-dock-sub-bar > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):nth-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > :first-child > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):nth-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])) {
     @apply -ms-1.5;
   }
 
-  .pk-dock-sub-bar > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):last-child,
-  .pk-dock-sub-bar > :last-child > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):last-child {
+  .pk-dock-sub-bar > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > :last-child > :is(.pk-button-size-icon-sm, .pk-button-size-icon-xs):nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])) {
     @apply -me-1.5;
   }
 

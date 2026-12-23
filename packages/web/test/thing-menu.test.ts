@@ -20,11 +20,11 @@ describe("ThingMenuButton", () => {
       h(
         TooltipProvider,
         null,
-        h(
-          ThingMenu,
-          { getItems, render: h(Item) },
-          h(ThingMenuButton, { label: "Actions for Deploy key" }),
-        ),
+        h(ThingMenu, {
+          getItems,
+          render: h(Item),
+          children: h(ThingMenuButton, { label: "Actions for Deploy key" }),
+        }),
       ),
     );
     const find = () => container.querySelector('[aria-label="Actions for Deploy key"]')!;
