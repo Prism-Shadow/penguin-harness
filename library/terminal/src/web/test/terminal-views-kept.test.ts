@@ -463,8 +463,11 @@ it("lets a program copy on screen, and not late", async () => {
   let copies = 0;
   vi.stubGlobal("navigator", {
     ...navigator,
-    clipboard: { writeText: async () => void (copies += 1) },
+    clipboard: { write: async () => void (copies += 1) },
   });
+  // What jsdom has not and a write asks for.
+  vi.stubGlobal("ClipboardItem", class {});
+  vi.stubGlobal("isSecureContext", true);
   const [session] = conversations("a");
   const show = await app();
   await show(session!);
