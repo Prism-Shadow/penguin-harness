@@ -100,6 +100,7 @@ export {
   ownTerminals,
   selectTerminal,
   shellEndedAway,
+  shellShown,
   shownTerminalId,
   terminalMachineOf,
   useDockSessionId,

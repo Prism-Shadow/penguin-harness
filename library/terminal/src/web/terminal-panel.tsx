@@ -53,6 +53,7 @@ import {
   ownTerminals,
   selectTerminal,
   shellEndedAway,
+  shellShown,
   shownTerminalId,
   subscribeDock,
   terminalMachineOf,
@@ -232,6 +233,10 @@ export function TerminalPanel({
   const shells = useHeld([...live, ...ended], hold);
   const shown = useHeld(shownTerminalId(group, docked, ended), hold);
   const drawn = useHeld(active, leaving);
+  const inUse = !leaving && shown !== null;
+  useEffect(() => {
+    if (inUse) shellShown();
+  }, [inUse]);
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
   // confirms first.

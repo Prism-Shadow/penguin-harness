@@ -110,6 +110,7 @@ export {
   selectTerminal,
   setCloseGuard,
   shellEndedAway,
+  shellShown,
   showDockPage,
   shownTerminalId,
   subscribeDock,
