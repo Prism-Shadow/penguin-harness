@@ -104,3 +104,48 @@ it("gives a step its second line at once, however often the run opens", { timeou
   act(() => root.unmount())
   host.remove()
 })
+
+it("measures figures on a second line by the room their parts take, not by hidden words", { timeout: 30_000 }, () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  // No "[native code]": every line measures itself as it mounts, and again when told to.
+  const runs: (() => void)[] = []
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(run: () => void) {
+      runs.push(run)
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 400)
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => 40)
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: 60, width: 60 }) as DOMRect)
+  // A range over the contents counts the hidden words at their full length.
+  const real = document.createRange.bind(document)
+  vi.spyOn(document, "createRange").mockImplementation(() =>
+    Object.assign(real(), { getBoundingClientRect: () => ({ left: 0, right: 900, width: 900 }) as DOMRect })
+  )
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  act(() =>
+    root.render(
+      <TraceLine>
+        <TraceIcon />
+        <TraceTitle>Read</TraceTitle>
+        <TraceTarget><span data-slot="truncate" data-keep="20">lamp.ts</span></TraceTarget>
+        <TraceMeta>
+          <span style={{ position: "absolute" }}>Elapsed</span>
+          <time>4ms</time>
+        </TraceMeta>
+      </TraceLine>
+    )
+  )
+  const line = host.querySelector(".pk-trace-line")!
+  line.setAttribute("data-meta-wrap", "")
+  act(() => runs.forEach((run) => run()))
+  // The row has become wide enough: the figures go back beside the title.
+  expect(line.hasAttribute("data-meta-wrap")).toBe(false)
+  act(() => root.unmount())
+  host.remove()
+})

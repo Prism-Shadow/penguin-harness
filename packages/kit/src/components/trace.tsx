@@ -54,6 +54,27 @@ function textExtent(el: HTMLElement) {
   return el.scrollWidth
 }
 
+// The room the parts of `el` take beside each other, whatever the width of its own box. A range over
+// all of it would count words for a screen reader too, which stand outside the row at full length.
+function partsExtent(el: HTMLElement) {
+  let left = Infinity
+  let right = -Infinity
+  for (const part of el.childNodes) {
+    let box: DOMRect | undefined
+    if (part instanceof HTMLElement) {
+      if (part.getClientRects().length > 0 && getComputedStyle(part).position !== "absolute") box = part.getBoundingClientRect()
+    } else if (part.textContent?.trim()) {
+      const range = document.createRange()
+      range.selectNodeContents(part)
+      box = range.getBoundingClientRect?.()
+    }
+    if (!box) continue
+    left = Math.min(left, box.left)
+    right = Math.max(right, box.right)
+  }
+  return right > left ? right - left : textExtent(el)
+}
+
 /** The head line of a group of rows (a turn's work), whose title is never cut for its meta. */
 function isGroupHead(line: HTMLElement) {
   const head = line.parentElement?.closest<HTMLElement>("[data-slot=trace-collapsible-trigger], [data-sticky-head]")
@@ -116,7 +137,7 @@ function readMetaWrap(line: HTMLElement): MetaWrap {
   const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
   const fixed: number[] = []
   // On a line of its own the meta's box is as wide as the row: what it takes beside the title is its
-  // text and the padding it has there, half a gap.
+  // parts and the padding it has there, half a gap.
   const wrapped = line.hasAttribute("data-meta-wrap")
   for (const child of line.children) {
     if (
@@ -125,7 +146,7 @@ function readMetaWrap(line: HTMLElement): MetaWrap {
       child.getClientRects().length > 0 &&
       getComputedStyle(child).position !== "absolute"
     ) {
-      fixed.push(wrapped && child === meta ? textExtent(meta) + gap / 2 : child.getBoundingClientRect().width)
+      fixed.push(wrapped && child === meta ? partsExtent(meta) + gap / 2 : child.getBoundingClientRect().width)
     }
   }
   return { ...found, wrap: metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut }) }
