@@ -65,7 +65,13 @@ function RunParts({ waiting, onShow }: { waiting: boolean; onShow: (() => void) 
           <Spinner aria-label={label} className="size-3.5" />
         )}
       </span>
-      <span data-slot="label" className="hidden @xl/session-toolbar:inline">
+      {/* That somebody waits is worth its words in a narrower bar than that a turn runs. */}
+      <span
+        data-slot="label"
+        className={
+          waiting ? "hidden @md/session-toolbar:inline" : "hidden @xl/session-toolbar:inline"
+        }
+      >
         {label}
       </span>
     </>
