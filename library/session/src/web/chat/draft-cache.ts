@@ -79,6 +79,13 @@ export interface DraftCache {
   aiPrefill?: true;
   /** The message that is on its way out of this draft, until its answer is in. */
   sending?: SendingMark;
+  /**
+   * Messages no run delivered whose words this draft took in, by their ids, until the server has
+   * let go of them (use-returned-messages.ts).
+   */
+  tookBack?: string[];
+  /** Those that were in it when it was sent: only the server has still to be told. */
+  sentOn?: string[];
 }
 
 /**
@@ -198,6 +205,12 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   if (o.goal === true) out.goal = true;
   const sending = parseSending(o.sending);
   if (sending) out.sending = sending;
+  for (const list of ["tookBack", "sentOn"] as const) {
+    const ids = o[list];
+    if (!Array.isArray(ids)) continue;
+    const named = ids.filter((id): id is string => typeof id === "string");
+    if (named.length > 0) out[list] = named;
+  }
   if (Array.isArray(o.promptHooks)) {
     const names = o.promptHooks.filter((n): n is string => typeof n === "string");
     if (names.length > 0) out.promptHooks = names;

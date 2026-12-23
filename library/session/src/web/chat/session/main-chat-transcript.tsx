@@ -11,6 +11,7 @@ import { buildInputHistory } from "../input-history";
 import { buildOutline } from "../outline-model";
 import { useDeletedMemories, useMemoryListing } from "../use-memory-listing";
 import { isPanelOpen, panelDock } from "../../dock";
+import { useReturnedMessages } from "../use-returned-messages";
 import { useLeftFiles } from "../left-files";
 import { useSessionDraft } from "../use-session-draft";
 import { sessionDraftKey } from "../draft-cache";
@@ -93,6 +94,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     isOpen: isDraftOpen,
     typed,
     keep,
+    ...takingBack
     // A conversation that has gone keeps its draft: its page offers what was typed in it.
   } = useSessionDraft(
     scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? scope.goneSessionId),
@@ -147,9 +149,11 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   );
   /** What waits here is on the server alone and goes with the conversation: its words stay. */
   const queued = useRef<{ sessionId: string; items: { id: string; text: string }[] } | null>(null);
-  /** Of these, the ones that came back into the box, which has their words. */
+  /** Of these, the ones that came back into the box, which has their words, or aren't this person's. */
   const recalled = useRef(new Set<string>());
   const noteRecalled = useCallback((id: string) => void recalled.current.add(id), []);
+  /** How the composer takes back what no run delivered. */
+  const returned = useReturnedMessages(selected?.sessionId ?? null, takingBack, noteRecalled);
   useEffect(() => {
     if (hereId === null) return;
     const items = [...returnedSteering, ...pendingSteering, ...pendingFollowUps];
@@ -326,6 +330,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     loseDraftAnswer,
     messageKeyFor,
     isDraftOpen,
+    returned,
     unanswered,
     alreadySent,
     waitingHere,

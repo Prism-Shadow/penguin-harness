@@ -36,7 +36,7 @@ describe("click targets of 24px", () => {
   it("lays a 24px square around the middle of a sidebar row's and a group's action", () => {
     const source = readFileSync(fileURLToPath(new URL("../src/components/sidebar.tsx", import.meta.url)), "utf8")
     for (const action of ["menu", "group"]) {
-      expect(source).toMatch(new RegExp(`"pk-sidebar-${action}-action [^"]* md:after:inset-\\[calc\\(50%-12px\\)\\]`))
+      expect(source).toMatch(new RegExp(`"pk-sidebar-${action}-action [^"]* (?:md:)?after:inset-\\[calc\\(50%-12px\\)\\]`))
     }
   })
 

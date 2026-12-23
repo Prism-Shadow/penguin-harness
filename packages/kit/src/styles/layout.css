@@ -152,6 +152,7 @@
 @source inline("after:content-['']");
 @source inline("after:h-[calc(var(--gap)+1px)]");
 @source inline("after:inset-0");
+@source inline("after:inset-[calc(50%-12px)]");
 @source inline("after:inset-y-0");
 @source inline("after:left-0");
 @source inline("after:left-1/2");
@@ -711,6 +712,7 @@
 @source inline("place-items-center");
 @source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
+@source inline("pointer-coarse:opacity-100");
 @source inline("pointer-events-auto");
 @source inline("pointer-events-none");
 @source inline("ps-3");

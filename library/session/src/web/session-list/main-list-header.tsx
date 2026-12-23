@@ -64,7 +64,7 @@ export function SectionHeading({ label }: { label: string }) {
   return (
     <div
       data-session-list-head
-      className={cn("flex h-8 min-w-0 items-center pt-1", LIST_HEAD_STICKY)}
+      className={cn("flex h-8 min-w-0 items-center pt-1 pointer-coarse:h-11", LIST_HEAD_STICKY)}
     >
       <HeadingLabel label={label} />
     </div>
@@ -140,7 +140,11 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
     // the rows' marks and "more" buttons.
     <div
       data-session-list-head
-      className={cn("flex h-8 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY, "pe-2.5")}
+      className={cn(
+        "flex h-8 min-w-0 items-center gap-1 pt-1 pointer-coarse:h-11",
+        LIST_HEAD_STICKY,
+        "pe-2.5 pointer-coarse:pe-2",
+      )}
     >
       {/* The label and the search field trade places in one spot, cross-fading. */}
       <CrossFade
@@ -152,7 +156,7 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
           <SearchInput
             ref={searchInputRef}
             autoFocus
-            className="h-7 min-w-0 flex-1"
+            className="h-7 min-w-0 flex-1 pointer-coarse:h-10"
             value={searchQuery}
             onValueChange={setSearchQuery}
             onClear={closeSearch}

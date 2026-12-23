@@ -58,7 +58,7 @@ const skills = path.resolve(site, "../kit/skills");
 const skillDirs =
   at > 0 || !fs.existsSync(skills)
     ? []
-    : fs.readdirSync(skills).flatMap((s) => [path.join(skills, s), path.join(skills, s, "references")]);
+    : fs.readdirSync(skills).flatMap((s) => ["", "references", "references/patterns"].map((d) => path.join(skills, s, d)));
 const dirs = [...["components", "docs", "patterns"].map((d) => path.join(content, d)), ...skillDirs].filter((d) => fs.existsSync(d));
 const files = [];
 const lineMap = new Map(); // generated file → [{ start, page, block, line }]

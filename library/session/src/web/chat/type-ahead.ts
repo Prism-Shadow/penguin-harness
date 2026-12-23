@@ -302,9 +302,10 @@ export function useTypeAhead(
       const { message, files, save } = alongWith.get(from)!;
       held.delete(sessionId);
       // The words join the box's own draft at the caret. What was typed at home is that draft: it
-      // takes its place.
+      // takes its place. With no words the selection stays as it was left.
       if (save) flushSync(() => putRef.current(""));
-      else box.setSelectionRange(box.selectionEnd, box.selectionEnd);
+      else if (message !== undefined || from.value !== "")
+        box.setSelectionRange(box.selectionEnd, box.selectionEnd);
       const add = (text: string, back = 0) => {
         if (text === "") return;
         const at = box.selectionStart + text.length;

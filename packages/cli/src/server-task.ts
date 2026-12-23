@@ -33,6 +33,7 @@ import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-ser
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
+import { ConnectionLostError } from "./json-failure.js";
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
@@ -197,11 +198,15 @@ export class SessionStream {
   }
 
   private async backoff(err?: unknown): Promise<void> {
+    // Answered and refused (no such Session, a token that does not count): asking again gets the
+    // same answer, and nothing was lost.
+    if (err instanceof ApiError && err.status < 500) throw err;
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      const refused = err instanceof ApiError && err.status < 500;
-      if (this.outage === null || refused) throw new Error(this.t.client.streamLost(detail));
+      if (this.outage === null) {
+        throw new ConnectionLostError(this.t.client.streamLost(detail));
+      }
       if (!this.told) {
         this.told = true;
         this.outage.lost(detail);
@@ -225,7 +230,9 @@ export class SessionStream {
   async waitReady(): Promise<"idle" | "running" | "compacting"> {
     for (;;) {
       const frame = await this.next();
-      if (frame === null) throw new Error(this.t.client.streamLost("closed before ready"));
+      if (frame === null) {
+        throw new ConnectionLostError(this.t.client.streamLost("closed before ready"));
+      }
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && ev.state !== undefined) {
@@ -253,8 +260,11 @@ export type ApprovalPrompt = (
   asked: AskedApproval,
 ) => Promise<ApprovalDecision | null>;
 
-/** Why a question is open no longer: decided elsewhere, gone with its run, or the watch is over. */
-type Closed = ApprovalDecision | "stopped" | "over";
+/**
+ * Why a question is open no longer: decided elsewhere (`answered`: how, is not known here), gone
+ * with its run, or the watch is over.
+ */
+type Closed = ApprovalDecision | "answered" | "stopped" | "over";
 
 /** One call that waits for a decision, as this terminal knows it. */
 class Question {
@@ -414,9 +424,11 @@ export async function watchTask(
     const id = ev.id ?? requestOf(tc.payload);
     const before = questions.get(key);
     if (before !== undefined) {
-      // Told again after a reconnect; another call under the id means the one before has ended.
+      // Told again after a reconnect. Another question about the call follows an answer given
+      // elsewhere: the server closes one that nobody answered first (`approval_closed`). A server
+      // that gives its questions no ids does not say.
       if (before.id === id) return;
-      takeBack(key, "stopped");
+      takeBack(key, ev.id !== undefined ? "answered" : "stopped");
     }
     const question = new Question(id);
     questions.set(key, question);
@@ -430,9 +442,10 @@ export async function watchTask(
         );
         return null;
       } catch (err) {
-        return err instanceof ApiError && err.status === 404
-          ? t.approveLate()
-          : t.approveNotTaken(err instanceof Error ? err.message : String(err));
+        const reason = err instanceof Error ? err.message : String(err);
+        // As for a message (sendMessage): only a refusal below 500 says that nothing was decided.
+        if (!(err instanceof ApiError) || err.status >= 500) return t.approveUnconfirmed(reason);
+        return err.status === 404 ? t.approveLate() : t.approveNotTaken(reason);
       }
     };
     const run = async (): Promise<void> => {
@@ -457,7 +470,7 @@ export async function watchTask(
           if (question.closed === "stopped") say(t.approveStopped());
           else if (question.closed !== "over") {
             say(t.approveElsewhere());
-            asker?.noteApprovalDecision(tc, question.closed);
+            if (question.closed !== "answered") asker?.noteApprovalDecision(tc, question.closed);
           }
           return;
         }
