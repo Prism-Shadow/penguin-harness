@@ -15,8 +15,12 @@ export abstract class ProjectPaths {
 /** The preinstalled built-in modules a new Project lists (PRFC-0030). The server's `PluginModules` satisfies this structurally. */
 @Interface()
 export abstract class ProjectPreinstall {
-  /** Lists the Project's preinstalled built-in modules in its own plugin table, which may re-assemble the App. */
-  abstract preinstall(projectId: string): Promise<void>;
+  /**
+   * Lists the Project's preinstalled built-in modules in its own plugin table, which may
+   * re-assemble the App. They count as there since `madeAt`, the start of the Project's creation,
+   * so none of the Agents made with it predates them.
+   */
+  abstract preinstall(projectId: string, madeAt: string): Promise<void>;
 }
 
 /** The seeds built-in plugins ship for their system apps' data, written once at creation. The server's `AppSeeds` satisfies this structurally. */

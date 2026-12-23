@@ -3,7 +3,8 @@ import { mainPanelDefinition as mainPanelagents } from "./main-agents-panel";
 /**
  * The chat page: the conversation, its draft and Session views; what other modules move when a
  * conversation takes a new id (`sessionHandovers`, iface.ts) and the rows they add to a web
- * link's menu (`linkActions`) or draw in a reply (`replyBlocks`); its drafts for the surfaces that start and list them; and the two
+ * link's menu (`linkActions`), draw in a reply (`replyBlocks`) or offer an older Agent
+ * (`pluginOffers`); its drafts for the surfaces that start and list them; and the two
  * dock panels that show the conversation itself: its subagents and its memory (panels/).
  */
 import type { ComponentType } from "react";
@@ -17,9 +18,12 @@ import {
 import type {
   LinkAction,
   Ordered,
+  PluginOffer,
+  PluginOfferData,
   ReplyBlocks,
   SessionHandover,
 } from "@prismshadow/penguin-web-plugin";
+import { setPluginOffers } from "@prismshadow/penguin-web/internal";
 
 import { ChatPage } from "./chat-page";
 import { chatDrafts } from "./chat-drafts";
@@ -89,6 +93,12 @@ export class ChatModule {
         blocks: c.code as ReplyBlocks,
         from: c.from,
       })),
+    );
+    setPluginOffers(
+      byOrder(contributions.pluginOffers).map((c) => {
+        const { plugin, skill } = c.data as unknown as PluginOfferData;
+        return { plugin, skill, words: c.code as PluginOffer, from: c.from };
+      }),
     );
     this.page = ChatPage;
     this.chat = {};

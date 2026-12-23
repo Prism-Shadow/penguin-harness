@@ -61,6 +61,8 @@ export type {
   LinkAction,
   LinkRow,
   Ordered,
+  PluginOffer,
+  PluginOfferData,
   ReplyBlocks,
   ReplyBodyProps,
   ServerModuleData,

@@ -8,7 +8,12 @@
  */
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { Users } from "@prismshadow/penguin-library-auth";
-import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+import type {
+  AgentIndex,
+  Members,
+  ProjectConfigStore,
+  Projects,
+} from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequests,
@@ -39,6 +44,7 @@ export interface PluginModulesServiceDeps {
   preinstalls: PluginModulePreinstalls;
   projects: Projects;
   members: Members;
+  agents: AgentIndex;
   users: Users;
   /** One user's live channel, by user id — the server composes this over its channel hub and the user channel key. */
   channels: PluginChannels;

@@ -43,7 +43,12 @@ import {
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+import type {
+  AgentIndex,
+  Members,
+  ProjectConfigStore,
+  Projects,
+} from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequestRow,
@@ -126,6 +131,7 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly preinstalls!: PluginModulePreinstalls;
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
+  @Use() private readonly agents!: AgentIndex;
   @Use() private readonly users!: Users;
   @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: PluginLog;
@@ -216,7 +222,18 @@ export class PluginModulesService implements PluginModules {
     return (await this.effective(projectId))[pkg] !== undefined;
   }
 
-  async preinstall(projectId: string): Promise<void> {
+  newerThanAgent(projectId: string, agentId: string): string[] {
+    const agent = this.agents.list(projectId).find((row) => row.agentId === agentId);
+    if (agent === undefined) return [];
+    return this.hybrids()
+      .filter((plugin) => {
+        const listedAt = this.preinstalls.listedAt(plugin.packageName, projectId);
+        return listedAt !== null && agent.createdAt < listedAt;
+      })
+      .map((plugin) => plugin.name);
+  }
+
+  async preinstall(projectId: string, madeAt: string): Promise<void> {
     try {
       const modules = await preinstalledModules(this.bases());
       if (modules.length === 0) return;
@@ -240,8 +257,7 @@ export class PluginModulesService implements PluginModules {
       // Handled, so the one-time listing at boot passes this Project over from now on (it is new,
       // not one that predates the module): listed, listed already, or stopped by the administrator.
       const handled = () => {
-        for (const { package: pkg } of modules)
-          this.preinstalls.record(pkg, [projectId], this.now());
+        for (const { package: pkg } of modules) this.preinstalls.record(pkg, [projectId], madeAt);
       };
       if (listing.length === 0) return handled();
       const next = (tables: PluginTables) => withOwnListing(tables, this.machineId, listing);

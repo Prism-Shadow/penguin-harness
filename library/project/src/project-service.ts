@@ -221,7 +221,7 @@ export class ProjectService implements ProjectLifecycle {
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
     // never acts on it, so a removal of the workbench stands.
     this.dataMigrations.recordMigrated(projectId, createdAt);
-    await this.pluginModules.preinstall(projectId);
+    await this.pluginModules.preinstall(projectId, createdAt);
     // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
     // it back (the app seeds).
     await this.appSeeds.seedProject(projectId);
@@ -263,6 +263,7 @@ export class ProjectService implements ProjectLifecycle {
       return;
     }
     const projectId = DEFAULT_PROJECT_ID;
+    const madeAt = new Date().toISOString();
     const adopted = await dirExists(projectDir(this.root, projectId));
     // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
     // ensures the directory exists.
@@ -286,7 +287,7 @@ export class ProjectService implements ProjectLifecycle {
     if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
-    await this.pluginModules.preinstall(projectId);
+    await this.pluginModules.preinstall(projectId, madeAt);
     await this.appSeeds.seedProject(projectId);
   }
 

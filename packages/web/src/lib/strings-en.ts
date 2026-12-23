@@ -5523,6 +5523,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The notice above the composer when goal mode is engaged on an Agent without the goal plugin, and its install button. */
     goalPluginMissing: "Goal mode needs the goal plugin: install it on this Agent to start a goal.",
     goalPluginInstall: "Install on this Agent",
+    pluginOffer: {
+      adds: (title: string, begun: boolean): string =>
+        `This adds the ${title} skill to this Agent${begun ? ", from your next conversation on" : ""}.`,
+      add: "Add",
+      notNow: "Not now",
+      added: (title: string, agent: string, begun: boolean): string =>
+        begun
+          ? `Added ${title} to ${agent}. It works from your next conversation on`
+          : `Added ${title} to ${agent}`,
+    },
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
     harnessInjected: "Injected by the harness",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */

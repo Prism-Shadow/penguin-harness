@@ -79,9 +79,15 @@ export abstract class PluginModules {
    * own table of a Project just created, by the same rule with the system as the actor: one
    * write for all of them, and a re-assembly only when that changes the closure. A module the
    * administrator stopped is passed over. Called last by the creation, for the reason `ensure`
-   * is. Never throws: what went wrong is a log line, and the Project stands.
+   * is. They are recorded as there since `madeAt`, when the creation began. Never throws: what
+   * went wrong is a log line, and the Project stands.
    */
-  abstract preinstall(projectId: string): Promise<void>;
+  abstract preinstall(projectId: string, madeAt: string): Promise<void>;
+  /**
+   * The preinstalled plugins this Project got after the Agent was made, by name: the ones the
+   * Agent could not have been given at its creation. What the Web App may offer it.
+   */
+  abstract newerThanAgent(projectId: string, agentId: string): string[];
   /**
    * A member's ask for a package that is not on this server yet (05 「插件库」 「安装模型」): a
    * request for the administrator, whose enable installs it on the server first. A standing
