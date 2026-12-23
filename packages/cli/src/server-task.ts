@@ -183,6 +183,11 @@ export interface WatchTaskOptions {
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
   renderer?: StreamRenderer;
   /**
+   * Prints each question's call before it is asked, and the decision after it: the renderer, when
+   * omitted. A `--json` run renders nothing and still has to show what it asks about.
+   */
+  asker?: StreamRenderer;
+  /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals. Answering null does the
@@ -267,7 +272,7 @@ export async function watchTask(
   stream: SessionStream,
   opts: WatchTaskOptions,
 ): Promise<WatchTaskResult> {
-  const { t, renderer } = opts;
+  const { t, renderer, asker = renderer } = opts;
   // The Session this run is of: a switch's handoff names it before any session_meta does.
   renderer?.followSession(opts.sessionId);
   let tally = new TaskOutcome();
@@ -299,14 +304,14 @@ export async function watchTask(
     const run = async (): Promise<void> => {
       if (takenBack) return;
       let decision: ApprovalDecision | null = "deny";
-      renderer?.beginUserPrompt(tc, ev.outside);
+      asker?.beginUserPrompt(tc, ev.outside);
       try {
         decision = await prompt(tc, ev.reason?.rule);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        if (decision !== null && !takenBack) renderer?.noteApprovalDecision(tc, decision);
-        renderer?.endUserPrompt();
+        if (decision !== null && !takenBack) asker?.noteApprovalDecision(tc, decision);
+        asker?.endUserPrompt();
       }
       if (takenBack) return;
       if (decision === null) {

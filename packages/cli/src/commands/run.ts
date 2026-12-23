@@ -291,6 +291,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
       // the authoritative snapshot.
       const stream = new SessionStream(client, session.sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
+      // At the terminal; or --approve chose a mode that asks, and the answers are on the input. A
+      // rule that asks in one that never does was nobody's choice here: no answer waits there.
+      const asks = hasTerminal() || (opts.approve !== undefined && modeAsks(mode));
+      const asker = renderer ?? (asks ? new StreamRenderer(asking.output, t) : undefined);
       const texts: string[] = [];
       let interrupted = false;
       const onSigint = () => {
@@ -317,12 +321,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
+          ...(asker ? { asker } : {}),
           approvalPrompt: (toolCall, rule) => {
+            if (asks) return promptApproval(asking);
             const tool = toolCall.payload.name;
-            if (hasTerminal()) return promptApproval(asking);
-            // --approve chose a mode that asks: the answers are on the input. A rule that asks in
-            // one that never does was nobody's choice here, so no answer is waiting there.
-            if (opts.approve !== undefined && modeAsks(mode)) return promptApproval(asking);
             return unasked.stop(
               rule !== undefined
                 ? t.run.approvalRule(tool, rule)

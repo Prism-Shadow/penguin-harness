@@ -188,6 +188,9 @@ export function registerInputCommand(session: Command, t: Messages): void {
 
       const stream = new SessionStream(client, sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
+      const asks = hasTerminal();
+      const asking = { t, output: json ? process.stderr : out };
+      const asker = renderer ?? (asks ? new StreamRenderer(asking.output, t) : undefined);
       const texts: string[] = [];
       let interrupted = false;
       /** The message's follow-up id while it waits in the queue; null otherwise. */
@@ -222,8 +225,9 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
+          ...(asker ? { asker } : {}),
           approvalPrompt: async (toolCall, rule) => {
-            if (hasTerminal()) return promptApproval({ t, output: json ? process.stderr : out });
+            if (asks) return promptApproval(asking);
             const tool = toolCall.payload.name;
             return steered
               ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId)))

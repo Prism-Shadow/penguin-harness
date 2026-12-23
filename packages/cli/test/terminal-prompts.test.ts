@@ -8,6 +8,8 @@
  *   typed at the prompt, the server is told `allow` and the run ends with status 0.
  * - Given a run that asks three times, when a yes is typed before each question is there, then it
  *   answers nothing; a paste with a blank line and a `y` in it is asked for again, and `n` denies.
+ * - Given `--json`, which renders nothing, when a call waits, then it stands whole before the
+ *   question, for `run` and for `session input`.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -241,6 +243,7 @@ describe("the CLI's prompts in a terminal", () => {
     launch: Launch,
     beforeAsking: () => Promise<void> = async () => {},
     calls = 1,
+    command = ["run", "--approve", "always-ask", "-m", "list it"],
   ) => {
     server.hangTasks = true;
     let asked = 0;
@@ -268,8 +271,7 @@ describe("the CLI's prompts in a terminal", () => {
       session.status = "idle";
       server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
     };
-    const args = ["run", "--approve", "always-ask", "-m", "list it", "--server", url];
-    return start(launch, args);
+    return start(launch, [...command, "--server", url]);
   };
   const answers = (): unknown[] =>
     server.requests
@@ -298,6 +300,26 @@ describe("the CLI's prompts in a terminal", () => {
       run.type("y\r");
       expect(await run.exited).toBe(0);
       expect(answers()).toEqual([{ decision: "allow" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each([
+    ["run", ["run", "--approve", "always-ask"]],
+    ["session input", ["session", "input", "a70a0009"]],
+  ])(
+    "%s --json shows the whole call before it asks about it",
+    async (_name, command) => {
+      server.addSession({ sessionId: "session-2026-08-25-10-00-00-a70a0009" });
+      const args = [...command, "-m", "list it", "--json"];
+      const run = runAsking(promptLaunches[0]!, undefined, 1, args);
+      await run.shows(t.approvePrompt());
+      const [shown] = run.screen().split(t.approvePrompt().trimEnd());
+      expect(shown).toContain("exec_command");
+      expect(shown).toMatch(/^cmd: ls\r?$/m);
+      run.type("n\r");
+      await run.exited;
+      expect(answers()).toEqual([{ decision: "deny" }]);
     },
     PROCESS_TIMEOUT,
   );
