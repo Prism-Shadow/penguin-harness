@@ -3,6 +3,7 @@ import { Button, Skeleton } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
+import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
 import { DraftView } from "./draft-view";
@@ -118,15 +119,17 @@ const MainChatStream = memo(function MainChatStream({
     [showCopy, outline, stream.outlineOffset, stream.version, streamScrollRef, running, railFit],
   );
   return (
-    <MessageStream
-      items={showCopy && copy ? copy : allItems}
-      version={showCopy && copy ? -1 - copy.length : stream.version}
-      ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
-      scrollElRef={streamScrollRef}
-      onAddExcerpt={addComposerReference}
-      older={older}
-      outline={outlineNode}
-    />
+    <RunningSubagentsProvider subagents={stream.subagents}>
+      <MessageStream
+        items={showCopy && copy ? copy : allItems}
+        version={showCopy && copy ? -1 - copy.length : stream.version}
+        ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
+        scrollElRef={streamScrollRef}
+        onAddExcerpt={addComposerReference}
+        older={older}
+        outline={outlineNode}
+      />
+    </RunningSubagentsProvider>
   );
 });
 
@@ -172,7 +175,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     addComposerReference,
     newChat,
     ctx,
-    anySubagentPending,
+    subagentQuestions,
     rightMount,
     bottomMount,
     chatDock,
@@ -207,7 +210,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={rightMount.view}
                 open={rightMount.open}
                 animateEntrance={rightMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )
           }
@@ -336,10 +339,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          <DockLauncher
-                            agentsPending={anySubagentPending}
-                            active={scope.paneFocused}
-                          />
+                          <DockLauncher agents={subagentQuestions} active={scope.paneFocused} />
                           <RequestFailureDialog
                             failure={failureShown?.failure ?? null}
                             press={failureShown?.press ?? null}
@@ -444,7 +444,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={bottomMount.view}
                 open={bottomMount.open}
                 animateEntrance={bottomMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )}
           </div>

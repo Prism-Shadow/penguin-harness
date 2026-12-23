@@ -6,6 +6,9 @@
  * for duplicates can take a rule for its own. A hash seed decides, and it is drawn once per
  * process, so passes in one process always agree. Hence two fresh processes: a sheet counts once
  * two of them wrote it. When they differ, the build names what was lost and runs more.
+ *
+ * Vite 7 minifies the finished sheet once more, with esbuild, which this fault does not touch;
+ * Vite 8 does that with lightningcss by default, so there `build.cssMinify` must be "esbuild".
  */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";

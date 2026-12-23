@@ -3,9 +3,11 @@
  * the full text) **only when actually truncated**.
  *
  * Overflow is measured lazily on pointer enter or focus so mounting lists of rows never forces
- * synchronous layout or allocates per-row ResizeObservers/Tooltip listeners while at rest.
+ * synchronous layout or allocates per-row ResizeObservers/Tooltip listeners while at rest. A line
+ * found cut is watched from then on: the window can widen, or the text shorten, under a pointer that
+ * rests on it, and a whole line has no hint.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { revealDistancePx } from "../../lib/title-reveal";
@@ -33,6 +35,14 @@ export function Truncated({
       revealDistancePx(text.getBoundingClientRect().width, el.getBoundingClientRect().width) > 0;
     setCut((prev) => (prev === isCut ? prev : isCut));
   }, []);
+
+  useEffect(() => {
+    if (!cut || ref.current === null) return;
+    // It reports once at the start, which measures a new text too.
+    const observer = new ResizeObserver(checkOverflow);
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [cut, text, checkOverflow]);
 
   const line = (
     <span
