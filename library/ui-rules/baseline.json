@@ -121,7 +121,7 @@
     },
     "packages/kit/src/components/mermaid.tsx raw-error": {
       "Mermaid says which line it could not read, over the source itself": [
-        "(error: unknown) => alive && setDrawn({ source, error: messageOf(error) })"
+        "(error: unknown) => show({ source, error: messageOf(error) })"
       ]
     },
     "packages/ui/src/components/overlays/command-palette/command-palette.tsx focus-hidden": {

@@ -29,7 +29,6 @@ import {
   AlertDescription,
   AlertTitle,
   Badge,
-  DropdownMenuItem,
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -49,7 +48,7 @@ import {
   SectionTitle,
   Switch,
 } from "@prismshadow/penguin-kit";
-import { CalendarClockIcon, PencilIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { CalendarClockIcon, TriangleAlertIcon } from "lucide-react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
@@ -61,6 +60,10 @@ import {
   useAgentsOn,
   toastApiError,
   failureNode,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
+  editEntry,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
@@ -72,7 +75,6 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import { ConfirmDialog, HelpFold, Loading, Tip } from "./kit-parts";
 import { usePromptInjection } from "./prompt-injection-controls";
-import { RowMenu } from "./row-menu";
 
 /**
  * Display status → badge: running work is quiet, what waits or failed takes its hue, a finished
@@ -279,7 +281,17 @@ export function SchedulesTab({
                   {schedules.map((item, i) => (
                     <Fragment key={item.name}>
                       {i > 0 && <ItemSeparator />}
-                      <Item size="sm">
+                      <ThingMenu
+                        getItems={() =>
+                          isOwner && !busy
+                            ? [
+                                editEntry(() => setForm({ editing: item })),
+                                deleteEntry(() => setDeleting(item.name)),
+                              ]
+                            : []
+                        }
+                        render={<Item size="sm" />}
+                      >
                         <ItemContent className="min-w-0">
                           <ItemTitle className="flex-wrap">
                             <span className="font-mono break-all">{item.name}</span>
@@ -338,22 +350,13 @@ export function SchedulesTab({
                               disabled={busy}
                               onCheckedChange={() => void toggle(item)}
                             />
-                            <RowMenu label={S.agent.scheduleRowActions(item.name)} disabled={busy}>
-                              <DropdownMenuItem onClick={() => setForm({ editing: item })}>
-                                <PencilIcon aria-hidden />
-                                {S.common.edit}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() => setDeleting(item.name)}
-                              >
-                                <Trash2Icon aria-hidden />
-                                {S.common.delete}
-                              </DropdownMenuItem>
-                            </RowMenu>
+                            <ThingMenuButton
+                              label={S.agent.scheduleRowActions(item.name)}
+                              disabled={busy}
+                            />
                           </ItemActions>
                         )}
-                      </Item>
+                      </ThingMenu>
                     </Fragment>
                   ))}
                 </ItemGroup>

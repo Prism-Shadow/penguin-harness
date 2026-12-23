@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
-import { EllipsisIcon } from "lucide-react";
+import { KeyRoundIcon } from "lucide-react";
 import { UserPlusIcon } from "kubai-icons-react/line";
 import {
   Alert,
@@ -36,10 +36,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Field,
   FieldDescription,
   FieldError,
@@ -71,6 +67,10 @@ import {
   formatDateTime,
   useArrived,
   useAuth,
+  MENU_KEY,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
 } from "@prismshadow/penguin-web/internal";
 
 /** A failure the page or the dialog could not get past, said where it happened. */
@@ -131,14 +131,33 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
           the end; adding an account is the card's last row. */}
       <InsetGroup>
         <InsetGroupLabel>{S.admin.users}</InsetGroupLabel>
-        <InsetGroupContent data-settings-anchor="users">
+        <InsetGroupContent
+          data-settings-anchor="users"
+          onFocus={(e) => {
+            if (e.target instanceof HTMLButtonElement) opener.current = e.target;
+          }}
+        >
           {!settled && (
             <Item size="sm" aria-busy>
               <Skeleton className="h-9 w-full" />
             </Item>
           )}
           {users?.map((u) => (
-            <Item key={u.userId} size="sm">
+            <ThingMenu
+              key={u.userId}
+              getItems={() => [
+                {
+                  id: "reset-password",
+                  label: S.admin.resetPassword,
+                  icon: <KeyRoundIcon />,
+                  group: "change",
+                  hotkey: MENU_KEY.resetPassword,
+                  onSelect: () => setResetting(u),
+                },
+                ...(u.isAdmin ? [] : [deleteEntry(() => setDeleting(u))]),
+              ]}
+              render={<Item size="sm" />}
+            >
               <ItemMedia>
                 <Avatar aria-hidden className="size-8">
                   {u.avatar !== undefined && <AvatarImage src={u.avatar} alt="" />}
@@ -153,7 +172,7 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
                   )}
                 </ItemTitle>
                 {/* The nickname beside the id, not instead of it: every action acts on the
-                        id. The creation date follows. */}
+                    id. The creation date follows. */}
                 <ItemDescription className="tabular-nums">
                   {u.displayName !== undefined ? `${u.displayName} · ` : ""}
                   {S.common.created} {formatDateTime(u.createdAt)}
@@ -163,32 +182,9 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
                 <Badge variant="secondary">
                   {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
                 </Badge>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={S.admin.rowActions(u.userId)}
-                        onFocus={(e) => (opener.current = e.currentTarget)}
-                      />
-                    }
-                  >
-                    <EllipsisIcon />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => setResetting(u)}>
-                      {S.admin.resetPassword}
-                    </DropdownMenuItem>
-                    {!u.isAdmin && (
-                      <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
-                        {S.common.delete}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <ThingMenuButton label={S.admin.rowActions(u.userId)} />
               </ItemActions>
-            </Item>
+            </ThingMenu>
           ))}
           {settled && (
             <Item size="sm">
@@ -207,7 +203,6 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
                   size="sm"
                   variant="outline"
                   aria-labelledby={createId}
-                  onFocus={(e) => (opener.current = e.currentTarget)}
                   onClick={() => setCreateOpen(true)}
                 >
                   {S.common.create}

@@ -20,6 +20,8 @@
  * - An admin also sees the archived chats of the machines their Projects use: a machine's group
  *   names the machine after its Workspace (`[SSH: alias]`, as the sidebar's groups do), and a
  *   machine that could not be read is named in one muted line above the list.
+ * - While one of this Project's archived chats waits for an approval, a row above the list opens
+ *   it: a group may hold hundreds, and the sidebar's count on this page's button leads here.
  * - Every delete asks first, with the count — the only red on the page; unarchive does not ask.
  *
  * The page's state and every request live in archived-sessions-state.ts; this renders it, on the
@@ -33,10 +35,6 @@ import {
   Badge,
   Button,
   Checkbox,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -62,13 +60,7 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  EllipsisIcon,
-  FolderIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "zustand/react";
 import {
   failureWords,
@@ -83,7 +75,13 @@ import {
   projectDisplayName,
   useProject,
   toastApiError,
+  useWaitingChats,
+  WaitingChats,
   WorkMark,
+  MENU_KEY,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
 } from "@prismshadow/penguin-web/internal";
 import { pageCountOf } from "./archived-sessions-paging";
 import {
@@ -162,6 +160,7 @@ export function ArchivedSessionsSection() {
   useEffect(() => subscribeUserEvents((ev) => store.getState().noteEvent(ev)), [store]);
   useEffect(() => () => store.getState().dispose(), [store]);
 
+  const waitingChats = useWaitingChats({ archived: true });
   const groups = shownGroups(state);
   const hiddenGroups = (state.groups?.length ?? 0) - groups.length;
   const chosen = selectedCount(state);
@@ -268,6 +267,10 @@ export function ArchivedSessionsSection() {
               </Button>
             </ItemActions>
           </Item>
+        </Presence>
+
+        <Presence show={waitingChats.length > 0}>
+          <WaitingChats chats={waitingChats} />
         </Presence>
 
         <Presence show={state.unreachable.length > 0}>
@@ -546,7 +549,24 @@ function ArchiveRow({
   const source = programSource(s) ?? "user";
   const work = sessionWork(s);
   return (
-    <Item size="xs" className="flex-nowrap border-x-0 px-0">
+    <ThingMenu
+      getItems={() =>
+        busy
+          ? []
+          : [
+              {
+                id: "unarchive",
+                label: S.chat.unarchiveSession,
+                icon: <ArchiveRestoreIcon />,
+                group: "open",
+                hotkey: MENU_KEY.archive,
+                onSelect: onUnarchive,
+              },
+              deleteEntry(onDelete),
+            ]
+      }
+      render={<Item size="xs" className="flex-nowrap border-x-0 px-0" />}
+    >
       <ItemMedia>
         <Checkbox
           checked={selected}
@@ -580,30 +600,7 @@ function ArchiveRow({
       </ItemContent>
       {/* At phone width: the two actions in one menu, so the title keeps the line. */}
       <ItemActions className="sm:hidden">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={S.archivedSessions.rowActions(title)}
-                disabled={busy}
-              />
-            }
-          >
-            <EllipsisIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" aria-label={S.archivedSessions.rowActions(title)}>
-            <DropdownMenuItem onClick={onUnarchive}>
-              <ArchiveRestoreIcon />
-              {S.chat.unarchiveSession}
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={onDelete}>
-              <Trash2Icon />
-              {S.common.delete}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ThingMenuButton label={S.archivedSessions.rowActions(title)} disabled={busy} />
       </ItemActions>
       <ItemActions className="max-sm:hidden">
         {/* Named with the row's title; the tooltip says the verb alone, which is what the icon is. */}
@@ -627,6 +624,6 @@ function ArchiveRow({
           {S.chat.unarchiveSession}
         </Button>
       </ItemActions>
-    </Item>
+    </ThingMenu>
   );
 }

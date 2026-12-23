@@ -103,8 +103,6 @@ import {
   CommandList,
   ContextMenu,
   ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuShortcut,
   ContextMenuTrigger,
   Dialog,
   DialogContent,
@@ -137,6 +135,9 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import {
+  MENU_KEY,
+  ROW_MENU_WIDTH,
+  RowMenuItems,
   api,
   ApiError,
   S,
@@ -153,7 +154,7 @@ import {
   failureNode,
   machineLink,
 } from "@prismshadow/penguin-web/internal";
-import type { WorkspaceMachine } from "@prismshadow/penguin-web/internal";
+import type { RowActionItem, WorkspaceMachine } from "@prismshadow/penguin-web/internal";
 import { MachineCover, machineAway } from "@prismshadow/penguin-library-session/web";
 import {
   EMPTY_HISTORY,
@@ -218,14 +219,17 @@ const PLACE_ICON: Record<Place["key"], LucideIcon> = {
   folder: FolderIcon,
 };
 
-const MENU_ICON: Record<FinderMenuItem, LucideIcon> = {
-  newFolder: FolderPlusIcon,
-  open: FolderOpenIcon,
-  choose: CheckIcon,
-  addToQuickAccess: PinIcon,
-  removeFromQuickAccess: PinOffIcon,
-  copyPath: CopyIcon,
-  refresh: RefreshCwIcon,
+const MENU_ENTRY: Record<
+  FinderMenuItem,
+  { icon: LucideIcon } & Required<Pick<RowActionItem, "group" | "hotkey">>
+> = {
+  newFolder: { icon: FolderPlusIcon, group: "open", hotkey: MENU_KEY.newFolder },
+  open: { icon: FolderOpenIcon, group: "open", hotkey: MENU_KEY.open },
+  choose: { icon: CheckIcon, group: "open", hotkey: MENU_KEY.select },
+  addToQuickAccess: { icon: PinIcon, group: "change", hotkey: MENU_KEY.pin },
+  removeFromQuickAccess: { icon: PinOffIcon, group: "change", hotkey: MENU_KEY.pin },
+  copyPath: { icon: CopyIcon, group: "copy", hotkey: MENU_KEY.copy },
+  refresh: { icon: RefreshCwIcon, group: "change", hotkey: MENU_KEY.reload },
 };
 
 /**
@@ -1788,32 +1792,32 @@ export function WorkspaceFinder({
     </Button>
   );
 
-  /** The menu's rows for the target a gesture resolved to. */
-  const menuRows =
-    menuTarget !== null &&
-    finderMenuItems(menuTarget, inQuickAccess(menuTarget.path, menuTarget.machine)).map((item) => {
-      const newFolderItem = item === "newFolder";
-      const unreadable = newFolderItem && menuTarget.unreadable === true;
-      const ItemIcon = MENU_ICON[item];
-      return (
-        <ContextMenuItem
-          key={item}
-          // A folder that could not be read has nowhere to make one, and the row says so under
-          // its name, in the words of the box on screen; while a listing is on its way, the
-          // folder it would go in is about to change.
-          disabled={newFolderItem && (unreadable || loading)}
-          onClick={() => runMenuItem(item, menuTarget)}
-        >
-          <ItemIcon />
-          <span className="flex min-w-0 flex-col">
-            <span>{menuLabel(item, menuTarget)}</span>
-            {unreadable && <span className="text-xs text-muted-foreground">{f.deniedTitle}</span>}
-          </span>
-          {newFolderItem && newFolderChord !== undefined && (
-            <ContextMenuShortcut>{newFolderChord}</ContextMenuShortcut>
-          )}
-        </ContextMenuItem>
-      );
+  /** What the menu offers on the target a gesture resolved to. */
+  const menuEntries = (target: FinderMenuTarget): RowActionItem[] =>
+    finderMenuItems(target, inQuickAccess(target.path, target.machine)).map((item) => {
+      const { icon: ItemIcon, group, hotkey } = MENU_ENTRY[item];
+      // A folder that could not be read has nowhere to make one, and the entry says so in the
+      // words of the box on screen; while a listing is on its way, the folder it would go in is
+      // about to change.
+      const blocked =
+        item !== "newFolder"
+          ? undefined
+          : target.unreadable === true
+            ? f.deniedTitle
+            : loading
+              ? S.common.loading
+              : undefined;
+      return {
+        id: item,
+        label: menuLabel(item, target),
+        icon: <ItemIcon />,
+        group,
+        ...(item === "newFolder" && newFolderChord !== undefined
+          ? { shortcut: newFolderChord }
+          : { hotkey }),
+        ...(blocked !== undefined ? { disabled: blocked } : {}),
+        onSelect: () => runMenuItem(item, target),
+      };
     });
 
   /** A context-menu area: the places column, or the list. One target, one open menu. */
@@ -1849,8 +1853,11 @@ export function WorkspaceFinder({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent ref={onMenuPopup} className="min-w-48">
-        {menuRows}
+      <ContextMenuContent
+        ref={onMenuPopup}
+        className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}
+      >
+        {menuTarget !== null && <RowMenuItems kind="context" items={menuEntries(menuTarget)} />}
       </ContextMenuContent>
     </ContextMenu>
   );
