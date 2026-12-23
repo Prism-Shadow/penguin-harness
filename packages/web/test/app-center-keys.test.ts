@@ -32,7 +32,7 @@
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
-import { Toaster } from "@prismshadow/penguin-kit";
+import { toast, Toaster } from "@prismshadow/penguin-kit";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -162,6 +162,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  // What can be undone outlives the page.
+  await act(async () => toast.dismiss());
   await unmountAll();
   localStorage.clear();
   setActiveStrings(zh);
@@ -231,6 +233,44 @@ it("keeps the group when a card is moved before the server refuses the hiding", 
   slow.release();
   await waitFor(() => shown().includes("Work"));
   expect(server.appCenterLayout()).toEqual(GROUPED);
+  // The move went with it, and so did its Undo, which would store the page without the group.
+  await waitForMotion(() => !says(en.appCenter.done.moved("delta")));
+});
+
+it("keeps the group when the server refuses to hide either of its two apps", async () => {
+  await open(GROUPED);
+  await click(group());
+  const slow = ["beta", "gamma"].map((id) =>
+    server.holdNext(null, new RegExp(`/${id}/app-center$`)),
+  );
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => !shown().includes("Work"));
+  await pressOn(card("gamma"), "Delete");
+  expect(shown()).toEqual(["alpha", "delta"]);
+  for (const answer of slow) {
+    server.refuseNext(500, "internal", "disk full");
+    answer.release();
+    await settle();
+  }
+  await waitFor(() => shown().includes("Work"));
+  expect(shown()).toEqual(["alpha", "Work", "delta"]);
+  expect(server.appCenterLayout()).toEqual(GROUPED);
+});
+
+it("keeps a move made after a hiding was undone, when that hiding is refused in the end", async () => {
+  await open(GROUPED);
+  await click(group());
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  await pressOn(card("beta"), "Delete");
+  await undo();
+  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
+  server.refuseNext(500, "internal", "disk full");
+  slow.release();
+  await settle();
+  expect(shown()).toEqual(["alpha", "delta", "Work"]);
+  expect(says(en.appCenter.done.moved("delta"))).toBe(true);
+  const [alpha, work, delta] = GROUPED.items;
+  expect(server.appCenterLayout()?.items.slice(0, 3)).toEqual([alpha, delta, work]);
 });
 
 it("brings back two apps hidden in a row, the last one first", async () => {
