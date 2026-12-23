@@ -274,7 +274,7 @@ describe("a failed request", () => {
     expect(failureHelp({ ...ours, switchedTo })).toEqual(failureHelp(ours));
   });
 
-  it.each<[string, FailedRequest, FailureFix, string]>([
+  it.each<[string, FailedRequest, "model" | "again", string]>([
     ["a key", failed("auth", "401"), "model", en.chat.failure.lockedTodo.key],
     ["credit", failed("denied", "402"), "model", en.chat.failure.lockedTodo.account],
     [

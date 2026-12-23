@@ -190,7 +190,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     },
     lockedSettings: {
       models: currentProject?.role === "member",
-      network: user !== null && !user.isAdmin,
+      network: user?.isAdmin === false,
     },
     onOpenFile: openWorkspaceFile,
     ...(listedSubagents ? { listedSubagents } : {}),
