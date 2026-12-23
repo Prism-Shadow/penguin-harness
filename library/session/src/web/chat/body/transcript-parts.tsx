@@ -814,8 +814,10 @@ export function PaneState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex h-full items-center justify-center overflow-y-auto px-4 py-10", className)}>
-      <Empty className="max-w-md">
+    <div className={cn("flex h-full overflow-y-auto px-4", className)}>
+      {/* Centred by its margins: the box can get as low as its room, and what is taller than the
+          room starts at the top of it instead of being cut there. */}
+      <Empty className="m-auto max-w-md">
         <EmptyHeader>
           {icon !== undefined && <EmptyMedia variant="icon">{icon}</EmptyMedia>}
           <EmptyTitle className="wrap-break-word">{title}</EmptyTitle>

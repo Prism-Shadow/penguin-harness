@@ -9,6 +9,7 @@
  * With both initial notices, opening Files from Shortcuts exposes a whole row before any scroll, and more files can be reached below it.
  * Slash rows remain tappable, and the focused text and Close stay visible when a keyboard reduces
  * the layout viewport or only the visual viewport.
+ * In a low window the words of an empty conversation are not drawn over the panel.
  * Upload uses a nested path (notes/demo.md): also covers the server's sandbox
  * auto-creating a missing parent directory.
  */
@@ -177,6 +178,31 @@ test.describe("short touch viewport", () => {
     await expect(composer).toHaveValue(draft);
     await expect(notice).toBeVisible();
   });
+});
+
+test("an empty conversation keeps to its own room in a low window", async ({ page }) => {
+  await openSessionWithNotes(page, "phonelow");
+  const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
+  await page.getByTestId("dock-toggle-bottom").tap();
+  await expect(dock).toBeVisible();
+  const words = page.getByText("Start a new conversation", { exact: true });
+  await expect(words).toBeVisible();
+  for (const height of [667, 420, 360, 320]) {
+    await page.setViewportSize({ width: 375, height });
+    // What scrolls the words may not reach out of the place it was given, over the box and the panel.
+    await expect
+      .poll(
+        () =>
+          words.evaluate((el) => {
+            let box = el;
+            while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+            const room = box.parentElement.getBoundingClientRect();
+            return box.getBoundingClientRect().bottom - room.bottom;
+          }),
+        `px it hangs out of its room, ${height} px high`,
+      )
+      .toBeLessThanOrEqual(0.5);
+  }
 });
 
 async function setKeyboardHeight(page, browserName, height) {
