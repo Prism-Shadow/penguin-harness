@@ -113,7 +113,7 @@ for (const [name, width, themeId, themeMode] of [
           const closeCatalog = page.locator(
             '[data-slot="dock-tab-close"][aria-label="Close panel: App Center"]',
           );
-          const catalogTab = page.getByTestId("dock-tab").filter({ has: closeCatalog });
+          const catalogTab = page.getByTestId("dock-tab").filter({ hasText: "App Center" });
           expect(await drawing(catalogTab)).toBe(catalogIcon);
           const dock = page.getByTestId("dock").filter({ has: closeCatalog });
           await dock.getByTestId("dock-add").click();
