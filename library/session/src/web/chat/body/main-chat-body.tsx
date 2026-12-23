@@ -20,6 +20,7 @@ import { KeptBackToggle } from "../dock-toggles";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
+import { UnsavedNotice } from "../unsaved-notice";
 import {
   ChatDockArea,
   DockCoverProvider,
@@ -84,6 +85,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoad: onLoadOlder,
       transfer: stream.transfer,
       beyondTail: stream.older.beyondTail,
+      rereads: stream.older.rereads,
       held: stream.older.held,
     }),
     [
@@ -95,6 +97,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoadOlder,
       stream.transfer,
       stream.older.beyondTail,
+      stream.older.rereads,
       stream.older.held,
     ],
   );
@@ -357,6 +360,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 stream retrying in silence. */}
                           {!draft && pageMachineId !== null && (
                             <MachineRestartNotice machineId={pageMachineId} />
+                          )}
+                          {!draft && selected?.unsaved && (
+                            <UnsavedNotice unsaved={selected.unsaved} />
                           )}
                           {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                           {input}

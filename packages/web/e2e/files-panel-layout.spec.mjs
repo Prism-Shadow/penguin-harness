@@ -236,9 +236,14 @@ test("the open file stays at what is being read as the window gets narrow and wi
   const text = page.locator('[data-testid="dock"] [data-slot="document-reader-body"]:visible');
   /** How many characters of the document stand before the one at the reader's top edge. */
   const read = () =>
-    text.evaluate((box) => {
+    text.evaluateAll((boxes) => {
+      // While the layout changes, the one that leaves is still there: read again.
+      if (boxes.length !== 1) return NaN;
+      const [box] = boxes;
       const { left, top } = box.getBoundingClientRect();
       const at = document.caretRangeFromPoint(left + 60, top + 4);
+      // No text there while the panel is on its way: read again.
+      if (at === null) return NaN;
       const before = document.createRange();
       before.selectNodeContents(box);
       before.setEnd(at.startContainer, at.startOffset);
@@ -247,8 +252,8 @@ test("the open file stays at what is being read as the window gets narrow and wi
   await text.evaluate((box) => (box.scrollTop = 420));
   // The place is taken once the scroll has rested.
   await page.waitForTimeout(400);
+  await expect.poll(read).toBeGreaterThan(300);
   const start = await read();
-  expect(start).toBeGreaterThan(300);
   for (const width of [1300, 1100, 900, 1100, 1300]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(text).toHaveCount(1);
