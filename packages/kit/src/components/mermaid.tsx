@@ -223,7 +223,6 @@ function Mermaid({
       if (!alive) return
       renderMermaid(source).then(
         (drawing) => show({ source, ...drawing }),
-        // ui-allow raw-error: Mermaid says which line it could not read, over the source itself
         (error: unknown) => show({ source, error: messageOf(error) })
       )
     }

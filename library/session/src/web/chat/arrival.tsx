@@ -24,6 +24,25 @@ export function useArrival(root: RefObject<HTMLElement | null>): void {
   }, [root]);
 }
 
+/**
+ * The same mark around the transcript (`scroller`'s parent) while older messages are read into it,
+ * and for the two frames after: they are not new, so nothing in them fades in when they join.
+ */
+export function useOlderArriving(scroller: RefObject<HTMLElement | null>, coming: boolean): void {
+  const frame = useRef(0);
+  useLayoutEffect(() => {
+    const root = scroller.current?.parentElement;
+    if (!coming || !root) return;
+    cancelAnimationFrame(frame.current);
+    root.setAttribute("data-arriving", "");
+    return () => {
+      frame.current = requestAnimationFrame(() => {
+        frame.current = requestAnimationFrame(() => root.removeAttribute("data-arriving"));
+      });
+    };
+  }, [scroller, coming]);
+}
+
 export function Arrival(props: Omit<ComponentProps<"div">, "ref">) {
   const root = useRef<HTMLDivElement>(null);
   useArrival(root);
