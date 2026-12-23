@@ -321,12 +321,13 @@ function closeOpen(rows: TryRow[], close: (row: TryItemRow) => boolean): TryRow[
 const callKeyOf = (rec: AmspRecord): string =>
   api.approvalKey(rec.origin, str((rec.payload as { tool_call_id?: unknown }).tool_call_id));
 
-/** The rows with the approval on the call `key` (or, without one, every approval) no longer waiting. */
-function settle(rows: TryRow[], key?: string): TryRow[] {
+/** The rows with the approvals that `close` picks (or, without it, every one) no longer waiting. */
+function settle(
+  rows: TryRow[],
+  close: (row: TryItemRow, key: string) => boolean = () => true,
+): TryRow[] {
   return rows.map((r) =>
-    r.kind === "item" &&
-    r.approval?.pending === true &&
-    (key === undefined || r.approval.key === key)
+    r.kind === "item" && r.approval?.pending === true && close(r, r.approval.key)
       ? { ...r, approval: { ...r.approval, pending: false } }
       : r,
   );
@@ -355,7 +356,14 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
   const origin = originOf(rec);
   let kept = [...rows];
   if (type === "approval_decision") {
-    kept = settle(kept, callKeyOf(rec));
+    const decided = callKeyOf(rec);
+    kept = settle(kept, (_row, key) => key === decided);
+  } else if (
+    type === "request_end" &&
+    (rec.payload as { status?: unknown }).status !== "completed"
+  ) {
+    // Its Session's open calls were closed with it, and no decision follows: a subagent stopped alone.
+    kept = settle(kept, (row) => row.origin === origin);
   }
   return [
     ...kept,
@@ -493,7 +501,7 @@ export function reduceTry(state: TryState, action: TryAction): TryState {
     case "asking":
       return { ...state, rows: askOn(state.rows, action.key) };
     case "decided":
-      return { ...state, rows: settle(state.rows, action.key) };
+      return { ...state, rows: settle(state.rows, (_row, key) => key === action.key) };
     case "reset":
       return { ...initialTryState(state.input), view: state.view };
   }
