@@ -2,12 +2,14 @@
  * A conversation that is deleted while it is open, in a real browser with two windows. What a
  * person types in it must never reach another conversation.
  *
- * Seeded: two conversations of one Agent and one of another, every one titled, no message sent.
+ * Seeded: two conversations of one Agent and one of another, every one titled, no message sent. The
+ * stand-in model on this machine is the only one the account knows; the spec stops if it is not.
  *
  * - Given the same conversation in two windows, when it is deleted in the second while a person
- *   types in the first, the first stays where it is and says so. Everything typed until then is on
- *   that page, what is typed after goes nowhere, Enter sends nothing, and the words start a new
- *   chat, unsent.
+ *   types in the first, the first stays where it is and says so. The words go on in a box on that
+ *   page without a letter missing, Enter sends nothing, and they start a new chat, unsent.
+ * - Given a message in the queue, words in the box and a file beside them when the conversation
+ *   goes, all three are on its page and go along into the new chat.
  * - Given a conversation whose Agent is deleted elsewhere, its page says the same.
  * - Given a tool beside the conversation, when it is deleted from its own window's list, the next
  *   conversation opens; its message box has neither the words nor the keyboard.
@@ -34,8 +36,12 @@ async function seed(page, name) {
   await setAccountPrefs(page.request, { lang: "en" });
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects.projects[0].projectId}`;
+  // A new account has the catalog's groups, each with its public address: only the mock stays.
+  const table = async () => (await page.request.get(`${project}/models`)).json();
+  const groups = Object.keys((await table()).providers);
   const put = await page.request.put(`${project}/models`, {
     data: {
+      providers: Object.fromEntries(groups.map((id) => [id, { baseUrl: null }])),
       defaultModel: { provider: "custom", modelId: "claude-4-8" },
       models: [
         {
@@ -49,6 +55,8 @@ async function seed(page, name) {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
+  const addresses = JSON.stringify(await table()).match(/https?:[^"]+/g);
+  expect([...new Set(addresses)], "addresses a model could be asked at").toEqual([MOCK]);
   const made = await page.request.post(`${project}/agents`, {
     data: { agentId: "pilot", name: "Pilot" },
   });
@@ -103,9 +111,9 @@ test("what is typed while another window deletes the conversation never reaches 
   await page.keyboard.press("Enter");
 
   await expect(page).toHaveURL(new RegExp(`/chat/${open}$`));
-  const words = await kept(page).inputValue();
-  expect(words.length).toBeGreaterThanOrEqual(20);
-  expect(WORDS.startsWith(words)).toBe(true);
+  // Enter began a line, there as in any text.
+  const words = `${WORDS}\n`;
+  await expect(kept(page)).toHaveValue(words);
   expect(sent).toEqual([]);
 
   // A reload has the words too; they start a new chat, unsent.
@@ -123,6 +131,43 @@ test("what is typed while another window deletes the conversation never reaches 
   await box(page).fill("for the lighthouse");
   await page.keyboard.press("Enter");
   await expect.poll(() => sent).toEqual([`/api/sessions/${other}/tasks`]);
+});
+
+test("a queued message, the words in the box and a file go along into the new chat", async ({
+  page,
+}) => {
+  const { open, sent } = await seed(page, "deletedqueue");
+  await page.goto(`${BASE}/chat/${open}`);
+  await expect(box(page)).toBeFocused();
+  // Its answer takes about eight seconds, and what is sent meanwhile waits.
+  await page.keyboard.type("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("chunk-1", { exact: false }).first()).toBeVisible();
+  await page.keyboard.type("After that the buoys");
+  await page.keyboard.press("Enter");
+  await expect(box(page)).toHaveValue("");
+  await expect(page.getByText("After that the buoys")).toBeVisible();
+  await page.keyboard.type("and the lamps");
+  await page
+    .locator("[data-pane] input[type=file]:not([accept])")
+    .setInputFiles([{ name: "lamps.csv", mimeType: "text/csv", buffer: Buffer.from("a,b") }]);
+  await expect(page.getByText("lamps.csv")).toBeVisible();
+  const before = [...sent];
+  const res = await page.request.delete(`${BASE}/api/sessions/${open}`);
+  expect(res.ok(), await res.text()).toBeTruthy();
+
+  await expect(gone(page)).toBeVisible();
+  await expect(kept(page)).toHaveValue("After that the buoys\n\nand the lamps");
+  await expect(page.getByText("lamps.csv")).toBeVisible();
+  // This browser keeps all of it for a reload.
+  await page.reload();
+  await expect(kept(page)).toHaveValue("After that the buoys\n\nand the lamps");
+  await expect(page.getByText("lamps.csv")).toBeVisible();
+  await page.getByRole("button", { name: "Start a new chat with it" }).click();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(box(page)).toHaveValue("After that the buoys\n\nand the lamps");
+  await expect(page.getByText("lamps.csv")).toBeVisible();
+  expect(sent).toEqual(before);
 });
 
 test("the page of a conversation whose Agent was deleted says so", async ({ page }) => {
