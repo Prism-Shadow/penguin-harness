@@ -250,7 +250,8 @@ function createLayout(parts: () => Parts | null) {
         const now = end()
         // A page that had more room for a moment was scrolled back by the browser.
         if (before && page.scrollTop < before.top) page.scrollTop = before.top
-        to = now - page.scrollTop <= 1 ? now - then : 0
+        // A line of a reply that comes in this very frame is not scrolled to yet.
+        to = now - page.scrollTop <= 1 || page.hasAttribute("data-following") ? now - then : 0
       } else to = then - standing(page)
     } else if (before && page.scrollTop < before.top) page.scrollTop = before.top
     note(page)

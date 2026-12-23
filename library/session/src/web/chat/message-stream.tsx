@@ -1197,7 +1197,11 @@ export const MessageStream = memo(function MessageStream({
   useLayoutEffect(() => {
     const apply = () => {
       const el = scrollRef.current;
-      if (el) el.style.overflowAnchor = jump.get() || menuOpen ? "auto" : "none";
+      if (!el) return;
+      const stays = jump.get() || menuOpen;
+      el.style.overflowAnchor = stays ? "auto" : "none";
+      // The message box takes a transcript that follows its end along as it grows.
+      el.toggleAttribute("data-following", !stays);
     };
     apply();
     return jump.subscribe(apply);

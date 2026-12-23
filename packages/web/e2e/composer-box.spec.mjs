@@ -680,6 +680,27 @@ test("the end of the transcript goes with the box, and a reader further up stays
     const seen = await together(page, "[data-stream-block]", act);
     goesAlong(seen, 1, what);
   }
+  // A line of the answer that is laid out in the frame the box grows in, before the transcript
+  // has scrolled to it.
+  for (const [what, typed] of [
+    ["the list of commands", "/"],
+    ["a second line", "\n"],
+    ["a third line", "\n"],
+  ]) {
+    const seen = await together(page, "[data-stream-block]", () =>
+      page.evaluate((typed) => {
+        const line = document.createElement("div");
+        line.style.height = "26px";
+        [...document.querySelectorAll("[data-pane] [data-stream-block]")].at(-1).append(line);
+        document.execCommand("insertText", false, typed);
+      }, typed),
+    );
+    goesAlong(seen, 1, `${what}, as a line of the answer comes in`);
+    if (typed === "/") await page.keyboard.press("Backspace");
+    await page.waitForTimeout(500);
+  }
+  await text.fill("");
+  await page.waitForTimeout(700);
 
   const view = page.locator('[data-pane] [data-slot="message-scroller-viewport"]');
   await view.hover();
