@@ -4,6 +4,7 @@
  * are one number.
  */
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -15,6 +16,8 @@ const P = "password123";
 async function openChat(page, { width = 1600, files = {} } = {}) {
   await page.setViewportSize({ width, height: 900 });
   await provisionAndLogin(page.request, U, P);
+  // The notice of the first password spans the page over both edges; a panel ends under it.
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const { projectId } = projects[0];
   const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
