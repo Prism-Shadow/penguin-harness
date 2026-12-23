@@ -934,6 +934,26 @@ export class ProjectConfigService implements ProjectConfigStore {
     this.modelApiKeyResolver = resolver;
   }
 
+  /**
+   * Whether a probe of this draft may use the key the host manages for the row's group: the draft
+   * neither names nor clears a key, and the group's key reaches the draft's base URL.
+   */
+  private draftUsesManagedKey(
+    raw: RawTable,
+    req: {
+      provider: string;
+      modelId: string;
+      apiKey?: string;
+      clearApiKey?: boolean;
+      baseUrl?: string | null;
+    },
+  ): boolean {
+    if (req.apiKey !== undefined || req.clearApiKey === true) return false;
+    const entry = asArray(raw.models).find((m) => entryMatches(m, req.provider, req.modelId));
+    const own = req.baseUrl === null ? undefined : (req.baseUrl ?? optStr(entry?.base_url));
+    return groupKeyReaches(own, providerShapeOf(raw, req.provider)?.baseUrl);
+  }
+
   private requestApiKeyResolver(
     projectId: string,
     provider: string,
@@ -1494,7 +1514,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           projectId,
           req.provider,
           req.modelId,
-          req.apiKey === undefined && req.clearApiKey !== true,
+          this.draftUsesManagedKey(raw, req),
         ),
         ...(clientType ? { clientType } : {}),
         tools: [],
@@ -1620,7 +1640,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           projectId,
           req.provider,
           req.modelId,
-          req.apiKey === undefined && req.clearApiKey !== true,
+          this.draftUsesManagedKey(raw, req),
         ),
         ...(clientType ? { clientType } : {}),
         ...(fastMode ? { fastMode: true } : {}),
@@ -1700,14 +1720,13 @@ export class ProjectConfigService implements ProjectConfigStore {
     });
     if (body === undefined) return undefined;
     try {
-      const managedApiKey =
-        req.apiKey === undefined && req.clearApiKey !== true
-          ? await this.modelApiKeyResolver?.({
-              projectId,
-              provider: req.provider,
-              modelId: req.modelId,
-            })
-          : undefined;
+      const managedApiKey = this.draftUsesManagedKey(raw, req)
+        ? await this.modelApiKeyResolver?.({
+            projectId,
+            provider: req.provider,
+            modelId: req.modelId,
+          })
+        : undefined;
       return await testToolModel({
         provider: req.provider,
         modelId: req.modelId,
@@ -2507,16 +2526,16 @@ export class ProjectConfigService implements ProjectConfigStore {
     return providerTableOf(await this.readRaw(projectId))[provider]?.api_key;
   }
 
-  /** One row's own key — its override of the group's — or undefined; never sent over HTTP. */
-  async getModelApiKey(
-    projectId: string,
-    provider: string,
-    modelId: string,
-  ): Promise<string | undefined> {
+  /**
+   * Whether one row is called with its group's key: it has none of its own, and the group's
+   * reaches it (core's groupKeyReaches). A row the file does not hold follows its group.
+   */
+  async usesGroupApiKey(projectId: string, provider: string, modelId: string): Promise<boolean> {
     const raw = await this.readRaw(projectId);
     const entry = asArray(raw.models).find((m) => entryMatches(m, provider, modelId));
-    const apiKey = entry === undefined ? undefined : optStr(entry.api_key);
-    return apiKey?.trim() ? apiKey : undefined;
+    if (entry === undefined) return true;
+    const { apiKey, baseUrl } = ownConnection(entry, provider, modelId);
+    return !apiKey?.trim() && groupKeyReaches(baseUrl, providerShapeOf(raw, provider)?.baseUrl);
   }
 
   /**
