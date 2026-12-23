@@ -107,6 +107,7 @@ const watch = (page, id) =>
         .join(", ");
     };
     const read = () => {
+      window.__look?.();
       const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
       const scroller = pane?.querySelector("[data-find-region=conversation]");
       const composer = pane?.querySelector('[data-slot="composer"]');
@@ -564,6 +565,100 @@ test("the find bar comes and goes without moving what the reader is reading", as
   expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
   await expect(page.getByRole("search")).toBeHidden();
   await expect(left.first(), "rows are left out again").toBeAttached();
+});
+
+test("find opens and folds groups around the line the reader is at", async ({ page }) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  // Every turn holds a folded group of ten steps.
+  const id = await conversation(page, projectId, "ten-step work history", 5, 150);
+  await page.goto(`${BASE}/chat/${id}`);
+  const pane = page.locator("[data-pane] [data-find-region=conversation]");
+  await expect(pane.locator("[data-slot=activity-card]").last()).toBeVisible();
+  await page.evaluate((shown) => {
+    /** The lines that are there with the groups folded and open, by their place among them. */
+    window.__lines = () => {
+      const el = document.querySelector(`${shown} [data-find-region=conversation]`);
+      const { top, bottom } = el?.getBoundingClientRect() ?? {};
+      return [...(el?.querySelectorAll("[data-group-header], [data-stream-block] p") ?? [])]
+        .filter((line) => line.closest('[data-slot="trace-collapsible-content"]') === null)
+        .map((line) => line.getBoundingClientRect())
+        .map((at) => ({ top: Math.round(at.top), on: at.top >= top && at.bottom <= bottom }));
+    };
+  }, `[data-workspace-page="chat:${id}"][data-pane]`);
+  /** The first line on screen. */
+  const reading = () =>
+    page.evaluate(() => {
+      const lines = window.__lines();
+      const line = lines.findIndex(({ on }) => on);
+      return { line, top: lines[line]?.top };
+    });
+  /** How far that line gets from its place in any frame while \`act\` changes the groups. */
+  const drift = async ({ line, top }, act) => {
+    await page.evaluate((at) => {
+      window.__tops = [];
+      window.__look = () => window.__tops.push(window.__lines()[at]?.top ?? null);
+    }, line);
+    await watch(page, id);
+    await act();
+    await page.waitForTimeout(1500);
+    const tops = await page.evaluate(() => {
+      window.__stopWatching = true;
+      window.__look = undefined;
+      return window.__tops;
+    });
+    return tops.filter((now) => now === null || Math.abs(now - top) > 1);
+  };
+  const scroll = async (by) => {
+    await pane.hover();
+    await page.mouse.wheel(0, by);
+    await page.waitForTimeout(1500);
+  };
+  const opened = pane.locator('[data-step-view="find"]');
+  const field = page.getByRole("search").locator("input");
+
+  await scroll(-700);
+  await page.keyboard.press("ControlOrMeta+f");
+  let at = await reading();
+  const opens = await drift(at, async () => {
+    await field.fill("words");
+    await expect(opened.first()).toBeAttached();
+  });
+  expect.soft(opens, `line ${at.line}, at ${at.top} as the groups open`).toEqual([]);
+
+  await scroll(-300);
+  at = await reading();
+  for (const visit of ["first", "second"]) {
+    await open(page, other);
+    const back = await drift(at, async () => {
+      await open(page, id);
+    });
+    // Until the conversation is there, none of its lines is.
+    const from = back.lastIndexOf(null) + 1;
+    expect
+      .soft(back.slice(from), `line ${at.line}, at ${at.top} on the ${visit} return`)
+      .toEqual([]);
+  }
+
+  const folds = await drift(at, async () => {
+    await field.press("Escape");
+    await expect(opened).toHaveCount(0);
+  });
+  expect.soft(folds, `line ${at.line}, at ${at.top} as the groups fold`).toEqual([]);
+
+  // Left with the groups open, and found folded: the bar was closed in the other conversation.
+  await page.keyboard.press("ControlOrMeta+f");
+  await field.fill("words");
+  await expect(opened.first()).toBeAttached();
+  await page.waitForTimeout(1500);
+  at = await reading();
+  await open(page, other);
+  await field.press("Escape");
+  await open(page, id);
+  await page.waitForTimeout(500);
+  const { top } = (await page.evaluate(() => window.__lines()))[at.line];
+  expect(Math.abs(top - at.top), `line ${at.line}, left at ${at.top}`).toBeLessThanOrEqual(1);
 });
 
 test("the files a reply names are listed from the first frame", async ({ page }) => {

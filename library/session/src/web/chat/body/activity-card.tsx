@@ -434,6 +434,13 @@ export function ActivityGroup({
     </TraceLine>
   );
 
+  // Defer instantiating collapsed step trees until this group has actually been opened once. Asked
+  // above the early return: a group can gain or lose its steps while it stands (a compaction that is
+  // stopped before it wrote anything), and React needs the same hooks in every render.
+  const everShownRef = useRef(shown);
+  if (shown) everShownRef.current = true;
+  const renderBody = shown || everShownRef.current;
+
   // A row appended while the group is open arrives (row-arrivals.ts).
   const rowsRef = useRef<HTMLDivElement>(null);
   useRowArrivals(
@@ -442,13 +449,6 @@ export function ActivityGroup({
     shown,
     state === "running" || state === "waiting",
   );
-
-  // Defer instantiating collapsed step trees until this group has actually been opened once. Asked
-  // above the early return: a group can gain or lose its steps while it stands (a compaction that is
-  // stopped before it wrote anything), and React needs the same hooks in every render.
-  const everShownRef = useRef(shown);
-  if (shown) everShownRef.current = true;
-  const renderBody = shown || everShownRef.current;
 
   if (!expandable) {
     return (
@@ -505,9 +505,15 @@ export function ActivityGroup({
                   ))
                 : children}
               {hasActions && (
-                <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <div
+                  data-slot="foot"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+                >
                   {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
-                  <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span
+                    data-slot="actions"
+                    className="flex shrink-0 flex-wrap items-center gap-1.5"
+                  >
                     {actions}
                   </span>
                 </div>
