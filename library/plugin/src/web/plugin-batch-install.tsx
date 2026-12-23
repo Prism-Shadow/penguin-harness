@@ -1227,7 +1227,11 @@ export function PluginBatchInstallModal({
 
             {phase === "failed" && (
               <FloatingPanelFooter className="justify-end">
-                <Button size="sm" variant="outline" onClick={() => onClose({ dontAskAgain: false })}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onClose({ dontAskAgain: false })}
+                >
                   {S.common.close}
                 </Button>
                 <Button

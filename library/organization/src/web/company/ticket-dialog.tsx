@@ -105,6 +105,7 @@ import {
   SelectValue,
   Sheet,
   SheetContent,
+  SheetBody,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -680,7 +681,7 @@ function TicketDialog({
           )}
         </SheetHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4 scroll-fade-y [--scroll-fade-size:--spacing(8)]">
+        <SheetBody className="flex flex-col gap-6 py-4">
           {error !== null && detail === null ? (
             <ErrorLine message={error} onRetry={() => void load()} />
           ) : detail === null || !contextReady ? (
@@ -1098,7 +1099,7 @@ function TicketDialog({
               </>
             </>
           )}
-        </div>
+        </SheetBody>
 
         {/* Footer: block / unblock at the start, the move at the end. */}
         {detail !== null && (
