@@ -57,26 +57,17 @@ MODIFY_PATH=1
 KEEP_DOWNLOAD=0
 UNIVERSAL=0
 ARCHIVE="${PENGUIN_ARCHIVE:-}"
-MANIFEST_REQUESTED=0
-if [ "${PENGUIN_MANIFEST+set}" = "set" ]; then
-  MANIFEST_REQUESTED=1
-  MANIFEST_SPEC="$PENGUIN_MANIFEST"
-else
-  MANIFEST_SPEC=""
-fi
-if [ "${PENGUIN_REGISTRY+set}" = "set" ]; then
-  MANIFEST_REQUESTED=1
-  REGISTRY_BASE="$PENGUIN_REGISTRY"
-else
-  REGISTRY_BASE=""
-fi
 MANIFEST_MODE=0
+[ -z "${PENGUIN_MANIFEST+x}${PENGUIN_REGISTRY+x}" ] || MANIFEST_MODE=1
+MANIFEST_SPEC="${PENGUIN_MANIFEST:-}"
+REGISTRY_BASE="${PENGUIN_REGISTRY:-}"
 MANIFEST_HOST_VERSION=""
 TARGET_HOME=""
 ACTIVATE_HOME=0
 CARRIED_IMAGE_MOD_REL="lib/node_modules/@prismshadow/penguin-server/dist/carried-image.js"
 START_SERVER=0
 RUNTIME_PACKAGE_NAME=""
+runtime_part=""
 SOURCE_MODE="${PENGUIN_DOWNLOAD_SOURCE:-auto}"
 DOWNLOAD_BASE_URL="${PENGUIN_DOWNLOAD_BASE_URL:-}"
 DOWNLOAD_FALLBACK_BASE_URL="${PENGUIN_DOWNLOAD_FALLBACK_BASE_URL:-}"
@@ -134,43 +125,29 @@ validate_https_url() {
   esac
 }
 
-is_ascii_url() {
-  [ -n "$1" ] || return 1
-  LC_ALL=C awk -v u="$1" 'BEGIN { for (i = 1; i <= length(u); i++) { c = substr(u, i, 1); if (c < "!" || c > "~") exit 1 } }'
-}
-
-is_valid_https_url() {
-  is_ascii_url "$1" || return 1
-  case "$1" in https://*) ivhu_auth="${1#https://}" ;; *) return 1 ;; esac
-  ivhu_auth="${ivhu_auth%%/*}"; ivhu_auth="${ivhu_auth%%\?*}"; ivhu_auth="${ivhu_auth%%#*}"
-  case "$ivhu_auth" in '' | *@*) return 1 ;; esac
-}
-
-is_loopback_http_url() {
-  is_ascii_url "$1" || return 1
-  case "$1" in http://*) ilhu_auth="${1#http://}" ;; *) return 1 ;; esac
-  ilhu_auth="${ilhu_auth%%/*}"; ilhu_auth="${ilhu_auth%%\?*}"; ilhu_auth="${ilhu_auth%%#*}"
-  case "$ilhu_auth" in
-    127.0.0.1 | localhost | '[::1]') return 0 ;;
-    127.0.0.1:* | localhost:*) ilhu_port="${ilhu_auth#*:}" ;;
-    '[::1]':*) ilhu_port="${ilhu_auth#'[::1]:'}" ;;
-    *) return 1 ;;
-  esac
-  case "$ilhu_port" in '' | *[!0-9]*) return 1 ;; esac
-  [ "$ilhu_port" -ge 1 ] && [ "$ilhu_port" -le 65535 ]
-}
-
+# Only the first process needs curl. The verified installer handles manifest URLs.
 validate_registry_base() {
-  vrb_url="$1"
-  is_ascii_url "$vrb_url" || fail "--registry must be a valid URL without whitespace"
-  case "$vrb_url" in *\?* | *#*) fail "--registry must not contain query or fragment" ;; esac
-  while :; do
-    case "$vrb_url" in */) vrb_url="${vrb_url%/}" ;; *) break ;; esac
-  done
-  if ! is_valid_https_url "$vrb_url" && ! is_loopback_http_url "$vrb_url"; then
-    fail "--registry must be an HTTPS URL (plain HTTP is allowed only for loopback fixtures)"
-  fi
-  REGISTRY_BASE="$vrb_url"
+  case "$1" in *\?* | *#* | *\\* | *[![:graph:]]*) fail "invalid registry URL" ;; esac
+  authority="${1#*://}"
+  authority="${authority%%/*}"
+  case "$authority" in '' | *@*) fail "registry host required without credentials" ;; esac
+  case "$1" in
+    https://*) ;;
+    http://*)
+      case "$authority" in
+        localhost | 127.0.0.1 | '[::1]') ;;
+        localhost:* | 127.0.0.1:* | '[::1]':*)
+          port="${authority##*:}"
+          case "${authority%:*}" in localhost | 127.0.0.1 | '[::1]') ;; *) fail "invalid registry host" ;; esac
+          case "$port" in '' | *[!0-9]*) fail "invalid registry port" ;; esac
+          [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || fail "invalid registry port"
+          ;;
+        *) fail "--registry requires HTTPS outside loopback" ;;
+      esac
+      ;;
+    *) fail "--registry requires an HTTPS URL" ;;
+  esac
+  while [ "${REGISTRY_BASE%/}" != "$REGISTRY_BASE" ]; do REGISTRY_BASE="${REGISTRY_BASE%/}"; done
 }
 
 is_release_tag() {
@@ -221,34 +198,18 @@ while [ $# -gt 0 ]; do
       ARCHIVE="$2"
       shift 2
       ;;
-    --manifest)
-      [ $# -ge 2 ] && [ -n "$2" ] || fail "--manifest requires a local path or HTTPS URL"
-      MANIFEST_SPEC="$2"
-      MANIFEST_REQUESTED=1
-      shift 2
-      ;;
-    --manifest=*)
-      MANIFEST_SPEC="${1#--manifest=}"
-      [ -n "$MANIFEST_SPEC" ] || fail "--manifest requires a local path or HTTPS URL"
-      MANIFEST_REQUESTED=1
+    --manifest | --registry | --manifest=* | --registry=*)
+      option="${1%%=*}"
+      case "$1" in
+        *=*) value="${1#*=}" ;;
+        *) [ $# -ge 2 ] || fail "$option requires a value"; shift; value="$1" ;;
+      esac
+      [ -n "$value" ] || fail "$option requires a value"
+      if [ "$option" = --manifest ]; then MANIFEST_SPEC="$value"; else REGISTRY_BASE="$value"; fi
+      MANIFEST_MODE=1
       shift
       ;;
-    --registry)
-      [ $# -ge 2 ] && [ -n "$2" ] || fail "--registry requires a registry base URL"
-      REGISTRY_BASE="$2"
-      MANIFEST_REQUESTED=1
-      shift 2
-      ;;
-    --registry=*)
-      REGISTRY_BASE="${1#--registry=}"
-      [ -n "$REGISTRY_BASE" ] || fail "--registry requires a registry base URL"
-      MANIFEST_REQUESTED=1
-      shift
-      ;;
-    --start)
-      START_SERVER=1
-      shift
-      ;;
+    --start) START_SERVER=1; shift ;;
     *)
       fail "unknown option: $1"
       ;;
@@ -272,7 +233,7 @@ if [ "$UNIVERSAL" -eq 0 ]; then
 fi
 ASSET="penguin-$TARGET.tar.gz"
 
-if [ "$MANIFEST_REQUESTED" -eq 1 ]; then
+if [ "$MANIFEST_MODE" -eq 1 ]; then
   [ -n "$MANIFEST_SPEC" ] || fail "--manifest/PENGUIN_MANIFEST must not be empty (and requires --registry BASE)"
   [ -n "$REGISTRY_BASE" ] || fail "--registry/PENGUIN_REGISTRY must not be empty (and requires --manifest PATH_OR_HTTPS)"
   [ -z "$ARCHIVE" ] || fail "--manifest cannot be combined with --archive/PENGUIN_ARCHIVE"
@@ -286,28 +247,17 @@ if [ "$MANIFEST_REQUESTED" -eq 1 ]; then
     || fail "packed installer targets $PINNED_TARGET, but this host is $TARGET"
   RUNTIME_PACKAGE_NAME="@prismshadow/penguin-runtime-node-$PINNED_TARGET"
   validate_registry_base "$REGISTRY_BASE"
-  if [ "${PENGUIN_HOME+set}" = "set" ]; then
-    [ -n "$PENGUIN_HOME" ] || fail "PENGUIN_HOME must not be empty"
-    TARGET_HOME="$PENGUIN_HOME"
-  else
-    [ -n "${HOME:-}" ] || fail "HOME is not set; set HOME or PENGUIN_HOME"
-    TARGET_HOME="$HOME/.penguin/data"
-  fi
+  TARGET_HOME="${PENGUIN_HOME-${HOME:?set HOME or PENGUIN_HOME}/.penguin/data}"
   case "$TARGET_HOME" in
+    '') fail "PENGUIN_HOME must not be empty" ;;
     *'
 '*) fail "PENGUIN_HOME must not contain newlines" ;;
-  esac
-  case "$TARGET_HOME" in
     /*) ;;
     *) TARGET_HOME="$(pwd)/$TARGET_HOME" ;;
   esac
-  while [ "$TARGET_HOME" != "/" ]; do
-    case "$TARGET_HOME" in
-      */) TARGET_HOME="${TARGET_HOME%/}" ;;
-      *) break ;;
-    esac
+  while [ "$TARGET_HOME" != "/" ] && [ "${TARGET_HOME%/}" != "$TARGET_HOME" ]; do
+    TARGET_HOME="${TARGET_HOME%/}"
   done
-  MANIFEST_MODE=1
 fi
 if [ -n "$ARCHIVE" ] && [ -n "$VERSION" ]; then
   fail "--archive/PENGUIN_ARCHIVE cannot be combined with --version/PENGUIN_VERSION"
@@ -421,31 +371,21 @@ run_carried_image_cli() {
 # True only when $1 is genuinely absent (under an accessible directory ancestor) or an
 # existing, non-symlink, accessible, completely empty directory.
 is_pristine_empty_home() {
-  iph_path="$1"
-  case "$iph_path" in
-    '' | */. | */..) return 1 ;;
-  esac
-  [ ! -L "$iph_path" ] || return 1
-  if [ -e "$iph_path" ]; then
-    [ -d "$iph_path" ] && [ -r "$iph_path" ] && [ -x "$iph_path" ] || return 1
-    for iph_entry in "$iph_path"/* "$iph_path"/.[!.]* "$iph_path"/..?*; do
-      [ -e "$iph_entry" ] || [ -L "$iph_entry" ] || continue
-      return 1
+  case "$1" in '' | */. | */..) return 1 ;; esac
+  [ ! -L "$1" ] || return 1
+  if [ -d "$1" ]; then
+    [ -x "$1" ] && [ -r "$1" ] || return 1
+    for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+      [ ! -e "$entry" ] && [ ! -L "$entry" ] || return 1
     done
     return 0
   fi
-  iph_anc="$iph_path"
-  while [ "$iph_anc" != "/" ]; do
-    iph_anc="$(dirname -- "$iph_anc")"
-    if [ -L "$iph_anc" ] && [ ! -e "$iph_anc" ]; then
-      return 1
-    fi
-    if [ -e "$iph_anc" ]; then
-      [ -d "$iph_anc" ] && [ -x "$iph_anc" ] || return 1
-      return 0
-    fi
+  ancestor="$1"
+  while [ ! -e "$ancestor" ]; do
+    [ ! -L "$ancestor" ] && [ "$ancestor" != "/" ] || return 1
+    ancestor="$(dirname -- "$ancestor")" || return 1
   done
-  return 0
+  [ "$ancestor" != "$1" ] && [ -d "$ancestor" ] && [ -x "$ancestor" ]
 }
 
 # Resolve the same journal after a signal, child failure or restart. A verified Home
@@ -526,6 +466,7 @@ cleanup() {
       rollback_install || rollback_ok=0
     fi
   fi
+  [ -z "$runtime_part" ] || rm -f "$runtime_part"
   [ -z "$TMP" ] || rm -rf "$TMP"
   [ -z "$STAGING" ] || rm -rf "$STAGING"
   if [ -n "$OLD_DIR" ] && [ "$rollback_ok" -eq 1 ]; then
@@ -705,7 +646,7 @@ sweep_stale_work() {
     ss_archive_dir="$(CDPATH= cd "$(dirname "$ARCHIVE")" && pwd)"
   fi
   # This installer's own: the lock is held, so no live run owns any of them.
-  for ss_dir in "$INSTALL_DIR"/.install.* "$INSTALL_DIR"/.staging.* "$BLOB_CACHE_DIR"/*.part.*; do
+  for ss_dir in "$INSTALL_DIR"/.install.* "$INSTALL_DIR"/.staging.* "$BLOB_CACHE_DIR"/.sha512-*.tgz.tmp-* "$BLOB_CACHE_DIR"/sha512-*.part.*; do
     [ -e "$ss_dir" ] || [ -L "$ss_dir" ] || continue
     if [ "$ss_said" -eq 0 ]; then
       echo "Removing files left by an earlier interrupted install ..."
@@ -839,68 +780,33 @@ file_matches_sha512() {
   [ -f "$1" ] && [ ! -L "$1" ] && [ "$(sha512_file "$1")" = "$2" ]
 }
 
-curl_safe_url() {
-  csu_url="$1"; csu_out="$2"; csu_mode="$3"
-  if [ "$csu_mode" = "manifest" ]; then
-    set -- --connect-timeout 10 --max-time 30
-  else
-    set -- --connect-timeout 10 --speed-limit 1024 --speed-time 30
-  fi
-  if is_valid_https_url "$csu_url"; then
-    curl -fsSL --proto '=https' --proto-redir '=https' "$@" "$csu_url" -o "$csu_out"
-    return $?
-  fi
-  is_loopback_http_url "$csu_url" || fail "disallowed URL (HTTPS required, or loopback HTTP fixture): $csu_url"
-  csu_code="$(curl -fsS --proto '=http' --max-redirs 0 "$@" -w '%{http_code}' "$csu_url" -o "$csu_out")" || { rm -f "$csu_out"; return 1; }
-  case "$csu_code" in
-    2??) ;;
-    3??) rm -f "$csu_out"; fail "refused HTTP redirect ($csu_code) for loopback URL: $csu_url" ;;
-    *) rm -f "$csu_out"; fail "unexpected HTTP status ($csu_code) for loopback URL: $csu_url" ;;
-  esac
-}
-
-fetch_manifest_file() {
-  fmf_src="$1"; fmf_dst="$2"
-  case "$fmf_src" in
-    https://* | http://*)
-      is_valid_https_url "$fmf_src" || is_loopback_http_url "$fmf_src" \
-        || fail "--manifest must be a local file or HTTPS URL (plain HTTP is allowed only for loopback fixtures)"
-      echo "Downloading release manifest $fmf_src ..."
-      curl_safe_url "$fmf_src" "$fmf_dst" manifest || fail "failed to download manifest from $fmf_src"
+download_pinned() {
+  url="$1"; dest="$2"
+  set -- --connect-timeout 10 --speed-limit 1024 --speed-time 30
+  case "$url" in
+    https://*) curl -q -gfsSL --proto '=https' --proto-redir '=https' "$@" "$url" -o "$dest" ;;
+    http://*)
+      # Loopback fixtures may serve directly, never redirect the installer.
+      status="$(curl -q -gfsS --proto '=http' --max-redirs 0 "$@" -w '%{http_code}' "$url" -o "$dest")" || return 1
+      case "$status" in
+        2??) ;;
+        3??) fail "refused HTTP redirect ($status) for loopback URL: $url" ;;
+        *) fail "unexpected HTTP status ($status) for loopback URL: $url" ;;
+      esac
       ;;
-    file://*)
-      fmf_path="${fmf_src#file://}"
-      case "$fmf_path" in localhost/*) fmf_path="/${fmf_path#localhost/}" ;; /*) ;; *) fail "invalid file:// manifest URL: $fmf_src" ;; esac
-      [ -f "$fmf_path" ] || fail "manifest file not found: $fmf_path"
-      cp "$fmf_path" "$fmf_dst" || fail "cannot copy manifest file: $fmf_path"
-      ;;
-    *://*) fail "--manifest has unsupported URL scheme: $fmf_src" ;;
-    *)
-      [ -f "$fmf_src" ] || fail "manifest file not found: $fmf_src"
-      cp "$fmf_src" "$fmf_dst" || fail "cannot copy manifest file: $fmf_src"
-      ;;
+    *) fail "invalid download URL" ;;
   esac
 }
 
 # Manifest-mode --version contract: exact X, vX, or vX-g<hex> against the host row pin.
 cli_version_matches_host_pin() {
-  cvm_actual="$1"
-  cvm_expected="$2"
-  [ -n "$cvm_expected" ] || return 1
-  if [ "$cvm_actual" = "$cvm_expected" ] || [ "$cvm_actual" = "v$cvm_expected" ]; then
-    return 0
-  fi
-  cvm_prefix="v$cvm_expected-g"
-  case "$cvm_actual" in
-    "$cvm_prefix"*)
-      cvm_hex="${cvm_actual#"$cvm_prefix"}"
-      case "$cvm_hex" in
-        '' | *[!0123456789abcdefABCDEF]*) return 1 ;;
-        *) return 0 ;;
-      esac
+  case "$1" in
+    "$2" | "v$2") return 0 ;;
+    "v$2-g"*)
+      case "${1#"v$2-g"}" in '' | *[!0-9a-fA-F]*) return 1 ;; esac
       ;;
+    *) return 1 ;;
   esac
-  return 1
 }
 
 # Copies sibling installer.mjs (or fetches optional pinned HTTPS URL) into $TMP and verifies SHA-512.
@@ -918,8 +824,8 @@ stage_verified_installer() {
     [ -f "$svi_sibling" ] || fail "sibling installer.mjs is not a regular file: $svi_sibling"
     cat < "$svi_sibling" > "$VERIFIED_INSTALLER" || fail "failed to copy sibling installer.mjs"
   elif [ -n "$PINNED_INSTALLER_URL" ]; then
-    is_valid_https_url "$PINNED_INSTALLER_URL" || fail "pinned installer URL must be HTTPS"
-    curl_safe_url "$PINNED_INSTALLER_URL" "$VERIFIED_INSTALLER" blob || fail "failed to download pinned installer.mjs"
+    validate_https_url "pinned installer URL" "$PINNED_INSTALLER_URL"
+    download_pinned "$PINNED_INSTALLER_URL" "$VERIFIED_INSTALLER" || fail "failed to download pinned installer.mjs"
   else
     fail "manifest mode requires sibling installer.mjs next to install.sh or a build-time HTTPS installer URL"
   fi
@@ -927,78 +833,36 @@ stage_verified_installer() {
     || fail "SHA-512 checksum mismatch for installer.mjs."
 }
 
-# Extracts only the regular package/bin/node binary from the SHA-512-verified runtime tarball.
-extract_runtime_node() {
-  ern_blob="$1"; ern_dir="$2"
-  ern_list="$TMP/runtime-entry.list"
-  tar -tvzf "$ern_blob" package/bin/node > "$ern_list" 2>/dev/null \
-    || fail "runtime package missing package/bin/node"
-  LC_ALL=C awk '
-    { if (substr($0, 1, 1) != "-") { err = 1; exit 1 }; n++ }
-    END { if (err || n != 1) exit 1 }
-  ' "$ern_list" || fail "runtime entry package/bin/node must be a single regular file"
-  mkdir -p "$ern_dir"
-  tar -xzf "$ern_blob" -C "$ern_dir" package/bin/node \
-    || fail "failed to extract runtime node binary"
-  [ -d "$ern_dir/package" ] && [ ! -L "$ern_dir/package" ] \
-    && [ -d "$ern_dir/package/bin" ] && [ ! -L "$ern_dir/package/bin" ] \
-    && [ -f "$ern_dir/package/bin/node" ] && [ ! -L "$ern_dir/package/bin/node" ] && [ -x "$ern_dir/package/bin/node" ] \
-    || fail "extracted runtime node binary is invalid"
-}
-
-# Stages $TMP/penguin/{bin,lib,web,node} from a pinned manifest.json using verified installer.mjs and pinned runtime node.
 stage_from_manifest() {
   stage_verified_installer
-  case "$PINNED_RUNTIME_VERSION" in
-    '' | '__PENGUIN_RUNTIME_VERSION__' | *[!0-9A-Za-z.+-]*)
-      fail "manifest mode requires packed install.sh with pinned runtime version"
-      ;;
-  esac
-  case "$PINNED_RUNTIME_BLOB_KEY" in
-    '' | *[!0-9A-Za-z_-]*) fail "manifest mode requires packed install.sh with pinned runtime blob key" ;;
-  esac
-
-  MANIFEST_LOCAL="$TMP/manifest.json"
-  fetch_manifest_file "$MANIFEST_SPEC" "$MANIFEST_LOCAL"
-
-  RUNTIME_BLOB="$BLOB_CACHE_DIR/sha512-$PINNED_RUNTIME_BLOB_KEY.tgz"
+  case "$PINNED_RUNTIME_BLOB_KEY" in '' | *[!0-9A-Za-z_-]*) fail "invalid runtime blob key" ;; esac
+  runtime="$BLOB_CACHE_DIR/sha512-$PINNED_RUNTIME_BLOB_KEY.tgz"
   mkdir -p "$BLOB_CACHE_DIR" || fail "cannot create blob cache directory in $INSTALL_DIR"
-  if file_matches_sha512 "$RUNTIME_BLOB" "$PINNED_RUNTIME_SHA512"; then
-    echo "Using cached runtime $RUNTIME_PACKAGE_NAME@$PINNED_RUNTIME_VERSION ..."
-  else
-    rm -rf "$RUNTIME_BLOB"
-    RUNTIME_URL="$REGISTRY_BASE/blob/v1/sha512:$PINNED_RUNTIME_BLOB_KEY"
-    RUNTIME_PART="$BLOB_CACHE_DIR/sha512-$PINNED_RUNTIME_BLOB_KEY.part.$$"
-    rm -f "$RUNTIME_PART"
+  if ! file_matches_sha512 "$runtime" "$PINNED_RUNTIME_SHA512"; then
     echo "Downloading runtime $RUNTIME_PACKAGE_NAME@$PINNED_RUNTIME_VERSION ..."
-    curl_safe_url "$RUNTIME_URL" "$RUNTIME_PART" blob \
-      || { rm -f "$RUNTIME_PART"; fail "failed to download runtime blob from $RUNTIME_URL"; }
-    if ! file_matches_sha512 "$RUNTIME_PART" "$PINNED_RUNTIME_SHA512"; then
-      rm -f "$RUNTIME_PART"
-      fail "SHA-512 checksum mismatch for runtime $RUNTIME_PACKAGE_NAME@$PINNED_RUNTIME_VERSION."
-    fi
-    echo "Runtime checksum OK."
-    mv -f "$RUNTIME_PART" "$RUNTIME_BLOB" \
-      || { rm -f "$RUNTIME_PART"; fail "cannot write runtime blob into $BLOB_CACHE_DIR"; }
+    runtime_part="$(mktemp "$BLOB_CACHE_DIR/.sha512-$PINNED_RUNTIME_BLOB_KEY.tgz.tmp-XXXXXX")"
+    download_pinned "$REGISTRY_BASE/blob/v1/sha512:$PINNED_RUNTIME_BLOB_KEY" "$runtime_part" \
+      || fail "failed to download runtime"
+    file_matches_sha512 "$runtime_part" "$PINNED_RUNTIME_SHA512" \
+      || fail "SHA-512 checksum mismatch for runtime $RUNTIME_PACKAGE_NAME@$PINNED_RUNTIME_VERSION."
+    if [ -d "$runtime" ]; then rm -rf "$runtime"; fi
+    mv -f "$runtime_part" "$runtime" || fail "cannot cache runtime"
+    runtime_part=""
   fi
 
-  RUNTIME_DIR="$TMP/runtime"
-  extract_runtime_node "$RUNTIME_BLOB" "$RUNTIME_DIR"
+  # Only extract Node. Use stdout so archive paths cannot steer the first write.
+  tar -tvzf "$runtime" package/bin/node > "$TMP/runtime.list" \
+    && LC_ALL=C awk 'NR != 1 || !/^-..x/ { exit 1 } END { if (NR != 1) exit 1 }' "$TMP/runtime.list" \
+    || fail "runtime package must contain one executable package/bin/node"
+  tar -xOzf "$runtime" package/bin/node > "$TMP/node" || fail "cannot extract runtime"
+  chmod 700 "$TMP/node"
 
-  BOOTSTRAP_STAGE="$TMP/bootstrap-stage"
-  mkdir -p "$BOOTSTRAP_STAGE"
   echo "Staging PenguinHarness from pinned manifest ..."
-  MANIFEST_HOST_VERSION="$("$RUNTIME_DIR/package/bin/node" "$VERIFIED_INSTALLER" \
-    "$MANIFEST_LOCAL" "$REGISTRY_BASE" "$BOOTSTRAP_STAGE" "$BLOB_CACHE_DIR" \
-    "$PINNED_RUNTIME_VERSION" "$PINNED_RUNTIME_INTEGRITY")" \
-    || fail "pinned installer failed."
-  case "$MANIFEST_HOST_VERSION" in
-    '' | *[!0-9A-Za-z.+-]*) fail "pinned installer returned invalid host version." ;;
-  esac
-  rm -rf "$RUNTIME_DIR"
-
-  mv "$BOOTSTRAP_STAGE/penguin" "$TMP/penguin" || fail "cannot move staged tree inside $TMP"
-  rm -rf "$BOOTSTRAP_STAGE"
+  MANIFEST_HOST_VERSION="$("$TMP/node" "$VERIFIED_INSTALLER" \
+    "$MANIFEST_SPEC" "$REGISTRY_BASE" "$TMP/stage" "$BLOB_CACHE_DIR" \
+    "$PINNED_RUNTIME_VERSION" "$PINNED_RUNTIME_INTEGRITY")" || fail "pinned installer failed."
+  [ -n "$MANIFEST_HOST_VERSION" ] || fail "pinned installer returned no host version"
+  STAGING="$TMP/stage/penguin"
 }
 
 is_positive_integer() {
@@ -1567,17 +1431,17 @@ if [ -f "$MANIFEST_PATH" ]; then
 elif [ "$LOCAL_ARCHIVE" -eq 1 ] && [ "$ARCHIVE_SHAPE" = "program" ] && [ "$ARCHIVE_NAME" != "$ASSET" ]; then
   fail "a renamed local archive must contain package-manifest.json; use the original filename for legacy packages."
 fi
-fi
 STAGING="$INSTALL_DIR/.staging.$$"
-OLD_DIR="$INSTALL_DIR/.old.$$"
 rm -rf "$STAGING"
-rm -rf "$OLD_DIR"
 mkdir -p "$STAGING"
 for d in bin lib web node; do
   if [ -e "$TMP/penguin/$d" ]; then
     mv "$TMP/penguin/$d" "$STAGING/$d"
   fi
 done
+fi
+OLD_DIR="$INSTALL_DIR/.old.$$"
+rm -rf "$OLD_DIR"
 [ -x "$STAGING/bin/penguin" ] || fail "unexpected archive layout: bin/penguin missing."
 
 # The launcher resolves lib/, web/ and node/ relative to itself, so staging is a faithful

@@ -124,6 +124,7 @@ import type { AppPluginsRoot, PlatformApi, ServerHmrHost } from "./hmr/platform.
 import {
   APP_PLUGINS_DIR,
   APP_PLUGINS_DIR_RESOURCE_ID,
+  installedAppPluginsDir,
   packagedPlatform,
   readAppPluginNames,
 } from "./hmr/platform.js";
@@ -396,7 +397,10 @@ export async function bootAppDeps(
     }
     const hostAppPluginsDir = defaultAppPluginsDir();
     const appPlugins: AppPluginsRoot = {
-      dir: appPluginsDir ?? hostAppPluginsDir,
+      // A previously shipped platform can still ask for the installed root during a switch.
+      get dir() {
+        return installedAppPluginsDir(activeHmr.assetsDir()) ?? appPluginsDir ?? hostAppPluginsDir;
+      },
       required: readAppPluginNames(hostAppPluginsDir),
     };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));

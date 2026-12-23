@@ -5,58 +5,31 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import { atomicWriteFile } from "../packages/core/src/internal/atomic-write.ts";
 import { parseManifest } from "../library/bootstrap/src/manifest.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const POSIX_TARGET_RE = /^(?:linux|darwin)-(?:x64|arm64)$/;
 
-async function writeAtomic(filePath, bytes, mode) {
-  const tmp = `${filePath}.${process.pid}.tmp`;
-  try {
-    await fsp.writeFile(tmp, bytes, { mode });
-    await fsp.chmod(tmp, mode);
-    await fsp.rename(tmp, filePath);
-  } catch (err) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw err;
-  }
-}
-
-function validateHttpsUrl(url) {
-  if (url === undefined || url === null || url === "") return "";
-  if (typeof url !== "string" || !url.startsWith("https://") || /[^\x21-\x7e]|["'\\`$]/.test(url)) {
-    throw new Error("Invalid installerUrl: expected a shell-safe absolute HTTPS URL");
-  }
-  const rawAuth = url.slice(8).split(/[/?#]/, 1)[0];
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    parsed = null;
-  }
+function installerUrlPin(url) {
+  if (url == null || url === "") return "";
+  // This literal is embedded in a double-quoted assignment in install.sh.
   if (
-    !rawAuth ||
-    rawAuth.includes("@") ||
-    !parsed ||
-    parsed.protocol !== "https:" ||
-    !parsed.hostname ||
-    parsed.username ||
-    parsed.password
+    typeof url !== "string" ||
+    !/^https:\/\/[^@/?#]+(?:[/?#]|$)/.test(url) ||
+    /[^\x21-\x7e]|["'\\`$]/.test(url) ||
+    !URL.canParse(url)
   ) {
-    throw new Error(
-      "Invalid installerUrl: expected an HTTPS URL with a non-empty host and no credentials",
-    );
+    throw new Error("installerUrl must be a shell-safe HTTPS URL without credentials");
   }
   return url;
 }
 
 function stampOnce(src, name, value) {
   const token = `PINNED_${name}="__PENGUIN_${name}__"`;
-  const i = src.indexOf(token);
-  if (i === -1 || src.indexOf(token, i + token.length) !== -1) {
-    throw new Error(`Missing or duplicate placeholder: ${token}`);
-  }
-  return src.slice(0, i) + `PINNED_${name}="${value}"` + src.slice(i + token.length);
+  const parts = src.split(token);
+  if (parts.length !== 2) throw new Error(`Missing or duplicate placeholder: ${token}`);
+  return parts.join(`PINNED_${name}="${value}"`);
 }
 
 /** Bundles library/bootstrap/src/cli.ts into installer.mjs and stamps installer + runtime pins into install.sh. */
@@ -69,7 +42,7 @@ export async function packInstaller({ outDir, manifestPath, installerUrl } = {})
   if (!POSIX_TARGET_RE.test(manifest.target)) {
     throw new Error(`Unsupported POSIX installer target: ${manifest.target}`);
   }
-  const pinnedUrl = validateHttpsUrl(installerUrl);
+  const pinnedUrl = installerUrlPin(installerUrl);
   const absOut = path.resolve(outDir);
   const installShAbs = path.join(REPO_ROOT, "install.sh");
   if (path.resolve(absOut, "install.sh") === installShAbs) {
@@ -84,6 +57,7 @@ export async function packInstaller({ outDir, manifestPath, installerUrl } = {})
     platform: "node",
     target: "node24",
     absWorkingDir: REPO_ROOT,
+    tsconfig: "tsconfig.ifaces.json",
     minifyWhitespace: true,
     metafile: true,
     write: false,
@@ -113,8 +87,8 @@ export async function packInstaller({ outDir, manifestPath, installerUrl } = {})
   await fsp.mkdir(absOut, { recursive: true });
   const installerPath = path.join(absOut, "installer.mjs");
   const scriptPath = path.join(absOut, "install.sh");
-  await writeAtomic(installerPath, installerBytes, 0o644);
-  await writeAtomic(scriptPath, Buffer.from(script, "utf8"), 0o755);
+  await atomicWriteFile(installerPath, installerBytes, { mode: 0o644 });
+  await atomicWriteFile(scriptPath, script, { mode: 0o755 });
   return { installerPath, scriptPath };
 }
 
@@ -122,21 +96,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [outDir, manifestPath, installerUrl, ...extra] = process.argv.slice(2);
   if (
     !outDir ||
-    outDir.startsWith("-") ||
     !manifestPath ||
+    outDir.startsWith("-") ||
     manifestPath.startsWith("-") ||
-    extra.length > 0
+    extra.length
   ) {
     console.error(
       "Usage: node scripts/pack-installer.mjs OUT_DIR MANIFEST_JSON [HTTPS_INSTALLER_URL]",
     );
     process.exit(1);
   }
-  packInstaller({ outDir, manifestPath, installerUrl }).then(
-    (r) => console.log(`${r.scriptPath} ${r.installerPath}`),
-    (err) => {
-      console.error(`error: ${err?.message ?? err}`);
-      process.exit(1);
-    },
-  );
+  const { scriptPath, installerPath } = await packInstaller({ outDir, manifestPath, installerUrl });
+  console.log(scriptPath, installerPath);
 }

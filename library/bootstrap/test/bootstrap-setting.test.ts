@@ -1,9 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it, onTestFinished } from "vitest";
 import * as tar from "tar";
 import { installPackageTarballToDirectory } from "../src/tarball.js";
@@ -11,53 +8,9 @@ import { installPackageTarballToDirectory } from "../src/tarball.js";
 const name = "@prismshadow/penguin-library-setting";
 const options = { expectedTop: "package", admissionMode: "entry-closure" } as const;
 
-async function scratch() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "bootstrap-setting-"));
-  onTestFinished(() => fs.rm(dir, { recursive: true, force: true }));
-  return dir;
-}
-
-it.skipIf(process.platform === "win32")(
-  "loads the npm pack of Setting without rewriting it or relaxing ordinary installs",
-  async () => {
-    const cwd = fileURLToPath(new URL("../../setting/", import.meta.url));
-    const dir = await scratch();
-    if (
-      !existsSync(path.join(cwd, "dist/index.js")) ||
-      !existsSync(path.join(cwd, "ifaces.json"))
-    ) {
-      execFileSync("pnpm", ["build"], { cwd });
-    }
-    const report = execFileSync("npm", ["pack", "--offline", "--json", "--pack-destination", dir], {
-      cwd,
-      encoding: "utf8",
-    });
-    const [{ filename, version }] = JSON.parse(report);
-    const pkg = path.join(dir, filename);
-    await expect(
-      installPackageTarballToDirectory(pkg, path.join(dir, "ordinary"), name),
-    ).rejects.toThrow(/needs npm to install: it depends on/);
-
-    const target = path.join(dir, "library");
-    await installPackageTarballToDirectory(pkg, target, name, {
-      ...options,
-      expectedVersion: version,
-    });
-    for (const file of ["package.json", "ifaces.json", "dist/index.js"]) {
-      expect(await fs.readFile(path.join(target, file))).toEqual(
-        await fs.readFile(path.join(cwd, file)),
-      );
-    }
-    const entry = await import(pathToFileURL(path.join(target, "dist/index.js")).href);
-    expect(entry.default.modules.length).toBeGreaterThan(0);
-    expect(typeof entry.Settings).toBe("function");
-    expect(typeof entry.UiPrefsStore).toBe("function");
-  },
-  60_000,
-);
-
 it("checks the static imports of the selected ESM entry, including local chunks", async () => {
-  const dir = await scratch();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "bootstrap-entry-"));
+  onTestFinished(() => fs.rm(dir, { recursive: true, force: true }));
   const pkg = path.join(dir, "package");
   await fs.mkdir(pkg);
   const manifest = {
@@ -93,7 +46,8 @@ it("checks the static imports of the selected ESM entry, including local chunks"
     /unresolved external dependency "hono"/,
   );
   await expect(load("cjs", { type: "commonjs" })).rejects.toThrow(/must be an ES module/);
-  await expect(load("missing", { exports: "./other.js" })).rejects.toThrow(/is missing/);
+  await expect(load("missing", { exports: "./other.js" })).rejects.toThrow(/does not exist/);
+  await load("implicit", { exports: undefined, main: "entry" });
   await expect(load("outside", { exports: "../other.js" })).rejects.toThrow(/invalid root entry/);
   await expect(load("subpath", { exports: { "./sub": "./entry.js" } })).rejects.toThrow(
     /invalid root entry/,

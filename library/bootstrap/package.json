@@ -46,6 +46,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
     "es-module-lexer": "^2.3.2",
     "semver": "^7.8.6",
     "tar": "^8.1.6"

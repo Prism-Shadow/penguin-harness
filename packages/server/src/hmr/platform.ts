@@ -138,6 +138,13 @@ export type ServerHmrHost = HmrHost<PlatformApi>;
 /** Directory holding shipped app-root plugins (`package.json` + `<pkg>/`, no nested `node_modules`). */
 export const APP_PLUGINS_DIR = "app-plugins";
 
+/** Installed libraries are loose even when native assets still need extraction. */
+export function installedAppPluginsDir(assets: string | null): string | undefined {
+  if (assets === null) return;
+  const dir = path.join(assets, "plugins", APP_PLUGINS_DIR);
+  return fs.existsSync(dir) ? dir : undefined;
+}
+
 /** Single pinned resource: load directory (overridable in tests) and host-expected plugin names. */
 export interface AppPluginsRoot {
   readonly dir: string;
@@ -584,7 +591,6 @@ async function createInner(
   const appHost = new PluginHost();
   if (caps !== null) {
     const pinned = ctx.resources.claim<AppPluginsRoot | string>(APP_PLUGINS_DIR_RESOURCE_ID);
-    const installedDir = typeof pinned === "string" ? pinned : pinned?.dir;
     const requiredAppPlugins =
       typeof __PENGUIN_REQUIRED_APP_PLUGINS__ !== "undefined"
         ? __PENGUIN_REQUIRED_APP_PLUGINS__
@@ -595,11 +601,12 @@ async function createInner(
       throw new Error("App plugin manifest declares no required plugins");
     }
     const assetsDir = caps.hmr.assetsDir();
-    const pushedDir =
-      assetsDir !== null
-        ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
-        : null;
-    const selectedDir = pushedDir !== null && fs.existsSync(pushedDir) ? pushedDir : installedDir;
+    let selectedDir = installedAppPluginsDir(assetsDir);
+    if (!selectedDir && assetsDir !== null) {
+      const dir = path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR);
+      if (fs.existsSync(dir)) selectedDir = dir;
+    }
+    selectedDir ??= typeof pinned === "string" ? pinned : pinned?.dir;
     const appBases: PluginBase[] =
       selectedDir !== undefined
         ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]

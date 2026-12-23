@@ -14,6 +14,10 @@ import { isBuiltin } from "node:module";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { init as initEsmLexer, parse as parseEsm } from "es-module-lexer";
+import {
+  resolveConfinedFile,
+  resolveConfinedPackageEntry,
+} from "@prismshadow/penguin-core/package-entry";
 import * as tar from "tar";
 import { npmNeededBecause, platformRefusal, type PackageManifest } from "./npm-requirement.js";
 
@@ -34,7 +38,7 @@ export interface TarballLimits {
 
 /** Incremental O(N) case/Unicode and file-vs-directory collision tracker. */
 export interface PathCollisionTracker {
-  addDir(raw: string, owner?: string): [string, string] | null;
+  addDir(raw: string): [string, string] | null;
   addLeaf(raw: string, kind?: "file" | "symlink", owner?: string): [string, string] | null;
   get(raw: string): { relPath: string; kind: "file" | "symlink"; owner: string } | undefined;
 }
@@ -88,7 +92,6 @@ export interface InstalledPackageDirectory {
   version: string;
   files: string[];
   symlinks: string[];
-  entry?: string | undefined;
 }
 
 /** The archive is refused; the message says why, naming the entry when one is to blame. */
@@ -587,7 +590,7 @@ export async function extractTarballToDirectory(
         }
       }
       const collision =
-        kind === "dir" ? collisions.addDir(inside, owner) : collisions.addLeaf(inside, kind, owner);
+        kind === "dir" ? collisions.addDir(inside) : collisions.addLeaf(inside, kind, owner);
       if (collision !== null) throw collisionError(collision);
 
       const target = path.join(resolvedDest, ...inside.split("/"));
@@ -657,191 +660,54 @@ export async function extractTarballToDirectory(
   };
 }
 
-const PLUGIN_CODE_EXTS = new Set([".js", ".mjs", ".cjs"]);
-const ESM_LOCAL_EXTS = new Set([".js", ".mjs", ".json"]);
-const ROOT_EXPORT_CONDITIONS = new Set(["node", "node-addons", "import", "module-sync", "default"]);
-
-// Matches Node ESM PACKAGE_TARGET_RESOLVE for root imports.
-function selectExportCondition(value: unknown): string | null | undefined {
-  if (typeof value === "string") {
-    if (!value.startsWith("./")) return null;
-    return value
-      .slice(2)
-      .split("/")
-      .some((s) => s === "." || s === ".." || s === "node_modules")
-      ? null
-      : value;
-  }
-  if (Array.isArray(value)) {
-    if (value.length === 0) return null;
-    let sawNull = false;
-    for (const item of value) {
-      const hit = selectExportCondition(item);
-      if (typeof hit === "string") return hit;
-      if (hit === null) sawNull = true;
-    }
-    return sawNull ? null : undefined;
-  }
-  if (value === null || typeof value !== "object") return null;
-  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-    if (!ROOT_EXPORT_CONDITIONS.has(key)) continue;
-    const hit = selectExportCondition(nested);
-    if (hit !== undefined) return hit;
-  }
-  return undefined;
-}
-
-function normalizeRootEntryTarget(target: string, allowBareRelative: boolean): string | null {
-  if (!target || /[\0\\*]/.test(target) || target.startsWith("/")) return null;
-  const stripped = target.startsWith("./") ? target.slice(2) : allowBareRelative ? target : null;
-  if (stripped === null) return null;
-  const segments = stripped.split("/");
-  const leaf = segments[segments.length - 1];
-  if (
-    leaf === undefined ||
-    segments.some((s) => s === "" || s === "." || s === ".." || s === "node_modules") ||
-    !PLUGIN_CODE_EXTS.has(path.extname(leaf).toLowerCase())
-  ) {
-    return null;
-  }
-  return segments.join("/");
-}
-
-/** Resolves the package's standard Node root entry (`exports["."]` -> `main` -> `./index.js`). */
-export function resolveRootEntryPath(manifest: PackageManifest): string | null {
-  const exp = manifest.exports;
-  if (exp !== undefined && exp !== null) {
-    let target: string | null | undefined;
-    if (typeof exp === "string" || Array.isArray(exp)) {
-      target = selectExportCondition(exp);
-    } else if (typeof exp === "object") {
-      const table = exp as Record<string, unknown>;
-      const keys = Object.keys(table);
-      if (keys.length > 0 && keys.every((k) => k.startsWith("."))) {
-        target = Object.hasOwn(table, ".") ? selectExportCondition(table["."]) : null;
-      } else if (keys.length > 0 && keys.every((k) => !k.startsWith("."))) {
-        target = selectExportCondition(table);
-      }
-    }
-    return typeof target === "string" ? normalizeRootEntryTarget(target, false) : null;
-  }
-  return typeof manifest.main === "string"
-    ? normalizeRootEntryTarget(manifest.main, true)
-    : "index.js";
-}
-
-async function hasNestedPackageJson(startDir: string, stopDir: string): Promise<boolean> {
-  const stop = path.resolve(stopDir);
-  let cursor = path.resolve(startDir);
-  while (cursor !== stop) {
-    try {
-      await fs.lstat(path.join(cursor, "package.json"));
-      return true;
-    } catch {
-      // walk toward stopDir
-    }
-    const parent = path.dirname(cursor);
-    if (parent === cursor) return true;
-    cursor = parent;
-  }
-  return false;
-}
-
-async function resolveContainedLocalFile(
-  candidate: string,
-  destDir: string,
-  realRoot: string,
-  allowedExts: ReadonlySet<string>,
-): Promise<{ abs: string; rel: string; ext: string } | null> {
-  let realFile: string;
-  try {
-    realFile = await fs.realpath(candidate);
-  } catch {
-    return null;
-  }
-  if (realFile === realRoot || !isSameOrInside(realFile, realRoot)) return null;
-  const rel = path.relative(realRoot, realFile).split(path.sep).join("/");
-  const ext = path.extname(realFile).toLowerCase();
-  if (rel.split("/").includes("node_modules") || !allowedExts.has(ext)) return null;
-  try {
-    if (!(await fs.stat(realFile)).isFile()) return null;
-  } catch {
-    return null;
-  }
-  if (
-    (await hasNestedPackageJson(path.dirname(candidate), destDir)) ||
-    (await hasNestedPackageJson(path.dirname(realFile), realRoot))
-  ) {
-    return null;
-  }
-  return { abs: realFile, rel, ext };
-}
-
 const isEsmCodeExtension = (ext: string, packageIsEsm: boolean): boolean =>
   ext === ".mjs" || (ext === ".js" && packageIsEsm);
 
-async function resolveRootEsmEntry(
+async function resolveRootEsm(
   destDir: string,
-  entryRel: string,
   manifest: PackageManifest,
 ): Promise<
-  | {
-      ok: true;
-      resolvedDest: string;
-      realRoot: string;
-      entryFile: { abs: string; rel: string; ext: string };
-    }
-  | { ok: false; entry: string; reason: string }
+  | { ok: true; abs: string; rel: string; ext: string; realRoot: string }
+  | { ok: false; reason: string }
 > {
-  const resolvedDest = path.resolve(destDir);
-  let realRoot: string;
-  try {
-    realRoot = await fs.realpath(resolvedDest);
-  } catch (err) {
+  const realRoot = await fs.realpath(path.resolve(destDir)).catch(() => null);
+  if (realRoot === null) {
     return {
       ok: false,
-      entry: entryRel,
-      reason: `package directory ${resolvedDest} could not be resolved (${err instanceof Error ? err.message : String(err)})`,
+      reason: `package directory ${path.resolve(destDir)} could not be resolved`,
     };
   }
-  const entryFile = await resolveContainedLocalFile(
-    path.resolve(resolvedDest, ...entryRel.split("/")),
-    resolvedDest,
-    realRoot,
-    PLUGIN_CODE_EXTS,
-  );
-  if (entryFile === null) {
+  const confined = resolveConfinedPackageEntry(destDir, {
+    rootReal: realRoot,
+    explicitEntry: true,
+    rejectNodeModules: true,
+  });
+  if (confined.status === "none") return { ok: false, reason: "declares an invalid root entry" };
+  if (confined.status === "invalid") return { ok: false, reason: confined.reason };
+  const rel = path.relative(realRoot, confined.path).split(path.sep).join("/");
+  const ext = path.extname(confined.path).toLowerCase();
+  if (!isEsmCodeExtension(ext, manifest.type === "module")) {
     return {
       ok: false,
-      entry: entryRel,
-      reason: `root entry ${JSON.stringify(`./${entryRel}`)} is missing or outside the package`,
+      reason: `root entry ${JSON.stringify(`./${rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
     };
   }
-  if (!isEsmCodeExtension(entryFile.ext, manifest.type === "module")) {
-    return {
-      ok: false,
-      entry: entryFile.rel,
-      reason: `root entry ${JSON.stringify(`./${entryFile.rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
-    };
-  }
-  return { ok: true, resolvedDest, realRoot, entryFile };
+  return { ok: true, abs: confined.path, rel, ext, realRoot };
 }
 
 /**
- * Resolves a package's standard root entry and statically verifies it is a self-contained
- * single-file ESM platform bundle exporting `hotPlatform` whose raw bytes can be carried into `hmr/store`.
+ * Resolves a package's standard root entry via `@prismshadow/penguin-core/package-entry` and
+ * statically verifies it is a single-file ESM platform bundle exporting `hotPlatform`.
  */
 export async function verifyStandalonePlatformBundle(
   destDir: string,
   manifest: PackageManifest,
   ownerLabel: string,
-): Promise<{ entryRel: string; bytes: Buffer }> {
-  const entryRel = resolveRootEntryPath(manifest);
-  if (entryRel === null) throw new Error(`${ownerLabel} has no resolvable root entry`);
-  const resolved = await resolveRootEsmEntry(destDir, entryRel, manifest);
-  if (!resolved.ok) throw new Error(`${ownerLabel} ${resolved.reason}`);
-  const bytes = await fs.readFile(resolved.entryFile.abs);
-  const label = `${ownerLabel} (${resolved.entryFile.rel})`;
+): Promise<Buffer> {
+  const entry = await resolveRootEsm(destDir, manifest);
+  if (!entry.ok) throw new Error(`${ownerLabel} ${entry.reason}`);
+  const bytes = await fs.readFile(entry.abs);
+  const label = `${ownerLabel} (${entry.rel})`;
   await initEsmLexer;
   let imports: ReturnType<typeof parseEsm>[0];
   let exports: ReturnType<typeof parseEsm>[1];
@@ -866,27 +732,24 @@ export async function verifyStandalonePlatformBundle(
       );
     }
   }
-  return { entryRel: resolved.entryFile.rel, bytes };
+  return bytes;
 }
 
 /**
- * Verifies that a package's root ESM entry and its transitive static ESM imports resolve solely to
- * Node built-ins or contained local ESM/JSON files inside `destDir`, without executing package code.
+ * Verifies a library package's root ESM entry and its local static ESM chunks import only Node
+ * built-ins or confined local ESM/JSON files inside `destDir`, without executing package code.
  */
 async function verifyEntryStaticImports(
   destDir: string,
-  entryRel: string,
   manifest: PackageManifest,
-): Promise<{ entry: string; unresolved: string[] }> {
-  const resolved = await resolveRootEsmEntry(destDir, entryRel, manifest);
-  if (!resolved.ok) return { entry: resolved.entry, unresolved: [resolved.reason] };
-  const { resolvedDest, realRoot, entryFile } = resolved;
+): Promise<string[]> {
+  const root = await resolveRootEsm(destDir, manifest);
+  if (!root.ok) return [root.reason];
   const packageIsEsm = manifest.type === "module";
-
   await initEsmLexer;
-  const visited = new Set<string>([entryFile.rel]);
+  const visited = new Set<string>([root.rel]);
   const unresolved: string[] = [];
-  const queue = [entryFile];
+  const queue = [{ abs: root.abs, rel: root.rel, ext: root.ext }];
 
   while (queue.length > 0) {
     const current = queue.shift()!;
@@ -912,22 +775,22 @@ async function verifyEntryStaticImports(
           unresolved.push(`disallowed local import ${JSON.stringify(spec)} (from ${current.rel})`);
           continue;
         }
-        const resolvedLocal = await resolveContainedLocalFile(
-          path.resolve(path.dirname(current.abs), spec),
-          resolvedDest,
-          realRoot,
-          ESM_LOCAL_EXTS,
-        );
-        if (
-          resolvedLocal === null ||
-          (resolvedLocal.ext !== ".json" && !isEsmCodeExtension(resolvedLocal.ext, packageIsEsm))
-        ) {
+        const local = resolveConfinedFile(path.resolve(path.dirname(current.abs), spec), destDir, {
+          rootReal: root.realRoot,
+          explicitEntry: true,
+          rejectNodeModules: true,
+        });
+        const ext = local.status === "ok" ? path.extname(local.path).toLowerCase() : "";
+        if (local.status !== "ok" || (ext !== ".json" && !isEsmCodeExtension(ext, packageIsEsm))) {
           unresolved.push(
             `missing or uncontained local import ${JSON.stringify(spec)} (from ${current.rel})`,
           );
-        } else if (!visited.has(resolvedLocal.rel)) {
-          visited.add(resolvedLocal.rel);
-          queue.push(resolvedLocal);
+          continue;
+        }
+        const rel = path.relative(root.realRoot, local.path).split(path.sep).join("/");
+        if (!visited.has(rel)) {
+          visited.add(rel);
+          queue.push({ abs: local.path, rel, ext });
         }
       } else {
         unresolved.push(
@@ -936,7 +799,7 @@ async function verifyEntryStaticImports(
       }
     }
   }
-  return { entry: entryFile.rel, unresolved };
+  return unresolved;
 }
 
 /**
@@ -954,25 +817,15 @@ export async function installPackageTarballToDirectory(
     expectedVersion = null,
     platform,
     arch,
-    expectedTop,
-    symlinks,
-    requireGzip,
-    maxUnpackedBytes,
-    maxFiles,
     admissionMode = "package",
+    label: named,
+    ...extract
   } = options;
   const label =
-    options.label ??
-    (expectedVersion !== null ? `${expectedName}@${expectedVersion}` : expectedName);
+    named ?? (expectedVersion !== null ? `${expectedName}@${expectedVersion}` : expectedName);
   let extracted: ExtractedTarball;
   try {
-    extracted = await extractTarballToDirectory(tarballPath, destDir, {
-      expectedTop,
-      symlinks,
-      requireGzip,
-      maxUnpackedBytes,
-      maxFiles,
-    });
+    extracted = await extractTarballToDirectory(tarballPath, destDir, extract);
   } catch (err) {
     if (err instanceof TarballError)
       throw new PackageAdmissionError(`${label}: ${err.message}`, label);
@@ -1009,17 +862,10 @@ export async function installPackageTarballToDirectory(
       effectiveLabel,
     );
   }
-  let verifiedEntry: string | undefined;
-  const rootEntry = admissionMode === "entry-closure" ? resolveRootEntryPath(manifest) : undefined;
-  if (rootEntry === null) {
-    throw new PackageAdmissionError(
-      `${effectiveLabel}: declares an invalid root entry; it is not installed`,
-      effectiveLabel,
-    );
-  }
+  const checkClosure = admissionMode === "entry-closure";
   const reasons = npmNeededBecause(manifest, {
     bindingGyp: extracted.hasBindingGyp,
-    ignoreDependencies: rootEntry !== undefined,
+    ignoreDependencies: checkClosure,
   });
   if (reasons.length > 0) {
     throw new PackageAdmissionError(
@@ -1028,16 +874,15 @@ export async function installPackageTarballToDirectory(
       reasons,
     );
   }
-  if (rootEntry !== undefined) {
-    const closure = await verifyEntryStaticImports(destDir, rootEntry, manifest);
-    if (closure.unresolved.length > 0) {
+  if (checkClosure) {
+    const unresolved = await verifyEntryStaticImports(destDir, manifest);
+    if (unresolved.length > 0) {
       throw new PackageAdmissionError(
-        `${effectiveLabel} root entry has unresolved dependencies: ${closure.unresolved.join("; ")}`,
+        `${effectiveLabel} root entry has unresolved dependencies: ${unresolved.join("; ")}`,
         effectiveLabel,
-        closure.unresolved,
+        unresolved,
       );
     }
-    verifiedEntry = closure.entry;
   }
   for (const target of Object.values(normalizedBins(manifest, { files: extracted.files }))) {
     await fs.chmod(path.join(destDir, ...target.split("/")), 0o755).catch(() => undefined);
@@ -1047,7 +892,6 @@ export async function installPackageTarballToDirectory(
     version,
     files: extracted.files,
     symlinks: extracted.symlinks ?? [],
-    ...(verifiedEntry !== undefined ? { entry: verifiedEntry } : {}),
   };
 }
 

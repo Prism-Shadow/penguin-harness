@@ -37,6 +37,8 @@ export default defineConfig([
       "src/runtime-env.ts",
       // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).
       "src/plugin/host.ts",
+      // Zero-dep Node-only package root entry resolver and realpath confinement shared with bootstrap/plugin.
+      "src/plugin/package-entry.ts",
       // Zero-SDK atomic file/stream replacement writer.
       "src/internal/atomic-write.ts",
       // Zero-import SDK version identity and User-Agent helper.

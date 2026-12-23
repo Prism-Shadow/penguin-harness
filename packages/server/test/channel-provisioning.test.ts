@@ -216,7 +216,13 @@ describe("unified Home selection on ordinary launch", () => {
 
   it("repairs missing files only from the selected image, preserving the receipt", async () => {
     const root = await tmp("penguin-repair-");
-    const body = await packImage(await tmp("penguin-body-"));
+    const dist = path.join(await tmp("penguin-body-"), "dist");
+    const body = await packImage(dist);
+    const apps = path.join(dist, "app-plugins");
+    await fs.mkdir(path.join(apps, "setting"), { recursive: true });
+    await fs.writeFile(path.join(apps, "package.json"), '{"dependencies":{"setting":"1"}}');
+    const entry = path.join(apps, "setting/index.js");
+    await fs.writeFile(entry, "initial");
     const other = await packImage(await tmp("penguin-other-"), { ...BUILD, cli: CLI + "// newer" });
     await activateCarriedImage(root, body, { activation: "original" });
     const record = path.join(root, "hmr", "harness.json");
@@ -225,6 +231,15 @@ describe("unified Home selection on ordinary launch", () => {
 
     await syncCarriedImage(root, other);
     expect(await fs.readFile(record, "utf8")).toBe(bytes);
+    const libraries = path.join(root, "hmr", JSON.parse(bytes).assets.dir, "plugins/app-plugins");
+    await fs.rm(libraries, { recursive: true });
+    await fs.writeFile(entry, "different bytes, same version");
+    await syncCarriedImage(root, body);
+    await expect(fs.stat(libraries)).rejects.toMatchObject({ code: "ENOENT" });
+    await fs.writeFile(entry, "initial");
+    await syncCarriedImage(root, body);
+    expect(await fs.readFile(path.join(libraries, "setting/index.js"), "utf8")).toBe("initial");
+
     await fs.unlink(cli);
     await syncCarriedImage(root, other);
     await expect(fs.stat(cli)).rejects.toMatchObject({ code: "ENOENT" });

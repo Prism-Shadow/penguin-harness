@@ -1,7 +1,7 @@
 /** Pinned-release manifest parser, separate from archive extraction. */
 import validSemver from "semver/functions/valid.js";
 
-const ROLES = ["runtime", "host", "web", "library", "plugin", "asset"] as const;
+export const ROLES = ["runtime", "host", "web", "library", "plugin", "asset"] as const;
 export type ManifestRole = (typeof ROLES)[number];
 export const SUPPORTED_TARGETS = [
   "linux-x64",
@@ -43,7 +43,6 @@ export interface ResidentStamp {
   readonly plugins?: Readonly<Record<string, string>>;
 }
 
-const TARGET_SET: ReadonlySet<string> = new Set(SUPPORTED_TARGETS);
 const RUNTIME_NODE_PREFIX = "@prismshadow/penguin-runtime-node-";
 const HOST_PREFIX = "@prismshadow/penguin-host-";
 const HMR_PKG = "@prismshadow/penguin-hmr";
@@ -56,14 +55,14 @@ const TARGET_RE = /^[a-z][a-z0-9]*-[a-z][a-z0-9]*$/;
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 // valid() accepts a leading v and whitespace, and its return value drops +build.
-const isExactSemver = (v: string): boolean =>
-  validSemver(v) !== null && !v.startsWith("v") && v === v.trim();
+const isExactSemver = (v: unknown): v is string =>
+  typeof v === "string" && validSemver(v) !== null && !v.startsWith("v") && v === v.trim();
 const isValidPkgName = (n: unknown): n is string =>
   typeof n === "string" && n.length <= 214 && !n.includes("..") && PKG_RE.test(n);
 const isValidTarget = (t: unknown): t is string =>
   typeof t === "string" && TARGET_RE.test(t) && !t.split("-").includes("universal");
 
-function sha512Digest(value: unknown): Buffer | null {
+export function sha512Digest(value: unknown): Buffer | null {
   const b64 = typeof value === "string" && INTEGRITY_RE.exec(value)?.[1];
   if (!b64) return null;
   const digest = Buffer.from(b64, "base64");
@@ -71,7 +70,65 @@ function sha512Digest(value: unknown): Buffer | null {
 }
 
 export function isSupportedTarget(target: unknown): target is ManifestTarget {
-  return typeof target === "string" && TARGET_SET.has(target);
+  return SUPPORTED_TARGETS.some((t) => t === target);
+}
+
+/** RELEASE.json names the selections. A published manifest pins the same selections. */
+export function readRelease(value: unknown) {
+  if (!isObj(value)) throw new Error("release must be a JSON object");
+  const { schemaVersion, version, main, packages } = value;
+  if (schemaVersion !== undefined && schemaVersion !== 1) {
+    throw new Error("schemaVersion must be 1");
+  }
+  if (!isExactSemver(version)) {
+    throw new Error("invalid manifest version: expected exact semver");
+  }
+  if (!isValidPkgName(main)) throw new Error("manifest main must be a bare package name");
+  if (main === HMR_PKG) throw new Error("manifest main cannot be the resident HMR package");
+  if (!Array.isArray(packages)) throw new Error("manifest packages must be an array");
+
+  const roles = new Map<string, ManifestRole>();
+  const single: Partial<Record<"runtime" | "host" | "web", string>> = {};
+  const selections = packages.map((pkg, i) => {
+    const where = `packages[${i}]`;
+    if (!isObj(pkg)) throw new Error(`${where}: expected object`);
+    const { name, version, integrity } = pkg;
+    const role = ROLES.find((r) => r === pkg.role);
+    if (!role) throw new Error(`${where}: unsupported role ${String(pkg.role)}`);
+    if (!isValidPkgName(name)) throw new Error(`${where}: invalid package ${String(name)}`);
+    if (!isExactSemver(version)) throw new Error(`${where}: invalid semver for ${name}`);
+    if ((role === "runtime") !== name.startsWith(RUNTIME_NODE_PREFIX)) {
+      throw new Error(`${where}: runtime role requires ${RUNTIME_NODE_PREFIX}<os>-<arch>`);
+    }
+    if ((role === "library") !== name.startsWith(LIBRARY_PREFIX) || name === LIBRARY_PREFIX) {
+      throw new Error(`${where}: library role requires ${LIBRARY_PREFIX}<name>`);
+    }
+    if (role === "runtime" || role === "host" || role === "web") {
+      if (single[role]) throw new Error(`duplicate ${role} role`);
+      single[role] = name;
+    }
+    if (roles.has(name)) throw new Error(`duplicate package ${name}`);
+    roles.set(name, role);
+    return { role, name, version, integrity };
+  });
+
+  const { runtime, host, web } = single;
+  if (!runtime || !host || !web) {
+    throw new Error("manifest must contain exactly one runtime, host, and web entry");
+  }
+  const target = runtime.slice(RUNTIME_NODE_PREFIX.length);
+  if (!isValidTarget(target))
+    throw new Error("runtime role requires a concrete <os>-<arch> target");
+  if (value.target !== undefined && value.target !== target) {
+    throw new Error(`runtime ${runtime} does not match target ${String(value.target)}`);
+  }
+  if (host.startsWith(HOST_PREFIX) && host !== `${HOST_PREFIX}${target}`) {
+    throw new Error(`host ${host} does not match target ${target}`);
+  }
+  const role = roles.get(main);
+  if (!role) throw new Error(`manifest main ${main} is not listed in packages`);
+  if (!MAIN_ROLES.has(role)) throw new Error(`manifest main ${main} has disallowed role ${role}`);
+  return { version, target, main, packages: selections };
 }
 
 export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions): Manifest {
@@ -95,92 +152,24 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
     throw new Error("manifest is not valid JSON");
   }
   if (!isObj(parsed)) throw new Error("manifest must be a JSON object");
-  const { schemaVersion, version, target, main, packages } = parsed;
-  if (schemaVersion !== 1)
-    throw new Error(`invalid manifest schemaVersion: ${String(schemaVersion)}`);
-  if (typeof version !== "string" || !isExactSemver(version)) {
-    throw new Error(`invalid manifest version: ${String(version)}`);
+  if (parsed.schemaVersion === undefined) throw new Error("missing manifest schemaVersion");
+  if (parsed.target === undefined) throw new Error("missing manifest target");
+  const { version, target, main, packages } = readRelease(parsed);
+  if (expectedTarget !== undefined && target !== expectedTarget) {
+    throw new Error(`invalid manifest target: expected ${expectedTarget}, got ${target}`);
   }
-  if (!isValidTarget(target) || (expectedTarget !== undefined && target !== expectedTarget)) {
-    const expected = expectedTarget === undefined ? "" : `expected ${expectedTarget}, got `;
-    throw new Error(`invalid manifest target: ${expected}${String(target)}`);
-  }
-  if (!isValidPkgName(main)) throw new Error("manifest main must be a valid bare package name");
-  if (main === HMR_PKG) throw new Error(`manifest main must not select ${HMR_PKG}`);
-  if (!Array.isArray(packages) || packages.length < 3) {
-    throw new Error("manifest packages must contain runtime, host, and web entries");
-  }
-
-  const expectedRuntimePkg = `${RUNTIME_NODE_PREFIX}${target}`;
-  const byName = new Map<string, ManifestEntry>();
   const libraries = new Map<string, string>();
-  const required: Partial<Record<"host" | "web", ManifestEntry>> = {};
-
-  for (const [i, raw] of packages.entries()) {
-    const where = `manifest packages[${i}]`;
-    if (!isObj(raw)) throw new Error(`${where}: expected object`);
-    const { name, version: pkgVer, integrity } = raw;
-    if (
-      typeof raw.role !== "string" ||
-      typeof name !== "string" ||
-      typeof pkgVer !== "string" ||
-      typeof integrity !== "string"
-    ) {
-      throw new Error(`${where}: role, name, version, and integrity must be strings`);
-    }
-    const role = ROLES.find((c) => c === raw.role);
-    if (!role) throw new Error(`${where}: unsupported role ${raw.role}`);
-    if (i === 0 && (role !== "runtime" || name !== expectedRuntimePkg)) {
-      throw new Error(`${where}: first entry must be runtime ${expectedRuntimePkg}`);
-    }
-    if (i > 0 && role === "runtime") throw new Error(`${where}: duplicate runtime entry`);
-    if (!isValidPkgName(name)) throw new Error(`${where}: invalid package ${name}`);
-    if (i > 0 && name.startsWith(RUNTIME_NODE_PREFIX)) {
-      throw new Error(`${where}: runtime package ${name} is not allowed with role ${role}`);
-    }
-    if (role === "host" && name.startsWith(HOST_PREFIX) && name !== `${HOST_PREFIX}${target}`) {
-      throw new Error(`${where}: host package ${name} does not match target ${target}`);
-    }
-    if ((role === "library") !== name.startsWith(LIBRARY_PREFIX) || name === LIBRARY_PREFIX) {
-      throw new Error(
-        `${where}: library role requires ${LIBRARY_PREFIX}<name> (got ${role} ${name})`,
-      );
-    }
-    if (byName.has(name)) throw new Error(`${where}: duplicate package ${name}`);
-    if (!isExactSemver(pkgVer)) throw new Error(`${where}: invalid semver ${pkgVer}`);
+  const [runtime, ...nonRuntime] = packages.map(({ role, name, version, integrity }) => {
     const digest = sha512Digest(integrity);
-    if (!digest) {
-      throw new Error(
-        `${INTEGRITY_RE.test(integrity) ? "non-canonical" : "invalid"} sha512 integrity: ${integrity}`,
-      );
+    if (typeof integrity !== "string" || !digest) {
+      throw new Error(`invalid sha512 integrity for ${name}`);
     }
-    const entry: ManifestEntry = {
-      role,
-      name,
-      version: pkgVer,
-      integrity,
-      blobKey: digest.toString("base64url"),
-    };
-    byName.set(name, entry);
-    if (role === "host" || role === "web") {
-      if (required[role]) throw new Error(`${where}: duplicate ${role} entry`);
-      required[role] = entry;
-    } else if (role === "library") {
-      libraries.set(name, pkgVer);
-    }
-  }
-  const [runtime, ...nonRuntime] = byName.values();
-  const { host, web } = required;
-  if (!runtime || !host || !web) {
-    throw new Error("manifest must contain exactly one runtime, host, and web entry");
-  }
-  const mainEntry = byName.get(main);
-  if (!mainEntry) throw new Error(`manifest main ${main} is not listed in packages`);
-  if (!MAIN_ROLES.has(mainEntry.role)) {
-    throw new Error(
-      `manifest main ${main} must select a host, plugin, or library package (got ${mainEntry.role})`,
-    );
-  }
+    if (role === "library") libraries.set(name, version);
+    return { role, name, version, integrity, blobKey: digest.toString("base64url") };
+  });
+  if (runtime?.role !== "runtime") throw new Error("first entry must be runtime");
+  const host = nonRuntime.find((p) => p.role === "host")!;
+  const web = nonRuntime.find((p) => p.role === "web")!;
   return { version, target, main, runtime, host, web, nonRuntime, libraries };
 }
 
