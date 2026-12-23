@@ -55,6 +55,11 @@ function partsOfPage(STILL) {
       range.selectNodeContents(el);
       const { left, top, right, bottom } = (text ? range : el).getBoundingClientRect();
       if (right - left < 2 || bottom - top < 2) continue;
+      // The box of what spins grows and shrinks around its middle.
+      if (el.getAnimations().some((run) => run.effect.getComputedTiming().endTime === Infinity)) {
+        found.set(el, { left: (left + right) / 2, top: (top + bottom) / 2 });
+        continue;
+      }
       if (bottom < 0 || top > innerHeight || right < 0 || left > innerWidth) continue;
       found.set(el, { left, top, ...(card && !text ? { right } : null) });
     }
@@ -163,10 +168,16 @@ function partsOfPage(STILL) {
       await frame();
     }
   };
+  /** Ends the fades of what the last width had no room for, or has room for now. */
+  const fitted = () => {
+    for (const run of document.getAnimations())
+      if (run.effect.target?.closest(".motion-fit")) run.finish();
+  };
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
       await chartsDrawn();
+      fitted();
       const before = places();
       const shown = new Map([...before.keys()].map((el) => [el, shownOf(el)]));
       const ruled = lines();
