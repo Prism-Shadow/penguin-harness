@@ -137,7 +137,7 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 | --- | --- | --- | --- |
 | `state` | 工具状态 | `"approval-requested"` | 工具调用的状态。 |
 | `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | AI SDK 的审批记录。 |
-| `shortcutsLive` | `boolean` | `true` | 按键现在是否回答这个确认，包括操作按钮的 `shortcut`，以及焦点在确认内时的字母。不回答时，按钮把按键的位置空着。 |
+| `shortcutsLive` | `boolean` | `true` | 按键现在是否回答这个确认，包括操作按钮的 `shortcut`，以及焦点在确认内时的字母。不回答时，按钮上的 `shortcut` 变淡。 |
 
 ### ConfirmationRequest、ConfirmationActions \{#confirmationrequest-confirmationactions\}
 

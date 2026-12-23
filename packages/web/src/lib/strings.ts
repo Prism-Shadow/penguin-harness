@@ -893,8 +893,8 @@ export const zh = {
       "sessions.search": "在你所有的对话里查找。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
-      "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
-      "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
+      "approval.allow": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
+      "approval.deny": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
       undo: "出现带“撤销”的提示时可用。",
     } as Partial<Record<string, string>>,
     /** A row's button to a screen outside Settings. */

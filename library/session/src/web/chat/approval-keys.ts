@@ -4,7 +4,7 @@
  *
  * Nobody approves what they have not seen. One card at a time takes the keys: the one holding the
  * focus, else the first that shows, the page in front before any beside it. It answers them, and
- * its buttons show them, once
+ * its buttons show them undimmed, once
  * - each part of it has stood in view for STOOD_MS, from its title down, and so has the whole of a
  *   command that scrolls in its own box;
  * - it is in view whole, or by its buttons where it is taller than the pane.
