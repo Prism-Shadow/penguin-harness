@@ -153,12 +153,13 @@ describe("the library after its files change", () => {
     const first = libraryPlugin("sample");
     const stat = vi.spyOn(nodeFs, "statSync");
     expect(libraryPlugin("sample")).toBe(first);
-    // The library names its packages by their real paths, which a temp directory's need not be.
-    const real = await fs.realpath(pkgDir());
-    const seen = stat.mock.calls.map(([file]) => path.relative(real, String(file)));
+    // From the package's name on: how a temp directory's path is spelled in front of it depends on
+    // who resolved it (Windows has a short and a long name for the same directory).
+    const own = path.join("@penguinharness", "sample") + path.sep;
+    const seen = stat.mock.calls.map(([file]) => String(file).split(own)[1]);
     expect(seen).toContain(path.join("skills", "one", "SKILL.md"));
     expect(seen).toContain("seeds");
-    expect(seen.filter((file) => file.startsWith(`seeds${path.sep}`))).toEqual([]);
+    expect(seen.filter((file) => file?.startsWith(`seeds${path.sep}`))).toEqual([]);
   });
 });
 
