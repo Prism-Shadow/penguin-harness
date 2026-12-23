@@ -22,6 +22,8 @@ beforeEach(() => {
     played.push(frames as Frames);
     return { finished, cancel: () => undefined } as unknown as Animation;
   };
+  // Nor has it media queries: motion is not reduced here.
+  window.matchMedia = () => ({ matches: false }) as MediaQueryList;
   for (const name of ["effects-fast", "spatial-fast"])
     document.documentElement.style.setProperty(`--duration-spring-${name}`, "100ms");
 });
@@ -29,6 +31,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   Reflect.deleteProperty(Element.prototype, "animate");
+  Reflect.deleteProperty(window, "matchMedia");
   document.documentElement.removeAttribute("style");
 });
 

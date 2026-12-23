@@ -79,3 +79,13 @@ export function buildUsedIndex(
   isUtilityUsed(cls: string): boolean;
   exactTokens: Set<string>;
 };
+
+export interface StyleBranch {
+  seq: number;
+  layer: string;
+  atContext: string;
+  selector: string;
+  body: string;
+  spec: [number, number, number] | null;
+}
+export function parseStyleBranches(css: string): { branches: StyleBranch[]; layers: Set<string> };

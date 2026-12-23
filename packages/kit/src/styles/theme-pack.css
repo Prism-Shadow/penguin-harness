@@ -8,7 +8,7 @@
    must never map them: the focus ring (--ring, --sidebar-ring: glacier, the one colour that has
    to be found, and never the pack's accent, which is also the primary fill), the modal scrim
    (--overlay: Fluent's Smoke, black at 30%), the chart ramp (--chart-1..5: one glacier
-   hue) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
+   hue), the colours for kinds (--kind-1..7) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
 :root[data-theme] {
   /* Surfaces and text. The planes (DESIGN.md §Elevation): the pack's shell field is the window
      chrome (title bar and sidebar), its main column the sheet, its inset the recessed plane

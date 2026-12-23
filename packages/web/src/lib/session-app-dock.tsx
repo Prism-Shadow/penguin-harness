@@ -112,6 +112,12 @@ interface DockBounds {
   host: string;
 }
 const bounds = new Map<string, DockBounds>();
+/**
+ * The docks an app is anchored in, by their `measure`. There are two while one conversation gives
+ * way to another with the same app beside it; the newest places the app, and when it goes, the
+ * one still there does.
+ */
+const anchors = new Map<string, Array<() => void>>();
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -188,11 +194,15 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
     const content = element?.closest<HTMLElement>("[data-dock-content]");
     const dock = element?.closest<HTMLElement>('[data-slot="dock"]');
     if (!element || !host || !active) return;
+    const docks = anchors.get(id) ?? [];
+    anchors.set(id, docks);
+    docks.push(measure);
     /** The page may stand in the next conversation's panel by the time this one's goes. */
     function leave() {
       if (bounds.get(id)?.host === owner && bounds.delete(id)) changed();
     }
     function measure() {
+      if (docks.at(-1) !== measure) return;
       const rect = element!.getBoundingClientRect();
       const frame = content?.getBoundingClientRect();
       if (frame && (frame.width < 1 || frame.height < 1)) {
@@ -243,6 +253,11 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
       grown.disconnect();
       content?.removeEventListener("transitionend", measure);
       window.removeEventListener("resize", measure);
+      const placed = docks.at(-1) === measure;
+      docks.splice(docks.indexOf(measure), 1);
+      if (!placed) return;
+      if (docks.length > 0) return docks.at(-1)!();
+      anchors.delete(id);
       leave();
     };
   }, [id, owner, active]);
