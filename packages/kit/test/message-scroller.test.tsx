@@ -13,6 +13,11 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "../src/components/message-scroller"
+import {
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+} from "../src/components/trace"
 
 declare global {
   // eslint-disable-next-line no-var
@@ -190,6 +195,67 @@ describe("stuck heads", () => {
     expect(stuckAt(40)).toBe(false)
     expect(stuckAt(-22)).toBe(false)
     expect(stuckAt(-40)).toBe(false)
+  })
+})
+
+describe("two stuck heads", () => {
+  // The kit's own names, and those of an app that names the parts itself.
+  const names = [
+    ["the kit's names", {}, {}, {}],
+    ["an app's names", { "data-slot": "run" }, { "data-slot": "head" }, { "data-slot": "body" }],
+  ] as const
+
+  it.each(names)("share one hairline, under the lower one: %s", (_, row, head, body) => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb))
+    const el = render(
+      <MessageScrollerFrame>
+        <TraceCollapsible variant="group" defaultOpen {...row}>
+          <TraceCollapsibleTrigger id="outer" style={{ position: "sticky", top: "0px" }} {...head}>
+            Ran 2 commands
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent {...body}>
+            <TraceCollapsible defaultOpen {...row}>
+              <TraceCollapsibleTrigger id="inner" style={{ position: "sticky", top: "32px" }} {...head}>
+                pnpm build
+              </TraceCollapsibleTrigger>
+              <TraceCollapsibleContent {...body}>built</TraceCollapsibleContent>
+            </TraceCollapsible>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </MessageScrollerFrame>
+    )
+    const viewport = el.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!
+    const [outer, inner] = ["outer", "inner"].map((id) => el.querySelector<HTMLElement>(`#${id}`)!)
+    Object.defineProperty(viewport, "scrollTop", { value: 200, configurable: true })
+    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
+    const at = (head: HTMLElement, top: number) => {
+      head.getBoundingClientRect = () => ({ top, bottom: top + 32 }) as DOMRect
+    }
+    const scroll = () =>
+      act(() => {
+        viewport.dispatchEvent(new Event("scroll"))
+        for (const cb of frames.splice(0)) cb(0)
+      })
+    at(outer, 0)
+    at(inner, 32)
+    scroll()
+    expect([outer, inner].map((h) => h.hasAttribute("data-stuck"))).toEqual([true, true])
+    expect([outer, inner].map((h) => h.hasAttribute("data-child-stuck"))).toEqual([true, false])
+
+    // Nothing is written while nothing changes: each write would restyle the head.
+    const seen = new MutationObserver(() => {})
+    seen.observe(viewport, { attributes: true, subtree: true })
+    scroll()
+    expect(seen.takeRecords()).toEqual([])
+    seen.disconnect()
+
+    // The inner row has scrolled off: the outer head draws the line again.
+    at(inner, -40)
+    scroll()
+    expect(outer.hasAttribute("data-stuck")).toBe(true)
+    expect(outer.hasAttribute("data-child-stuck")).toBe(false)
+    vi.unstubAllGlobals()
   })
 })
 

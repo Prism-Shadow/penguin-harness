@@ -38,7 +38,7 @@ function MessageScroller({
 }
 
 const STICKY_OPEN =
-  '[data-sticky-head][aria-expanded="true"], [data-slot="trace-collapsible"][data-open] > [data-sticky-head]'
+  '[data-sticky-head][aria-expanded="true"], .pk-trace-collapsible[data-open] > [data-sticky-head]'
 
 /**
  * Marks the sticky heads inside the scroller (an open Trace row's head, see `TraceCollapsible`)
@@ -88,9 +88,6 @@ function useStuckHeads<T extends HTMLElement>() {
       for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
         if (!open.has(head)) head.removeAttribute("data-stuck")
       }
-      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
-        head.removeAttribute("data-child-stuck")
-      }
       const stuckHeads: HTMLElement[] = []
       for (const { head, stuck } of states) {
         if (head.hasAttribute("data-stuck") !== stuck) head.toggleAttribute("data-stuck", stuck)
@@ -99,20 +96,22 @@ function useStuckHeads<T extends HTMLElement>() {
       if (viewport.hasAttribute("data-has-stuck") !== (stuckHeads.length > 0)) {
         viewport.toggleAttribute("data-has-stuck", stuckHeads.length > 0)
       }
-      for (const head of stuckHeads) {
-        let parentContent = head.parentElement?.closest<HTMLElement>(
-          '[data-slot="trace-collapsible-content"]'
-        )
-        while (parentContent) {
-          const outerCollapsible = parentContent.closest<HTMLElement>('[data-slot="trace-collapsible"]')
-          const outerHead = outerCollapsible?.querySelector<HTMLElement>(
-            ":scope > [data-sticky-head][data-stuck]"
+      // The head of a row that holds another stuck head leaves the hairline to that one. The row is
+      // found by its class (an app may name its slots itself), and only a change is written.
+      const covered = new Set(
+        stuckHeads.filter((head) => {
+          const row = head.parentElement
+          return (
+            row?.matches(".pk-trace-collapsible") &&
+            stuckHeads.some((other) => other !== head && row.contains(other))
           )
-          if (outerHead) outerHead.setAttribute("data-child-stuck", "")
-          parentContent = outerCollapsible?.parentElement?.closest<HTMLElement>(
-            '[data-slot="trace-collapsible-content"]'
-          )
-        }
+        })
+      )
+      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
+        if (!covered.has(head)) head.removeAttribute("data-child-stuck")
+      }
+      for (const head of covered) {
+        if (!head.hasAttribute("data-child-stuck")) head.setAttribute("data-child-stuck", "")
       }
     }
     const schedule = () => {
