@@ -77,6 +77,7 @@ import type {
   AppCenterShortcut,
   AppCenterUnavailable,
   WorkbenchTabIcon,
+  KnownWorkbench,
   WorkbenchInfo,
   WorkbenchInput,
   WorkbenchRecord,
@@ -392,8 +393,8 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly engines!: AgentStateEngines;
 
   private readonly loaded = new Map<string, Loaded>();
-  /** The in-memory page id of each workbench (`projectId/agentId/workbenchId` → `PageSource`). */
-  private readonly pageIds = new Map<string, PageSource>();
+  /** Each workbench with a page id, by `projectId/agentId/workbenchId` (see {@link pageIdOf}). */
+  private readonly pages = new Map<string, KnownWorkbench & { pageId: PageSource }>();
   private readonly watchers = new Map<string, { close(): void }>();
   private readonly pending = new Map<string, NodeJS.Timeout>();
   /** The load in flight per workbench: a load takes a compiler run, so two can overlap. */
@@ -476,7 +477,7 @@ export class WorkbenchService implements Workbenches {
       for (const w of this.watchers.values()) w.close();
       for (const l of this.loaded.values()) l.tree?.dispose();
       this.loaded.clear();
-      this.pageIds.clear();
+      this.pages.clear();
     });
   }
 
@@ -502,6 +503,11 @@ export class WorkbenchService implements Workbenches {
       }
     }
     return out;
+  }
+
+  known(projectId: string, agentId: string): KnownWorkbench[] {
+    const prefix = key(projectId, agentId, "");
+    return [...this.pages].filter(([k]) => k.startsWith(prefix)).map(([, page]) => ({ ...page }));
   }
 
   async one(
@@ -558,7 +564,7 @@ export class WorkbenchService implements Workbenches {
       // the same 404 the session-gated routes answer for an unknown id.
       throw new WorkbenchNotFound("no such workbench");
     }
-    const pageId = this.pageIds.get(key(projectId, agentId, folder.id));
+    const pageId = this.pages.get(key(projectId, agentId, folder.id))?.pageId;
     return {
       id: folder.id,
       name: folder.pkg.name,
@@ -1085,8 +1091,8 @@ export class WorkbenchService implements Workbenches {
     for (const k of this.unrecorded.keys()) {
       if (k.startsWith(prefix)) this.unrecorded.delete(k);
     }
-    for (const k of this.pageIds.keys()) {
-      if (k.startsWith(prefix)) this.pageIds.delete(k);
+    for (const k of this.pages.keys()) {
+      if (k.startsWith(prefix)) this.pages.delete(k);
     }
   }
 
@@ -1268,7 +1274,7 @@ export class WorkbenchService implements Workbenches {
       id,
       name: l.folder.pkg.name,
       version: l.folder.pkg.version,
-      pageId: this.pageIdOf(projectId, agentId, id),
+      pageId: this.pageIdOf(projectId, agentId, l.folder),
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
       tabs: l.tabs,
@@ -1298,7 +1304,7 @@ export class WorkbenchService implements Workbenches {
       id: folder.id,
       name: folder.pkg.name,
       version: folder.pkg.version,
-      pageId: this.pageIdOf(projectId, agentId, folder.id),
+      pageId: this.pageIdOf(projectId, agentId, folder),
       revision: folder.revision,
       uiRev: folder.uiRev,
       tabs: [],
@@ -1323,14 +1329,11 @@ export class WorkbenchService implements Workbenches {
    * `ctx.pageId` and `host.pageId` read, and the `source` (`PageSource`) every Session
    * `host.createSession` opens records.
    */
-  private pageIdOf(projectId: string, agentId: string, workbenchId: string): PageSource {
-    const k = key(projectId, agentId, workbenchId);
-    let existing = this.pageIds.get(k);
-    if (existing === undefined) {
-      existing = formatPageId(this.clock.now());
-      this.pageIds.set(k, existing);
-    }
-    return existing;
+  private pageIdOf(projectId: string, agentId: string, folder: WorkbenchFolder): PageSource {
+    const k = key(projectId, agentId, folder.id);
+    const pageId = this.pages.get(k)?.pageId ?? formatPageId(this.clock.now());
+    this.pages.set(k, { id: folder.id, name: folder.pkg.name, pageId });
+    return pageId;
   }
 
   /** Whether the workbench runs: neither its own off-marker nor the Agent's is there. */
@@ -1542,7 +1545,7 @@ export class WorkbenchService implements Workbenches {
         ...fit.problems,
       ];
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      const pageId = this.pageIdOf(projectId, agentId, folder.id);
+      const pageId = this.pageIdOf(projectId, agentId, folder);
       const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
         channels: this.channels,
@@ -1873,7 +1876,7 @@ export class WorkbenchService implements Workbenches {
     const k = key(projectId, agentId, workbenchId);
     this.unrecorded.delete(k);
     this.unload(k);
-    this.pageIds.delete(k);
+    this.pages.delete(k);
     this.publish(projectId, { type: "workbench_removed", projectId, agentId, workbenchId });
   }
 
