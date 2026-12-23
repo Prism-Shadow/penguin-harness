@@ -6,6 +6,7 @@ import {
   moveKeptFiles,
   sessionFilesDraft,
 } from "./attachment-tray/kept-files";
+import type { ComposerReference } from "./workspace-tree";
 
 /**
  * Each draft keeps its composer's tray, uploads in flight included, while the draft is parked. The
@@ -14,6 +15,8 @@ import {
  */
 export interface DraftUploads {
   tray: AttachmentTray;
+  /** What the message quotes, until the page is loaded again. */
+  references?: readonly ComposerReference[];
 }
 
 const uploads = new Map<string, DraftUploads>();
@@ -43,10 +46,13 @@ export function forgetDraftUploads(user: string, project: string, id?: string): 
   uploads.delete(key);
 }
 
-/** Makes `tray` the new-chat draft's own: a conversation that cannot go on hands its files over. */
-export function adoptDraftUploads(user: string, project: string, tray: AttachmentTray): void {
+/** Makes them the new-chat draft's own: a conversation that cannot go on hands them over. */
+export function adoptDraftUploads(user: string, project: string, given: DraftUploads): void {
+  const key = uploadKey(user, project);
   forgetDraftUploads(user, project);
-  uploads.set(uploadKey(user, project), { tray });
+  uploads.set(key, given);
+  // In this browser too: after a reload they are here, and not in the box they came from.
+  keepFiles(given.tray, key);
 }
 
 export function parkDraftUploads(user: string, project: string, id: string): void {

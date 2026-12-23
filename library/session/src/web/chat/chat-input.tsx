@@ -998,8 +998,8 @@ export interface ComposerControl {
   /** Such a message is where it was sent: what it took leaves the composer. */
   clearSent: (sent: SentDraft) => void;
   /**
-   * Hand what is in the box to another conversation: its words, its Skills and its staged images
-   * and files, whose tray now belongs to the caller. The box is left empty.
+   * Hand what is in the box to another conversation: its words, its quotations, its Skills and its
+   * staged images and files, whose tray now belongs to the caller. The box is left empty.
    */
   handOver: () => HandedOver;
 }
@@ -1007,6 +1007,7 @@ export interface ComposerControl {
 /** What a composer gives away (ComposerControl.handOver); the tray is null with nothing staged. */
 export interface HandedOver {
   text: string;
+  references: ComposerReference[];
   skills: string[];
   tray: AttachmentTray | null;
 }
@@ -1490,11 +1491,14 @@ export function ChatInput({
   const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Preserved across in-session eviction in the in-memory
-   * UI state store, and dropped on reload or send.
+   * UI state store, or with the draft's files, and dropped on reload or send.
    */
-  const [references, setReferences] = useState<ComposerReference[]>(() =>
-    savedComposer?.references ? [...savedComposer.references] : [],
-  );
+  const [references, setReferences] = useState<ComposerReference[]>(() => [
+    ...(savedComposer?.references ?? draftUploads?.references ?? []),
+  ]);
+  useEffect(() => {
+    if (draftUploads) draftUploads.references = references;
+  }, [draftUploads, references]);
   const [busy, setBusy] = useState(false);
   // A send that takes its time shows on the button; most are over before anyone could read it.
   const [slowSend, setSlowSend] = useState(false);
@@ -2033,6 +2037,7 @@ export function ChatInput({
   const handOver = useCallback((): HandedOver => {
     const given = {
       text: textRef.current,
+      references,
       skills: selectedSkills,
       tray: tray.isEmpty ? null : tray,
     };
@@ -2041,12 +2046,15 @@ export function ChatInput({
       setTray(new AttachmentTray());
     }
     setSelectedSkills([]);
+    onSkillsChange?.([], []);
+    setReferences([]);
     // The mirror too: the box may go in the very commit that empties it.
     composerUiMirrorRef.current.text = "";
+    composerUiMirrorRef.current.references = [];
     setText("");
     onTextChange?.("");
     return given;
-  }, [selectedSkills, tray, onTextChange]);
+  }, [selectedSkills, references, tray, onTextChange, onSkillsChange]);
   // Set each render, below: it reads the box and what is staged as they are when it is called.
   const sentRef = useRef<Pick<ComposerControl, "sentBefore" | "clearSent">>(null!);
   /**

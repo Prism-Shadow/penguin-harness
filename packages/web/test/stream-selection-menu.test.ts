@@ -165,7 +165,7 @@ describe("Add to conversation", () => {
         staged.push(reference);
       },
       restoreMessage: () => false,
-      handOver: () => ({ text: "", skills: [], tray: null }),
+      handOver: () => ({ text: "", references: [], skills: [], tray: null }),
       sentBefore: vi.fn(),
       clearSent: () => {},
     };
