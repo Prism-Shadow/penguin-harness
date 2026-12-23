@@ -790,8 +790,8 @@ export const en: Strings = {
       "terminal.close": "End the terminal you are typing in. It asks first.",
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
-      "approval.allow": "Answers the approval whose keys are not dimmed, even while you type.",
-      "approval.deny": "Answers the approval whose keys are not dimmed, even while you type.",
+      "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
+      "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
     },
     pluginOptions: "This plugin’s options.",
@@ -803,7 +803,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether company mode is in their sidebar.",
+      "Once it is open, each person decides under General whether their account menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -821,7 +821,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether company mode is in your sidebar.",
+          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -1256,7 +1256,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Decides only whether company mode is in your sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -2015,7 +2015,9 @@ export const en: Strings = {
   },
 
   find: {
-    placeholder: "Find in this area…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "Find here…",
+    placeholderAll: "Find…",
     next: "Next match",
     prev: "Previous match",
     close: "Close",
@@ -5279,7 +5281,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statusRunning: "Running",
     statusCompacting: "Compacting",
     /** Settled Session that finished since the user last opened it (the unread dot; a Session already read shows no glyph, so it needs no label). */
-    statusCompletedUnread: "Done, unread",
+    statusCompletedUnread: "Ended, unread",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
@@ -6717,7 +6719,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     showWaiting: "Show the subagent's request",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "Subagents",
-    subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
   files: {
@@ -7996,6 +7997,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       file_not_found: "This file no longer exists.",
       not_pending: "This steering message already reached the model and can no longer be recalled.",
       follow_up_started: "This follow-up already started and can no longer be recalled.",
+      subagent_gone: "This subagent’s chat no longer exists and could not be revived.",
+      subagent_busy: "This subagent can’t take a message right now. Send it again in a moment.",
       file_too_large: "The file is too large.",
       too_many_files: "Too many files attached to one message.",
       payload_too_large: "The request is too large.",

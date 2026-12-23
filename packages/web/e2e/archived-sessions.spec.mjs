@@ -109,7 +109,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   ).toHaveCount(0);
 
   // Settings › 已归档对话, from the account menu at the sidebar's foot.
-  await sidebar.locator('[data-sidebar="footer"] button[aria-haspopup="menu"]').click();
+  await sidebar.getByRole("button", { name: /· 成员$/ }).click();
   await page.getByRole("menuitem", { name: "已归档对话", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/conversations\/archived/);
   const dialog = page.locator('[data-slot="sidebar-inset"]');
@@ -183,7 +183,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await page.emulateMedia({ colorScheme: "light" });
 
   // The search narrows by title; the source filter by who opened it.
-  const search = dialog.getByPlaceholder("搜索已归档对话");
+  const search = dialog.getByRole("searchbox", { name: "搜索已归档对话" });
   await search.fill("nightly");
   await expect(dialog.getByText("Nightly batch", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Index rebuild", { exact: true })).toHaveCount(0);

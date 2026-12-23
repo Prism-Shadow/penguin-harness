@@ -25,38 +25,17 @@ import {
 } from "react";
 import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
 
+import { drawQueue } from "../draw-later";
 import { GlidingRows } from "./list-motion";
 
 /** How many rows one change draws at once: more than an ordinary insert or a list's first page. */
 const AT_ONCE = 12;
-/** How many waiting rows a frame draws. */
-const PER_FRAME = 4;
+
+/** The rows that wait, of every list in the sidebar: four per frame. */
+const queue = drawQueue(4);
 
 /** For a list that does not glide. */
 const NO_ORDER: readonly string[] = [];
-
-/** The rows that wait to be drawn, first come first, across every list. */
-const waiting = new Set<() => void>();
-let frame = 0;
-
-function drawSome() {
-  frame = 0;
-  let left = PER_FRAME;
-  for (const draw of waiting) {
-    if (left-- === 0) break;
-    waiting.delete(draw);
-    draw();
-  }
-  if (waiting.size > 0) frame = requestAnimationFrame(drawSome);
-}
-
-function wait(draw: () => void): () => void {
-  waiting.add(draw);
-  if (frame === 0) frame = requestAnimationFrame(drawSome);
-  return () => {
-    waiting.delete(draw);
-  };
-}
 
 /** What is left of a list's `AT_ONCE` in the render under way; the rows mounting in it draw on it. */
 const Allowance = createContext<{ left: number } | null>(null);
@@ -83,6 +62,7 @@ export function GradualRows({
   const before = useRef(order.length);
   // Many rows fading at once would hang over the lists that close up under them.
   const manyLeave = before.current - order.length > AT_ONCE;
+  const manyCome = order.length - before.current > AT_ONCE;
   useEffect(() => {
     before.current = order.length;
   }, [order.length]);
@@ -101,15 +81,17 @@ export function GradualRows({
     <div
       ref={box}
       data-session-rows
-      // A compact row's 6.5 units and the half unit between two of them. Not an intrinsic size:
+      // The rows and the half unit between two of them. Not an intrinsic size:
       // Chromium does not lay a skipped box out again when only that changes, so a list that grew
       // out of view would push the ones below it on the way back into view.
-      style={{ minBlockSize: `calc(var(--spacing) * ${order.length * 7 - 0.5})` }}
+      style={{
+        minBlockSize: `calc(var(--sidebar-row) * ${order.length} + var(--spacing) * ${(order.length - 1) / 2})`,
+      }}
       // The margin leaves room for a focused row's ring.
       className="[content-visibility:auto] [overflow-clip-margin:--spacing(1)]"
     >
       <Allowance.Provider value={allowance.current}>
-        <GlidingRows order={still ? NO_ORDER : order}>
+        <GlidingRows order={still ? NO_ORDER : order} push={!manyLeave && !manyCome}>
           <MotionList animate={!still && !manyLeave}>{children}</MotionList>
         </GlidingRows>
       </Allowance.Provider>
@@ -125,11 +107,11 @@ export function useDrawn(): { drawn: boolean; waited: boolean } {
   const allowance = useContext(Allowance);
   const [waited] = useState(() => allowance !== null && allowance.left-- <= 0);
   const [drawn, setDrawn] = useState(!waited);
-  useEffect(() => (drawn ? undefined : wait(() => setDrawn(true))), [drawn]);
+  useEffect(() => (drawn ? undefined : queue.later(() => setDrawn(true))), [drawn]);
   return { drawn, waited };
 }
 
 /** The place of a row that is not drawn yet: a compact row's height. */
 export function WaitingRow({ ref }: { ref?: Ref<HTMLLIElement> | undefined }) {
-  return <SidebarMenuItem ref={ref} aria-hidden data-row-waiting className="h-6.5" />;
+  return <SidebarMenuItem ref={ref} aria-hidden data-row-waiting className="h-(--sidebar-row)" />;
 }

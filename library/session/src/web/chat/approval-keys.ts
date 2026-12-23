@@ -26,6 +26,7 @@ import {
   useDisplayedBinding,
   STOOD_MS,
   sayEarly,
+  sayReaderJump,
   usePaneFocus,
   useShortcutLabel,
 } from "@prismshadow/penguin-web/internal";
@@ -208,6 +209,7 @@ function reveal(card: HTMLElement): void {
 /** Scrolls a pane by as little as shows what lies between `top` and `bottom`, its start first. */
 function bring(room: ReturnType<typeof pane>, top: number, bottom: number): void {
   const move = top < room.top ? top - room.top : Math.max(0, bottom - room.bottom);
+  if (move !== 0) sayReaderJump(room.box);
   (room.box ?? document.scrollingElement)?.scrollBy(0, move);
 }
 

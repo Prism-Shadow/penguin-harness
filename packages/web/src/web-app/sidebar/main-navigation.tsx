@@ -81,12 +81,12 @@ function NavRow({
  * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
  * `/apps?app=…`, or a system app is on screen), so the App Center's row is not: it is lit only
  * while its grid is what shows. Folded, there is no Apps list, and the App Center's row stands
- * for them.
+ * for them. `inPanel`: a conversation is on screen, and the page of the address, if it is another,
+ * is in its panel: no page's row is lit then, since the conversation's is.
  */
 export function createMainSidebarNavigation(
   scope: MainSidebarState,
-  onSystemApp = false,
-  appRowLit = false,
+  { onSystemApp = false, appRowLit = false, inPanel = false } = {},
 ) {
   const {
     location,
@@ -102,6 +102,8 @@ export function createMainSidebarNavigation(
     pendingNavPath,
     openNavPath,
   } = scope;
+
+  const isCurrent = (to: string) => !inPanel && isCurrentPath(to, location.pathname);
 
   /** The pages each entry carries below it (lib/nav-pages.ts), by the entry's key. */
   const childKeys = navChildKeysFor(navPages, user?.isAdmin === true);
@@ -163,9 +165,9 @@ export function createMainSidebarNavigation(
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
    * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. Open, the row ends with the count and its word, and the hint
-   * says what they are; folded, a dot is on the icon's corner and the hint names the row too.
-   * The accessible name keeps the label as its prefix.
+   * whose hint joins their sentences. Open, the row ends with the count and its word where there is
+   * room for them after the name, and the hint says what they are; folded, a dot is on the icon's
+   * corner and the hint names the row too. The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -186,13 +188,11 @@ export function createMainSidebarNavigation(
     const current =
       pendingNavPath !== null
         ? pendingNavPath === to
-        : isCurrentPath(to, location.pathname) || (to === APP_CENTER_PATH && onSystemApp);
+        : isCurrent(to) || (to === APP_CENTER_PATH && onSystemApp && !inPanel);
     // An app's own row is lit in its place while the sidebar shows one; folded, it shows neither
     // that row nor the entry's children, and the entry stands for them.
     const ownRowLit = pendingNavPath === null && to === APP_CENTER_PATH && appRowLit;
-    const childOpen = (children ?? []).some(
-      (child) => child.to !== null && isCurrentPath(child.to, location.pathname),
-    );
+    const childOpen = (children ?? []).some((child) => child.to !== null && isCurrent(child.to));
     const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
       if (!e.defaultPrevented && isPlainClick(e) && to !== location.pathname) {
         e.preventDefault();
@@ -234,17 +234,16 @@ export function createMainSidebarNavigation(
               </>
             }
           >
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            {note !== null && (
-              // In the row, not a `SidebarMenuBadge` over it, for which the row would keep room.
-              <span
-                aria-hidden
-                data-nav-count
-                className="shrink-0 text-xs font-medium tabular-nums"
-              >
-                {noteLabel(note)}
-              </span>
-            )}
+            {/* One line of what wraps: a count that has no room beside the name drops off it. In the
+                row, not a `SidebarMenuBadge` over it, for which the row would keep room. */}
+            <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 overflow-hidden">
+              <span className="max-w-full truncate">{label}</span>
+              {note !== null && (
+                <span aria-hidden data-nav-count className="text-xs font-medium tabular-nums">
+                  {noteLabel(note)}
+                </span>
+              )}
+            </span>
           </RowFill>,
         )}
         {children !== undefined && children.length > 0 && (
@@ -259,7 +258,7 @@ export function createMainSidebarNavigation(
                     </SidebarMenuSubButton>
                   </SidebarMenuSubItem>
                 );
-              const childActive = isCurrentPath(child.to, location.pathname);
+              const childActive = isCurrent(child.to);
               return withPageMenu(
                 child.key,
                 child.to,

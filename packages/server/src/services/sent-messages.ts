@@ -6,11 +6,18 @@
  *
  * A key is the sender's own, and holds across Sessions: a first message sent again comes with a
  * Session of its own. A message that is refused gives its key back. The keys are kept in memory,
- * so a server that has started since knows nothing of a message; {@link SentMessages.keptMs} says
- * how far back it can speak, and the page asks the transcript about anything older.
+ * so a server that has started since knows of a message only while no run has recorded it
+ * (SessionManager.holdsMessage); {@link SentMessages.keptMs} says how far back it can speak, and the
+ * page asks the transcript about anything older.
  */
+import { createHash } from "node:crypto";
+
 /** Far more than anyone sends in a day; the oldest one goes first. */
 const MOST = 10_000;
+
+/** The id of a message, by who sent it and its key: the same after a restart, unlike the keys. */
+export const messageIdOf = (userId: string, key: string): string =>
+  createHash("sha256").update(nameOf(userId, key)).digest("hex").slice(0, 32);
 
 export class SentMessages<Answer extends object> {
   readonly #taken = new Map<string, { at: number; answer: Promise<Answer> }>();

@@ -61,7 +61,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, sayReaderJump } from "@prismshadow/penguin-web/internal";
 import {
   type OutlineEntry,
   globalTurnNumber,
@@ -206,7 +206,12 @@ export function useOutlineRailFit(
       // clear of the floating dock launcher — so the margin is not simply half the spare width.
       // Read after layout (the observer's callback), so the computed style costs no reflow.
       const style = getComputedStyle(el);
-      const padLeft = parseFloat(style.paddingLeft) || 0;
+      // While the sidebar unfolds, the stream's box reaches back under it (window-chrome.css) and is
+      // padded by as much: that is no room of the column's.
+      const inset = el.hasAttribute("data-fold-reach")
+        ? style.getPropertyValue("--fold-inset")
+        : style.paddingLeft;
+      const padLeft = parseFloat(inset) || 0;
       const inner = entry?.contentRect
         ? entry.contentRect.width
         : el.clientWidth - padLeft - (parseFloat(style.paddingRight) || 0);
@@ -294,6 +299,7 @@ function washLanded(anchor: HTMLElement): void {
 /** Scrolls the stream to an entry's anchor and washes the landed-on message. */
 function jumpToAnchor(container: HTMLElement | null, id: number): void {
   if (!container) return;
+  sayReaderJump(container);
   const anchor = container.querySelector<HTMLElement>(`[data-outline-anchor="${id}"]`);
   if (!anchor) {
     container.dispatchEvent(new CustomEvent("penguin:outline-jump", { detail: { id } }));
@@ -504,6 +510,7 @@ export const ConversationOutline = memo(function ConversationOutline({
     // back-to-bottom control, below the menus.
     <nav
       aria-label={S.chat.outlineTitle}
+      data-outline-rail
       className="pointer-events-none absolute inset-y-0 left-0 z-raised flex flex-col items-start justify-center"
     >
       {/* max-h + clip is a safety net only: the height-adaptive window keeps the stack

@@ -152,6 +152,7 @@
 @source inline("after:content-['']");
 @source inline("after:h-[calc(var(--gap)+1px)]");
 @source inline("after:inset-0");
+@source inline("after:inset-[calc(50%-12px)]");
 @source inline("after:inset-y-0");
 @source inline("after:left-0");
 @source inline("after:left-1/2");
@@ -630,7 +631,7 @@
 @source inline("max-w-max");
 @source inline("max-w-sm");
 @source inline("max-w-xs");
-@source inline("md:after:hidden");
+@source inline("md:after:inset-[calc(50%-12px)]");
 @source inline("md:block");
 @source inline("md:flex");
 @source inline("md:flex-row");
@@ -690,6 +691,7 @@
 @source inline("overflow-hidden");
 @source inline("overflow-visible");
 @source inline("overflow-x-auto");
+@source inline("overflow-x-clip");
 @source inline("overflow-x-hidden");
 @source inline("overflow-y-auto");
 @source inline("overflow-y-hidden");
@@ -711,6 +713,7 @@
 @source inline("place-items-center");
 @source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
+@source inline("pointer-coarse:opacity-100");
 @source inline("pointer-events-auto");
 @source inline("pointer-events-none");
 @source inline("ps-3");

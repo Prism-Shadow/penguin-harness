@@ -167,7 +167,7 @@ function FloatingBall({
       <div
         ref={areaRef}
         data-slot="floating-ball"
-        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 @container-[size] overflow-hidden", className)}
+        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 @container-[size] overflow-x-clip", className)}
         {...props}
       >
         {shown && (

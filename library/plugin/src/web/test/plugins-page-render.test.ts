@@ -342,7 +342,9 @@ describe("the market row's one action", () => {
     expect(actions(html)).toEqual([`open: ${en.plugins.openApp}`]);
     // No workbench: Open starts a chat with the Agent, and says so.
     expect(html).toContain(en.plugins.market.openChatWith("Alice"));
-    expect(text(html)).toContain(en.plugins.usedByAgents(1));
+    // How many Agents have it is said once, by the badge.
+    expect(text(html)).toContain(en.plugins.marketAgentInstalls(1));
+    expect(text(html)).not.toContain(en.plugins.usedByAgents(1));
   });
 
   it("reads Installed for a running server module, and offers Install for one not running", () => {

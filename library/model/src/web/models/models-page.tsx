@@ -329,12 +329,7 @@ import {
   type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceNote, cardPriceText } from "./card-price";
-import {
-  CONNECT_PARAM,
-  EDIT_MODEL_PARAM,
-  EDIT_PROVIDER_PARAM,
-  GROUP_PARAM,
-} from "../connect-link";
+import { CONNECT_PARAM, EDIT_MODEL_PARAM, EDIT_PROVIDER_PARAM, GROUP_PARAM } from "../connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
 import {
@@ -1920,7 +1915,9 @@ export function ModelsPage() {
             owner, Restore defaults in the "…" menu, where what does not fit goes too. A member
             reads why nothing here is editable behind the title's "?". The groups scroll under the
             header, which stands on the window's top row; on a phone it scrolls with them, as its
-            two rows would take too much of the screen. The notices sit under it. */}
+            two rows would take too much of the screen. The notices sit under it. In a
+            page too narrow for the search and all the buttons on one line, in either language,
+            the search has a line of its own and the buttons stay in sight on the next. */}
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>
@@ -1933,6 +1930,7 @@ export function ModelsPage() {
         <PageHeaderActions>
           <SearchInput
             size="sm"
+            className="@max-4xl/page-frame:max-w-none @max-4xl/page-frame:basis-full"
             value={query}
             onValueChange={setQuery}
             placeholder={S.models.searchPlaceholder}
@@ -3179,8 +3177,15 @@ export function ModelCard({
   };
   // For a word with a hover note: under the card's stretched title the pointer never reaches it and
   // the note never shows. Positioned, and after the title in the card, it lies over it; a press
-  // there still opens the card.
-  const noted = { className: "relative cursor-default", onClick: onOpen };
+  // there still opens the card, from the title, where the focus is again once the card closes.
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const noted = {
+    className: "relative cursor-default",
+    onClick: () => {
+      titleRef.current?.focus({ preventScroll: true });
+      onOpen();
+    },
+  };
   /** A reading with its hover note; the note is also spoken, after the reading. */
   const reading = (note: string, body: ReactNode, className = "") => (
     <Tooltip>
@@ -3271,7 +3276,7 @@ export function ModelCard({
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
-            render={<button type="button" onClick={onOpen} />}
+            render={<button ref={titleRef} type="button" onClick={onOpen} />}
           >
             {modelLabelOf(row.displayName, row.modelId)}
           </EntityCardTitle>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { SIDEBAR_PAGE_SIZE, cutAtWatermark } from "@prismshadow/penguin-web/internal";
 import type { useMainSidebarShownDrafts } from "./main-sidebar-shown-drafts";
 
@@ -18,10 +18,6 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
     orderedWorkspaceGroups,
     searching,
     searchAsking,
-    askingMachineIds,
-    machineIds,
-    currentProjectId,
-    loading,
     askedRef,
   } = scope;
 
@@ -125,17 +121,9 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
     pendingLoads,
   ]);
   // Known before the rows land. What the reader asked for comes in at once, under the pointer too:
-  // more of a list, what a search finds, and the first answer of a machine.
-  const heardFrom = useRef(new Set<string>());
+  // more of a list, and what a search finds. A machine that connects waits like anything else.
   useLayoutEffect(() => {
-    const keyOf = (machineId: string) => `${currentProjectId}\0${machineId}`;
-    askedRef.current =
-      pendingLoads.size > 0 ||
-      searchAsking ||
-      askingMachineIds.some((id) => !heardFrom.current.has(keyOf(id)));
-    if (loading) return;
-    for (const id of machineIds)
-      if (!askingMachineIds.includes(id)) heardFrom.current.add(keyOf(id));
+    askedRef.current = pendingLoads.size > 0 || searchAsking;
   });
   return { ...scope, fetchScope, loadRest };
 }

@@ -213,6 +213,7 @@ import {
 } from "./files/file-menus";
 import {
   FilesAction,
+  FilesActionGroup,
   FilesMenuAction,
   FilesPanes,
   FilesPath,
@@ -2729,28 +2730,31 @@ export function WorkspaceBrowser({
           </>
         )}
         {richToggle}
-        {editButton}
+        {/* Where a narrow bar has no room for them all, these take the next line together. */}
         {preview.kind !== "gone" && (
-          <FilesAction
-            label={S.files.download}
-            onClick={() => downloadFile(preview.path)}
-            // In the editor it would fetch the file on disk, not the draft: a slot like the others
-            // there, which a narrow bar gives up to the draft's words.
-            className={editingShown ? reservedSlot : undefined}
-          >
-            <DownloadIcon />
-          </FilesAction>
-        )}
-        {isShellWindow && preview.kind !== "gone" && (
-          <FilesAction
-            label={S.files.revealInFolder}
-            onClick={() => void revealInFolder(preview.path)}
-          >
-            <FolderOpenIcon />
-          </FilesAction>
-        )}
-        {preview.kind === "md" && (
-          <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
+          <FilesActionGroup className={editingShown && !isShellWindow ? reservedSlot : undefined}>
+            {editButton}
+            <FilesAction
+              label={S.files.download}
+              onClick={() => downloadFile(preview.path)}
+              // In the editor it would fetch the file on disk, not the draft: a slot like the others
+              // there, which a narrow bar gives up to the draft's words.
+              className={editingShown ? reservedSlot : undefined}
+            >
+              <DownloadIcon />
+            </FilesAction>
+            {isShellWindow && (
+              <FilesAction
+                label={S.files.revealInFolder}
+                onClick={() => void revealInFolder(preview.path)}
+              >
+                <FolderOpenIcon />
+              </FilesAction>
+            )}
+            {preview.kind === "md" && (
+              <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
+            )}
+          </FilesActionGroup>
         )}
       </>
     );
