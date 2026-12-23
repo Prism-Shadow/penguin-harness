@@ -30,7 +30,11 @@ export type * from "./version-info.js";
 
 // Only the default server port leaves internal: the CLI / server default-port source of truth.
 export { DEFAULT_DEV_SERVER_PORT, DEFAULT_SERVER_PORT } from "./internal/ports.js";
-export { SERVER_RESTART_EXIT_CODE } from "./internal/server-lifecycle.js";
+export {
+  SERVER_RESTART_EXIT_CODE,
+  isServerShutdownAbort,
+  serverShutdownAbortReason,
+} from "./internal/server-lifecycle.js";
 // Whether a command-policy pattern compiles here: the server's save check and its read of the
 // policy ask the same question the matcher does.
 export { commandPolicyPatternError } from "./internal/command-policy-pattern.js";
@@ -188,11 +192,22 @@ export type {
 // `metaMaxTokens` is the output cap every out-of-band meta request shares — a small budget,
 // tightened by the entry's pinned per-model cap. Exported so a host running its own one-off
 // requests on a Project's model sizes them the way the SDK sizes its own.
-export { Agent, createAgent, metaMaxTokens } from "./agent.js";
+export {
+  Agent,
+  ProjectConfigReadError,
+  createAgent,
+  createSessionErrorModelId,
+  isModelNotConfiguredError,
+  isNoDefaultModelError,
+  isProjectConfigReadError,
+  metaMaxTokens,
+} from "./agent.js";
 export type {
+  AgentHostIdentity,
   ControlEnvContext,
   CreateAgentOptions,
   CreateSessionOptions,
+  OpenAgentDirectoryOptions,
   ResumeSessionOptions,
 } from "./agent.js";
 
@@ -261,9 +276,17 @@ export {
   TARGET_TRIPLE_PATTERN,
   TargetFeature,
 } from "./plugin/features.js";
-export type { PluginTableDep, PluginTableFeature } from "./plugin/table.js";
+export type {
+  DepVersionOp,
+  ParsedDepVersionConstraint,
+  PluginTableDep,
+  PluginTableFeature,
+} from "./plugin/table.js";
 export {
+  isValidDepPackageName,
   isValidDepPackageSpecifier,
+  isValidDepVersionConstraint,
   isValidFeatureIdent,
+  parseDepVersionConstraint,
   parsePluginTable as parsePluginIfaceTable,
 } from "./plugin/table.js";

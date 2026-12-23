@@ -1,10 +1,13 @@
 /** Carried-store lookup and reconciliation across npm, tarball and Docker layouts. */
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import http from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
+import * as tar from "tar";
 import { afterEach, describe, expect, it } from "vitest";
 import { readHarnessInfo } from "../src/hmr/manifest.js";
 import { readHarnessMeta } from "../src/harness-meta.js";
@@ -15,7 +18,11 @@ import {
   runCarriedImageCli,
   syncCarriedImage,
 } from "../src/carried-image.js";
-import { writePushedBuild } from "../src/hmr/pushed-build.js";
+import { bootstrap } from "@prismshadow/penguin-library-bootstrap";
+import { carriedStoreImageId } from "@prismshadow/penguin-library-bootstrap/carried-store";
+import { HmrHost } from "@prismshadow/penguin-hmr";
+import { compilePushBundle, pushBundleOptions } from "../../../scripts/push-bundle.mjs";
+import { readPushedBuild, writePushedBuild } from "../src/hmr/pushed-build.js";
 import type { PushedBuild } from "../src/hmr/pushed-build.js";
 import { ShippedImage } from "../src/machines/shipped-image.js";
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
@@ -677,4 +684,272 @@ describe("explicit carried-image activation", () => {
       expect(await cli("verify-committed", corruptRoot, bodyA, "json-2")).toBe(1);
     }
   });
+
+  it.skipIf(process.platform === "win32")(
+    "materializes selected main bytes once in staged lib/dist/hmr so cold boot, M4 host pointers, directory moves, and peer copies agree",
+    async () => {
+      const dir = await tmp("penguin-canonical-main-");
+      const target = `${process.platform}-${process.arch}`;
+      const runtimeName = `@prismshadow/penguin-runtime-node-${target}`;
+
+      // Compile a real multi-file second server entry via scripts/push-bundle.mjs.
+      const srcDir = path.join(dir, "alt-src");
+      await fs.mkdir(srcDir, { recursive: true });
+      await fs.writeFile(
+        path.join(srcDir, "work.ts"),
+        [
+          `import { createHash } from "node:crypto";`,
+          `export function tagWork(input: string): string {`,
+          `  return \`alt-main-app:\${createHash("sha256").update(input).digest("hex").slice(0, 12)}\`;`,
+          `}`,
+          "",
+        ].join("\n"),
+      );
+      const entrySrc = path.join(srcDir, "entry.ts");
+      await fs.writeFile(
+        entrySrc,
+        [
+          `import { tagWork } from "./work.js";`,
+          `const anySchema = {`,
+          `  strictParse: (doc: unknown) => ({ ok: true as const, value: doc === undefined ? {} : doc }),`,
+          `  describe: () => ({ kind: "any" }),`,
+          `};`,
+          `const iface = {`,
+          `  kind: "iface",`,
+          `  name: "platform",`,
+          `  version: 1,`,
+          `  context: anySchema,`,
+          `  methods: ["park", "who", "work"],`,
+          `  children: {},`,
+          `  migrations: {},`,
+          `};`,
+          `const impl = {`,
+          `  create: (_ctx: unknown, context: unknown) => ({`,
+          `    park: () => context,`,
+          `    who: () => "alt-main-app",`,
+          `    work: (input: string) => tagWork(input),`,
+          `  }),`,
+          `};`,
+          `export const hotPlatform = { id: "alt-main-app", iface, impl, context: {} };`,
+          "",
+        ].join("\n"),
+      );
+      const compiledBundle = path.join(dir, "alt-platform.mjs");
+      await compilePushBundle(pushBundleOptions(entrySrc, compiledBundle));
+      const bundleBytes = await fs.readFile(compiledBundle);
+
+      const packTree = async (
+        name: string,
+        top: string,
+        files: Record<string, string | Buffer>,
+        execPaths: string[] = [],
+      ): Promise<Buffer> => {
+        const treeDir = path.join(dir, `src-${name}`);
+        for (const [rel, body] of Object.entries(files)) {
+          const abs = path.join(treeDir, ...rel.split("/"));
+          await fs.mkdir(path.dirname(abs), { recursive: true });
+          await fs.writeFile(abs, body);
+          if (execPaths.includes(rel)) await fs.chmod(abs, 0o755);
+        }
+        const out = path.join(dir, `${name}.tgz`);
+        await tar.c({ gzip: true, cwd: treeDir, file: out }, [top]);
+        return fs.readFile(out);
+      };
+
+      const rtTgz = await packTree(
+        "rt",
+        "package",
+        {
+          "package/bin/node": `#!/bin/sh\nexec "${process.execPath}" "$@"\n`,
+          "package/package.json": JSON.stringify({
+            name: runtimeName,
+            version: "1.0.0",
+            os: [process.platform],
+            cpu: [process.arch],
+            penguin: {
+              kind: "runtime",
+              runtime: "node",
+              executable: "bin/node",
+              os: [process.platform],
+              arch: [process.arch],
+            },
+          }),
+        },
+        ["package/bin/node"],
+      );
+
+      const hostStage = path.join(dir, "src-host");
+      await fs.mkdir(path.join(hostStage, "penguin", "bin"), { recursive: true });
+      await fs.mkdir(path.join(hostStage, "penguin", "lib", "dist"), { recursive: true });
+      await fs.writeFile(path.join(hostStage, "penguin", "bin", "penguin"), "#!/bin/sh\nexit 0\n");
+      await fs.chmod(path.join(hostStage, "penguin", "bin", "penguin"), 0o755);
+      await fs.writeFile(
+        path.join(hostStage, "penguin", "lib", "package.json"),
+        JSON.stringify({ name: "penguin-host", version: "1.0.0" }),
+      );
+      await fs.writeFile(
+        path.join(hostStage, "penguin", "lib", "dist", "penguin.js"),
+        "export {};\n",
+      );
+      await writePushedBuild(
+        path.join(hostStage, "penguin", "lib", "dist", "hmr"),
+        BUILD,
+        new Date(0),
+      );
+      const origHostHarness = JSON.parse(
+        await fs.readFile(
+          path.join(hostStage, "penguin", "lib", "dist", "hmr", "harness.json"),
+          "utf8",
+        ),
+      ) as Manifest;
+      const hostTgzPath = path.join(dir, "host.tgz");
+      await tar.c({ gzip: true, cwd: hostStage, file: hostTgzPath }, ["penguin"]);
+      const hostTgz = await fs.readFile(hostTgzPath);
+
+      const webTgz = await packTree("web", "penguin", {
+        "penguin/web/index.html": "<!doctype html>\n",
+      });
+      const altPkgTgz = await packTree("alt", "package", {
+        "package/package.json": JSON.stringify({
+          name: "@acme/alt-app",
+          version: "1.0.0",
+          type: "module",
+          main: "./dist/index.js",
+        }),
+        "package/dist/index.js": bundleBytes,
+      });
+
+      const blobs = new Map<string, Buffer>();
+      const putBlob = (bytes: Buffer) => {
+        const digest = createHash("sha512").update(bytes).digest();
+        const key = digest.toString("base64url");
+        blobs.set(key, bytes);
+        return `sha512-${digest.toString("base64")}`;
+      };
+      const manifestPath = path.join(dir, "manifest.json");
+      await fs.writeFile(
+        manifestPath,
+        JSON.stringify({
+          schemaVersion: 1,
+          version: "1.0.0",
+          target,
+          main: "@acme/alt-app",
+          packages: [
+            { role: "runtime", name: runtimeName, version: "1.0.0", integrity: putBlob(rtTgz) },
+            {
+              role: "host",
+              name: "@prismshadow/penguin-host",
+              version: "1.0.0",
+              integrity: putBlob(hostTgz),
+            },
+            {
+              role: "web",
+              name: "@prismshadow/penguin-web",
+              version: "1.0.0",
+              integrity: putBlob(webTgz),
+            },
+            {
+              role: "plugin",
+              name: "@acme/alt-app",
+              version: "1.0.0",
+              integrity: putBlob(altPkgTgz),
+            },
+          ],
+        }),
+      );
+
+      const server = http.createServer((req, res) => {
+        const m = /^\/blob\/v1\/sha512:([A-Za-z0-9_-]+)$/.exec(req.url ?? "");
+        const body = m ? blobs.get(m[1]!) : undefined;
+        if (!body) {
+          res.writeHead(404).end();
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/octet-stream" }).end(body);
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      try {
+        const { port } = server.address() as { port: number };
+        const regUrl = `http://127.0.0.1:${port}`;
+        const cacheDir = path.join(dir, "cache");
+
+        const stageA = await bootstrap(manifestPath, regUrl, path.join(dir, "stage-a"), cacheDir);
+        const stageB = await bootstrap(manifestPath, regUrl, path.join(dir, "stage-b"), cacheDir);
+        const carriedA = path.join(stageA.penguinDir, "lib", "dist", "hmr");
+        const carriedB = path.join(stageB.penguinDir, "lib", "dist", "hmr");
+
+        // 1. Canonical platform bytes live directly in staged lib/dist/hmr with identical image IDs.
+        expect(carriedStoreImageId(carriedA)).toBe(carriedStoreImageId(carriedB));
+        const installHarness = JSON.parse(
+          await fs.readFile(path.join(carriedA, "harness.json"), "utf8"),
+        ) as Manifest;
+        expect(installHarness.platform!.bundle).not.toBe(origHostHarness.platform!.bundle);
+        await expect(
+          fs.lstat(path.join(carriedA, origHostHarness.platform!.bundle)),
+        ).rejects.toThrow(/ENOENT/);
+        expect(
+          (await fs.readFile(path.join(carriedA, installHarness.platform!.bundle))).equals(
+            bundleBytes,
+          ),
+        ).toBe(true);
+
+        // 2. Activating Home preserves the exact platform pointer suffix expected by M4 resident checks.
+        const homeDir = path.join(dir, "home");
+        const act = await activateCarriedImage(homeDir, carriedA, { activation: "act-alt-main" });
+        expect(act.kind).toBe("activated");
+        const homeHarness = JSON.parse(
+          await fs.readFile(path.join(homeDir, "hmr", "harness.json"), "utf8"),
+        ) as Manifest;
+        const image = (homeHarness.source as { image?: string }).image!;
+        expect(homeHarness.platform!.bundle).toBe(
+          `store/carried/${image}/${installHarness.platform!.bundle.slice("store/".length)}`,
+        );
+
+        // 3. Relocating BOTH stopped install and stopped Home (and deleting install) still boots alt-main-app.
+        const relocated = path.join(dir, "portable-copy");
+        await fs.mkdir(relocated);
+        const movedInstall = path.join(relocated, "install");
+        const movedHome = path.join(relocated, "home");
+        await fs.rename(stageA.penguinDir, movedInstall);
+        await fs.rename(homeDir, movedHome);
+        await fs.rm(movedInstall, { recursive: true, force: true });
+
+        const hmr = new HmrHost<{
+          park(): Record<string, never>;
+          who(): string;
+          work(s: string): string;
+        }>(movedHome, PACKAGED as never);
+        try {
+          const booted = await hmr.ensure();
+          expect(hmr.currentImplId()).toBe("alt-main-app");
+          expect(booted.api.who()).toBe("alt-main-app");
+          expect(booted.api.work("portable-bytes")).toMatch(/^alt-main-app:[0-9a-f]{12}$/);
+        } finally {
+          hmr.dispose();
+        }
+
+        // 4. Peer hand-over via readPushedBuild -> writePushedBuild boots the exact same carried app.
+        const forwarded = readPushedBuild(movedHome);
+        expect(forwarded).not.toBeNull();
+        const peerBody = JSON.parse(zlib.gunzipSync(forwarded!).toString("utf8")) as PushedBuild;
+        const peerHome = path.join(dir, "peer-home");
+        await writePushedBuild(path.join(peerHome, "hmr"), peerBody, new Date(0));
+        const peerHmr = new HmrHost<{
+          park(): Record<string, never>;
+          who(): string;
+          work(s: string): string;
+        }>(peerHome, PACKAGED as never);
+        try {
+          const peerBooted = await peerHmr.ensure();
+          expect(peerHmr.currentImplId()).toBe("alt-main-app");
+          expect(peerBooted.api.who()).toBe("alt-main-app");
+          expect(peerBooted.api.work("peer-copy")).toMatch(/^alt-main-app:[0-9a-f]{12}$/);
+        } finally {
+          peerHmr.dispose();
+        }
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+  );
 });

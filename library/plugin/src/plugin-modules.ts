@@ -33,8 +33,6 @@
  * host claimed per call — so the generation that started a request may finish it after `ensure`
  * re-assembled the App.
  */
-import type { DatabaseSync } from "node:sqlite";
-import type { Db } from "@prismshadow/penguin-library-db";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import {
   effectivePluginTable,
@@ -42,7 +40,6 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-auth";
-import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
@@ -112,14 +109,16 @@ const BOOT_FAILED =
 export class PluginModulesService implements PluginModules {
   readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
 
-  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+  constructor(
+    apply: (change: ReassemblyChange) => Promise<boolean>,
+    private readonly machineId: string,
+  ) {
     this.#apply = apply;
   }
 
   @Use() private readonly config!: PluginProcessConfig;
   @Use() private readonly hmr!: PluginHmr;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly db!: Db;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
@@ -130,11 +129,9 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: PluginLog;
   @Use() private readonly clock!: PluginClock;
-  private machineId = "";
   private tables!: PluginTableEdits;
 
   setup() {
-    this.machineId = new MachinesRepo(this.db as unknown as DatabaseSync).ownId();
     this.tables = pluginTableEdits({
       machineId: this.machineId,
       projectConfig: this.projectConfig,
@@ -203,6 +200,17 @@ export class PluginModulesService implements PluginModules {
     }
     if (changed) this.announce(projectId);
     return actions;
+  }
+
+  async enableBuiltinPackage(pkg: string): Promise<boolean> {
+    if (this.running().loaded.has(pkg)) return true;
+    if (!(await isBuiltin(pkg, this.bases()))) return false;
+    const projectIds = await listProjectIds(this.config.root);
+    const projectId = projectIds[0];
+    if (projectId === undefined) return false;
+    await this.tables.edit(projectId, (tables) => withOwnListing(tables, this.machineId, [pkg]));
+    this.announce(projectId);
+    return (await this.effective(projectId))[pkg] !== undefined;
   }
 
   async preinstall(projectId: string): Promise<void> {

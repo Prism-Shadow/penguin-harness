@@ -42,6 +42,53 @@ function isExactSemver(version: string): boolean {
   return canonical === version;
 }
 
+export type DepVersionOp = "=" | ">=" | ">";
+
+export interface ParsedDepVersionConstraint {
+  readonly op: DepVersionOp;
+  readonly version: string;
+}
+
+/** Whether `name` is a pure valid npm package name (no `@version` suffix). */
+export function isValidDepPackageName(name: string): boolean {
+  return (
+    name.length > 0 &&
+    name === name.trim() &&
+    name.length <= MAX_NPM_NAME_LENGTH &&
+    NPM_PACKAGE_NAME.test(name)
+  );
+}
+
+/**
+ * Parses a required PRFC-0027 dependency version constraint: strictly `=v`, `>=v`, or `>v`
+ * where `v` is an exact canonical SemVer (`major.minor.patch[-pre][+build]`).
+ * Returns `null` for bare versions, `^`, `~`, `*`, whitespace, or invalid SemVer.
+ */
+export function parseDepVersionConstraint(constraint: string): ParsedDepVersionConstraint | null {
+  if (constraint.length === 0 || constraint !== constraint.trim()) return null;
+  let op: DepVersionOp;
+  let version: string;
+  if (constraint.startsWith(">=")) {
+    op = ">=";
+    version = constraint.slice(2);
+  } else if (constraint.startsWith(">")) {
+    op = ">";
+    version = constraint.slice(1);
+  } else if (constraint.startsWith("=")) {
+    op = "=";
+    version = constraint.slice(1);
+  } else {
+    return null;
+  }
+  if (!isExactSemver(version)) return null;
+  return { op, version };
+}
+
+/** Whether `constraint` is a valid PRFC-0027 dependency version constraint (`=v`, `>=v`, or `>v`). */
+export function isValidDepVersionConstraint(constraint: string): boolean {
+  return parseDepVersionConstraint(constraint) !== null;
+}
+
 /** Whether `specifier` is a valid npm package name or `<npm-package-name>@<exact-semver>`. */
 export function isValidDepPackageSpecifier(specifier: string): boolean {
   if (specifier.length === 0 || specifier !== specifier.trim()) return false;
@@ -72,6 +119,7 @@ export interface PluginDeclaration {
 /** One static dependency entry projected into `ifaces.json#deps` (PRFC-0027). */
 export interface PluginTableDep {
   package: string;
+  version: string;
   when?: string;
   features?: readonly string[];
 }
@@ -203,10 +251,15 @@ export function parsePluginTable(text: string, file: string): PluginTable {
       if (
         !isRecord(rawDep) ||
         typeof rawDep.package !== "string" ||
-        !isValidDepPackageSpecifier(rawDep.package)
+        !isValidDepPackageName(rawDep.package)
       ) {
         throw new Error(
-          `${file}#deps[${i}].package: expected a valid npm package name or exact <name>@<semver>`,
+          `${file}#deps[${i}].package: expected a valid npm package name (put the version constraint in 'version')`,
+        );
+      }
+      if (typeof rawDep.version !== "string" || !isValidDepVersionConstraint(rawDep.version)) {
+        throw new Error(
+          `${file}#deps[${i}].version: required and must be '=v', '>=v', or '>v' with an exact semver`,
         );
       }
       if (rawDep.when !== undefined) {
@@ -250,6 +303,7 @@ export function parsePluginTable(text: string, file: string): PluginTable {
       }
       deps.push({
         package: rawDep.package,
+        version: rawDep.version,
         ...(rawDep.when !== undefined ? { when: rawDep.when } : {}),
         ...(rawDep.features !== undefined ? { features: rawDep.features } : {}),
       });
@@ -287,33 +341,72 @@ export function readPluginTable(dir: string): PluginTable | null {
   return parsePluginTable(text, file);
 }
 
+const ROOT_EXPORT_CONDITIONS = new Set(["node", "node-addons", "import", "module-sync", "default"]);
+
+// Matches Node ESM PACKAGE_TARGET_RESOLVE for root imports:
+// - unmatched condition branches return undefined and fall through;
+// - null or invalid targets return null and block subsequent condition keys;
+// - arrays try elements in order (skipping unmatched and null/invalid fallbacks, empty -> null).
+function selectRootCondition(value: unknown): string | null | undefined {
+  if (typeof value === "string") {
+    if (!value.startsWith("./")) return null;
+    const segments = value.slice(2).split("/");
+    return segments.some((s) => s === "." || s === ".." || s === "node_modules") ? null : value;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+    let sawNull = false;
+    for (const item of value) {
+      const hit = selectRootCondition(item);
+      if (typeof hit === "string") return hit;
+      if (hit === null) sawNull = true;
+    }
+    return sawNull ? null : undefined;
+  }
+  if (!isRecord(value)) return null;
+  for (const [key, nested] of Object.entries(value)) {
+    if (!ROOT_EXPORT_CONDITIONS.has(key)) continue;
+    const hit = selectRootCondition(nested);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 /**
- * The file an `import "<name>"` of the package at `dir` would load: `exports["."]` — a string, or
- * its `import` / `node` / `default` condition — else `main` (with `.js` supplied when it is written
- * without one), else `index.js`. Null when the package.json will not read. The file may not
- * exist: a package that carries only content has no entry at all.
+ * The file an `import "<name>"` of the package at `dir` would load: `exports` root target
+ * (`"."`, string, array fallback, or conditional object matching Node ESM default conditions;
+ * `null` when `exports` omits `"."` or blocks the root) — else `main` (with `.js` supplied when
+ * written without one), else `index.js`. Null when the package.json will not read. The file may
+ * not exist: a package that carries only content has no entry at all.
  */
 export function packageEntry(dir: string): string | null {
   let pkg: { exports?: unknown; main?: unknown };
   try {
-    pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as typeof pkg;
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as unknown;
+    if (!isRecord(raw)) return null;
+    pkg = raw as typeof pkg;
   } catch {
     return null;
   }
-  const condition = (value: unknown): string | null => {
-    if (typeof value === "string") return value;
-    if (value === null || typeof value !== "object") return null;
-    const v = value as Record<string, unknown>;
-    return condition(v.import) ?? condition(v.node) ?? condition(v.default) ?? null;
-  };
-  let rel: string | null = null;
   const exp = pkg.exports;
-  if (typeof exp === "string") rel = exp;
-  else if (exp !== null && typeof exp === "object") {
-    const table = exp as Record<string, unknown>;
-    rel = condition("." in table ? table["."] : table);
+  if (exp !== undefined && exp !== null) {
+    let rel: string | null | undefined;
+    if (typeof exp === "string" || Array.isArray(exp)) {
+      rel = selectRootCondition(exp);
+    } else if (isRecord(exp)) {
+      const keys = Object.keys(exp);
+      if (keys.length > 0 && keys.every((k) => k.startsWith("."))) {
+        rel = Object.hasOwn(exp, ".") ? selectRootCondition(exp["."]) : null;
+      } else if (keys.length > 0 && keys.every((k) => !k.startsWith("."))) {
+        rel = selectRootCondition(exp);
+      } else {
+        rel = null;
+      }
+    }
+    if (typeof rel !== "string") return null;
+    return path.resolve(dir, rel);
   }
-  rel ??= typeof pkg.main === "string" ? pkg.main : "./index.js";
+  const rel = typeof pkg.main === "string" ? pkg.main : "./index.js";
   const file = path.resolve(dir, rel);
   if (!fs.existsSync(file) && path.extname(file) === "" && fs.existsSync(`${file}.js`)) {
     return `${file}.js`;

@@ -18,7 +18,7 @@
 #                              installation beside the one the command belongs to
 #   --keep-download           keep the verified download in <install dir>/.cache/download after a successful
 #                              install (by default it is deleted once the install works)
-#   --manifest <path|url>     install or update from a pinned release manifest.tsv (requires --registry; linux-x64)
+#   --manifest <path|url>     install or update from a pinned release manifest.json (requires --registry; packed POSIX installer)
 #   --registry <url>          content-addressed blob registry base URL (HTTPS, or loopback HTTP fixture)
 #   PENGUIN_HOME=<dir>        data root activated by --manifest (default ~/.penguin/data)
 #   --start                   start the installed `bin/penguin server` after a successful install
@@ -57,17 +57,26 @@ MODIFY_PATH=1
 KEEP_DOWNLOAD=0
 UNIVERSAL=0
 ARCHIVE="${PENGUIN_ARCHIVE:-}"
-MANIFEST_SPEC="${PENGUIN_MANIFEST:-}"
-REGISTRY_BASE="${PENGUIN_REGISTRY:-}"
+MANIFEST_REQUESTED=0
+if [ "${PENGUIN_MANIFEST+set}" = "set" ]; then
+  MANIFEST_REQUESTED=1
+  MANIFEST_SPEC="$PENGUIN_MANIFEST"
+else
+  MANIFEST_SPEC=""
+fi
+if [ "${PENGUIN_REGISTRY+set}" = "set" ]; then
+  MANIFEST_REQUESTED=1
+  REGISTRY_BASE="$PENGUIN_REGISTRY"
+else
+  REGISTRY_BASE=""
+fi
 MANIFEST_MODE=0
 MANIFEST_HOST_VERSION=""
 TARGET_HOME=""
 ACTIVATE_HOME=0
-HOME_ACTIVATING=0
-HOME_ACT_ID=""
 CARRIED_IMAGE_MOD_REL="lib/node_modules/@prismshadow/penguin-server/dist/carried-image.js"
 START_SERVER=0
-RUNTIME_PACKAGE_NAME="@prismshadow/penguin-runtime-node-linux-x64"
+RUNTIME_PACKAGE_NAME=""
 SOURCE_MODE="${PENGUIN_DOWNLOAD_SOURCE:-auto}"
 DOWNLOAD_BASE_URL="${PENGUIN_DOWNLOAD_BASE_URL:-}"
 DOWNLOAD_FALLBACK_BASE_URL="${PENGUIN_DOWNLOAD_FALLBACK_BASE_URL:-}"
@@ -104,6 +113,14 @@ PAYLOAD_NAME="payload.tar.gz"
 # The release workflow replaces this token with the immutable tag before publishing both the
 # standalone installer and the copies sealed inside the Linux, macOS and universal bundles.
 EMBEDDED_RELEASE_VERSION="__PENGUIN_RELEASE_VERSION__"
+# Stamped by scripts/pack-installer.mjs (installer SHA-512, optional HTTPS URL, target, and bootstrap runtime pin).
+PINNED_INSTALLER_SHA512="__PENGUIN_INSTALLER_SHA512__"
+PINNED_INSTALLER_URL="__PENGUIN_INSTALLER_URL__"
+PINNED_TARGET="__PENGUIN_TARGET__"
+PINNED_RUNTIME_VERSION="__PENGUIN_RUNTIME_VERSION__"
+PINNED_RUNTIME_INTEGRITY="__PENGUIN_RUNTIME_INTEGRITY__"
+PINNED_RUNTIME_BLOB_KEY="__PENGUIN_RUNTIME_BLOB_KEY__"
+PINNED_RUNTIME_SHA512="__PENGUIN_RUNTIME_SHA512__"
 
 fail() {
   echo "error: $1" >&2
@@ -205,14 +222,28 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     --manifest)
-      [ $# -ge 2 ] || fail "--manifest requires a local path or HTTPS URL"
+      [ $# -ge 2 ] && [ -n "$2" ] || fail "--manifest requires a local path or HTTPS URL"
       MANIFEST_SPEC="$2"
+      MANIFEST_REQUESTED=1
       shift 2
       ;;
+    --manifest=*)
+      MANIFEST_SPEC="${1#--manifest=}"
+      [ -n "$MANIFEST_SPEC" ] || fail "--manifest requires a local path or HTTPS URL"
+      MANIFEST_REQUESTED=1
+      shift
+      ;;
     --registry)
-      [ $# -ge 2 ] || fail "--registry requires a registry base URL"
+      [ $# -ge 2 ] && [ -n "$2" ] || fail "--registry requires a registry base URL"
       REGISTRY_BASE="$2"
+      MANIFEST_REQUESTED=1
       shift 2
+      ;;
+    --registry=*)
+      REGISTRY_BASE="${1#--registry=}"
+      [ -n "$REGISTRY_BASE" ] || fail "--registry requires a registry base URL"
+      MANIFEST_REQUESTED=1
+      shift
       ;;
     --start)
       START_SERVER=1
@@ -241,13 +272,19 @@ if [ "$UNIVERSAL" -eq 0 ]; then
 fi
 ASSET="penguin-$TARGET.tar.gz"
 
-if [ -n "$MANIFEST_SPEC" ] || [ -n "$REGISTRY_BASE" ]; then
-  [ -n "$MANIFEST_SPEC" ] || fail "--registry requires --manifest PATH_OR_HTTPS"
-  [ -n "$REGISTRY_BASE" ] || fail "--manifest requires --registry BASE"
+if [ "$MANIFEST_REQUESTED" -eq 1 ]; then
+  [ -n "$MANIFEST_SPEC" ] || fail "--manifest/PENGUIN_MANIFEST must not be empty (and requires --registry BASE)"
+  [ -n "$REGISTRY_BASE" ] || fail "--registry/PENGUIN_REGISTRY must not be empty (and requires --manifest PATH_OR_HTTPS)"
   [ -z "$ARCHIVE" ] || fail "--manifest cannot be combined with --archive/PENGUIN_ARCHIVE"
   [ -z "$VERSION" ] || fail "--manifest cannot be combined with --version/PENGUIN_VERSION"
   [ "$UNIVERSAL" -eq 0 ] || fail "--manifest cannot be combined with --universal"
-  [ "$TARGET" = "linux-x64" ] || fail "--manifest mode supports only linux-x64 (detected $TARGET)"
+  case "$PINNED_TARGET" in
+    linux-x64 | linux-arm64 | darwin-x64 | darwin-arm64) ;;
+    *) fail "manifest mode requires packed install.sh with pinned POSIX target" ;;
+  esac
+  [ "$TARGET" = "$PINNED_TARGET" ] \
+    || fail "packed installer targets $PINNED_TARGET, but this host is $TARGET"
+  RUNTIME_PACKAGE_NAME="@prismshadow/penguin-runtime-node-$PINNED_TARGET"
   validate_registry_base "$REGISTRY_BASE"
   if [ "${PENGUIN_HOME+set}" = "set" ]; then
     [ -n "$PENGUIN_HOME" ] || fail "PENGUIN_HOME must not be empty"
@@ -264,6 +301,12 @@ if [ -n "$MANIFEST_SPEC" ] || [ -n "$REGISTRY_BASE" ]; then
     /*) ;;
     *) TARGET_HOME="$(pwd)/$TARGET_HOME" ;;
   esac
+  while [ "$TARGET_HOME" != "/" ]; do
+    case "$TARGET_HOME" in
+      */) TARGET_HOME="${TARGET_HOME%/}" ;;
+      *) break ;;
+    esac
+  done
   MANIFEST_MODE=1
 fi
 if [ -n "$ARCHIVE" ] && [ -n "$VERSION" ]; then
@@ -375,47 +418,63 @@ run_carried_image_cli() {
     -- "$rci_mod" "$@"
 }
 
-new_activation_id() {
-  nai_hex=""
-  if [ -r /dev/urandom ]; then
-    nai_hex="$(od -An -tx1 -N8 /dev/urandom 2>/dev/null | tr -d ' \t\r\n')"
-  fi
-  case "$nai_hex" in
-    '' | *[!0-9a-f]*) nai_hex="$(date +%s 2>/dev/null || printf 0)-$$" ;;
+# True only when $1 is genuinely absent (under an accessible directory ancestor) or an
+# existing, non-symlink, accessible, completely empty directory.
+is_pristine_empty_home() {
+  iph_path="$1"
+  case "$iph_path" in
+    '' | */. | */..) return 1 ;;
   esac
-  printf '%s\n' "$nai_hex"
+  [ ! -L "$iph_path" ] || return 1
+  if [ -e "$iph_path" ]; then
+    [ -d "$iph_path" ] && [ -r "$iph_path" ] && [ -x "$iph_path" ] || return 1
+    for iph_entry in "$iph_path"/* "$iph_path"/.[!.]* "$iph_path"/..?*; do
+      [ -e "$iph_entry" ] || [ -L "$iph_entry" ] || continue
+      return 1
+    done
+    return 0
+  fi
+  iph_anc="$iph_path"
+  while [ "$iph_anc" != "/" ]; do
+    iph_anc="$(dirname -- "$iph_anc")"
+    if [ -L "$iph_anc" ] && [ ! -e "$iph_anc" ]; then
+      return 1
+    fi
+    if [ -e "$iph_anc" ]; then
+      [ -d "$iph_anc" ] && [ -x "$iph_anc" ] || return 1
+      return 0
+    fi
+  done
+  return 0
 }
 
-# Shared commit/rollback decision for an active or interrupted Home activation.
-# Returns: 0 = committed, 10 = definite uncommitted (persisted `rollback` in journal), 1 = indeterminate.
-resolve_home_swap_decision() {
-  rhs_old="$1"
-  rhs_home="$2"
-  rhs_activation="${3:-}"
-  if [ -n "$rhs_old" ] && [ -f "$rhs_old/.committed" ]; then
-    return 0
+# Resolve the same journal after a signal, child failure or restart. A verified Home
+# receipt is authoritative even if the marker could not be written. Record rollback
+# before moving any files: the move itself can remove the verifier.
+settle_swap() {
+  ss_backup="$1"
+  ss_committed=1
+  [ ! -f "$ss_backup/.committed" ] || return 0
+  ss_committed=0
+  [ -f "$ss_backup/.swap-journal" ] || return 0
+  ss_home="" ss_activation=""
+  while IFS= read -r ss_line; do
+    case "$ss_line" in
+      activation=*) ss_activation="${ss_line#activation=}" ;;
+      home=*) ss_home="${ss_line#home=}" ;;
+      rollback) return 0 ;;
+    esac
+  done < "$ss_backup/.swap-journal" || return 1
+  [ -n "$ss_home" ] || return 0
+  [ -n "$ss_activation" ] && [ -x "$INSTALL_DIR/node/bin/node" ] \
+    && [ -f "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ] && [ ! -L "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ] || return 1
+  if run_carried_image_cli "$INSTALL_DIR/node/bin/node" "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" \
+    verify-committed "$ss_home" "$INSTALL_DIR/lib/dist/hmr" "$ss_activation"; then
+    ss_committed=1
+  else
+    [ "$?" -eq 10 ] || return 1
+    printf 'rollback\n' >> "$ss_backup/.swap-journal"
   fi
-  if [ -z "$rhs_activation" ] \
-    || [ ! -x "$INSTALL_DIR/node/bin/node" ] \
-    || [ ! -f "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ] \
-    || [ -L "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ]; then
-    return 1
-  fi
-  rhs_status=0
-  run_carried_image_cli "$INSTALL_DIR/node/bin/node" "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" \
-    verify-committed "$rhs_home" "$INSTALL_DIR/lib/dist/hmr" "$rhs_activation" || rhs_status=$?
-  if [ "$rhs_status" -eq 0 ]; then
-    [ -z "$rhs_old" ] || : > "$rhs_old/.committed" 2>/dev/null || :
-    return 0
-  fi
-  if [ "$rhs_status" -eq 10 ]; then
-    [ -n "$rhs_old" ] && [ -f "$rhs_old/.swap-journal" ] || return 1
-    if ! grep -qx "rollback" "$rhs_old/.swap-journal" 2>/dev/null; then
-      printf 'rollback\n' >> "$rhs_old/.swap-journal" || return 1
-    fi
-    return 10
-  fi
-  return 1
 }
 
 rollback_install() {
@@ -460,16 +519,10 @@ cleanup() {
   set +e
   rollback_ok=1
   if [ "$SWAP_ACTIVE" -eq 1 ]; then
-    if [ "$HOME_ACTIVATING" -eq 1 ]; then
-      cl_decision=0
-      resolve_home_swap_decision "$OLD_DIR" "$TARGET_HOME" "$HOME_ACT_ID" || cl_decision=$?
-      if [ "$cl_decision" -eq 10 ]; then
-        rollback_install || rollback_ok=0
-      elif [ "$cl_decision" -ne 0 ]; then
-        # Indeterminate: keep journal & backup intact without mutation.
-        rollback_ok=0
-      fi
-    elif [ -z "$OLD_DIR" ] || [ ! -f "$OLD_DIR/.committed" ]; then
+    if ! settle_swap "$OLD_DIR"; then
+      echo "error: could not verify Home activation; backup and journal kept intact in $OLD_DIR." >&2
+      rollback_ok=0
+    elif [ "$ss_committed" -eq 0 ]; then
       rollback_install || rollback_ok=0
     fi
   fi
@@ -581,31 +634,11 @@ acquire_install_lock() {
 recover_interrupted_swaps() {
   for rs_old in "$INSTALL_DIR"/.old.*; do
     [ -d "$rs_old" ] || continue
-    if [ -f "$rs_old/.committed" ]; then
+    settle_swap "$rs_old" \
+      || fail "could not verify Home activation; backup and journal kept intact in $rs_old."
+    if [ "$ss_committed" -eq 1 ]; then
       rm -rf "$rs_old"
       continue
-    fi
-    rs_home=""
-    rs_activation=""
-    rs_rollback_marked=0
-    if [ -f "$rs_old/.swap-journal" ]; then
-      while IFS= read -r rs_line; do
-        case "$rs_line" in
-          home=*) rs_home="${rs_line#home=}" ;;
-          activation=*) rs_activation="${rs_line#activation=}" ;;
-          rollback) rs_rollback_marked=1 ;;
-        esac
-      done < "$rs_old/.swap-journal"
-    fi
-    if [ -n "$rs_home" ] && [ "$rs_rollback_marked" -eq 0 ]; then
-      rs_decision=0
-      resolve_home_swap_decision "$rs_old" "$rs_home" "$rs_activation" || rs_decision=$?
-      if [ "$rs_decision" -eq 0 ]; then
-        rm -rf "$rs_old"
-        continue
-      elif [ "$rs_decision" -ne 10 ]; then
-        fail "interrupted install backup $rs_old could not verify Home activation for $rs_home; backup and journal kept intact in $INSTALL_DIR."
-      fi
     fi
     echo "Restoring the installation an interrupted install left half replaced ..."
     rs_journal=0
@@ -806,27 +839,6 @@ file_matches_sha512() {
   [ -f "$1" ] && [ ! -L "$1" ] && [ "$(sha512_file "$1")" = "$2" ]
 }
 
-# Decodes sha512-<base64> SRI to 128 lowercase hex chars via standard Linux base64/od tools.
-sri_sha512_to_hex() {
-  sth_b64="${1#sha512-}"
-  [ "$1" != "$sth_b64" ] || return 1
-  if command -v base64 >/dev/null 2>&1; then
-    sth_hex="$(printf '%s\n' "$sth_b64" | base64 -d 2>/dev/null | od -An -tx1 -v | tr -d ' \t\r\n')"
-  elif command -v openssl >/dev/null 2>&1; then
-    sth_hex="$(printf '%s' "$sth_b64" | openssl base64 -d -A 2>/dev/null | od -An -tx1 -v | tr -d ' \t\r\n')"
-  else
-    fail "base64 or openssl is required for SHA-512 SRI verification"
-  fi
-  case "$sth_hex" in '' | *[!0-9a-f]*) return 1 ;; esac
-  [ "${#sth_hex}" -eq 128 ] || return 1
-  printf '%s\n' "$sth_hex"
-}
-
-sri_sha512_to_blob_key() {
-  ssbk_b64="${1#sha512-}"
-  printf '%s\n' "${ssbk_b64%==}" | tr '+/' '-_'
-}
-
 curl_safe_url() {
   csu_url="$1"; csu_out="$2"; csu_mode="$3"
   if [ "$csu_mode" = "manifest" ]; then
@@ -839,8 +851,12 @@ curl_safe_url() {
     return $?
   fi
   is_loopback_http_url "$csu_url" || fail "disallowed URL (HTTPS required, or loopback HTTP fixture): $csu_url"
-  csu_eff="$(curl -fsSL --proto '=http' --proto-redir '=http' "$@" -w '%{url_effective}' "$csu_url" -o "$csu_out")" || return 1
-  is_loopback_http_url "$csu_eff" || { rm -f "$csu_out"; fail "refused non-loopback HTTP redirect to $csu_eff"; }
+  csu_code="$(curl -fsS --proto '=http' --max-redirs 0 "$@" -w '%{http_code}' "$csu_url" -o "$csu_out")" || { rm -f "$csu_out"; return 1; }
+  case "$csu_code" in
+    2??) ;;
+    3??) rm -f "$csu_out"; fail "refused HTTP redirect ($csu_code) for loopback URL: $csu_url" ;;
+    *) rm -f "$csu_out"; fail "unexpected HTTP status ($csu_code) for loopback URL: $csu_url" ;;
+  esac
 }
 
 fetch_manifest_file() {
@@ -866,43 +882,6 @@ fetch_manifest_file() {
   esac
 }
 
-# Reads header target, line 2 runtime pin, and host version pin; bundled bootstrap validates the full manifest.
-read_manifest_runtime_pin() {
-  rmr_file="$1"
-  [ -s "$rmr_file" ] || fail "manifest is empty"
-  tr -d '\r' < "$rmr_file" | cmp -s - "$rmr_file" || fail "manifest must use LF line endings without CR"
-  tr -d '\000' < "$rmr_file" | cmp -s - "$rmr_file" || fail "manifest must not contain NUL bytes"
-  rmr_meta="$TMP/manifest.meta"
-  LC_ALL=C awk -F '\t' -v target="$TARGET" -v rpkg="$RUNTIME_PACKAGE_NAME" '
-    function bad(m) { print m > "/dev/stderr"; err = 1; exit 1 }
-    NR == 1 {
-      if (NF != 4 || $1 != "penguin-harness" || $2 != "1" || $3 == "" || $4 != target) bad("invalid manifest header or target")
-      rel = $3; next
-    }
-    NR == 2 {
-      if (NF != 4 || $1 != "runtime" || $2 != rpkg || $3 == "") bad("manifest line 2 must pin runtime " rpkg)
-      if (substr($4, 1, 7) != "sha512-") bad("invalid runtime sha512 integrity")
-      b64 = substr($4, 8)
-      if (length(b64) != 88 || substr(b64, 87, 2) != "==" || substr(b64, 1, 86) !~ /^[A-Za-z0-9+\/]+$/ || index("AQgw", substr(b64, 86, 1)) == 0) {
-        bad("invalid runtime sha512 integrity")
-      }
-      rver = $3; rint = $4; ok = 1; next
-    }
-    $1 == "host" {
-      if (NF != 4 || $3 == "") bad("invalid manifest host pin")
-      hcount++; hver = $3
-    }
-    END {
-      if (err || !ok) exit 1
-      if (hcount != 1 || hver == "") bad("manifest must contain exactly one host version pin")
-      printf "%s\t%s\t%s\t%s\n", rel, rver, rint, hver
-    }
-  ' "$rmr_file" > "$rmr_meta" || fail "manifest header/runtime/host validation failed"
-  IFS='	' read -r MANIFEST_RELEASE_VERSION RUNTIME_VERSION RUNTIME_INTEGRITY MANIFEST_HOST_VERSION < "$rmr_meta" \
-    && [ -n "$MANIFEST_HOST_VERSION" ] \
-    || fail "failed to read runtime/host pin from manifest"
-}
-
 # Manifest-mode --version contract: exact X, vX, or vX-g<hex> against the host row pin.
 cli_version_matches_host_pin() {
   cvm_actual="$1"
@@ -924,50 +903,79 @@ cli_version_matches_host_pin() {
   return 1
 }
 
-# Extracts only the two known regular runtime bootstrap files from the SHA-512-verified tarball.
-extract_runtime_bootstrap() {
-  erb_blob="$1"; erb_dir="$2"
-  erb_list="$TMP/runtime-entry.list"
-  tar -tvzf "$erb_blob" package/bin/node package/bootstrap.mjs > "$erb_list" 2>/dev/null \
-    || fail "runtime package missing package/bin/node or package/bootstrap.mjs"
-  LC_ALL=C awk '
-    { if (substr($0, 1, 1) != "-") { err = 1; exit 1 }; n++ }
-    END { if (err || n != 2) exit 1 }
-  ' "$erb_list" || fail "runtime bootstrap entries must be two regular files"
-  mkdir -p "$erb_dir"
-  tar -xzf "$erb_blob" -C "$erb_dir" package/bin/node package/bootstrap.mjs \
-    || fail "failed to extract runtime bootstrap files"
-  [ -d "$erb_dir/package" ] && [ ! -L "$erb_dir/package" ] \
-    && [ -d "$erb_dir/package/bin" ] && [ ! -L "$erb_dir/package/bin" ] \
-    && [ -f "$erb_dir/package/bin/node" ] && [ ! -L "$erb_dir/package/bin/node" ] && [ -x "$erb_dir/package/bin/node" ] \
-    && [ -f "$erb_dir/package/bootstrap.mjs" ] && [ ! -L "$erb_dir/package/bootstrap.mjs" ] \
-    || fail "extracted runtime bootstrap files are invalid"
+# Copies sibling installer.mjs (or fetches optional pinned HTTPS URL) into $TMP and verifies SHA-512.
+stage_verified_installer() {
+  for svi_hash in "$PINNED_INSTALLER_SHA512" "$PINNED_RUNTIME_SHA512"; do
+    case "$svi_hash" in '' | *[!0123456789abcdef]*) fail "manifest mode requires packed install.sh with SHA-512 pin" ;; esac
+    [ "${#svi_hash}" -eq 128 ] || fail "manifest mode requires packed install.sh with SHA-512 pin"
+  done
+  VERIFIED_INSTALLER="$(CDPATH= cd -- "$TMP" && pwd -P)/installer.mjs"
+  svi_sibling=""
+  if [ -f "$0" ] && [ "$(basename -- "$0")" = "install.sh" ]; then
+    svi_sibling="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)/installer.mjs"
+  fi
+  if [ -n "$svi_sibling" ] && { [ -e "$svi_sibling" ] || [ -L "$svi_sibling" ]; }; then
+    [ -f "$svi_sibling" ] || fail "sibling installer.mjs is not a regular file: $svi_sibling"
+    cat < "$svi_sibling" > "$VERIFIED_INSTALLER" || fail "failed to copy sibling installer.mjs"
+  elif [ -n "$PINNED_INSTALLER_URL" ]; then
+    is_valid_https_url "$PINNED_INSTALLER_URL" || fail "pinned installer URL must be HTTPS"
+    curl_safe_url "$PINNED_INSTALLER_URL" "$VERIFIED_INSTALLER" blob || fail "failed to download pinned installer.mjs"
+  else
+    fail "manifest mode requires sibling installer.mjs next to install.sh or a build-time HTTPS installer URL"
+  fi
+  file_matches_sha512 "$VERIFIED_INSTALLER" "$PINNED_INSTALLER_SHA512" \
+    || fail "SHA-512 checksum mismatch for installer.mjs."
 }
 
-# Stages $TMP/penguin/{bin,lib,web,node} from a pinned manifest using only the bundled runtime.
+# Extracts only the regular package/bin/node binary from the SHA-512-verified runtime tarball.
+extract_runtime_node() {
+  ern_blob="$1"; ern_dir="$2"
+  ern_list="$TMP/runtime-entry.list"
+  tar -tvzf "$ern_blob" package/bin/node > "$ern_list" 2>/dev/null \
+    || fail "runtime package missing package/bin/node"
+  LC_ALL=C awk '
+    { if (substr($0, 1, 1) != "-") { err = 1; exit 1 }; n++ }
+    END { if (err || n != 1) exit 1 }
+  ' "$ern_list" || fail "runtime entry package/bin/node must be a single regular file"
+  mkdir -p "$ern_dir"
+  tar -xzf "$ern_blob" -C "$ern_dir" package/bin/node \
+    || fail "failed to extract runtime node binary"
+  [ -d "$ern_dir/package" ] && [ ! -L "$ern_dir/package" ] \
+    && [ -d "$ern_dir/package/bin" ] && [ ! -L "$ern_dir/package/bin" ] \
+    && [ -f "$ern_dir/package/bin/node" ] && [ ! -L "$ern_dir/package/bin/node" ] && [ -x "$ern_dir/package/bin/node" ] \
+    || fail "extracted runtime node binary is invalid"
+}
+
+# Stages $TMP/penguin/{bin,lib,web,node} from a pinned manifest.json using verified installer.mjs and pinned runtime node.
 stage_from_manifest() {
-  MANIFEST_LOCAL="$TMP/manifest.tsv"
+  stage_verified_installer
+  case "$PINNED_RUNTIME_VERSION" in
+    '' | '__PENGUIN_RUNTIME_VERSION__' | *[!0-9A-Za-z.+-]*)
+      fail "manifest mode requires packed install.sh with pinned runtime version"
+      ;;
+  esac
+  case "$PINNED_RUNTIME_BLOB_KEY" in
+    '' | *[!0-9A-Za-z_-]*) fail "manifest mode requires packed install.sh with pinned runtime blob key" ;;
+  esac
+
+  MANIFEST_LOCAL="$TMP/manifest.json"
   fetch_manifest_file "$MANIFEST_SPEC" "$MANIFEST_LOCAL"
-  read_manifest_runtime_pin "$MANIFEST_LOCAL"
 
-  RUNTIME_HEX="$(sri_sha512_to_hex "$RUNTIME_INTEGRITY")" || fail "invalid runtime SHA-512 integrity"
-  RUNTIME_KEY="$(sri_sha512_to_blob_key "$RUNTIME_INTEGRITY")"
-  RUNTIME_BLOB="$BLOB_CACHE_DIR/sha512-$RUNTIME_KEY.tgz"
-
+  RUNTIME_BLOB="$BLOB_CACHE_DIR/sha512-$PINNED_RUNTIME_BLOB_KEY.tgz"
   mkdir -p "$BLOB_CACHE_DIR" || fail "cannot create blob cache directory in $INSTALL_DIR"
-  if file_matches_sha512 "$RUNTIME_BLOB" "$RUNTIME_HEX"; then
-    echo "Using cached runtime $RUNTIME_PACKAGE_NAME@$RUNTIME_VERSION ..."
+  if file_matches_sha512 "$RUNTIME_BLOB" "$PINNED_RUNTIME_SHA512"; then
+    echo "Using cached runtime $RUNTIME_PACKAGE_NAME@$PINNED_RUNTIME_VERSION ..."
   else
     rm -rf "$RUNTIME_BLOB"
-    RUNTIME_URL="$REGISTRY_BASE/blob/v1/sha512:$RUNTIME_KEY"
-    RUNTIME_PART="$BLOB_CACHE_DIR/sha512-$RUNTIME_KEY.part.$$"
+    RUNTIME_URL="$REGISTRY_BASE/blob/v1/sha512:$PINNED_RUNTIME_BLOB_KEY"
+    RUNTIME_PART="$BLOB_CACHE_DIR/sha512-$PINNED_RUNTIME_BLOB_KEY.part.$$"
     rm -f "$RUNTIME_PART"
-    echo "Downloading runtime $RUNTIME_PACKAGE_NAME@$RUNTIME_VERSION ..."
+    echo "Downloading runtime $RUNTIME_PACKAGE_NAME@$PINNED_RUNTIME_VERSION ..."
     curl_safe_url "$RUNTIME_URL" "$RUNTIME_PART" blob \
       || { rm -f "$RUNTIME_PART"; fail "failed to download runtime blob from $RUNTIME_URL"; }
-    if ! file_matches_sha512 "$RUNTIME_PART" "$RUNTIME_HEX"; then
+    if ! file_matches_sha512 "$RUNTIME_PART" "$PINNED_RUNTIME_SHA512"; then
       rm -f "$RUNTIME_PART"
-      fail "SHA-512 checksum mismatch for runtime $RUNTIME_PACKAGE_NAME@$RUNTIME_VERSION."
+      fail "SHA-512 checksum mismatch for runtime $RUNTIME_PACKAGE_NAME@$PINNED_RUNTIME_VERSION."
     fi
     echo "Runtime checksum OK."
     mv -f "$RUNTIME_PART" "$RUNTIME_BLOB" \
@@ -975,20 +983,19 @@ stage_from_manifest() {
   fi
 
   RUNTIME_DIR="$TMP/runtime"
-  extract_runtime_bootstrap "$RUNTIME_BLOB" "$RUNTIME_DIR"
-  # Resolve symlinks in RUNTIME_DIR so bootstrap.ts CLI main-module check matches import.meta.url.
-  RUNTIME_REAL="$(CDPATH= cd "$RUNTIME_DIR" && pwd -P)"
+  extract_runtime_node "$RUNTIME_BLOB" "$RUNTIME_DIR"
 
   BOOTSTRAP_STAGE="$TMP/bootstrap-stage"
   mkdir -p "$BOOTSTRAP_STAGE"
-  echo "Staging PenguinHarness $MANIFEST_RELEASE_VERSION from pinned manifest ..."
-  "$RUNTIME_REAL/package/bin/node" "$RUNTIME_REAL/package/bootstrap.mjs" \
+  echo "Staging PenguinHarness from pinned manifest ..."
+  MANIFEST_HOST_VERSION="$("$RUNTIME_DIR/package/bin/node" "$VERIFIED_INSTALLER" \
     "$MANIFEST_LOCAL" "$REGISTRY_BASE" "$BOOTSTRAP_STAGE" "$BLOB_CACHE_DIR" \
-    || fail "runtime bootstrap failed."
+    "$PINNED_RUNTIME_VERSION" "$PINNED_RUNTIME_INTEGRITY")" \
+    || fail "pinned installer failed."
+  case "$MANIFEST_HOST_VERSION" in
+    '' | *[!0-9A-Za-z.+-]*) fail "pinned installer returned invalid host version." ;;
+  esac
   rm -rf "$RUNTIME_DIR"
-
-  [ -x "$BOOTSTRAP_STAGE/penguin/bin/penguin" ] && [ -x "$BOOTSTRAP_STAGE/penguin/node/bin/node" ] \
-    || fail "bootstrap staging did not produce penguin/{bin/penguin,node/bin/node}."
 
   mv "$BOOTSTRAP_STAGE/penguin" "$TMP/penguin" || fail "cannot move staged tree inside $TMP"
   rm -rf "$BOOTSTRAP_STAGE"
@@ -1588,7 +1595,18 @@ else
 fi
 
 if [ "$MANIFEST_MODE" -eq 1 ]; then
+  if [ -L "$STAGING/lib/dist" ] || { [ -e "$STAGING/lib/dist" ] && [ ! -d "$STAGING/lib/dist" ]; }; then
+    fail "staged lib/dist must be a directory"
+  fi
+  STAGING_HAS_HELPER=0
   if [ -f "$STAGING/$CARRIED_IMAGE_MOD_REL" ] && [ ! -L "$STAGING/$CARRIED_IMAGE_MOD_REL" ]; then
+    STAGING_HAS_HELPER=1
+  elif [ -e "$STAGING/$CARRIED_IMAGE_MOD_REL" ] || [ -L "$STAGING/$CARRIED_IMAGE_MOD_REL" ]; then
+    fail "staged $CARRIED_IMAGE_MOD_REL must be a regular file"
+  fi
+  if [ -e "$STAGING/lib/dist/hmr" ] || [ -L "$STAGING/lib/dist/hmr" ]; then
+    [ "$STAGING_HAS_HELPER" -eq 1 ] \
+      || fail "cannot verify Home lock or activate carried image without $CARRIED_IMAGE_MOD_REL"
     ACTIVATE_HOME=1
     # Pre-swap check rejects already-live or symlinked Homes before touching $INSTALL_DIR.
     # Because POSIX sh cannot hold server.owner across the directory swap without a lock daemon,
@@ -1596,13 +1614,19 @@ if [ "$MANIFEST_MODE" -eq 1 ]; then
     run_carried_image_cli "$STAGING/node/bin/node" "$STAGING/$CARRIED_IMAGE_MOD_REL" \
       check "$TARGET_HOME" "$STAGING/lib/dist/hmr" \
       || fail "cannot activate carried image in Home $TARGET_HOME; existing installation and Home are unchanged."
-  elif [ -e "$STAGING/lib/dist/hmr" ] || [ -L "$STAGING/lib/dist/hmr" ] \
-    || [ -e "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ] || [ -L "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ] \
-    || [ -L "$TARGET_HOME" ] \
-    || [ -e "$TARGET_HOME/hmr" ] || [ -L "$TARGET_HOME/hmr" ] \
-    || [ -e "$TARGET_HOME/server.owner" ] || [ -L "$TARGET_HOME/server.owner" ] \
-    || [ -e "$TARGET_HOME/server.lock" ] || [ -L "$TARGET_HOME/server.lock" ]; then
-    fail "cannot verify Home lock or activate carried image without $CARRIED_IMAGE_MOD_REL"
+  else
+    # No carried store in this release: only allow onto a genuinely pristine empty Home and never
+    # downgrade an existing carried installation (or strip carried-image.js from an existing install).
+    if [ -e "$INSTALL_DIR/lib/dist/hmr" ] || [ -L "$INSTALL_DIR/lib/dist/hmr" ] \
+      || [ -L "$INSTALL_DIR/lib/dist" ]; then
+      fail "cannot replace an installation with a carried image using a release without lib/dist/hmr"
+    fi
+    if [ "$STAGING_HAS_HELPER" -eq 0 ] \
+      && { [ -e "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ] || [ -L "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" ]; }; then
+      fail "cannot verify Home lock or activate carried image without $CARRIED_IMAGE_MOD_REL"
+    fi
+    is_pristine_empty_home "$TARGET_HOME" \
+      || fail "cannot install a release without a carried image onto non-empty or unsafe Home $TARGET_HOME"
   fi
 fi
 
@@ -1647,40 +1671,27 @@ else
 fi
 
 if [ "$ACTIVATE_HOME" -eq 1 ]; then
-  # Couple Home activation to the existing swap journal before switching harness.json so a kill
-  # or .committed write failure after activation is restart-verifiable via verify-committed.
-  HOME_ACT_ID="$(new_activation_id)"
+  # Pair this swap with the helper's atomic Home receipt, including when reinstalling the same image.
+  HOME_ACT_ID="$("$INSTALL_DIR/node/bin/node" -p 'require("node:crypto").randomUUID()')" \
+    || fail "could not identify the installation."
   printf 'activation=%s\nhome=%s\n' "$HOME_ACT_ID" "$TARGET_HOME" >> "$OLD_DIR/.swap-journal" \
-    || fail "could not record Home activation in $INSTALL_DIR; the previous installation will be restored."
-  HOME_ACTIVATING=1
-  if run_carried_image_cli "$INSTALL_DIR/node/bin/node" "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" \
+    || fail "could not record Home activation in $INSTALL_DIR."
+  if ! run_carried_image_cli "$INSTALL_DIR/node/bin/node" "$INSTALL_DIR/$CARRIED_IMAGE_MOD_REL" \
     activate "$TARGET_HOME" "$INSTALL_DIR/lib/dist/hmr" "$OLD_DIR/.committed" "$HOME_ACT_ID"; then
-    HOME_ACTIVATING=0
-    SWAP_ACTIVE=0
-  else
-    act_decision=0
-    resolve_home_swap_decision "$OLD_DIR" "$TARGET_HOME" "$HOME_ACT_ID" || act_decision=$?
-    if [ "$act_decision" -eq 0 ]; then
-      # Child died after harness.json atomically switched; install committed.
-      HOME_ACTIVATING=0
-      SWAP_ACTIVE=0
-    elif [ "$act_decision" -eq 10 ]; then
-      # Definite uncommitted (`rollback` already persisted in .swap-journal); fail triggers rollback.
-      HOME_ACTIVATING=0
-      fail "could not activate carried image in Home $TARGET_HOME; the previous installation will be restored."
-    else
-      # Indeterminate: keep journal & backup intact with zero mutation and fail.
+    # The child may have died after committing Home. An unknown decision must never roll it back.
+    if ! settle_swap "$OLD_DIR"; then
       SWAP_ACTIVE=0
       OLD_DIR=""
-      HOME_ACTIVATING=0
-      fail "could not determine whether Home activation for $TARGET_HOME committed; backup and journal kept intact in $INSTALL_DIR."
+      fail "could not verify Home activation; backup and journal kept intact in $INSTALL_DIR."
     fi
+    [ "$ss_committed" -eq 1 ] \
+      || fail "could not activate carried image in Home $TARGET_HOME; the previous installation will be restored."
   fi
 fi
 
 # Committed: from here a killed run leaves a complete, verified install, and the next run only
 # deletes the backup.
-[ -f "$OLD_DIR/.committed" ] || : > "$OLD_DIR/.committed" 2>/dev/null || :
+[ -f "$OLD_DIR/.committed" ] || printf '' 2>/dev/null > "$OLD_DIR/.committed" || :
 SWAP_ACTIVE=0
 [ -z "$MOVED_OLD" ] || echo "Removing the previous version ..."
 if ! rm -rf "$OLD_DIR"; then

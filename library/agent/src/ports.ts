@@ -108,7 +108,8 @@ export abstract class AgentPluginModules {
 /** The one-time steps an Agent's workbenches need before what they hold is counted, listed or installed (the server's workbenches migration; the assembly binds it). */
 @Interface()
 export abstract class AgentWorkbenches {
-  abstract migrate(agentDir: string): Promise<void>;
+  abstract migrate(agentDir: string): Promise<string[]>;
+  abstract serialize(agentDir: string, run: () => Promise<void>): Promise<void>;
 }
 
 /** The Skills a creator picked from a directory, resolved to what `installSkill` writes (the server's directory-skills resolver; the assembly binds it). */
@@ -139,6 +140,8 @@ export abstract class AgentTaskRunner {
     },
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }>;
   abstract statusOf(sessionId: string): SessionStatus;
+  /** Idle with no background results still owed: the task's final answer is in (05 「一次性调用方等到静默」). */
+  abstract isQuiescent(sessionId: string): boolean;
   abstract pendingApprovalCount(sessionId: string): number;
 }
 

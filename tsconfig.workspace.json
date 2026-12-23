@@ -3,6 +3,9 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@prismshadow/amsp": ["${configDir}/../../packages/amsp/dist/index"],
+      "@prismshadow/amsp/markers": ["${configDir}/../../packages/amsp/dist/markers"],
+      "@prismshadow/amsp/records": ["${configDir}/../../packages/amsp/dist/records"],
       "@prismshadow/penguin-hmr": ["${configDir}/../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-hmr/*": ["${configDir}/../../packages/hmr/src/*"],
       "@prismshadow/penguin-library-agent": ["${configDir}/../../library/agent/src/index.ts"],
@@ -13,6 +16,12 @@
       "@prismshadow/penguin-library-agent-api/*": ["${configDir}/../../library/agent-api/src/*"],
       "@prismshadow/penguin-library-auth": ["${configDir}/../../library/auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/*": ["${configDir}/../../library/auth/src/*"],
+      "@prismshadow/penguin-library-bootstrap": [
+        "${configDir}/../../library/bootstrap/src/index.ts"
+      ],
+      "@prismshadow/penguin-library-bootstrap/*": [
+        "${configDir}/../../library/bootstrap/src/*"
+      ],
       "@prismshadow/penguin-library-cli": ["${configDir}/../../library/cli/src/index.ts"],
       "@prismshadow/penguin-library-cli/*": ["${configDir}/../../library/cli/src/*"],
       "@prismshadow/penguin-library-db": ["${configDir}/../../library/db/src/index.ts"],

@@ -14,12 +14,17 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./agent": {
+      "types": "./dist/agent.d.ts",
+      "import": "./dist/agent.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -195,6 +200,7 @@
     "./web/chat/agent-handoff": "./src/web/chat/agent-handoff.ts",
     "./web/chat/agent-topology": "./src/web/chat/agent-topology.ts",
     "./web/chat/approval-mode": "./src/web/chat/approval-mode.ts",
+    "./web/chat/audio-clips": "./src/web/chat/audio-clips.ts",
     "./web/chat/body/draft-view": "./src/web/chat/body/draft-view.tsx",
     "./web/chat/chat-defaults-event": "./src/web/chat/chat-defaults-event.ts",
     "./web/chat/chat-input": "./src/web/chat/chat-input.tsx",
@@ -314,7 +320,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

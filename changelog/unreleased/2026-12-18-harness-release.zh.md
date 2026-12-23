@@ -1,7 +1,11 @@
-# 不可变 Linux x64 发布包组装器
+# 用已有的包组合 Harness 发行版
 
-查看 [English](./2026-12-18-harness-release.md)。
+[English](2026-12-18-harness-release.md)
 
-- 新增 `scripts/pack-harness-release.mjs`，将已准备好的 Linux x64 程序目录组装为按内容寻址的 SHA-512 `.tgz` 数据块（`blob/v1/sha512:<KEY>`），并发布确定性、不可变的 `manifest.tsv`。
-- 在打包数据块与发布 `manifest.tsv` 之前校验已固定的 `runtime.json` 数据块，将宿主、前端、声明的一方库插件、已安装插件及随包资源拆分为互不重叠的组件，并检查文件及隐式祖先目录的路径拼写冲突。
-- 在归档时清除继承的 `TAR_OPTIONS` 并采用不可变排他写入，确保相同输入可确定性重放并拒绝冲突覆盖。
+先在仓库根目录运行一次 `pnpm install --frozen-lockfile` 安装 `semver` 等依赖，无需构建。
+
+每个目标平台运行一次 `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR`，分别写入不同的输出目录。目标平台由选定的 Node runtime 包决定，而不是打包机的操作系统。如果指定 `target`，它必须与 runtime 及带平台标识的 host 一致。
+
+把 `main` 设为启动应用的 host、library 或 plugin 的完整包名，而不是常驻的 HMR host。打包脚本将选择写入 `manifest.json`，不运行应用。
+
+发行版指定精确版本，本地索引提供各个包的 SHA-512。同一版本有多个摘要时，用 `integrity` 选定其中一个。脚本不扫描安装目录，也不重新打包。相同的选择可以重复生成，不同的清单不能覆盖原文件。

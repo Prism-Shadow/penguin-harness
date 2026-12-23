@@ -51,6 +51,7 @@ export type {
   RunStart,
   RuntimeEntry,
   RuntimeSession,
+  RuntimeSubagentResolution,
   SessionBackgroundTasks,
   SwitchModelOpts,
 } from "./session.js";
@@ -66,3 +67,4 @@ export type {
   SessionBackgroundEvent,
   SessionApprovalsEvent,
 } from "./ports.js";
+export { default } from "./plugin.js";

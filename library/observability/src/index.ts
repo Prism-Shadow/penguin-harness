@@ -69,3 +69,4 @@ export {
   enumerateBuckets,
 } from "./dates.js";
 export type { BucketGranularity } from "./dates.js";
+export { default } from "./plugin.js";

@@ -107,3 +107,4 @@ export {
   writeResourceLimit,
   type ResourceLimit,
 } from "./resource-limits.js";
+export { default } from "./plugin.js";

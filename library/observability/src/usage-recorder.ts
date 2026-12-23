@@ -13,7 +13,7 @@
  * The attribution key is always the paired reference `(provider, model_id)` (the same
  * model_id name across different vendors is attributed separately).
  */
-import { isEventMessage, isSessionMeta } from "@prismshadow/penguin-core";
+import { isEventMessage, isSessionMeta } from "@prismshadow/amsp/records";
 import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { formatLocalDate } from "./dates.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";

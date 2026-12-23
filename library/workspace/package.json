@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -85,7 +86,7 @@
     "./web/*": "./src/web/*"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },

@@ -57,9 +57,8 @@ import {
   type ProxyControl,
 } from "./hmr/capabilities.js";
 import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-shim.js";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase } from "@prismshadow/penguin-library-db/database";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
@@ -99,9 +98,7 @@ import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
-  createCoreSessionLoader,
   SessionLoader,
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";
@@ -124,13 +121,12 @@ import { UpdateCheckService } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
-import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
+import type { AppPluginsRoot, PlatformApi, ServerHmrHost } from "./hmr/platform.js";
 import {
   APP_PLUGINS_DIR,
   APP_PLUGINS_DIR_RESOURCE_ID,
   packagedPlatform,
   readAppPluginNames,
-  type AppPluginsRoot,
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
@@ -144,11 +140,6 @@ import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/p
 
 import type { ControlEnvContext, ProxyEnvPolicy, SpawnConfiner } from "@prismshadow/penguin-core";
 import { declined } from "./hmr/hono-seam.js";
-import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
-import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
-import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
-import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { adminUsersRoutes } from "./http/routes/admin.js";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
@@ -172,10 +163,8 @@ import { dirsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
 import { directorySkillsRoutes } from "@prismshadow/penguin-library-workspace/directory-skills-routes";
 import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/agent-config";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
-import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";
 import { MachinesService } from "./machines/service.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -247,16 +236,10 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  */
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-/** Installed `app-plugins/` directory owned by this host (`dist/` when packaged, checkout staging in `src/`). */
+/** Installed `app-plugins/` directory owned by this host (`dist/app-plugins/`). */
 function defaultAppPluginsDir(): string {
   const serverDir = serverPackageDir();
-  if (serverDir !== null) {
-    const rel = path.relative(path.resolve(serverDir), path.resolve(APP_DIR));
-    const packaged = rel === "dist" || rel.startsWith(`dist${path.sep}`);
-    if (packaged) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
-    const devDir = path.join(serverDir, "plugins", APP_PLUGINS_DIR);
-    return fs.existsSync(devDir) ? devDir : path.join(serverDir, "dist", APP_PLUGINS_DIR);
-  }
+  if (serverDir !== null) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
   const sibling = path.join(APP_DIR, APP_PLUGINS_DIR);
   return fs.existsSync(sibling) ? sibling : path.join(APP_DIR, "..", "plugins", APP_PLUGINS_DIR);
 }

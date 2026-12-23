@@ -284,7 +284,10 @@ export interface ImageUrlPayload {
 export interface InlineDataPayload {
   type: "inline_data";
   role: Role;
-  /** Base64-encoded bytes. */
+  /**
+   * Base64-encoded bytes — or, for a user audio clip core's Session has written to the
+   * scratchpad, a `penguin-file:<name>` reference to that file (audio-input.ts, PRFC-0041).
+   */
   data: string;
   mime_type: string;
   /** Provider-fidelity payload, kept as-is and restored verbatim. */
@@ -403,10 +406,11 @@ export interface ApprovalDecisionPayload {
  * output, exception prose), shown verbatim because it is not translatable.
  */
 export type ErrorCode =
-  // Abort causes: a user interruption, or the Task reaching its turn cap.
+  // Abort causes: a user interruption, a server shutdown, or the Task reaching its turn cap.
   | "user_abort"
   | "backoff_interrupted"
   | "compaction_interrupted"
+  | "server_shutdown" // the server shut down (a restart, an update, a stop) mid-run
   | "max_turns" // the Task reached max_turns; error_message names the cap
   // LLM request failures (request_end / compaction_end; the status carries the retry
   // decision, the code carries the classified cause).
@@ -473,9 +477,10 @@ export interface TokenUsagePayload {
  *
  * The payload is the type alone: how the Task ended is read from the records inside the pair
  * (`abort`, a terminal `request_end` / `compaction_end`) and who started it from its input
- * (`sender`, origin blocks). A Task that ends by throwing (a host
- * failure that left none of those records) writes no `task_end`: an unclosed `task_begin` is
- * "did not reach its end" — a process exit reads the same. The stated exception to the
+ * (`sender`, origin blocks). A Task that ends by throwing (a host failure that left none of
+ * those records) still closes: an `abort` carrying the error's message, then `task_end`. Only
+ * a process exit leaves a `task_begin` unclosed, and the server that next loads the Session
+ * closes it (`abort` with `server_shutdown`, then `task_end`). The stated exception to the
  * closed-vocabulary rule above (owner decision 2026-10-22): before this pair no record said where
  * a Task starts or whether it finished, and every reader derived it from user Prompts. Traces
  * written before the pair carry none, and readers keep that derivation for them.

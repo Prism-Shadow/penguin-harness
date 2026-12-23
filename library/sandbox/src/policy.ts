@@ -20,6 +20,9 @@ import type { ApprovalMode, SessionSandboxPreset } from "@prismshadow/penguin-li
 import type { SandboxMode, SandboxSettings as Policy } from "@prismshadow/penguin-core/plugin";
 import { requestedDimensions } from "./dimensions.js";
 
+/** The sandbox's group name (its contribution id), and the parent a backend's group names. */
+export const SANDBOX_GROUP = "sandbox";
+
 /** One choice of an `enum` field, as these reads name a stored value by its title. */
 export interface SandboxConfigOption {
   value: string;

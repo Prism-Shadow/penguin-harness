@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hashPassword } from "./password.js";
 import { ADMIN_USER_ID, generateInitialAdminPassword } from "./service.js";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase } from "@prismshadow/penguin-library-db/database";
 import { UsersRepo } from "./repos/users.js";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import { clearInitialAdminPassword } from "./initial-password.js";

@@ -1,7 +1,11 @@
-# Immutable Linux x64 Release Composer
+# Compose a Harness release from existing packages
 
-Read in [Chinese](./2026-12-18-harness-release.zh.md).
+[Chinese](2026-12-18-harness-release.zh.md)
 
-- Added `scripts/pack-harness-release.mjs` to assemble staged Linux x64 program trees into content-addressed SHA-512 `.tgz` blobs (`blob/v1/sha512:<KEY>`) and publish a deterministic, immutable `manifest.tsv`.
-- Validates the pinned `runtime.json` blob, splits host, web, declared first-party library plugins, installed plugins, and carried assets into disjoint components, and verifies file and implicit ancestor directory path spellings before packing blobs or publishing `manifest.tsv`.
-- Clears inherited `TAR_OPTIONS` during archive creation and enforces fail-closed immutable writes so repeated builds replay identically and conflicting overwrites are rejected.
+Run `pnpm install --frozen-lockfile` once at the repository root to install `semver` and the other dependencies; no build is required.
+
+Run `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR` once per target, with a separate output directory for each. The selected Node runtime package determines the target. If you set `target`, it must agree with the runtime and any platform-specific host. The machine running the command does not determine the target.
+
+Set `main` to the exact name of the selected host, library or plugin that starts the application, not the resident HMR host. The composer writes the choice to `manifest.json` without running the application.
+
+The release selects exact versions. The local index supplies the SHA-512 of each archive. If a version has multiple digests, select one with `integrity`. No installation is scanned and no package is repacked. Repeating the same selection is safe; a different manifest cannot overwrite the first one.

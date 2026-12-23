@@ -14,15 +14,17 @@ import type { Manifest } from "@prismshadow/penguin-hmr/manifest";
 import {
   assertNoSymlinkChain,
   CarriedStoreInvalidError,
+  carriedStore,
   carriedStorePointers,
+  inspectCarriedSelection,
   layCarriedStore,
   readCarriedStore,
   validateCarriedSelection,
   type CarriedSource,
   type ValidationResult,
-} from "@prismshadow/penguin-library-machine/carried-store";
+} from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { acquireRootOwner, type RootOwner, type ServerLock } from "./lock.js";
-export { carriedStore as carriedBody } from "@prismshadow/penguin-library-machine/install-server";
+export { carriedStore as carriedBody };
 
 export type SyncOutcome =
   | { kind: "copied"; source: CarriedSource }
@@ -63,40 +65,8 @@ async function assertSafeHomePaths(
   return { ok: true };
 }
 
-type ActiveSelection = { kind: "none" } | { kind: "existing" } | { kind: "broken"; reason: string };
-
-async function inspectActiveSelection(normalizedRoot: string): Promise<ActiveSelection> {
-  const homeSafe = await assertSafeHomePaths(normalizedRoot, false);
-  if (!homeSafe.ok) return { kind: "broken", reason: homeSafe.reason };
-  const hmrDir = path.join(normalizedRoot, "hmr");
-  const file = path.join(hmrDir, "harness.json");
-  let raw: string;
-  try {
-    raw = await fsp.readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "none" };
-    return { kind: "broken", reason: `${file} could not be read: ${errMsg(err)}` };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    return { kind: "broken", reason: `${file} is not readable JSON: ${errMsg(err)}` };
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { kind: "broken", reason: `${file} must be a JSON object` };
-  }
-  const obj = parsed as Record<string, unknown>;
-  if (
-    obj.platform === undefined &&
-    obj.cli === undefined &&
-    obj.web === undefined &&
-    obj.assets === undefined
-  ) {
-    return { kind: "none" };
-  }
-  const valid = await validateCarriedSelection(hmrDir, parsed);
-  return valid.ok ? { kind: "existing" } : { kind: "broken", reason: valid.reason };
+async function inspectActiveSelection(normalizedRoot: string) {
+  return inspectCarriedSelection(normalizedRoot, { checkCarriedDir: true });
 }
 
 /** Ordinary launch reconciliation: keep valid selection, seed empty Home once, fail closed on broken/linked state. */
@@ -109,7 +79,8 @@ export async function syncCarriedImage(root: string, dir: string | null): Promis
   if (dir === null || !fs.existsSync(dir)) return { kind: "absent", reason: "no-body" };
   try {
     await readCarriedStore(dir);
-  } catch {
+  } catch (err) {
+    if (err instanceof CarriedStoreInvalidError) return { kind: "broken", reason: err.message };
     return { kind: "kept", reason: "unreadable-body" };
   }
   try {
