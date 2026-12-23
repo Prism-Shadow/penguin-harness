@@ -218,7 +218,7 @@ test("compact activity follows two approvals while preserving the first reader's
   const allow = reviewing.getByRole("button", { name: "仅本次允许", exact: true });
   if (!(await allow.isVisible()))
     await activityRows(reviewing).locator("button[aria-expanded]").first().click();
-  await allow.click();
+  await answer(allow);
   await expect(count).toHaveText("2 步");
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
   await group.locator("[data-group-header]").click();
@@ -226,7 +226,7 @@ test("compact activity follows two approvals while preserving the first reader's
   await openSteps(reviewing);
   if (!(await allow.isVisible()))
     await activityRows(reviewing).locator("button[aria-expanded]").first().click();
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
   await expect(count).toHaveText("2 步");
   await expect(rows).toHaveCount(0);
