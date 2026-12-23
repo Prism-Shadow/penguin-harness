@@ -1,6 +1,8 @@
 /**
  * Company mode: a chat closed in the sidebar's Temporary group stays closed when the page is
- * reloaded with that chat open. Opened again from elsewhere, it is listed again.
+ * reloaded with that chat open. It is listed again once the reader comes to it again: opened from
+ * its ticket, gone back to, or opened in a new tab, there also when that tab is reloaded before
+ * the chat has loaded. All but the new tab goes on inside the app, whose left pages stay mounted.
  *
  * Standalone spec: shares one server with the other specs, so it registers its own user.
  */
@@ -11,8 +13,11 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const ORG = "harbour";
+const TITLE = "Print the tables";
 
-test("a chat closed in the Temporary group stays closed after a reload", async ({ page }) => {
+test("a chat closed in the Temporary group is listed again only by coming to it", async ({
+  page,
+}) => {
   const admin = await request.newContext();
   await login(admin, ADMIN_ID, ADMIN_PASSWORD);
   const on = await admin.put(`${BASE}/api/admin/settings`, { data: { companyMode: true } });
@@ -39,33 +44,61 @@ test("a chat closed in the Temporary group stays closed after a reload", async (
   };
   await post("", { orgId: ORG, name: "Harbour", mission: "Tide tables for small boats." });
   const { ticketId } = await post(`/${ORG}/tickets`, {
-    title: "Print the tables",
+    title: TITLE,
     goal: "A page for each month.",
     owner: `agent:${ORG}_ceo`,
   });
   const { sessionId } = await post(`/${ORG}/tickets/${ticketId}/start`, { message: "Start." });
 
-  const group = page.getByRole("complementary").getByRole("button", { name: /^Temporary/ });
-  const conversation = page.getByPlaceholder(/Type a message/);
-  // The organization's own page first: the sidebar shows the one last opened.
+  const sidebar = page.getByRole("complementary");
+  const group = sidebar.getByRole("button", { name: /^Temporary/ });
+  const conversation = page.getByPlaceholder(/Type a message/).filter({ visible: true });
+  const closeAll = async () => {
+    await sidebar.getByRole("button", { name: "Close all", exact: true }).click();
+    await expect(group).toHaveCount(0);
+  };
+  const toTickets = async () => {
+    await sidebar.getByRole("link", { name: "Tickets", exact: true }).click();
+    await expect(page.locator("[data-ticket-card]").filter({ visible: true })).toHaveCount(1);
+    await expect(conversation).toHaveCount(0);
+  };
+  const openFromTicket = async () => {
+    await toTickets();
+    await page.locator("[data-ticket-card]").click();
+    const dialog = page.getByRole("dialog", { name: TITLE });
+    const sessions = dialog.getByRole("button", { name: /^Ticket sessions/ });
+    if ((await sessions.getAttribute("aria-expanded")) !== "true") await sessions.click();
+    await dialog.locator(`button[data-tooltip$="${sessionId}"]`).first().click();
+    await expect(page).toHaveURL(`${BASE}/chat/${sessionId}`);
+    await expect(conversation).toBeVisible();
+  };
+
   await page.goto(`${BASE}/org/${projectId}/${ORG}`);
-  await expect(
-    page.getByRole("complementary").getByRole("link", { name: "Tickets" }),
-  ).toBeVisible();
-  await page.goto(`${BASE}/chat/${sessionId}`);
+  await openFromTicket();
   await expect(group).toBeVisible();
 
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: "Close all", exact: true })
-    .click();
-  await expect(group).toHaveCount(0);
-  await page.reload();
+  // Closed while it is open, it stays closed over reloads.
+  await closeAll();
+  for (let reload = 0; reload < 2; reload++) {
+    await page.reload();
+    await expect(conversation).toBeVisible();
+    await expect(group).toHaveCount(0);
+  }
+
+  await openFromTicket();
+  await expect(group).toBeVisible();
+
+  await closeAll();
+  await toTickets();
+  await page.goBack();
   await expect(conversation).toBeVisible();
-  await expect(group).toHaveCount(0);
-
-  // Another page and back is a visit of its own.
-  await page.goto(`${BASE}/settings`);
-  await page.goto(`${BASE}/chat/${sessionId}`);
   await expect(group).toBeVisible();
+
+  await closeAll();
+  const tab = await page.context().newPage();
+  await tab.goto(`${BASE}/chat/${sessionId}`, { waitUntil: "commit" });
+  await tab.reload();
+  await expect(
+    tab.getByRole("complementary").getByRole("button", { name: /^Temporary/ }),
+  ).toBeVisible();
 });
