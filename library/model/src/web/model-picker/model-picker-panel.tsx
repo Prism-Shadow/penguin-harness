@@ -244,7 +244,6 @@ export function ModelPickerPanel({
           onKeyDown={onSearchKey}
           className={cn(
             "flex-1 rounded-none! border-0! bg-transparent! ps-2 shadow-none! ring-0! ring-offset-0!",
-            "[&_input]:text-ellipsis",
             sheet ? "h-12!" : "h-11!",
           )}
         />
@@ -257,7 +256,8 @@ export function ModelPickerPanel({
             className="text-muted-foreground"
           >
             <Settings2Icon />
-            {S.modelPicker.manageShort}
+            {/* On the smallest phones the icon alone, or the search box would cut its own words. */}
+            <span className="max-[24rem]:hidden">{S.modelPicker.manageShort}</span>
           </Button>
         )}
       </div>
