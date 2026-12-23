@@ -396,3 +396,78 @@ test("the title bar shows the run's figures wherever they have the room", async 
   // Both answers were seen beside the open sidebar, so the sweep holds the width it is about.
   expect([...seen]).toEqual(expect.arrayContaining(["false true", "false false", "true true"]));
 });
+
+test("a card turns into the next one where the grid gets another column, and none crosses another", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  const pages = await shellPages(page, "still_pages", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "app center"),
+  );
+  await page.setViewportSize({ width: 900, height: 860 });
+  /** Presses the sidebar's button, and again after `turnAt` ms, and reads the cards in every frame. */
+  const past = (turnAt) =>
+    page.evaluate(async (turnAt) => {
+      const press = () => document.querySelector('[data-slot="window-nav"] button').click();
+      const grid = document.querySelector('[data-slot="destination-grid"]');
+      const cards = () =>
+        [...grid.querySelectorAll("li")]
+          .map((el) => ({
+            name: el.textContent.trim(),
+            seen: Number(getComputedStyle(el).opacity),
+            at: el.firstElementChild.getBoundingClientRect(),
+          }))
+          .filter(({ seen, at }) => seen > 0.02 && at.left < innerWidth);
+      const rows = () => new Set(cards().map(({ at }) => Math.round(at.top))).size;
+      const all = new Set(cards().map(({ name }) => name));
+      const [wasRows, crossed, missing] = [rows(), new Set(), new Set()];
+      const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      press();
+      const start = performance.now();
+      let turned = turnAt === undefined;
+      let copies = 0;
+      while (performance.now() < start + 1200) {
+        await frame();
+        if (!turned && performance.now() > start + turnAt) {
+          turned = true;
+          press();
+        }
+        copies = Math.max(copies, grid.querySelectorAll("[data-fold-copy]").length);
+        const now = cards();
+        for (const [i, a] of now.entries())
+          for (const b of now.slice(i + 1)) {
+            const wide = Math.min(a.at.right, b.at.right) - Math.max(a.at.left, b.at.left);
+            const high = Math.min(a.at.bottom, b.at.bottom) - Math.max(a.at.top, b.at.top);
+            const cell = Math.abs(a.at.left - b.at.left) < 8 && Math.abs(a.at.top - b.at.top) < 8;
+            if (wide > 8 && high > 8 && !cell) crossed.add(`${a.name} over ${b.name}`);
+          }
+        const names = new Set(now.map(({ name }) => name));
+        for (const name of all) if (!names.has(name)) missing.add(name);
+      }
+      const left = grid.querySelectorAll("[data-fold-copy]").length;
+      return {
+        crossed: [...crossed],
+        missing: [...missing],
+        copies,
+        left,
+        rows: [wasRows, rows()],
+      };
+    }, turnAt);
+  for (const [way, folded, turnAt] of [
+    ["folding", false],
+    ["unfolding", true],
+    ["folding, turned back", false, 90],
+    ["unfolding, turned back", true, 90],
+  ]) {
+    await foldSidebar(page, folded);
+    await page.waitForTimeout(600);
+    const seen = await past(turnAt);
+    // Beside the open sidebar the cards take a row more, so the walk holds what it is about.
+    if (turnAt === undefined) expect(new Set(seen.rows).size, way).toBe(2);
+    expect(seen.copies, way).toBeGreaterThan(0);
+    expect.soft(seen, way).toMatchObject({ crossed: [], missing: [], left: 0 });
+  }
+});

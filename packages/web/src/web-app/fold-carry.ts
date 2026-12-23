@@ -15,17 +15,8 @@
  */
 import { fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
+import { readSeen, regrid, type Place, type Seen } from "./fold-grid";
 
-/** Where a part stood: its box and, for a part that holds text, where the text begins. */
-interface Place {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  text: number | null;
-  /** A scroller that reached back for a fold now turned back: it is not where it stands. */
-  reached: boolean;
-}
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
   /** What was out of the window. */
@@ -34,6 +25,8 @@ export class Snapshot extends Map<HTMLElement, Place> {
   readonly atEnd: HTMLElement[] = [];
   /** The titles that find their place by the fold's rules, and where their room ended. */
   readonly titles = new Map<HTMLElement, number>();
+  /** What one sees of the cards of a grid that were turning into others. */
+  seen: ReadonlyMap<HTMLElement, Seen> = new Map();
 }
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
@@ -144,6 +137,7 @@ export function snapshot(shell: HTMLElement): Snapshot {
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
     if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
       if (el.querySelector(HELD) === null) places.atEnd.push(el);
+  places.seen = readSeen(shell);
   return places;
 }
 
@@ -347,12 +341,26 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const go = (el: HTMLElement, at: Path["at"], bends?: number[]) =>
     parts.push({ el, path: { at, bends }, running: run(el, { at, bends }, edge) });
   const reaching = new Set<HTMLElement>();
+  const copies: HTMLElement[] = [];
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
   const apply = (roots: HTMLElement[]) => {
     // Not from the row's own observer, which has its turn after this: the page, or a dock beside it,
     // has just taken its width.
     for (const root of roots) fitPromptInputDetails(root);
+    for (const root of roots) {
+      const grids = regrid(root, before, placeOf, before.seen);
+      copies.push(...grids.copies);
+      for (const { el, from, to, begin, end } of grids.fades) {
+        const at = (fold: number) => {
+          const left = (fold - rest) / (now - rest);
+          const done = Math.min(1, Math.max(0, (begin - left) / (begin - end)));
+          return { opacity: from + (to - from) * done };
+        };
+        const bends = [begin, end].map((left) => rest + (now - rest) * left);
+        go(el, at, bends);
+      }
+    }
     const resized = new Set<HTMLElement>();
     // A transcript stays at its end when its box or its lines change, as its scroller sees to a
     // frame later: what is on screen is compared where it will stand.
@@ -513,6 +521,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     end() {
       stop();
       for (const { running } of parts) running.cancel();
+      for (const el of copies) el.remove();
       for (const el of reaching) {
         el.removeAttribute("data-fold-reach");
         el.style.removeProperty("--fold-inset");
