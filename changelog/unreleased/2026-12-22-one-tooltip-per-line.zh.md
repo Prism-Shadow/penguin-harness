@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `ui`
-- **PR:** PRLINK
+- **PR:** [#2427](https://github.com/Prism-Shadow/penguin-harness/pull/2427)
 
 [English](2026-12-22-one-tooltip-per-line.md)
 
