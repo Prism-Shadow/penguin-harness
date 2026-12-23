@@ -792,9 +792,9 @@ export class SessionManager {
   >();
   /** Each Project's model config as last seen (see noticeModelConfigEdit). */
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
-  /** Hosted subagent children tracked while their parent entry is loaded. */
   /** Which page is taking a returned message, and until when no other one may ({@link returnedMessage}). */
   private readonly takers = new Map<string, { page: string; until: number }>();
+  /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
   /** Runtimes the table let go of without a deletion, still being disposed (see release). */
   private readonly releasing = new Set<ReleasingRuntime>();
@@ -1207,6 +1207,7 @@ export class SessionManager {
     sessionId: string,
     childSessionId: string,
     messages: AmspRecord[],
+    sender?: string,
   ): Promise<SubagentMessageOutcome> {
     // Loaded under the lock every other load takes: two concurrent loads would leave two
     // runtimes, and the one dropped from the table would escape the Session's deletion.
@@ -1220,7 +1221,10 @@ export class SessionManager {
     if (parent && this.entries.has(childSessionId)) {
       const owned = await this.deps.traces?.ownedSubagents(parent);
       if (owned?.some((child) => child.sessionId === childSessionId)) {
-        const delivered = await this.startTask(childSessionId, messages, { steerIfBusy: true });
+        const delivered = await this.startTask(childSessionId, messages, {
+          steerIfBusy: true,
+          ...(sender !== undefined ? { sender } : {}),
+        });
         return delivered.steered ? "steered" : "started";
       }
     }
@@ -1879,6 +1883,8 @@ export class SessionManager {
       steerIfBusy?: boolean;
       recall?: RecallStore;
       promptHooks?: readonly string[];
+      /** Whose message it is, where that person drives no run by it: a message to a subagent. */
+      sender?: string;
       /**
        * The signed-in person sending it: the driver of the run it starts — now, or when it leaves
        * the queue (RuntimeEntry.runDriver). Absent for everything nobody signed in sent: the local
@@ -1921,10 +1927,11 @@ export class SessionManager {
       // queued line shows what is waiting (see recallFollowUp). Callers that know more than the
       // input carries pass their own; the rest get it read off the input.
       const message = { id: randomUUID(), input, recall: opts?.recall ?? recallStoreOf(input) };
+      const sender = opts?.sender ?? opts?.driver;
       if (
         opts?.steerIfBusy &&
         entry.status === "running" &&
-        this.steerRunning(entry, message, opts.driver)
+        this.steerRunning(entry, message, opts.driver, sender)
       ) {
         return { sessionId: entry.sessionId, queued: false, steered: true };
       }
@@ -1942,7 +1949,7 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         const withHooks =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
-        this.keepQueued(entry, message, opts.driver);
+        this.keepQueued(entry, message, sender);
         this.enqueueInterrupt(entry, {
           ...message,
           input: withHooks,
@@ -1957,7 +1964,7 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         const withHooks =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
-        this.keepQueued(entry, message, opts.driver);
+        this.keepQueued(entry, message, sender);
         entry.followUps.push({
           ...message,
           input: withHooks,
@@ -1975,7 +1982,7 @@ export class SessionManager {
         hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
       // A run can take its time until its first request (an MCP server that is slow to connect).
       // Until it has recorded the message, the row is all that a server that dies leaves of it.
-      this.keepQueued(entry, message, opts?.driver);
+      this.keepQueued(entry, message, sender);
       this.giveToRun(entry, message.id, new Date().toISOString());
       this.launchTask(entry, withHooks, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
@@ -2623,11 +2630,12 @@ export class SessionManager {
     entry: RuntimeEntry,
     message: { id: string; input: AmspRecord[]; recall: RecallStore },
     driver?: string,
+    sender = driver,
   ): boolean {
     if (entry.status !== "running") return false;
     const { id, input, recall } = message;
     // Written down before core holds it: a write that fails refuses a message nobody has yet.
-    this.keepQueued(entry, message, driver);
+    this.keepQueued(entry, message, sender);
     if (!entry.session.steer(input)) {
       this.updateQueued(id, "gone");
       return false;
@@ -2637,7 +2645,7 @@ export class SessionManager {
       info: waitingInfo(id, recall),
       input,
       recall,
-      sender: driver ?? null,
+      sender: sender ?? null,
     });
     entry.lastActivityMs = Date.now();
     this.publishState(entry, entry.status);
@@ -4342,6 +4350,7 @@ export abstract class Sessions {
     sessionId: string,
     childSessionId: string,
     messages: AmspRecord[],
+    sender?: string,
   ): Promise<SubagentMessageOutcome>;
   /** Host abort of one child session's current run (core `Session.abortBackgroundSubagentRun`); false when the parent runtime is not loaded, the child is unknown, or it is idle. */
   abstract abortSubagentRun(sessionId: string, childSessionId: string): Promise<boolean>;
@@ -4447,6 +4456,8 @@ export abstract class Sessions {
       steerIfBusy?: boolean;
       recall?: RecallStore;
       promptHooks?: readonly string[];
+      /** Whose message it is, where that person drives no run by it: a message to a subagent. */
+      sender?: string;
       /**
        * The signed-in person sending it: the driver of the run it starts — now, or when it leaves
        * the queue (RuntimeEntry.runDriver). Absent for everything nobody signed in sent: the local

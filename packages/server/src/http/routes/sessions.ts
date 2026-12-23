@@ -1625,6 +1625,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // a human typed this (the model's own dispatch through input_subagent stamps
       // "parent_agent" on its side).
       [userText(text)],
+      c.var.sessionVia === "token" ? undefined : c.var.user.userId,
     );
     if (outcome === "gone") {
       throw new HttpError(
