@@ -9,7 +9,7 @@
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
 import { SessionDetails } from "@prismshadow/penguin-library-session/web/chat/body/session-details";
 import {
   forgetSessionMachines,
@@ -88,13 +88,7 @@ it("names a machine's Agent as it was last seen there", async () => {
   await mountInWorld(h(Row, { of: session({ sessionId: "session-there" }) }));
   rememberSessionMachine("session-there", MACHINE);
   rememberMachineAgents(PROJECT_ID, MACHINE, [
-    {
-      agentId: AGENT_ID,
-      name: "Helper",
-      createdAt: "2026-01-01T00:00:00Z",
-      activeSessionCount: 0,
-      sessionCount: 0,
-    },
+    { agentId: AGENT_ID, name: "Helper" } as AgentSummary,
   ]);
   await run(list.arrives);
   await waitFor(() => words().includes("Helper"));

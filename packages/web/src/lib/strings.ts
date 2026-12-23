@@ -7089,6 +7089,8 @@ export const zh = {
     empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",
     nodeDone: "已完成",
+    nodeFailed: "失败",
+    nodeStopped: "已停止",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
     openAsSession: "打开为完整对话",
     /** The sign that a subagent waits, where a press goes to its question. */
