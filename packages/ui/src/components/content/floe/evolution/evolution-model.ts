@@ -134,3 +134,15 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
 export function shareOf(value: number | null | undefined, max: number): number | null {
   return known(value) && max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : null;
 }
+
+/**
+ * Whether the undo a report offers was carried out, read from what its command printed: the
+ * evolution plugin's `evolve.mjs undo` starts with "Undone: ", and says "already taken back on"
+ * when it was done before. The model's own words about it are not evidence.
+ */
+export function tookBack(printed: string | undefined): boolean {
+  return (
+    printed !== undefined &&
+    /^(Undone: |Nothing was undone: .*\balready taken back on )/m.test(printed)
+  );
+}

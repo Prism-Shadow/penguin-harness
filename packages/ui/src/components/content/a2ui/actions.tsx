@@ -64,6 +64,20 @@ export interface A2uiActions {
    * asked.
    */
   answeredWith?: string;
+  /** What came of the messages the reader sent in this conversation, for a block that needs it. */
+  later?: LaterResults;
+}
+
+/**
+ * What the tools returned in the turn a message of the reader's opened. A block that put the
+ * words in the composer looks its own message up, so a report can show that what its button asks
+ * for has been done. A store and not a value: the transcript grows with every frame, and only
+ * the block that asks is drawn again.
+ */
+export interface LaterResults {
+  subscribe: (changed: () => void) => () => void;
+  /** The results of the turns that messages starting with `text` opened; undefined without any. */
+  resultOf: (text: string) => string | undefined;
 }
 
 const noop = () => {};

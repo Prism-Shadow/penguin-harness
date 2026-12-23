@@ -14,9 +14,12 @@ export function FloeButton({
   send,
   anytime = false,
   quiet = false,
+  spent = false,
 }: FloeButtonProps & {
   /** Beside a button that matters more: no box until it is pointed at. */
   quiet?: boolean;
+  /** What it asks for has been done: closed for good. */
+  spent?: boolean;
 }) {
   const { change } = useFloeScope();
   const { fill, fillAnytime, interactive } = useFloeHost();
@@ -25,7 +28,7 @@ export function FloeButton({
     <Button
       size="sm"
       variant={quiet ? "ghost" : "secondary"}
-      disabled={send !== undefined && put === undefined}
+      disabled={spent || (send !== undefined && put === undefined)}
       onClick={() => {
         if (set !== undefined) change(set);
         if (send !== undefined) put?.(send);

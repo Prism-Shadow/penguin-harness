@@ -1596,7 +1596,9 @@ export const zh = {
       evolutionHint:
         "一次运行的各种结果与进行中的样子。分数都是为本页编的示例，不是真实运行的结果。",
       improved: "已升级",
+      undone: "已升级，后来又撤销",
       rolledBack: "分数没有提高，已退回",
+      rolledBackReasons: ["带着经验得 58，不带时得 62", "带着经验得 60，不带时得 62"],
       attemptsApart: "两次尝试，第二次更低",
       attemptsTied: "两次尝试得分相同",
       attemptsLevel: "两次尝试都与原版本同分",

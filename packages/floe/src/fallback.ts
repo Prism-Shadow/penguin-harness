@@ -16,6 +16,7 @@ import type {
   FloeElement,
   FloeEvidence,
   FloeEvolutionProps,
+  FloeEvolutionScore,
   FloeFigure,
   FloeLang,
   FloeName,
@@ -57,7 +58,8 @@ const WORDS = {
     causes: "Why points were lost",
     skill: "Saved as the Skill",
     agentsMd: "Saved in AGENTS.md",
-    judged: "judged",
+    judged: (kept: boolean) => `scored by ${kept ? "reviewers" : "judges"}`,
+    allOpinion: (kept: boolean) => `All points are the ${kept ? "reviewers'" : "judges'"} opinion`,
     unverified: "not verified",
     measured: "measured",
     trials: "Trials passed",
@@ -87,7 +89,8 @@ const WORDS = {
     causes: "丢分原因",
     skill: "已保存为 Skill",
     agentsMd: "已写入 AGENTS.md",
-    judged: "评委判断",
+    judged: (kept: boolean) => `由${kept ? "复核者" : "评委"}打分`,
+    allOpinion: (kept: boolean) => `得分全部是${kept ? "复核者" : "评委"}的判断`,
     unverified: "未核实",
     measured: "实测",
     trials: "通过的测试",
@@ -384,10 +387,22 @@ class Writer {
     const { scores, trials, check, causes, lesson, untested } = props;
     const versions = evolutionVersions(props, this.lang);
     const last = versions.length - 1;
+    // A run that kept its version had reviewers and no judges.
+    const kept = props.outcome === "kept";
+    // Only a row marked as measured is: with none, one line over the table says that every point is
+    // an opinion; with some, each other criterion says that people scored it.
+    const tested = trials !== undefined || scores.some((score) => score.measured && !score.total);
     // The trials stand under the total, counted like a score.
     const totals = scores.filter(({ total }) => total);
+    const noted = (score: FloeEvolutionScore) => ({
+      ...score,
+      note:
+        !tested || score.total
+          ? ""
+          : words.note(score.measured ? words.measured : words.judged(kept)),
+    });
     const rows = [
-      ...totals,
+      ...totals.map(noted),
       ...(trials === undefined
         ? []
         : [
@@ -396,12 +411,11 @@ class Writer {
               max: trials.total,
               values: trials.passed,
               total: false,
-              judged: false,
               unverified: false,
-              measured: false,
+              note: "",
             },
           ]),
-      ...scores.filter(({ total }) => !total),
+      ...scores.filter(({ total }) => !total).map(noted),
     ];
     const table =
       rows.length === 0 || versions.length === 0
@@ -414,7 +428,7 @@ class Writer {
               ),
               ...(last > 0 ? [words.change] : []),
             ],
-            rows.map(({ name, max, values, total, judged, unverified, measured }) => {
+            rows.map(({ name, max, values, total, unverified, note }) => {
               const [first, final] = [values[0] ?? null, values[last] ?? null];
               const change =
                 first === null || final === null
@@ -422,9 +436,8 @@ class Writer {
                   : formatChange(first, final, {}, this.lang).text;
               return [
                 (total ? `**${name}**` : name) +
-                  (judged ? words.note(words.judged) : "") +
-                  (unverified ? words.note(words.unverified) : "") +
-                  (measured ? words.note(words.measured) : ""),
+                  note +
+                  (unverified ? words.note(words.unverified) : ""),
                 ...versions.map(
                   (_, i) => `${this.figure(values[i] ?? null, {})} / ${this.figure(max, {})}`,
                 ),
@@ -453,6 +466,7 @@ class Writer {
         : `${lesson.kind === "skill" ? words.skill : words.agentsMd}${lesson.name === undefined ? "" : ` \`${lesson.name}\``}${lesson.summary === undefined ? "" : `${words.colon}${lesson.summary}`}`;
     return paragraphs(
       bold(evolutionSentence(props, this.lang)),
+      table === "" || scores.length === 0 || tested ? "" : words.allOpinion(kept),
       table,
       reasons,
       checked,

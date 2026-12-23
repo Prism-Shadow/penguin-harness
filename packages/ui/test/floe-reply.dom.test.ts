@@ -130,6 +130,9 @@ describe("a form in a reply", () => {
   });
 });
 
+/** Opens a report's evidence: the points, the check and the causes. */
+const openDetails = () => click(button("Details")!);
+
 describe("the buttons a self-evolution report ends with", () => {
   const evolution = (outcome: string, values: string) =>
     `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[{ name: "Total", values: ${values}, max: 100, total: true }]} />`;
@@ -170,11 +173,41 @@ describe("the buttons a self-evolution report ends with", () => {
     expect(button("Undo this upgrade")!.disabled).toBe(true);
   });
 
+  it("say that the upgrade was taken back once its undo ran, and close it", async () => {
+    let printed: string | undefined;
+    let changed = () => {};
+    const later = {
+      subscribe: (listener: () => void) => {
+        changed = listener;
+        return () => {};
+      },
+      resultOf: (text: string) => (text === "Undo this upgrade (v4 to v5)" ? printed : undefined),
+    };
+    const sent = async (output: string) => {
+      printed = output;
+      await act(async () => changed());
+    };
+    await reply(`${evolution("improved", "[60, 100]")}\n\n${MISSED}\n\n${UNDO}`, {
+      interactive: false,
+      fillAnytime: () => {},
+      later,
+    });
+    await sent("Nothing was undone: a later version is in use. Tell the user so in one sentence.");
+    expect(page().textContent).not.toContain("undone later");
+    expect(button("Undo this upgrade")!.disabled).toBe(false);
+    await sent("Undone: the Agent is back at version 4 (it was 5).");
+    expect(page().textContent).toContain("undone later");
+    expect(button("Undo this upgrade")!.disabled).toBe(true);
+    // The report itself stays the record it was.
+    expect(page().textContent).toContain("It scored higher this time");
+  });
+
   it("follow a run that was rolled back too, whose outcome is said as plainly", async () => {
     await reply(`${evolution("rolled_back", "[72, 68]")}\n\n${MISSED}`);
     const verdict = page().querySelector("[data-outcome]")!;
     expect(verdict.getAttribute("data-outcome")).toBe("rolled_back");
     expect(verdict.closest(".floe")!.contains(button("Add to the standard")!)).toBe(true);
+    await openDetails();
     expect(page().textContent).toContain("not adopted");
   });
 });
@@ -190,16 +223,32 @@ describe("what a self-evolution report says about its scores", () => {
   it("says once why an attempt that scored as high was not adopted", async () => {
     const why = "Fell from 100 to 15 on the other task";
     await reply(report(`rejected={[{ version: "V2", reason: "${why}" }]}`));
+    expect(page().textContent).not.toContain(why);
+    await openDetails();
     expect(page().textContent!.split(why)).toHaveLength(2);
     expect(page().textContent).toContain(`Attempt 1${why}`);
     await unmountAll();
     await reply(report(`rejected={["V2"]}`));
+    await openDetails();
     expect(page().textContent).not.toContain("Why not adopted");
+  });
+
+  it("shows why nothing was adopted without opening anything, the deciding attempt's reason", async () => {
+    const run = (rejected: string) =>
+      `<Evolution phase="done" outcome="rolled_back" agent={{ from: 1, to: 1 }} versions={["V1", "V2", "V3"]} rejected={${rejected}} scores={[{ name: "Total", values: [90, 17, 67], max: 100, total: true }]} />`;
+    await reply(
+      run(`[{ version: "V2", reason: "It scored 17" }, { version: "V3", reason: "It scored 67" }]`),
+    );
+    expect(page().textContent).toContain("Attempt 2It scored 67");
+    expect(page().textContent).not.toContain("It scored 17");
+    await openDetails();
+    expect(page().textContent).toContain("Attempt 1It scored 17");
   });
 
   it("keeps what trials measured apart from what judges decided", async () => {
     await reply(report(`trials={{ passed: [9, 12, 14], total: 16 }}`));
     expect(page().textContent).toContain("14 of 16 trials passed, 9 before");
+    await openDetails();
     expect(rows().slice(1)).toEqual(
       [
         "Total of 100588686↑+28",
@@ -212,11 +261,12 @@ describe("what a self-evolution report says about its scores", () => {
     );
     await unmountAll();
     await reply(report(""));
+    await openDetails();
     expect(rows().join()).toContain("Measured by running it");
     expect(rows().join()).toContain("Scored by judges");
   });
 
-  it("says over the whole table that every point is opinion when nothing was measured", async () => {
+  it("says in the open, and over the table, that every point is opinion when nothing was measured", async () => {
     const plain = (marks: readonly string[], outcome = "improved") =>
       `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[
         { name: "Total", values: [66, 100], max: 100, total: true },
@@ -225,9 +275,10 @@ describe("what a self-evolution report says about its scores", () => {
     const label = "All points are the judges' opinion";
     const said = () => rows().filter((row) => row!.includes("opinion"));
     await reply(plain([", judged: true", ", judged: true"]));
+    expect(page().textContent).toContain(`${label}. No test could be run.`);
+    await openDetails();
     expect(rows()[1]).toBe(label);
     expect(said()).toEqual([label]);
-    expect(page().textContent).toContain("No test could be run");
     // An older report marks one row or none: the others are no more verified for that.
     for (const marks of [
       ["", ", judged: true"],
@@ -235,12 +286,14 @@ describe("what a self-evolution report says about its scores", () => {
     ]) {
       await unmountAll();
       await reply(plain(marks));
+      expect(page().textContent).toContain(`${label}. No test was run.`);
+      await openDetails();
       expect(said()).toEqual([label]);
-      expect(page().textContent).toContain("No test was run");
     }
     // A version that was kept had reviewers and no judges.
     await unmountAll();
     await reply(plain([", judged: true", ", judged: true"], "kept"));
+    await openDetails();
     expect(said()).toEqual(["All points are the reviewers' opinion"]);
   });
 });
@@ -284,6 +337,14 @@ describe("the chart of a self-evolution report", () => {
     return ys.length === 4 ? (top + bottom) / 2 : top + (bottom - top) / 1.8;
   }
 
+  /** Picks what the total is held against, in the menu beside it. */
+  async function compareWith(name: string) {
+    await click(page().querySelector('[aria-haspopup="listbox"]')!);
+    await click(
+      [...page().querySelectorAll('[role="option"]')].find((el) => el.textContent === name)!,
+    );
+  }
+
   it("draws every score at its own height, however many tie", async () => {
     const box = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
@@ -291,7 +352,7 @@ describe("the chart of a self-evolution report", () => {
     try {
       await reply(REPORT);
       for (const { name, values, max, total } of SCORES) {
-        if (total !== true) await click(button(name)!);
+        if (total !== true) await compareWith(name);
         const drawn = drawnShares(name);
         expect(drawn).toHaveLength(values.length);
         drawn.forEach((share, i) => expect(share).toBeCloseTo((values[i]! / max) * 100, 5));
@@ -336,6 +397,35 @@ describe("the chart of a self-evolution report", () => {
     }
   });
 
+  it("keeps the first value clear of the axis in a narrow card, whatever it is", async () => {
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 240, 200));
+    try {
+      for (const first of [0, 25, 49.2, 50.5, 100]) {
+        await reply(
+          `<Evolution phase="done" outcome="improved" versions={["V1", "V2", "V3"]} rejected={["V2"]} scores={[{ name: "Total", values: [${first}, 56.2, 76.4], max: 100, total: true }]} />`,
+        );
+        const [value] = page().querySelectorAll('[data-part="label"]');
+        const axis = [...page().querySelectorAll('[data-part="axis"][text-anchor="end"]')];
+        const right = Math.max(...axis.map((el) => Number(el.getAttribute("x"))));
+        // The names under neighbouring columns stay apart, 8 px at the most for a character.
+        const names = [...page().querySelectorAll('[data-part="axis"][text-anchor="middle"]')].map(
+          (el) => ({ x: Number(el.getAttribute("x")), half: el.textContent!.length * 4 }),
+        );
+        for (const [i, name] of names.slice(1).entries())
+          expect(name.x - name.half).toBeGreaterThan(names[i]!.x + names[i]!.half);
+        // 9 px holds a figure in every theme's face at this size.
+        expect(Number(value!.getAttribute("x")) - value!.textContent!.length * 9).toBeGreaterThan(
+          right,
+        );
+        await unmountAll();
+      }
+    } finally {
+      box.mockRestore();
+    }
+  });
+
   it("holds one criterion at a time against the total, and puts it away again", async () => {
     const box = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
@@ -345,10 +435,10 @@ describe("the chart of a self-evolution report", () => {
     try {
       await reply(REPORT);
       expect(drawn()).toEqual(["Total"]);
-      await click(button("Legal basis")!);
-      await click(button("Amount owed")!);
+      await compareWith("Legal basis");
+      await compareWith("Amount owed");
       expect(drawn()).toEqual(["Total", "Amount owed"]);
-      await click(button("Amount owed")!);
+      await compareWith("None");
       expect(drawn()).toEqual(["Total"]);
     } finally {
       box.mockRestore();
