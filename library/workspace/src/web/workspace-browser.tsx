@@ -173,6 +173,7 @@ import {
   writeTreeWidth,
   fetchTextPreview,
   fileIsGone,
+  onSelection,
   restoreSelection,
   setCloseGuard,
   toastApiError,
@@ -203,7 +204,13 @@ import type {
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { ConfirmDialog, FormDialog } from "./files/confirm-dialog";
 import { CoveredPane, DropOverlay } from "./files/covers";
-import { fileMenu, newMenu, type FileMenuTarget, type NewMenuActs } from "./files/file-menus";
+import {
+  fileMenu,
+  newMenu,
+  type FileMenuActs,
+  type FileMenuTarget,
+  type NewMenuActs,
+} from "./files/file-menus";
 import {
   FilesAction,
   FilesMenuAction,
@@ -740,6 +747,8 @@ export function WorkspaceBrowser({
   const [previewMenuOpen, setPreviewMenuOpen] = useState(false);
   /** The selection the preview's menu was opened over; null when there was none inside it. */
   const [menuSelection, setMenuSelection] = useState<PreviewSelection | null>(null);
+  /** What was selected as the last press in the preview began; `undefined` after a key. */
+  const selectedAtPress = useRef<PreviewSelection | null | undefined>(undefined);
   const previewBodyRef = useRef<HTMLDivElement | null>(null);
   /** Where the source view was scrolled when Edit was pressed: the editor opens there. */
   const editorOpening = useRef<CodePlace | undefined>(undefined);
@@ -2117,22 +2126,36 @@ export function WorkspaceBrowser({
    * so what the menu acts on has to be captured before the panel opens. Put back, because
    * that collapse is also visible: a right-click inside selected text would clear the
    * highlight the user made, on a gesture that was only asking what could be done with it.
+   *
+   * A Mac selects the word under a right-click before it asks for the menu. Nobody chose that word:
+   * what counts is what was selected as the press began, and only under a press that is on it.
    */
-  const captureMenuSelection = (): void => {
+  const captureMenuSelection = (event: Event | undefined): void => {
+    const pressed = selectedAtPress.current;
+    const kept = pressed === undefined ? selectedInPreview() : pressed;
+    const meant =
+      pressed === undefined ||
+      kept === null ||
+      !(event instanceof MouseEvent) ||
+      onSelection(kept.range, event.clientX, event.clientY);
+    setMenuSelection(meant ? kept : null);
+    if (kept !== null) restoreSelection(kept.range);
+    else if (pressed !== undefined) window.getSelection()?.removeAllRanges();
+  };
+  const selectedInPreview = (): PreviewSelection | null => {
     const host = previewBodyRef.current;
-    const selection = readSelection(host, sourceLines(host));
-    setMenuSelection(selection);
-    if (selection !== null) restoreSelection(selection.range);
+    return window.getSelection()?.isCollapsed === false
+      ? readSelection(host, sourceLines(host))
+      : null;
   };
 
   /**
    * The preview's context menu. Its target is always the file on screen, so the only thing to
-   * resolve is whether a selection sits inside the preview — read as the menu opens, by every
-   * gesture that opens it (the kit's keyboard path included), rather than earlier: a selection
-   * read at a previous gesture may since have been collapsed or belong to another file.
+   * resolve is whether a selection sits inside the preview: as the press that opens the menu
+   * began, or, for the keyboard, now.
    */
-  const onPreviewMenuOpenChange = (open: boolean): void => {
-    if (open) captureMenuSelection();
+  const onPreviewMenuOpenChange = (open: boolean, details: { event?: Event }): void => {
+    if (open) captureMenuSelection(details.event);
     setPreviewMenuOpen(open);
   };
 
@@ -2272,7 +2295,10 @@ export function WorkspaceBrowser({
     ...(dir === "" ? { onRefresh: refreshAll } : {}),
   });
   /** What can be done with an entry, from its row or from the preview of the file on screen. */
-  const entryMenu = (target: FileMenuTarget, more: { onAddSelection?: () => void } = {}) => {
+  const entryMenu = (
+    target: FileMenuTarget,
+    more: Pick<FileMenuActs, "onCopySelection" | "onAddSelection"> = {},
+  ) => {
     const fixed = protectedPaths?.has(target.path) === true;
     return fileMenu(target, {
       onOpen: target.path === selectedPath ? undefined : openFile,
@@ -2798,6 +2824,12 @@ export function WorkspaceBrowser({
         wrapBody={(body) => (
           <ContextMenuTrigger
             render={<div className="flex min-h-0 min-w-0 flex-1 flex-col select-text" />}
+            onPointerDown={() => {
+              selectedAtPress.current = selectedInPreview();
+            }}
+            onKeyDown={() => {
+              selectedAtPress.current = undefined;
+            }}
           >
             {body}
           </ContextMenuTrigger>
@@ -2809,9 +2841,14 @@ export function WorkspaceBrowser({
             kind="context"
             items={entryMenu(
               { path: shown.path, kind: "file" },
-              selection === null || onAddReference === undefined
+              selection === null
                 ? {}
-                : { onAddSelection: () => addSelectionToChat(shown, selection) },
+                : {
+                    onCopySelection: () => void copyAndSay(selection.text),
+                    ...(onAddReference === undefined
+                      ? {}
+                      : { onAddSelection: () => addSelectionToChat(shown, selection) }),
+                  },
             )}
           />
         </ContextMenuContent>
@@ -2945,10 +2982,17 @@ export function WorkspaceBrowser({
             <Input
               id={renameFieldId}
               value={renameDraft}
-              autoFocus
               autoComplete="off"
               spellCheck={false}
               aria-describedby={`${renameFieldId}-hint`}
+              // Typing replaces the name and keeps the folder and the extension.
+              onFocus={(e) => {
+                const { value } = e.currentTarget;
+                if (value !== renameTarget?.path) return;
+                const from = value.lastIndexOf("/") + 1;
+                const stem = renameTarget.kind === "dir" ? value.length : stemEnd(baseName(value));
+                e.currentTarget.setSelectionRange(from, Math.min(from + stem, value.length));
+              }}
               onChange={(e) => setRenameDraft(e.target.value)}
             />
             <FieldDescription id={`${renameFieldId}-hint`}>{S.files.renameHint}</FieldDescription>
@@ -2974,7 +3018,6 @@ export function WorkspaceBrowser({
             <Input
               id={createFieldId}
               value={createName}
-              autoFocus
               autoComplete="off"
               spellCheck={false}
               aria-describedby={`${createFieldId}-hint`}
