@@ -123,7 +123,6 @@ export function TitleButton({
     <Link
       variant="standalone"
       render={
-        // kit-native: the kit Link renders a button here to open a dialog.
         <button
           type="button"
           onClick={onClick}

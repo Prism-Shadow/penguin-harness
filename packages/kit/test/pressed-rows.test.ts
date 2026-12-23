@@ -11,7 +11,7 @@ const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css"
 const recipes = [...css.matchAll(/^ {2}(\.pk-sidebar-menu-(?:sub-)?button(?:-variant-\w+)?) \{\n([\s\S]*?)\n {2}\}/gm)]
 
 it("a sidebar row that fills on hover has a pressed fill after it", () => {
-  const fills = recipes.filter(([, , body]) => /(?:^|\s)hover:(?:[\w-]+:)*bg-/.test(body!))
+  const fills = recipes.filter(([, , body]) => /(?:^|[\s:])hover:(?:[\w-]+:)*bg-/.test(body!))
   expect(fills.map(([, name]) => name)).toContain(".pk-sidebar-menu-button")
   for (const [, name, body] of fills) expect(body, name).toMatch(/\sactive:bg-/)
 })

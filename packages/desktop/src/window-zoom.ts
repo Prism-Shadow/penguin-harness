@@ -54,9 +54,9 @@ export function windowZoom(
   /** The zoom whose frame has yet to be drawn, as a count: a later one takes the turn over. */
   let turn = 0;
   let waits = false;
-  const place = () => {
+  const place = (factor: number) => {
     waits = false;
-    if (row !== null) ipc.send(WINDOW_MATERIAL_CHANNEL.placeButtons, row * frame.getZoomFactor());
+    if (row !== null) ipc.send(WINDOW_MATERIAL_CHANNEL.placeButtons, row * factor);
   };
   page.addEventListener("resize", () => {
     const next = frame.getZoomFactor();
@@ -64,8 +64,10 @@ export function windowZoom(
     zoom = next;
     waits = true;
     const mine = ++turn;
+    // On this step's zoom, not the one in force by then: with steps that come quickly that can be
+    // the next one's, whose row the page has yet to lay out.
     const drawn = () => {
-      if (waits && mine === turn) place();
+      if (waits && mine === turn) place(next);
     };
     // A task after the frame's callbacks runs once the frame is laid out and handed on.
     page.requestAnimationFrame(() => page.setTimeout(drawn, 0));
@@ -76,7 +78,7 @@ export function windowZoom(
     placeWindowButtons: (centerY) => {
       if (typeof centerY !== "number") return;
       row = centerY;
-      if (!waits) place();
+      if (!waits) place(frame.getZoomFactor());
     },
     zoomFactor: () => frame.getZoomFactor(),
     onZoomChange: (listener) => {
