@@ -152,6 +152,11 @@
   --card-gap: 0px;
   --card-radius: 0px;
 }
+/* The quiet ink is chosen for the plain page: over an image, a small grey line under an answer
+   takes a step toward the ink, so it keeps 4.5:1 over the app's own pictures as they come. */
+.ui-shell[data-wallpaper] [data-slot="sidebar-inset"] {
+  --muted-foreground: color-mix(in oklab, var(--ui-fg-muted) 65%, var(--ui-fg));
+}
 
 .shell-card,
 .shell-nav {
