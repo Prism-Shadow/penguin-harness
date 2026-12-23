@@ -27,7 +27,7 @@
  * machine. A machine out of reach keeps its rows, greyed and inert with the reason, as it last
  * answered; an Agent whose installs have not been answered yet keeps its row too, its Install held
  * until they are. Beside it: the update nudge while an Agent is behind (the plugins trail's last
- * stop, so it carries the dot) and quick start.
+ * stop) and quick start.
  *   Installing a plugin with a stdio MCP server on an Agent that lacks it asks first, showing the
  *   command it runs on the Agent's server, and an update's confirmation shows it too (the
  *   reinstall writes the servers again). Beside an Agent whose copy of the plugin's MCP
@@ -227,8 +227,7 @@ function HintButton({
  * its word. On a card the word shows once the card is wide (`words="wide"`), the glyph alone
  * before that, the word then its tooltip and in its accessible name; `words="always"` shows it at
  * every width. A `hint` says what the word does not. `busy` swaps the glyph for the spinner and
- * holds the button (`aria-busy`); `dot` hangs the update dot on its corner — the last stop on an
- * update trail.
+ * holds the button (`aria-busy`).
  */
 function CardAction({
   glyph: Icon,
@@ -238,7 +237,6 @@ function CardAction({
   words = "wide",
   variant = "secondary",
   busy = false,
-  dot = false,
   disabled,
   className,
   ...rest
@@ -253,13 +251,12 @@ function CardAction({
   words?: "wide" | "always";
   variant?: "primary" | "secondary";
   busy?: boolean;
-  dot?: boolean;
 }) {
   return (
     <HintButton
       size="sm"
       variant={variant === "primary" ? "default" : "outline"}
-      className={cn("shrink-0", dot && "relative", className)}
+      className={cn("shrink-0", className)}
       aria-label={name ?? label}
       hint={hint ?? (words === "wide" ? label : undefined)}
       {...(busy ? { "aria-busy": true } : {})}
@@ -271,13 +268,6 @@ function CardAction({
         <span className="hidden @3xl/entity-card:inline">{label}</span>
       ) : (
         <span>{label}</span>
-      )}
-      {dot && (
-        <span
-          aria-hidden
-          data-update-dot
-          className="absolute end-0.5 top-0.5 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-info"
-        />
       )}
     </HintButton>
   );
@@ -1001,8 +991,7 @@ export function PluginCard(props: PluginCardProps) {
       } else out.push(manage);
     }
     if (plugin !== undefined && behind.length > 0) {
-      // Light (secondary): an update nudge, not the card's primary action. The last stop on the
-      // plugins trail, so on the card it carries the dot itself, straddling the button's corner.
+      // Light (secondary): an update nudge, not the card's primary action.
       out.push(
         <CardAction
           key="update"
@@ -1011,7 +1000,6 @@ export function PluginCard(props: PluginCardProps) {
           label={S.plugins.updateOutdated(behind.length)}
           name={`${S.plugins.updateOutdated(behind.length)} ${plugin.name}`}
           words={words}
-          dot={where === "card"}
           onClick={() => setPendingUpdate(behind)}
         />,
       );

@@ -23,6 +23,7 @@ import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
 import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
 import { openTerminalStream } from "./terminal-stream";
+import { programCopies } from "./terminal-clipboard";
 import { LinkClickTracker, openTerminalLink, positionFromPointer } from "./terminal-links";
 import { terminalUrlProvider } from "./terminal-url-provider";
 import {
@@ -346,19 +347,7 @@ export function TerminalView({
       const screen = followScreen(term);
       term.loadAddon(fit);
       term.registerLinkProvider(terminalUrlProvider(term, links));
-      // OSC 52: a program's own copy reaches the system clipboard — what tmux's copy mode
-      // does on every copy, and what makes a selection inside tmux land where a person
-      // expects it. WRITE only. The addon's default provider also answers a program's
-      // request to READ the clipboard, and terminal output is not something to hand the
-      // clipboard's contents to.
-      term.loadAddon(
-        new ClipboardAddon({
-          readText: () => Promise.resolve(""),
-          writeText: async (_selection, text) => {
-            await writeClipboard(text);
-          },
-        }),
-      );
+      term.loadAddon(programCopies(ClipboardAddon, writeClipboard));
       termRef.current = term;
       // Before open: xterm's width cache measures inside the container.
       applyTerminalTextSpacing(container);

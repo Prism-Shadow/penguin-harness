@@ -2,7 +2,11 @@ export { MainSidebarFragments, MainRowExtensions } from "./main-sidebar-fragment
 
 export { sessionListDeps } from "./deps";
 
-export { withEntries } from "./row-actions";
+export { agentMenu, conversationMenu, folderMenu } from "./menus";
+
+export { useConversationActs } from "./conversation-acts";
+export type { ConversationActOptions, ConversationActs } from "./conversation-acts";
+export { usePinnedSessions } from "./use-pinned-sessions";
 
 export {
   loadPinnedSessions,

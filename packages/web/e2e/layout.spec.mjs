@@ -23,6 +23,8 @@
  *   ~34px off-screen left, the skills menu ~92px off-screen right — with its autofocused
  *   search box then horizontally scrolling the whole draft page — and the workspace menu
  *   ~143px off-screen right when the ownership pills share one row);
+ * - the phone's menu button shows its icon, its count and the page's title beside each other (the
+ *   count used to lie over the upper half of the icon);
  * - no page grows the **document**: the app shell is height-constrained and each page scrolls
  *   inside its own container, so a second scrollbar means either an absolutely positioned
  *   descendant escaped its scroller (the Traces tree and the Agent settings page both had one,
@@ -593,6 +595,39 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   await page.getByRole("button", { name: "展开侧栏" }).first().click();
   await expect(page.locator('[data-sidebar-layout="expanded"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "收起侧栏" }).first()).toBeVisible();
+});
+
+test("layout: the phone's menu button keeps its icon clear of its count", async ({ page }) => {
+  await provisionAndLogin(page.request, "layoutcount", P);
+  await setAccountPrefs(page.request, { lang: "en" });
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  // One model of its own: every preset it lacks is then an update to count.
+  await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [{ provider: "custom", modelId: "claude-4-8", apiKey: "sk-mock", baseUrl: MOCK }],
+    },
+  });
+  await page.setViewportSize({ width: 640, height: 844 });
+  // A page with a bar of its own, and one under the shell's bar.
+  for (const path of ["/chat", "/agents"]) {
+    await page.goto(`${BASE}${path}`);
+    const count = page.locator("[data-sidebar='trigger'] [data-corner-count]");
+    await expect(count).toBeVisible({ timeout: 60_000 });
+    const gaps = await count.evaluate((el) => {
+      const button = el.closest("button");
+      const bar = document.querySelector("[data-phone-bar]") ?? button.closest("header");
+      const title = [...bar.querySelectorAll("*")].find(
+        (e) => !button.contains(e) && !e.childElementCount && e.textContent.trim() && e.offsetWidth,
+      );
+      const at = el.getBoundingClientRect();
+      return [
+        at.left - button.querySelector("svg").getBoundingClientRect().right,
+        title.getBoundingClientRect().left - at.right,
+      ];
+    });
+    for (const gap of gaps) expect(gap, path).toBeGreaterThan(0);
+  }
 });
 
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {
