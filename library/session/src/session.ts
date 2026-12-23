@@ -297,6 +297,41 @@ export interface RecallStore {
   files: RecallableFile[];
 }
 
+/** A message a person sent, as the database keeps it until a run has recorded it. */
+export interface QueuedMessage {
+  /** The recall handle: PendingSteeringInfo.id / PendingFollowUpInfo.id. */
+  id: string;
+  recall: RecallStore;
+  /** The timestamp of the message's own record: a Task's input keeps it in the Trace. */
+  sentAt: string;
+  /**
+   * When a run was given the message; null while it waits. A row left behind with a time set
+   * belongs to a run the process did not outlive: whether the message counts as sent is the
+   * Trace's to say (SessionManager.settleQueued).
+   */
+  takenAt: string | null;
+}
+
+/**
+ * QueuedMessages: the mechanism QueuedMessagesRepo implements. The queues themselves live on the
+ * runtime (RuntimeEntry.followUps, .pendingSteering, .returnedSteering); this is what is left of
+ * them once that runtime is gone, whether the process stopped, died or let go of an idle Session.
+ */
+@Interface()
+export abstract class QueuedMessages {
+  /** Written before the sender is told the message was taken; an id that is there already is written anew. */
+  abstract add(message: {
+    id: string;
+    sessionId: string;
+    recall: RecallStore;
+    sentAt: string;
+  }): void;
+  /** Oldest first. */
+  abstract listBySession(sessionId: string): QueuedMessage[];
+  abstract setTaken(id: string, takenAt: string | null): void;
+  abstract remove(id: string): void;
+}
+
 /** One queued follow-up task (`queueIfBusy`): the task input, held until the session is idle. */
 export interface QueuedFollowUp {
   /** Recall handle (PendingFollowUpInfo.id), assigned at queue time. */
@@ -776,10 +811,17 @@ export interface RuntimeEntry {
    * same handle, so the composer pulls them back into its draft (auto-recall on observing
    * them, a reload included). They are deliberately NOT cleared when the next run starts:
    * the message was never delivered whatever happens later, and dropping it there would
-   * reintroduce exactly the loss this list exists to prevent. Only a recall — or the entry's
-   * idle eviction — removes one.
+   * reintroduce exactly the loss this list exists to prevent. Only a recall removes one.
+   *
+   * A Session whose queues a stopped server left behind loads with those messages here, queued
+   * follow-ups included: the run they waited for is over, and none of them is sent by itself.
    */
   returnedSteering: PendingSteeringEntry[];
+  /**
+   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet; the rows go once it has. A run cut off before its first request leaves them here, its
+   * input carried into the next one.
+   */
+  takenMessages: string[];
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */
   lastActivityMs: number;
   /**

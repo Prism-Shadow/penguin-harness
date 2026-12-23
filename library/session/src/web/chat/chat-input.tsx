@@ -272,7 +272,7 @@ import { GoalIcon, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
-import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
+import { mergeRecalledDraft, mergeRestoredSkills, nextReturned } from "./recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
@@ -1944,10 +1944,10 @@ export function ChatInput({
   };
 
   /**
-   * Steering a finished run never delivered returns to the draft on its own. Interrupting
-   * while a tool is still running is the ordinary way to produce one: core drops its queue as
-   * the run exits, so without this the message — and the text the user had already typed into
-   * it — would simply disappear.
+   * A message no run delivered returns to the draft on its own. Interrupting while a tool is
+   * still running is the ordinary way to produce one: core drops its queue as the run exits, so
+   * without this the message — and the text the user had already typed into it — would simply
+   * disappear. A server that stopped hands back everything it had queued the same way.
    *
    * It goes through the same recall channel a queued row's Recall uses, so the merge into
    * the draft, the attachment restore and the one-at-a-time guard are all the existing ones.
@@ -1957,8 +1957,7 @@ export function ChatInput({
   const autoRecalledIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!onRecallSteering || leaving || recallingId !== null) return;
-    // Newest first: each goes in front of what is there, so they stand in the order they were typed.
-    const next = returnedSteering.findLast((p) => !autoRecalledIds.current.has(p.id));
+    const next = nextReturned(returnedSteering, autoRecalledIds.current);
     if (!next) return;
     autoRecalledIds.current.add(next.id);
     void recallQueued(next.id, onRecallSteering);

@@ -1,0 +1,336 @@
+/**
+ * What a person sent and no run has recorded outlives the server: the message is in the database
+ * before the sender hears that it was taken, and after a restart the Session's stream hands it
+ * back to the composer. Nothing is sent by itself, because the run it was for is over.
+ *
+ * The Session is a real core Session talking to the suite's loopback model endpoint. A server that
+ * stops is `restartTestApp`; one that dies is a second App on a copy of the data root, taken while
+ * the first still runs, which is what a killed process leaves on the disk.
+ *
+ * - Given an answer in progress, with one message queued for the running Task and two for the next
+ *   ones, images and files included, when the server stops and starts again, the stream's snapshot
+ *   names all three in the order they were sent, the model is asked nothing, and each comes back
+ *   whole when the composer takes it. After that it is gone, through another restart too.
+ * - Given the same queue and a server that dies, the messages come back just the same.
+ * - Given a queued message whose Task had begun its request when the server died, nothing comes
+ *   back: the transcript holds it, once.
+ * - Given a message a run was given and never recorded, it comes back; given one the Trace holds,
+ *   as a Task's input or as delivered steering, it does not.
+ * - Given a message that starts a run which does not get to its first request (an MCP server is
+ *   slow to connect), and a server that dies, it comes back, for a goal's words as well. Given it
+ *   was sent under a key, the next server says under that key that the message arrived, until the
+ *   composer has taken it; sent again under the same key instead, it is not handed back as well.
+ * - Given a message the harness queued for itself, it is nobody's to take back.
+ * - Given a Session that is deleted, its queued messages go with it.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { userText } from "@prismshadow/penguin-core";
+import type {
+  MessagesResponse,
+  SentMessageResponse,
+  SessionCreateResponse,
+} from "../src/api/types.js";
+import { apiClient, createTestApp, loginAdmin, restartTestApp, waitFor } from "./helpers.js";
+import type { TestApp } from "./helpers.js";
+import { MOCK_MODEL_ID, requestText, startMockLLM, userTexts } from "./live-session.js";
+import type { MockLLM } from "./live-session.js";
+
+const PROJECT = "default_project";
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+const NOTES = `data:text/plain;base64,${Buffer.from("my notes").toString("base64")}`;
+
+interface Waiting {
+  id: string;
+  text: string;
+  images: number;
+  files: number;
+}
+interface Snapshot {
+  state: string;
+  queued: number;
+  pendingSteering?: Waiting[];
+  pendingFollowUps?: Waiting[];
+  returnedSteering?: Waiting[];
+}
+
+describe("messages no run has recorded, across the end of the server", () => {
+  let t: TestApp;
+  let api: ReturnType<typeof apiClient>;
+  let mock: MockLLM;
+  let sid: string;
+  /** Lets the n-th answer of the model go on. */
+  let answer: Array<() => void>;
+  const options = { titles: { maybeGenerate: () => {} } };
+  const also: Array<() => Promise<unknown>> = [];
+
+  const signIn = async () => {
+    api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+  };
+  const restart = async () => {
+    t = await restartTestApp(t, options);
+    await signIn();
+  };
+  /** The next process after this one was killed: it finds the disk as it is now. */
+  const afterCrash = async (): Promise<{ app: TestApp; api: ReturnType<typeof apiClient> }> => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "penguin-queued-"));
+    // Without the reference documents, which a server that has just started is still writing.
+    const docs = path.join(t.root, "docs");
+    await cp(t.root, root, { recursive: true, filter: (from) => from !== docs });
+    const app = await createTestApp({
+      ...options,
+      config: { root, dbPath: path.join(root, "web.db") },
+    });
+    also.push(async () => {
+      await app.deps.manager.shutdown();
+      await app.cleanup();
+      await rm(root, { recursive: true, force: true });
+    });
+    return { app, api: apiClient(app.app, (await loginAdmin(app.app)).cookie) };
+  };
+  /** The first event of the Session's stream: what a page that opens it is told. */
+  const snapshot = async (client = api): Promise<Snapshot> => {
+    const res = await client.get(`/api/sessions/${sid}/stream`);
+    const reader = res.body!.getReader();
+    let seen = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      seen += new TextDecoder().decode(value);
+      const line = seen.split("\n").find((l) => l.startsWith("data:") && l.includes("task_state"));
+      if (line !== undefined && seen.includes(`${line}\n`)) {
+        await reader.cancel();
+        return JSON.parse(line.slice("data:".length)) as Snapshot;
+      }
+      if (done) throw new Error(`the stream ended without a snapshot: ${seen}`);
+    }
+  };
+  const send = async (text: string, more: Record<string, unknown> = {}) => {
+    const res = await api.post(`/api/sessions/${sid}/tasks`, {
+      input: [{ type: "text", text }],
+      ...more,
+    });
+    expect(res.status, await res.clone().text()).toBe(202);
+  };
+  const steer = async (body: Record<string, unknown>) => {
+    const res = await api.post(`/api/sessions/${sid}/steer`, body);
+    expect(res.status, await res.clone().text()).toBe(202);
+  };
+  const takeBack = async (id: string, client = api) => {
+    const res = await client.delete(`/api/sessions/${sid}/steer/${id}`);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  const transcript = async (client = api) => {
+    const res = await client.get(`/api/sessions/${sid}/messages`);
+    return userTexts(((await res.json()) as MessagesResponse).messages).map((m) => m.text);
+  };
+
+  beforeEach(async () => {
+    const gates: Array<Promise<void>> = [];
+    answer = [];
+    for (let i = 0; i < 6; i += 1) {
+      gates.push(new Promise<void>((resolve) => answer.push(resolve)));
+    }
+    mock = await startMockLLM(
+      (n) => `reply ${n}`,
+      (n) => gates[n - 1],
+    );
+    t = await createTestApp({ ...options, durableDatabase: true });
+    await signIn();
+    const models = await api.put(`/api/projects/${PROJECT}/models`, {
+      defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
+      models: [
+        {
+          provider: "custom",
+          modelId: MOCK_MODEL_ID,
+          apiKey: "sk-mock",
+          baseUrl: mock.url,
+          contextWindow: 200_000,
+        },
+      ],
+    });
+    expect(models.status, await models.text()).toBe(200);
+    const created = await api.post(`/api/projects/${PROJECT}/agents/default_agent/sessions`, {});
+    expect(created.status).toBe(201);
+    sid = ((await created.json()) as SessionCreateResponse).session.sessionId;
+    await send("the first question");
+    await waitFor(() => mock.requests.length === 1, 15_000);
+  });
+  afterEach(async () => {
+    for (const go of answer) go();
+    for (const end of also.splice(0)) await end();
+    await t.deps.manager.shutdown();
+    await t.cleanup();
+    await mock.close();
+  });
+
+  it("a stopped server hands them back in order, whole and once, and sends none of them", async () => {
+    await steer({
+      text: "for this Task",
+      images: [PNG],
+      files: [{ fileName: "notes.txt", dataUrl: NOTES }],
+    });
+    await send("the next one", { queueIfBusy: true });
+    await send("and the one after", { queueIfBusy: true });
+    expect(await snapshot()).toMatchObject({ state: "running", queued: 2 });
+
+    await restart();
+
+    const back = await snapshot();
+    expect(back).toMatchObject({ state: "idle", queued: 0 });
+    expect(back.returnedSteering).toEqual([
+      { id: expect.any(String), text: "for this Task", images: 1, files: 1 },
+      { id: expect.any(String), text: "the next one", images: 0, files: 0 },
+      { id: expect.any(String), text: "and the one after", images: 0, files: 0 },
+    ]);
+    const [first, second, third] = back.returnedSteering!;
+    expect(await takeBack(first!.id)).toEqual({
+      status: 200,
+      body: {
+        text: "for this Task",
+        images: [PNG],
+        files: [{ fileName: "notes.txt", dataUrl: NOTES }],
+      },
+    });
+    expect((await takeBack(first!.id)).status).toBe(409);
+    expect(await takeBack(second!.id)).toMatchObject({
+      status: 200,
+      body: { text: "the next one" },
+    });
+    expect((await snapshot()).returnedSteering).toEqual([third]);
+
+    // The person goes on: the message still waiting is not sent along, and stays to be taken.
+    answer[1]!();
+    await send("a new question");
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect(mock.requests).toHaveLength(2);
+    expect(requestText(mock.requests[1]!)).toContain("a new question");
+    expect(requestText(mock.requests[1]!)).not.toContain("and the one after");
+    expect((await snapshot()).returnedSteering).toEqual([third]);
+
+    await restart();
+    expect((await snapshot()).returnedSteering).toEqual([third]);
+    expect((await takeBack(third!.id)).status).toBe(200);
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    expect(mock.requests).toHaveLength(2);
+  });
+
+  it("a server that dies leaves them on the disk", async () => {
+    await steer({ text: "for this Task" });
+    await send("the next one", { queueIfBusy: true });
+
+    const next = await afterCrash();
+
+    expect((await snapshot(next.api)).returnedSteering).toMatchObject([
+      { text: "for this Task" },
+      { text: "the next one" },
+    ]);
+    expect(next.app.deps.manager.statusOf(sid)).toBe("idle");
+    expect(mock.requests).toHaveLength(1);
+  });
+
+  it("a queued message whose Task has begun is in the transcript and does not come back", async () => {
+    await send("the next one", { queueIfBusy: true });
+    answer[0]!();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+
+    const next = await afterCrash();
+
+    expect((await snapshot(next.api)).returnedSteering).toBeUndefined();
+    expect(await transcript(next.api)).toEqual(["the first question", "the next one"]);
+  });
+
+  it("the Trace decides about a message a run was given", async () => {
+    await steer({ text: "delivered steering" });
+    await send("a recorded input", { queueIfBusy: true });
+    // As they are once a run has them: the time it was given them is on their rows.
+    const rows = () =>
+      t.deps.db.prepare("SELECT * FROM queued_messages ORDER BY seq").all() as Array<
+        Record<string, string>
+      >;
+    const kept = rows();
+    expect(kept).toHaveLength(2);
+    const given = new Date().toISOString();
+    // The steering waits for a turn that does not come and goes back; the input becomes a Task.
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length >= 2, 15_000);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    const recorded = await transcript();
+    expect(recorded).toContain("a recorded input");
+
+    await t.deps.manager.shutdown();
+    t.deps.db.exec("DELETE FROM queued_messages");
+    const put = t.deps.db.prepare(
+      "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
+    );
+    for (const row of kept) put.run(row.id!, sid, row.recall!, row.sent_at!, given);
+    put.run("lost", sid, '{"text":"never recorded","images":[],"files":[]}', given, given);
+    await restart();
+
+    const back = (await snapshot()).returnedSteering?.map((m) => m.text);
+    expect(back).toEqual(
+      recorded.some((text) => text.includes("delivered steering"))
+        ? ["never recorded"]
+        : ["delivered steering", "never recorded"],
+    );
+    expect(rows().map((r) => r.taken_at)).toEqual(back!.map(() => null));
+  });
+
+  /** A Session of an Agent whose MCP server never answers: its run waits before the first request. */
+  const besideSlowTools = async () => {
+    const config = `/api/projects/${PROJECT}/agents/default_agent/config`;
+    const put = await api.put(config, {
+      config: { mcpServers: [{ name: "slow", config: { command: "/bin/sleep", args: ["60"] } }] },
+    });
+    expect(put.status, await put.text()).toBe(200);
+    const made = await api.post(`/api/projects/${PROJECT}/agents/default_agent/sessions`, {});
+    sid = ((await made.json()) as SessionCreateResponse).session.sessionId;
+  };
+  const sent = async (key: string, client: typeof api) => {
+    const res = await client.get(`/api/sessions/${sid}/sent/${key}`);
+    return (await res.json()) as SentMessageResponse;
+  };
+
+  it("a message whose run had not begun when the server died comes back", async () => {
+    await besideSlowTools();
+    await send("the first words", { messageKey: "draft-1" });
+    await send("and more", { queueIfBusy: true, messageKey: "draft-2" });
+
+    const next = await afterCrash();
+
+    expect(await transcript(next.api)).toEqual([]);
+    const back = (await snapshot(next.api)).returnedSteering!;
+    expect(back).toMatchObject([{ text: "the first words" }, { text: "and more" }]);
+    for (const key of ["draft-1", "draft-2"]) {
+      expect(await sent(key, next.api)).toMatchObject({ taken: { sessionId: sid } });
+    }
+    expect((await takeBack(back[0]!.id, next.api)).body).toMatchObject({ text: "the first words" });
+    expect((await sent("draft-1", next.api)).taken).toBeUndefined();
+
+    // A sender that heard nothing sends the other one again: it is one message all the same.
+    const again = await next.api.post(`/api/sessions/${sid}/tasks`, {
+      input: [{ type: "text", text: "and more" }],
+      messageKey: "draft-2",
+    });
+    expect(again.status).toBe(202);
+    expect((await snapshot(next.api)).returnedSteering).toBeUndefined();
+    expect(mock.requests).toHaveLength(1);
+  });
+
+  it("what the harness queued for itself is not handed to anybody", async () => {
+    await t.deps.manager.startTask(sid, [userText("a schedule's prompt", "server")], {
+      queueIfBusy: true,
+    });
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+  });
+
+  it("they go with their Session", async () => {
+    await send("the next one", { queueIfBusy: true });
+    await restart();
+    expect((await api.delete(`/api/sessions/${sid}`)).status).toBeLessThan(300);
+    expect(t.deps.db.prepare("SELECT * FROM queued_messages").all()).toEqual([]);
+  });
+});

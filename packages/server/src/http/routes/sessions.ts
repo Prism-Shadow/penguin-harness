@@ -90,7 +90,7 @@ import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { SentMessages } from "../../services/sent-messages.js";
+import { SentMessages, messageIdOf } from "../../services/sent-messages.js";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -268,6 +268,12 @@ function parseMessageKey(body: unknown): string | undefined {
     throw badRequest("messageKey must be 1 to 128 letters, digits, '.', '_' or '-'.");
   }
   return key;
+}
+
+/** The same as the id a message has in the Session it goes to (SessionManager.holdsMessage). */
+function messageIdIn(c: Context<AppEnv>, body: unknown): { messageId?: string } {
+  const key = parseMessageKey(body);
+  return key === undefined ? {} : { messageId: messageIdOf(c.var.user.userId, key) };
 }
 
 const isApprovalMode = (mode: string): boolean =>
@@ -1267,8 +1273,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // API's approvals resource for a signed-in reader (amsp/approvals.ts).
   app.get("/:sessionId/approvals", (c) => pendingApprovals(c, deps, resolveSession(c).sessionId));
 
-  app.get("/:sessionId/stream", (c) => {
+  app.get("/:sessionId/stream", async (c) => {
     const row = resolveSession(c);
+    // The snapshot hands messages an earlier process left queued back to the composer; the ones
+    // its last run was given are the Trace's to decide first.
+    await deps.manager.settleQueued(row.sessionId);
     const channel = deps.channels.get(row.sessionId);
     // The first event of every new subscription (including reconnects and resync
     // rebuilds) is always a snapshot of the current running state — the frontend treats
@@ -1317,7 +1326,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.post("/:sessionId/tasks", async (c) => {
     const body = await readJson(c);
     const answer = await sentMessages.once(c.var.user.userId, parseMessageKey(body), () =>
-      takeTask(c, body),
+      takeTask(c, body, messageIdIn(c, body)),
     );
     return c.json(answer, 202);
   });
@@ -1325,9 +1334,16 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   /** Whether a message whose answer got lost was taken (SentMessageResponse). */
   app.get("/:sessionId/sent/:messageKey", async (c) => {
     const userId = c.var.user.userId;
-    const taken = await sentMessages.answerTo(userId, pathParam(c, "messageKey"));
+    const key = pathParam(c, "messageKey");
+    let taken = await sentMessages.answerTo(userId, key);
     // The Session can have a new id since, which the answer names.
-    if (taken === null) resolveSession(c);
+    if (taken === null) {
+      const { sessionId } = resolveSession(c);
+      // Taken by the server before this one, which stopped before a run had recorded it.
+      if (await deps.manager.holdsMessage(sessionId, messageIdOf(userId, key))) {
+        taken = { sessionId };
+      }
+    }
     return c.json({
       ...(taken !== null ? { taken } : {}),
       keptMs: sentMessages.keptMs(),
@@ -1337,6 +1353,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const takeTask = async (
     c: Context<AppEnv>,
     body: Record<string, unknown>,
+    messageId: { messageId?: string },
   ): Promise<TaskCreateResponse> => {
     const row = resolveSession(c);
     // Staged uploads (`{uploadId}` parts) become the inline parts they stand for before anything
@@ -1402,6 +1419,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         messages,
         objective,
         budget: goal.budget,
+        ...messageId,
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
@@ -1445,6 +1463,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         recall: recallStore(parsed.texts.join("\n"), parsed.images, parsed.attachments, written),
         // The person sending it drives the run it starts (now, or when it leaves the queue).
         ...(driver !== null ? { driver } : {}),
+        ...messageId,
       });
       if (driver !== null && steered !== true) {
         if (steerIfBusy) deps.drivers?.note(row.sessionId, driver);
@@ -1517,6 +1536,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         input,
         recallStore(text, images, files, written),
         c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        messageIdIn(c, body).messageId,
       );
     } catch (err) {
       // 409 (not running) or any other refusal: the files must not stay behind — the

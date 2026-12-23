@@ -8,6 +8,10 @@
  * are already deleted server-side — keeping the chip would park their only remaining copy
  * behind a Send that can never enable.
  *
+ * nextReturned: given several messages that came back at once, they end up in the draft in the
+ * order they were sent, in front of what was typed since; one already asked for is not asked for
+ * again.
+ *
  * mergeRestoredSkills: a stopped run's message put back by 「[修改]」 brings the Skills it was sent
  * with. Given Skills already picked, they stay and the message's join after them, each once;
  * given a Skill the Agent no longer has, it is not picked.
@@ -16,6 +20,7 @@ import { describe, expect, it } from "vitest";
 import {
   mergeRecalledDraft,
   mergeRestoredSkills,
+  nextReturned,
 } from "@prismshadow/penguin-library-session/web/chat/recall-draft";
 
 const merge = (over: Partial<Parameters<typeof mergeRecalledDraft>[0]> = {}) =>
@@ -49,6 +54,23 @@ describe("mergeRecalledDraft — staged goal chip", () => {
     expect(merge({ goalOn: true, recalledFiles: 1 }).dropGoal).toBe(true);
     expect(merge({ goalOn: true, recalledFiles: 0 }).dropGoal).toBe(false);
     expect(merge({ goalOn: false, recalledFiles: 1 }).dropGoal).toBe(false);
+  });
+});
+
+describe("nextReturned — several messages at once", () => {
+  it("puts them into the draft in the order they were sent, each once", () => {
+    const returned = [
+      { id: "a", text: "first" },
+      { id: "b", text: "second" },
+      { id: "c", text: "third" },
+    ];
+    const asked = new Set<string>();
+    let draft = "typed since";
+    for (let next = nextReturned(returned, asked); next; next = nextReturned(returned, asked)) {
+      asked.add(next.id);
+      draft = merge({ recalledText: next.text, currentText: draft }).text;
+    }
+    expect(draft).toBe("first\nsecond\nthird\ntyped since");
   });
 });
 

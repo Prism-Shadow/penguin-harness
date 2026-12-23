@@ -15,6 +15,10 @@
  *   copies are already deleted server-side, making the chips the only copy left. Images
  *   never release the chip: a goal carries them on its round-1 message.
  *
+ * Messages no run delivered come back on their own, and there can be several: a stopped run's
+ * steering, or everything a stopped server had queued. Each goes in front of what is there, so
+ * they are fetched newest first and end up in the order they were sent (nextReturned).
+ *
  * A stopped run's message put back by 「[修改]」 merges the same way, and brings the Skills it
  * was sent with into the selection (mergeRestoredSkills).
  */
@@ -42,6 +46,17 @@ export function mergeRecalledDraft(args: {
       : current
     : args.recalledText;
   return { text, dropGoal: args.goalOn && args.recalledFiles > 0 };
+}
+
+/**
+ * The returned message to fetch next: the newest one not asked for yet (`asked`), given the list
+ * oldest first as the server has it.
+ */
+export function nextReturned<M extends { id: string }>(
+  returned: readonly M[],
+  asked: ReadonlySet<string>,
+): M | undefined {
+  return returned.findLast((message) => !asked.has(message.id));
 }
 
 /**
