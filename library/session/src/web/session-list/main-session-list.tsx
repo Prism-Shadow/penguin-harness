@@ -105,7 +105,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
     // The rows and headings drop parts by the list's own width (the sidebar's edge can be
     // dragged), not the viewport's.
     <div className="@container/session-list">
-      <StickyHeads />
+      <StickyHeads letGoRef={scope.letGoRef} />
       {/* Each section is its own box, so its heading sticks only while its folders are on screen
           and the next heading pushes it out rather than piling over it (a heading's fill is
           see-through over the window material, so two pinned at once would show through each

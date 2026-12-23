@@ -325,6 +325,49 @@ test("what is clicked stays where it is as its folder closes or gets shorter", a
   await expect(button).toHaveAttribute("aria-expanded", "true");
 });
 
+test("a list left too short to hold what was clicked goes up in one glide", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page);
+  await page.evaluate(() => localStorage.setItem("penguin.sidebarGroupMode", "time"));
+  await page.reload();
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE);
+  await page.waitForTimeout(800);
+  const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+  const more = list.locator("[data-list-more]").last();
+  await more.getByRole("button", { name: /展开其余/ }).click();
+  await expect(rowsOf(page)).toHaveCount(MANY + 6);
+  const less = more.getByRole("button", { name: "收起" });
+  await less.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600);
+  const box = await less.boundingBox();
+  await list.evaluate((el) => {
+    const seen = (window.__seen = []);
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const row = el.querySelector("[data-session-id]");
+      const button = [...el.querySelectorAll("[data-list-more]")].at(-1);
+      const top = (at) => at.getBoundingClientRect().top;
+      seen.push([el.querySelectorAll("[data-session-id]").length, top(row), top(button)]);
+      requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    channel.port2.postMessage(0);
+  });
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE);
+  await page.waitForTimeout(900);
+  const all = await page.evaluate(() => window.__seen);
+  const seen = all.filter(([rows]) => rows === FIRST_PAGE);
+  const before = all.filter(([rows]) => rows !== FIRST_PAGE).at(-1)[2];
+  // The button sets out from where it was clicked, and the rows come up with it.
+  expect(Math.abs(seen[0][2] - before)).toBeLessThan(12);
+  expect(before - seen.at(-1)[2]).toBeGreaterThan(40);
+  for (const at of [1, 2]) {
+    const steps = seen.slice(1).map((frame, i) => frame[at] - seen[i][at]);
+    expect(Math.max(...steps), "in one direction").toBeLessThanOrEqual(0.5);
+    expect(steps.filter((by) => by < -0.5).length, "over several frames").toBeGreaterThan(3);
+  }
+});
+
 test("the last folder stays under the pointer however often it is clicked", async ({ page }) => {
   // So low that this folder alone fills the view at the list's end, with its row pinned.
   await page.setViewportSize({ width: 1280, height: 360 });
@@ -339,6 +382,29 @@ test("the last folder stays under the pointer however often it is clicked", asyn
     expect(await clickAndFollow(page, button, head)).toBeLessThanOrEqual(1);
     await expect(button).toHaveAttribute("aria-expanded", open);
   }
+
+  // Closed, it stands alone over the room kept under it: the list comes down once the pointer has gone.
+  await clickAndFollow(page, button, head);
+  await head.evaluate((el) => {
+    const seen = (window.__seen = []);
+    const look = () => {
+      seen.push(el.getBoundingClientRect().top);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.mouse.move(900, 200);
+  await page.waitForTimeout(1500);
+  const tops = await page.evaluate(() => window.__seen);
+  const steps = tops.slice(1).map((top, i) => top - tops[i]);
+  expect(Math.min(...steps), "in one direction").toBeGreaterThanOrEqual(-0.5);
+  expect(steps.filter((by) => by > 0.5).length, "over several frames").toBeGreaterThan(3);
+  // The list ends at the view's end again, but for its own margin.
+  const under = await head.evaluate((el) => {
+    const view = el.closest('[data-slot="sidebar-content"]');
+    return view.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+  });
+  expect(under).toBeLessThan(48);
 });
 
 test("the search reaches what the list has not loaded", async ({ page }) => {

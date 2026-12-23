@@ -3,6 +3,7 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
 import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
 import { NONE_GONE, broughtHere, heldRows } from "./held-list";
+import type { HeldPlace } from "./hold-place";
 import { watchHand, type ListHand } from "./list-hand";
 import { NOTHING_SETTLED, settleRows } from "./settle-rows";
 
@@ -46,6 +47,8 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
   );
 
   const hand = useRef<ListHand | null>(null);
+  /** Lets go of the place the list keeps for a second click (sticky-heads.tsx). */
+  const letGoRef = useRef<HeldPlace["letGo"] | null>(null);
   /** Whether the list is waiting for rows it asked for (main-sidebar-fetch-scope.tsx). */
   const askedRef = useRef(false);
   /** The conversations the reader archived, deleted or brought back here. */
@@ -56,8 +59,11 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
   const [, catchUp] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     if (rootRef.current === null) return;
-    // Nothing to catch up with, nothing to render.
-    const watched = watchHand(rootRef.current, () => behind.current && catchUp());
+    const watched = watchHand(rootRef.current, () => {
+      letGoRef.current?.(() => !watched.on);
+      // Nothing to catch up with, nothing to render.
+      if (behind.current) catchUp();
+    });
     hand.current = watched;
     return () => {
       hand.current = null;
@@ -93,5 +99,5 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
   });
 
   const placeOf = (s: SessionInfo) => places.get(s.sessionId) ?? s.lastActiveAt;
-  return { ...scope, ...list, ...current, placeOf, askedRef, mineRef };
+  return { ...scope, ...list, ...current, placeOf, askedRef, mineRef, letGoRef };
 }
