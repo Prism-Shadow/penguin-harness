@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `terminal`
+- **PR:** [#2460](https://github.com/Prism-Shadow/penguin-harness/pull/2460)
 
 [English](2026-12-23-terminal-links-full-width-punctuation.md)
 
