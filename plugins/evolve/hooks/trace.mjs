@@ -133,6 +133,12 @@ export function startedSubagents(records) {
   return started;
 }
 
+/** The starts of subagents that came to nothing, with the first line of what was answered. */
+export const refusedStarts = (records) =>
+  toolCalls(records)
+    .filter((c) => c.name === "run_subagent" && c.output && !/Session ID: /.test(c.output))
+    .map((c) => ({ prompt: c.args, why: c.output.trim().split("\n")[0].slice(0, 200) }));
+
 /** The background tasks `records` report as over: `{ id, status }`, status `completed`, `failed` or `stopped`. */
 export function doneNotices(records) {
   const notices = [];

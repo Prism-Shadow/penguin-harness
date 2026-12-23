@@ -62,7 +62,7 @@ import {
   unverified,
 } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
-import { evolutionOf, LONGEST_MESSAGE, reportText } from "./report.mjs";
+import { evolutionOf, reportText } from "./report.mjs";
 import {
   checkList,
   decide,
@@ -82,6 +82,7 @@ import {
   lastWrite,
   modelOf,
   readSession,
+  refusedStarts,
   saidIn,
   startedSubagents,
   tokensOf,
@@ -246,6 +247,7 @@ const doneJob = (run, step) => {
 /** What the main Session's Trace says about the jobs: which subagent got which, which ended. */
 export function observe(run, records) {
   const started = startedSubagents(records);
+  const refused = refusedStarts(records);
   const notices = doneNotices(records);
   for (const job of run.jobs) {
     if (job.state === "issued") {
@@ -257,31 +259,37 @@ export function observe(run, records) {
           subagent: found.id,
           ended: found.ended,
         });
+      else job.refused = refused.find((r) => r.prompt.includes(job.id))?.why;
     }
-    if (job.state === "started" && !job.ended) {
+    if (job.subagent && !job.ended) {
       const notice = notices.findLast((n) => n.id === job.subagent);
       if (notice) job.ended = true;
-      if (notice?.status === "stopped") job.stopped = true;
+      if (notice?.status === "stopped" && job.state === "started") job.stopped = true;
     }
   }
 }
 
+/** The run's subagents whose end has not been reported yet, those it no longer waits for included. */
+export const atWork = (run) => (run.jobs ?? []).filter((j) => j.subagent && !j.ended);
+
 /**
  * What the next step waits for, as the harness's `hold_notices` answer: the notice of a finished
- * subagent opens a turn, and a turn with nothing to start and nothing to tell only makes the
- * main Agent say that it is waiting. So the notices are kept back until the ones named in
- * `until` are all there; the turn that then opens has a step to take.
+ * subagent opens a turn, and there should be one only when it has a step to take. So the notices
+ * are kept back until the ones named in `until` are all there. Keeping them back is also what has
+ * the harness put them to the stop hook and not to the main Agent.
  */
 export function holdOf(run) {
-  const open = run.jobs.filter((j) => j.state === "started" && !j.ended && j.subagent);
-  if (open.length === 0) return {};
+  const all = atWork(run);
+  if (all.length === 0) return {};
+  const awaited = all.filter((j) => run.status === "running" && j.state === "started");
+  const open = awaited.length > 0 ? awaited : all;
   // The steps that let others start while longer ones still work; without one of these the next
   // thing to do needs them all.
   const first = [/^trials-/, /^(lesson-\d|sibling)$/, /^solve-sibling$/]
     .map((steps) => open.filter((j) => steps.test(j.step)))
     .find((jobs) => jobs.length > 0);
   const ids = (jobs) => jobs.map((j) => j.subagent);
-  return { hold_notices: ids(open), until: ids(first ?? open) };
+  return { hold_notices: ids(all), until: ids(first ?? open) };
 }
 
 /**
@@ -578,7 +586,7 @@ function review(run) {
   const disputed = ids.filter((id) => read.has(id) && holds(a, id) !== holds(b, id));
   const verdicts = Object.fromEntries(ids.map((id) => [id, holds(a, id) && holds(b, id)]));
   let open = a.open.filter((id) => b.open.includes(id));
-  let causes = [...new Set([...b.causes, ...a.causes])].slice(0, 4);
+  let causes = [...new Set([...b.causes, ...a.causes])];
   if (disputed.length > 0) {
     const lost = ids.some((id) => !verdicts[id] && !disputed.includes(id));
     need(run, "settle", "review", { ...common, only: disputed, lost }, (dir, check, real) => {
@@ -642,6 +650,8 @@ export function advance(run) {
       return fail(run, "the trials were changed after they were frozen");
   }
   if (run.jobs.some((j) => j.stopped)) return stopRun(run, "the user stopped one of its subagents");
+  const refused = run.jobs.find((j) => j.state === "issued" && j.refused);
+  if (refused) return fail(run, `a subagent could not be started (${refused.refused})`);
   try {
     collect(run);
     step(run);
@@ -682,6 +692,8 @@ function step(run) {
     wantLesson(run, n);
     if (!doneJob(run, `lesson-${n}`)) return;
     const lesson = resultOf(run, `lesson-${n}`);
+    // Two reviewers often name the same cause in different words; the author said each once.
+    if (lesson.causes) run.review.causes = lesson.causes;
     const attempt = (run.attempts[n - 1] ??= {
       kind: lesson.kind,
       ...(lesson.name ? { name: lesson.name } : {}),
@@ -753,10 +765,12 @@ function wantLesson(run, n) {
   const own = names.filter(
     (name) => isOwnSkill(run.agent_dir, name) && readText(skillPath(run, name)),
   );
+  const merge = n === 1 && run.review.causes.length > 1;
   const spec = {
     task_text: `${run.request}\n${run.context}`,
     checks: criteria.flatMap((c) => c.checks),
     taken: names.filter((name) => !own.includes(name)),
+    ...(merge ? { causes: run.review.causes.length } : {}),
   };
   need(run, `lesson-${n}`, "lesson", spec, (dir, check, real) => {
     copyWork(frozenWork(run, "base-1"), path.join(real, "work"));
@@ -790,6 +804,7 @@ function wantLesson(run, n) {
         description: descriptionOf(readText(skillPath(run, name))),
       })),
       history: last ? historyOf(run, last, dir) : null,
+      merge,
     });
   });
 }
@@ -996,17 +1011,7 @@ function deliver(run) {
       left.push(rel);
     }
   }
-  const answer = path.join(frozenDir(run, run.best), "answer.md");
-  const delivered = { answer, files: written, left };
-  // Too long for a model to hand on without changing it.
-  if (readText(answer).length > LONGEST_MESSAGE) handOver(run, delivered);
-  return delivered;
-}
-
-/** Leaves the exact answer as a file in the Workspace, for when the message cannot carry it. */
-export function handOver(run, delivered = run.delivered) {
-  delivered.file = `answer-${run.run.slice(-8)}.md`;
-  fs.copyFileSync(delivered.answer, path.join(run.workspace, delivered.file));
+  return { answer: path.join(frozenDir(run, run.best), "answer.md"), files: written, left };
 }
 
 /** Real time and Tokens of a run so far: its subagents, and the main Session's share since it began. */

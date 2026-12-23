@@ -281,7 +281,7 @@ ${closing(check, "that every point is decided")}`;
 }
 
 /** Turn the causes into one general lesson. */
-export function lessonBrief({ dir, check, task, criteria, lang, own, history }) {
+export function lessonBrief({ dir, check, task, criteria, lang, own, history, merge }) {
   const existing =
     own.length === 0
       ? ""
@@ -323,12 +323,16 @@ ${existing}${before}
   "kind": "skill",
   "name": "monthly-figures",
   "description": "Use when … (what kind of task, so that the Agent knows when to read it)",
-  "summary": "one sentence for the user: what the Agent learned"
+  "summary": "one sentence for the user: what the Agent learned"${merge ? ',\n  "causes": ["why points were lost, one short sentence"]' : ""}
 }
 \`\`\`
-   \`kind\` is "skill" for a method for one kind of task, which is nearly always right, or "agents_md" for one habit that helps in every task; then leave out \`name\` and \`description\`.
+   \`kind\` is "skill" for a method for one kind of task, which is nearly always right, or "agents_md" for one habit that helps in every task; then leave out \`name\` and \`description\`.${
+     merge
+       ? "\n   `causes`: those of review.json for the user to read. Two people wrote them and often mean the same thing: say each cause once, the most costly first, at most 4, and add none."
+       : ""
+   }
 2. ${dir}/lesson.md: the text itself, without front matter. For "agents_md" at most a few sentences.
-\`summary\` in the user's language. ${languageRule(lang)}
+\`summary\`${merge ? " and `causes`" : ""} in the user's language. ${languageRule(lang)}
 ${RULES}
 
 ${closing(check, "both files, and that no data of this case leaked into them")}`;

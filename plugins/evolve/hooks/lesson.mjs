@@ -4,6 +4,8 @@
 import { readText } from "./files.mjs";
 
 const NAME = /^[a-z][a-z0-9-]{2,48}$/;
+/** How many causes a report names. */
+const MAX_CAUSES = 4;
 const LIMITS = { skill: [120, 7000], agents_md: [30, 900] };
 
 /** Figures of the case that a general method has no business naming: 4 digits or more, years left out. */
@@ -27,9 +29,10 @@ const squash = (text) => text.toLowerCase().replace(/[\s\p{P}]+/gu, "");
  * Reads an author's folder: `lesson.json` (`{ kind, name?, description?, summary }`) and
  * `lesson.md`. Returns `{ lesson }` or `{ errors }` written for the author to act on.
  * `taskText` is the user's task, `checks` the rubric's statements, `taken(name)` whether a Skill
- * of that name belongs to someone else.
+ * of that name belongs to someone else, `causes` how many the reviewers named, when the author is
+ * to say each of them once.
  */
-export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
+export function readLesson(meta, bodyFile, { taskText, checks, taken, causes = 0 }) {
   const errors = [];
   if (!meta) return { errors: ["lesson.json is missing or is not a JSON object"] };
   if (meta.kind !== "skill" && meta.kind !== "agents_md") {
@@ -64,6 +67,15 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
       );
     }
   }
+  const merged = (Array.isArray(meta.causes) ? meta.causes : [])
+    .filter((c) => typeof c === "string" && c.trim())
+    .map((c) => c.trim());
+  const most = Math.min(causes, MAX_CAUSES);
+  if (causes > 0 && (merged.length === 0 || merged.length > most)) {
+    errors.push(
+      `lesson.json: \`causes\` needs those of review.json, each once: 1 to ${most} short sentences`,
+    );
+  }
   const all = `${description}\n${text}`;
   const figures = [...caseFigures(all)].filter((f) => caseFigures(taskText).has(f));
   if (figures.length > 0) {
@@ -84,6 +96,7 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
       ...(meta.kind === "skill" ? { name: meta.name, description } : {}),
       summary,
       text,
+      ...(causes > 0 ? { causes: merged } : {}),
     },
   };
 }

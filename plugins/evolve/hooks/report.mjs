@@ -1,7 +1,8 @@
 // What a run says to the user, word for word: the standard, one line per phase, and the finished
-// report with its `<Evolution>` block. The model passes these on unchanged, so the figures a user
-// sees are the ones the script worked out. Chinese for a Chinese request, English otherwise.
-import { readText } from "./files.mjs";
+// report with its `<Evolution>` block. The stop hook writes them into the conversation, so the
+// figures a user sees are the ones the script worked out. Chinese for a Chinese request, English otherwise.
+import path from "node:path";
+import { readText, visiblePath } from "./files.mjs";
 import { FULL, trialsPassed } from "./score.mjs";
 
 const TEXT = {
@@ -34,30 +35,13 @@ const TEXT = {
     redo: "One subagent came back without a usable result. A new one is doing that part again.",
     title: "Total",
     improved: (r) =>
-      `**The Agent went from version ${r.agent.from} to version ${r.agent.to}.** ${
-        r.trials
-          ? `Two judges who did not know which version was which scored the new one ${r.last} out of 100, and the old one ${r.first}.`
-          : `The judges rated the new version higher: ${r.last} against ${r.first} out of 100. They did not know which version was which.`
-      }`,
+      `**The Agent went from version ${r.agent.from} to version ${r.agent.to}: done again with a new lesson, this task was scored higher.**`,
     kept: (r) =>
-      `**${r.settled ? "Two reviewers disagreed about the first result, and a third took no points off for what they disagreed on" : "Two reviewers took no points off the first result"}, so no lesson was written.** The Agent stays at version ${r.agent.from}.`,
+      `**${r.settled ? "The two reviewers disagreed about the first result and a third one took no points off" : "Neither reviewer took points off the first result"}, so no lesson was written and the Agent stays at version ${r.agent.from}.**`,
     rolled_back: (r) =>
-      `**No real improvement, so the Agent stays at version ${r.agent.from}.** ${r.reasons.join(" ")}`,
-    reason: {
-      not_higher: (r) =>
-        r.earlier === undefined
-          ? `Done again with the lesson, the task scored ${r.last}, and ${r.first} without it.`
-          : `Done again with the first lesson, the task scored ${r.earlier}, with the second one ${r.last}, and ${r.first} without either.`,
-      judges_disagree: (r) =>
-        `The two judges did not agree that the result with the ${r.earlier === undefined ? "" : "second "}lesson is better (on average ${r.last} against ${r.first}).`,
-      mandatory_lost: () => "Something you called mandatory got worse.",
-      worse_on_check: (r) =>
-        r.check.to < r.check.from
-          ? `On another task of this kind it did worse: ${r.check.to} against ${r.check.from}.`
-          : "One of the two judges found it worse on another task of this kind.",
-      conflict: (r) =>
-        `The new version scored higher, but it could not be saved: ${r.conflict}. Nothing was overwritten.`,
-    },
+      r.conflict
+        ? `**The new version scored higher but was not saved, because its files were changed during the run; nothing was overwritten, and the Agent stays at version ${r.agent.from}.**`
+        : `**No reliable improvement was found, so the Agent stays at version ${r.agent.from}.**`,
     // Why one attempt was not adopted, for its line in the card: no full stop, no version name.
     why: {
       not_higher: ({ to, from }) =>
@@ -77,16 +61,11 @@ const TEXT = {
     // Where the user's result came from, when that is not the version the Agent is on.
     source: ({ from, result: r }) =>
       `The result above comes from attempt ${r.attempt}, because it passed the most trials (${r.passed} of ${r.total}); the Agent itself stays at version ${from}, because that attempt was not reliably better${r.other < r.passed ? `: its other try passed only ${r.other}` : ""}.`,
+    // After an upgrade: from the attempt that was turned down, or from the version before.
+    sourceRejected: ({ to, adopted, result: r }) =>
+      `The result above comes from attempt ${r.attempt}, which was turned down, because it passed the most trials (${r.passed} of ${r.total}). The Agent is now at version ${to}, which has the lesson of attempt ${adopted} and not the one behind this result.`,
     sourceOld: ({ from, result: r }) =>
       `The result above comes from version ${from}, because no try of the new version passed more trials (${r.passed} of ${r.total}).`,
-    tested: (r) =>
-      `What was compared: this task, done from the start twice by each version (shown are the old version's better try and the new version's weaker one)${
-        r.check?.kind === "sibling"
-          ? `, and another task of the same kind${r.check.kept ? ", kept from an earlier upgrade" : ""}, “${r.check.name}”: ${r.check.from} before, ${r.check.to} after`
-          : ""
-      }.`,
-    trials: (r) =>
-      `Trials passed: ${r.trials.passed.map((n) => `${n} of ${r.trials.total}`).join(", then ")}. ${r.run_on.kept} trials were written from the task alone, before anybody saw a result, and every version ran the same ones${r.run_on.dropped > 0 ? `; ${r.run_on.dropped} more were dropped, because two people did not arrive at the same expected value or both had written the same one` : ""}.`,
     // How far the points can be trusted. It never vouches for a point nobody ran.
     opinion: (r) =>
       `No test could be run for this task${r.run_on ? ", because too few trials were agreed on" : ""}: the points are the ${r.outcome === "kept" ? "reviewers'" : "judges'"} opinion, so check the key conclusion yourself before you rely on it.`,
@@ -96,10 +75,6 @@ const TEXT = {
     lessonAgents: () => "The lesson is saved in AGENTS.md.",
     effect: (r) =>
       `New conversations use version ${r.agent.to} from now on; this one does after its context is next compacted.`,
-    inFile: (file) => `The complete answer is in the Workspace, in \`${file}\`.`,
-    open: (names) => `Nobody found a source or ran anything for: ${names.join(", ")}.`,
-    untested: (r) =>
-      `${r.untested} ${r.untested === 1 ? "file of this Agent was" : "files of this Agent were"} changed without a test since version ${r.agent.from} was accepted.`,
     left: (files) => `Not overwritten, because you changed them meanwhile: ${files.join(", ")}.`,
     missedLabel: "Add to the standard",
     missed: "The standard missed: ",
@@ -131,30 +106,13 @@ const TEXT = {
     redo: "有一个子智能体没有交出可用的结果，新的正在重做这一部分。",
     title: "总分",
     improved: (r) =>
-      `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。** ${
-        r.trials
-          ? `两名评委在不知道版本的情况下打分，新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。`
-          : `评委给新版的评分更高：新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。他们不知道哪份出自哪个版本。`
-      }`,
+      `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}：带着新经验重做，这项任务得分更高。**`,
     kept: (r) =>
-      `**${r.settled ? "两位复核者对第一版意见不一，第三位没有为有分歧的地方扣分" : "两位复核者都没有给第一版扣分"}，因此没有写新经验。** 智能体保持版本 ${r.agent.from}。`,
+      `**${r.settled ? "两位复核者对第一版意见不一，第三位没有扣分" : "两位复核者都没有给第一版扣分"}，因此没有写新经验，智能体保持版本 ${r.agent.from}。**`,
     rolled_back: (r) =>
-      `**没有真正的提高，智能体保持版本 ${r.agent.from}。** ${r.reasons.join("")}`,
-    reason: {
-      not_higher: (r) =>
-        r.earlier === undefined
-          ? `带着新经验重做得 ${r.last} 分，不带时得 ${r.first} 分。`
-          : `带着第一条经验重做得 ${r.earlier} 分，带着第二条得 ${r.last} 分，都不带时得 ${r.first} 分。`,
-      judges_disagree: (r) =>
-        `两名评委没有一致认为${r.earlier === undefined ? "新结果" : "带着第二条经验的结果"}更好（平均 ${r.last} 分对 ${r.first} 分）。`,
-      mandatory_lost: () => "你要求必须满足的一项变差了。",
-      worse_on_check: (r) =>
-        r.check.to < r.check.from
-          ? `它在另一道同类任务上变差了：${r.check.from} 分降到 ${r.check.to} 分。`
-          : "两名评委中有一名认为它在另一道同类任务上变差了。",
-      conflict: () =>
-        "新版得分更高，但相关文件在运行期间被改动过，因此没有保存，也没有覆盖任何内容。",
-    },
+      r.conflict
+        ? `**新版得分更高，但相关文件在运行期间被改动过，因此没有保存，也没有覆盖任何内容；智能体保持版本 ${r.agent.from}。**`
+        : `**没有可靠的提高，智能体保持版本 ${r.agent.from}。**`,
     why: {
       not_higher: ({ to, from }) =>
         to <= from
@@ -172,16 +130,10 @@ const TEXT = {
     },
     source: ({ from, result: r }) =>
       `上面这份结果出自第 ${r.attempt} 次尝试，因为它通过的测试最多（${r.passed}/${r.total}）；智能体本身仍是版本 ${from}，因为这次尝试的提高并不稳定${r.other < r.passed ? `：带着同一条经验的另一份只通过 ${r.other} 道` : ""}。`,
+    sourceRejected: ({ to, adopted, result: r }) =>
+      `上面这份结果出自没有采用的第 ${r.attempt} 次尝试，因为它通过的测试最多（${r.passed}/${r.total}）。智能体现在是版本 ${to}，带的是第 ${adopted} 次尝试的经验，不是写出这份结果的那一条。`,
     sourceOld: ({ from, result: r }) =>
       `上面这份结果出自版本 ${from}，因为新版没有哪一份通过的测试更多（${r.passed}/${r.total}）。`,
-    tested: (r) =>
-      `比较方式：两个版本各把这项任务从头做两次，图中取旧版较好的一次和新版较差的一次${
-        r.check?.kind === "sibling"
-          ? `；另做一道同类任务${r.check.kept ? "（以前升级时留下的考题）" : ""}「${r.check.name}」，${r.check.from} 分变为 ${r.check.to} 分`
-          : ""
-      }。`,
-    trials: (r) =>
-      `通过的测试：${r.trials.passed.map((n) => `${n}/${r.trials.total}`).join(" → ")}。${r.run_on.kept} 道测试在看到任何结果之前只根据任务写成，每个版本做的是同一套${r.run_on.dropped > 0 ? `；另有 ${r.run_on.dropped} 道因两人算出的结果不一致或内容重复而未采用` : ""}。`,
     opinion: (r) =>
       `这项任务没有能实际运行的测试${r.run_on ? "（两人一致认可的太少）" : ""}，得分是${r.outcome === "kept" ? "复核者" : "评委"}的判断；采用之前，请自行核对关键结论。`,
     partly: (r) =>
@@ -189,9 +141,6 @@ const TEXT = {
     lessonSkill: (l) => `经验已保存为 Skill \`${l.name}\`。`,
     lessonAgents: () => "经验已保存到 AGENTS.md。",
     effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；本对话在下一次压缩上下文之后使用。`,
-    inFile: (file) => `完整的答案在 Workspace 的 \`${file}\` 里。`,
-    open: (names) => `以下各项没有人找到依据，也没有实际验证过：${names.join("、")}。`,
-    untested: (r) => `版本 ${r.agent.from} 通过之后，有 ${r.untested} 个文件未经测试就改动过。`,
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
     missedLabel: "补充评分标准",
     missed: "评分标准漏了：",
@@ -385,14 +334,17 @@ function sourceLine(run, t) {
   );
   const total = standardOf(run).reduce((n, c) => n + (c.trials?.length ?? 0), 0);
   const result = { ...chosen, total, other: other?.[1].passed };
-  return t[upgraded ? "sourceOld" : "source"]({ from: run.agent.from, result });
+  const say = !upgraded ? t.source : chosen.attempt === 0 ? t.sourceOld : t.sourceRejected;
+  return say({ ...run.agent, adopted: run.adopted?.n, result });
 }
 
-/** The finished report: what happened in words, the block, and the buttons. */
+/**
+ * The finished report: what the card does not say, in words, then the card and the buttons. The
+ * card and its text form in a terminal have the figures, the trials, the check task and why an
+ * attempt was turned down.
+ */
 export function reportText(run) {
   const t = TEXT[run.language];
-  const attempts = run.attempts.filter((a) => a.check?.kind);
-  const last = attempts.at(-1);
   const names = (ran) =>
     standardOf(run)
       .filter((c) => Boolean(c.trials) === ran)
@@ -402,38 +354,21 @@ export function reportText(run) {
     outcome: run.outcome,
     ran: names(true),
     judged: names(false),
-    first: run.points?.[0]?.total,
-    last: run.points?.at(-1)?.total,
-    // Every point of the chart is in the text, too: the card's headline may show either attempt.
-    earlier: run.points?.length > 2 ? run.points[1].total : undefined,
     conflict: run.conflict,
-    untested: run.untested_edits,
-    check: last && { ...last.check, kept: Boolean(last.check.kept_from) },
     settled: run.jobs.some((j) => j.step === "settle"),
-    trials: trialsOf(run),
-    run_on: run.trials && {
-      kept: run.trials.kept,
-      dropped: run.trials.written - run.trials.kept,
-    },
+    run_on: run.trials,
   };
-  facts.reasons = run.conflict
-    ? [t.reason.conflict(facts)]
-    : (last?.failed ?? []).map((f) => t.reason[f](facts));
   const lines = [t[run.outcome](facts)];
-  if (!facts.trials) lines.push(t.opinion(facts));
+  if (!trialsOf(run)) lines.push(t.opinion(facts));
   else if (facts.judged.length > 0) lines.push(t.partly(facts));
   const source = sourceLine(run, t);
   if (source) lines.push(source);
-  if (facts.trials) lines.push(t.trials(facts));
-  if (last) lines.push(t.tested(facts));
   if (run.outcome === "improved") {
     const { lesson } = run.adopted;
     lines.push(
       `${lesson.kind === "skill" ? t.lessonSkill(lesson) : t.lessonAgents()}${run.language === "zh" ? "" : " "}${t.effect(facts)}`,
     );
   }
-  if (run.unverified?.length > 0) lines.push(t.open(run.unverified));
-  if (run.untested_edits > 0) lines.push(t.untested(facts));
   if (run.delivered?.left.length > 0) lines.push(t.left(run.delivered.left));
   const buttons = [
     button(t.missedLabel, t.missed),
@@ -443,55 +378,22 @@ export function reportText(run) {
   return [lines.join("\n\n"), evolutionBlock(run), ...buttons].join("\n\n");
 }
 
-const squash = (text) => text.replace(/\s+/g, " ").trim();
+/** The last message of a run: the user's answer as it was written, then the report. */
+export const resultText = (run) => `${readText(run.delivered.answer).trim()}\n\n${reportText(run)}`;
 
-/** The longest answer a message carries; a longer one goes into the Workspace as a file. */
-export const LONGEST_MESSAGE = 12_000;
-
-/** What the last message of a run has to hold, word for word: the answer, then the report. */
-const partsOf = (run) => [
-  ...(run.delivered.file ? [] : [(readText(run.delivered.answer) ?? "").trim()]),
-  reportText(run),
-];
-
-/**
- * Text for the main Agent to pass on. It stands last and without an end mark: a model copies a
- * mark into its message now and then.
- */
-export const say = (text) =>
-  `Say to the user everything that stands below this line, copied character by character, not in a code block, and nothing else.\n\n${text}`;
-
-/**
- * The last instruction of a run: the user's answer and the report, which are its whole last
- * message. `news` is what the user has not been told on the way, and goes first.
- */
-export function finalInstruction(run, news = "") {
-  const { files, file } = run.delivered;
-  const parts = partsOf(run);
-  const text = [
-    ...(news ? [news] : []),
-    ...(file ? [TEXT[run.language].inFile(file)] : []),
-    ...parts,
-  ];
-  const beside =
-    files.length > 0 ? ` Its files are in the Workspace already: ${files.join(", ")}.` : "";
-  return `Write your final message now. It holds the user's answer: do not shorten, correct or improve a word of it.${beside} ${say(text.join("\n\n"))}`;
-}
-
-/** The first place where a message left the text it had to hold; null when it holds all of it. */
-export function strayed(said, run) {
-  const heard = squash(said);
-  for (const part of partsOf(run)) {
-    const words = squash(part);
-    if (heard.includes(words)) continue;
-    // The longest beginning that was passed on, then what should have followed.
-    let [low, high] = [0, words.length];
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2);
-      if (heard.includes(words.slice(0, middle))) low = middle;
-      else high = middle - 1;
-    }
-    return words.slice(Math.max(0, low - 20), low + 40);
+/** What the main Agent is asked to do for the user when a run ends without a result. */
+export function endText(run) {
+  const over =
+    "The Agent was not changed. If subagents of the run still work, stop them with input_subagent and abort: true.";
+  if (run.status === "stopped") {
+    return `Self-evolution run: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
   }
-  return null;
+  if (run.status !== "failed") {
+    return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
+  }
+  const base = run.jobs?.find((j) => j.step === "base-1" && j.state === "done");
+  const best = base
+    ? `: ${visiblePath(path.join(base.dir, "answer.md"))}`
+    : ": do the task yourself";
+  return `Self-evolution run: it ended without a result: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is${best}.`;
 }

@@ -34,11 +34,11 @@ The agent decides whether the message is a task. A greeting or a question about 
 
 A script, not a model, decides which step is next, does the arithmetic and writes to the agent.
 
-While it works, the agent shows you the standard and writes one line when a new step begins. Between steps it says nothing; the agent panel shows which subagents are at work.
+While it works, you see the standard, one line when a new step begins, and the result at the end. A script writes them into the conversation, so the agent neither rewords nor repeats them. Between steps nothing is said; the agent panel shows which subagents are at work.
 
 ### Results that can be run
 
-A program, a function or a query is measured, not judged. While the first version is being written, two subagents who see only your task write trials: an input, and what must come out. Another one works out every expected value again, and only trials on which two people agree are used. Every version then runs the same set, and the points are the share of trials passed. The report says how many: "14 of 16". The commands run through the agent's normal command tool, under your permission and sandbox settings.
+A program, a function or a query is measured, not judged. While the first version is being written, two subagents who see only your task write trials: an input, and what must come out. Another one works out every expected value again, and only trials on which two people agree are used. Every version then runs the same set, and the points are the share of trials passed. The report shows how many, for example 14 of 16. The commands run through the agent's normal command tool, under your permission and sandbox settings.
 
 ## The report
 
@@ -53,7 +53,7 @@ Which answer you get depends on how it was scored:
 - **Measured by trials**: the try that passed the most, whichever version made it. On a tie, the one of the version you have. When it comes from a version that was turned down, the report says so, and why the agent itself stays as it was.
 - **Scored by judges**: the answer of the version the agent ends up at. After a rollback that is the old one.
 
-The report shows the points per criterion and version. Below the outcome it says how far to trust them. When no test could be run, the points are the opinion of reviewers or judges, however high they are: check the key conclusion yourself. When only part was run, it names both parts. Something nobody found a source or ran a test for earns no points and is listed. **Add to the standard** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
+The card shows the points per criterion and version, each cause of lost points once, and why an attempt was not adopted. Above it, below the outcome, the report says how far to trust them. When no test could be run, the points are the opinion of reviewers or judges, however high they are: check the key conclusion yourself. When only part was run, it names both parts. Something nobody found a source or ran a test for earns no points and is marked on the card. **Add to the standard** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
 
 A new version applies to new conversations at once, and to the current one after its context is next compacted.
 

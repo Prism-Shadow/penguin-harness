@@ -1,7 +1,8 @@
 /**
  * A stage for the mode's scripts: an Agent directory on disk, the main Agent's Trace, and a cast
  * that plays the background subagents. The scripts run as the harness runs them, as Node
- * subprocesses with JSON on stdin, and the main Agent does what they print and nothing else.
+ * subprocesses with JSON on stdin, and what the stop hook answers is played as the harness plays
+ * it. The main Agent is a model that does its part and is free to talk beside the point.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -268,7 +269,16 @@ export class Stage {
   }
 }
 
-/** One conversation: its Trace, and a main Agent that does exactly what the scripts print. */
+interface Answer {
+  decision?: string;
+  input?: string;
+  output?: Record<string, unknown>;
+  reply?: { calls?: { name: string; arguments: Record<string, unknown> }[]; text?: string };
+  hold_notices?: string[];
+  until?: string[];
+}
+
+/** One conversation: its Trace, the harness that keeps it, and the main Agent. */
 export class Chat {
   readonly scratchpad: string;
   private readonly trace: string;
@@ -277,26 +287,27 @@ export class Chat {
   private callId = 0;
   /** Subagents at work, by id. */
   readonly working = new Map<string, { dir: string; session: string }>();
-  /** What the user got to read, one entry per turn. */
+  /** What the user got to read, one entry per message. */
   readonly said: string[] = [];
   /** The host's record of the finished run. */
   event: Record<string, unknown> | null = null;
   /** Runs for every subagent started, with its Session. */
   onStart: ((session: string) => void) | null = null;
-  /** Whether the main Agent forgets to pass the report on, for that many turns. */
-  forgetful = 0;
-  /** Whether it rewords the answer it passes on, for that many turns. */
-  rewording = 0;
-  /** Whether it runs every command a second time before it says anything. */
-  hasty = false;
-  /** Whether it says something of its own instead of the news it was handed, for that many turns. */
-  mute = 0;
-  /** Whether all the subagents at work end at once, each with a notice in the same turn. */
+  /** How often the main Agent was asked for a message. */
+  asked = 0;
+  /** What it says when it is asked. */
+  words: (chat: Chat) => string = () => "Still at work.";
+  /** Which of the subagents at work ends next; the one that started first by default. */
+  next: (ids: string[]) => number = () => 0;
+  /** Whether all the subagents at work end at once, their notices in the same turn. */
   burst = false;
+  /** What the harness answers instead of starting a subagent. */
+  refusal = "";
+  /** Whether the user stops the next reply of the script before its text. */
+  cut = false;
   /** What the stop hook asked the harness to keep back, and the subagents whose notices wait. */
   private hold: { hold_notices: string[]; until: string[] } | null = null;
   private readonly settled: string[] = [];
-  private turnOpen = false;
 
   constructor(
     readonly stage: Stage,
@@ -366,14 +377,11 @@ export class Chat {
     return this.run(...args!.split(" "));
   }
 
-  /** Runs the mode's command as the main Agent's tool call and does what it prints. */
+  /** Runs the mode's command as the main Agent's tool call. */
   run(...args: string[]): string {
     const res = spawnSync(this.command, args, { encoding: "utf8", cwd: this.stage.workspace });
     if (res.stderr) throw new Error(res.stderr);
     this.toolCall("exec_command", `${this.command} ${args.join(" ")}`, res.stdout);
-    for (const [, prompt, dir] of res.stdout.matchAll(/prompt: "(.*Read (\S+)\/BRIEF\.md.*)"/g)) {
-      this.startSubagent(prompt!, dir!);
-    }
     return res.stdout;
   }
 
@@ -383,7 +391,9 @@ export class Chat {
     this.message({ type: "tool_call_output", tool_call_id, output });
   }
 
-  private startSubagent(prompt: string, dir: string) {
+  private startSubagent(prompt: string) {
+    if (this.refusal) return this.toolCall("run_subagent", prompt, this.refusal);
+    const dir = /Read (\S+)\/BRIEF\.md/.exec(prompt)![1]!;
     const n = this.stage.nextId();
     const [id, session] = [`sub-${n}`, `${this.id}-child-${n}`];
     this.toolCall(
@@ -418,95 +428,123 @@ export class Chat {
     });
   }
 
-  /** Writes the frozen standard and starts the run. */
+  /** The main Agent writes the standard and begins the run; returns what the command prints. */
   begin(setup: object = { context: "", criteria }) {
     write(path.join(this.scratchpad, "evolve", this.offer, "setup.json"), JSON.stringify(setup));
     return this.run("begin", this.offer);
   }
 
-  /** The main Agent says something and its turn ends; returns what the stop hook answers. */
-  endTurn(text: string, end: "completed" | "abort" = "completed") {
+  /** The turn that begins a run, to its end. */
+  start(setup?: object, words = "On it.") {
+    this.begin(setup);
+    return this.endTurn(words);
+  }
+
+  private say(text: string) {
     this.said.push(text);
     this.message({ type: "text", role: "assistant", text });
-    this.event_(end === "abort" ? { type: "abort" } : { type: "request_end", status: end });
-    this.turnOpen = false;
-    const answer = this.hook("stop.mjs", { hook: "stop" });
+  }
+
+  /** The main Agent's request: it says what it likes. */
+  private ask() {
+    this.asked += 1;
+    this.say(this.words(this));
+    this.event_({ type: "request_end", status: "completed" });
+  }
+
+  private consult(notices = false): Answer | null {
+    const answer = this.hook("stop.mjs", { hook: "stop", ...(notices ? { notices } : {}) });
     if (answer?.output) this.event = answer.output;
-    this.hold = answer?.until ? answer : null;
+    if (!notices) this.hold = answer?.until ? answer : null;
     return answer;
   }
 
-  /** The harness reports a subagent as over, which opens a turn. */
-  notice(id: string, status = "completed") {
-    this.working.delete(id);
-    if (!this.turnOpen) this.event_({ type: "task_begin" });
-    this.turnOpen = true;
-    this.message({
-      type: "text",
-      role: "user",
-      sender: "harness",
-      text: `[background_task_done]\nkind: subagent\nid: ${id}\nstatus: ${status}\n[/background_task_done]`,
-    });
+  /** Plays a reply of the script as the assistant's; false when the user stopped it. */
+  private playReply({ calls = [], text }: NonNullable<Answer["reply"]>) {
+    for (const call of calls) this.startSubagent(String(call.arguments.prompt));
+    if (this.cut) {
+      this.cut = false;
+      this.event_({ type: "abort" });
+      return false;
+    }
+    if (text) this.say(text);
+    this.event_({ type: "request_end", status: "completed" });
+    return true;
   }
 
-  /** What the main Agent says after a command: the text it was handed, or the finished report. */
-  reply(printed: string): string {
-    const text = /below this line, .*\n\n([\s\S]*)$/.exec(printed)?.[1];
-    // Nothing was handed over; a model asked to say nothing still writes something.
-    if (text === undefined) return "Still at work.";
-    const last = printed.includes("Write your final message now");
-    if (!last && this.mute > 0) {
-      this.mute -= 1;
-      return "It is running.";
+  /** The harness puts a finished Task to the stop hook, and goes on for as long as that answers. */
+  private afterTask(goesOn: boolean) {
+    const first = this.consult();
+    let answer = first;
+    for (let turn = 0; turn < 6; turn += 1) {
+      if (!goesOn || (!answer?.reply && answer?.decision !== "continue")) return first;
+      if (answer.reply) goesOn = this.playReply(answer.reply);
+      else {
+        this.event_({ type: "task_begin" });
+        this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+        this.ask();
+      }
+      answer = this.consult();
     }
-    if (last && this.forgetful > 0) {
-      this.forgetful -= 1;
-      return text.split("\n\n")[0]!;
-    }
-    if (last && this.rewording > 0) {
-      this.rewording -= 1;
-      return text.replace("The answer", "The reply");
-    }
-    return text;
+    throw new Error("the stop hook never let go");
+  }
+
+  /** The main Agent says something and its turn ends; returns what the stop hook answers. */
+  endTurn(text: string, end: "completed" | "abort" = "completed") {
+    this.say(text);
+    this.event_(end === "abort" ? { type: "abort" } : { type: "request_end", status: end });
+    return this.afterTask(end === "completed");
+  }
+
+  /** The harness forgets what it kept in memory: which notices wait for one another. */
+  restartHarness() {
+    this.hold = null;
   }
 
   /**
-   * One finished subagent. The harness keeps its notice back as the stop hook asked; once it may
-   * go, with those that wait, the main Agent has a turn and does everything until that may end.
+   * Reports subagents as over, in a turn of its own. The stop hook answers it when it had asked to
+   * wait for them, else the main Agent does.
    */
+  deliver(ids: string[], status = "completed") {
+    const kept = ids.every((id) =>
+      [...(this.hold?.hold_notices ?? []), ...(this.hold?.until ?? [])].includes(id),
+    );
+    this.event_({ type: "task_begin" });
+    for (const id of ids) {
+      this.working.delete(id);
+      this.message({
+        type: "text",
+        role: "user",
+        sender: "harness",
+        text: `[background_task_done]\nkind: subagent\nid: ${id}\nstatus: ${status}\n[/background_task_done]`,
+      });
+    }
+    const answer = kept ? this.consult(true) : null;
+    let goesOn = true;
+    if (answer?.reply) goesOn = this.playReply(answer.reply);
+    else {
+      if (answer?.decision === "continue")
+        this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+      this.ask();
+    }
+    return this.afterTask(goesOn);
+  }
+
+  /** One subagent ends. The harness keeps its notice back for as long as the stop hook asked. */
   step(script: Script): boolean {
-    const ended = [...this.working].filter(([id]) => !this.settled.includes(id));
+    const ended = [...this.working.keys()].filter((id) => !this.settled.includes(id));
     if (ended.length === 0) return false;
-    for (const [id, job] of this.burst ? ended : ended.slice(0, 1)) {
-      this.stage.perform(job.dir, script);
+    for (const id of this.burst ? ended : [ended[this.next(ended) % ended.length]!]) {
+      this.stage.perform(this.working.get(id)!.dir, script);
       this.settled.push(id);
     }
     const waits = this.hold?.until.some((id) => !this.settled.includes(id));
     const held = waits ? [...this.hold!.hold_notices, ...this.hold!.until] : [];
     const due = this.settled.filter((id) => !held.includes(id));
     if (due.length === 0) return true;
-    for (const id of due) {
-      this.settled.splice(this.settled.indexOf(id), 1);
-      this.notice(id);
-    }
-    this.settle(this.next());
+    for (const id of due) this.settled.splice(this.settled.indexOf(id), 1);
+    this.deliver(due);
     return true;
-  }
-
-  private next() {
-    const printed = this.run("next");
-    return this.hasty ? this.run("next") : printed;
-  }
-
-  /** Says what a command asked for, and goes on for as long as the stop hook asks for more. */
-  private settle(printed: string) {
-    for (let turn = 0; turn < 6; turn += 1) {
-      const answer = this.endTurn(this.reply(printed));
-      if (answer?.decision !== "continue") return;
-      this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
-      printed = answer.input.includes(" next`") ? this.next() : answer.input;
-    }
-    throw new Error("the stop hook never let go");
   }
 
   /** Plays the run to its end. */
@@ -519,8 +557,7 @@ export class Chat {
   evolve(prompt: string, script: Script, setup?: object) {
     this.stage.restart();
     this.send(prompt);
-    const printed = this.begin(setup);
-    this.settle(this.hasty ? this.next() : printed);
+    this.start(setup);
     this.play(script);
     return this.said.at(-1)!;
   }
