@@ -1258,6 +1258,7 @@ describe("a right dock with no room beside the sidebar", () => {
   it("is held open beside the sidebar for the conversation it was held in", () => {
     const owner = `held-${scopeSeq}`;
     dock.setDockScope(owner);
+    dock.openPanel("memory", "right");
     dock.holdBoth(true);
     dock.setDockScope(`held-elsewhere-${scopeSeq}`);
     expect(dock.areBothHeld()).toBe(false);
