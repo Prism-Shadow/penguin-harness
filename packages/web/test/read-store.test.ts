@@ -283,7 +283,7 @@ describe("a reader of the store", () => {
     const store = createReadStore<Rows>();
     const far = farEnd();
     const page = (mode: "visible" | "hidden") =>
-      h(Activity, { mode }, reader(store, far.run)) as ReturnType<typeof reader>;
+      h(Activity, { mode, children: reader(store, far.run) });
     const mounted = await mount(page("visible"));
     await far.answer(["helper"]);
 
