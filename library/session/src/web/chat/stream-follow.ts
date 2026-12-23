@@ -210,6 +210,16 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
 }
 
 /**
+ * Fills a transcript's height up to a whole pixel, above its text. The rows' heights have fractions
+ * and the browser scrolls whole pixels, so the end would stand up to a pixel elsewhere each time
+ * rows above it come in.
+ */
+export function fillUpToPixel(content: HTMLElement, height: number): void {
+  const margin = `${Math.round((Math.ceil(height) - height) * 64) / 64}px`;
+  if (content.style.marginTop !== margin) content.style.marginTop = margin;
+}
+
+/**
  * The snap a following view takes when the transcript grows or resizes (a stream commit, a
  * resize, the selection menu letting go): the live position is judged first (`observed`), so a
  * move the browser has made but not reported yet exits follow instead of being undone, and the

@@ -25,15 +25,28 @@
  *   A transcript that moves as a whole, or changes at its bottom edge, keeps its position; near
  *   its top it goes as far as it can. A notice that goes at once, taller than what is left below
  *   the reader, moves nothing either, though the browser pulls the position to the new end first.
+ * - Whatever fraction its rows' heights add up to, a followed transcript is whole pixels high.
  */
 import { describe, expect, it } from "vitest";
 import {
   createStreamFollow,
+  fillUpToPixel,
   followToBottom,
   holdPlace,
   placeOf,
   stickToBottom,
 } from "@prismshadow/penguin-library-session/web/chat/stream-follow";
+
+it("fills a transcript up to whole pixels, above its text", () => {
+  const content = { style: { marginTop: "" } } as HTMLElement;
+  for (const height of [2616.046875, 2290.21875, 2181.609375, 2074]) {
+    fillUpToPixel(content, height);
+    const margin = parseFloat(content.style.marginTop);
+    expect(margin).toBeGreaterThanOrEqual(0);
+    expect(margin).toBeLessThan(1);
+    expect(height + margin).toBe(Math.ceil(height));
+  }
+});
 
 /** Short scroll area: content 500px, viewport 460px, scrollable slack only 40px (always under the 80px threshold). */
 const SHORT = { scrollHeight: 500, clientHeight: 460 };

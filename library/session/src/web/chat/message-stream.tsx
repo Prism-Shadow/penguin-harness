@@ -77,6 +77,7 @@ import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import {
   createStreamFollow,
+  fillUpToPixel,
   followToBottom,
   holdPlace,
   placeOf,
@@ -1510,6 +1511,9 @@ export const MessageStream = memo(function MessageStream({
             clientHeight: viewportHeight,
           });
         } else {
+          if (contentHeight !== null) {
+            fillUpToPixel(el.firstElementChild as HTMLElement, contentHeight);
+          }
           followToBottom(el, follow);
         }
       } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {
