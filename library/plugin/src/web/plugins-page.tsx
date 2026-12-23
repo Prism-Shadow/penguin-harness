@@ -2840,9 +2840,7 @@ function ServerUninstallBody({
     return (
       <Alert variant="destructive">
         <CircleAlertIcon />
-        <AlertTitle className="font-normal" role="alert">
-          {target.error}
-        </AlertTitle>
+        <AlertTitle className="font-normal">{target.error}</AlertTitle>
         <AlertAction>
           <Button size="sm" variant="outline" onClick={retry}>
             {S.common.retry}
