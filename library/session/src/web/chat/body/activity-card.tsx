@@ -250,7 +250,9 @@ export function ActivityGroup({
   const finding = !!stepNavigation?.revealAll;
   const currentRow =
     compact && running && !terminal && !finding
-      ? (rows?.findLast((row) => row.active) ?? rows?.at(-1))
+      ? (rows?.findLast((row) => row.needsAction) ??
+        rows?.findLast((row) => row.active) ??
+        rows?.at(-1))
       : undefined;
   const rawSummary = currentRow?.summary;
   const stepSummary = typeof rawSummary === "function" ? rawSummary() : rawSummary;

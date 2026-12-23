@@ -171,6 +171,25 @@ describe("work display modes", () => {
     expect(said).toEqual([S.chat.runWaiting, S.chat.workStopped]);
   });
 
+  it("shows the subagent that asks in the compact line, not the one that runs after it", async () => {
+    mode("compact");
+    const spawned = (id: number): ToolCallItem => ({
+      ...call(id),
+      name: "run_subagent",
+      argumentsText: JSON.stringify({ description: `Subagent ${id}` }),
+      subagentSessionId: `child-${id}`,
+      output: "",
+      outputComplete: false,
+    });
+    const approval = waitingOn([call(1)])
+      .values()
+      .next().value!;
+    const pendingApprovals = new Map([[approvalKey(["child-1"], "deep"), approval]]);
+    await mount(group([spawned(1), spawned(2)], { ...context, pendingApprovals }));
+    expect(header().textContent).toContain("Subagent 1");
+    expect(header().querySelector(".animate-spin")).toBeNull();
+  });
+
   it("keeps an incomplete history record from restarting the group clock on a new turn", async () => {
     const now = Date.now();
     const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };

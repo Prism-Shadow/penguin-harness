@@ -154,7 +154,8 @@ export function SessionStepGroup({
       key: item.id,
       summary: () => stepSummary(item, ctx, toolAliases),
       active: stepActive(item, ctx) || stepNeedsAction(item, ctx),
-      needsAction: stepNeedsAction(item, ctx),
+      needsAction:
+        stepNeedsAction(item, ctx) || (item.kind === "tool_call" && toolAwaitsReader(item, ctx)),
       content: () => renderStep(item),
     })),
     ...after,
