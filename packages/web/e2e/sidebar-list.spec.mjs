@@ -1034,8 +1034,9 @@ test("an archive here takes only its own row, and a deletion leaves the list whe
     .click();
   await expect(rowsOf(page)).toHaveCount(12);
 
-  // The open one is deleted in the middle of the list: the newest opens, and the list stays.
-  await page.setViewportSize({ width: 1280, height: 400 });
+  // The open one is deleted in the middle of the list: the newest opens, and the list stays. Rows
+  // above it are in view, and it is by them that the list keeps its place.
+  await page.setViewportSize({ width: 1280, height: 520 });
   await row("Chat 4").click();
   await expect(page).toHaveURL(/\/chat\/session-/);
   const url = page.url();
