@@ -43,11 +43,14 @@ function ContextMenuTrigger({
   onContextMenu,
   onKeyDown,
   onMouseDown,
+  onTouchStart,
+  onTouchEnd,
   ...props
 }: ContextMenuPrimitive.Trigger.Props & {
   /** The menu is also for what lies in the area's popups, such as the apps in an open folder. */
   popups?: boolean
 }) {
+  const wasOpen = React.useRef(false)
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
@@ -55,6 +58,17 @@ function ContextMenuTrigger({
       onMouseDown={(event) => {
         holdFocus(event)
         onMouseDown?.(event)
+      }}
+      onTouchStart={(event) => {
+        wasOpen.current = event.currentTarget.hasAttribute("data-popup-open")
+        onTouchStart?.(event)
+      }}
+      onTouchEnd={(event) => {
+        // The finger that opened the menu lifts: without this it would tap the row under it too,
+        // which closes the menu and opens the row.
+        if (!wasOpen.current && event.currentTarget.hasAttribute("data-popup-open"))
+          event.preventDefault()
+        onTouchEnd?.(event)
       }}
       onContextMenu={(event) => {
         // A right-click in a popup opened from the area reaches it through React, not on the page.
