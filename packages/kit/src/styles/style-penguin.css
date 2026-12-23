@@ -5516,7 +5516,7 @@
 
   /* An area lower than the ball shows none of it, not a slice of it. */
   @container (height < 3rem) {
-    .pk-floating-ball-wrapper, .pk-floating-ball-handle {
+    .pk-floating-ball > * {
       visibility: hidden;
     }
   }
