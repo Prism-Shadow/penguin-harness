@@ -307,18 +307,44 @@ describe("a draft in the sidebar", () => {
   // The list is also kept in memory, for longer than one test.
   afterEach(() => ids.forEach((id) => removeDraftSession(USER, PROJECT_ID, id)));
 
-  it("keeps its words when another one that begins it is sent", async () => {
-    const world = draftWorld();
+  const park = (...texts: string[]) =>
     localStorage.setItem(
       draftSessionsKey(USER, PROJECT_ID),
       JSON.stringify(
-        ["Fix the tests", "Fix the tests in the parser first"].map((text, i) => ({
+        texts.map((text, i) => ({
           id: ids[i],
           savedAt: "2026-12-23T00:00:00Z",
           draft: { text, workspace: "", modelRef: MODELS.defaultModel },
         })),
       ),
     );
+
+  it("keeps words typed there in the moment its message goes", async () => {
+    const world = draftWorld();
+    park(SENT);
+    world.hold("task");
+    await mountInWorld(draft(ids[0]));
+    await waitFor(() => composer() !== null && canSend(), 40);
+    await enter();
+    await waitFor(() => world.tasks().length === 1, 40);
+    await unmountAll();
+    await mountInWorld(draft(ids[0]));
+    await waitFor(() => composer() !== null && hasButton(S.chat.send), 40);
+    // Typed and answered in one go, before the page has stored a word.
+    await run(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      set.call(composer(), `${SENT} and test it`);
+      composer().dispatchEvent(new Event("input", { bubbles: true }));
+      world.release();
+    });
+    await waitFor(() => inSidebar()[0] === "and test it", 40);
+    expect(inSidebar()).toEqual(["and test it"]);
+    await waitFor(() => composer().value === "and test it", 40);
+  });
+
+  it("keeps its words when another one that begins it is sent", async () => {
+    const world = draftWorld();
+    park("Fix the tests", "Fix the tests in the parser first");
     world.hold("task");
     await mountInWorld(draft(ids[0]));
     await waitFor(() => composer() !== null && canSend(), 40);

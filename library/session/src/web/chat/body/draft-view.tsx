@@ -812,6 +812,8 @@ export function DraftView({
         const typedSince = takeAll(box, textRef.current);
         if (typedSince) saveDraft(sessionDraftKey(userId, sessionId), { text: typedSince });
       }
+      // A page opened since may hold words it has not stored yet.
+      window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
       const sent = sentWords(box);
       if (sent === null || !userId) return;
       // The unmount flush routes through persistNow, which must not write the just-sent content back.
