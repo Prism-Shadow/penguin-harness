@@ -427,12 +427,13 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
 // A higher box is not stepped over: the hint would stand too far from its item.
 const LOW_BOX = 160
 
-/** The way from the row up to the top of a low box beside it, 0 without one. */
-function overLowBox(row: HTMLElement | null | undefined) {
+/** The way from an item of the row, `height` high and centred in it, up over a low box; else 0. */
+function overLowBox(row: HTMLElement | null | undefined, height: number) {
   const box = row?.closest("[data-slot=prompt-input-dock]")?.querySelector("[data-slot=prompt-input-group]")
   if (!row || !box) return 0
-  const way = row.getBoundingClientRect().top - box.getBoundingClientRect().top
-  return way > 0 && way <= LOW_BOX ? way : 0
+  const at = row.getBoundingClientRect()
+  const way = at.top + (at.height - height) / 2 - box.getBoundingClientRect().top
+  return way > 0 && way <= LOW_BOX ? way + 4 : 0
 }
 
 /** The tooltip of an item in the row: under it, or above a low box where there is no room. */
@@ -442,7 +443,7 @@ function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<ty
     <TooltipContent
       side="bottom"
       // Under the item it uses the item's own padding. Above, it leaves what is being written free.
-      sideOffset={({ side }) => (side === "bottom" ? -5 : overLowBox(row?.current))}
+      sideOffset={({ side, anchor }) => (side === "bottom" ? -5 : overLowBox(row?.current, anchor.height))}
       collisionPadding={0}
       // Never beside the item: a name as wide as the window would then lie over the row.
       collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
