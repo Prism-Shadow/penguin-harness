@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `server`, `library/project`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2413](https://github.com/Prism-Shadow/penguin-harness/pull/2413)
 
 [English](2026-12-22-backward-compatibility.md)
 
