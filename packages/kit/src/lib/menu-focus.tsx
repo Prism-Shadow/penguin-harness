@@ -85,6 +85,18 @@ function MenuPopup({
       document.removeEventListener("keydown", early, true)
     }
   }, [open, back, id])
+  // A lower window (a phone turned on its side) leaves a long menu less room, and it scrolls: the
+  // entry the keyboard stands on stays in sight.
+  React.useEffect(() => {
+    const menu = open && id !== undefined ? document.getElementById(id) : null
+    if (!menu || typeof ResizeObserver === "undefined") return
+    const size = new ResizeObserver(() => {
+      const at = document.activeElement
+      if (at !== menu && menu.contains(at)) at!.scrollIntoView({ block: "nearest" })
+    })
+    size.observe(menu)
+    return () => size.disconnect()
+  }, [open, id])
   return (
     <div
       {...props}

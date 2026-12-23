@@ -14,6 +14,7 @@
  * - An entry of a submenu gives the focus back to the field too, and an open submenu leaves the
  *   keys to its menu while the focus is there.
  * - A right-click on the open menu brings up no other.
+ * - An open menu that gets lower keeps the entry with the focus in sight.
  * - A menu opened through `open` stands on its first entry when a key opened it (`fromKey`), and
  *   only then.
  */
@@ -207,10 +208,24 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
 
 describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) => {
   const copy = vi.fn()
+  let resized: () => void
   beforeEach(async () => {
     copy.mockClear()
     // The focus comes with a frame, and that frame is late.
     vi.stubGlobal("requestAnimationFrame", () => 0)
+    const watched = new Map<Element, () => void>()
+    resized = () => watched.get(menu()!)!()
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private run: () => void) {}
+        observe(el: Element) {
+          if (el.getAttribute("role") === "menu") watched.set(el, this.run)
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    )
     const root = createRoot(document.body.appendChild(document.createElement("div")))
     cleanup = async () => {
       vi.unstubAllGlobals()
@@ -250,6 +265,17 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
     await fire(by("message"), press)
     expect(press.defaultPrevented).toBe(true)
     expect(copy).not.toHaveBeenCalled()
+  })
+
+  it("keeps the entry with the focus in sight when it gets lower", async () => {
+    const entry = document.querySelector<HTMLElement>('[data-hotkey="c"]')!
+    entry.scrollIntoView = vi.fn()
+    resized()
+    expect(entry.scrollIntoView).not.toHaveBeenCalled()
+    await React.act(async () => entry.focus())
+    vi.mocked(entry.scrollIntoView).mockClear()
+    resized()
+    expect(entry.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" })
   })
 
   it.each([
