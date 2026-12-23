@@ -102,7 +102,10 @@ function MemberAvatar({ member, size }: { member: OrgChannelMember; size: number
 /** The first few members as overlapping avatars: an employee's face, a person's glyph. */
 function MemberStack({ members }: { members: readonly OrgChannelMember[] }) {
   return (
-    <span aria-hidden className="flex -space-x-1 *:ring-2 *:ring-background">
+    <span
+      aria-hidden
+      className="flex -space-x-1 *:ring-2 *:ring-background @max-[24rem]/channel:*:not-first:hidden"
+    >
       {members.slice(0, AVATAR_STACK).map((member) => (
         <MemberAvatar key={member.principal} member={member} size={18} />
       ))}
@@ -141,8 +144,12 @@ function MemberPopover({
             >
               {/* The first few only: the count beside the stack already says how many there are. */}
               <MemberStack members={members} />
-              <span className="text-xs tabular-nums">
+              <span className="text-xs tabular-nums @max-[24rem]/channel:hidden">
                 {S.company.channels.memberCount(members.length)}
+              </span>
+              {/* In a narrow header the number alone; the button's name says what it counts. */}
+              <span className="hidden text-xs tabular-nums @max-[24rem]/channel:inline">
+                {members.length}
               </span>
             </PopoverTrigger>
           }
@@ -235,8 +242,8 @@ function InvitePicker({
         render={<Button variant="outline" size="sm" className="shrink-0" disabled={busy} />}
       >
         <UserPlusIcon />
-        {/* Icon-only on a phone, so the channel's name keeps the row. */}
-        <span className="max-sm:sr-only">{S.company.channels.invite}</span>
+        {/* Icon-only in a narrow header, so the channel's name keeps the row. */}
+        <span className="@max-[30rem]/channel:sr-only">{S.company.channels.invite}</span>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={S.company.channels.inviteTitle} className="w-72 p-0">
         {/* The candidates are filtered by inviteCandidates (names and ids, any script), so the
@@ -408,7 +415,7 @@ export function ChannelHeader({
   const Glyph = channelIcon(detail.channelId);
   return (
     <>
-      <ChatHeader data-top-row="" className="shrink-0 px-3 md:px-4">
+      <ChatHeader data-top-row="" className="@container/channel shrink-0 px-3 md:px-4">
         <Glyph aria-hidden data-fold-title="" className="size-4 shrink-0 text-muted-foreground" />
         <ChatHeaderContent>
           {/* The page's one heading, at a header row's size; the bar's title truncates and

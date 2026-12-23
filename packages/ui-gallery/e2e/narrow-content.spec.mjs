@@ -162,6 +162,20 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   expect(Math.round(buttons.x)).toBe(beside.actions);
 });
 
+test("a channel's name keeps its place beside the header's controls", async ({ page }) => {
+  await open(page, "/org/demo/docs-team/channels/ch_releases&company=1", 780, "xl");
+  const header = page.locator("[data-top-row]");
+  await expect(header.locator("h2")).toHaveText("releases");
+  const { cut, over } = await header.evaluate((el) => {
+    const title = el.querySelector("h2");
+    const info = title.nextElementSibling.getBoundingClientRect();
+    const actions = el.querySelector('[data-slot="chat-header-actions"]').getBoundingClientRect();
+    return { cut: title.scrollWidth - title.clientWidth, over: info.right - actions.left };
+  });
+  expect(cut).toBeLessThanOrEqual(0);
+  expect(over).toBeLessThanOrEqual(0);
+});
+
 test("the bottom panel's start page shows its names whole beside the sidebar", async ({ page }) => {
   await open(page, "/chat/s-hooks-index", 800, "xl");
   await page.getByTestId("dock-toggle-bottom").first().click();
