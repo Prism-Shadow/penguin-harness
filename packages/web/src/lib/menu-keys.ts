@@ -71,6 +71,7 @@ export const MENU_KEY = {
   resetPassword: "p",
   /** A channel. */
   leave: "l",
+  invite: "i",
   /** An employee. */
   budget: "b",
   thinking: "t",

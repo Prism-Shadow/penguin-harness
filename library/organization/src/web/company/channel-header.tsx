@@ -14,7 +14,7 @@
  * controls are simply absent, the missing archive row named by one muted line in the menu.
  * What that channel is stays in the header's "?", said once.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
 import type {
   OrgChannelDetail,
@@ -84,6 +84,16 @@ import { parsePrincipal } from "./principals";
 
 /** Opening a desk session (the open door): the member popover's employee rows, and the org chart's node menu. */
 export const DESK_ICON = DoorOpenIcon;
+
+/**
+ * In a short header the name keeps its place and Invite goes into the menu. The row's width counts
+ * the window's own buttons on Windows and Linux, which take 7 to 8rem of it.
+ */
+const INVITE_ON_ROW =
+  "@max-[17rem]/channel:hidden [:root[data-window-controls]:not([data-window-platform=mac])_&]:@max-[23rem]/channel:hidden";
+/** In the shortest the channel's mark gives way too; it keeps its box, which a fold moves by. */
+const MARK =
+  "[:root[data-window-controls]:not([data-window-platform=mac])_&]:@max-[17rem]/channel:-me-2 [:root[data-window-controls]:not([data-window-platform=mac])_&]:@max-[17rem]/channel:w-0";
 
 /** Members shown as avatars before the count takes over. */
 const AVATAR_STACK = 3;
@@ -220,30 +230,53 @@ function InvitePicker({
   onQuery,
   onPick,
   busy,
+  open,
+  onOpenChange,
+  trigger,
+  menu,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: RefObject<HTMLButtonElement | null>;
+  /** The menu's button, where the picker stands while its own is not on the row. */
+  menu: RefObject<HTMLButtonElement | null>;
   candidates: readonly InviteCandidate[];
   query: string;
   onQuery: (value: string) => void;
   onPick: (candidate: InviteCandidate) => void;
   busy: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const place = () => (trigger.current?.checkVisibility() ? trigger.current : menu.current);
   return (
     <Popover
       open={open}
       onOpenChange={(v) => {
-        setOpen(v);
+        onOpenChange(v);
         if (!v) onQuery("");
       }}
     >
       <PopoverTrigger
-        render={<Button variant="outline" size="sm" className="shrink-0" disabled={busy} />}
+        ref={trigger}
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className={`shrink-0 ${INVITE_ON_ROW}`}
+            disabled={busy}
+          />
+        }
       >
         <UserPlusIcon />
         {/* Icon-only in a narrow header, so the channel's name keeps the row. */}
         <span className="@max-[30rem]/channel:sr-only">{S.company.channels.invite}</span>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label={S.company.channels.inviteTitle} className="w-72 p-0">
+      <PopoverContent
+        align="end"
+        anchor={place}
+        finalFocus={place}
+        aria-label={S.company.channels.inviteTitle}
+        className="w-72 p-0"
+      >
         {/* The candidates are filtered by inviteCandidates (names and ids, any script), so the
             command list keeps its own filter off and only lends the keyboard. */}
         <Command shouldFilter={false}>
@@ -263,7 +296,7 @@ function InvitePicker({
                 value={c.principal}
                 disabled={busy}
                 onSelect={() => {
-                  setOpen(false);
+                  onOpenChange(false);
                   onQuery("");
                   onPick(c);
                 }}
@@ -312,6 +345,11 @@ export function ChannelHeader({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  /** Read as the menu opens: Invite is a row of it while its button is not on the header. */
+  const [inviteInMenu, setInviteInMenu] = useState(false);
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [openingDesk, setOpeningDesk] = useState<string | null>(null);
@@ -324,6 +362,7 @@ export function ChannelHeader({
     setLeaveOpen(false);
     setArchiveOpen(false);
     setMenuOpen(false);
+    setInviteOpen(false);
     setQuery("");
   }, [channelId]);
 
@@ -414,7 +453,11 @@ export function ChannelHeader({
   return (
     <>
       <ChatHeader data-top-row="" className="@container/channel shrink-0 px-3 md:px-4">
-        <Glyph aria-hidden data-fold-title="" className="size-4 shrink-0 text-muted-foreground" />
+        <Glyph
+          aria-hidden
+          data-fold-title=""
+          className={`size-4 shrink-0 text-muted-foreground ${MARK}`}
+        />
         <ChatHeaderContent>
           {/* The page's one heading, at a header row's size; the bar's title truncates and
               carries the whole name in its tooltip (the server caps a name at 100 characters). */}
@@ -444,15 +487,26 @@ export function ChannelHeader({
               onQuery={setQuery}
               onPick={(c) => void invite(c)}
               busy={busy}
+              open={inviteOpen}
+              onOpenChange={setInviteOpen}
+              trigger={inviteButton}
+              menu={menuButton}
             />
           )}
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu
+            open={menuOpen}
+            onOpenChange={(next) => {
+              if (next) setInviteInMenu(inviteButton.current?.checkVisibility() === false);
+              setMenuOpen(next);
+            }}
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
                   <DropdownMenuTrigger
                     render={
                       <Button
+                        ref={menuButton}
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`${S.company.channels.channelMenu}: ${label}`}
@@ -466,6 +520,15 @@ export function ChannelHeader({
               <TooltipContent>{S.company.channels.channelMenu}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end" className="w-52">
+              {canEditMembers && inviteInMenu && (
+                <DropdownMenuItem
+                  hotkey={MENU_KEY.invite}
+                  disabled={busy}
+                  onSelect={() => setInviteOpen(true)}
+                >
+                  {S.company.channels.invite}
+                </DropdownMenuItem>
+              )}
               {!detail.archived && (
                 <>
                   <DropdownMenuItem hotkey={MENU_KEY.rename} onSelect={() => setRenameOpen(true)}>

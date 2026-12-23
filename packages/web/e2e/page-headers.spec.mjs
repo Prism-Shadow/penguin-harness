@@ -11,13 +11,22 @@
  * - And the same holds at the extra large text size, but for a conversation's title: it may be
  *   narrower there, down to 5rem (the narrowest measured is 5.5rem, 111 px beside
  *   the open sidebar at 780).
+ * - Given a company's pages at that size in the Windows window at 780 px, then Finance's periods are
+ *   one row of the "…" menu, where they can be chosen, and a channel's Invite is in the channel's
+ *   menu: its list opens from there, and Escape gives the focus back to the menu's button.
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
  *   "…" menu; at 900 px the grouping still fits and stays there, and the menu has the two that
  *   don't, each a row from the menu's one edge to the other that starts at its leading edge; and
  *   at 1440 px again they are back on the row.
  */
 import { test, expect } from "@playwright/test";
-import { eachShellPage, shellPages, shellRoutes, standInBridge } from "./shell-pages.mjs";
+import {
+  eachShellPage,
+  openShellPage,
+  shellPages,
+  shellRoutes,
+  standInBridge,
+} from "./shell-pages.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
@@ -83,7 +92,10 @@ function header(phone) {
       if (across > 1 && down > 1) faults.push(`${a.name} lies over ${b.name} by ${across | 0} px`);
     }
   }
-  const title = head?.querySelector("h1");
+  // A channel's name stands over its purpose, so its row is no `head` with one line.
+  const title =
+    head?.querySelector("h1") ??
+    [...document.querySelectorAll('[data-top-row] [aria-level="1"]')].find(seen);
   if (title) {
     const texts = [title, ...title.querySelectorAll("*")].filter((el) =>
       [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()),
@@ -91,7 +103,7 @@ function header(phone) {
     const own = Math.max(...texts.map((el) => el.scrollWidth));
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     // At the largest text the buttons beside a conversation's title leave it less.
-    const less = rem > 16 && head.matches("[data-session-toolbar]");
+    const less = rem > 16 && head?.matches("[data-session-toolbar]");
     const least = Math.min(own, (less ? 5 : 10) * rem);
     const shown = title.getBoundingClientRect().width;
     if (!phone && shown < least - 1.5)
@@ -132,6 +144,42 @@ test("every page the shell has is in the list these specs walk", async ({ page }
   expect(routes.length).toBeGreaterThan(15);
   const missing = routes.filter(({ pattern }) => !listed.some((path) => pattern.test(path)));
   expect(missing.map(({ path }) => path)).toEqual([]);
+});
+
+test("what a company's page has no room for is in a menu that works", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const pages = await shellPages(page, "heads_menu", "password123");
+  await setAccountPrefs(page.request, { lang: "en", textSize: "xl" });
+  await page.addInitScript({ content: `(${standInBridge})("win32")` });
+  const open = async (name) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openShellPage(
+      page,
+      pages.find((one) => one.name === name),
+      {},
+    );
+    await page.setViewportSize({ width: 780, height: 900 });
+  };
+  await open("company finance");
+  const more = page
+    .locator('[data-slot="page-header-actions"]')
+    .getByRole("button", { name: "More actions" });
+  await more.click();
+  const before = page
+    .locator('[data-slot="popover-content"]')
+    .getByRole("radio", { name: /^Previous period/ });
+  await before.click();
+  await expect(before).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+
+  await open("company channels/release");
+  const menu = page.getByRole("button", { name: /^Channel actions/ }).filter({ visible: true });
+  await menu.click();
+  await page.getByRole("menuitem", { name: /^Invite/ }).click();
+  await expect(page.getByPlaceholder("Search employees and members")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
 });
 
 test("the Agents page's actions are on its row while they fit, and rows of the menu otherwise", async ({
