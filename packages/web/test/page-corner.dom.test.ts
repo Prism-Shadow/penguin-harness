@@ -6,6 +6,8 @@
  *   so that its last message can end above it; once the panel is gone, it is told neither.
  * - Given a hidden panel that is then shown, with nothing on the page changing its size, the column
  *   is told as well.
+ * - Given one panel giving way to another over the same column (the pill to the open guide), the
+ *   room goes over in one step: taken away in between, it would pull a view at the end off it.
  * - Given something of the page's open over it, the panel has no corner until that is closed.
  * - Given a row marked by its parts, a panel may stand in the row's empty side, not over a part.
  * - Given a panel beside the column, or one that is hidden, the column is told nothing.
@@ -53,7 +55,7 @@ function Area() {
   });
 }
 
-function page(panel: { hidden: boolean } | null, columnWidth = 390, menu = false) {
+function page(panel: { hidden: boolean; key?: string } | null, columnWidth = 390, menu = false) {
   return h(
     MemoryRouter,
     null,
@@ -83,9 +85,11 @@ afterEach(async () => {
 describe("the content a corner panel stands over", () => {
   it("is told for as long as the panel is there", async () => {
     const { rerender } = await mount(page({ hidden: false }));
+    await settled();
     expect(told()).toBe(true);
     expect(room()).toBe("36px");
     await rerender(page(null));
+    await settled();
     expect(told()).toBe(false);
     expect(room()).toBe("");
   });
@@ -97,6 +101,16 @@ describe("the content a corner panel stands over", () => {
     await rerender(page({ hidden: false }));
     await settled();
     expect(told()).toBe(true);
+    expect(room()).toBe("36px");
+  });
+
+  it("keeps its room while one panel gives way to another", async () => {
+    const { rerender } = await mount(page({ hidden: false, key: "pill" }));
+    await settled();
+    const taken = vi.spyOn(document.getElementById("messages")!.style, "removeProperty");
+    await rerender(page({ hidden: false, key: "panel" }));
+    await settled();
+    expect(taken).not.toHaveBeenCalled();
     expect(room()).toBe("36px");
   });
 
@@ -140,9 +154,11 @@ describe("the content a corner panel stands over", () => {
 
   it("is told nothing by a panel beside it, or a hidden one", async () => {
     await mount(page({ hidden: false }, 200));
+    await settled();
     expect(told()).toBe(false);
     await unmountAll();
     await mount(page({ hidden: true }));
+    await settled();
     expect(told()).toBe(false);
   });
 });

@@ -191,6 +191,38 @@ const same = (a: PageCorner | null, b: PageCorner | null): boolean =>
     a.maxHeight === b.maxHeight &&
     a.fits === b.fits);
 
+/** The room each panel asks for at the end of the content it stands over. */
+const rooms = new Map<object, { over: readonly HTMLElement[]; height: number }>();
+let told: readonly HTMLElement[] = [];
+let telling = 0;
+
+/**
+ * Told once a frame: where one panel gives way to another (the pill to the open guide), the room
+ * passes over in one step. Taken away in between, the content would be shorter for a moment and
+ * pull a view that stands at its end off it.
+ */
+function askRoom(claim: object, over: readonly HTMLElement[], height: number): void {
+  if (over.length > 0) rooms.set(claim, { over, height });
+  else if (!rooms.delete(claim)) return;
+  telling ||= requestAnimationFrame(() => {
+    telling = 0;
+    const now = new Map<HTMLElement, number>();
+    for (const asked of rooms.values()) {
+      for (const el of asked.over) now.set(el, Math.max(now.get(el) ?? 0, asked.height));
+    }
+    for (const el of told) {
+      if (now.has(el)) continue;
+      delete el.dataset.cornerOver;
+      el.style.removeProperty("--corner-room");
+    }
+    for (const [el, room] of now) {
+      el.dataset.cornerOver = "";
+      el.style.setProperty("--corner-room", `${room}px`);
+    }
+    told = [...now.keys()];
+  });
+}
+
 /** How long the page may change before the corner is measured again, ms: a reply changes it many times a second. */
 const SETTLE_MS = 150;
 
@@ -211,28 +243,19 @@ export function usePageCorner(
       return;
     }
     let frame = 0;
-    let over: readonly HTMLElement[] = [];
+    const claim = {};
     const markOver = (next: PageCorner | null) => {
       const panel = ref.current;
       const main = viewport();
       const right = window.innerWidth - (next?.right ?? 0);
       // A hidden panel (inert) only asks for its place.
-      const now =
+      const over =
         next === null || panel === null || panel.inert || main === null
           ? []
           : kept(main, "content").filter((element) =>
               sharesColumn(element.getBoundingClientRect(), right - panel.offsetWidth, right),
             );
-      for (const element of over) {
-        if (now.includes(element)) continue;
-        delete element.dataset.cornerOver;
-        element.style.removeProperty("--corner-room");
-      }
-      for (const element of now) {
-        element.dataset.cornerOver = "";
-        element.style.setProperty("--corner-room", `${panel?.offsetHeight ?? 0}px`);
-      }
-      over = now;
+      askRoom(claim, over, panel?.offsetHeight ?? 0);
     };
     const update = () => {
       const next = measure(ref.current, minHeight);
