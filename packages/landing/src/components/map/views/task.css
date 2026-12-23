@@ -50,6 +50,10 @@
   border: 1px solid var(--tone-ink);
   background: color-mix(in srgb, var(--tone-ink) 22%, var(--sq-ground));
 }
+.sq-active[data-state="away"] {
+  border-color: color-mix(in srgb, var(--tone-ink) 32%, var(--sq-ground));
+  background: color-mix(in srgb, var(--tone-ink) 8%, var(--sq-ground));
+}
 
 .sq-row {
   z-index: 2;
@@ -58,9 +62,7 @@
 .mv .sq-message {
   height: 100%;
   flex-direction: row;
-  flex-wrap: wrap;
   align-items: flex-end;
-  align-content: flex-end;
   gap: 0 0.3125rem;
   /* The words stay beside the one who speaks, clear of the lifelines the arrow passes. */
   --sq-side: calc(var(--sq-half) + 0.25rem);
@@ -83,6 +85,10 @@
 .sq-message > .mv-name {
   padding: 0 0.125rem;
   text-wrap: balance;
+}
+/* Where the arrow passes a lifeline, so may the words. */
+[data-room] .sq-message > .mv-name {
+  white-space: nowrap;
 }
 .sq-number {
   order: -1;
@@ -147,7 +153,6 @@
 .mv .sq-message:has([data-way="self"]) {
   justify-content: flex-start;
   align-items: center;
-  align-content: center;
   padding: 0.625rem 0 0.625rem 1.875rem;
   text-align: left;
 }
@@ -177,8 +182,13 @@
   font-weight: 600;
   font-size: 0.8125rem;
 }
+/* The condition begins behind the first lifeline of its frame, clear of the bar on it. */
 .sq-when {
-  margin-left: 0.375rem;
+  position: absolute;
+  top: 0.125rem;
+  left: max(calc(50% / var(--span) + 0.25rem), 3.5rem);
+  max-width: calc(100% - 4rem);
+  white-space: nowrap;
   background: var(--sq-ground);
   color: var(--map-muted);
   font-size: 0.8125rem;
@@ -194,6 +204,13 @@
   .sq-body,
   .sq-rows {
     display: block;
+  }
+  .sq-when {
+    position: static;
+    margin-left: 0.375rem;
+  }
+  [data-room] .sq-message > .mv-name {
+    white-space: normal;
   }
   .sq-row {
     border-left: 2px solid transparent;

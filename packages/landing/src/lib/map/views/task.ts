@@ -366,7 +366,7 @@ export const STEPS: readonly (Message | Frame)[] = [
             id: "compact",
             from: "engine",
             to: "model",
-            title: t("写一份交接", "Write a hand-over"),
+            title: t("写一份交接", "Summarize"),
             line: t(
               "模型写下摘要，引擎带着它换一段新的上下文继续。",
               "The model sums up, and the engine goes on in a fresh context.",

@@ -210,6 +210,7 @@
   }
   .rt-outside > .rt-models {
     height: auto;
+    margin: 0 0 0.5rem;
   }
   .rt-sources .rt-pieces > li:last-child .rt-piece {
     min-height: 0;
