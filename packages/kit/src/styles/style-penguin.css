@@ -5387,8 +5387,8 @@
 
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
-        max-width: none;
         order: -1;
+        max-width: none;
       }
     }
   }
@@ -5401,8 +5401,8 @@
 
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
-        max-width: none;
         order: -1;
+        max-width: none;
       }
     }
   }
@@ -5415,8 +5415,8 @@
 
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
-        max-width: none;
         order: -1;
+        max-width: none;
       }
     }
   }
