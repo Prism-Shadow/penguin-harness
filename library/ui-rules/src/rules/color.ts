@@ -4,7 +4,9 @@ import type { ClassToken } from "../read/classes.js";
 import { ancestors, type Element } from "../read/markup.js";
 import { componentAt, type ClassGroup, type Declaration, type Source } from "../read/source.js";
 import type { Hit, Rule, ScanContext } from "../types.js";
-import { isDark, Painter, sometimes } from "./paint.js";
+import { isDark, Painter } from "./paint.js";
+import { wrongPairs, type PairHit } from "./pairs.js";
+import { Showing } from "./shown.js";
 import { colorClass, TEXT_COLOUR, type ColorClass } from "./palette.js";
 import {
   background,
@@ -19,7 +21,7 @@ import {
   type Fill,
   type Themed,
 } from "./theme.js";
-import { statePair, statePairs, type StateHit } from "./states.js";
+import { statePair } from "./states.js";
 import { fullHeight, pagePaint, wholePage } from "./page.js";
 import { brief, colorsIn, type Color, type Ink, closed } from "./values.js";
 
@@ -56,13 +58,11 @@ const COLOURED =
   /^--|color$|^background(-image)?$|^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?$|^outline$|^column-rule$|^text-decoration$|^fill$|^stroke$|shadow$|filter$|^font$|^canvas-paint$/;
 const LINE = /^(border|outline|column-rule|stroke)/;
 
-const painters = [new WeakMap<ScanContext, Painter>(), new WeakMap<ScanContext, Painter>()];
-/** `strict`: for a rule that says something is wrong; see the painter. */
-function painterOf(context: ScanContext, surface: Themed, strict = false): Painter {
-  const known = painters[strict ? 1 : 0]!;
-  let painter = known.get(context);
+const painters = new WeakMap<ScanContext, Painter>();
+function painterOf(context: ScanContext, surface: Themed): Painter {
+  let painter = painters.get(context);
   if (painter === undefined) {
-    known.set(context, (painter = new Painter(context, surface, strict)));
+    painters.set(context, (painter = new Painter(context, surface)));
     painter.classFill = (classes) => fillOfClasses(classes, surface);
   }
   return painter;
@@ -647,11 +647,13 @@ export const fixedColor: Rule = {
   },
 };
 
-const states = new WeakMap<ScanContext, StateHit[]>();
-function stateHits(context: ScanContext, surface: Themed): StateHit[] {
-  let found = states.get(context);
-  if (found === undefined)
-    states.set(context, (found = statePairs(painterOf(context, surface, true), surface)));
+const pairs = new WeakMap<ScanContext, PairHit[]>();
+function pairHits(context: ScanContext, surface: Themed): PairHit[] {
+  let found = pairs.get(context);
+  if (found === undefined) {
+    const showing = new Showing(context, surface);
+    pairs.set(context, (found = wrongPairs(showing, painterOf(context, surface), surface)));
+  }
   return found;
 }
 
@@ -684,7 +686,9 @@ export const colorPair: Rule = {
     const { surface } = context;
     if (surface === "standalone") return;
     const blocks = new Map<string, { backs: Declaration[]; texts: Declaration[] }>();
+    // Styles that code writes: no element shows them here. The elements and rules follow below.
     for (const d of source.declarations) {
+      if (d.rule !== null || d.element !== null) continue;
       const key = /^background(-color|-image)?$/.test(d.property)
         ? "backs"
         : d.property === "color"
@@ -700,37 +704,20 @@ export const colorPair: Rule = {
       const last = backs.at(-1);
       if (text === undefined || tokenIn(text.value) === null) continue;
       // `background: on ? … : …` beside `color: on ? … : …`: which goes with which, code decides.
-      if (text.rule === null && (texts.length > 1 || backs.length > 1)) continue;
+      if (texts.length > 1 || backs.length > 1) continue;
       if ([text, last].some((d) => d !== undefined && !closed(d.value))) continue;
-      const cleared = last !== undefined && /^(none|transparent|0)\b/.test(last.value);
-      const back = last === undefined || cleared ? undefined : last;
-      if (back !== undefined && tokenIn(back.value) === null) continue;
-      const painter = painterOf(context, surface, true);
-      if (back === undefined) {
-        if (sometimes(text)) continue;
-        // The background is written elsewhere: speak up when it is the same kind everywhere.
-        const token = painter.tokenOf(text.value);
-        const kinds = token === null || isDark(text) ? [] : (painter.behind(text, false) ?? []);
-        const [fill] = kinds;
-        if (fill === undefined || !kinds.every((k) => isStrong(k) && !belongs(token!, k, surface)))
-          continue;
-        yield {
-          at: text.valueAt,
-          found: `color: ${brief(text.value)} on ${background(fill, surface)}`,
-          write: `color: ${textOn(fill, null, surface)}`,
-        };
-        continue;
-      }
-      const fill = fillOfToken(painter.tokenOf(back.value) ?? "", surface);
+      if (last === undefined || tokenIn(last.value) === null) continue;
+      const painter = painterOf(context, surface);
+      const fill = fillOfToken(painter.tokenOf(last.value) ?? "", surface);
       const token = painter.tokenOf(text.value);
       if (fill === null || token === null || belongs(token, fill, surface)) continue;
       yield {
         at: text.valueAt,
-        found: `background: ${brief(back.value)}; color: ${brief(text.value)}`,
+        found: `background: ${brief(last.value)}; color: ${brief(text.value)}`,
         write: `color: ${textOn(fill, null, surface)}`,
       };
     }
-    for (const { path, ...hit } of stateHits(context, surface)) if (path === source.path) yield hit;
+    for (const { path, ...hit } of pairHits(context, surface)) if (path === source.path) yield hit;
     const lists = source.classes.flatMap(({ classes }) =>
       [...new Set(classes.map((c) => c.list))].map((list) =>
         classes.filter((c) => c.list === list),

@@ -290,7 +290,9 @@ describe("a state keeps its text readable", () => {
       '.tab { color: var(--wb-muted) }\n.tab[aria-selected="true"] { background: var(--wb-accent) }',
     ],
   ])("finds a change of %s", (_, sheet) => {
-    const [first, ...more] = found(page(sheet, '<a class="primary" href="/">Go</a>'));
+    // Only a control is ever `:disabled`.
+    const tag = sheet.includes(":disabled {") ? "button" : "a";
+    const [first, ...more] = found(page(sheet, `<${tag} class="primary">Go</${tag}>`));
     expect(first?.rule).toBe("color-pair");
     expect(first!.write ?? first!.todo).toMatch(/color: /);
     expect(more).toEqual([]);
@@ -306,22 +308,25 @@ describe("a state keeps its text readable", () => {
     expect(found(page(sheet))).toEqual([]);
   });
 
-  it("knows the hover /workbench-ui.css gives a button without a background", () => {
-    // The light text is lost on the page's own surface, and on the shared hover too.
-    const [first] = found(page(".primary { color: var(--wb-accent-fg) }"));
-    expect(first?.found).toMatch(/:hover: background: var\(--wb-hover\)/);
+  it("knows the background /workbench-ui.css gives a button without one", () => {
+    // The light text is lost on the page's own surface.
+    const [first, ...more] = found(page(".primary { color: var(--wb-accent-fg) }"));
+    expect(first?.todo).toContain(
+      "button.primary { background: var(--wb-accent); color: var(--wb-accent-fg) }",
+    );
+    expect(more).toEqual([]);
     expect(found(page(".primary { color: var(--wb-accent) }"))).toEqual([]);
   });
 
-  it("knows the shared sheet's rules for buttons as they are written", () => {
+  it("knows the shared sheet's rule for buttons as it is written", () => {
     const base = readFileSync(
       new URL("../../../packages/web/public/workbench-ui.css", import.meta.url),
       "utf8",
     );
-    for (const { selector, background } of BASE_BUTTON)
-      expect(base).toMatch(
-        new RegExp(`\\n${escaped(selector)} \\{[^}]*background: ${escaped(background)};`),
-      );
+    const { selector, background } = BASE_BUTTON;
+    expect(base).toMatch(
+      new RegExp(`\\n${escaped(selector)} \\{[^}]*background: ${escaped(background)};`),
+    );
   });
 
   it("offers a state that can be read in every theme", () => {

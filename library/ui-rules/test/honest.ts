@@ -366,6 +366,124 @@ export const HONEST: readonly (readonly [name: string, css: string, html: string
     ".strip { background: var(--wb-fg); color: var(--wb-bg) }\n.strip a { color: inherit }\n.strip:hover { opacity: 0.95 }",
     '<footer class="strip">Terms <a href="#t">here</a></footer>',
   ],
+  // A colour that a stronger rule replaces wherever the background is.
+  [
+    "a tab that the markup only shows chosen",
+    `.tab { color: var(--wb-fg) }\n.tab.on { ${GO} }`,
+    '<button class="tab on">All</button>',
+  ],
+  [
+    "a tab that a script lets go again",
+    `.tab { color: var(--wb-fg) }\n.tab.on { ${GO} }`,
+    '<button class="tab on">All</button><script>tab.classList.toggle("on")</script>',
+  ],
+  [
+    "a button in a filled bar",
+    `button { color: var(--wb-fg) }\n.bar button { ${GO} }`,
+    '<div class="bar"><button>Play</button></div>',
+  ],
+  [
+    "a filled heading",
+    `h1 { color: var(--wb-fg) }\n.hero h1 { ${GO} }`,
+    '<div class="hero"><h1>Recipes</h1></div>',
+  ],
+  [
+    "a heading that brings the text colour of its hero",
+    "h1 { color: var(--wb-fg) }\n.hero { background: var(--wb-accent) }\n.hero h1 { color: var(--wb-accent-fg) }",
+    '<div class="hero"><h1>Recipes</h1></div>',
+  ],
+  [
+    "a link in a filled footer",
+    `a { color: var(--wb-accent) }\nfooter { ${GO} }\nfooter a { color: inherit }`,
+    '<footer><a href="#a">Terms</a></footer>',
+  ],
+  [
+    "a paragraph in a filled card",
+    `p { color: var(--wb-muted) }\n.card { ${GO} }\n.card p { color: var(--wb-accent-fg) }`,
+    '<div class="card"><p>Ready</p></div>',
+  ],
+  [
+    "a paragraph in a filled card and one beside it",
+    `p { color: var(--wb-muted) }\n.card { ${GO} }\n.card p { color: var(--wb-accent-fg) }`,
+    '<div class="card"><p>Ready</p></div><p>Since noon</p>',
+  ],
+  [
+    "a label chosen by an attribute",
+    `label { color: var(--wb-fg) }\nlabel[data-on] { ${GO} }`,
+    "<label data-on>Large</label>",
+  ],
+  [
+    "a title in the filled head of a dialog",
+    `h2 { color: var(--wb-fg) }\n.head { ${GO} }\n.head h2 { color: inherit }`,
+    '<dialog><div class="head"><h2>Delete?</h2></div></dialog>',
+  ],
+  [
+    "a count styled by its id",
+    `span { color: var(--wb-fg) }\n#count { ${GO} }`,
+    '<span id="count">3</span>',
+  ],
+  [
+    "a text colour on the element",
+    "span { color: var(--wb-fg) }\n.count { background: var(--wb-accent) }",
+    '<span class="count" style="color: var(--wb-accent-fg)">3</span>',
+  ],
+  // Which rule is the stronger one.
+  [
+    "a calm start that any class outweighs",
+    `.btn { ${GO} }\n:where(.btn, button) { ${QUIET} }`,
+    '<button class="btn">Go</button>',
+  ],
+  [
+    "a list of names that weighs as much as its heaviest",
+    `:is(.a, .b, .c) .word { ${GO} }\n.row .word { ${QUIET} }`,
+    '<div class="row a"><span class="word">Tea</span></div>',
+  ],
+  [
+    "a layer under the page's own rules",
+    `.chip.chip { ${QUIET} }\n@layer parts { #one.chip.chip { background: var(--wb-accent) } }`,
+    '<span class="chip" id="one">Tea</span>',
+  ],
+  [
+    "every second row, and the first of all",
+    `li:nth-child(odd) { background: var(--wb-surface) }\nli:first-child { ${GO} }`,
+    "<ul><li>One</li><li>Two</li></ul>",
+  ],
+  [
+    "a hero whose every word is light",
+    ".hero { background: var(--wb-accent) }\n.hero, .hero * { color: var(--wb-accent-fg) }",
+    '<div class="hero"><p>Hi <b>there</b></p></div>',
+  ],
+  // At which moment.
+  [
+    "a row that is filled under the pointer with everything in it",
+    `.row .name { color: var(--wb-fg) }\n.row:hover { ${GO} }\n.row:hover .name { color: inherit }`,
+    '<a class="row" href="#a"><span class="name">Tea</span></a>',
+  ],
+  [
+    "a chapter that is filled as long as it is open",
+    `summary { color: var(--wb-fg) }\ndetails[open] summary { ${GO} }`,
+    "<details><summary>More</summary><p>Text</p></details>",
+  ],
+  [
+    "a choice drawn by the label after its box",
+    `input:checked + label { ${GO} }\nlabel { color: var(--wb-fg) }`,
+    '<input type="radio" id="s"><label for="s">Small</label>',
+  ],
+  [
+    "a dark part of a page that has no dark mode of its own",
+    ".hero { background: var(--wb-accent) }\n.dark { color: var(--wb-accent-fg) }",
+    '<div class="hero dark"><p>Hi</p></div>',
+  ],
+  [
+    "a button that lets the picture through under the pointer",
+    `.go { ${GO} }\n.go:hover { background: transparent }`,
+    '<div class="hero"><img src="/hill.jpg" alt="A hill"><button class="go">Go</button></div>',
+  ],
+  [
+    "a variable that each part of the page sets for itself",
+    ":root { --back: var(--wb-surface); --ink: var(--wb-fg) }\n.loud { --back: var(--wb-accent); --ink: var(--wb-accent-fg) }\n.box { background: var(--back); color: var(--ink) }",
+    '<div class="box">Calm</div><div class="box loud">Loud</div>',
+  ],
 ];
 
 /** The same where a page is drawn by a script: only the scanner reads these. */
