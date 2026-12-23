@@ -1,14 +1,12 @@
-# Ship `@prismshadow/penguin-library-db` as an app-root library plugin
+# Load built-in libraries from their package entry points
 
 - **Date:** 2026-12-18
 - **Type:** refactor
-- **Scope:** `db`, `server`
+- **Scope:** `library`, `server`
+- **PR:** [#2425](https://github.com/Prism-Shadow/penguin-harness/pull/2425)
 
 [Chinese](2026-12-18-library-plugin.zh.md)
 
-The server loads `DbModule` from the ESM default export of `@prismshadow/penguin-library-db`. Callers still import `Db` and `openDatabase` by name from the same package. No separate `./plugin` entry is needed.
+Moved 21 built-in libraries, including Setting, Db and Workspace, to independently packaged plugins. The server loads each plugin from its package’s default ESM export. The same package can also expose named imports. A separate `./plugin` entry is no longer needed.
 
-## Details
-
-- The host opens one SQLite connection. `DbModule` claims it as `platform.db`, runs the SQL contributed to `DbModule.schemas`, then provides `Db`.
-- `RuntimeModule` still mounts `ScopeSchema`, `DataRootModule`, and `ServerIdentityModule`. Loading the Db plugin does not create a second database.
+For example, `DbModule` uses the SQLite connection opened by the host and applies the schemas contributed to it. Loading Db as a plugin does not create another database.

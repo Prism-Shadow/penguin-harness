@@ -180,6 +180,10 @@ import {
 } from "@prismshadow/penguin-library-session/session";
 import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
+import {
+  AgentStateHistorySettings,
+  AgentStateHistorySettingsStatus,
+} from "./workbenches/settings.js";
 import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -321,7 +325,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
   }
 }
 
-/** Runtime-owned capabilities exposed to the platform tree: config, scope identity, channels, proxy, HMR, desktop, auth state, and clock (SQLite Db is served by the @prismshadow/penguin-library-db plugin). */
+/** Runtime-owned capabilities exposed to the platform tree: config, scope identity, channels, proxy, HMR, desktop, auth state, and clock (SQLite Db and ScopeNodes are served by their library plugins). */
 @Module({
   children: [
     RuntimeConfig,
@@ -468,6 +472,13 @@ export class PluginConfigModule {}
 })
 export class PluginSourceSettingsModule {}
 
+/** Agent State Git engine preference settings group and live engine status reporter. */
+@Module({
+  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
+  exports: [],
+})
+export class AgentStateHistorySettingsModule {}
+
 /** Session trace indexing and trace history read services over the Trace plugin's store. */
 @Module({
   children: [TraceIndexServiceProvider, TraceServiceProvider],
@@ -609,6 +620,7 @@ export class PluginModulesModule {}
     PluginLibraryModule,
     PluginModulesModule,
     SandboxModule,
+    AgentStateHistorySettingsModule,
     MachinesModule,
     SessionForwardRoutes,
     HistoryRoutes,

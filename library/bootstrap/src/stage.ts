@@ -1,54 +1,46 @@
 /**
- * Shared pinned-release staging and manifest validation for supported POSIX targets
- * (`linux-{x64,arm64}`, `darwin-{x64,arm64}`), Node-only with no Harness DI.
- * Owned by `@prismshadow/penguin-library-bootstrap` for both the standalone installer
- * (`scripts/runtime/installer.ts`) and `penguin update`.
+ * Shared pinned-release staging for supported POSIX targets (`linux-{x64,arm64}`, `darwin-{x64,arm64}`).
+ * Node-only with no Harness DI; consumed by `library/bootstrap/src/cli.ts`.
  *
- * Package roles (`runtime`, `library`, `plugin`) are always standard npm `package/` tarballs
- * installed through the single package-admission owner (`installPackageTarballToDirectory` in
- * `./tarball.js`), without mutable plugin-prefix side effects:
- * - `runtime` and `plugin` use ordinary whole-package admission (`admissionMode: "package"`).
- * - `library` (trusted first-party application libraries) uses `admissionMode: "entry-closure"`.
- * Non-package release layouts (`host`, `web`, `asset`) extract through `extractTarballToDirectory`
- * confined to their role roots.
+ * Package roles (`runtime`, `library`, `plugin`) are stock npm `package/` tarballs admitted through
+ * `installPackageTarballToDirectory` (`library` uses `"entry-closure"`, `runtime`/`plugin` use `"package"`).
+ * Non-package release layouts (`host`, `web`, `asset`) extract through `extractTarballToDirectory`.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { buffer } from "node:stream/consumers";
+import { atomicWriteStream } from "@prismshadow/penguin-core/atomic-write";
 import {
+  SERVER_APP_PLUGINS,
+  appPluginFilesDigest,
   assertNoSymlinkChain,
-  carriedImageIdForAppPlugins,
-  hashAppPluginFiles,
   inspectCarriedSelection,
   prepareCarriedStore,
-  publishPreparedSelection,
-  readAppPluginFiles,
   readResidentStamp,
-  validateCarriedSelection,
-  type AppPluginFileEntry,
 } from "./carried-store.js";
 import {
   isSupportedTarget,
-  manifestHotGuardReason,
   parseManifest,
+  manifestHotGuardReason,
   residentStampForManifest,
   type Manifest,
   type ManifestEntry,
   type ManifestTarget,
 } from "./manifest.js";
+import type { PackageManifest } from "./npm-requirement.js";
 import {
   createCollisionTracker,
   extractTarballToDirectory,
+  foldPath,
   installPackageTarballToDirectory,
+  isSameOrInside,
   TarballError,
+  verifyStandalonePlatformBundle,
   type PathCollisionTracker,
+  type ExtractTarballOptions,
 } from "./tarball.js";
-
-type Registry = { baseUrl: string; allowLoopbackHttp: boolean };
 
 export interface BootstrapOptions {
   expectedRuntime?: { version: string; integrity: string };
@@ -62,15 +54,11 @@ export interface BootstrapResult {
   penguinDir: string;
 }
 
-const APP_PLUGIN_DIR = "lib/node_modules/@prismshadow/penguin-server/dist/app-plugins";
+const APP_PLUGIN_DIR = `lib/${SERVER_APP_PLUGINS}`;
 const PLUGINS_DIR = "lib/plugins";
 const PLUGINS_NM_DIR = `${PLUGINS_DIR}/node_modules`;
-const OFFLINE_PLUGINS_DIR = `${PLUGINS_DIR}/offline`;
 const CARRIED_HMR_DIR = "lib/dist/hmr";
 const PACKAGE_MANIFEST = "package-manifest.json";
-const LIBRARY_INTEGRITY_FIELD = "penguinLibraryIntegrity";
-const INTEGRITY_RE = /^sha512-[A-Za-z0-9+/]{86}==$/;
-const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const STAGED_TOP_DIRS = new Set(["bin", "lib", "node", "web"]);
 const STAGEABLE_TARGETS: ReadonlySet<ManifestTarget> = new Set([
   "linux-x64",
@@ -83,11 +71,10 @@ const HOST_REQUIRED_FILES = ["bin/penguin", "lib/package.json", "lib/dist/pengui
 const LAYOUT_ROOTS: Record<"host" | "web" | "asset", readonly string[]> = {
   host: ["bin", "lib"],
   web: ["web"],
-  asset: [OFFLINE_PLUGINS_DIR, CARRIED_HMR_DIR],
+  asset: [`${PLUGINS_DIR}/offline`, CARRIED_HMR_DIR],
 };
 const MAX_REDIRECTS = 5;
 const MAX_SYMLINK_HOPS = 40;
-let partSeq = 0;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -95,7 +82,7 @@ const isLoopback = (h: string): boolean =>
   h === "127.0.0.1" || h === "localhost" || h === "::1" || h === "[::1]";
 const errCode = (err: unknown): string | undefined => (err as NodeJS.ErrnoException | null)?.code;
 const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-const foldPath = (p: string): string => p.normalize("NFC").toLowerCase();
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function currentStageTarget(): ManifestTarget {
   const localTarget = `${process.platform}-${process.arch}`;
@@ -107,9 +94,14 @@ function currentStageTarget(): ManifestTarget {
   return localTarget;
 }
 
-function isSameOrInside(child: string, parent: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+async function lstatOrNull(targetPath: string, allowNotDir = false): Promise<fs.Stats | null> {
+  try {
+    return await fsp.lstat(targetPath);
+  } catch (err) {
+    const code = errCode(err);
+    if (code === "ENOENT" || (allowNotDir && code === "ENOTDIR")) return null;
+    throw err;
+  }
 }
 
 async function resolvePhysicalPath(targetPath: string, depth = 0): Promise<string> {
@@ -144,25 +136,16 @@ async function assertPhysicallyDisjoint(stagePath: string, cachePath: string): P
   }
 }
 
-async function lstatOrNull(targetPath: string, allowNotDir = false): Promise<fs.Stats | null> {
-  try {
-    return await fsp.lstat(targetPath);
-  } catch (err) {
-    const code = errCode(err);
-    if (code === "ENOENT" || (allowNotDir && code === "ENOTDIR")) return null;
-    throw err;
-  }
-}
-
 function isAllowedUrl(url: URL, allowLoopbackHttp: boolean): boolean {
-  if (url.username || url.password) return false;
   return (
-    url.protocol === "https:" ||
-    (allowLoopbackHttp && url.protocol === "http:" && isLoopback(url.hostname))
+    !url.username &&
+    !url.password &&
+    (url.protocol === "https:" ||
+      (allowLoopbackHttp && url.protocol === "http:" && isLoopback(url.hostname)))
   );
 }
 
-function validateRegistryBase(raw: string): Registry {
+function validateRegistryBase(raw: string): string {
   let url: URL;
   try {
     url = new URL(raw);
@@ -175,7 +158,7 @@ function validateRegistryBase(raw: string): Registry {
       `REGISTRY_BASE must be https:// (or loopback http://) without credentials or query: ${raw}`,
     );
   }
-  return { baseUrl: url.toString().replace(/\/+$/, ""), allowLoopbackHttp };
+  return url.toString().replace(/\/+$/, "");
 }
 
 async function sha512OfFile(filePath: string): Promise<string> {
@@ -184,109 +167,93 @@ async function sha512OfFile(filePath: string): Promise<string> {
   return `sha512-${hash.digest("base64")}`;
 }
 
-async function fetchBlobResponse(
-  initialUrl: string,
-  allowLoopbackHttp: boolean,
-): Promise<Response> {
-  let current = initialUrl;
-  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const u = new URL(current);
-    if (!isAllowedUrl(u, allowLoopbackHttp)) {
-      throw new Error(`refused non-HTTPS redirect target: ${current}`);
+async function fetchRelease(url: URL, signal?: AbortSignal): Promise<Response> {
+  const loopback = url.protocol === "http:" && isLoopback(url.hostname);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!isAllowedUrl(url, loopback)) throw new Error(`refused release URL: ${url}`);
+    const res = await fetch(url, { redirect: "manual", signal });
+    if (res.ok && res.body) return res;
+    await res.body?.cancel().catch(() => {});
+    const location = res.headers.get("location");
+    if (res.status < 300 || res.status >= 400 || !location) {
+      throw new Error(`failed to fetch ${url} (HTTP ${res.status})`);
     }
-    const res = await fetch(current, { redirect: "manual" });
-    if (res.status >= 300 && res.status < 400) {
-      await res.body?.cancel().catch(() => {});
-      if (u.protocol === "http:") {
-        throw new Error(`refused HTTP redirect (${res.status}) for loopback URL: ${current}`);
-      }
-      const loc = res.headers.get("location");
-      if (!loc) throw new Error(`redirect (${res.status}) without Location for ${current}`);
-      current = new URL(loc, current).toString();
-      continue;
-    }
-    return res;
+    if (loopback) throw new Error(`refused HTTP redirect (${res.status}) for loopback URL: ${url}`);
+    url = new URL(location, url);
   }
-  throw new Error(`too many redirects fetching ${initialUrl}`);
+  throw new Error("too many redirects fetching release");
+}
+
+async function readManifestBytes(spec: string): Promise<Uint8Array> {
+  if (!spec.includes("://")) return fsp.readFile(spec);
+  const url = new URL(spec);
+  if (url.protocol === "file:") return fsp.readFile(url);
+  const response = await fetchRelease(url, AbortSignal.timeout(30_000));
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 async function ensureVerifiedBlob(
   entry: ManifestEntry,
-  registry: Registry,
+  registry: string,
   cacheDir: string,
 ): Promise<string> {
-  const cachePath = path.join(cacheDir, `sha512-${entry.blobKey}.tgz`);
-  const st = await lstatOrNull(cachePath);
-  if (st) {
-    if (st.isFile() && (await sha512OfFile(cachePath)) === entry.integrity) return cachePath;
-    await fsp.rm(cachePath, { recursive: true, force: true });
-  }
-
-  const partPath = path.join(cacheDir, `sha512-${entry.blobKey}.part.${process.pid}.${++partSeq}`);
-  try {
-    const url = `${registry.baseUrl}/blob/v1/sha512:${entry.blobKey}`;
-    const res = await fetchBlobResponse(url, registry.allowLoopbackHttp);
-    if (!res.ok || !res.body) {
-      await res.body?.cancel().catch(() => {});
-      throw new Error(`failed to fetch ${entry.name}@${entry.version} (HTTP ${res.status})`);
-    }
-    const hash = createHash("sha512");
-    const tap = new Transform({
-      transform(chunk, _enc, cb) {
+  const file = path.join(cacheDir, `sha512-${entry.blobKey}.tgz`);
+  const cached = await lstatOrNull(file);
+  if (cached?.isFile() && (await sha512OfFile(file)) === entry.integrity) return file;
+  await atomicWriteStream(
+    file,
+    async (writer) => {
+      const url = new URL(`${registry}/blob/v1/sha512:${entry.blobKey}`);
+      const res = await fetchRelease(url);
+      const hash = createHash("sha512");
+      for await (const chunk of res.body!) {
         hash.update(chunk);
-        cb(null, chunk);
-      },
-    });
-    await pipeline(
-      Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]),
-      tap,
-      fs.createWriteStream(partPath, { flags: "wx", mode: 0o644 }),
-    );
-    if (`sha512-${hash.digest("base64")}` !== entry.integrity) {
-      throw new Error(`SHA-512 mismatch for ${entry.name}@${entry.version}`);
-    }
-    await fsp.rename(partPath, cachePath);
-    return cachePath;
-  } catch (err) {
-    await fsp.rm(partPath, { force: true }).catch(() => {});
-    throw err;
-  }
+        await writer.write(chunk);
+      }
+      if (`sha512-${hash.digest("base64")}` !== entry.integrity) {
+        throw new Error(`SHA-512 mismatch for ${entry.name}@${entry.version}`);
+      }
+      // rename replaces stale files and symlinks, but not a directory left at the cache key.
+      if (cached?.isDirectory()) await fsp.rm(file, { recursive: true, force: true });
+    },
+    { mode: 0o644 & ~process.umask() },
+  );
+  return file;
 }
 
-function makePackageManifestSkipper(expectedTarget: string, owner: string) {
+// Layout archives supply the app dependency list. They must never supply library files:
+// each library has its own verified npm package, regardless of archive order.
+function layoutMetadata(
+  expectedTarget: string,
+  owner: string,
+): NonNullable<ExtractTarballOptions["skipEntry"]> {
   let seen = false;
-  return async (
-    relPath: string,
-    kind: "dir" | "file" | "symlink",
-    entry: { size?: number | undefined; body: AsyncIterable<Uint8Array> },
-  ): Promise<boolean> => {
+  return async (relPath, kind, entry) => {
+    if (
+      relPath.startsWith(APP_PLUGIN_DIR + "/") &&
+      relPath !== APP_PLUGIN_DIR + "/package.json" &&
+      !(kind === "dir" && relPath === APP_PLUGIN_DIR + "/@prismshadow")
+    ) {
+      throw new TarballError(
+        `tarball collision: ${owner} must not ship library files at ${relPath}`,
+      );
+    }
     if (relPath !== PACKAGE_MANIFEST) return false;
-    if (seen) {
+    if (seen)
       throw new TarballError(
         `tarball collision: duplicate penguin/${PACKAGE_MANIFEST} in ${owner}`,
       );
-    }
     seen = true;
     if (kind !== "file") {
       throw new TarballError(
         `${owner}: penguin/${PACKAGE_MANIFEST} must be a top-level regular file`,
       );
     }
-    if ((entry.size ?? 0) > 65536) {
+    if ((entry.size ?? Infinity) > 65536)
       throw new TarballError(`${owner}: penguin/${PACKAGE_MANIFEST} too large`);
-    }
-    const chunks: Buffer[] = [];
-    let total = 0;
-    for await (const chunk of entry.body) {
-      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      if ((total += buf.length) > 65536) {
-        throw new TarballError(`${owner}: ${PACKAGE_MANIFEST} too large`);
-      }
-      chunks.push(buf);
-    }
     let meta: unknown;
     try {
-      meta = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      meta = JSON.parse((await buffer(entry.body)).toString("utf8"));
     } catch (err) {
       throw new TarballError(`${owner}: invalid ${PACKAGE_MANIFEST}: ${errMsg(err)}`);
     }
@@ -297,26 +264,11 @@ function makePackageManifestSkipper(expectedTarget: string, owner: string) {
   };
 }
 
-function assertOwnedRegularFiles(
-  tracker: PathCollisionTracker,
-  rootLabel: string,
-  expectedOwner: string,
-  relPaths: readonly string[],
-): void {
-  for (const relPath of relPaths) {
-    const rec = tracker.get(relPath);
-    if (!rec) {
-      throw new Error(
-        `${expectedOwner} did not provide required regular file ${rootLabel}/${relPath}`,
-      );
-    }
-    if (rec.owner !== expectedOwner) {
-      throw new Error(
-        `${rootLabel}/${relPath} must be provided by ${expectedOwner}, got ${rec.owner}`,
-      );
-    }
-    if (rec.kind !== "file" || rec.relPath !== relPath) {
-      throw new Error(`${rootLabel}/${relPath} must be an exact-case regular file`);
+// The extractor lists exact-case regular files from this archive, not the merged tree.
+function requireFiles(owner: string, root: string, files: string[], required: readonly string[]) {
+  for (const file of required) {
+    if (!files.includes(file)) {
+      throw new Error(`${owner} did not provide required regular file ${root}/${file}`);
     }
   }
 }
@@ -348,70 +300,11 @@ async function readStagedJsonObject(
   return parsed;
 }
 
-interface LibraryIntegrityRecord {
-  integrity: string;
-  filesSha256: string;
+interface StagedPackage {
+  dir: string;
+  manifest: PackageManifest;
 }
 
-function manifestLibraryEntries(manifest: Manifest): Map<string, ManifestEntry> {
-  const map = new Map<string, ManifestEntry>();
-  for (const entry of manifest.nonRuntime) {
-    if (entry.role === "library") map.set(entry.name, entry);
-  }
-  return map;
-}
-
-function parseRecordedLibraryIntegrities(
-  containerPkg: Record<string, unknown>,
-  label: string,
-): Map<string, LibraryIntegrityRecord> {
-  const raw = containerPkg[LIBRARY_INTEGRITY_FIELD];
-  if (raw === undefined) return new Map();
-  if (!isObj(raw)) {
-    throw new Error(`${label} ${LIBRARY_INTEGRITY_FIELD} must be an object`);
-  }
-  const map = new Map<string, LibraryIntegrityRecord>();
-  for (const [name, rec] of Object.entries(raw)) {
-    if (
-      !isObj(rec) ||
-      typeof rec.integrity !== "string" ||
-      !INTEGRITY_RE.test(rec.integrity) ||
-      typeof rec.filesSha256 !== "string" ||
-      !SHA256_HEX_RE.test(rec.filesSha256)
-    ) {
-      throw new Error(`${label} has invalid ${LIBRARY_INTEGRITY_FIELD} record for ${name}`);
-    }
-    map.set(name, { integrity: rec.integrity, filesSha256: rec.filesSha256 });
-  }
-  return map;
-}
-
-async function writeVerifiedLibraryEntries(
-  entries: readonly AppPluginFileEntry[],
-  destDir: string,
-  relBase: string,
-  tracker: PathCollisionTracker,
-): Promise<void> {
-  if (tracker.addDir(relBase, "active-home") !== null) {
-    throw new Error(`tarball collision: penguin/${relBase} already exists`);
-  }
-  await fsp.mkdir(destDir, { recursive: true, mode: 0o755 });
-  for (const { rel, bytes, exec } of entries) {
-    const trackedRel = `${relBase}/${rel}`;
-    if (tracker.addLeaf(trackedRel, "file", "active-home") !== null) {
-      throw new Error(`tarball collision: penguin/${trackedRel}`);
-    }
-    const destAbs = path.join(destDir, ...rel.split("/"));
-    await fsp.mkdir(path.dirname(destAbs), { recursive: true, mode: 0o755 });
-    await fsp.writeFile(destAbs, bytes, { mode: exec ? 0o755 : 0o644, flag: "wx" });
-  }
-}
-
-/**
- * Installs one verified stock npm tarball (`role: "library"` or `role: "plugin"`) via the single
- * package-admission owner. Only `role: "library"` uses `"entry-closure"` admission; ordinary
- * `role: "plugin"` packages retain whole-package `"package"` admission.
- */
 async function installStagedPackageTarball(opts: {
   filePath: string;
   penguinRoot: string;
@@ -419,15 +312,17 @@ async function installStagedPackageTarball(opts: {
   expectedOs: string;
   expectedArch: string;
   tracker: PathCollisionTracker;
-}): Promise<void> {
+}): Promise<StagedPackage> {
   const { filePath, penguinRoot, entry, expectedOs, expectedArch, tracker } = opts;
   const relDest =
-    entry.role === "library"
-      ? `${APP_PLUGIN_DIR}/${entry.name}`
-      : `${PLUGINS_NM_DIR}/${entry.name}`;
+    entry.role === "runtime"
+      ? "node"
+      : entry.role === "library"
+        ? `${APP_PLUGIN_DIR}/${entry.name}`
+        : `${PLUGINS_NM_DIR}/${entry.name}`;
   const destDir = path.join(penguinRoot, ...relDest.split("/"));
   const owner = `${entry.name}@${entry.version}`;
-  if ((await lstatOrNull(destDir, true)) !== null || tracker.addDir(relDest, owner) !== null) {
+  if ((await lstatOrNull(destDir, true)) !== null || tracker.addDir(relDest) !== null) {
     throw new Error(`tarball collision: penguin/${relDest} already exists`);
   }
   const installed = await installPackageTarballToDirectory(filePath, destDir, entry.name, {
@@ -439,38 +334,32 @@ async function installStagedPackageTarball(opts: {
     requireGzip: true,
     ...(entry.role === "library" ? { admissionMode: "entry-closure" as const } : {}),
   });
-  for (const rel of installed.files) {
-    if (tracker.addLeaf(`${relDest}/${rel}`, "file", owner) !== null) {
-      throw new Error(`tarball collision: penguin/${relDest}/${rel} in ${owner}`);
+  if (entry.role === "runtime") {
+    requireFiles(owner, "penguin/node", installed.files, RUNTIME_REQUIRED_FILES);
+  } else {
+    for (const rel of installed.files.concat(installed.symlinks)) {
+      if (tracker.addLeaf(`${relDest}/${rel}`) !== null) {
+        throw new Error(`tarball collision: penguin/${relDest}/${rel} in ${owner}`);
+      }
     }
   }
-  for (const rel of installed.symlinks) {
-    if (tracker.addLeaf(`${relDest}/${rel}`, "symlink", owner) !== null) {
-      throw new Error(`tarball collision: penguin/${relDest}/${rel} in ${owner}`);
-    }
-  }
+  return { dir: destDir, manifest: installed.manifest };
 }
 
-/**
- * Ensures `penguin/lib/plugins/package.json` accurately declares every staged `role: "plugin"`
- * package so `library/plugin`s loader discovers them from the installations builtin prefix.
- */
+/** Ensures `penguin/lib/plugins/package.json` accurately declares every staged `role: "plugin"` package. */
 async function finalizeDeployedPlugins(
   penguinRoot: string,
-  pluginEntries: ReadonlyMap<string, ManifestEntry>,
+  manifest: Manifest,
   tracker: PathCollisionTracker,
 ): Promise<void> {
-  if (pluginEntries.size === 0) return;
+  const pluginEntries = manifest.nonRuntime.filter((e) => e.role === "plugin");
+  if (pluginEntries.length === 0) return;
   const manifestRel = `${PLUGINS_DIR}/package.json`;
   const manifestAbs = path.join(penguinRoot, ...manifestRel.split("/"));
-  const existing = tracker.get(manifestRel);
-  if (existing === undefined) {
-    const dependencies = Object.fromEntries(
-      [...pluginEntries.values()]
-        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-        .map((e) => [e.name, e.version]),
-    );
-    if (tracker.addLeaf(manifestRel, "file", "bootstrap-plugins") !== null) {
+  if (!tracker.hasLeaf(manifestRel)) {
+    pluginEntries.sort((a, b) => cmp(a.name, b.name));
+    const dependencies = Object.fromEntries(pluginEntries.map((e) => [e.name, e.version]));
+    if (tracker.addLeaf(manifestRel) !== null) {
       throw new Error(`tarball collision: penguin/${manifestRel} already exists`);
     }
     await fsp.mkdir(path.dirname(manifestAbs), { recursive: true, mode: 0o755 });
@@ -486,129 +375,48 @@ async function finalizeDeployedPlugins(
     return;
   }
   const pkg = await readStagedJsonObject(manifestAbs, `penguin/${manifestRel}`);
-  if (!isObj(pkg.dependencies)) {
+  if (!isObj(pkg.dependencies))
     throw new Error(`penguin/${manifestRel} must declare a dependencies object`);
-  }
-  for (const [name, entry] of pluginEntries) {
-    if (pkg.dependencies[name] !== entry.version) {
+  for (const { name, version } of pluginEntries) {
+    if (pkg.dependencies[name] !== version) {
       throw new Error(
-        `penguin/${manifestRel} version mismatch for ${name}: expected ${entry.version}, ` +
-          `got ${JSON.stringify(pkg.dependencies[name])}`,
+        `penguin/${manifestRel} version mismatch for ${name}: expected ${version}, got ${JSON.stringify(pkg.dependencies[name])}`,
       );
     }
   }
 }
 
-async function validateDeployedAppPlugins(
-  penguinRoot: string,
-  relDir: string,
-  expectedEntries: ReadonlyMap<string, ManifestEntry>,
-): Promise<void> {
-  let dirAbs = penguinRoot;
-  const walked: string[] = [];
-  for (const seg of relDir.split("/")) {
-    dirAbs = path.join(dirAbs, seg);
-    walked.push(seg);
-    await assertStagedPath(dirAbs, "dir", `penguin/${walked.join("/")}`);
+async function pinDeployedLibraries(penguinRoot: string, manifest: Manifest): Promise<void> {
+  const dir = path.join(penguinRoot, APP_PLUGIN_DIR);
+  const file = path.join(dir, "package.json");
+  const pkg = await readStagedJsonObject(file, file);
+  const declared = pkg.dependencies;
+  if (!isObj(declared) || Object.keys(declared).length !== manifest.libraries.size) {
+    throw new Error("app-plugins dependencies do not match the release libraries");
   }
-
-  const containerLabel = `penguin/${relDir}/package.json`;
-  const containerPkg = await readStagedJsonObject(
-    path.join(dirAbs, "package.json"),
-    containerLabel,
-  );
-  if (!isObj(containerPkg.dependencies)) {
-    throw new Error(`${containerLabel} must declare a dependencies object`);
-  }
-  const depEntries = Object.entries(containerPkg.dependencies);
-  if (depEntries.length !== expectedEntries.size) {
-    throw new Error(
-      `${containerLabel} dependency count (${depEntries.length}) does not match ` +
-        `manifest role=library count (${expectedEntries.size})`,
-    );
-  }
-  let containerVersionDiffers = false;
-  for (const [name, version] of depEntries) {
-    const expected = expectedEntries.get(name);
-    if (expected === undefined) {
-      throw new Error(`${containerLabel} declares unexpected library ${name}`);
+  // The archive tracker owns collisions and the package installer has checked each identity.
+  // Keep both proofs so an update with an empty cache can reuse unchanged local files.
+  const dependencies: Record<string, string> = {};
+  const penguinLibraryIntegrity: Record<string, { integrity: string; filesSha256: string }> = {};
+  const libraries = manifest.nonRuntime.filter((e) => e.role === "library");
+  for (const { name, version, integrity } of libraries.sort((a, b) => cmp(a.name, b.name))) {
+    if (typeof declared[name] !== "string" || !declared[name]) {
+      throw new Error("missing app-plugins dependency: " + name);
     }
-    if (typeof version !== "string" || !version) {
-      throw new Error(`${containerLabel} invalid version for ${name}: ${JSON.stringify(version)}`);
-    }
-    if (version !== expected.version) containerVersionDiffers = true;
-  }
-
-  const onDisk = new Map<string, string>();
-  for (const item of await fsp.readdir(dirAbs)) {
-    if (item === "package.json") continue;
-    if (item === "node_modules") throw new Error(`penguin/${relDir} must not contain node_modules`);
-    const childAbs = path.join(dirAbs, item);
-    await assertStagedPath(childAbs, "dir", `penguin/${relDir}/${item}`);
-    const pkgs: Array<[string, string]> = item.startsWith("@")
-      ? (await fsp.readdir(childAbs)).map((s) => [`${item}/${s}`, path.join(childAbs, s)])
-      : [[item, childAbs]];
-    if (pkgs.length === 0) throw new Error(`penguin/${relDir}/${item} is empty`);
-    for (const [pkgName, pkgAbs] of pkgs) {
-      if (pkgAbs !== childAbs) {
-        await assertStagedPath(pkgAbs, "dir", `penguin/${relDir}/${pkgName}`);
-      }
-      if (!expectedEntries.has(pkgName)) {
-        throw new Error(`undeclared staged library ${pkgName} in penguin/${relDir}`);
-      }
-      onDisk.set(pkgName, pkgAbs);
-    }
-  }
-
-  const nextIntegrities: Record<string, LibraryIntegrityRecord> = {};
-  for (const name of [...expectedEntries.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const entry = expectedEntries.get(name)!;
-    const pkgAbs = onDisk.get(name);
-    if (!pkgAbs) throw new Error(`missing staged library ${name} in penguin/${relDir}`);
-    const pkgLabel = `penguin/${relDir}/${name}/package.json`;
-    const pkg = await readStagedJsonObject(path.join(pkgAbs, "package.json"), pkgLabel);
-    if (pkg.name !== name) {
-      throw new Error(
-        `${pkgLabel} name mismatch: expected ${name}, got ${JSON.stringify(pkg.name)}`,
-      );
-    }
-    if (pkg.version !== entry.version) {
-      throw new Error(
-        `${pkgLabel} version mismatch: expected ${entry.version}, ` +
-          `got ${JSON.stringify(pkg.version)}`,
-      );
-    }
-    nextIntegrities[name] = {
-      integrity: entry.integrity,
-      filesSha256: hashAppPluginFiles(readAppPluginFiles(pkgAbs)),
+    dependencies[name] = version;
+    penguinLibraryIntegrity[name] = {
+      integrity,
+      filesSha256: appPluginFilesDigest(path.join(dir, name)),
     };
   }
-
-  const existingIntegrities = containerPkg[LIBRARY_INTEGRITY_FIELD];
-  if (
-    containerVersionDiffers ||
-    JSON.stringify(existingIntegrities) !== JSON.stringify(nextIntegrities)
-  ) {
-    const derivedDeps = Object.fromEntries(
-      depEntries.map(([name]) => [name, expectedEntries.get(name)!.version]),
-    );
-    await fsp.writeFile(
-      path.join(dirAbs, "package.json"),
-      `${JSON.stringify(
-        { ...containerPkg, dependencies: derivedDeps, [LIBRARY_INTEGRITY_FIELD]: nextIntegrities },
-        null,
-        2,
-      )}\n`,
-      { mode: 0o644 },
-    );
-  }
+  const container = { ...pkg, dependencies, penguinLibraryIntegrity };
+  await fsp.writeFile(file, JSON.stringify(container, null, 2) + "\n");
 }
 
 function validateRuntimeMetadata(pkg: Record<string, unknown>, manifest: Manifest): void {
   const single = (v: unknown, want: string) => Array.isArray(v) && v.length === 1 && v[0] === want;
   const meta = isObj(pkg.penguin) ? pkg.penguin : null;
   const [expectedOs, expectedArch] = manifest.target.split("-") as [string, string];
-
   if (
     pkg.name !== manifest.runtime.name ||
     !meta ||
@@ -626,6 +434,64 @@ function validateRuntimeMetadata(pkg: Record<string, unknown>, manifest: Manifes
   }
 }
 
+/**
+ * Statically verifies a non-host `manifest.main` (`role: "library"` or `role: "plugin"`) as a
+ * standalone single-file ESM platform bundle exporting `hotPlatform` and materializes its bytes
+ * into staged `penguin/lib/dist/hmr/`.
+ */
+async function materializeManifestMain(
+  penguinRoot: string,
+  manifest: Manifest,
+  mainPackage: StagedPackage | undefined,
+): Promise<void> {
+  if (manifest.main === manifest.host.name) return;
+  if (!mainPackage) {
+    throw new Error(`manifest main ${manifest.main} is not an eligible host, library, or plugin`);
+  }
+  const bytes = await verifyStandalonePlatformBundle(
+    mainPackage.dir,
+    mainPackage.manifest,
+    `manifest main ${manifest.main}`,
+  );
+
+  const hmrSegs = CARRIED_HMR_DIR.split("/");
+  const harnessCheck = await assertNoSymlinkChain(
+    penguinRoot,
+    [...hmrSegs, "harness.json"],
+    "file",
+    { requireExist: true },
+  );
+  if (!harnessCheck.ok) {
+    throw new Error(
+      `cannot select non-host main ${manifest.main}: staged host does not carry valid ${CARRIED_HMR_DIR}/harness.json (${harnessCheck.reason})`,
+    );
+  }
+  const hmrDir = path.join(penguinRoot, ...hmrSegs);
+  const storeCheck = await assertNoSymlinkChain(hmrDir, ["store"], "dir", { requireExist: true });
+  if (!storeCheck.ok) throw new Error(`staged carried store invalid: ${storeCheck.reason}`);
+  const harnessPath = path.join(hmrDir, "harness.json");
+  const harness = await readStagedJsonObject(
+    harnessPath,
+    `penguin/${CARRIED_HMR_DIR}/harness.json`,
+  );
+  const sha = createHash("sha1").update(bytes).digest("hex").slice(0, 16);
+  const platformDirCheck = await assertNoSymlinkChain(hmrDir, ["store", "platform"], "dir");
+  if (!platformDirCheck.ok)
+    throw new Error(`staged carried store invalid: ${platformDirCheck.reason}`);
+  const platformDir = path.join(hmrDir, "store", "platform");
+  await fsp.rm(platformDir, { recursive: true, force: true });
+  await fsp.mkdir(platformDir, { recursive: true, mode: 0o755 });
+  await fsp.writeFile(path.join(platformDir, `${sha}.mjs`), bytes, { mode: 0o644 });
+  const nextHarness = {
+    ...harness,
+    platform: {
+      ...(isObj(harness.platform) ? harness.platform : {}),
+      bundle: `store/platform/${sha}.mjs`,
+    },
+  };
+  await fsp.writeFile(harnessPath, `${JSON.stringify(nextHarness, null, 2)}\n`, { mode: 0o644 });
+}
+
 async function verifyStagedIdentities(penguinRoot: string, manifest: Manifest): Promise<void> {
   const libPkg = await readStagedJsonObject(
     path.join(penguinRoot, "lib", "package.json"),
@@ -633,11 +499,9 @@ async function verifyStagedIdentities(penguinRoot: string, manifest: Manifest): 
   );
   if (libPkg.version !== manifest.host.version) {
     throw new Error(
-      `staged host version mismatch: manifest host row pins ${manifest.host.version}, ` +
-        `penguin/lib/package.json has ${JSON.stringify(libPkg.version)}`,
+      `staged host version mismatch: manifest host row pins ${manifest.host.version}, penguin/lib/package.json has ${JSON.stringify(libPkg.version)}`,
     );
   }
-
   if (manifest.libraries.size === 0) {
     if (await lstatOrNull(path.join(penguinRoot, ...APP_PLUGIN_DIR.split("/")), true)) {
       throw new Error(
@@ -646,7 +510,7 @@ async function verifyStagedIdentities(penguinRoot: string, manifest: Manifest): 
     }
     return;
   }
-  await validateDeployedAppPlugins(penguinRoot, APP_PLUGIN_DIR, manifestLibraryEntries(manifest));
+  await pinDeployedLibraries(penguinRoot, manifest);
 }
 
 /** Stages a pinned PenguinHarness release into an empty `stageDir/penguin/{bin,lib,web,node}`. */
@@ -670,30 +534,27 @@ export async function bootstrap(
     throw new Error(`STAGE_DIR must be an empty directory: ${absStage}`);
   }
 
-  const manifest = parseManifest(await fsp.readFile(path.resolve(manifestFile)), {
+  const manifest = parseManifest(await readManifestBytes(manifestFile), {
     expectedTarget: localTarget,
   });
   if (options?.expectedRuntime) {
     const { version, integrity } = options.expectedRuntime;
     if (manifest.runtime.version !== version || manifest.runtime.integrity !== integrity) {
       throw new Error(
-        `manifest runtime pin (${manifest.runtime.version} ${manifest.runtime.integrity}) ` +
-          `does not match bootstrap runtime pin (${version} ${integrity})`,
+        `manifest runtime pin (${manifest.runtime.version} ${manifest.runtime.integrity}) does not match bootstrap runtime pin (${version} ${integrity})`,
       );
     }
   }
   await fsp.mkdir(absCache, { recursive: true });
   await assertPhysicallyDisjoint(absStage, absCache);
-  const runtimeFile = await ensureVerifiedBlob(manifest.runtime, registry, absCache);
-  const nonRuntimeFiles: Array<{ entry: ManifestEntry; filePath: string }> = [];
-  for (const entry of manifest.nonRuntime) {
-    nonRuntimeFiles.push({ entry, filePath: await ensureVerifiedBlob(entry, registry, absCache) });
+  const archives: Array<{ entry: ManifestEntry; filePath: string }> = [];
+  for (const entry of [manifest.runtime, ...manifest.nonRuntime]) {
+    archives.push({ entry, filePath: await ensureVerifiedBlob(entry, registry, absCache) });
   }
 
   let createdStageDir = false;
   let createdPenguinRoot = false;
   const penguinRoot = path.join(absStage, "penguin");
-  const nodeRoot = path.join(penguinRoot, "node");
   const [expectedOs, expectedArch] = manifest.target.split("-") as [string, string];
   try {
     if (!stageStat) {
@@ -707,38 +568,13 @@ export async function bootstrap(
     await fsp.mkdir(penguinRoot, { mode: 0o755 });
     createdPenguinRoot = true;
 
-    const runtimeOwner = `${manifest.runtime.name}@${manifest.runtime.version}`;
-    const runtimeInstalled = await installPackageTarballToDirectory(
-      runtimeFile,
-      nodeRoot,
-      manifest.runtime.name,
-      {
-        expectedVersion: manifest.runtime.version,
-        platform: expectedOs,
-        arch: expectedArch,
-        expectedTop: "package",
-        symlinks: "preserve",
-        requireGzip: true,
-      },
-    );
-    const runtimeFiles = new Set(runtimeInstalled.files);
-    for (const reqFile of RUNTIME_REQUIRED_FILES) {
-      if (!runtimeFiles.has(reqFile)) {
-        throw new Error(
-          `${runtimeOwner} did not provide required regular file penguin/node/${reqFile}`,
-        );
-      }
-    }
-    validateRuntimeMetadata(runtimeInstalled.manifest, manifest);
-
-    const hostOwner = `${manifest.host.name}@${manifest.host.version}`;
     const tracker = createCollisionTracker(true);
     const regularOnly = new Set<string>(HOST_REQUIRED_FILES.map(foldPath));
-    const pluginEntries = new Map<string, ManifestEntry>();
-    for (const { entry, filePath } of nonRuntimeFiles) {
+    let mainPackage: StagedPackage | undefined;
+    for (const { entry, filePath } of archives) {
       const owner = `${entry.name}@${entry.version}`;
-      if (entry.role === "library" || entry.role === "plugin") {
-        await installStagedPackageTarball({
+      if (entry.role === "runtime" || entry.role === "library" || entry.role === "plugin") {
+        const installed = await installStagedPackageTarball({
           filePath,
           penguinRoot,
           entry,
@@ -746,26 +582,25 @@ export async function bootstrap(
           expectedArch,
           tracker,
         });
-        if (entry.role === "plugin") pluginEntries.set(entry.name, entry);
+        if (entry.role === "runtime") validateRuntimeMetadata(installed.manifest, manifest);
+        else if (entry.name === manifest.main) mainPackage = installed;
         continue;
       }
-      if (entry.role === "runtime") {
-        throw new Error("runtime entry cannot be extracted into penguin/");
-      }
-      await extractTarballToDirectory(filePath, penguinRoot, {
+      const layout = await extractTarballToDirectory(filePath, penguinRoot, {
         expectedTop: "penguin",
         symlinks: "preserve",
         allowedRoots: LAYOUT_ROOTS[entry.role],
         collisions: tracker,
-        owner,
         requireGzip: true,
         regularOnly,
-        skipEntry: makePackageManifestSkipper(manifest.target, owner),
+        skipEntry: layoutMetadata(manifest.target, owner),
       });
+      if (entry.role === "host") {
+        requireFiles(owner, "penguin", layout.files, HOST_REQUIRED_FILES);
+      }
     }
 
-    assertOwnedRegularFiles(tracker, "penguin", hostOwner, HOST_REQUIRED_FILES);
-    await finalizeDeployedPlugins(penguinRoot, pluginEntries, tracker);
+    await finalizeDeployedPlugins(penguinRoot, manifest, tracker);
 
     for (const [sub, kind] of [
       ["bin", "dir"],
@@ -785,6 +620,7 @@ export async function bootstrap(
     }
 
     await verifyStagedIdentities(penguinRoot, manifest);
+    await materializeManifestMain(penguinRoot, manifest, mainPackage);
     await fsp.writeFile(
       path.join(penguinRoot, "lib", ".install-identity.json"),
       `${JSON.stringify(residentStampForManifest(manifest))}\n`,
@@ -798,276 +634,95 @@ export async function bootstrap(
       penguinDir: penguinRoot,
     };
   } catch (err) {
-    if (createdPenguinRoot) {
+    if (createdPenguinRoot)
       await fsp.rm(penguinRoot, { recursive: true, force: true }).catch(() => {});
-    }
-    if (createdStageDir) {
-      await fsp.rmdir(absStage).catch(() => {});
-    }
+    if (createdStageDir) await fsp.rmdir(absStage).catch(() => {});
     throw err;
   }
 }
 
-/** Safely extracts a committed `archives/app-plugins.tgz` into `destRoot/app-plugins`. */
-export async function extractActiveAppPluginsArchive(
-  archivePath: string,
-  destRoot: string,
-): Promise<string> {
-  const absDest = path.resolve(destRoot);
-  await fsp.mkdir(absDest, { recursive: true, mode: 0o755 });
-  await extractTarballToDirectory(path.resolve(archivePath), absDest, {
-    expectedTop: "plugins",
-    symlinks: "preserve",
-    allowedRoots: ["app-plugins"],
-    owner: "active-app-plugins",
-    requireGzip: true,
-  });
-  return path.join(absDest, "app-plugins");
-}
-
-/**
- * Stages `role: "library"` packages against an installed host's `app-plugins/package.json`.
- * Libraries already activated in `options.activeAppPluginsDir` whose recorded manifest SHA-512
- * integrity AND content tree SHA-256 match are reused without downloading; only changed or
- * unverified libraries are fetched from the registry.
- */
-export async function stageManifestLibraries(
-  manifest: Manifest,
-  registryBase: string,
-  installDir: string,
-  stageDir: string,
-  cacheDir: string,
-  options?: { activeAppPluginsDir?: string },
-): Promise<string | null> {
-  const registry = validateRegistryBase(registryBase);
-  const absInstall = path.resolve(installDir);
-  const absStage = path.resolve(stageDir);
-  const absCache = path.resolve(cacheDir);
-  await assertPhysicallyDisjoint(absStage, absCache);
-
-  const expectedEntries = manifestLibraryEntries(manifest);
-  if (expectedEntries.size === 0) {
-    if (await lstatOrNull(path.join(absInstall, ...APP_PLUGIN_DIR.split("/")), true)) {
-      throw new Error(
-        `installed layout contains penguin/${APP_PLUGIN_DIR} without matching role=library manifest rows`,
-      );
-    }
-    return null;
-  }
-
-  let installedDir = absInstall;
-  for (const seg of APP_PLUGIN_DIR.split("/")) {
-    installedDir = path.join(installedDir, seg);
-    await assertStagedPath(
-      installedDir,
-      "dir",
-      `installed ${path.relative(absInstall, installedDir)}`,
-    );
-  }
-  const installedPkg = path.join(installedDir, "package.json");
-  await assertStagedPath(installedPkg, "file", `installed ${APP_PLUGIN_DIR}/package.json`);
-  const installedPkgBytes = await fsp.readFile(installedPkg);
-
-  let activeDir: string | null = null;
-  let activeIntegrities = new Map<string, LibraryIntegrityRecord>();
-  if (options?.activeAppPluginsDir) {
-    const candidate = path.resolve(options.activeAppPluginsDir);
-    const pkg = await readStagedJsonObject(
-      path.join(candidate, "package.json"),
-      "active app-plugins/package.json",
-    );
-    activeDir = candidate;
-    activeIntegrities = parseRecordedLibraryIntegrities(pkg, "active app-plugins/package.json");
-  }
-
-  const reused: Array<{ entry: ManifestEntry; entries: AppPluginFileEntry[] }> = [];
-  const toDownload: ManifestEntry[] = [];
-  for (const entry of expectedEntries.values()) {
-    const rec = activeIntegrities.get(entry.name);
-    if (activeDir !== null && rec !== undefined && rec.integrity === entry.integrity) {
-      let candidatePkg = activeDir;
-      for (const seg of entry.name.split("/")) {
-        candidatePkg = path.join(candidatePkg, seg);
-        await assertStagedPath(candidatePkg, "dir", `active app-plugins/${entry.name}`);
-      }
-      const entries = readAppPluginFiles(candidatePkg);
-      if (hashAppPluginFiles(entries) !== rec.filesSha256) {
-        throw new Error(
-          `corrupt active library ${entry.name}@${entry.version}: content digest mismatch`,
-        );
-      }
-      reused.push({ entry, entries });
-    } else {
-      toDownload.push(entry);
-    }
-  }
-
-  const libraryFiles: Array<{ entry: ManifestEntry; filePath: string }> = [];
-  if (toDownload.length > 0) {
-    await fsp.mkdir(absCache, { recursive: true });
-    await assertPhysicallyDisjoint(absStage, absCache);
-    for (const entry of toDownload) {
-      libraryFiles.push({ entry, filePath: await ensureVerifiedBlob(entry, registry, absCache) });
-    }
-  }
-
-  const penguinRoot = path.join(absStage, "penguin");
-  const stagedAppPlugins = path.join(penguinRoot, ...APP_PLUGIN_DIR.split("/"));
-  await fsp.mkdir(stagedAppPlugins, { recursive: true, mode: 0o755 });
-  try {
-    const tracker = createCollisionTracker(true);
-    tracker.addLeaf(`${APP_PLUGIN_DIR}/package.json`, "file", "installed-host");
-    await fsp.writeFile(path.join(stagedAppPlugins, "package.json"), installedPkgBytes, {
-      mode: 0o644,
-      flag: "wx",
-    });
-    for (const { entry, entries } of reused) {
-      await writeVerifiedLibraryEntries(
-        entries,
-        path.join(stagedAppPlugins, ...entry.name.split("/")),
-        `${APP_PLUGIN_DIR}/${entry.name}`,
-        tracker,
-      );
-    }
-    const [expectedOs, expectedArch] = manifest.target.split("-") as [string, string];
-    for (const { entry, filePath } of libraryFiles) {
-      await installStagedPackageTarball({
-        filePath,
-        penguinRoot,
-        entry,
-        expectedOs,
-        expectedArch,
-        tracker,
-      });
-    }
-    await validateDeployedAppPlugins(penguinRoot, APP_PLUGIN_DIR, expectedEntries);
-    return stagedAppPlugins;
-  } catch (err) {
-    await fsp.rm(penguinRoot, { recursive: true, force: true }).catch(() => {});
-    throw err;
-  }
-}
-
-export interface PrepareLocalSelectionOptions {
+/** Stage a library-only update from the selected Home, not the launcher's fallback. */
+export async function prepareLocalSelection(opts: {
   manifest: Manifest;
   registryBase: string;
   installDir: string;
   dataRoot: string;
   cacheDir: string;
-}
-
-export interface PreparedLocalSelection {
-  readonly selectionId: string;
-  cleanup(): Promise<void>;
-}
-
-/**
- * Prepares a complete immutable local version under `<dataRoot>/hmr/store/carried/<image>/`
- * outside the live HMR swap:
- * - verifies the resident installation stamp against `manifest` (`manifestHotGuardReason`),
- * - reuses verified unchanged libraries from the active Home selection (or installed host)
- *   and downloads only changed library tarballs through `stageManifestLibraries`,
- * - lays the complete carried store via `prepareCarriedStore` without touching `harness.json`,
- * - hands the staged harness to the live server by a single-use selection id.
- */
-export async function prepareLocalSelection(
-  opts: PrepareLocalSelectionOptions,
-): Promise<PreparedLocalSelection> {
-  const absInstall = path.resolve(opts.installDir);
-  const absDataRoot = path.resolve(opts.dataRoot);
-  const absCache = path.resolve(opts.cacheDir);
-
-  const resident = readResidentStamp(absInstall);
-  const guardErr = manifestHotGuardReason(opts.manifest, resident);
-  if (resident === null || guardErr !== null) {
-    throw new Error(`cannot hot-activate manifest: ${guardErr}`);
+}) {
+  const { manifest, installDir, dataRoot, cacheDir } = opts;
+  const registry = validateRegistryBase(opts.registryBase);
+  const resident = readResidentStamp(installDir);
+  const refusal = manifestHotGuardReason(manifest, resident);
+  if (!resident || refusal) throw new Error("cannot hot-activate manifest: " + refusal);
+  const active = await inspectCarriedSelection(dataRoot, { checkCarriedDir: true });
+  if (active.kind !== "existing" || !active.manifest.assets) {
+    throw new Error("no installed Home libraries to update");
+  }
+  const hmrDir = path.join(dataRoot, "hmr");
+  const current = path.join(hmrDir, active.manifest.assets.dir, "plugins/app-plugins");
+  const file = path.join(current, "package.json");
+  const pkg = await readStagedJsonObject(file, file);
+  const pins = isObj(pkg.penguinLibraryIntegrity) ? pkg.penguinLibraryIntegrity : {};
+  const declared = pkg.dependencies;
+  const entries = manifest.nonRuntime.filter((e) => e.role === "library");
+  if (
+    !isObj(declared) ||
+    Object.keys(declared).length !== entries.length ||
+    entries.some(({ name }) => !Object.hasOwn(declared, name))
+  ) {
+    throw new Error("cold install required: app-plugins dependencies changed");
   }
 
-  const carriedChain = await assertNoSymlinkChain(absInstall, ["lib", "dist", "hmr"], "dir", {
-    requireExist: true,
-  });
-  if (!carriedChain.ok) {
-    throw new Error(`installed host carried store unavailable: ${carriedChain.reason}`);
-  }
-  const sourceStore = path.join(absInstall, "lib", "dist", "hmr");
-
-  const active = await inspectCarriedSelection(absDataRoot, { checkCarriedDir: true });
-  if (active.kind === "broken") {
-    throw new Error(`active Home HMR selection is broken: ${active.reason}`);
-  }
-
-  const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-local-select-"));
-  try {
-    const hmrDir = path.join(absDataRoot, "hmr");
-    let activeAppPluginsDir: string | undefined;
-    if (active.kind === "existing" && active.manifest.assets?.dir !== undefined) {
-      const assetsParts = active.manifest.assets.dir.split("/");
-      const archiveChain = await assertNoSymlinkChain(
-        hmrDir,
-        [...assetsParts, "archives", "app-plugins.tgz"],
-        "file",
-        { requireExist: true },
-      );
-      if (archiveChain.ok) {
-        activeAppPluginsDir = await extractActiveAppPluginsArchive(
-          path.join(hmrDir, ...assetsParts, "archives", "app-plugins.tgz"),
-          path.join(workDir, "active"),
-        );
-      } else {
-        const looseChain = await assertNoSymlinkChain(
-          hmrDir,
-          [...assetsParts, "plugins", "app-plugins", "package.json"],
-          "file",
-          { requireExist: true },
-        );
-        if (looseChain.ok) {
-          activeAppPluginsDir = path.join(hmrDir, ...assetsParts, "plugins", "app-plugins");
-        }
-      }
-    }
-
-    const activeSrc =
-      active.kind === "existing"
-        ? (active.manifest.source as { channel?: unknown; image?: unknown } | undefined)
-        : undefined;
-    const baseImage =
-      activeSrc?.channel === "shipped-image" && typeof activeSrc.image === "string"
-        ? activeSrc.image
-        : null;
-
-    const stagedAppPlugins = await stageManifestLibraries(
-      opts.manifest,
-      opts.registryBase,
-      absInstall,
-      path.join(workDir, "stage"),
-      absCache,
-      { activeAppPluginsDir: activeAppPluginsDir ?? path.join(absInstall, APP_PLUGIN_DIR) },
-    );
-
-    // A verified target can reuse the committed image, but the installed fallback isn't
-    // evidence of what's in Home. The server still has to confirm what's live.
-    if (
-      active.kind === "existing" &&
-      baseImage !== null &&
-      (await carriedImageIdForAppPlugins(sourceStore, stagedAppPlugins)) === baseImage &&
-      (await validateCarriedSelection(hmrDir, active.manifest, { checkWebArchive: true })).ok
-    ) {
-      const current = await carriedImageIdForAppPlugins(sourceStore, activeAppPluginsDir ?? null);
-      if (current !== baseImage) {
-        throw new Error("active Home libraries do not match the committed image");
-      }
-      return await publishPreparedSelection(hmrDir, active.manifest, {
-        resident,
-        baseImage,
-      });
-    }
-
-    return await prepareCarriedStore(sourceStore, hmrDir, {
-      appPluginsDir: stagedAppPlugins,
-      resident,
-      baseImage,
+  const changed = new Set<ManifestEntry>();
+  for (const entry of entries) {
+    const { name, version, integrity } = entry;
+    const pin = pins[name];
+    const present = await assertNoSymlinkChain(current, name.split("/"), "dir", {
+      requireExist: true,
     });
+    if (!present.ok && !present.missing) throw new Error(present.reason);
+    if (
+      !present.ok ||
+      declared[name] !== version ||
+      !isObj(pin) ||
+      pin.integrity !== integrity ||
+      pin.filesSha256 !== appPluginFilesDigest(path.join(current, name))
+    )
+      changed.add(entry);
+  }
+  if (changed.size === 0) return prepareCarriedStore(hmrDir, resident, active.manifest);
+
+  const [expectedOs, expectedArch] = manifest.target.split("-") as [string, string];
+  const stage = await fsp.mkdtemp(path.join(hmrDir, ".libraries-"));
+  try {
+    const libraries = path.join(stage, APP_PLUGIN_DIR);
+    await fsp.mkdir(libraries, { recursive: true });
+    await fsp.copyFile(file, path.join(libraries, "package.json"));
+    await assertPhysicallyDisjoint(stage, cacheDir);
+    await fsp.mkdir(cacheDir, { recursive: true });
+    const tracker = createCollisionTracker(true);
+    for (const entry of entries) {
+      if (changed.has(entry)) {
+        const filePath = await ensureVerifiedBlob(entry, registry, cacheDir);
+        await installStagedPackageTarball({
+          filePath,
+          penguinRoot: stage,
+          entry,
+          expectedOs,
+          expectedArch,
+          tracker,
+        });
+      } else {
+        await fsp.cp(path.join(current, entry.name), path.join(libraries, entry.name), {
+          recursive: true,
+          mode: fs.constants.COPYFILE_FICLONE,
+          verbatimSymlinks: true,
+        });
+      }
+    }
+    await pinDeployedLibraries(stage, manifest);
+    return await prepareCarriedStore(hmrDir, resident, active.manifest, libraries);
   } finally {
-    await fsp.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    await fsp.rm(stage, { recursive: true, force: true });
   }
 }

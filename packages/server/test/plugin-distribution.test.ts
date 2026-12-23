@@ -21,7 +21,11 @@ afterAll(() => {
 });
 
 describe("published @prismshadow/penguin-server plugin distribution", () => {
-  it("ships ./ifaces.json and staged dist/app-plugins, and builds external UiPrefsRepo from published dist alone", () => {
+  const distIfacesPath = path.join(SERVER_DIR, "dist/ifaces.json");
+  const distIfacesText = fs.readFileSync(distIfacesPath, "utf8");
+  const hostParsed = parsePluginIfaceTable(distIfacesText, distIfacesPath);
+
+  it("ships ./ifaces.json and staged dist/app-plugins", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(SERVER_DIR, "package.json"), "utf8")) as {
       exports: Record<string, unknown>;
       files: string[];
@@ -31,12 +35,9 @@ describe("published @prismshadow/penguin-server plugin distribution", () => {
     expect(pkg.exports).not.toHaveProperty("./l1");
     expect(pkg.files).toContain("dist");
 
-    const distIfacesPath = path.join(SERVER_DIR, "dist/ifaces.json");
-    const distIfacesText = fs.readFileSync(distIfacesPath, "utf8");
     expect(distIfacesText).not.toMatch(/\/home\/|\/Users\/|[A-Z]:\\/);
     const hostRaw = JSON.parse(distIfacesText) as Record<string, unknown>;
     expect(hostRaw).not.toHaveProperty("aliases");
-    const hostParsed = parsePluginIfaceTable(distIfacesText, distIfacesPath);
     expect(hostParsed.ifaces.ifaces).toHaveProperty(["penguin#Db"]);
     expect(hostParsed.ifaces.ifaces).toHaveProperty(["penguin#UiPrefsStore"]);
     expect(hostParsed.ifaces.ifaces).toHaveProperty(["penguin#ProjectMachines"]);
@@ -55,7 +56,12 @@ describe("published @prismshadow/penguin-server plugin distribution", () => {
         true,
       );
     }
+  });
 
+  // The npm packaging smoke test builds the declarations that JS-only shards omit.
+  const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
+  it("builds a plugin from dist alone", { skip: jsOnly, timeout: 60_000 }, () => {
+    expect(fs.existsSync(path.join(SERVER_DIR, "dist/plugin/index.d.ts"))).toBe(true);
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "penguin-srv-dist-")));
     dirs.push(root);
     const nm = path.join(root, "node_modules");
@@ -176,5 +182,5 @@ export class BadPlugin implements FsLimiter {
     expect(bad.stderr).toContain("got 'HttpError'");
     expect(bad.stderr).toContain("got 'AgentService'");
     expect(fs.existsSync(path.join(root, "bad.json"))).toBe(false);
-  }, 60_000);
+  });
 });

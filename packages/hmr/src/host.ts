@@ -138,7 +138,8 @@ export interface UpgradeAllTarget {
  * returns null only after verifying both live and committed records already match.
  * No request decoder accepts store pointers.
  */
-export type UpgradeTarget = UpgradeAllTarget | ((live: Manifest | null) => Promise<Manifest | null>);
+export type UpgradeTarget =
+  UpgradeAllTarget | ((live: Manifest | null) => Promise<Manifest | null>);
 
 export type UpgradeOutcome =
   | {
@@ -205,6 +206,7 @@ export class HmrHost<Api extends Park = Park> {
   constructor(
     private readonly root: string,
     private readonly packaged: PlatformBundle,
+    private readonly admitRestore?: (instance: Instance<Api>) => string | null,
   ) {
     this.current = packaged;
     this.hmrDir = path.join(root, "hmr");
@@ -310,9 +312,11 @@ export class HmrHost<Api extends Park = Park> {
       );
       return;
     }
-    if (manifest.platform === undefined && manifest.web === undefined) {
-      return; // nothing committed yet
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+      this.warn("harness.json is not an object; booting the packaged platform");
+      return;
     }
+    if (Object.keys(manifest).length === 0) return;
     try {
       const loaded = await this.loadVersion(manifest);
       this.publishAssets(loaded.assetsDir);
@@ -324,16 +328,26 @@ export class HmrHost<Api extends Park = Park> {
         initialDoc(loaded.bundle.iface, loaded.bundle.context),
         this.resources,
       )) as Instance<Api>;
+      try {
+        const refusal = this.admitRestore?.(instance);
+        if (refusal) throw new Error(refusal);
+      } catch (err) {
+        // Release the restored app before the packaged one claims the same resources.
+        instance.dispose();
+        await (instance.api as { drained?: () => Promise<void> | undefined }).drained?.();
+        throw err;
+      }
       this.instance = instance;
       this.current = loaded.bundle;
       this.webMem = loaded.webMem;
       this.webRev = filesDigest(loaded.files).slice(0, 12);
       this.live = loaded.manifest;
     } catch (err) {
+      // A rejected platform must not supply plugins or native assets to the packaged one.
       this.publishAssets(null);
       this.warn(
         `persisted version failed to restore (platform+cli+web are committed as one unit); ` +
-          `using the packaged default: ${errMsg(err)}`,
+          `using the packaged default without changing harness.json: ${errMsg(err)}`,
       );
     }
   }
@@ -520,7 +534,13 @@ export class HmrHost<Api extends Park = Park> {
     // A traditional push still runs even when its disk write fails (persisted: false).
     const persisted =
       "manifest" in next ||
-      (await this.persistVersion(next.platformSha, next.target, webMem, digest.slice(0, 16), assetsDir));
+      (await this.persistVersion(
+        next.platformSha,
+        next.target,
+        webMem,
+        digest.slice(0, 16),
+        assetsDir,
+      ));
 
     return {
       status: "ok",
@@ -785,8 +805,6 @@ export class HmrHost<Api extends Park = Park> {
       await writeStoreFile(path.join(webDir, `${webSha}.webz`), webGz);
 
       await this.commitManifest(manifest);
-      // A sweep must never turn an already committed rename into a failure.
-      await this.pruneStore(manifest).catch(() => undefined);
       return true;
     } catch (err) {
       this.warn(`update not persisted (filesystem unavailable?): ${errMsg(err)}`);
@@ -836,6 +854,8 @@ export class HmrHost<Api extends Park = Park> {
       // Atomic within the same directory/filesystem (libuv maps this to
       // MoveFileEx REPLACE_EXISTING on Windows, rename(2) on POSIX).
       await fsp.rename(tmp, this.manifestPath);
+      // Both pushes and local activations use the same bounded store.
+      await this.pruneStore(manifest).catch(() => undefined);
     } catch (err) {
       await fsp.rm(tmp, { force: true }).catch(() => undefined);
       throw err;
@@ -1061,7 +1081,10 @@ function filesFromGzip(gz: Buffer): Record<string, string> {
 }
 
 /** The same web entry and path checks for pushed and stored versions. */
-function decodeWeb(files: Record<string, string>, label = "web dist manifest"): Map<string, Buffer> {
+function decodeWeb(
+  files: Record<string, string>,
+  label = "web dist manifest",
+): Map<string, Buffer> {
   if (typeof files["index.html"] !== "string") throw new Error(`${label} has no index.html`);
   const mem = new Map<string, Buffer>();
   for (const [rel, b64] of Object.entries(files)) {

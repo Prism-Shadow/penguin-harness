@@ -71,6 +71,9 @@ describe("app-root settings plugin", () => {
     // Boot Setting from the actual npm tarball. A missing chunk must not survive from dev staging.
     const settingDir = path.join(appPluginsDir, SETTING_PKG.name);
     const archive = await packPackageDirectory(SETTING_PKG.dir, workDir);
+    await expect(
+      installPackageTarballToDirectory(archive, path.join(workDir, "ordinary"), SETTING_PKG.name),
+    ).rejects.toThrow(/needs npm to install: it depends on/);
     await fsp.rm(settingDir, { recursive: true });
     await installPackageTarballToDirectory(archive, settingDir, SETTING_PKG.name, {
       expectedVersion: SETTING_PKG.version,
@@ -78,6 +81,11 @@ describe("app-root settings plugin", () => {
       admissionMode: "entry-closure",
     });
 
+    for (const file of ["package.json", "ifaces.json", "dist/index.js"]) {
+      expect(await fsp.readFile(path.join(settingDir, file))).toEqual(
+        await fsp.readFile(path.join(SETTING_PKG.dir, file)),
+      );
+    }
     appHandle = await createTestApp({ durableDatabase: true, appPluginsDir });
     const session = await loginAdmin(appHandle.app);
     const admin = apiClient(appHandle.app, session.cookie);
@@ -103,7 +111,9 @@ describe("app-root settings plugin", () => {
         .get(session.user.userId),
     ).toEqual(row);
     const baseInstallId = await installId();
-    expect(baseInstallId).toBe((await fsp.readFile(path.join(appHandle.root, "install-id"), "utf8")).trim());
+    expect(baseInstallId).toBe(
+      (await fsp.readFile(path.join(appHandle.root, "install-id"), "utf8")).trim(),
+    );
 
     // Invalid pushed app-plugins/ rejects reload rather than falling through to installed.
     const badPushed = path.join(workDir, "bad-pushed");

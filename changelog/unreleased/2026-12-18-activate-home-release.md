@@ -1,16 +1,16 @@
-# Unified Active Release Selection per Home and Manifest Activation
+# Install a release without losing the Home selection
 
 - **Date:** 2026-12-18
 - **Type:** feature
-- **Scope:** `installer`, `server`, `machine`
+- **Scope:** `bootstrap`, `installer`, `server`, `machine`, `plugin`
+- **PR:** [#2325](https://github.com/Prism-Shadow/penguin-harness/pull/2325)
 
 [Chinese version](2026-12-18-activate-home-release.zh.md)
 
-Enforces one authoritative active release selection per Home (`<root>/hmr/harness.json`) across ordinary server startup and opt-in pinned-manifest installs, sharing one carried-store validation and atomic commit pipeline.
+An ordinary launch seeds an empty Home. Starting another build does not switch an existing Home to that build. If files are missing, the same shipped image can put them back without rewriting the selection or its installation receipt.
 
-## Details
+If the selected release cannot start, the server warns and uses the packaged application and Web UI for this run. The next launch retries the selection. You can also sign in and apply an HMR update. Unsafe storage paths are still rejected.
 
-- Ordinary launch (`syncCarriedImage` in `packages/server/src/boot.ts` and `packages/server/src/carried-image.ts`) seeds an empty Home once, keeps any valid existing selection regardless of carrier version, and fails closed on broken or symlinked Home storage without falling back to the packaged build.
-- With the packed `install.sh --manifest <path|url> --registry <url>` for your target, the script runs `installer.mjs` with Node from the verified runtime. No system Node is required. `library/bootstrap` stages the pinned files. The installer can switch releases only while the target Home is stopped.
-- Explicit activation serializes on `<root>/server.owner` (`acquireRootOwner`) so a running Home is never overwritten, validates staged contents and existing carried namespaces before the single atomic `harness.json` rename, and fails closed on symlinks.
-- `install.sh` records Home activation in `.swap-journal` and verifies commit status via `verify-committed` on interruption or restart, rolling back definite pre-commit failures, preserving committed switches without reporting false failure, and keeping backup and journal intact if commit state is indeterminate.
+To switch a stopped Home, use the target-specific `install.sh --manifest <path|url> --registry <url>`. It uses the verified runtime's Node and needs no system Node. The installer checks the staged files before committing `hmr/harness.json`. After an interruption, it rolls back only if the switch did not commit. If the outcome is unknown, it keeps the backup and journal.
+
+The installer reads library packages directly from `npm pack`. The host lists each required library once, without embedding its files. An ordinary plugin install still checks the whole package.

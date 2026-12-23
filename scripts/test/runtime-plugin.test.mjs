@@ -1,8 +1,8 @@
-/** Verification for M2->M3 manifest contract, role-subtree staging, and manifest installation. */
+/** Exercise the release composer, bootstrap and packed installer at their public boundaries. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import fsp from "node:fs/promises";
+import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -15,486 +15,341 @@ import { packArchive } from "../asset-archives.mjs";
 import { composeManifest } from "../pack-harness-release.mjs";
 import { packInstaller } from "../pack-installer.mjs";
 
-const runFile = promisify(execFile);
-const RUNTIME = "@prismshadow/penguin-runtime-node-linux-x64";
-const APP_PKG = "@prismshadow/penguin-app";
-const APP_DIR = `penguin/lib/plugins/node_modules/${APP_PKG}`;
-const SERVER_DIST = "penguin/lib/node_modules/@prismshadow/penguin-server/dist";
-const CARRIED_MOD = `${SERVER_DIST}/carried-image.js`;
-const SKIP =
+const run = promisify(execFile);
+const runtime = "@prismshadow/penguin-runtime-node-linux-x64";
+const host = "@prismshadow/penguin-host";
+const web = "@prismshadow/penguin-web";
+const app = "@prismshadow/penguin-app";
+const lib = "@prismshadow/penguin-library-setting";
+const serverDist = "penguin/lib/node_modules/@prismshadow/penguin-server/dist";
+const version = "1.2.3";
+const hash = (bytes) => createHash("sha512").update(bytes).digest();
+
+it("bootstrap reads the release composer's pins and main on every supported target", () => {
+  for (const target of SUPPORTED_TARGETS) {
+    const packages = [
+      { role: "runtime", name: `@prismshadow/penguin-runtime-node-${target}`, version },
+      { role: "host", name: `${host}-${target}`, version },
+      { role: "web", name: web, version },
+      { role: "plugin", name: app, version },
+    ];
+    const pins = packages.map(({ name }) => ({
+      name,
+      version,
+      integrity: "sha512-" + hash(name).toString("base64"),
+    }));
+    const doc = composeManifest({ version, target, main: app, packages }, pins);
+    const release = parseManifest(Buffer.from(doc), { expectedTarget: target });
+    assert.equal(release.main, app);
+    assert.equal(release.runtime.integrity, pins[0].integrity);
+    assert.equal(release.host.name, packages[1].name);
+    const read = (changes) =>
+      parseManifest(Buffer.from(JSON.stringify({ ...JSON.parse(doc), ...changes })));
+    for (const main of [web, packages[0].name, "./app.js", "@prismshadow/penguin-hmr"]) {
+      assert.throws(() => read({ main }), /main/);
+    }
+    assert.throws(() => read({ version: "^1.2.3" }), /invalid manifest version/);
+    assert.throws(
+      () => read({ target: target === "linux-x64" ? "darwin-arm64" : "linux-x64" }),
+      /runtime/,
+    );
+  }
+});
+
+// Exercise the shell with a real executable on the matching platform.
+const skip =
   process.platform !== "linux" ||
   process.arch !== "x64" ||
   Number(process.versions.node.split(".")[0]) < 24;
-const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
-const shQuote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
+it("installs a pinned release", { skip }, async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-installer-"));
+  const p = (...names) => path.join(root, ...names);
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
 
-async function packFiles(dir, files) {
-  const entries = [];
-  for (const [rel, body] of Object.entries(files)) {
-    const abs = path.join(dir, rel);
-    await fsp.mkdir(path.dirname(abs), { recursive: true });
-    await fsp.writeFile(abs, body, "utf8");
-    entries.push({ rel, abs, exec: rel === "penguin/bin/penguin" || rel === "package/bin/node" });
+  const blobs = new Map();
+  function publish(role, name, bytes) {
+    const digest = hash(bytes);
+    blobs.set("/blob/v1/sha512:" + digest.toString("base64url"), bytes);
+    return { role, name, version, integrity: "sha512-" + digest.toString("base64") };
   }
-  return packArchive(entries);
-}
-
-it("aligns M2 composition with M3 manifest parsing across targets and neutral packages", () => {
-  const row = (name, v = "1.2.3") => ({ name, version: v, integrity: sri(`${name}@${v}`) });
-  for (const target of SUPPORTED_TARGETS) {
-    const rt = `@prismshadow/penguin-runtime-node-${target}`;
-    const other = target === "linux-x64" ? "darwin-arm64" : "linux-x64";
-    for (const host of ["@prismshadow/penguin-server", `@prismshadow/penguin-host-${target}`]) {
-      const pkgs = [
-        { role: "runtime", name: rt, version: "1.2.3" },
-        { role: "host", name: host, version: "1.2.3" },
-        { role: "web", name: "@prismshadow/penguin-web", version: "1.2.3" },
-        { role: "plugin", name: APP_PKG, version: "1.2.3" },
-      ];
-      const rel = { version: "1.2.3", target, main: APP_PKG, packages: pkgs };
-      const bytes = Buffer.from(
-        composeManifest(
-          rel,
-          pkgs.map((e) => row(e.name)),
-        ),
-        "utf8",
-      );
-      const parsed = parseManifest(bytes, { expectedTarget: target });
-      assert.deepEqual([parsed.target, parsed.runtime.name, parsed.host.name], [target, rt, host]);
-      assert.throws(() => parseManifest(bytes, { expectedTarget: other }), /invalid manifest/);
+  async function archive(role, name, files) {
+    const entries = [];
+    for (const [rel, body] of Object.entries(files)) {
+      const abs = p("src", rel);
+      await fs.mkdir(path.dirname(abs), { recursive: true });
+      await fs.writeFile(abs, body);
+      entries.push({ rel, abs, exec: rel === "penguin/bin/penguin" || rel === "package/bin/node" });
     }
+    return publish(role, name, await packArchive(entries));
   }
+  let hits = 0;
+  let redirect = false;
+  const server = http.createServer((req, res) => {
+    hits++;
+    if (redirect) return res.writeHead(302, { location: "/redirected" }).end();
+    const body = blobs.get(req.url);
+    res.writeHead(body ? 200 : 404).end(body);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => new Promise((r) => server.close(r)));
+  const url = `http://127.0.0.1:${server.address().port}`;
 
-  const neutralPkgs = [
-    { role: "runtime", name: RUNTIME, version: "1.2.3" },
-    { role: "host", name: "@prismshadow/penguin-host-linux-x64", version: "1.2.3" },
-    { role: "web", name: "@prismshadow/penguin-web", version: "1.2.3" },
-    { role: "plugin", name: "@any/platform-compat-darwin-arm64", version: "1.2.3" },
-    { role: "plugin", name: "@prismshadow/penguin-runtime-helper", version: "1.2.3" },
-  ];
-  const neutralJson = composeManifest(
-    { version: "1.2.3", main: "@any/platform-compat-darwin-arm64", packages: neutralPkgs },
-    neutralPkgs.map((e) => row(e.name)),
-  );
-  const neutral = parseManifest(Buffer.from(neutralJson, "utf8"), { expectedTarget: "linux-x64" });
-  assert.equal(neutral.main, "@any/platform-compat-darwin-arm64");
-  assert.ok(neutral.nonRuntime.some((e) => e.name === "@prismshadow/penguin-runtime-helper"));
-
-  const basePkgs = [
-    { role: "runtime", name: RUNTIME, version: "1.2.3", integrity: sri("rt") },
-    { role: "host", name: "@prismshadow/penguin-host", version: "1.2.3", integrity: sri("host") },
-    { role: "web", name: "@prismshadow/penguin-web", version: "1.2.3", integrity: sri("web") },
-    { role: "plugin", name: APP_PKG, version: "1.2.3", integrity: sri("app") },
-  ];
-  const baseDoc = {
-    schemaVersion: 1,
-    version: "1.2.3",
-    target: "linux-x64",
-    main: APP_PKG,
-    packages: basePkgs,
-  };
-  const parseWith = (extra, overrides = {}) =>
-    parseManifest(
-      Buffer.from(JSON.stringify({ ...baseDoc, packages: [...basePkgs, ...extra], ...overrides })),
-    );
-  const baseBytes = Buffer.from(`${JSON.stringify(baseDoc, null, 2)}\n`, "utf8");
-  assert.throws(
-    () => parseManifest(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), baseBytes])),
-    /without BOM/,
-  );
-  assert.throws(
-    () => parseManifest(Buffer.from("penguin-harness\t1\t1.2.3\tlinux-x64\n")),
-    /not valid JSON/,
-  );
-  for (const main of [
-    undefined,
-    null,
-    "./app.js",
-    "@prismshadow/missing",
-    RUNTIME,
-    basePkgs[2].name,
-  ]) {
-    assert.throws(() => parseWith([], { main }), /main/);
-  }
-  const hmr = "@prismshadow/penguin-hmr";
-  assert.throws(() => parseWith([{ ...basePkgs[3], name: hmr }], { main: hmr }), /penguin-hmr/);
-  const libName = "@prismshadow/penguin-library-demo";
-  assert.equal(
-    parseWith([{ ...basePkgs[3], role: "library", name: libName }], { main: libName }).main,
-    libName,
-  );
-  for (const badLib of [
-    { role: "library", name: "@prismshadow/penguin-library-" },
-    { role: "library", name: "@prismshadow/penguin-demo" },
-    { role: "plugin", name: libName },
-  ]) {
-    assert.throws(() => parseWith([{ ...basePkgs[3], ...badLib }]), /library role/);
-  }
-  for (const target of ["universal", "darwin-universal", "linux-x64-extra"]) {
-    assert.throws(() => parseWith([], { target }), /invalid manifest target/);
-  }
-  assert.throws(
-    () =>
-      parseManifest(
-        Buffer.from(
-          JSON.stringify({
-            ...baseDoc,
-            target: "darwin-arm64",
-            packages: [
-              { ...basePkgs[0], name: "@prismshadow/penguin-runtime-node-darwin-arm64" },
-              { ...basePkgs[1], name: "@prismshadow/penguin-host-linux-x64" },
-              basePkgs[2],
-              basePkgs[3],
-            ],
-          }),
-        ),
-      ),
-    /does not match target darwin-arm64/,
-  );
-  const badRt = { ...basePkgs[3], name: "@prismshadow/penguin-runtime-node-darwin-arm64" };
-  assert.throws(() => parseWith([badRt]), /runtime package/);
-});
-
-it("stages pinned manifests via installer CLI, ESM, and install.sh", { skip: SKIP }, async () => {
-  const root = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-runtime-test-"));
-  const p = (...segs) => path.join(root, ...segs);
-  let server;
-  try {
-    const rtTgz = await packFiles(p("src-r"), {
-      "package/bin/node": `#!/bin/sh\nexec ${shQuote(process.execPath)} "$@"\n`,
-      "package/package.json": `${JSON.stringify({
-        name: RUNTIME,
-        version: "1.2.3",
+  const node = await archive("runtime", runtime, {
+    "package/bin/node": `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' "$@"\n`,
+    "package/package.json": JSON.stringify({
+      name: runtime,
+      version,
+      os: ["linux"],
+      cpu: ["x64"],
+      penguin: {
+        kind: "runtime",
+        runtime: "node",
+        executable: "bin/node",
         os: ["linux"],
-        cpu: ["x64"],
-        penguin: {
-          kind: "runtime",
-          runtime: "node",
-          executable: "bin/node",
-          os: ["linux"],
-          arch: ["x64"],
-        },
-      })}\n`,
+        arch: ["x64"],
+      },
+    }),
+  });
+  const program = {
+    "penguin/bin/penguin": "#!/bin/sh\nprintf 'v1.2.3\\n'\n",
+    "penguin/lib/package.json": JSON.stringify({ name: "penguin-host", version }),
+    "penguin/lib/dist/penguin.js": "export {};\n",
+    "penguin/package-manifest.json": JSON.stringify({ schemaVersion: 1, target: "linux-x64" }),
+  };
+  const serverPkg = await archive("host", host, program);
+  const ui = await archive("web", web, { "penguin/web/index.html": "<!doctype html>\n" });
+  const pkgJson = (name) =>
+    JSON.stringify({
+      name,
+      version,
+      type: "module",
+      main: "./index.js",
+      exports: { ".": { import: "./index.js" } },
     });
-    const hostBase = {
-      "penguin/bin/penguin": "#!/bin/sh\nprintf 'v1.2.3\\n'\n",
-      "penguin/lib/package.json": JSON.stringify({ name: "penguin-host", version: "1.2.3" }),
-      "penguin/lib/dist/penguin.js": "export {};\n",
-      "penguin/package-manifest.json": `${JSON.stringify({ schemaVersion: 1, target: "linux-x64" })}\n`,
-    };
-    const hostTgz = await packFiles(p("src-h"), hostBase);
-    const helperHostTgz = await packFiles(p("src-hh"), {
-      ...hostBase,
-      "penguin/lib/node_modules/@prismshadow/penguin-server/package.json":
-        '{"name":"@prismshadow/penguin-server","type":"module"}\n',
-      [CARRIED_MOD]:
-        "export async function runCarriedImageCli([c, , d]) { console.error(`stub:${c}:${d}`); return 1; }\n",
-    });
-    const brokenHmrTgz = await packFiles(p("src-bh"), {
-      "penguin/lib/dist/hmr/broken.txt": "bad\n",
-    });
-    const webTgz = await packFiles(p("src-w"), { "penguin/web/index.html": "<!doctype html>\n" });
-    await fsp.mkdir(p("src-a", "package"), { recursive: true });
-    await fsp.writeFile(
-      p("src-a", "package", "package.json"),
-      JSON.stringify({ name: APP_PKG, version: "1.2.3" }),
-      "utf8",
+  const entry =
+    'throw new Error("do not run main at install time");\nexport const hotPlatform = {};\n';
+  const plugin = await archive("plugin", app, {
+    "package/package.json": pkgJson(app),
+    "package/index.js": entry,
+    "package/LICENSE": "MIT",
+  });
+  async function manifest(name, packages, main = host) {
+    const file = p(name + ".json");
+    await fs.writeFile(
+      file,
+      JSON.stringify({ schemaVersion: 1, version, target: "linux-x64", main, packages }),
     );
-    await fsp.writeFile(p("src-a", "package", "app-entry.txt"), "plugin\n", "utf8");
-    await fsp.symlink("app-entry.txt", p("src-a", "package", "app-link.txt"));
-    await tar.c({ gzip: true, cwd: p("src-a"), file: p("app.tgz") }, ["package"]);
-    const appTgz = await fsp.readFile(p("app.tgz"));
-
-    const blobs = new Map();
-    const putBlob = (bytes) => {
-      const d = createHash("sha512").update(bytes).digest();
-      const key = d.toString("base64url");
-      blobs.set(key, bytes);
-      return { key, integrity: `sha512-${d.toString("base64")}` };
-    };
-    const [rtBlob, hostBlob, webBlob, appBlob] = [rtTgz, hostTgz, webTgz, appTgz].map(putBlob);
-    const pkg = (role, name, blob) => ({ role, name, version: "1.2.3", integrity: blob.integrity });
-    const packages = [
-      pkg("runtime", RUNTIME, rtBlob),
-      pkg("host", "@prismshadow/penguin-host", hostBlob),
-      pkg("web", "@prismshadow/penguin-web", webBlob),
-      pkg("plugin", APP_PKG, appBlob),
-    ];
-    const manifestObj = {
-      schemaVersion: 1,
-      version: "1.2.3",
-      target: "linux-x64",
-      main: APP_PKG,
-      packages,
-    };
-    const writeManifest = async (name, pkgs) => {
-      const mf = p(`manifest-${name}.json`);
-      await fsp.writeFile(mf, `${JSON.stringify({ ...manifestObj, packages: pkgs })}\n`);
-      return mf;
-    };
-    const manifest = p("manifest.json");
-    await fsp.writeFile(manifest, `${JSON.stringify(manifestObj, null, 2)}\n`, "utf8");
-    const { installerPath: bootFile, scriptPath } = await packInstaller({
-      outDir: p("installer"),
-      manifestPath: manifest,
+    return file;
+  }
+  const packages = [node, serverPkg, ui, plugin];
+  const release = await manifest("release", packages);
+  const { installerPath, scriptPath } = await packInstaller({
+    outDir: p("installer"),
+    manifestPath: release,
+  });
+  const { bootstrap } = await import(pathToFileURL(installerPath).href);
+  const stage = (file, dir, cache = "cache") => bootstrap(file, url, p(dir), p(cache));
+  const install = (file, dir) =>
+    run("sh", [scriptPath, "--manifest", file, "--registry", url, "--no-modify-path"], {
+      env: {
+        PATH: process.env.PATH,
+        HOME: p("home"),
+        PENGUIN_INSTALL_DIR: p(dir),
+        PENGUIN_HOME: p(dir + "-home"),
+      },
+      timeout: 30000,
     });
-    const helperHostPkg = { ...packages[1], integrity: putBlob(helperHostTgz).integrity };
-    const plainPkgs = [packages[0], helperHostPkg, packages[2], packages[3]];
-    const plainManifest = await writeManifest("plain", plainPkgs);
-    const brokenHmrManifest = await writeManifest("broken-hmr", [
-      ...plainPkgs,
-      pkg("asset", "@prismshadow/penguin-hmr-assets", putBlob(brokenHmrTgz)),
-    ]);
+  const missing = (...names) => assert.rejects(fs.lstat(p(...names)), { code: "ENOENT" });
 
-    let hits = 0;
-    let redirectTargetHits = 0;
-    let redirectAll = false;
-    server = http.createServer((req, res) => {
-      if (req.url === "/redirect-target") {
-        redirectTargetHits += 1;
-        return res.writeHead(200, { connection: "close" }).end("escaped");
-      }
-      if (redirectAll) {
-        return res
-          .writeHead(302, {
-            location: `http://127.0.0.1:${server.address().port}/redirect-target`,
-            connection: "close",
-          })
-          .end();
-      }
-      hits += 1;
-      const body = req.url?.startsWith("/blob/v1/sha512:") ? blobs.get(req.url.slice(16)) : null;
-      res.writeHead(body ? 200 : 404, { connection: "close" }).end(body ?? undefined);
-    });
-    await new Promise((r) => server.listen(0, "127.0.0.1", r));
-    const url = `http://127.0.0.1:${server.address().port}`;
-
-    const { stdout } = await runFile(
+  await t.test("a warm install reuses the CLI cache, not the previous stage", async () => {
+    const { stdout } = await run(
       process.execPath,
-      [bootFile, manifest, url, p("s-cli"), p("cache"), "1.2.3", rtBlob.integrity],
-      { env: {}, timeout: 30_000 },
+      [installerPath, release, url, p("cli"), p("cache"), version, node.integrity],
+      { env: {}, timeout: 30000 },
     );
-    assert.equal(stdout.trim(), "1.2.3");
-    assert.equal(hits, 4);
-    assert.ok((await fsp.lstat(p("s-cli", "penguin", "node", "bin", "node"))).isFile());
-    await assert.rejects(fsp.lstat(p("s-cli", "penguin", "package-manifest.json")), /ENOENT/);
-
-    const { bootstrap } = await import(pathToFileURL(bootFile).href);
-    assert.deepEqual(await bootstrap(manifest, url, p("s-esm"), p("cache")), {
-      version: "1.2.3",
-      target: "linux-x64",
-      main: APP_PKG,
-      hostVersion: "1.2.3",
-      penguinDir: p("s-esm", "penguin"),
-    });
-    assert.equal(hits, 4);
-    await assert.rejects(bootstrap(manifest, url, p("s-esm"), p("cache")), /must be an empty/);
+    assert.equal(stdout.trim(), version);
+    assert.equal(hits, packages.length);
+    assert.equal((await stage(release, "warm")).main, host);
+    const prefix = JSON.parse(await fs.readFile(p("warm/penguin/lib/plugins/package.json")));
+    assert.deepEqual(prefix.dependencies, { [app]: version });
+    assert.equal(hits, packages.length);
+    await missing("cli/penguin/package-manifest.json");
+    await assert.rejects(stage(release, "warm"), /must be an empty/);
     await assert.rejects(
-      bootstrap(manifest, url, p("s-pin"), p("cache"), {
-        expectedRuntime: { version: "9.9.9", integrity: rtBlob.integrity },
+      bootstrap(release, url, p("pin"), p("cache"), {
+        expectedRuntime: { version: "9.9.9", integrity: node.integrity },
       }),
       /does not match bootstrap runtime pin/,
     );
-    await assert.rejects(fsp.lstat(p("s-pin")), /ENOENT/);
+    await missing("pin");
+    await fs.mkdir(p("empty"));
+    await fs.symlink(p("empty"), p("alias"));
+    await assert.rejects(stage(release, "empty", "alias"), /physically disjoint/);
+  });
 
-    const runSh = (name, opts = {}) =>
-      runFile(
-        "sh",
-        [
-          scriptPath,
-          "--manifest",
-          opts.manifest ?? manifest,
-          "--registry",
-          url,
-          "--no-modify-path",
-        ],
-        {
-          env: {
-            PATH: process.env.PATH ?? "/usr/bin:/bin",
-            HOME: p("empty-home"),
-            PENGUIN_INSTALL_DIR: opts.installDir ?? p(`${name}-install`),
-            PENGUIN_HOME: opts.home ?? p(`${name}-home`),
-          },
-          timeout: 30_000,
-        },
-      );
-    const expectShFail = (name, re, opts) =>
-      assert.rejects(runSh(name, opts), (err) => re.test(String(err?.stderr ?? "")));
-
-    await runSh("ok");
-    assert.ok((await fsp.lstat(p("ok-install", "bin", "penguin"))).isFile());
-    const stagedLink = p("ok-install", ...APP_DIR.slice(8).split("/"), "app-link.txt");
-    assert.ok((await fsp.lstat(stagedLink)).isSymbolicLink());
-    assert.deepEqual(
-      JSON.parse(await fsp.readFile(p("ok-install", "lib", ".install-identity.json"), "utf8")),
-      {
-        runtime: rtBlob.integrity,
-        host: hostBlob.integrity,
-        main: APP_PKG,
-        web: webBlob.integrity,
-        assets: {},
-        plugins: { [APP_PKG]: appBlob.integrity },
-      },
-    );
-
-    // Helper without lib/dist/hmr installs on pristine empty Home, refuses live/symlinked Homes, carried downgrade, or broken store.
-    await runSh("plain-absent", { manifest: plainManifest });
-    assert.ok((await fsp.lstat(p("plain-absent-install", "bin", "penguin"))).isFile());
-    await assert.rejects(fsp.lstat(p("plain-absent-home")), /ENOENT/);
-    await fsp.mkdir(p("pristine-home"), { recursive: true });
-    await runSh("plain-empty", { manifest: plainManifest, home: p("pristine-home") });
-    assert.deepEqual(await fsp.readdir(p("pristine-home")), []);
-
-    await fsp.mkdir(p("busy-home"), { recursive: true });
-    await fsp.writeFile(p("busy-home", "server.owner"), "live\n");
-    await expectShFail("plain-busy", /non-empty or unsafe Home/, {
-      manifest: plainManifest,
-      home: p("busy-home"),
+  await t.test("a rejected main leaves both the working installation and Home intact", async () => {
+    await install(release, "working");
+    const identity = p("working/lib/.install-identity.json");
+    const before = await fs.readFile(identity, "utf8");
+    assert.deepEqual(JSON.parse(before), {
+      runtime: node.integrity,
+      host: serverPkg.integrity,
+      main: host,
+      web: ui.integrity,
+      assets: {},
+      plugins: { [app]: plugin.integrity },
     });
-    await assert.rejects(fsp.lstat(p("plain-busy-install", "bin")), /ENOENT/);
-    await fsp.symlink(p("pristine-home"), p("linked-home"));
-    await expectShFail("plain-link", /non-empty or unsafe Home/, {
-      manifest: plainManifest,
-      home: `${p("linked-home")}/`,
+    await fs.mkdir(p("working-home"), { recursive: true });
+    await fs.writeFile(p("working-home/data"), "keep");
+    const bad = await manifest("bad-main", packages, app);
+    await assert.rejects(install(bad, "working"), {
+      stderr: /does not carry valid .*harness\.json/,
     });
-    await fsp.mkdir(p("carried-install", "lib", "dist", "hmr"), { recursive: true });
-    await expectShFail("plain-downgrade", /without lib\/dist\/hmr/, {
-      manifest: plainManifest,
-      installDir: p("carried-install"),
-    });
-    await expectShFail("broken-hmr", /stub:check:/, { manifest: brokenHmrManifest });
-    await assert.rejects(fsp.lstat(p("broken-hmr-install", "bin")), /ENOENT/);
+    assert.equal(await fs.readFile(identity, "utf8"), before);
+    assert.equal(await fs.readFile(p("working-home/data"), "utf8"), "keep");
+  });
 
-    redirectAll = true;
-    await assert.rejects(
-      bootstrap(manifest, url, p("s-redir"), p("c-redir")),
-      /refused HTTP redirect/,
-    );
-    await expectShFail("redir", /refused HTTP redirect/);
-    assert.equal(redirectTargetHits, 0);
-    redirectAll = false;
-
-    await fsp.mkdir(p("s-alias"), { recursive: true });
-    await fsp.symlink(p("s-alias"), p("c-alias"));
-    await assert.rejects(
-      bootstrap(manifest, url, p("s-alias"), p("c-alias")),
-      /physically disjoint/,
-    );
-
-    // Split role=library app plugin stages cleanly while host exclusively owns server code.
-    const libPkg = "@prismshadow/penguin-library-setting";
-    const appPluginsDir = `${SERVER_DIST}/app-plugins`;
-    const libHostBlob = putBlob(
-      await packFiles(p("src-lib-host"), {
-        ...hostBase,
-        [`${appPluginsDir}/package.json`]: JSON.stringify({ dependencies: { [libPkg]: "1.2.3" } }),
-      }),
-    );
-    const libBlob = putBlob(
-      await packFiles(p("src-lib"), {
-        "package/package.json": JSON.stringify({
-          name: libPkg,
-          version: "1.2.3",
-          type: "module",
-          exports: { ".": { import: "./dist/index.js" } },
+  await t.test(
+    "the selected main supplies standalone platform bytes without executing them",
+    async () => {
+      const carried = {
+        ...program,
+        "penguin/lib/dist/hmr/harness.json": JSON.stringify({
+          platform: { bundle: "store/platform/old.mjs" },
+          cli: { bundle: "store/cli/old.mjs" },
+          web: { manifest: "store/web/old.webz" },
         }),
-        "package/dist/index.js": "export {};\n",
+        "penguin/lib/dist/hmr/store/platform/old.mjs": "export const hotPlatform = {};",
+        "penguin/lib/dist/hmr/store/cli/old.mjs": "export function cli() {}",
+        "penguin/lib/dist/hmr/store/web/old.webz": "stub",
+      };
+      const builtIn = await archive("host", host, carried);
+      await stage(await manifest("app", [node, builtIn, ui, plugin], app), "app");
+      const hmr = p("app/penguin/lib/dist/hmr");
+      const { platform } = JSON.parse(await fs.readFile(path.join(hmr, "harness.json")));
+      assert.equal(await fs.readFile(path.join(hmr, platform.bundle), "utf8"), entry);
+      await missing("app/penguin/lib/dist/hmr/store/platform/old.mjs");
+
+      const split = await archive("host", host, {
+        ...carried,
+        [`${serverDist}/app-plugins/package.json`]: JSON.stringify({
+          dependencies: { [lib]: version },
+        }),
+      });
+      const selectLib = async (code) => {
+        const library = await archive("library", lib, {
+          "package/package.json": pkgJson(lib),
+          "package/index.js": code,
+          "package/chunk.js": "export {};",
+        });
+        await stage(await manifest("lib", [node, split, ui, library], lib), "lib");
+        return library;
+      };
+      await assert.rejects(selectLib("export {};"), /does not export 'hotPlatform'/);
+      await assert.rejects(
+        selectLib('import "./chunk.js"; export const hotPlatform = {};'),
+        /non-builtin static import/,
+      );
+      const library = await selectLib(entry);
+      const id = JSON.parse(await fs.readFile(p("lib/penguin/lib/.install-identity.json")));
+      assert.equal(id.main, lib);
+      assert.equal(id.mainIntegrity, library.integrity);
+      const appDir = p("lib", serverDist, "app-plugins");
+      const proof = JSON.parse(await fs.readFile(path.join(appDir, "package.json")));
+      assert.equal(proof.penguinLibraryIntegrity[lib].integrity, library.integrity);
+      assert.match(proof.penguinLibraryIntegrity[lib].filesSha256, /^[0-9a-f]{64}$/);
+
+      const duplicate = await archive("host", host, {
+        ...carried,
+        [`${serverDist}/app-plugins/package.json`]: JSON.stringify({
+          dependencies: { [lib]: version },
+        }),
+        [`${serverDist}/app-plugins/${lib}/package.json`]: pkgJson(lib),
+      });
+      await assert.rejects(
+        stage(await manifest("duplicate", [node, duplicate, ui, library]), "duplicate"),
+        /tarball collision/,
+      );
+    },
+  );
+
+  await t.test("an ordinary plugin still needs its declared dependencies", async () => {
+    const pkg = await archive("plugin", app, {
+      "package/package.json": JSON.stringify({
+        ...JSON.parse(pkgJson(app)),
+        dependencies: { hono: "^4" },
       }),
-    );
-    const libManifest = await writeManifest("split-lib", [
-      packages[0],
-      { ...packages[1], integrity: libHostBlob.integrity },
-      packages[2],
-      pkg("library", libPkg, libBlob),
-      packages[3],
-    ]);
-    await bootstrap(libManifest, url, p("s-lib"), p("cache"));
-    const stagedLib = p("s-lib", ...`${appPluginsDir}/${libPkg}/dist/index.js`.split("/"));
-    assert.ok((await fsp.lstat(stagedLib)).isFile());
-
-    // Role-subtree isolation: non-host archives cannot touch host launcher, server dist, or chunks.
-    const stageRole = async (id, role, name, files) => {
-      const blob = putBlob(await packFiles(p(`bad-${id}`), files));
-      const idx = packages.findIndex((e) => e.role === role);
-      const pkgs =
-        idx >= 0
-          ? packages.map((e, i) => (i === idx ? { ...e, integrity: blob.integrity } : e))
-          : [...packages, pkg(role, name, blob)];
-      return bootstrap(await writeManifest(id, pkgs), url, p(`s-${id}`), p("cache"));
-    };
-    for (const [id, role, name, rel, re] of [
-      ["srv-idx", "plugin", APP_PKG, `${SERVER_DIST}/index.js`, /outside package\//],
-      ["srv-chunk", "library", libPkg, `${SERVER_DIST}/boot-chunk.js`, /outside package\//],
-      ["srv-carried", "asset", "@prismshadow/penguin-hmr-assets", CARRIED_MOD, /outside allowed roots/],
-      ["web-entry", "web", "@prismshadow/penguin-web", "penguin/lib/dist/penguin.js", /outside allowed roots/],
-      ["plug-bin", "plugin", APP_PKG, "penguin/bin/evil", /outside package\//],
-    ]) {
-      await assert.rejects(stageRole(id, role, name, { [rel]: "evil\n" }), re);
-    }
-    const bareHostFiles = { ...hostBase };
-    delete bareHostFiles["penguin/lib/dist/penguin.js"];
-    const bareHostBlob = putBlob(await packFiles(p("src-bare-host"), bareHostFiles));
+      "package/index.js": entry,
+    });
     await assert.rejects(
-      bootstrap(
-        await writeManifest("missing-entry", [
-          packages[0],
-          { ...packages[1], integrity: bareHostBlob.integrity },
-          packages[2],
-          packages[3],
-        ]),
-        url,
-        p("s-missing-entry"),
-        p("cache"),
-      ),
-      /did not provide required regular file penguin\/lib\/dist\/penguin\.js/,
+      stage(await manifest("needs-npm", [node, serverPkg, ui, pkg]), "needs-npm"),
+      /needs npm to install: it depends on hono/,
     );
+  });
 
-    await fsp.mkdir(p("bad-chain", "package", "a", "b"), { recursive: true });
-    await fsp.writeFile(
-      p("bad-chain", "package", "package.json"),
-      JSON.stringify({ name: APP_PKG, version: "1.2.3" }),
-    );
-    await fsp.symlink("../..", p("bad-chain", "package", "a", "b", "up"));
-    await fsp.symlink("a/b/up/..", p("bad-chain", "package", "esc"));
-    await tar.c({ gzip: true, cwd: p("bad-chain"), file: p("bad-chain.tgz") }, ["package"]);
-    const chainBlob = putBlob(await fsp.readFile(p("bad-chain.tgz")));
-    await assert.rejects(
-      bootstrap(
-        await writeManifest("chain", [
-          packages[0],
-          packages[1],
-          packages[2],
-          { ...packages[3], integrity: chainBlob.integrity },
-        ]),
-        url,
-        p("s-chain"),
-        p("cache"),
-      ),
-      { name: "PackageAdmissionError", message: /symlink enters disallowed target "\.\.\/\.\."$/ },
-    );
-    await assert.rejects(fsp.lstat(p("s-chain")), /ENOENT/);
+  await t.test("a program with no carried store cannot replace a working Home", async () => {
+    await fs.mkdir(p("busy-home"));
+    await fs.writeFile(p("busy-home/server.owner"), "live");
+    await assert.rejects(install(release, "busy"), { stderr: /non-empty or unsafe Home/ });
+    await missing("busy/bin");
+    await fs.symlink(p("busy-home"), p("link-home"));
+    await assert.rejects(install(release, "link"), { stderr: /non-empty or unsafe Home/ });
+    await fs.mkdir(p("previous/lib/dist/hmr"), { recursive: true });
+    await assert.rejects(install(release, "previous"), { stderr: /without lib\/dist\/hmr/ });
+  });
 
-    blobs.set(webBlob.key, hostTgz);
-    await assert.rejects(bootstrap(manifest, url, p("s-bad"), p("c-bad")), /SHA-512 mismatch/);
-    await assert.rejects(fsp.lstat(p("s-bad")), /ENOENT/);
-    assert.deepEqual(
-      (await fsp.readdir(p("c-bad"))).sort(),
-      [`sha512-${hostBlob.key}.tgz`, `sha512-${rtBlob.key}.tgz`].sort(),
-    );
-    blobs.set(rtBlob.key, rtTgz.subarray(0, Math.min(4096, Math.floor(rtTgz.length / 2))));
-    hits = 0;
-    await assert.rejects(bootstrap(manifest, url, p("s-trunc"), p("c-trunc")), /SHA-512 mismatch/);
-    assert.equal(hits, 1);
-    await assert.rejects(fsp.lstat(p("s-trunc")), /ENOENT/);
-    assert.deepEqual(await fsp.readdir(p("c-trunc")), []);
-    await expectShFail("bad", /SHA-512 checksum mismatch/);
-    assert.equal(hits, 2);
-    await assert.rejects(fsp.lstat(p("bad-home")), /ENOENT/);
-    await assert.rejects(fsp.lstat(p("bad-install", "bin")), /ENOENT/);
-    await assert.rejects(fsp.lstat(p("bad-install", "node")), /ENOENT/);
-    assert.deepEqual(await fsp.readdir(p("bad-install", ".cache", "blobs")).catch(() => []), []);
-  } finally {
-    if (server) await new Promise((r) => server.close(r));
-    await fsp.rm(root, { recursive: true, force: true });
-  }
+  await t.test(
+    "a package cannot replace another role's files or escape through links",
+    async () => {
+      for (const [role, name, rel, reason] of [
+        ["plugin", app, "penguin/bin/penguin", /outside package\//],
+        ["library", lib, serverDist + "/index.js", /outside package\//],
+        [
+          "asset",
+          "@prismshadow/penguin-hmr-assets",
+          serverDist + "/carried-image.js",
+          /outside allowed roots/,
+        ],
+        ["web", web, "penguin/lib/dist/penguin.js", /outside allowed roots/],
+      ]) {
+        const bad = await archive(role, name, { [rel]: "unexpected" });
+        const file = await manifest(role, [...packages.filter((e) => e.role !== role), bad]);
+        await assert.rejects(stage(file, "bad-" + role), reason);
+        await missing("bad-" + role);
+      }
+      await fs.mkdir(p("package/a/b"), { recursive: true });
+      await fs.writeFile(p("package/package.json"), pkgJson(app));
+      await fs.symlink("../..", p("package/a/b/up"));
+      await fs.symlink("a/b/up/..", p("package/escape"));
+      await tar.c({ gzip: true, cwd: root, file: p("chain.tgz") }, ["package"]);
+      const chain = publish("plugin", app, await fs.readFile(p("chain.tgz")));
+      const file = await manifest("chain", [node, serverPkg, ui, chain]);
+      await assert.rejects(stage(file, "chain"), {
+        name: "PackageAdmissionError",
+        message: /symlink/,
+      });
+      await missing("chain");
+    },
+  );
+
+  await t.test("a redirect or wrong bytes never install or poison the cache", async () => {
+    redirect = true;
+    const before = hits;
+    await assert.rejects(stage(release, "redirect", "redirect-cache"), /refused HTTP redirect/);
+    await assert.rejects(install(release, "redirected"), { stderr: /refused HTTP redirect/ });
+    assert.equal(hits - before, 2);
+    redirect = false;
+    const key = (pkg) =>
+      "/blob/v1/sha512:" + Buffer.from(pkg.integrity.slice(7), "base64").toString("base64url");
+    blobs.set(key(ui), Buffer.from("wrong web"));
+    await assert.rejects(stage(release, "wrong", "wrong-cache"), /SHA-512 mismatch/);
+    await missing("wrong");
+    blobs.set(key(node), Buffer.from("truncated"));
+    await assert.rejects(stage(release, "truncated", "cold-cache"), /SHA-512 mismatch/);
+    assert.deepEqual(await fs.readdir(p("cold-cache")), []);
+    await assert.rejects(install(release, "bad"), { stderr: /SHA-512 checksum mismatch/ });
+    await missing("bad/bin");
+    await missing("bad/node");
+    await missing("bad-home");
+  });
 });

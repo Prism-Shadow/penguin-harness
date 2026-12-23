@@ -160,7 +160,7 @@ import {
   type Json,
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
-import type { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
+import type { Sandbox, SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import { agentWritableRoots } from "@prismshadow/penguin-library-http/data-dirs";
 import {
   SANDBOX_GROUP,
@@ -171,7 +171,7 @@ import {
 import type { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
 import { resolveTable } from "@prismshadow/penguin-library-plugin/config-table";
 import {
-  type AgentOpener,
+  AgentOpener,
   isAgentNotFoundError,
   type AgentSessions,
 } from "@prismshadow/penguin-library-session/agent";
@@ -185,7 +185,6 @@ import {
 import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { loopbackHostRoles } from "./preview-token.js";
-import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";

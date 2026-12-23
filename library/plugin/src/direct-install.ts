@@ -73,7 +73,7 @@ import {
   installPackageTarballToDirectory,
   PackageAdmissionError,
   type TarballFile,
-} from "./tarball.js";
+} from "@prismshadow/penguin-library-bootstrap/tarball";
 import { pickRegistryVersion, savedRange, type RegistryDocument } from "./version-pick.js";
 
 /** The registry a deployment that names none installs from — npm's own default. */

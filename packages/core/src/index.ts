@@ -173,9 +173,9 @@ export type { SessionTitleResult } from "./internal/session-title.js";
 // re-exported, because the server appends `[attached file: …]` lines for the composer's
 // uploads and both producers must place them identically (see the markers module).
 export { appendAttachmentLines } from "./internal/session-support.js";
-// `formatSessionId` mints Session ids (`session-YYYY-MM-DD-HH-mm-ss-<8-hex>`).
-// COMPAT(0.3.0): `formatPageId` is deprecated (server Workbench minting now uses `ScopeIds`
-// `page-YYYY-MM-DD-<14-char Base58>` ids) and kept exported during 0.2.x for existing consumers.
+// The generated ids: a Session's, and a Workbench page's — the same shape, a different prefix, one
+// clock (`formatPageId`). The server mints a page id when it first reads a workbench folder and
+// records it as the `source` of every Session that page opens, so the two must never drift.
 export { formatPageId, formatSessionId } from "./internal/session-support.js";
 // Model-visible path spelling (forward slashes on Windows); the server uses it for its
 // [attached file: ...] lines so every path the model reads has one spelling per platform.
@@ -276,9 +276,17 @@ export {
   TARGET_TRIPLE_PATTERN,
   TargetFeature,
 } from "./plugin/features.js";
-export type { PluginTableDep, PluginTableFeature } from "./plugin/table.js";
+export type {
+  DepVersionOp,
+  ParsedDepVersionConstraint,
+  PluginTableDep,
+  PluginTableFeature,
+} from "./plugin/table.js";
 export {
+  isValidDepPackageName,
   isValidDepPackageSpecifier,
+  isValidDepVersionConstraint,
   isValidFeatureIdent,
+  parseDepVersionConstraint,
   parsePluginTable as parsePluginIfaceTable,
 } from "./plugin/table.js";

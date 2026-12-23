@@ -104,7 +104,6 @@ import {
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
 import {
   TitleGenerator,
   TitleNotifier,
@@ -123,13 +122,13 @@ import { UpdateJobService } from "./services/update-job.js";
 import { snapshotResidentHost } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
-import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
+import type { AppPluginsRoot, PlatformApi, ServerHmrHost } from "./hmr/platform.js";
 import {
   APP_PLUGINS_DIR,
   APP_PLUGINS_DIR_RESOURCE_ID,
+  installedAppPluginsDir,
   packagedPlatform,
   readAppPluginNames,
-  type AppPluginsRoot,
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
@@ -400,7 +399,10 @@ export async function bootAppDeps(
     }
     const hostAppPluginsDir = defaultAppPluginsDir();
     const appPlugins: AppPluginsRoot = {
-      dir: appPluginsDir ?? hostAppPluginsDir,
+      // A previously shipped platform can still ask for the installed root during a switch.
+      get dir() {
+        return installedAppPluginsDir(activeHmr.assetsDir()) ?? appPluginsDir ?? hostAppPluginsDir;
+      },
       required: readAppPluginNames(hostAppPluginsDir),
     };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));

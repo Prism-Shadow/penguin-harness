@@ -83,8 +83,9 @@ export {
   retryStatus,
 } from "@prismshadow/penguin-library-machine/web";
 export type { MachineChoice, RetryReading } from "@prismshadow/penguin-library-machine/web";
-export { HttpStatusError, fetchJson } from "./lib/terminal-http";
 export {
+  HttpStatusError,
+  fetchJson,
   liveTerminals,
   noteTerminalCreated,
   noteTerminalReowned,
@@ -93,17 +94,10 @@ export {
   terminalApiSupported,
   terminalsOf,
   watchTerminals,
-} from "@prismshadow/penguin-library-terminal/web/terminal-list";
-export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web/terminal-view";
+} from "@prismshadow/penguin-library-terminal/web";
+export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
 // Moved in S20-S22 (messaging, observability, plugin, setting):
 export * from "@prismshadow/penguin-library-plugin/web";
 export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
-export { systemShortcutsOf } from "./lib/system-apps";
-export {
-  useWorkbenchActions,
-  useWorkbenchPaletteActions,
-  type LoadFailedActions,
-} from "./lib/workbench-actions";
-export { workbenchLoadFailure } from "./lib/workbench-load-failure";
-export type { FailedWorkbench, WorkbenchLoadError } from "./lib/workbench-load-failure";
+export * from "@prismshadow/penguin-library-workbench/web";

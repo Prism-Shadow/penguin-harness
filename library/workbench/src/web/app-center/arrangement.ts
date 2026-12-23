@@ -15,16 +15,33 @@
  * may share an id, and so may their workbenches. A system app is keyed `system_agent/<page key>`
  * and arranged like any other app.
  */
-import type { AppCenterLayout, AppCenterLayoutItem } from "@prismshadow/penguin-library-workbench";
+import type {
+  AppCenterLayout,
+  AppCenterLayoutItem,
+  AppCenterShortcut,
+} from "@prismshadow/penguin-library-workbench";
 
 import {
   sessionWorkbenchAppKey,
   SYSTEM_AGENT_ID,
   locatedAppKey,
 } from "@prismshadow/penguin-web/internal";
-import type { LocatedShortcut } from "@prismshadow/penguin-web/internal";
+import type { SystemShortcut } from "@prismshadow/penguin-web/internal";
 
-export type { LocatedShortcut };
+/** A shortcut with the server it came from: absent `machineId` is this server. */
+export interface LocatedShortcut extends AppCenterShortcut {
+  machineId?: string;
+  /** The machine's name, written under the tile's name. */
+  machineLabel?: string;
+  /** Its machine is out of reach, or did not answer the last read: shown, but not opened. */
+  unavailable?: boolean;
+  /**
+   * A system app of the system Agent (system-tiles.ts), drawn with its page's glyph, never removed
+   * from the grid. With a `frame` it opens in the App Center's window like any app, and `path` is
+   * its full page; without one it opens its page at `path`, never a window.
+   */
+  system?: SystemShortcut;
+}
 
 /** Visible installations of one workbench offered by different Agents on the same machine. */
 export function duplicateWorkbenchOwners(shortcuts: readonly LocatedShortcut[]): Set<string> {

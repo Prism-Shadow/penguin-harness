@@ -1066,7 +1066,11 @@ describe("HmrHost store selection", () => {
     t = undefined;
   });
 
-  async function writeCarriedVersion(root: string, name: string, platform: string): Promise<Manifest> {
+  async function writeCarriedVersion(
+    root: string,
+    name: string,
+    platform: string,
+  ): Promise<Manifest> {
     const rel = `store/carried/${name}`;
     const dir = path.join(root, "hmr", rel);
     await fs.mkdir(dir, { recursive: true });

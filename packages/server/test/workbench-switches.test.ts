@@ -34,13 +34,11 @@
  * A loaded workbench (one load shared by the group, and one more each time a switch turns it
  * back on):
  * - Given it follows a Session, when its own switch goes off, the subscription ends at once,
- *   it answers with no tabs, no load time and no pageId, its API answers 409 and the Project's
- *   users hear `workbench_updated`; when the switch goes back on, it loads a fresh pageId and
- *   answers again.
- * - When the Agent-wide switch goes off, it is unloaded without a pageId while its own switch
- *   stays on, and a rollback then restores its files without loading it; when the Agent-wide
- *   switch goes back on, it loads a fresh pageId, and a workbench whose own switch is off stays
- *   unloaded.
+ *   it answers with no tabs and no load time, its API answers 409 and the Project's users hear
+ *   `workbench_updated`; when the switch goes back on, it loads and answers again.
+ * - When the Agent-wide switch goes off, it is unloaded while its own switch stays on, and a
+ *   rollback then restores its files without loading it; when the Agent-wide switch goes back
+ *   on, it loads again, and a workbench whose own switch is off stays unloaded.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -56,7 +54,7 @@ import type {
   WorkbenchVersion,
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
 
@@ -145,7 +143,7 @@ describe("workbench switches", { timeout: 30_000 }, () => {
   let agents = 0;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     const a = await provisionUser(t.app, "owner_s");
     ownerId = a.user.userId;
     owner = apiClient(t.app, a.cookie);
@@ -206,9 +204,11 @@ describe("workbench switches", { timeout: 30_000 }, () => {
     expect(res.status, await res.clone().text()).toBe(200);
     return res.json();
   };
-  /** What a workbench that does not run is listed as (an idle descriptor never carries a pageId). */
+  /** What a workbench that does not run is listed as. */
   const idle = (id: string, enabled: boolean) => ({
     id,
+    // The page id the server assigns in memory for the workbench.
+    pageId: expect.stringMatching(/^page-/),
     revision: expect.stringMatching(/^[0-9a-f]{12}$/),
     tabs: [],
     hints: [],
@@ -491,7 +491,6 @@ describe("workbench switches", { timeout: 30_000 }, () => {
     }, 30_000);
 
     it("ends its subscriptions and refuses its API when its own switch goes off, and serves again when it goes on", async () => {
-      const beforePageId = (await listing(base)).workbenches.find((w) => w.id === "live")!.pageId;
       const { sessionId } = await call<{ sessionId: string }>("/open");
       const channel = t.deps.channels.get(sessionId);
       await call(`/watch?session=${sessionId}`);
@@ -505,7 +504,6 @@ describe("workbench switches", { timeout: 30_000 }, () => {
           workbench: WorkbenchInfo;
         };
         expect(workbench).toMatchObject(idle("live", false));
-        expect(workbench.pageId).toBeUndefined();
         expect(channel.subscriberCount).toBe(0);
         expect(await errorCode(owner.post(`${base}/live/api/hello`, {}))).toEqual([
           409,
@@ -525,8 +523,6 @@ describe("workbench switches", { timeout: 30_000 }, () => {
         workbench: WorkbenchInfo;
       };
       servesTab(workbench);
-      expect(workbench.pageId).toMatch(/^page-/);
-      expect(workbench.pageId).not.toBe(beforePageId);
       expect(await call("/hello")).toBe("on");
     });
 
@@ -573,7 +569,6 @@ describe("workbench switches", { timeout: 30_000 }, () => {
     });
 
     it("unloads everything with the Agent-wide switch, keeps a rollback from loading, and loads only the ones switched on again", async () => {
-      const beforePageId = (await listing(base)).workbenches.find((w) => w.id === "live")!.pageId;
       const versions = (await (await owner.get(`${base}/live/history`)).json()) as {
         versions: WorkbenchVersion[];
       };
@@ -585,8 +580,6 @@ describe("workbench switches", { timeout: 30_000 }, () => {
         expect.objectContaining(idle("live", true)),
         expect.objectContaining(idle("spare", false)),
       ]);
-      expect(off.workbenches[0]?.pageId).toBeUndefined();
-      expect(off.workbenches[1]?.pageId).toBeUndefined();
       expect(await errorCode(owner.post(`${base}/live/api/hello`, {}))).toEqual([
         409,
         "workbench_disabled",
@@ -606,8 +599,6 @@ describe("workbench switches", { timeout: 30_000 }, () => {
       const on = (await turn(`${base}/enabled`, true)) as WorkbenchesResponse;
       expect(on.enabled).toBe(true);
       servesTab(on.workbenches[0]!);
-      expect(on.workbenches[0]?.pageId).toMatch(/^page-/);
-      expect(on.workbenches[0]?.pageId).not.toBe(beforePageId);
       expect(on.workbenches[1]).toMatchObject(idle("spare", false));
       expect(await call("/hello")).toBe("on");
     });
