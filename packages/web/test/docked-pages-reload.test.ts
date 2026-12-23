@@ -1,0 +1,188 @@
+/** @vitest-environment jsdom */
+/**
+ * The tabs a conversation's side panel kept, when the window loads again (page-workspace.tsx,
+ * dock-scope.tsx): the store holds them and the conversation is on screen, with no page open yet.
+ *
+ * - Given an app's tab in front, the app starts beside the conversation without a step in the
+ *   history, and the other tabs stay behind it; an app behind another tab does not start until
+ *   its tab is chosen.
+ * - Given the App Center's tab in front, it opens there and the address stays the conversation's.
+ * - Given a page in front of each panel, both come back where they were: two apps one after the
+ *   other, or an app and the App Center.
+ * - Given a dock the person had put away, nothing opens until they open it.
+ * - Given an app the App Center no longer lists, its tab stays, under its name, and says so.
+ * - Given tabs of another Project, nothing opens.
+ */
+import { createElement as h } from "react";
+import { useLocation } from "react-router";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
+import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
+import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
+import { WorkspaceWindows } from "./helpers/workspace-windows";
+import { usePageWorkspace, type Workspace } from "../src/lib/page-workspace-context";
+import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
+import type { OpenPage } from "../src/lib/page-layout";
+import { setActiveStrings } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { ThemeProvider } from "../src/state/theme";
+import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
+import { run, unmountAll } from "./helpers/dom";
+
+const workbench = (id: string, title: string): WorkbenchInfo => ({
+  id,
+  name: id,
+  version: "1.0.0",
+  revision: "abcdef012345",
+  uiRev: "0123456789ab",
+  loadedAt: "2026-11-04T00:00:00Z",
+  error: null,
+  hints: [],
+  tabs: [
+    {
+      id: `${id}.main`,
+      key: "main",
+      title,
+      renderer: {
+        iframe: {
+          src: `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/workbenches/${id}/ui/main.html`,
+        },
+      },
+    },
+  ],
+  appCenter: { show: true },
+});
+const appPage = (id: string, title: string): OpenPage => ({
+  id: `app:${AGENT_ID}/${id}`,
+  kind: "window",
+  title,
+  path: `/apps?app=${AGENT_ID}/${id}`,
+  catalogDock: true,
+});
+const board = workbench("board", "Board");
+const boardPage = appPage("board", "Board");
+const notes = workbench("notes", "Notes");
+const notesPage = appPage("notes", "Notes");
+const catalog: OpenPage = {
+  id: "catalog",
+  kind: "catalog",
+  title: "App Center",
+  path: "/apps",
+  catalogDock: true,
+};
+
+let workspace: Workspace;
+function Probe() {
+  workspace = usePageWorkspace()!;
+  return null;
+}
+/** The App Center's page at its address, inside the workspace as the shell has it. */
+const AppCenterRoute = () => (useLocation().pathname === "/apps" ? h(AppCenterPage) : null);
+const beside = () => sessionAppPair(workspace.layout)?.app.id ?? null;
+const running = (title = "Board") => document.querySelector(`iframe[title="${title}"]`) !== null;
+const tabs = (position: "right" | "bottom" = "right") => dock.dockTabs(position).map(dock.tabKey);
+async function until(ready: () => boolean): Promise<void> {
+  for (let i = 0; i < 100 && !ready(); i++)
+    await run(() => new Promise((resolve) => setTimeout(resolve, 10)));
+  expect(ready()).toBe(true);
+}
+
+/** The conversation's panel as it was left, its last page in front. */
+let conversation = "";
+function leftWith(pages: OpenPage[], projectId = PROJECT_ID) {
+  for (const page of pages) {
+    dock.openDockPage(dockPageKey(page.id), null);
+    dock.keepDockPage(page, projectId);
+  }
+}
+async function load(workbenches = [board]) {
+  setActiveStrings(en);
+  agentServer(undefined, { workbenches, admin: true });
+  return mountAgentApp(h("p"), {
+    route: "/apps",
+    at: `/chat/${conversation}`,
+    pages: SYSTEM_APP_PAGES,
+    layers: [
+      h(ThemeProvider, null, h(WorkspaceWindows, null, h(DockScope), h(Probe), h(AppCenterRoute))),
+    ],
+  });
+}
+
+let seq = 0;
+beforeEach(() => {
+  conversation = `kept-${seq++}`;
+  dock.setDockScope(conversation);
+});
+afterEach(unmountAll);
+
+describe("a window that loads again on a conversation with tabs in its panel", () => {
+  it("starts the app in front beside it, without a step in the history", async () => {
+    leftWith([catalog, boardPage]);
+    const router = await load();
+    await until(running);
+    expect(beside()).toBe(boardPage.id);
+    expect(tabs()).toEqual([catalog, boardPage].map((page) => dockPageKey(page.id)));
+    expect(new URLSearchParams(router.state.location.search).get("beside")).toBe(conversation);
+    await run(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/chat");
+  });
+
+  it("opens the App Center in front, and an app behind it once its tab is chosen", async () => {
+    leftWith([boardPage, catalog]);
+    const router = await load();
+    await until(() => beside() === catalog.id);
+    expect(router.state.location.pathname).toBe(`/chat/${conversation}`);
+    expect(running()).toBe(false);
+    await run(() => {
+      workspace.openBesideSession(conversation, boardPage);
+    });
+    await until(running);
+    expect(beside()).toBe(boardPage.id);
+    expect(workspace.layout.visible[0]).toBe(`chat:${conversation}`);
+  });
+
+  it.each([
+    ["two apps", [boardPage, notesPage], ["Board", "Notes"]],
+    ["an app and the App Center", [boardPage, catalog], ["Board"]],
+    ["the App Center and an app", [catalog, notesPage], ["Notes"]],
+  ])("brings back the page in front of each panel: %s", async (_, pages, titles) => {
+    leftWith(pages);
+    dock.moveTab(dockPageKey(pages[1]!.id), "bottom");
+    const router = await load([board, notes]);
+    const open = () => workspace.layout.pages.map((page) => page.id);
+    await until(
+      () => titles.every((title) => running(title)) && pages.every(({ id }) => open().includes(id)),
+    );
+    expect([tabs("right"), tabs("bottom")]).toEqual(pages.map(({ id }) => [dockPageKey(id)]));
+    expect(pages.map(({ id }) => dock.isTabShown(dockPageKey(id)))).toEqual([true, true]);
+    await run(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/chat");
+  });
+
+  it("opens nothing while the dock is put away", async () => {
+    leftWith([boardPage]);
+    dock.toggleDock("right");
+    await load();
+    await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([beside(), running()]).toEqual([null, false]);
+    await run(() => dock.toggleDock("right"));
+    await until(running);
+  });
+
+  it("says that an app is not there, in its tab", async () => {
+    leftWith([notesPage]);
+    await load();
+    await until(() => document.body.textContent!.includes(en.appCenter.appGone));
+    expect(workspace.layout.pages.find((page) => page.id === notesPage.id)?.title).toBe("Notes");
+    expect(tabs()).toEqual([dockPageKey(notesPage.id)]);
+  });
+
+  it("opens nothing of another Project", async () => {
+    leftWith([boardPage], "another-project");
+    await load();
+    await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([beside(), running()]).toEqual([null, false]);
+  });
+});

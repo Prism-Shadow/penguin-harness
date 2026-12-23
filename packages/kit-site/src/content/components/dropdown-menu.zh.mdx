@@ -10,7 +10,7 @@ links:
   api: https://base-ui.com/react/components/menu#api-reference
 ---
 
-{/* en: sha256:de9e74ed3890 */}
+{/* en: sha256:1291752b4493 */}
 
 <ComponentPreview
   name="dropdown-menu-demo"
@@ -104,11 +104,13 @@ DropdownMenu
 
 ## 快捷键 \{#shortcuts\}
 
-加上 `DropdownMenuShortcut` 显示快捷键。
+加上 `DropdownMenuShortcut` 显示在任何地方都能用的快捷键。对一个对象做操作的菜单则给每个 `DropdownMenuItem` 设 `hotkey`：菜单打开时按下这个字母就执行，和[右键菜单](/docs/components/context-menu#keys)一样。
 
 <ComponentPreview name="dropdown-menu-shortcuts" />
 
 ## 图标 \{#icons\}
+
+对一个对象做操作的菜单只有文字、分组和快捷键，没有图标。图标用在需要区分事物、而不是装饰的地方。
 
 <ComponentPreview name="dropdown-menu-icons" />
 
@@ -152,6 +154,6 @@ DropdownMenu
 
 ## API 参考 \{#api-reference\}
 
-`DropdownMenuContent` 的 `anchor` 可以是元素，也可以是提供 `getBoundingClientRect()` 的虚拟锚点。要在选区旁打开菜单，用选区的矩形作为锚点，并用 `open` 和 `onOpenChange` 控制菜单。
+`DropdownMenuContent` 的 `anchor` 可以是元素，也可以是提供 `getBoundingClientRect()` 的虚拟锚点。要在选区旁打开菜单，用选区的矩形作为锚点，并用 `open` 和 `onOpenChange` 控制菜单。如果是按键打开的（例如 Shift+F10），加上 `fromKey`，菜单打开后就停在第一项。
 
 完整的 API 参考见 [Base UI 文档](https://base-ui.com/react/components/menu)。

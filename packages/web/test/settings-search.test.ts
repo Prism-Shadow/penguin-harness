@@ -140,6 +140,7 @@ const rowsFor = (context: SearchContext) => {
     entries: context.viewer.isAdmin ? ENTRIES : [],
     library: LIBRARY,
     machines: [],
+    retry: () => {},
   });
   return [...SEARCH_ROWS, ...contributedRows(model, names), ...rows];
 };

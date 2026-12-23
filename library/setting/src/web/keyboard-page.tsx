@@ -111,7 +111,7 @@ function rowHint(
   if (browserReserved(chord, platform)) {
     return { text: S.shortcuts.browserReserved, tone: "attention", mark: "reserved" };
   }
-  return browserCommon(chord, platform)
+  return browserCommon(chord, platform) && !cmd.sharesKey
     ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
     : null;
 }

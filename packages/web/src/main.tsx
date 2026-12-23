@@ -27,7 +27,7 @@ import { adoptSafeModeParam } from "./rescue/safe-mode";
 import { createRoot } from "react-dom/client";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
 import { App } from "./app";
-import { kitLayerOpen } from "./lib/kit-layers";
+import { kitLayerOpen, kitMenuOpen } from "./lib/kit-layers";
 import { bootInstallScope, watchInstallScope } from "./lib/install-scope";
 import { installSelectionCopy } from "./lib/selection-copy";
 import { bootWeb } from "./web-root";
@@ -46,7 +46,7 @@ import "./styles.css";
 // layer stack, which is what the blocker reads, or are the component kit's open layers
 // (lib/kit-layers.ts). Installed here, before the mount, since neither package can reach the
 // app's dispatcher.
-setShortcutBlocker(() => hasEscLayers() || kitLayerOpen());
+setShortcutBlocker(() => (kitMenuOpen() ? "menu" : hasEscLayers() || kitLayerOpen()));
 
 // Copying selected text writes plain text alone, from every surface at once — never the
 // browser's HTML with the theme's colours inlined (lib/selection-copy.ts).

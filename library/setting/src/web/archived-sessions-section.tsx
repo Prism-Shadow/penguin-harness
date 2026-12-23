@@ -13,7 +13,8 @@
  *   edge. A group shows ten rows a page, with a pager under them once it has more than one page;
  *   while the next page loads, the page shown stays and the pager waits.
  * - A row: a box to choose it, the title and the time, the source as a word in a pill (on every
- *   row, a person's conversation included), a busy glyph while it runs, then a delete icon and
+ *   row, a person's conversation included), what goes on in it (the sidebar's mark: archiving
+ *   stops nothing, and an approval may wait), then a delete icon and
  *   Unarchive; at phone width the two actions are one menu at the row's end, so a row stays one
  *   line. Whatever is chosen, the one bar acts on it.
  * - An admin also sees the archived chats of the machines their Projects use: a machine's group
@@ -56,7 +57,6 @@ import {
   PaginationPrevious,
   SearchInput,
   Skeleton,
-  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -73,6 +73,8 @@ import { useStore } from "zustand/react";
 import {
   failureWords,
   formatDateTime,
+  sessionWork,
+  sessionWorkLabel,
   subscribeUserEvents,
   workspaceLabel,
   programSource,
@@ -81,6 +83,7 @@ import {
   projectDisplayName,
   useProject,
   toastApiError,
+  WorkMark,
 } from "@prismshadow/penguin-web/internal";
 import { pageCountOf } from "./archived-sessions-paging";
 import {
@@ -544,6 +547,7 @@ function ArchiveRow({
   const title = s.title ?? S.chat.defaultSessionTitle;
   // Every row names where it came from: a program's source, or a person's conversation.
   const source = programSource(s) ?? "user";
+  const work = sessionWork(s);
   return (
     <Item size="xs" className="flex-nowrap border-x-0 px-0">
       <ItemMedia>
@@ -557,15 +561,21 @@ function ArchiveRow({
         <ItemTitle className="w-full min-w-0">
           <Truncate className="min-w-0">{title}</Truncate>
           <Badge variant="secondary">{S.chat.sessionSource[source]}</Badge>
-          {(s.status === "running" || s.status === "compacting") && (
+          {work !== null && (
             <Tooltip>
-              <TooltipTrigger render={<span className="inline-flex shrink-0" />}>
-                <Spinner
-                  aria-label={S.archivedSessions.running}
-                  className="size-3.5 text-success"
-                />
+              <TooltipTrigger
+                render={
+                  <span
+                    role="img"
+                    aria-label={sessionWorkLabel(work)}
+                    data-work={work.kind}
+                    className="inline-flex shrink-0"
+                  />
+                }
+              >
+                <WorkMark kind={work.kind} />
               </TooltipTrigger>
-              <TooltipContent>{S.archivedSessions.running}</TooltipContent>
+              <TooltipContent>{sessionWorkLabel(work)}</TooltipContent>
             </Tooltip>
           )}
         </ItemTitle>

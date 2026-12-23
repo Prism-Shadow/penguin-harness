@@ -4,6 +4,8 @@
  */
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
+  CircleCheckIcon,
+  CircleXIcon,
   CommandIcon,
   MessageSquareIcon,
   PanelBottomIcon,
@@ -19,6 +21,7 @@ import {
   TabGroupIcon,
   TerminalIcon,
   TextSearchIcon,
+  Undo2Icon,
 } from "kubai-icons-react/line";
 import type { CommandId } from "./types";
 
@@ -29,6 +32,9 @@ export const COMMAND_ICONS: Readonly<Record<CommandId, KubaiIconComponent>> = {
   "chat.new": SquarePenIcon,
   "find.open": TextSearchIcon,
   "find.all": ScanSearchIcon,
+  "approval.allow": CircleCheckIcon,
+  "approval.deny": CircleXIcon,
+  undo: Undo2Icon,
   "sidebar.toggle": SidebarIcon,
   "dock.toggleRight": PanelRightIcon,
   "dock.toggleBottom": PanelBottomIcon,
