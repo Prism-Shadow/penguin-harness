@@ -57,7 +57,10 @@ export function GoneConversation({
     tray?.getSnapshot ?? (() => NO_FILES),
   );
   const attached = images.length > 0 || files.length > 0;
-  useEffect(() => keep(left), [keep, left]);
+  // Runs again each time the page is shown again: by then the box can hold more than was left.
+  const now = useRef(text);
+  now.current = text;
+  useEffect(() => keep(now.current), [keep]);
   // The box that had the caret is gone, in the middle of a word perhaps: this one goes on with it.
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
