@@ -28,7 +28,9 @@
  * a hit inside one the reader closed would be text this search cannot see. Once the query has
  * settled, the searched regions open their collapsed groups (lib/find-expand.ts); the groups'
  * own open/closed state is untouched, so clearing the query or closing the bar folds them back.
- * Mounting them is the one expensive step of a search, so it waits for a pause in the typing.
+ * Mounting them is the one expensive step of a search, so it waits for a pause in the typing. The
+ * count is taken again as soon as they are there. Until then the bar shows the hits it has, and
+ * says nothing while it has none: "No results" is for a search that has read everything.
  *
  * **Content that was never loaded is the one thing this cannot fix**, and it says so instead:
  * a region that knows about more history carries `data-find-more`, which becomes the
@@ -90,7 +92,7 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
-import { revealCollapsedIn } from "../../lib/find-expand";
+import { isRevealed, revealCollapsedIn } from "../../lib/find-expand";
 import {
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
@@ -230,6 +232,8 @@ export function FindBar() {
   const [region, setRegion] = useState<HTMLElement | null>(null);
   const [hits, setHits] = useState<FindHit[]>([]);
   const [current, setCurrent] = useState(-1);
+  /** The last index read every row, those of collapsed groups included. */
+  const [complete, setComplete] = useState(false);
   /** The regions the last index searched: the ones whose collapsed groups a query opens. */
   const [scope, setScope] = useState<readonly HTMLElement[]>([]);
   /** Regions that hold content this search could not reach (see `data-find-more`). */
@@ -272,6 +276,7 @@ export function FindBar() {
     setOpen(false);
     setHits([]);
     setCurrent(-1);
+    setComplete(false);
     setScope([]);
     setMoreRegions([]);
     keepRef.current = false;
@@ -358,7 +363,12 @@ export function FindBar() {
       revealCollapsedIn([]);
       return;
     }
-    const timer = window.setTimeout(() => revealCollapsedIn(scope), REVEAL_SETTLE_MS);
+    const timer = window.setTimeout(() => {
+      if (isRevealed(scope)) return;
+      revealCollapsedIn(scope);
+      keepRef.current = true;
+      setGeneration((g) => g + 1);
+    }, REVEAL_SETTLE_MS);
     return () => window.clearTimeout(timer);
   }, [open, query, scope]);
   useEffect(() => () => revealCollapsedIn([]), []);
@@ -387,6 +397,7 @@ export function FindBar() {
     const next = indexRegions(searched, { text: query, caseSensitive });
     setHits(next);
     const elements = searched.map((r) => r.element);
+    setComplete(isRevealed(elements));
     setScope((prev) => (sameElements(prev, elements) ? prev : elements));
     setMoreRegions(
       searched.filter((r) => r.element.hasAttribute(FIND_MORE_ATTR)).map((r) => r.element),
@@ -560,6 +571,7 @@ export function FindBar() {
         onQueryChange={onQueryChange}
         index={current}
         count={hits.length}
+        searching={!complete}
         onNext={() => step(1)}
         onPrevious={() => step(-1)}
         onClose={close}

@@ -939,6 +939,49 @@ test("a notice about the model's window stands there when a conversation is open
   }
 });
 
+test("the find bar says that nothing was found only when it has read everything", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const id = await conversation(page, await setUp(page), "Count", 36, 300);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  const left = page.locator("[data-pane] [data-stream-spacer]");
+  await expect(left.first(), "rows are left out").toBeAttached();
+  await page.keyboard.press("ControlOrMeta+f");
+  const field = page.getByRole("search").locator("input");
+  /** What the counter says in each frame until it has said nothing new for a second. */
+  const said = async (word) => {
+    await page.evaluate(() => {
+      window.__said = [];
+      window.__saidAt = performance.now();
+      const look = () => {
+        const text = document.querySelector("[data-slot=find-bar-count] [aria-hidden]").textContent;
+        if (text !== window.__said.at(-1)) {
+          window.__said.push(text);
+          window.__saidAt = performance.now();
+        }
+        window.__sayLook = requestAnimationFrame(look);
+      };
+      look();
+    });
+    await field.fill(word);
+    await page.waitForFunction(() => performance.now() - window.__saidAt > 2000);
+    return page.evaluate(() => {
+      cancelAnimationFrame(window.__sayLook);
+      return window.__said;
+    });
+  };
+  // Only in the first message, which is not on the page yet.
+  const far = await said("Count 1. Some");
+  expect(far.at(-1), far.join(" | ")).toMatch(/^1\/[1-9]/);
+  expect(far).not.toContain("No results");
+  await field.fill("");
+  await expect(left.first(), "rows are left out again").toBeAttached();
+  const none = await said("nowhere to be found");
+  expect(none).toEqual(["", "No results"]);
+});
+
 test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
   test.setTimeout(600_000);
   // Past the 20 rows from which only the ones around the screen are mounted.
