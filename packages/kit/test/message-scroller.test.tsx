@@ -257,6 +257,51 @@ describe("two stuck heads", () => {
     expect(outer.hasAttribute("data-child-stuck")).toBe(false)
     vi.unstubAllGlobals()
   })
+
+  // A run inside a run: its head and that of its open step pin at one height, the step's hidden
+  // under it. Whoever hands the line to a head must be able to see it below its own.
+  it("keep the line when they end at the same height", () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb))
+    const head = (id: string, top: string) => (
+      <TraceCollapsibleTrigger id={id} style={{ position: "sticky", top }}>
+        {id}
+      </TraceCollapsibleTrigger>
+    )
+    const el = render(
+      <MessageScrollerFrame>
+        <TraceCollapsible variant="group" defaultOpen>
+          {head("run", "0px")}
+          <TraceCollapsibleContent>
+            <TraceCollapsible variant="group" defaultOpen>
+              {head("inner", "32px")}
+              <TraceCollapsibleContent>
+                <TraceCollapsible defaultOpen>
+                  {head("step", "32px")}
+                  <TraceCollapsibleContent>built</TraceCollapsibleContent>
+                </TraceCollapsible>
+              </TraceCollapsibleContent>
+            </TraceCollapsible>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </MessageScrollerFrame>
+    )
+    const viewport = el.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!
+    Object.defineProperty(viewport, "scrollTop", { value: 200, configurable: true })
+    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
+    const heads = ["run", "inner", "step"].map((id) => el.querySelector<HTMLElement>(`#${id}`)!)
+    heads.forEach((h, i) => {
+      const top = i === 0 ? 0 : 32
+      h.getBoundingClientRect = () => ({ top, bottom: top + 32 }) as DOMRect
+    })
+    act(() => {
+      viewport.dispatchEvent(new Event("scroll"))
+      for (const cb of frames.splice(0)) cb(0)
+    })
+    expect(heads.map((h) => h.hasAttribute("data-stuck"))).toEqual([true, true, true])
+    expect(heads.map((h) => h.hasAttribute("data-child-stuck"))).toEqual([true, false, false])
+    vi.unstubAllGlobals()
+  })
 })
 
 describe("MessageScrollerFloatingButton", () => {

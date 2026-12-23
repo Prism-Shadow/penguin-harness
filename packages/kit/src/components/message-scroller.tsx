@@ -69,7 +69,7 @@ function useStuckHeads<T extends HTMLElement>() {
       // Phase 1: batched layout/style reads before any DOM mutations.
       const edge = viewport.getBoundingClientRect().top
       const scrollTop = viewport.scrollTop
-      const states: Array<{ head: HTMLElement; stuck: boolean }> = []
+      const states: Array<{ head: HTMLElement; stuck: boolean; bottom: number }> = []
       for (const head of open) {
         // A head is stuck from the moment it reaches its sticky line until it has fully left it:
         // pinned at its `top` offset, and also while the end of its own row pushes it up past
@@ -82,7 +82,7 @@ function useStuckHeads<T extends HTMLElement>() {
           scrollTop > 0 &&
           rect.top - edge <= offset + 0.5 &&
           rect.bottom - edge > offset + 0.5
-        states.push({ head, stuck })
+        states.push({ head, stuck, bottom: rect.bottom })
       }
       // Phase 2: batched DOM attribute writes.
       for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
@@ -96,17 +96,13 @@ function useStuckHeads<T extends HTMLElement>() {
       if (viewport.hasAttribute("data-has-stuck") !== (stuckHeads.length > 0)) {
         viewport.toggleAttribute("data-has-stuck", stuckHeads.length > 0)
       }
-      // The head of a row that holds another stuck head leaves the hairline to that one. The row is
-      // found by its class (an app may name its slots itself), and only a change is written.
+      // A head leaves the hairline to one that ends lower. Heads that end together keep it: a run
+      // inside a run pins at the height of its own open step, which then lies hidden under it.
+      const lowest = Math.max(...states.map(({ stuck, bottom }) => (stuck ? bottom : -Infinity)))
       const covered = new Set(
-        stuckHeads.filter((head) => {
-          const row = head.parentElement
-          return (
-            row?.matches(".pk-trace-collapsible") &&
-            stuckHeads.some((other) => other !== head && row.contains(other))
-          )
-        })
+        states.filter(({ stuck, bottom }) => stuck && bottom < lowest - 0.5).map(({ head }) => head)
       )
+      // Only a change is written: each write restyles the head.
       for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
         if (!covered.has(head)) head.removeAttribute("data-child-stuck")
       }
