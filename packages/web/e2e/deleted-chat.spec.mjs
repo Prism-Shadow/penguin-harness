@@ -123,6 +123,10 @@ test("what is typed while another window deletes the conversation never reaches 
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(box(page)).toHaveValue(words);
   expect(sent).toEqual([]);
+  // They went along: the page they come from has them no more.
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "New chat", exact: true }).last()).toBeVisible();
+  await expect(kept(page)).toHaveCount(0);
   await row(page, other).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${other}$`));
   await expect(box(page)).toHaveValue("");
