@@ -27,9 +27,8 @@ interface UsageBarPlace {
 
 /**
  * The parts' places along the track: proportional to their values, end to end in order, filling
- * `fill` percent of it. A part of zero or less takes no place. A part whose share would fall under
- * `minShare` is held at it and the others share what is left, so a sliver the legend names never
- * vanishes beside large neighbours.
+ * `fill` percent of it. A part of zero or less takes no place; one whose share would fall under
+ * `minShare` is held at it, and the others share what is left.
  */
 function usageBarPlaces(
   items: readonly Pick<UsageBarItem, "key" | "value">[],
@@ -89,15 +88,16 @@ function useUsageBar(part: string) {
   return ctx
 }
 
+// Pointing at a segment or a legend entry fades the other parts.
 /**
- * How one total splits into parts, as one stacked bar: storage by kind, spend by agent, a
- * context window by source. Each part takes a share proportional to its value in the order
- * given; a part too small to see is held at a sliver so it never vanishes. `max` sets what the
- * whole track stands for, so bars in a list compare (the rest of each track stays empty).
+ * How one total splits into parts, as one stacked bar: storage by kind, spend by agent, a context
+ * window by source. Each part takes a share proportional to its value in the order given, never
+ * less than a sliver. `max` sets what the whole track stands for, so bars in a list compare (the
+ * rest of each track stays empty).
  *
  * Children are its parts: `UsageBarTrack` (the default when there are none) and `UsageBarLegend`.
- * Pointing at a segment or a legend entry fades the other parts. With a legend, the legend is the
- * text screen readers get; without one the track is an image named by `label` and its parts.
+ * With a legend, the legend is the text screen readers get; without one the track is an image named
+ * by `label` and its parts.
  */
 function UsageBar({
   items,
