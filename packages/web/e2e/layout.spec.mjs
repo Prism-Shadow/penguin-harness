@@ -817,7 +817,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await page.goto(`${BASE}/chat/${sess2.session.sessionId}`);
   await page.getByPlaceholder(/Type a message/).fill("Help me check the directory");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await deny.click();
+  await answer(deny);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   const deniedGroup = page.locator("button[aria-expanded]").filter({ hasText: "Denied by you" });
   await expect(page.locator("button[aria-expanded]").filter({ hasText: "Done" })).toHaveCount(0);

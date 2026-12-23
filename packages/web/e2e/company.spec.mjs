@@ -394,8 +394,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.getByRole("button", { name: "邀请", exact: true }).click();
   // Scoped to the picker: the sidebar's 工位 group carries the CEO's name too.
   const invite = page.getByRole("dialog", { name: "邀请到频道" });
-  await invite.getByRole("textbox", { name: "搜索员工或成员" }).fill("ceo");
-  await invite.getByRole("button", { name: /Plugin Marketplace CEO/ }).click();
+  await invite.getByRole("combobox", { name: "搜索员工或成员" }).fill("ceo");
+  await invite.getByRole("option", { name: /Plugin Marketplace CEO/ }).click();
   await expect(page.getByText("已邀请").first()).toBeVisible();
 
   // …and the mention posts, appears in this channel's stream, and reaches the desk.
