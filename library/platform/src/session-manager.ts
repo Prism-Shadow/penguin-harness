@@ -628,20 +628,21 @@ function isInPlaceHandoff(msg: AmspRecord, sessionId: string): boolean {
 
 /**
  * Whether these main-session records hold a message a run was given (see QueuedMessage). A Task's
- * input keeps the record it was sent as, timestamp included. Steering is recorded as a text of its
- * own when it is delivered, and so is a message of attachments alone, whose text is written with
- * the paths they were stored under: those two are known by the time the run was given them.
+ * input keeps the record it was sent as, timestamp included. Steering is recorded as a new text
+ * around the same words when it is delivered, and so is a message of attachments alone, as the
+ * paths they were stored under: those two are known by the time the run was given them.
  */
 function recordsMessage(records: readonly AmspRecord[], message: QueuedMessage): boolean {
   const { sentAt, takenAt, recall } = message;
   return records.some((m) => {
     const p = m.payload as { type?: string; role?: string; text?: string };
-    if (m.type !== "model_msg" || p.type !== "text" || p.role !== "user") return false;
+    if (m.type !== "model_msg" || p.role !== "user") return false;
     if (m.timestamp === sentAt) return true;
     return (
+      p.type === "text" &&
       takenAt !== null &&
       m.timestamp >= takenAt &&
-      (recall.text === "" || parseUserSteeringText(p.text ?? "") !== null)
+      (recall.text === "" || parseUserSteeringText(p.text ?? "")?.includes(recall.text) === true)
     );
   });
 }
@@ -1057,9 +1058,10 @@ export class SessionManager {
   }
 
   /**
-   * Writes a message down before it joins a queue: the sender hears "queued" only about a message
-   * that outlives this process. A person's alone; what the harness queues for itself (a schedule,
-   * an organization's trigger, a workbench) is not somebody's to take back into a composer.
+   * Writes a message down before it joins a queue or starts a run: the sender hears that it was
+   * taken only about a message that outlives this process. A person's alone; what the harness
+   * sends for itself (a schedule, an organization's trigger, a workbench) is not somebody's to
+   * take back into a composer.
    */
   private keepQueued(
     entry: RuntimeEntry,
@@ -1861,10 +1863,14 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       // Neither started nor queued on a runtime stranded on a model it cannot reach.
       assertNotStranded(entry);
+      // The original content goes with the message, so a recall can hand it back, and so the
+      // queued line shows what is waiting (see recallFollowUp). Callers that know more than the
+      // input carries pass their own; the rest get it read off the input.
+      const message = { id: randomUUID(), input, recall: opts?.recall ?? recallStoreOf(input) };
       if (
         opts?.steerIfBusy &&
         entry.status === "running" &&
-        this.steerRunning(entry, input, opts.recall ?? recallStoreOf(input), opts.driver)
+        this.steerRunning(entry, message, opts.driver)
       ) {
         return { sessionId: entry.sessionId, queued: false, steered: true };
       }
@@ -1880,7 +1886,6 @@ export class SessionManager {
         (entry.status !== "idle" || hostedRunning || entry.followUps.length > 0)
       ) {
         this.assertQueueRoom(entry);
-        const message = { id: randomUUID(), input, recall: opts.recall ?? recallStoreOf(input) };
         const withHooks =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
         this.keepQueued(entry, message);
@@ -1896,10 +1901,6 @@ export class SessionManager {
         (opts?.queueIfBusy || opts?.steerIfBusy)
       ) {
         this.assertQueueRoom(entry);
-        // The original content rides the queue so a recall can hand it back, and so the
-        // queued line shows what is waiting (see recallFollowUp). Callers that know more
-        // than the input carries pass their own; the rest get it read off the input.
-        const message = { id: randomUUID(), input, recall: opts.recall ?? recallStoreOf(input) };
         const withHooks =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
         this.keepQueued(entry, message);
@@ -1916,11 +1917,13 @@ export class SessionManager {
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
-      this.launchTask(
-        entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-        opts?.driver ?? null,
-      );
+      const withHooks =
+        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
+      // A run can take its time until its first request (an MCP server that is slow to connect).
+      // Until it has recorded the message, the row is all that a server that dies leaves of it.
+      this.keepQueued(entry, message);
+      this.giveToRun(entry, message.id, new Date().toISOString());
+      this.launchTask(entry, withHooks, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
   }
@@ -2014,6 +2017,14 @@ export class SessionManager {
       // as harness-injected (the protocol text points back at the user message as the
       // objective). Later rounds are the stop hook's continues, which core stamps the same way.
       const input = [...args.messages, userText(started.context, "harness")];
+      // As in startTask. It comes back as the words it was written in, not as a goal.
+      const message = {
+        id: randomUUID(),
+        input: args.messages,
+        recall: { ...recallStoreOf(args.messages), text: args.objective },
+      };
+      this.keepQueued(entry, message);
+      this.giveToRun(entry, message.id, new Date().toISOString());
       const ac = new AbortController();
       // A goal drives itself round after round: it runs for nobody (RuntimeEntry.runDriver).
       entry.runDriver = null;
@@ -2528,7 +2539,7 @@ export class SessionManager {
    */
   steer(sessionId: string, input: AmspRecord[], recall: RecallStore, driver?: string): void {
     const entry = this.entries.get(sessionId);
-    if (entry && this.steerRunning(entry, input, recall, driver)) {
+    if (entry && this.steerRunning(entry, { id: randomUUID(), input, recall }, driver)) {
       return;
     }
     const hostedOwner = this.runningChildOwner(sessionId);
@@ -2545,7 +2556,7 @@ export class SessionManager {
   }
 
   /**
-   * Hands `input` to the entry's running Task as steering and mirrors it (see `steer`); false,
+   * Hands a message to the entry's running Task as steering and mirrors it (see `steer`); false,
    * with nothing changed, when there is no Task to take it — the Session is not running one, or
    * core refuses (no engine yet, or the run is settling).
    *
@@ -2554,14 +2565,13 @@ export class SessionManager {
    */
   private steerRunning(
     entry: RuntimeEntry,
-    input: AmspRecord[],
-    recall: RecallStore,
+    message: { id: string; input: AmspRecord[]; recall: RecallStore },
     driver?: string,
   ): boolean {
     if (entry.status !== "running") return false;
-    const id = randomUUID();
+    const { id, input, recall } = message;
     // Written down before core holds it: a write that fails refuses a message nobody has yet.
-    this.keepQueued(entry, { id, input, recall });
+    this.keepQueued(entry, message);
     if (!entry.session.steer(input)) {
       this.updateQueued((queued) => queued.remove(id));
       return false;

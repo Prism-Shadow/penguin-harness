@@ -10,7 +10,7 @@ export const queuedMessages: Migration = {
     // IF NOT EXISTS because the declarative track may already have created it (RE-RUNNABLE in
     // index.ts).
     db.exec(`
-      CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent to a busy Session and no run has recorded yet; the runtime's queues are the live copy, these rows are what a stopped server leaves of them
+      CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent and no run has recorded yet; the runtime's queues are the live copy, these rows are what a stopped server leaves of them
         seq        INTEGER PRIMARY KEY AUTOINCREMENT,
         id         TEXT NOT NULL UNIQUE, -- the recall handle, as task_state names it
         session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,

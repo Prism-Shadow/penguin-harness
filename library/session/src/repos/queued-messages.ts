@@ -1,10 +1,11 @@
 /**
- * Repo for the messages waiting in a Session's queues (steering not delivered yet, follow-ups not
- * started yet), one row each: what the runtime's queues are after the process that held them.
+ * Repo for the messages a person sent and no run has recorded yet, one row each: steering not
+ * delivered, follow-ups not started, and the input of a run that has not made its first request.
+ * It is what is left of them after the process that held them.
  *
- * A row is written before the message is answered as queued and goes when the message is recalled
- * or a run has recorded it in the Trace. A Session's deletion takes its rows along, and an id that
- * changes (`SessionsRepo.replaceId`) is followed: both are the table's foreign key.
+ * A row is written before the sender is told the message was taken, and goes when the message is
+ * recalled or a run has recorded it in the Trace. A Session's deletion takes its rows along, and
+ * an id that changes (`SessionsRepo.replaceId`) is followed: both are the table's foreign key.
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";

@@ -291,7 +291,7 @@ export interface RecallStore {
   files: RecallableFile[];
 }
 
-/** A message a person queued, as the database keeps it until a run has recorded it. */
+/** A message a person sent, as the database keeps it until a run has recorded it. */
 export interface QueuedMessage {
   /** The recall handle: PendingSteeringInfo.id / PendingFollowUpInfo.id. */
   id: string;
@@ -313,7 +313,7 @@ export interface QueuedMessage {
  */
 @Interface()
 export abstract class QueuedMessages {
-  /** Written before the sender is told the message is queued. */
+  /** Written before the sender is told the message was taken. */
   abstract add(message: {
     id: string;
     sessionId: string;
@@ -792,8 +792,7 @@ export interface RuntimeEntry {
    */
   returnedSteering: PendingSteeringEntry[];
   /**
-   * Ids of the queued messages (QueuedMessages rows) given to a run that has not recorded them
-   * yet; the rows go once it has. A run cut off before its first request leaves them here, its
+   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet; the rows go once it has. A run cut off before its first request leaves them here, its
    * input carried into the next one.
    */
   takenMessages: string[];

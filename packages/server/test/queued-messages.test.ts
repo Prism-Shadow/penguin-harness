@@ -1,7 +1,7 @@
 /**
- * What a person queued for a busy Session outlives the server: the message is in the database
- * before the sender hears that it is queued, and after a restart the Session's stream hands it
- * back to the composer. Nothing is sent by itself, because the run it waited for is over.
+ * What a person sent and no run has recorded outlives the server: the message is in the database
+ * before the sender hears that it was taken, and after a restart the Session's stream hands it
+ * back to the composer. Nothing is sent by itself, because the run it was for is over.
  *
  * The Session is a real core Session talking to the suite's loopback model endpoint. A server that
  * stops is `restartTestApp`; one that dies is a second App on a copy of the data root, taken while
@@ -16,11 +16,13 @@
  *   back: the transcript holds it, once.
  * - Given a message a run was given and never recorded, it comes back; given one the Trace holds,
  *   as a Task's input or as delivered steering, it does not.
+ * - Given a message that starts a run which does not get to its first request (an MCP server is
+ *   slow to connect), and a server that dies, it comes back, and so does the one queued behind it.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { userText } from "@prismshadow/penguin-core";
@@ -48,7 +50,7 @@ interface Snapshot {
   returnedSteering?: Waiting[];
 }
 
-describe("messages queued for a busy Session, across the end of the server", () => {
+describe("messages no run has recorded, across the end of the server", () => {
   let t: TestApp;
   let api: ReturnType<typeof apiClient>;
   let mock: MockLLM;
@@ -68,7 +70,13 @@ describe("messages queued for a busy Session, across the end of the server", () 
   /** The next process after this one was killed: it finds the disk as it is now. */
   const afterCrash = async (): Promise<{ app: TestApp; api: ReturnType<typeof apiClient> }> => {
     const root = await mkdtemp(path.join(os.tmpdir(), "penguin-queued-"));
-    await cp(t.root, root, { recursive: true });
+    // The database first: the copy takes a while, and the Trace may be ahead of the database, as
+    // after a crash, but never behind it.
+    const database = (await readdir(t.root)).filter((name) => name.startsWith("web.db"));
+    for (const name of database) await cp(path.join(t.root, name), path.join(root, name));
+    // Without the reference documents, which a server that has just started is still writing.
+    const left = [...database, "docs"].map((name) => path.join(t.root, name));
+    await cp(t.root, root, { recursive: true, filter: (from) => !left.includes(from) });
     const app = await createTestApp({
       ...options,
       config: { root, dbPath: path.join(root, "web.db") },
@@ -265,6 +273,32 @@ describe("messages queued for a busy Session, across the end of the server", () 
 
     expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
     expect(rows()).toMatchObject([{ id: "lost", taken_at: null }]);
+  });
+
+  /** A Session of an Agent whose MCP server never answers: its run waits before the first request. */
+  const besideSlowTools = async () => {
+    const config = `/api/projects/${PROJECT}/agents/default_agent/config`;
+    const slow = { command: "/bin/sleep", args: ["600"], connectTimeoutMs: 600_000 };
+    const put = await api.put(config, {
+      config: { mcpServers: [{ name: "slow", config: slow }] },
+    });
+    expect(put.status, await put.text()).toBe(200);
+    const made = await api.post(`/api/projects/${PROJECT}/agents/default_agent/sessions`, {});
+    sid = ((await made.json()) as SessionCreateResponse).session.sessionId;
+  };
+  it("a message whose run had not begun when the server died comes back", async () => {
+    await besideSlowTools();
+    await send("the first words");
+    await send("and more", { queueIfBusy: true });
+
+    const next = await afterCrash();
+
+    expect(await transcript(next.api)).toEqual([]);
+    const back = (await snapshot(next.api)).returnedSteering!;
+    expect(back).toMatchObject([{ text: "the first words" }, { text: "and more" }]);
+    expect((await takeBack(back[0]!.id, next.api)).body).toMatchObject({ text: "the first words" });
+    expect((await snapshot(next.api)).returnedSteering).toEqual([back[1]]);
+    expect(mock.requests).toHaveLength(1);
   });
 
   it("what the harness queued for itself is not handed to anybody", async () => {

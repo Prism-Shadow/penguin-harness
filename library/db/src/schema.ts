@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at    TEXT NOT NULL
 );                                            -- the Session's SOURCE (user/api/schedule/subagent/cli/company) is NOT stored: session_meta in the Trace is the single source of truth (see runtime/session-sources.ts); "client" is a different, DB-only axis (who created the row), read for the source only where the Trace records none ('org' → company)
 CREATE INDEX IF NOT EXISTS idx_sessions_agent_created ON sessions(project_id, agent_id, created_at DESC);
-CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent to a busy Session and no run has recorded yet; the runtime's queues are the live copy, these rows are what a stopped server leaves of them
+CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent and no run has recorded yet; the runtime's queues are the live copy, these rows are what a stopped server leaves of them
   seq        INTEGER PRIMARY KEY AUTOINCREMENT,
   id         TEXT NOT NULL UNIQUE,            -- the recall handle, as task_state names it
   session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,
