@@ -4003,7 +4003,7 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议行的按钮：带着这条建议的提示词打开 AI 创建对话框。 */
+    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
     useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",

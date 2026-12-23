@@ -53,7 +53,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
-import { ApiError, S, failureOf, failureWords } from "@prismshadow/penguin-web/internal";
+import { ApiError, PluginIcon, S, failureOf, failureWords } from "@prismshadow/penguin-web/internal";
 import {
   buildPluginImportPrompt,
   isNpmPluginName,
@@ -461,6 +461,7 @@ export function ImportPluginTabs({
         <AiExamples
           examples={S.plugins.importExamples.map((example) => ({
             ...example,
+            icon: <PluginIcon plugin={{ package: `@penguinharness/${example.key}` }} size={32} />,
             prompt: `https://github.com/Prism-Shadow/penguin-harness/tree/main/plugins/${example.key}`,
           }))}
           value={source}
