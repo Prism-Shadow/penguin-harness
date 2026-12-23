@@ -5,18 +5,23 @@
  * defaults, never from this server's; the Project's own approval mode rides the same block, which
  * every machine holds a copy of.
  *
- * A create request names an approval mode only when it is a choice — the person's pick, or the
- * Project's — and leaves it out otherwise: the server then starts the Session from its own
- * default preset, which is exactly the default the menu shows here. Sending that default back
- * would pin whatever this page last read, from whichever server it read it, over the default of
- * the server the Session actually runs on.
+ * A create request names what the person picked and leaves the rest to the server, which applies the
+ * Project's mode and its own default preset as they are by then. Sending the defaults back would
+ * pin whatever this page last read over a stricter setting made since. A looser one made since is
+ * the other way round: nobody at this page has seen it, so the request also says what the button
+ * showed, and the server starts the Session no looser than that (requestedPermission).
  *
  * A block that is late or could not be read is not known, which is never the same as a block with
  * nothing in it: nobody can say then that the Project has no approval mode of its own.
  */
 import { useCallback, useEffect, useState } from "react";
-import type { ApprovalMode, ChatDefaultsDto } from "@prismshadow/penguin-server/api";
-import { api } from "@prismshadow/penguin-web/internal";
+import type {
+  ApprovalMode,
+  ChatDefaultsDto,
+  SessionCreateRequest,
+  SessionSandbox,
+} from "@prismshadow/penguin-server/api";
+import { UNCONFINED, api, useReadAgainOnReturn } from "@prismshadow/penguin-web/internal";
 
 /** The waits before a failed read is tried again, ms. After the last try it has failed. */
 const READ_AGAIN_MS = [1_000, 2_000, 4_000];
@@ -53,7 +58,8 @@ const unanswered = (machine: string | null): TargetDefaults => ({
  * The new-chat defaults of `machine`, asked while `reachable`, again after a failed try, and again
  * on `reload` (after a save changed them, or when someone wants them tried once more). Only the
  * answer for the machine asked for now is ever returned: one that lands after the draft moved to
- * another machine is dropped. `adopt` takes a block a save just answered with, which is fresher than
+ * another machine is dropped. When the person comes back to the page it is asked again too, the
+ * old answer standing until then. `adopt` takes a block a save just answered with, which is fresher than
  * any read started before it, and asks again for what a save does not say (the sandbox view).
  */
 export function useTargetDefaults(
@@ -90,6 +96,8 @@ export function useTargetDefaults(
       window.clearTimeout(timer);
     };
   }, [projectId, machine, reachable, round]);
+  const readAgain = useCallback(() => setRound((n) => n + 1), []);
+  useReadAgainOnReturn(readAgain, reachable);
   // Asked again because what it said changed: until it answers, the old answer is no longer it.
   const reload = useCallback(() => {
     setHeld((prev) => ({ ...unanswered(prev.machine), last: prev.last }));
@@ -103,35 +111,86 @@ export function useTargetDefaults(
   return { defaults: held.machine === machine ? held : unanswered(machine), reload, adopt };
 }
 
+/** What a Session may do on its own, in the two halves the permission button shows. */
+export interface DraftPermission {
+  approvalMode: ApprovalMode;
+  sandbox: Pick<SessionSandbox, "mode" | "network">;
+}
+
+/** What the person picked of it: the approval mode null, the sandbox empty while nobody has. */
+export interface PermissionPicked {
+  approvalMode: ApprovalMode | null;
+  sandbox: Partial<SessionSandbox>;
+}
+
+/** What `server` starts a Session with that names nothing, in a Project whose mode is `mode`. */
+const startsWith = (mode: ApprovalMode | undefined, server: ChatDefaultsDto): DraftPermission => ({
+  approvalMode: mode ?? server.sandbox?.defaultApprovalMode ?? "allow-all",
+  sandbox: server.sandbox ?? UNCONFINED,
+});
+
 /**
- * The approval mode a draft's create request names: the person's pick, else the Project's.
- * `project` is this server's block, which the machines' copies come from: a copy made before the
- * mode was last changed does not bring the old one back. Undefined lets the server running the
- * Session start it from its own default preset.
+ * What the permission button shows: the person's pick, else what the target server would start the
+ * Session with. `project` is this server's block, which the machines' copies come from: a copy made
+ * before the mode was last changed does not bring the old one back. Null until the target and the
+ * Project's own block have answered, so the button never draws a level borrowed from another
+ * server.
  */
-export function requestedApproval(
-  pick: ApprovalMode | null,
+export function shownPermission(
+  picked: PermissionPicked,
   target: TargetDefaults,
   project: ChatDefaultsDto | null,
-): ApprovalMode | undefined {
-  if (pick !== null) return pick;
-  return project?.approvalMode ?? target.answer?.approvalMode;
+): DraftPermission | null {
+  if (target.answer === null || project === null) return null;
+  const start = startsWith(project.approvalMode ?? target.answer.approvalMode, target.answer);
+  return {
+    approvalMode: picked.approvalMode ?? start.approvalMode,
+    sandbox: { ...start.sandbox, ...picked.sandbox },
+  };
+}
+
+/** The loosest mode first. */
+const APPROVALS: readonly ApprovalMode[] = ["allow-all", "read-only", "always-ask", "deny-all"];
+
+/**
+ * The mode a create on a machine names when nobody picked one: the machine applies its own copy of
+ * the Project's, which can be older. An older machine also passes over `noLooserThan`, so a mode
+ * looser than the button showed is named as it was shown.
+ */
+async function modeForMachine(
+  projectId: string,
+  shown: DraftPermission | null,
+): Promise<ApprovalMode | undefined> {
+  const now = (await api.getChatDefaults(projectId, null)).approvalMode;
+  if (now === undefined || shown === null) return now;
+  const held = APPROVALS.indexOf(now) < APPROVALS.indexOf(shown.approvalMode);
+  return held ? shown.approvalMode : now;
 }
 
 /**
- * The approval mode the permission button shows: the request's, else the target's default
- * preset's, else the server's own fallback. Null until the target and the Project's own block have
- * answered, so the button never draws a mode borrowed from another server.
+ * What a draft's create request says: the person's pick, and for the halves nobody picked, what the
+ * button showed when the message was sent, which the Session is not to be looser than.
  */
-export function shownApproval(
-  pick: ApprovalMode | null,
-  target: TargetDefaults,
-  project: ChatDefaultsDto | null,
-): ApprovalMode | null {
-  if (target.answer === null || project === null) return null;
-  return (
-    requestedApproval(pick, target, project) ??
-    target.answer.sandbox?.defaultApprovalMode ??
-    "allow-all"
-  );
+export async function requestedPermission(
+  projectId: string,
+  machine: string | null,
+  picked: PermissionPicked,
+  shown: DraftPermission | null,
+): Promise<Pick<SessionCreateRequest, "approvalMode" | "sandbox" | "noLooserThan">> {
+  const approvalMode =
+    picked.approvalMode ?? (machine === null ? undefined : await modeForMachine(projectId, shown));
+  const { mode, network } = picked.sandbox;
+  const sandbox = {
+    ...(shown && mode === undefined ? { mode: shown.sandbox.mode } : {}),
+    ...(shown && network === undefined ? { network: shown.sandbox.network } : {}),
+  };
+  const noLooserThan = {
+    ...(shown && picked.approvalMode === null ? { approvalMode: shown.approvalMode } : {}),
+    ...(Object.keys(sandbox).length > 0 ? { sandbox } : {}),
+  };
+  return {
+    ...(approvalMode === undefined ? {} : { approvalMode }),
+    ...(Object.keys(picked.sandbox).length > 0 ? { sandbox: picked.sandbox } : {}),
+    ...(Object.keys(noLooserThan).length > 0 ? { noLooserThan } : {}),
+  };
 }

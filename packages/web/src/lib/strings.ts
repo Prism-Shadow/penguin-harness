@@ -2431,6 +2431,9 @@ export const zh = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `Project 配置文件中有当前版本不认识的设置，不起作用：${keys.join("、")}。保存会去掉它们。`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
@@ -3524,6 +3527,9 @@ export const zh = {
       upstream_failed: "Provider 没有返回余额",
       unsupported: "该分组不支持查询余额",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `不查询余额：该分组的请求发往其他地址，而非 ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => `（HTTP ${status}）`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -5574,6 +5580,25 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "Agent 的说明：",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
+    approvalStart: "开头在上方",
+    approvalNoArguments: "调用时没有参数",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "参数原文",
+    approvalEmpty: "空",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `下面还有 ${rows} 行`,
+    showWhole: "全部显示",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "已批准",
     approvedByYou: "你已批准",
@@ -6382,6 +6407,20 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "等待发送",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady: "还没取到这个 Project 的模型，消息还在输入框里，稍后再发送。",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "正在确认消息是否送达",
+    answerLost: "连接中断，正在确认消息是否送达。",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "消息没有送达，还在输入框里。",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent: "连接中断，消息可能已经送达。可以再发一次，不会重复。",
+    notSentInNewChat: "消息没有发出，还在「新建对话」里。",
+    notSentInDrafts: "消息没有发出，已存为侧栏里的草稿。",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
     /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
