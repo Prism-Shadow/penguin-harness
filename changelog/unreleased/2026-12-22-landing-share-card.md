@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `landing`
-- **PR:** [#0](https://github.com/Prism-Shadow/penguin-harness/pull/0)
+- **PR:** [#2407](https://github.com/Prism-Shadow/penguin-harness/pull/2407)
 
 [中文版](2026-12-22-landing-share-card.zh.md)
 
