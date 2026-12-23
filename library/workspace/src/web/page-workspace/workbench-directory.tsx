@@ -79,6 +79,7 @@ export function WorkbenchDirectory({ path }: { path: string }) {
   return (
     <section
       aria-label={S.pageWorkspace.workbenches}
+      data-wallpaper-surface="canvas"
       className="h-full overflow-auto bg-background p-4"
     >
       <h2 className="mb-3 text-sm font-semibold">{S.pageWorkspace.workbenches}</h2>

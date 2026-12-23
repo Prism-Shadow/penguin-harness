@@ -24,7 +24,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { RotateCcwIcon } from "lucide-react";
 import type { Failure } from "@prismshadow/penguin-ui";
-import { S, failureWords } from "@prismshadow/penguin-web/internal";
+import { S, apiErrorText, failureWords } from "@prismshadow/penguin-web/internal";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { logText, type RunLogLine } from "./install-run";
 import { InstallIcon } from "./plugin-install-flow";
@@ -77,7 +77,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
       try {
         why = await step.run(write);
       } catch (e) {
-        why = e instanceof Error ? e.message : String(e);
+        why = apiErrorText(e);
       }
       if (why !== null) {
         write(words.log.failed(step.name, why));

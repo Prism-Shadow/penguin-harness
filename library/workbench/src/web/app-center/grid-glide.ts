@@ -63,6 +63,7 @@ export function useGridGlide(ref: RefObject<HTMLElement | null>, order: string):
       const glide = tile.animate({ transform: [`translate(${dx}px, ${dy}px)`, "none"] }, timing);
       gliding.current.push(glide);
       if (Math.hypot(dx, dy) < furthest) continue;
+      /* ui-allow raw-z-index: over its neighbours in the grid only, and only while it glides */
       tile.style.zIndex = "1";
       glide.addEventListener("finish", () => {
         tile.style.zIndex = "";

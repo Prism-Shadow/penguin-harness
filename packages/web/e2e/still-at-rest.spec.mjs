@@ -16,7 +16,8 @@
  *   text stands where it stood.
  * - A row that folds under the screen's edge brings the next ones in, though nobody scrolled.
  *
- * The places are shared out over several tabs, so the seconds of rest run side by side.
+ * The places are shared out over several tabs, so the seconds of rest run side by side. The tests
+ * need nothing of each other: `--workers=2` runs the two text sizes at the same time.
  */
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -36,12 +37,16 @@ const BUSY = 0.3;
 // No trace: it takes pictures of the page, which is work the page is to be free of here.
 test.use({ viewport: { width: 1180, height: 760 }, trace: "off" });
 
-let sessionId;
+test.describe.configure({ mode: "parallel" });
 
-/** Signs in and answers the long conversation, made once for the whole file. */
-async function conversation(page) {
-  await provisionAndLogin(page.request, "restuser", "password123");
-  if (sessionId !== undefined) return sessionId;
+/** The long conversation of each text size, which belongs to the account: made once. */
+const conversations = new Map();
+
+/** Signs in as this text size's reader and answers with their long conversation. */
+async function conversation(page, size) {
+  await provisionAndLogin(page.request, `rest_${size}`, "password123");
+  await setAccountPrefs(page.request, { textSize: size });
+  if (conversations.has(size)) return conversations.get(size);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
   const model = { ...MODEL, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 1_000_000 };
@@ -69,7 +74,7 @@ async function conversation(page) {
       ).ok();
     await expect.poll(sent, { timeout: 60_000, intervals: [40] }).toBe(true);
   }
-  sessionId = id;
+  conversations.set(size, id);
   return id;
 }
 
@@ -94,6 +99,20 @@ async function open(page, id) {
         const row = rows().find((el) => el.getBoundingClientRect().bottom > top + 40);
         return { row, at: row.getBoundingClientRect().top - top };
       },
+      /**
+       * `look`'s answer as the next frame is painted: after the page's own observers, which may have
+       * put right what a script saw before them.
+       */
+      painted: (look) =>
+        new Promise((done) =>
+          requestAnimationFrame(() => {
+            const frame = new ResizeObserver(() => {
+              frame.disconnect();
+              done(look());
+            });
+            frame.observe(scroller);
+          }),
+        ),
       /** Does nothing for `ms`: how often the mounted rows changed, and how far the text went. */
       watch: async (ms) => {
         let last = mounted();
@@ -104,12 +123,14 @@ async function open(page, id) {
           last = now;
         });
         watcher.observe(content, { childList: true });
-        const { row, at } = window.rest.read();
+        const { painted, read } = window.rest;
+        const { row, at } = await painted(read);
         const top = scroller.getBoundingClientRect().top;
         let moved = 0;
         for (const until = performance.now() + ms; performance.now() < until;) {
           await new Promise((done) => setTimeout(done, 25));
-          moved = Math.max(moved, Math.abs(row.getBoundingClientRect().top - top - at));
+          const now = await painted(() => row.getBoundingClientRect().top - top);
+          moved = Math.max(moved, Math.abs(now - at));
         }
         watcher.disconnect();
         return { changes, moved, mounted: last };
@@ -156,8 +177,7 @@ for (const [size, direction] of [
     context,
   }) => {
     test.setTimeout(600_000);
-    const id = await conversation(page);
-    await setAccountPrefs(page.request, { textSize: size });
+    const id = await conversation(page, size);
     const each = Math.ceil(SPAN / STEP / TABS);
     const restless = [];
     let places = 0;
@@ -201,8 +221,7 @@ for (const [size, direction] of [
 
 test("rows that leave and come back take the room they had", async ({ page }) => {
   test.setTimeout(300_000);
-  const id = await conversation(page);
-  await setAccountPrefs(page.request, { textSize: "m" });
+  const id = await conversation(page, "m");
   await open(page, id);
   const place = () =>
     page.evaluate(() => {
@@ -254,8 +273,7 @@ test("rows that leave and come back take the room they had", async ({ page }) =>
 
 test("rows that fold under the screen's edge bring the next ones in", async ({ page }) => {
   test.setTimeout(300_000);
-  const id = await conversation(page);
-  await setAccountPrefs(page.request, { textSize: "m" });
+  const id = await conversation(page, "m");
   await open(page, id);
   await wheel(page, -5000);
   await page.waitForTimeout(300);
