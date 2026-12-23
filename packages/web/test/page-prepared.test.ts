@@ -3,8 +3,9 @@
  * A conversation that is still being prepared (lib/page-workspace.tsx, lib/page-asked.ts), with the
  * page on screen standing until it is whole.
  *
- * - The page on screen is left from the press on: it holds no keyboard, also before the new address
- *   is rendered, and a key that nobody takes does not reach what listens for it there.
+ * - The page on screen is left from the press on, also before the new address is rendered: the
+ *   keyboard is with the box that holds what is typed for the next one (type-ahead.ts in
+ *   library/session), and a key that nobody takes does not reach what listens for it there.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
@@ -57,6 +58,9 @@ afterEach(async () => {
   localStorage.clear();
 });
 
+/** The conversation whose words the box with the keyboard holds, before its own is there. */
+const typedFor = () => (document.activeElement as HTMLElement).dataset.nextMessage;
+
 const mountPages = async () => {
   const router = await mountAgentApp(h("p"), {
     route: "/apps",
@@ -82,9 +86,10 @@ it("leaves the page on screen before the new address is rendered", async () => {
   await run(() => router.navigate("/chat/held"));
   expect(page("chat:here")!.dataset.pane).toBe("full");
   expect(page("chat:held")).toBeNull();
-  expect(document.activeElement).toBe(document.body);
+  expect(typedFor()).toBe("held");
   await run(() => words.focus());
-  expect(document.activeElement).toBe(document.body);
+  expect(typedFor()).toBe("held");
+  await run(() => (document.activeElement as HTMLElement).blur());
   press("Escape");
   press("a");
   expect(heard).toEqual([]);
@@ -159,10 +164,11 @@ it("leaves the page on screen at the press, and never shows one that was pressed
 
   await run(() => router.navigate("/chat/slow"));
   expect(page("chat:here")!.dataset.pane).toBe("full");
-  expect(document.activeElement).toBe(document.body);
+  expect(typedFor()).toBe("slow");
 
   await run(() => router.navigate("/chat/next"));
   expect(page("chat:next")!.dataset.pane).toBe("full");
+  expect(typedFor()).toBe("next");
   await run(() => ready());
   expect(page("chat:next")!.dataset.pane).toBe("full");
   expect(shown).toEqual(["chat:here", "chat:next"]);

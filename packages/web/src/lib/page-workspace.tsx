@@ -24,7 +24,8 @@ import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
 import { useSessionsStore, useSessionTitle } from "../state/sessions";
-import { addressIsAhead, askForPages, goAhead, pagesAsked } from "./page-asked";
+import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { addressIsAhead, askForPages, goAhead, holdWhatIsTyped, pagesAsked } from "./page-asked";
 import {
   closePage,
   emptyLayout,
@@ -227,9 +228,16 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   // of that address has been left already.
   const router = useContext(RouterContext)?.router;
   const shownKey = useRef(location.key);
+  const followed = useRef<string | undefined>(location.key);
   const follow = useCallback(() => {
     const to = router?.state.location;
-    goAhead(!to || to.key === shownKey.current ? null : { session: addressedSession(to) });
+    const session = to ? addressedSession(to) : null;
+    goAhead(!to || to.key === shownKey.current ? null : { session });
+    // Only the conversation that is addressed now may have the keyboard before it is there. The
+    // router also reports what is no new address.
+    if (to && to.key !== followed.current) endTyping((id) => id !== session);
+    followed.current = to?.key;
+    holdWhatIsTyped();
   }, [router]);
   useLayoutEffect(() => router?.subscribe(follow), [router, follow]);
   // A key pressed while a conversation is being prepared is meant for that one: it is brought at

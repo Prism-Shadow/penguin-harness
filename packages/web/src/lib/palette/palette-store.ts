@@ -25,6 +25,7 @@ let trigger: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 /** Closed, and still fading from the screen with the keyboard in its field. */
 let leaving = false;
+export const paletteLeaving = () => leaving;
 const afterwards = new Set<() => void>();
 /** Puts the caret in the drawn panel's field; null while no panel is drawn. */
 let takeCaret: (() => void) | null = null;

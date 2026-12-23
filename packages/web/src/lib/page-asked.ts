@@ -1,12 +1,14 @@
 /**
  * The page on screen while another is on its way (page-workspace.tsx). It is drawn as it was until
  * the new one is whole, but it has been left: from the press on it takes no press and no keyboard
- * (page-slot.tsx), so nothing meant for the new conversation is written or sent in the old one.
+ * (page-slot.tsx), so nothing meant for the new conversation is written or sent in the old one: a
+ * box that stands in for the new one's holds it until then (type-ahead.ts in library/session).
  *
  * First the router has the new address and React has yet to render it (`ahead`); then the address is
  * there, and its conversation is still being prepared (`asked`).
  */
 import { useCallback, useContext, useSyncExternalStore } from "react";
+import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { PageIdentity } from "./page-focus";
 import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
 
@@ -33,6 +35,15 @@ export function goAhead(to: { session: string | null } | null): void {
 }
 export const addressIsAhead = () => ahead !== null;
 
+/** Has what is typed from now on held for the conversation that is on its way, if one is. */
+export function holdWhatIsTyped(): void {
+  const coming = asked?.pages.find(
+    ({ id, kind }) => kind === "session" && asked!.visible.includes(id),
+  );
+  const session = ahead !== null ? ahead.session : coming && pageSessionId(coming);
+  if (session) holdWords(session);
+}
+
 function isLeft(page: OpenPage | undefined): boolean {
   if (page === undefined) return false;
   if (ahead !== null && page.kind === "session") return pageSessionId(page) !== ahead.session;
@@ -51,6 +62,12 @@ export function usePageLeft(page: OpenPage | undefined): boolean {
     () => isLeft(page),
     () => false,
   );
+}
+
+/** The conversation of the page around the caller, New chat's included. */
+export function usePageSession(): string | null {
+  const page = useContext(PageIdentity);
+  return page?.kind === "session" ? pageSessionId(page) : null;
 }
 
 /**

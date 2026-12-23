@@ -18,6 +18,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layer } from "@prismshadow/penguin-ui";
+import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { askForPages } from "../src/lib/page-asked";
 import { usePageArrival } from "../src/lib/page-focus";
 import type { OpenPage } from "../src/lib/page-layout";
@@ -148,9 +149,11 @@ describe("PageSlot", () => {
     ask([b.id, app.id]);
     expect(arrivals[a.id]).toBe(before);
     expect(document.activeElement).toBe(document.body);
-    // The search panel closes, and gives the keyboard back to where it was.
+    // The search panel closes, and gives the keyboard back to where it was: from there it goes to
+    // the box that holds what is typed for the other one.
     act(() => words.focus());
-    expect(document.activeElement).toBe(document.body);
+    const { nextMessage } = (document.activeElement as HTMLElement).dataset;
+    expect(b.id).toBe(`chat:${nextMessage}`);
     let pressed = 0;
     words.addEventListener("click", () => (pressed += 1));
     act(() => words.click());
@@ -167,6 +170,7 @@ describe("PageSlot", () => {
     expect(arrivals[a.id]).toBe(before + 1);
     ask(null);
     expect(arrivals[a.id]).toBe(before + 1);
+    endTyping(() => true);
   });
 
   it("hides the page that left once the arriving one has faded in", () => {
