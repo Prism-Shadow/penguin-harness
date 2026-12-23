@@ -1830,6 +1830,8 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
+  // Each message to the demo is answered at once, so nobody has to ask what became of one.
+  .get("/api/sessions/:sessionId/sent/:messageKey", () => ({ keptMs: 0 }))
   // No demo run hands a message back, so there is none to read.
   .get("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "This message is no longer waiting for the composer."),
