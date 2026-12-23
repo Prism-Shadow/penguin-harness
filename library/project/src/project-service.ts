@@ -49,6 +49,7 @@ import type {
   ProjectAppSeeds,
   ProjectDataMigrationLedger,
   ProjectOrgCache,
+  ProjectWorkbenches,
 } from "./ports.js";
 import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
 import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
@@ -89,6 +90,8 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
   @Use() private readonly orgCache!: ProjectOrgCache;
+  /** The loaded workbenches and folder watchers of the Project's Agents. */
+  @Use() private readonly workbenches!: ProjectWorkbenches;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** What destroying a Project needs of the session runtime — declared at the consumer. */
   @Use() private readonly manager!: ProjectRuns;
@@ -370,6 +373,8 @@ export class ProjectService implements ProjectLifecycle {
     this.agentApi.deleteByProject(projectId);
     this.orgCache.deleteProject(projectId);
     this.traceIndex.removeProject(projectId);
+    // After the records, so no request can load one again; before the folder they are open in.
+    await this.workbenches.releaseProject(projectId);
     const skipped = await removeTree(projectDir(this.root, projectId));
     // The link at its old place, from the migration or from linkOldPlace, now reaches nothing.
     await unlinkProjectOldPlace(this.root, projectId).catch(() => {});

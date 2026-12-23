@@ -95,3 +95,13 @@ export abstract class ProjectMachines {
 export abstract class ProjectOrgCache {
   abstract deleteProject(projectId: string): void;
 }
+
+/**
+ * What the server holds open for a Project's workbenches, as Project destruction lets go of it
+ * before the folder goes. The server's `Workbenches` satisfies this structurally (the assembly
+ * binds it).
+ */
+@Interface()
+export abstract class ProjectWorkbenches {
+  abstract releaseProject(projectId: string): Promise<void>;
+}

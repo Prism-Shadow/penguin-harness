@@ -8,6 +8,7 @@
  *   `benchmark-design` and `agent-evaluation` Skills.
  * - The first request loads it, which writes the seeds and `.seeded` into the Agent's workbench
  *   data; the Example Benchmark is listed from there.
+ * - A Project deleted and made again under the same id has them too.
  * - A member (not the owner) creates a Benchmark by hand and deletes it; a package exported and
  *   imported again is the same Benchmark; a case's statement files are listed; an overwriting
  *   import while an evaluation runs is refused 409 `benchmark_busy`.
@@ -110,6 +111,27 @@ describe("the Self-Evolution Workbench of a new Project", { timeout: 120_000 }, 
     await expect(
       fs.access(path.join(dataDir(), "example-benchmark", "benchmark_config.toml")),
     ).resolves.toBeUndefined();
+  });
+
+  it("comes with its Benchmarks in a Project made again under a deleted Project's id", async () => {
+    const again = "ada-again";
+    const create = async () => {
+      const res = await owner.post("/api/projects", { projectId: again, name: "Again" });
+      expect(res.status, await res.text()).toBe(201);
+    };
+    const ids = async () => {
+      const res = await owner.get(
+        `/api/projects/${again}/agents/default_agent/workbenches/benchmark/api/benchmarks`,
+      );
+      expect(res.status, await res.clone().text()).toBe(200);
+      return ((await res.json()) as Listed).benchmarks.map((b) => b.id);
+    };
+    await create();
+    expect(await ids()).toContain("example-benchmark");
+    expect((await owner.delete(`/api/projects/${again}`)).status).toBeLessThan(300);
+
+    await create();
+    expect(await ids()).toContain("example-benchmark");
   });
 
   it("lets a member create a Benchmark by hand and delete it", async () => {

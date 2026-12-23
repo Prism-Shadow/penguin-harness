@@ -139,6 +139,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     errorRecorder,
     schedules: { deleteByProject: () => undefined },
     orgCache: { deleteProject: () => undefined },
+    workbenches: { releaseProject: async () => undefined },
     projectConfig: projectConfigService,
     manager: { abortProject: () => [] as Promise<void>[] },
     traceIndex: { removeProject: () => undefined },
