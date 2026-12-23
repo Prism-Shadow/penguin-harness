@@ -133,6 +133,17 @@ describe("a task whose result can be made better", () => {
     expect(stage.version()).toBe(4);
   });
 
+  it("gives a round as good as a perfect one that was refused two judges of its own", () => {
+    const report = stage.session().evolve(TASK, {
+      ...BETTER,
+      rounds: [16, 16],
+      files: (_, nth) => ({ "note.txt": `written ${nth}` }),
+      confirms: [0, -10, 0, 0],
+    });
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(prop(report, "versions")).toEqual(["First", "Round 1", "Round 2"]);
+  });
+
   it("writes a habit to the end of AGENTS.md and leaves what was there alone", () => {
     const { meta } = skillLesson();
     stage.session().evolve(TASK, {

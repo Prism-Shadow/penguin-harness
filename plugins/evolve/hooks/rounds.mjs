@@ -318,7 +318,9 @@ function scoreRound(run, c, round) {
   const sheets = judge(run, c, `${c.at}score-${round.n}`, steps, { count: 1, causes: true });
   if (!sheets) return false;
   const [{ scores, of, unsure }] = sheets;
-  const { better } = gained(c.standard, scores[c.best.step], scores[round.step]);
+  const better =
+    gained(c.standard, scores[c.best.step], scores[round.step]).better ||
+    asGoodAsRefuted(c, scores, round.step);
   Object.assign(round, {
     scored: true,
     helped: better,
@@ -333,6 +335,20 @@ function scoreRound(run, c, round) {
   c.start_score = scores[c.base];
   return true;
 }
+/**
+ * Nothing scores above a result that has all the points. Where such a one was not confirmed, the
+ * next that is as good, and ahead of the baseline, gets its own two judges.
+ */
+function asGoodAsRefuted(c, scores, step) {
+  const best = scores[c.best.step].total;
+  return (
+    Boolean(c.refuted?.includes(c.best.step)) &&
+    FULL - best <= LITTLE &&
+    scores[step].total >= best &&
+    gained(c.standard, scores[c.base], scores[step]).better
+  );
+}
+
 /** Whether the best result is far enough ahead of the baseline to have that confirmed. */
 function worthConfirming(c) {
   if (c.best.step === c.base || c.refuted?.includes(c.best.step)) return false;

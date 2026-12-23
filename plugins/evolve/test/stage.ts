@@ -84,7 +84,7 @@ export interface Script {
   adds?: string;
   accounts?: { part: string; without: string }[];
   /** What the two judges who confirm a gain see differently in an improved result. */
-  confirms?: [number, number];
+  confirms?: number[];
   /** Tries of the current version at the other tasks, by task: 8 when absent. */
   without?: number[];
   /** Tries with the lesson: 12 when absent. */
@@ -331,7 +331,7 @@ export class Stage {
       const file = path.join(dir, "scores.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       const letters = fs.readdirSync(dir).filter((name) => /^[A-H]$/.test(name));
-      const bias = sheet.ranking ? (script.confirms?.[this.counts.confirms++ % 2] ?? 0) : 0;
+      const bias = sheet.ranking ? this.leaning(script) : 0;
       const quality = Object.fromEntries(
         letters.map((letter) => {
           const improved = read(path.join(dir, letter, "answer.md"))!.includes("improved");
@@ -363,6 +363,11 @@ export class Stage {
       write(file, meant);
     }
     this.finish(dir);
+  }
+
+  /** By how much the next confirming judge sees an improved answer differently. */
+  private leaning({ confirms = [0] }: Script) {
+    return confirms[this.counts.confirms++ % confirms.length]!;
   }
 
   /** What an expert would still change: something that matters until the last level is reached. */
