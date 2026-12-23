@@ -213,7 +213,10 @@ test("the open file stays at what is being read as the window gets narrow and wi
   const text = page.locator('[data-testid="dock"] [data-slot="document-reader-body"]:visible');
   /** How many characters of the document stand before the one at the reader's top edge. */
   const read = () =>
-    text.evaluate((box) => {
+    text.evaluateAll((boxes) => {
+      // While the layout changes, the one that leaves is still there: read again.
+      if (boxes.length !== 1) return NaN;
+      const [box] = boxes;
       const { left, top } = box.getBoundingClientRect();
       const at = document.caretRangeFromPoint(left + 60, top + 4);
       // No text there while the panel is on its way: read again.
