@@ -11,10 +11,11 @@
  * A page whose draft is not stored has only its box. The message stays on the server until it has been
  * sent from there, and the page goes on taking it, so that no other page does.
  *
- * A person may have the conversation open on several devices. The server lets one page at a time take
- * a message, and the others ask again later, in case that page went away.
+ * A person may have the conversation open on several devices, and in several windows of one browser.
+ * The server lets one browser at a time take a message, and the browser one window at a time. The
+ * others ask again later, in case that one went away.
  */
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import { api, ApiError, randomHex, toastApiError } from "@prismshadow/penguin-web/internal";
 import type { useSessionDraft } from "./use-session-draft";
@@ -31,6 +32,11 @@ export interface ReturnedMessages {
   putInDraft: (id: string, text: string) => void;
   /** The server need not keep it any longer; false when it did not hear that, or still must. */
   letGo: (id: string) => Promise<boolean>;
+  /**
+   * Runs `take` while no other window of this browser is at the same message; false when one is. A
+   * message that only this page's box has keeps the other windows off it for as long as that is so.
+   */
+  alone: (id: string, take: () => Promise<void>) => Promise<boolean>;
 }
 
 /**
@@ -44,21 +50,31 @@ type Draft = Pick<
   "whereIs" | "holds" | "isStored" | "takeBack" | "confirmTaken"
 >;
 
-const TAB_KEY = "penguin.tab";
+const NAME_KEY = "penguin.takesBackAs";
 
 const has = (e: unknown, status: number) => e instanceof ApiError && e.status === status;
 
-/** The name this tab takes messages under. It is the same after a reload. */
-let tab = "";
-function tabName(): string {
+/** Absent on a page served over plain http. */
+const locksOf = () => (navigator as { locks?: LockManager }).locks;
+
+/**
+ * The name this page takes messages under, the same after a reload. Where the browser has locks they
+ * tell its windows apart, and all of them have one name: what one of them leaves, the next one takes at
+ * once. Elsewhere each tab has its own, and in a tab that shows the conversation twice, so has the page
+ * that does not store its draft.
+ */
+let name = "";
+function takerName(isStored: boolean): string {
+  const locked = locksOf() !== undefined;
   try {
-    tab ||= sessionStorage.getItem(TAB_KEY) ?? "";
-    tab ||= randomHex(16);
-    sessionStorage.setItem(TAB_KEY, tab);
+    const storage = locked ? localStorage : sessionStorage;
+    name = storage.getItem(NAME_KEY) ?? (name || randomHex(16));
+    storage.setItem(NAME_KEY, name);
   } catch {
     // Site data is blocked: the name lasts as long as the page.
+    name ||= randomHex(16);
   }
-  return tab;
+  return locked || isStored ? name : `${name}-unstored`;
 }
 
 export function useReturnedMessages(
@@ -68,17 +84,16 @@ export function useReturnedMessages(
   onSettled?: (id: string) => void,
 ): ReturnedMessages {
   const { whereIs, holds, isStored, takeBack, confirmTaken } = draft;
-  // One window can show the conversation twice, in a page that stores its draft and one that doesn't.
-  const page = () => (isStored ? tabName() : `${tabName()}-unstored`);
-  const pageRef = useRef(page);
-  pageRef.current = page;
+  const storedRef = useRef(isStored);
+  storedRef.current = isStored;
   /** Those whose fault has been shown: it is not shown again with each attempt. */
   const told = useRef(new Set<string>());
   const read = useCallback(
     async (id: string) => {
       if (sessionId === null) return null;
       try {
-        return await api.readReturned(sessionId, id, pageRef.current()).catch((e: unknown) => {
+        const taker = takerName(storedRef.current);
+        return await api.readReturned(sessionId, id, taker).catch((e: unknown) => {
           // A server from before this: there a message comes with the request that removes it.
           if (has(e, 404)) return api.recallSteer(sessionId, id);
           throw e;
@@ -101,12 +116,26 @@ export function useReturnedMessages(
     },
     [takeBack, onSettled],
   );
+  const onlyInBox = useCallback(
+    (id: string) => whereIs(id) === "here" && !holds(id),
+    [whereIs, holds],
+  );
+  /** Those of which this page has the lock, each with what gives it up. */
+  const locked = useRef(new Map<string, () => void>());
+  useEffect(
+    () => () => {
+      const all = locked.current;
+      locked.current = new Map();
+      all.forEach((unlock) => unlock());
+    },
+    [sessionId],
+  );
   const letGo = useCallback(
     async (id: string) => {
       if (sessionId === null) return true;
       onSettled?.(id);
-      if (whereIs(id) === "here" && !holds(id)) {
-        await api.readReturned(sessionId, id, pageRef.current()).catch(() => {});
+      if (onlyInBox(id)) {
+        await api.readReturned(sessionId, id, takerName(storedRef.current)).catch(() => {});
         return false;
       }
       try {
@@ -115,19 +144,35 @@ export function useReturnedMessages(
         if (!has(e, 409) && !has(e, 404)) return false;
       }
       confirmTaken(id);
+      locked.current.get(id)?.();
       return true;
     },
-    [sessionId, whereIs, holds, confirmTaken, onSettled],
+    [sessionId, onlyInBox, confirmTaken, onSettled],
   );
-  return useMemo(() => ({ read, whereIs, putInDraft, letGo }), [read, whereIs, putInDraft, letGo]);
-}
-
-/**
- * Runs `take` while no other window of this browser takes the same message. Where the browser has
- * no locks (a page served over plain http), at once.
- */
-export async function inOneWindow(id: string, take: () => Promise<void>): Promise<void> {
-  const locks = (navigator as { locks?: LockManager }).locks;
-  if (locks === undefined) await take();
-  else await locks.request(`take back ${id}`, take);
+  const alone = useCallback(
+    async (id: string, take: () => Promise<void>) => {
+      const locks = locksOf();
+      const ours = locked.current;
+      if (locks === undefined || ours.has(id)) {
+        await take();
+        return true;
+      }
+      return new Promise<boolean>((resolve, reject) => {
+        const work = async (lock: Lock | null) => {
+          if (lock === null) return resolve(false);
+          await take();
+          resolve(true);
+          if (locked.current !== ours || !onlyInBox(id)) return;
+          await new Promise<void>((unlock) => ours.set(id, unlock));
+          ours.delete(id);
+        };
+        locks.request(`take back ${id}`, { ifAvailable: true }, work).catch(reject);
+      });
+    },
+    [onlyInBox],
+  );
+  return useMemo(
+    () => ({ read, whereIs, putInDraft, letGo, alone }),
+    [read, whereIs, putInDraft, letGo, alone],
+  );
 }

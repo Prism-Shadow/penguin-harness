@@ -14,7 +14,8 @@
  *   when it is offered again, and does not put it into the box a second time.
  * - Given one that another page is taking, this one leaves it alone and asks again a minute later.
  * - Given a page that stores no draft, the server keeps the message until it was sent from the box,
- *   and the page goes on taking it meanwhile.
+ *   and the page goes on taking it meanwhile. No other window of the browser asks for it, and once
+ *   the page has closed the next one has it at once, under the same name.
  * - Given a message that was sent on, nothing of it is put back, also when it had no words.
  * - Given a server that knows only the one request that hands over and removes, that one is used.
  */
@@ -65,6 +66,22 @@ const sent = () =>
   });
 /** Whether the page stores its draft; one beside a tool does not. */
 let stores = true;
+/** Locks as a browser has them, asked for with `ifAvailable`. */
+function browserLocks() {
+  const held = new Set<string>();
+  const locks = {
+    async request(name: string, _: LockOptions, work: LockGrantedCallback<unknown>) {
+      if (held.has(name)) return work(null);
+      held.add(name);
+      try {
+        return await work({ name, mode: "exclusive" });
+      } finally {
+        held.delete(name);
+      }
+    },
+  };
+  Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
+}
 /** The next list of returned messages, as the server's next event brings it. */
 let offer: (list: PendingSteeringInfo[]) => void;
 const listOf = (ids: readonly string[]): PendingSteeringInfo[] =>
@@ -73,7 +90,8 @@ const listOf = (ids: readonly string[]): PendingSteeringInfo[] =>
 function Composer({ offered }: { offered: readonly string[] }) {
   const [list, setList] = useState(() => listOf(offered));
   offer = setList;
-  draft = useSessionDraft(stores ? SESSION : null);
+  const [isStored] = useState(stores);
+  draft = useSessionDraft(isStored ? SESSION : null);
   const props = {
     status: "idle",
     sessionId: SESSION,
@@ -105,6 +123,10 @@ const box = () => document.querySelector("textarea")!.value;
 const stored = () => loadDraft(sessionDraftKey(ADMIN_ME.user.userId, SESSION));
 const message = (text: string) => ({ text, images: [], files: [] });
 
+/** Whether no window is at the message. */
+const free = () =>
+  navigator.locks.request("take back the words", { ifAvailable: true }, async (lock) => !!lock);
+
 let net: FakeFetch;
 /** Answers a request about one of the messages; the rest is the app's own. */
 let answer: (request: FetchRequest, id: string) => Response | Promise<Response>;
@@ -135,6 +157,7 @@ afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "locks");
 });
 
 it("puts them back in the order they were typed, over what is in the box", async () => {
@@ -287,7 +310,7 @@ it("asks under one name, which outlives a reload", async () => {
   await waitFor(() => asked().length === 3);
   expect(names[0]).toMatch(/^[0-9a-f]{16}$/);
   expect(new Set(names).size).toBe(1);
-  expect(sessionStorage.getItem("penguin.tab")).toBe(names[0]);
+  expect(sessionStorage.getItem("penguin.takesBackAs")).toBe(names[0]);
 });
 
 it("asks again in a minute when the server says nothing in between", async () => {
@@ -320,7 +343,7 @@ it("has the server keep a message that only an unstored box has, until it was se
   await run(() => offer(listOf(["the words"])));
   await waitFor(() => asked().length === 3);
   expect(asked()).toEqual(["GET the words", "GET the words", "GET the words"]);
-  expect(names).toEqual(new Set([`${sessionStorage.getItem("penguin.tab")}-unstored`]));
+  expect(names).toEqual(new Set([`${sessionStorage.getItem("penguin.takesBackAs")}-unstored`]));
 
   // After a reload it is there again.
   await unmountAll();
@@ -332,6 +355,49 @@ it("has the server keep a message that only an unstored box has, until it was se
   await run(() => offer(listOf(["the words"])));
   await waitFor(() => asked().length === 6);
   expect(asked().at(-1)).toBe("DELETE the words");
+});
+
+it("keeps the browser's other windows off a message that only an unstored box has", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  browserLocks();
+  const names = new Set<string | null>();
+  const working = answer;
+  answer = (request, id) => {
+    if (request.method === "GET") names.add(request.query.get("page"));
+    return working(request, id);
+  };
+  const boxes = () => [...document.querySelectorAll("textarea")].map((one) => one.value);
+  stores = false;
+  const besideTool = await open("the words");
+  await waitFor(() => asked().length === 2);
+
+  stores = true;
+  await open("the words");
+  await settle();
+  expect(boxes()).toEqual(["the words", ""]);
+  expect(asked()).toEqual(["GET the words", "GET the words"]);
+
+  await besideTool.unmount();
+  const before = asked().length;
+  await run(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_MS));
+  await waitFor(() => asked().length === before + 2);
+  expect(asked().slice(before)).toEqual(["GET the words", "DELETE the words"]);
+  expect(boxes()).toEqual(["the words"]);
+  // One name for all of them: the server would keep another one waiting for minutes.
+  expect(names).toEqual(new Set([localStorage.getItem("penguin.takesBackAs")]));
+});
+
+it("lets the other windows have a message once it was sent from an unstored box", async () => {
+  browserLocks();
+  stores = false;
+  await open("the words");
+  await waitFor(() => asked().length === 2);
+  expect(await free()).toBe(false);
+  await run(sent);
+  await run(() => offer(listOf(["the words"])));
+  await waitFor(() => asked().at(-1) === "DELETE the words");
+  await settle();
+  expect(await free()).toBe(true);
 });
 
 it("puts nothing of a message back that was sent, a picture alone included", async () => {

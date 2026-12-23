@@ -95,6 +95,7 @@ const PREFERENCES: Record<string, string> = {
   "penguin.files.treeWidth": "300",
   "penguin.files.editorWrap": "1",
   "penguin.notifications": "1",
+  "penguin.takesBackAs": "0123456789abcdef",
   "penguin.keybindings": '{"v":1,"linux":{"terminal.close":"Mod+Alt+KeyW"}}',
 };
 
@@ -133,7 +134,6 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
   "penguin.installId": "the marker itself — it is what the comparison reads, never swept",
   "penguin.chatRouteApplied.":
     "sessionStorage: scoped to one tab's history, so it cannot outlive a data root",
-  "penguin.tab": "sessionStorage: one tab's name for itself, so it cannot outlive a data root",
   "penguin.safeMode":
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
   "penguin.settingsVisit":

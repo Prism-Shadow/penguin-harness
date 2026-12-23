@@ -265,7 +265,7 @@ import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
 import { textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
-import { ASK_AGAIN_MS, inOneWindow, type ReturnedMessages } from "./use-returned-messages";
+import { ASK_AGAIN_MS, type ReturnedMessages } from "./use-returned-messages";
 
 import { PermissionSelect } from "./permission-select";
 import { DetailTip } from "./body/detail-tip";
@@ -2016,6 +2016,12 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
+  const askLater = (id: string) =>
+    window.setTimeout(() => {
+      if (!mounted.current || doneIds.current.has(id)) return;
+      asked.current.ids.delete(id);
+      askAgain();
+    }, ASK_AGAIN_MS);
   const takeReturned = async (
     id: string,
     { read, whereIs, putInDraft, letGo }: ReturnedMessages,
@@ -2025,17 +2031,11 @@ export function ChatInput({
       doneIds.current.add(id);
       asked.current.ids.add(id);
     };
-    const later = () =>
-      window.setTimeout(() => {
-        if (!mounted.current || doneIds.current.has(id)) return;
-        asked.current.ids.delete(id);
-        askAgain();
-      }, ASK_AGAIN_MS);
     if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
       const message = await read(id);
       if (!mounted.current) return;
       if (message === null) return done();
-      if (message === "later") return void later();
+      if (message === "later") return void askLater(id);
       if (leavingRef.current) {
         // A message is on its way out of the box: this one is asked for again when that has ended.
         asked.current.ids.delete(id);
@@ -2053,7 +2053,7 @@ export function ChatInput({
     setRecallingId(null);
     await filesSettled();
     if (await letGo(id)) done();
-    else later();
+    else askLater(id);
   };
   const takeReturnedRef = useRef(takeReturned);
   takeReturnedRef.current = takeReturned;
@@ -2065,9 +2065,10 @@ export function ChatInput({
     if (!next) return;
     asked.current.ids.add(next.id);
     setRecallingId(next.id);
-    void inOneWindow(next.id, () => takeReturnedRef.current(next.id, returned)).finally(() =>
-      setRecallingId((id) => (id === next.id ? null : id)),
-    );
+    void returned
+      .alone(next.id, () => takeReturnedRef.current(next.id, returned))
+      .then((ours) => void (ours || askLater(next.id)))
+      .finally(() => setRecallingId((id) => (id === next.id ? null : id)));
   }, [returnedSteering, returned, leaving, recallingId, minutes]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
