@@ -8,9 +8,12 @@
  * are already deleted server-side — keeping the chip would park their only remaining copy
  * behind a Send that can never enable.
  *
+ * A message that came later than older ones goes below their words, as long as the draft begins with
+ * them; after they were changed or sent, it goes on top like any other.
+ *
  * nextReturned: given several messages that came back at once, they end up in the draft in the
  * order they were sent, in front of what was typed since; one already asked for is not asked for
- * again. While one is still awaited, none older than it is taken: it would stand below the late one.
+ * again. While another page is taking one, none older than it is taken.
  *
  * notInTray: a page that went before the server heard that it has a message finds the message offered
  * again. Of what was attached, what the box has already stays as it is and the rest is put to it.
@@ -52,6 +55,21 @@ describe("mergeRecalledDraft — text placement", () => {
     expect(merge({ currentText: "  \n " }).text).toBe("recalled");
     expect(merge({ recalledText: "", currentText: "  " }).text).toBe("");
   });
+
+  it.each([
+    ["alone", "one\ntwo", "one\ntwo\nrecalled"],
+    ["over more", "one\ntwo\ntyped", "one\ntwo\nrecalled\ntyped"],
+    ["continued on their line", "one\ntwo and more\ntyped", "one\ntwo and more\nrecalled\ntyped"],
+    ["changed since", "one\n2\ntyped", "recalled\none\n2\ntyped"],
+    ["sent since", "", "recalled"],
+  ])("goes below the words that were sent before it: %s", (_, currentText, text) => {
+    expect(merge({ currentText, above: "one\ntwo" }).text).toBe(text);
+  });
+
+  it("without words leaves the draft as it is below older words", () => {
+    const currentText = "one\ntwo\ntyped";
+    expect(merge({ recalledText: "", currentText, above: "one\ntwo" }).text).toBe(currentText);
+  });
 });
 
 describe("mergeRecalledDraft — staged goal chip", () => {
@@ -79,7 +97,7 @@ describe("nextReturned — several messages at once", () => {
     expect(draft).toBe("first\nsecond\nthird\ntyped since");
   });
 
-  it("takes none that is older than one it still waits for", () => {
+  it("takes none that is older than one another page is taking", () => {
     const returned = [{ id: "a" }, { id: "b" }, { id: "c" }];
     expect(nextReturned(returned, new Set(["c"]), new Set(["c"]))).toBeUndefined();
     expect(nextReturned(returned, new Set(["b", "c"]), new Set(["b"]))).toBeUndefined();

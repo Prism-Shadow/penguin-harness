@@ -4,8 +4,9 @@
  * until this browser has it.
  *
  * - Given several of them, they stand in the box in the order they were typed, over what is there.
- *   That holds as well when the newest cannot be had at first, because its server is ending or another
- *   page is taking it. One the server has a fault with does not keep the others for long.
+ * - Given some of them that cannot be read at first, the others are in the box at once, and the late
+ *   ones find their place among them seconds later. Given one that another page is taking, the older
+ *   ones are left to that page.
  * - Given one, the server is asked to let it go only once the stored draft holds it.
  * - Given a page that goes away while it reads one, nothing is asked to be let go, and the next
  *   page has it.
@@ -33,6 +34,7 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {
   ASK_AGAIN_MS,
+  ASK_SOON_MS,
   useReturnedMessages,
 } from "@prismshadow/penguin-library-session/web/chat/use-returned-messages";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
@@ -177,11 +179,33 @@ it("puts them back in the order they were typed, over what is in the box", async
 it.each([
   ["its server was ending", () => Promise.reject(new TypeError("the line is dead"))],
   ["the server was closing", () => apiError(503, "server_draining")],
-  ["another page was taking it", () => apiError(409, "being_taken")],
-])("keeps that order when the newest could not be had at first: %s", async (_, refused) => {
+  ["the server had a fault", () => apiError(500, "internal")],
+])("puts one that could not be read at first in its place: %s", async (_, refused) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  const words = ["first thing", "second thing", "third thing", "fourth thing"];
+  localStorage.setItem(
+    sessionDraftKey(ADMIN_ME.user.userId, SESSION),
+    JSON.stringify({ text: "typed since" }),
+  );
+  const working = answer;
+  const late = ["second thing", "third thing"];
+  answer = (request, id) => (late.includes(id) ? refused() : working(request, id));
+  await open(...words);
+  await waitFor(() => box().split("\n").length === 3);
+  expect(box().split("\n")).toEqual(["first thing", "fourth thing", "typed since"]);
+  expect(document.querySelectorAll("[data-slot=toast]").length).toBeLessThan(2);
+
+  answer = working;
+  await run(() => vi.advanceTimersByTimeAsync(ASK_SOON_MS));
+  await waitFor(() => box().split("\n").length === 5);
+  expect(box().split("\n")).toEqual([...words, "typed since"]);
+});
+
+it("leaves the older ones to the page that is taking the newest", async () => {
   const words = ["first thing", "second thing", "third thing"];
   const working = answer;
-  answer = (request, id) => (id === "third thing" ? refused() : working(request, id));
+  answer = (request, id) =>
+    id === "third thing" ? apiError(409, "being_taken") : working(request, id);
   await open(...words);
   await waitFor(() => asked().length > 0);
   await settle();
@@ -192,20 +216,6 @@ it.each([
   await run(() => offer(listOf(words)));
   await waitFor(() => box().split("\n").length === 3);
   expect(box().split("\n")).toEqual(words);
-});
-
-it("does not keep the others back for one the server has a fault with again", async () => {
-  const words = ["first thing", "second thing", "third thing"];
-  const working = answer;
-  answer = (request, id) =>
-    id === "third thing" ? apiError(500, "internal") : working(request, id);
-  await open(...words);
-  await waitFor(() => asked().length > 0);
-  await settle();
-  expect(asked()).toEqual(["GET third thing"]);
-  await run(() => offer(listOf(words)));
-  await waitFor(() => box().split("\n").length === 2);
-  expect(box().split("\n")).toEqual(words.slice(0, 2));
 });
 
 it("has the server let go of a message only once the stored draft holds it", async () => {
@@ -350,18 +360,21 @@ it("asks under one name, which outlives a reload", async () => {
   expect(sessionStorage.getItem("penguin.takesBackAs")).toBe(names[0]);
 });
 
-it("asks again in a minute when the server says nothing in between", async () => {
+it("asks again in seconds, and then every minute, when the server says nothing in between", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
   const working = answer;
   answer = () => Promise.reject(new TypeError("the line is dead"));
   await open("the words");
   await waitFor(() => asked().length === 1);
   await settle();
+  await run(() => vi.advanceTimersByTimeAsync(ASK_SOON_MS));
+  await waitFor(() => asked().length === 2);
+  await settle();
   answer = working;
   await run(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_MS - 1000));
-  expect(asked()).toEqual(["GET the words"]);
+  expect(asked()).toEqual(["GET the words", "GET the words"]);
   await run(() => vi.advanceTimersByTimeAsync(1000));
-  await waitFor(() => asked().length === 3);
+  await waitFor(() => asked().length === 4);
   expect(box()).toBe("the words");
 });
 

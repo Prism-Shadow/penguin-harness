@@ -18,9 +18,9 @@
  * Messages no run delivered come back on their own, and there can be several: a stopped run's
  * steering, or everything a stopped server had queued. Each goes in front of what is there, so
  * they are fetched newest first and end up in the order they were sent (nextReturned). One that cannot
- * be had yet, because its server is just ending or another page is taking it, holds up the older ones:
- * they would be in the box before it, and it would then go on top of them. After a reload
- * the draft brings back what it has of them, and the rest is put to it (notInTray).
+ * be read at first keeps none of the others waiting, and goes below the older ones when it comes.
+ * One that another page is taking holds up the older ones: they are for that page as well. After a
+ * reload the draft brings back what it has of them, and the rest is put to it (notInTray).
  *
  * A stopped run's message put back by 「[修改]」 merges the same way, and brings the Skills it
  * was sent with into the selection (mergeRestoredSkills).
@@ -40,11 +40,29 @@ export function mergeRecalledDraft(args: {
   recalledText: string;
   /** What is currently typed (the composer's live value, not a stale render's). */
   currentText: string;
+  /**
+   * The words of messages that were sent before it and are in the draft already. While the draft
+   * still begins with them, the recalled text goes below them.
+   */
+  above?: string;
   /** Number of file attachments the recall brought back. */
   recalledFiles: number;
   /** Whether the goal chip is currently staged. */
   goalOn: boolean;
 }): RecalledDraftMerge {
+  const { above = "" } = args;
+  if (above !== "" && args.currentText.startsWith(above)) {
+    // To the end of that line: something may have been typed right behind the words.
+    const end = args.currentText.indexOf("\n", above.length);
+    const cut = end < 0 ? args.currentText.length : end;
+    const { text, dropGoal } = mergeRecalledDraft({
+      ...args,
+      above: "",
+      currentText: args.currentText.slice(cut + 1),
+    });
+    const before = args.currentText.slice(0, cut);
+    return { text: text === "" ? before : `${before}\n${text}`, dropGoal };
+  }
   const current = args.currentText;
   const text = current.trim()
     ? args.recalledText
@@ -56,7 +74,7 @@ export function mergeRecalledDraft(args: {
 
 /**
  * The returned message to fetch next: the newest one not asked for yet (`asked`), given the list
- * oldest first as the server has it; none while a newer one is `awaited`.
+ * oldest first as the server has it; none while a newer one is `awaited` from another page.
  */
 export function nextReturned<M extends { id: string }>(
   returned: readonly M[],
