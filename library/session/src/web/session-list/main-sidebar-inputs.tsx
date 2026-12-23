@@ -3,6 +3,7 @@ import {
   sectionsIn,
   useAgentAvatarSrc,
   useAuth,
+  useConversationId,
   useLocale,
   useProject,
   useSessions,
@@ -15,7 +16,7 @@ import type {
   SidebarNavSelector,
   SidebarPagesReader,
 } from "@prismshadow/penguin-web/internal";
-import { useLocation, useMatch, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 /** Consecutive live main statements 0..18, called once in original hook order. */
 export function useMainSidebarInputs(
@@ -36,6 +37,8 @@ export function useMainSidebarInputs(
   const {
     sessions: allSessions,
     byAgent: allByAgent,
+    isDeleted,
+    askingMachineIds,
     countsByAgent,
     workspaceCountsByAgent,
     workspaceLatestActiveByAgent,
@@ -44,14 +47,18 @@ export function useMainSidebarInputs(
     isLoadedFor,
     hasMoreFor,
     activityWatermarkFor,
-    loadMoreFor,
+    loadGroups,
+    loadRestFor,
+    releaseRest,
+    searchFor,
+    endSearch,
     loading,
+    add,
     remove,
     archiveGroup,
     replace,
   } = useSessions();
-  const chatMatch = useMatch("/chat/:sessionId");
-  const activeSessionId = chatMatch?.params.sessionId ?? null;
+  const activeSessionId = useConversationId();
 
   /** The badges over the update and to-do trails (use-update-badges.ts). */
   const badges = useUpdateBadges();
@@ -90,6 +97,8 @@ export function useMainSidebarInputs(
     setCurrentAgentId,
     allSessions,
     allByAgent,
+    isDeleted,
+    askingMachineIds,
     countsByAgent,
     workspaceCountsByAgent,
     workspaceLatestActiveByAgent,
@@ -98,12 +107,16 @@ export function useMainSidebarInputs(
     isLoadedFor,
     hasMoreFor,
     activityWatermarkFor,
-    loadMoreFor,
+    loadGroups,
+    loadRestFor,
+    releaseRest,
+    searchFor,
+    endSearch,
     loading,
+    add,
     remove,
     archiveGroup,
     replace,
-    chatMatch,
     activeSessionId,
     badges,
     sections,

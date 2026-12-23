@@ -10,6 +10,8 @@
  *   and lays its sidebar clear only once the shell says the material is on (`vibrancyChanged`).
  *   It is off whatever the page asks on any platform but macOS, and while macOS's "Reduce
  *   transparency" is set; the shell follows that setting as it changes and tells the page.
+ *   A reload keeps it. When a load fails (`failed`) the window is filled again, until another page
+ *   (`replaced`) is on screen and asks.
  * - The appearance: macOS draws the material (and the window's menus and scroll bars) in the app's
  *   appearance, which by default is the system's. The page reports its light/dark choice
  *   (`setAppearance`: light, dark or system) and the shell sets `nativeTheme.themeSource` from
@@ -20,7 +22,8 @@
  *   shortly after it loads the shell goes back to the system's appearance, and starts in it the
  *   next time.
  * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
- *   the page says where the row's centre is (`placeButtons`) and the lights are moved there.
+ *   the page says where the row's centre is (`placeButtons`) and the lights are moved there. The
+ *   shell keeps the place, and the next window is built with it (window-appearance.ts).
  *
  * Only a page of the app's own windows may drive it, each its own window, as with the window
  * controls (window-controls.ts). The appearance is the app's: any of them may report it, so it
@@ -111,7 +114,11 @@ export const APPEARANCE_REPORT_GRACE_MS = 5_000;
 export interface WindowMaterialPage {
   /** A window is on screen with its page: the material may come behind it. */
   painted(window: MaterialWindow): void;
-  /** Another page took the window: it has reported nothing yet. */
+  /** A load failed and left the browser's error page: the window is filled again. */
+  failed(window: MaterialWindow): void;
+  /** Another page took a window. A filled one stays so until that page asks and is `painted`. */
+  replaced(window: MaterialWindow): void;
+  /** Another page took the main window: it has reported no mode yet. */
   navigated(): void;
   /** The page has loaded: past the grace, a silent one gets the system's appearance back. */
   loaded(): void;
@@ -119,6 +126,11 @@ export interface WindowMaterialPage {
 
 /** The tallest top row the lights follow; a centre past it is a page's mistake, not a row. */
 const MAX_ROW_CENTER = 200;
+
+/** The top row's centre as reported or stored, or null when it is not one. */
+export function rowCenterValue(value: unknown): number | null {
+  return typeof value === "number" && value > 0 && value <= MAX_ROW_CENTER ? value : null;
+}
 
 /**
  * Registers the pages' handlers, once for the app's life. `windows` gives the app's windows at the
@@ -133,6 +145,8 @@ export function installWindowMaterial(
   log: (line: string) => void,
   /** Keeps the page's light/dark choice for the next launch. */
   rememberAppearance: (appearance: WindowAppearance) => void = () => undefined,
+  /** Keeps where the top row's centre is for the next window. */
+  rememberRow: (centerY: number) => void = () => undefined,
 ): WindowMaterialPage {
   const ownWindow = (event: MaterialEvent): MaterialWindow | null =>
     senderWindow(windows(), event.sender, "window material message", log);
@@ -205,14 +219,29 @@ export function installWindowMaterial(
     if (platform !== "darwin") return;
     const target = ownWindow(event);
     if (target === null) return;
-    if (typeof centerY !== "number" || !Number.isFinite(centerY)) return;
-    if (centerY <= 0 || centerY > MAX_ROW_CENTER) return;
-    target.setWindowButtonPosition(trafficLightPosition(centerY));
+    const center = rowCenterValue(centerY);
+    if (center === null) return;
+    target.setWindowButtonPosition(trafficLightPosition(center));
+    rememberRow(center);
   });
   return {
     painted(target) {
       stateOf(target).painted = true;
       apply(target);
+    },
+    failed(target) {
+      const state = stateOf(target);
+      if (state.shown === true) target.setVibrancy(null);
+      state.wanted = null;
+      state.painted = false;
+      state.shown = null;
+      apply(target);
+    },
+    replaced(target) {
+      const state = stateOf(target);
+      if (state.shown === true) return;
+      state.wanted = null;
+      state.painted = false;
     },
     navigated() {
       reported = false;

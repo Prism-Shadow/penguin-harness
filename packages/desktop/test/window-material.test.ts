@@ -7,6 +7,9 @@
  *   asked for before that counts, and it is told the material is there, so its first frame is the
  *   one it keeps; a mode it chose by then changes the fill. A page that asks for nothing (the one
  *   that says the app did not load) gets no material.
+ * - Given a load fails in a window that shows the material, the window is filled again until a page
+ *   is on screen that asks for the material; the error page never does. A page that reloads and asks
+ *   for what it had changes nothing.
  * - Given the page asks for the material off, the window drops it, gets an opaque fill and the
  *   page is told; asked on again, it comes back and the page is told. Asking again for what the
  *   shell last set changes nothing and tells nothing.
@@ -22,6 +25,7 @@
  *   after its load ended, is never let go.
  * - Given the page says where its top row is centred, the traffic lights move there; a centre
  *   that is not a number, not positive or past any row is ignored, and so is any centre off macOS.
+ *   The place is kept for the next window.
  * - Given two windows of the app, each page drives its own window's material and lights, either
  *   may report the mode, and a change of the system's setting or of the mode reaches both; with
  *   the first window closed the second still does all of it.
@@ -102,6 +106,7 @@ function setup(
   };
   const log: string[] = [];
   const remembered: string[] = [];
+  const rows: number[] = [];
   const lifecycle = installWindowMaterial(
     ipc,
     () => [window, second],
@@ -109,6 +114,7 @@ function setup(
     platform,
     (line) => log.push(line),
     (appearance) => remembered.push(appearance),
+    (centerY) => rows.push(centerY),
   );
   const page = window.webContents;
   if (options.painted !== false)
@@ -124,6 +130,7 @@ function setup(
     appearance,
     log,
     remembered,
+    rows,
     lifecycle,
     send: (channel: string, sender: unknown, ...args: unknown[]) =>
       on.get(channel)?.({ sender }, ...args),
@@ -178,6 +185,49 @@ describe("installWindowMaterial: the material", () => {
     expect(window.calls.slice(1)).toEqual([
       ["setVibrancy", "sidebar"],
       ["setBackgroundColor", "#00000000"],
+    ]);
+  });
+
+  it("goes when a load fails, and comes back once a page is on screen that asks", () => {
+    const { window, second, lifecycle, send, invoke, page } = setup("darwin");
+    lifecycle.failed(window);
+    // The error page is on screen, and another page takes its place.
+    lifecycle.painted(window);
+    lifecycle.replaced(window);
+    expect(window.calls).toEqual([
+      ["setVibrancy", null],
+      ["setBackgroundColor", WINDOW_FILL.light],
+    ]);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(true);
+    window.calls.length = 0;
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    expect(window.calls).toEqual([]);
+    lifecycle.painted(window);
+    expect(window.calls).toEqual([
+      ["setVibrancy", "sidebar"],
+      ["setBackgroundColor", "#00000000"],
+    ]);
+    expect(changes(window)).toEqual([[WINDOW_MATERIAL_CHANNEL.vibrancyChanged, true]]);
+    expect(second.calls).toEqual([]);
+  });
+
+  it("stays through a reload that works", () => {
+    const { window, lifecycle, send, page } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    window.calls.length = 0;
+    lifecycle.replaced(window);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    lifecycle.painted(window);
+    expect(window.calls).toEqual([]);
+  });
+
+  it("stays away from the error page, which asks for nothing", () => {
+    const { window, lifecycle } = setup("darwin");
+    lifecycle.failed(window);
+    lifecycle.painted(window);
+    expect(window.calls).toEqual([
+      ["setVibrancy", null],
+      ["setBackgroundColor", WINDOW_FILL.light],
     ]);
   });
 
@@ -342,16 +392,18 @@ describe("installWindowMaterial: a page that does not report its mode", () => {
 });
 
 describe("installWindowMaterial: the traffic lights", () => {
-  it("moves the lights to the centre of the page's top row", () => {
-    const { window, send, page } = setup("darwin");
+  it("moves the lights to the centre of the page's top row, and keeps the place", () => {
+    const { window, send, page, rows } = setup("darwin");
     send(WINDOW_MATERIAL_CHANNEL.placeButtons, page, 36);
     expect(window.calls).toEqual([["setWindowButtonPosition", trafficLightPosition(36)]]);
+    expect(rows).toEqual([36]);
   });
 
   it.each([["40"], [Number.NaN], [0], [-4], [10_000]])("ignores a centre of %s", (centerY) => {
-    const { window, send, page } = setup("darwin");
+    const { window, send, page, rows } = setup("darwin");
     send(WINDOW_MATERIAL_CHANNEL.placeButtons, page, centerY);
     expect(window.calls).toEqual([]);
+    expect(rows).toEqual([]);
   });
 });
 

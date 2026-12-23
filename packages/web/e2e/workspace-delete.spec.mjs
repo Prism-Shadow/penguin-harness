@@ -93,7 +93,7 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   // A group formed by its conversations offers both, and the rename survives a reload.
   await openMenu("wsdel-alpha");
   await expect(page.getByRole("menuitem", { name: "删除工作区" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "重命名工作区" }).click();
+  await page.getByRole("menuitem", { name: "重命名" }).click();
   const rename = page.getByRole("dialog").filter({ hasText: "重命名工作区" });
   await rename.getByLabel("名称").fill("Alpha project");
   await rename.getByRole("button", { name: "保存", exact: true }).click();
