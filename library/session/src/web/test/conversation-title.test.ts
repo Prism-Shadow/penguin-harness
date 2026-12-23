@@ -96,6 +96,28 @@ it("opens the conversation's menu, and R renames the conversation", async () => 
   expect(dialogs()[0]!.textContent).toContain(S.chat.renameSession);
 });
 
+it("gives the focus back to the message box when renaming is left with Escape", async () => {
+  const box = document.createElement("textarea");
+  document.body.append(box);
+  box.focus();
+  await openMenuOn(session());
+  const key = (target: Element, init: KeyboardEventInit) =>
+    act(
+      async () =>
+        void target.dispatchEvent(
+          new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
+        ),
+    );
+  await key(document.querySelector('[role="menu"]')!, { key: "r", code: "KeyR" });
+  await waitForMotion(() => document.activeElement instanceof HTMLInputElement);
+  const field = document.activeElement as HTMLInputElement;
+  expect(field.value.slice(field.selectionStart!, field.selectionEnd!)).toBe("Tide tables");
+  await key(field, { key: "Escape" });
+  await waitForMotion(() => dialogs().length === 0);
+  expect(document.activeElement).toBe(box);
+  box.remove();
+});
+
 it("on a company's desk offers its id and remote control alone", async () => {
   await openMenuOn(session({ orgId: "org-1", client: "org", source: "company" }));
   expect(entries()).toEqual(["t", "c"]);
