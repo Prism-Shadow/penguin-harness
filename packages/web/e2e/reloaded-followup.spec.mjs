@@ -95,9 +95,9 @@ test("a stale steer response after reload queues the follow-up instead of strand
     input: [{ type: "text", text: "hello after reload" }],
     queueIfBusy: true,
   });
-  const answer = await followUpAnswer;
-  expect(answer.status).toBe(202);
-  expect(answer.body).toMatchObject({ queued: true });
+  const queued = await followUpAnswer;
+  expect(queued.status).toBe(202);
+  expect(queued.body).toMatchObject({ queued: true });
   // The queued hint is now one line per entry carrying that entry's own content (the bare
   // "N queued" count is only the fallback for a server that predates pendingFollowUps), and
   // it ends in the icon-only recall control — which must still answer to its name (#287).
