@@ -22,7 +22,7 @@ import { PAD_B, makeRangeGeom } from "../../../charts/chart-frame/chart-geom";
 import { ChartAxis, ChartLabel, ChartLine, ChartPoint } from "../../../charts/marks/marks";
 import { Select } from "../../../forms/select/select";
 import { useFloeStrings } from "../host";
-import { shareOf } from "./evolution-model";
+import { attemptNumber, shareOf } from "./evolution-model";
 import { bestSoFar, placeOf } from "./score-path";
 import type { LabelPlace } from "./score-path";
 import { TOTAL_PAINT, criterionPaint } from "./score-paint";
@@ -154,9 +154,7 @@ export function ScoreChart({
   const axisNames = versions.map(({ name, round, rejected }, i) => {
     if (!crowded) return name;
     if (round !== undefined) return String(round);
-    return rejected
-      ? t.evolution.attemptShort(versions.slice(0, i + 1).filter((v) => v.rejected).length)
-      : name;
+    return rejected ? t.evolution.attemptShort(attemptNumber(versions, i)) : name;
   });
 
   const shares = versions.map((_, i) => shareOf(lead.score.values[i], lead.score.max));

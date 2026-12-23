@@ -148,6 +148,10 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
   return view;
 }
 
+/** Which attempt the entry at `index` is, counted among the ones that were turned down. */
+export const attemptNumber = (versions: readonly FloeEvolutionVersion[], index: number): number =>
+  versions.slice(0, index + 1).filter(({ rejected }) => rejected).length;
+
 /** A score as a share of its own maximum, 0 to 100; null when it is unknown. */
 export function shareOf(value: number | null | undefined, max: number): number | null {
   return known(value) && max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : null;

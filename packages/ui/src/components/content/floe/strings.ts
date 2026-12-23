@@ -84,6 +84,8 @@ export interface FloeStrings {
     criterion: string;
     change: string;
     outOf: (max: string) => string;
+    /** Under a table that has no room for every round. */
+    between: string;
     /** Under the name of an attempt that never became a version. */
     notAdopted: string;
     /** An attempt under a narrow chart, where its whole name has no room. */
@@ -205,6 +207,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       criterion: "Criterion",
       change: "Change",
       outOf: (max) => `of ${max}`,
+      between: "The chart has the results left out here.",
       notAdopted: "not adopted",
       attemptShort: (n) => `Try ${n}`,
       whyNot: "Why not adopted",
@@ -313,6 +316,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       criterion: "指标",
       change: "变化",
       outOf: (max) => `满分 ${max}`,
+      between: "这里没有列出的各轮见上图。",
       notAdopted: "未采用",
       attemptShort: (n) => `尝试 ${n}`,
       whyNot: "未采用的原因",

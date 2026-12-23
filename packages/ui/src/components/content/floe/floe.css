@@ -453,6 +453,18 @@
 .floe-table-group[data-whole] {
   color: var(--ui-fg);
 }
+/* A criterion keeps room for a few characters a line; a longer word breaks before the table grows. */
+.floe-table-name {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--ui-space-unit) * 2);
+  min-width: 4.5rem;
+  overflow-wrap: anywhere;
+}
+/* While a column can still be left out, a whole word counts for more than the column. */
+[data-can-drop] .floe-table-name {
+  overflow-wrap: break-word;
+}
 .floe-fact > .floe-stat-label {
   padding-top: 0.1em;
 }
@@ -493,6 +505,13 @@
   margin-bottom: 0;
 }
 
+/* Beside an open panel the table's text is small, so that a long word keeps its line. */
+@container (max-width: 18rem) {
+  .md-body .floe-table :is(th, td),
+  .floe-table :is(th, td) {
+    font-size: var(--ui-text-small-size);
+  }
+}
 @container (max-width: 26rem) {
   /* The heading over a count of trials already says how many there are. */
   .floe-table-of {
@@ -512,12 +531,6 @@
   }
   .floe-table :is(th, td):last-child {
     padding-right: 0;
-  }
-  /* More rounds than fit scroll sideways, and each row keeps its name in view. */
-  .floe-table tr > :first-child:not([colspan]) {
-    position: sticky;
-    left: 0;
-    background: var(--ui-surface);
   }
   /* The change keeps its sign and its colour; the arrow makes room. */
   .floe-table [data-direction] > svg {

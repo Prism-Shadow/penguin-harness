@@ -232,6 +232,37 @@ describe("a self-evolution report in rounds", () => {
     expect(text.indexOf("one half")).toBeLessThan(text.indexOf("Score by round"));
   });
 
+  it("keeps the first result, the one in use and the change where all rounds have no room", async () => {
+    const values = [4, 98, 65, 67, 85, 89, 96];
+    const names = values.map((_, i) => (i === 0 ? "First" : `Round ${i}`));
+    const heads = async (count: number, width: number) => {
+      const box = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, 0, width, 200));
+      // A layout: each column of the table as it is drawn takes 50 px.
+      const table = vi
+        .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+        .mockImplementation(function (this: HTMLElement) {
+          return this.querySelectorAll("thead th").length * 50;
+        });
+      try {
+        await reply(
+          `<Evolution phase="done" outcome="improved" versions={${JSON.stringify(names.slice(0, count))}} best="${names[count - 1]}" scores={[{ name: "Total", values: ${JSON.stringify(values.slice(0, count))}, max: 100, total: true }]} />`,
+        );
+        await openDetails();
+        return [...page().querySelectorAll(".floe-table thead th")].map((el) => el.textContent);
+      } finally {
+        await unmountAll();
+        box.mockRestore();
+        table.mockRestore();
+      }
+    };
+    expect(await heads(7, 736)).toEqual(["Criterion", ...names, "Change"]);
+    expect(await heads(7, 334)).toEqual(["Criterion", "First", "Round 6", "Change"]);
+    expect(await heads(3, 334)).toEqual(["Criterion", "First", "Round 1", "Round 2", "Change"]);
+    expect(await heads(3, 240)).toEqual(["Criterion", "First", "Round 2", "Change"]);
+  });
+
   it("calls its line the best so far only while no refused result stands above it", async () => {
     const run = (values: string) =>
       `<Evolution phase="done" outcome="rolled_back" versions={["First", "Round 1", "Round 2"]} best="First" scores={[{ name: "Total", values: ${values}, max: 100, total: true }]} />`;
