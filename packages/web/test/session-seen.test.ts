@@ -162,6 +162,20 @@ describe("noteSessionSeen", () => {
     expect(storage.getItem(sessionSeenKey("proj"))).toBeNull();
   });
 
+  it("keeps what another window has read meanwhile", () => {
+    const storage = memoryStorage();
+    noteSessionSeen("proj", "a", T1, storage);
+    const theirs = markSessionSeen(
+      parseSessionSeen(storage.getItem(sessionSeenKey("proj"))),
+      "b",
+      T1,
+    );
+    storage.setItem(sessionSeenKey("proj"), serializeSessionSeen(theirs));
+    noteSessionSeen("proj", "c", T1, storage);
+    const stored = parseSessionSeen(storage.getItem(sessionSeenKey("proj")));
+    expect([...stored.seen.keys()].sort()).toEqual(["a", "b", "c"]);
+  });
+
   it("prunes a deleted Session's marker", () => {
     const storage = memoryStorage();
     noteSessionSeen("proj", "a", T1, storage);

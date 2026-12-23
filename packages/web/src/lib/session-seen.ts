@@ -159,16 +159,24 @@ function read(key: string, storage?: SessionSeenStorage): SessionSeenState {
   return state;
 }
 
-function write(key: string, state: SessionSeenState, storage?: SessionSeenStorage): void {
+/** Applies one change to this window's copy and to the stored one, where other windows write too. */
+function write(
+  key: string,
+  change: (state: SessionSeenState) => SessionSeenState,
+  storage?: SessionSeenStorage,
+): void {
+  const current = read(key, storage);
+  const next = change(current);
+  if (next === current) return;
   const s = storageOf(storage);
   if (s) {
     try {
-      s.setItem(key, serializeSessionSeen(state));
+      s.setItem(key, serializeSessionSeen(change(parseSessionSeen(s.getItem(key)))));
     } catch {
       // Quota / private mode: the in-memory copy still serves this tab.
     }
   }
-  seenStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, state) }));
+  seenStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, next) }));
 }
 
 /** Reactive read of one Project's markers (the EMPTY constant when no Project is selected). */
@@ -187,12 +195,12 @@ export function noteSessionSeen(
   storage?: SessionSeenStorage,
 ): void {
   if (projectId === null) return;
-  const key = sessionSeenKey(projectId);
-  const current = read(key, storage);
-  const seeded = current.seededAt === 0 ? { seededAt: Date.now(), seen: current.seen } : current;
-  const next = markSessionSeen(seeded, sessionId, lastActiveAt);
-  if (next === current) return;
-  write(key, next, storage);
+  const now = Date.now();
+  const mark = (state: SessionSeenState) => {
+    const seeded = state.seededAt === 0 ? { seededAt: now, seen: state.seen } : state;
+    return markSessionSeen(seeded, sessionId, lastActiveAt, now);
+  };
+  write(sessionSeenKey(projectId), mark, storage);
 }
 
 /** Drops a deleted Session's marker so the id cannot linger in storage forever. */
@@ -202,11 +210,7 @@ export function forgetSession(
   storage?: SessionSeenStorage,
 ): void {
   if (projectId === null) return;
-  const key = sessionSeenKey(projectId);
-  const current = read(key, storage);
-  const next = forgetSessionSeen(current, sessionId);
-  if (next === current) return;
-  write(key, next, storage);
+  write(sessionSeenKey(projectId), (state) => forgetSessionSeen(state, sessionId), storage);
 }
 
 /** Test seam: drops the in-memory parse cache so a fresh storage stub is re-read. */

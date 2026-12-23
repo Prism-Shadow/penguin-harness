@@ -29,7 +29,8 @@
  * to the window before the snapshot is taken; still running at expiry prints the current
  * latest text plus the still-running note, exit 0, or 3 when it waits for an approval, which is
  * said as soon as it is known. `--timeout 0` snapshots immediately and has not waited: exit 0.
- * An idle session whose last run failed or was stopped has its reason named, and exits 1.
+ * An idle session whose last run failed or was stopped has its reason named, and exits 1. So does
+ * one whose records the disk refuses: the end of its last run may be missing from the history.
  *
  * The fragment search scopes to the project (PENGUIN_PROJECT_ID / default_project);
  * a full session id needs no scope.
@@ -37,7 +38,11 @@
  */
 import type { Command } from "commander";
 import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
-import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
+import type {
+  SessionInfo,
+  SessionUnsaved,
+  TaskCreateResponse,
+} from "@prismshadow/penguin-server/api";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
@@ -95,13 +100,18 @@ async function countWaiting(client: ServerClient, sessionId: string): Promise<nu
  * The history of a Session that was idle a moment ago, and how its last run ended; null when it
  * had none yet, or a new one has just begun. A run without an end has failed only if the Session
  * is idle after the history was read, and a second reading finds nothing more: PenguinHarness
- * went away in the middle of it.
+ * went away in the middle of it. While the disk refuses records the history lacks them, so it
+ * cannot tell which run was the last: `unsaved` instead. `before` is the Session as the command
+ * found it, which may have been running then.
  */
 async function readIdleSession(
   client: ServerClient,
   sessionId: string,
-): Promise<{ messages: AmspRecord[]; end: TaskEnd | null }> {
+  before: SessionInfo,
+): Promise<{ messages: AmspRecord[]; end: TaskEnd | null; unsaved?: SessionUnsaved }> {
+  const info = before.status === "idle" ? before : await getSessionInfo(client, sessionId);
   const messages = await getSessionMessages(client, sessionId);
+  if (info.unsaved !== undefined) return { messages, end: null, unsaved: info.unsaved };
   const last = lastRunEnd(messages);
   if (last === null || !last.open) return { messages, end: last?.end ?? null };
   if ((await getSessionInfo(client, sessionId)).status !== "idle") return { messages, end: null };
@@ -189,12 +199,17 @@ export function registerInputCommand(session: Command, t: Messages): void {
             stream.close();
           }
         }
-        const { messages, end } =
+        const { messages, end, unsaved } =
           status === "idle"
-            ? await readIdleSession(client, sessionId)
+            ? await readIdleSession(client, sessionId, info)
             : { messages: await getSessionMessages(client, sessionId), end: null };
         const text = latestAssistantText(messages);
-        const error = end !== null && end.status !== "completed" ? end.error : undefined;
+        const error =
+          unsaved !== undefined
+            ? { code: "session_unsaved", message: t.input.unsaved(unsaved.reason) }
+            : end !== null && end.status !== "completed"
+              ? end.error
+              : undefined;
         const approvals =
           status === "running"
             ? await leaveBehind(client, sessionId, t, { waited: timeoutMs !== 0, said })
@@ -221,11 +236,11 @@ export function registerInputCommand(session: Command, t: Messages): void {
         }
         if (error !== undefined) {
           const failed = end?.status === "failed";
-          const cause = failed ? undefined : t.abortCause(error.code);
+          const cause = end?.status === "aborted" ? t.abortCause(error.code) : undefined;
           const why = [cause, error.message].filter(Boolean).join(": ") || error.code;
-          process.stderr.write(
-            `${t.error(failed ? t.input.lastRunFailed(why) : t.input.lastRunStopped(why))}\n`,
-          );
+          const line =
+            end === null ? why : failed ? t.input.lastRunFailed(why) : t.input.lastRunStopped(why);
+          process.stderr.write(`${t.error(line)}\n`);
           process.exitCode = 1;
         }
         return;

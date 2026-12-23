@@ -1295,17 +1295,17 @@ function listPage(store: DemoStore, agentId: string, ask: ListAsk): SessionsResp
     response.workspaceCounts = Object.fromEntries(
       Object.entries(byWorkspace).map(([path, list]) => [path, countsOf(list)]),
     );
-    // The newest CREATION per path, whatever order the page is in: over every row (the
-    // Workspace picker's "recently used"), and over the active ones (the sidebar's order).
-    const newest = (list: readonly SessionInfo[]) =>
-      list.reduce((latest, row) => (row.createdAt > latest ? row.createdAt : latest), "");
+    // Per path, whatever order the page is in: the newest creation over every row (the Workspace
+    // picker's "recently used"), and the last activity of the active ones (the sidebar's order).
+    const newest = (list: readonly SessionInfo[], stamp: "createdAt" | "lastActiveAt") =>
+      list.reduce((latest, row) => (row[stamp] > latest ? row[stamp] : latest), "");
     response.workspaceLatest = Object.fromEntries(
-      Object.entries(byWorkspace).map(([path, list]) => [path, newest(list)]),
+      Object.entries(byWorkspace).map(([path, list]) => [path, newest(list, "createdAt")]),
     );
     response.workspaceLatestActive = Object.fromEntries(
       Object.entries(byWorkspace).flatMap(([path, list]) => {
         const active = list.filter((row) => categoryOf(row) === "active");
-        return active.length > 0 ? [[path, newest(active)] as const] : [];
+        return active.length > 0 ? [[path, newest(active, "lastActiveAt")] as const] : [];
       }),
     );
   }
