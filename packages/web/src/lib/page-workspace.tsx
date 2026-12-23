@@ -170,9 +170,16 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       resourceHost: resourceOwners.current.get(current.id),
     };
   }
-  const [layout, setLayout] = useState<PageLayout>(() =>
+  const [arranged, setLayout] = useState<PageLayout>(() =>
     current ? visitPage(emptyLayout, current) : emptyLayout,
   );
+  // The next conversation was pressed while this one was still being prepared: it is not shown on
+  // the way there, and nothing more is rendered for it. What is on screen stands until the next.
+  const prepared = useRef(new WeakSet<PageLayout>());
+  const onScreen = useRef(arranged);
+  const passedBy =
+    prepared.current.has(arranged) && current !== null && !arranged.visible.includes(current.id);
+  const layout = passedBy ? onScreen.current : arranged;
   // Attachments belong to the open window. An ordinary navigation to another Session
   // can restore its own app without transferring this Session's right-hand tab.
   // A global visit can open the same catalog or app in another folder or without
@@ -181,7 +188,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const byApp = useRef(new Map<string, { session: OpenPage; app: OpenPage }>());
   const readNumber = useRef(0);
   // The arrangement last asked for: a conversation in it may still be on its way to the screen.
-  const ref = useRef(layout);
+  const ref = useRef(arranged);
   const publish = useCallback((next: PageLayout) => {
     ref.current = next;
     askForPages(null);
@@ -191,10 +198,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
    * stands, and takes its place in one frame, whole. The page on screen has been left already. */
   const prepare = useCallback((next: PageLayout) => {
     ref.current = next;
+    prepared.current.add(next);
     askForPages(next);
     startTransition(() => setLayout(next));
   }, []);
   useLayoutEffect(() => {
+    onScreen.current = layout;
     if (layout === ref.current) askForPages(null);
   }, [layout]);
   // A key pressed while a conversation is being prepared is meant for that one: it is brought at
