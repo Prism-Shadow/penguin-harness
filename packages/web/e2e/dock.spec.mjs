@@ -113,7 +113,17 @@ const screenText = (page) => terminalBody(page).locator(".xterm-rows").innerText
  * keyed by the tool's page rather than the panel's id.
  */
 const toolTab = (scope, kind) =>
-  scope.locator(`[data-testid="dock-tab"][data-tab-id^=":app:session-tool/${kind}/"]`);
+  scope.locator(
+    // A key pressed before the page knows its tools opens the panel under its plain name.
+    `[data-testid="dock-tab"]:is([data-tab-id^=":app:session-tool/${kind}/"], [data-tab-id="${kind}"])`,
+  );
+
+/** Pastes from the terminal's own menu, which gives the keyboard back to it. */
+async function pasteFromMenu(page) {
+  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^粘贴/ }).click();
+  await expect(terminalBody(page).locator(".xterm-helper-textarea")).toBeFocused();
+}
 
 /** Pull a dock open from the toolbar and pick an element on its start page. */
 async function openViaPicker(page, position, kind) {
@@ -247,7 +257,7 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
       return gate.promise.then(() => text);
     };
   });
-  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await pasteFromMenu(page);
   await page.keyboard.type("R");
   reattach();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("DOCK_KEEPS_RUNNING");
@@ -258,7 +268,7 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
     navigator.clipboard.readText = () =>
       Promise.reject(new DOMException("Denied", "NotAllowedError"));
   });
-  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await pasteFromMenu(page);
   await page.keyboard.type("after.");
   await expect.poll(() => screenText(page)).toContain("SENT=after");
 
