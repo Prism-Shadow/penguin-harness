@@ -28,6 +28,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   useSwapAnimation,
   watchScrollFade,
 } from "@prismshadow/penguin-kit";
@@ -111,9 +112,12 @@ export function QueuedMessageLine({
         <Clock3Icon />
       </ItemMedia>
       <ItemContent>
-        <ItemDescription className="flex min-w-0 items-baseline gap-1.5">
-          {status !== undefined && <span className="shrink-0 font-medium">{status}</span>}
-          <span className="min-w-0 truncate">{text}</span>
+        {/* On a phone the status has a line of its own: beside it no letter of the message is left. */}
+        <ItemDescription className="flex min-w-0 items-baseline gap-x-1.5 @max-sm/queued:flex-wrap">
+          {status !== undefined && (
+            <span className="shrink-0 font-medium @max-sm/queued:basis-full">{status}</span>
+          )}
+          <span className="min-w-0 truncate @max-sm/queued:flex-1">{text}</span>
           {meta !== undefined && meta !== "" && <span className="shrink-0">{meta}</span>}
         </ItemDescription>
       </ItemContent>
@@ -159,70 +163,97 @@ export function QueuedMessageLine({
 }
 
 /**
- * The most of a queue that shows: whole rows up to three tenths of the room, four at the most, and
+ * The most of the queue that shows: whole rows up to three tenths of the room, four at the most, and
  * most of one more, which says that there are others. `--row` is a row and the gap under it.
  */
 const MOST =
   "calc(clamp(var(--row), round(down, 30cqh, var(--row)), var(--row) * 4) + var(--row) * 0.65)";
 
-/**
- * The rows of one queue. A row more or less, and it glides to its new height with the transcript.
- * Past its greatest height it scrolls: a queue of sixteen would push the message box out of the
- * window. The row that was just queued is in view.
- */
-export function QueuedRows({
-  items,
+/** Keyed list rows, one kind of queued message: `QueuedSteering`'s, or the follow-ups'. */
+export function QueuedList({
   label,
+  className,
   children,
 }: {
-  items: readonly { id: string }[];
   label?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <ul
+      aria-label={label}
+      className={cn("relative flex flex-col gap-1 *:shrink-0 empty:hidden", className)}
+    >
+      <MotionList>{children}</MotionList>
+    </ul>
+  );
+}
+
+/**
+ * Everything that waits, both kinds under one limit. A row more or less, and it glides to its new
+ * height with the transcript. Past its greatest height it scrolls: a queue of sixteen would push the
+ * message box out of the window. A row that was just queued is brought into view.
+ */
+export function QueuedMessages({
+  ids,
+  children,
+}: {
+  /** Every row's id, in the order they stand. */
+  ids: readonly string[];
   children: ReactNode;
 }) {
   const glide = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const count = items.length;
-  const last = items.at(-1)?.id;
-  const seen = useRef<string | undefined>(undefined);
-  useSwapAnimation(glide, items.map((item) => item.id).join(), { height: true, fade: false });
+  const list = useRef<HTMLDivElement>(null);
+  const all = ids.join();
+  const seen = useRef<readonly string[]>([]);
+  useSwapAnimation(glide, all, { height: true, fade: false });
   // Once the glide holds the height there was: a layout read before that, with a row less, would move
   // the transcript off its end. By the number of rows: what the list says of its content has the rows
   // in it that are still on their way out or to another place.
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
+    const now = all === "" ? [] : all.split(",");
+    const first = el.querySelector("li");
     const look = () => {
-      const row = el.firstElementChild?.getBoundingClientRect().height ?? 0;
+      const row = first?.getBoundingClientRect().height ?? 0;
       if (row === 0) return;
-      const { rowGap } = getComputedStyle(el);
-      const gap = parseFloat(rowGap) || 0;
+      const gap = parseFloat(getComputedStyle(first!.parentElement!).rowGap) || 0;
       el.style.setProperty("--row", `${row + gap}px`);
       const most = parseFloat(getComputedStyle(el).maxHeight) || Infinity;
-      el.toggleAttribute("data-over", count * (row + gap) - gap > most + 1);
+      el.toggleAttribute("data-over", now.length * (row + gap) - gap > most + 1);
     };
     look();
-    if (seen.current !== last) el.scrollTop = el.scrollHeight;
-    seen.current = last;
+    const added = now.findLastIndex((id) => !seen.current.includes(id));
+    seen.current = now;
+    if (added >= 0 && added === now.length - 1) el.scrollTop = el.scrollHeight;
+    else if (added >= 0) {
+      // A steer stands ahead of the follow-ups: its row by its number, as rows still glide.
+      const pitch = parseFloat(el.style.getPropertyValue("--row")) || 0;
+      const pad = parseFloat(getComputedStyle(el).scrollPaddingBottom) || 0;
+      const least = (added + 1) * pitch + pad - el.clientHeight;
+      el.scrollTop = Math.min(Math.max(el.scrollTop, least), Math.max(0, added * pitch - pad));
+    }
     const stopFade = watchScrollFade(el, "y");
     const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
     // The first row too, for another text size: a list that scrolls keeps its height then.
-    for (const box of [el, el.firstElementChild]) if (box) size?.observe(box);
+    for (const box of [el, first]) if (box) size?.observe(box);
     return () => {
       stopFade();
       size?.disconnect();
     };
-  }, [count, last]);
+  }, [all]);
   return (
     <div ref={glide} className="mb-2">
-      {/* Where every row fits it cuts none: a row that glides to its place may be outside it. */}
-      <ul
+      {/* Where every row fits it cuts none: a row that glides to its place may be outside it. The
+          scroll padding keeps a button reached by Tab, and its focus ring, clear of the fade. */}
+      <div
         ref={list}
-        aria-label={label}
         style={{ maxHeight: MOST }}
-        className="relative flex flex-col gap-1 *:shrink-0 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(2)]"
+        className="@container/queued relative data-over:scroll-py-4 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(2)]"
       >
-        <MotionList>{children}</MotionList>
-      </ul>
+        {children}
+      </div>
     </div>
   );
 }
@@ -234,9 +265,8 @@ export function QueuedSteering({
   onRecall,
   disabled = false,
 }: { items: readonly PendingSteeringInfo[] } & QueuedSteeringActions) {
-  if (items.length === 0) return null;
   return (
-    <QueuedRows items={items} label={S.chat.steerQueuedList}>
+    <QueuedList label={S.chat.steerQueuedList}>
       {items.map((p) => {
         const { line, written } = steerText(p.text);
         return (
@@ -253,6 +283,6 @@ export function QueuedSteering({
           </MotionItem>
         );
       })}
-    </QueuedRows>
+    </QueuedList>
   );
 }

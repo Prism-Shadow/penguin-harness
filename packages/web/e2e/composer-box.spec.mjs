@@ -408,18 +408,26 @@ test("queued messages come and are taken back while the answer's end stays in vi
   expect(seen.filter(([, shown]) => shown)).toHaveLength(0);
 });
 
-test("a long queue scrolls, and the message box stays in the window", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 1280, height: 640 });
-  const text = await conversation(page);
-  const list = page.locator("[data-pane] .pk-prompt-input-dock ul");
-  // A run that waits for an answer keeps the queue, however long the twelve rows take.
+/** Starts a run that waits for an answer: it keeps its queue, however long the rows take. */
+async function held(page, text) {
   const session = `${BASE}/api/sessions/${new URL(page.url()).pathname.split("/").at(-1)}`;
   const asks = await page.request.patch(session, { data: { approvalMode: "always-ask" } });
   expect(asks.ok(), await asks.text()).toBeTruthy();
   await text.fill("files rewrite test echo held");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "允许" }).first()).toBeVisible();
+  return session;
+}
+
+/** Ends it: a conversation that waits would show on the start page of the cases after this one. */
+const letGo = (page, session) => page.request.post(`${session}/interrupt`, { data: {} });
+
+test("a long queue scrolls, and the message box stays in the window", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 640 });
+  const text = await conversation(page);
+  const list = page.locator("[data-pane] .pk-prompt-input-dock ul");
+  const session = await held(page, text);
   for (let i = 1; i <= 12; i += 1) {
     await text.fill(`waiting ${i}.`);
     await page.keyboard.press("Enter");
@@ -432,7 +440,7 @@ test("a long queue scrolls, and the message box stays in the window", async ({ p
   // Most of one more row says that there are others, once every row has glided to its place.
   const shown = () =>
     list.evaluate((el) => {
-      const top = el.getBoundingClientRect().top;
+      const top = el.parentElement.getBoundingClientRect().top;
       const rows = [...el.children].map((li) => li.getBoundingClientRect());
       const first = rows.find((row) => row.bottom > top + 1);
       return Math.round(((first.bottom - top) / first.height) * 10) / 10;
@@ -441,6 +449,65 @@ test("a long queue scrolls, and the message box stays in the window", async ({ p
   await list.hover();
   await page.mouse.wheel(0, -2000);
   await expect(list.getByText("waiting 1.")).toBeInViewport();
+
+  // A row reached by Tab stands clear of the fade at the list's edge, its focus ring included.
+  await list.getByRole("button", { name: "撤回" }).nth(11).focus();
+  for (let i = 0; i < 24; i += 1) {
+    await page.keyboard.press("Shift+Tab");
+    const room = await list.evaluate((el) => {
+      const focused = document.activeElement;
+      if (!el.contains(focused)) return 1000;
+      const scroller = el.parentElement.getBoundingClientRect();
+      const at = focused.getBoundingClientRect();
+      return Math.min(at.top - scroller.top, scroller.bottom - at.bottom);
+    });
+    expect(room, `after ${i + 1} steps back`).toBeGreaterThanOrEqual(8);
+  }
+  await letGo(page, session);
+});
+
+test("steers and follow-ups share one limit, and only a new row moves the list", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 520 });
+  const text = await conversation(page);
+  const session = await held(page, text);
+  for (let i = 1; i <= 4; i += 1) {
+    for (const [words, how] of [
+      [`steer ${i}.`, "steerIfBusy"],
+      [`later ${i}.`, "queueIfBusy"],
+    ]) {
+      const sent = await page.request.post(`${session}/tasks`, {
+        data: { input: [{ type: "text", text: words }], [how]: true },
+      });
+      expect(sent.ok(), await sent.text()).toBeTruthy();
+    }
+  }
+  const dock = page.locator("[data-pane] .pk-prompt-input-dock");
+  const rows = dock.locator("ul li");
+  const list = dock.locator("ul").first().locator("..");
+  for (const [width, height] of [
+    [1280, 520],
+    [390, 560],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(rows).toHaveCount(8);
+    await page.waitForTimeout(500);
+    const box = await text.boundingBox();
+    expect(box.y + box.height, `${width}x${height}`).toBeLessThanOrEqual(height);
+    const view = await page.locator("[data-pane] .pk-message-scroller-viewport").boundingBox();
+    const { y } = await list.boundingBox();
+    expect(y - view.y, `the conversation at ${width}x${height}`).toBeGreaterThan(40);
+  }
+  // The last row goes while the reader is at the list's top: the list stays there.
+  await list.evaluate((el) => el.scrollTo(0, 0));
+  const recall = rows.last().getByRole("button", { name: "撤回" });
+  await recall.evaluate((el) => el.click());
+  await expect(rows).toHaveCount(7);
+  await page.waitForTimeout(400);
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+  await letGo(page, session);
 });
 
 test("after a queued message is sent at once the view goes on with its answer", async ({
@@ -1163,8 +1230,13 @@ for (const where of ["a conversation", "a new chat"]) {
     page,
   }) => {
     test.setTimeout(120_000);
-    await conversation(page, "Hello.");
-    if (where === "a new chat") await page.goto(`${BASE}/chat/new`);
+    const words = await conversation(page, "Hello.");
+    // The start page says above the box that a conversation waits.
+    const waits = where === "a new chat" ? await held(page, words) : null;
+    if (waits) {
+      await page.goto(`${BASE}/chat/new`);
+      await expect(page.locator('[data-slot="waiting"] button')).toBeVisible();
+    }
     const composer = page.locator('[data-slot="composer"]').filter({ visible: true });
     const text = composer.locator("textarea");
     const expand = composer.locator(".pk-prompt-input-expand");
@@ -1222,6 +1294,7 @@ for (const where of ["a conversation", "a new chat"]) {
       await page.keyboard.press("Shift+Enter");
     }
     await keepsToItsRoom("typed");
+    if (waits) await letGo(page, waits);
 
     const file = (name) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(900, "x") });
     await page

@@ -223,8 +223,9 @@ describe("steers not delivered yet", () => {
     expect(second.querySelector(`button[aria-label="${S.chat.copyMessage}"]`)).not.toBeNull();
   });
 
-  it("draws nothing when none waits", async () => {
+  it("draws no row when none waits", async () => {
     const container = await showTray([]);
-    expect(container.innerHTML).toBe("");
+    // The list stays for the last row's way out; empty, it is hidden by its style.
+    expect(container.querySelector("ul")!.childElementCount).toBe(0);
   });
 });

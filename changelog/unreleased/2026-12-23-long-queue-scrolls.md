@@ -11,3 +11,6 @@ Each message you queue during a run gets a row above the message box. With twelv
 ## Details
 
 - A queued row says "After this run" and then your message. A longer sentence used to stand in front and left no room for the message in a narrow column.
+- Messages for the running Agent and messages for after the run share one list and one limit.
+- On a phone the status has a line of its own above the message.
+- In a new chat, the expanded message box stays below the notices at the top of the window.
