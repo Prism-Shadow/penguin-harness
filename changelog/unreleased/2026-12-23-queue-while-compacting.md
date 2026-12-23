@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** feature
 - **Scope:** `web`, `library/session`, `library/platform`
+- **PR:** [#2434](https://github.com/Prism-Shadow/penguin-harness/pull/2434)
 
 [中文版](2026-12-23-queue-while-compacting.zh.md)
 
