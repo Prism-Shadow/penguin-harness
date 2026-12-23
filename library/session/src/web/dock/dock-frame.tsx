@@ -51,6 +51,9 @@ const DOCKED: FullscreenState = { phase: "docked", box: null, launch: false };
 /** Grace past the motion's duration before the fallback settles a phase (a hidden tab's timeline). */
 const SETTLE_SLACK_MS = 100;
 
+/** The lifted box's left edge, for the header's tabs to keep clear of the window's row by. */
+const DOCK_LEFT = "--dock-left";
+
 /** The lift's own animation on the box, told apart from anything else animating it. */
 const LIFT = "dock-lift";
 
@@ -93,6 +96,7 @@ function rectFrame(rect: Rect): Keyframe {
     left: `${rect.left}px`,
     width: `${rect.width}px`,
     height: `${rect.height}px`,
+    [DOCK_LEFT]: `${rect.left}px`,
   };
 }
 
@@ -379,14 +383,15 @@ export function DockFrame({
   // before it, and the kit's popups still open over it), moved along the kit's spatial spring
   // while it enters or exits. In the flow:
   // the box the header and body lay out in.
-  const boxStyle: CSSProperties | undefined =
+  const boxStyle =
     lifted && box !== null
-      ? {
+      ? ({
           top: box.top,
           left: box.left,
           width: box.width,
           height: box.height,
-        }
+          [DOCK_LEFT]: `${box.left}px`,
+        } as CSSProperties)
       : undefined;
 
   // The kit `Dock`'s CSS owns the box's width or height, open and closed, so `@starting-style` can
@@ -409,6 +414,8 @@ export function DockFrame({
         if (typeof next === "string") onValueChange(next);
       }}
       data-testid="dock"
+      // A bottom dock spans the page, so its start moves with the content card's (shell-fold.tsx).
+      // Lifted, its box is what moves: a fixed box is placed by the root once that is carried.
       data-position={position}
       data-open={open}
       data-fullscreen={lifted ? phase : undefined}
@@ -455,7 +462,9 @@ export function DockFrame({
           }
         >
           {header}
-          {children}
+          <div data-dock-body="" className="flex min-h-0 flex-1 flex-col">
+            {children}
+          </div>
         </div>
       </div>
       {overlays}

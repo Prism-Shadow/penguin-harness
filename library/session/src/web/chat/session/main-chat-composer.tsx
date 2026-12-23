@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { SessionInfo, SessionPatchRequest } from "@prismshadow/penguin-server/api";
 import {
   ApiError,
@@ -11,7 +11,9 @@ import {
 import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web/internal";
 
 import type { A2uiActions } from "../message-stream";
+import { answerOnce } from "../approval-press";
 import type { ComposerControl } from "../chat-input";
+import { sentFromStored } from "../sent-draft";
 
 import type { useMainChatSends } from "./main-chat-sends";
 
@@ -20,11 +22,15 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const {
     replace,
     modeSaving,
-    setModeSaving,
+    setPermissionPick,
     setFetchedSession,
     selected,
     stream,
     selectedSessionId,
+    sessionDraft,
+    unanswered,
+    handedOn,
+    goOnTo,
   } = scope;
 
   /**
@@ -34,6 +40,14 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
    * task otherwise), so this path needs no delivery rules of its own.
    */
   const composerRef = useRef<ComposerControl | null>(null);
+  // A message handed on whose answer this page never heard: the person goes on to where it is, as
+  // when the answer comes. The composer may not be on screen yet; its draft then holds everything.
+  useEffect(() => {
+    if (unanswered === null || handedOn === null) return;
+    const composer = composerRef.current;
+    const sent = composer?.sentBefore(unanswered) ?? sentFromStored(sessionDraft, unanswered);
+    void goOnTo(handedOn.sessionId, sent).then(() => composer?.clearSent(sent));
+  }, [unanswered, handedOn, sessionDraft, goOnTo]);
   const prefillComposer = useCallback((text: string) => {
     // An empty pin list: a schedule prompt names no Skills, so the composer's own selection stands.
     composerRef.current?.fillPrompt(text, []);
@@ -154,19 +168,25 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   );
 
   const onApprove = useCallback(
-    async (toolCallId: string, decision: "allow" | "deny", origin: string[]) => {
+    async (toolCallId: string, decision: "allow" | "deny", origin: string[], id?: string) => {
       if (!selected) return;
-      // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
-      stream.markLocalDecision(toolCallId);
       const key = approvalKey(origin, toolCallId);
-      try {
-        await api.postApproval(selected.sessionId, toolCallId, { decision });
-        stream.resolveApproval(key);
-      } catch (e) {
-        // Somebody else answered first, or the answer never arrived: it is not this person's.
-        stream.forgetLocalDecision(origin, toolCallId);
-        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key);
-      }
+      await answerOnce(`${selected.sessionId} ${key}`, async () => {
+        // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
+        stream.markLocalDecision(toolCallId);
+        try {
+          await api.postApproval(selected.sessionId, toolCallId, {
+            decision,
+            ...(id !== undefined ? { id } : {}),
+          });
+          stream.resolveApproval(key, id);
+        } catch (e) {
+          // Somebody else answered first, or the answer never arrived: it is not this person's.
+          stream.forgetLocalDecision(origin, toolCallId);
+          if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, id);
+          else toastApiError(e);
+        }
+      });
     },
     [selected, stream],
   );
@@ -195,7 +215,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const onChangePermission = useCallback(
     (pick: PermissionPick) => {
       if (!selected || modeSaving) return;
-      setModeSaving(true);
+      setPermissionPick({ sessionId: selected.sessionId, pick });
       // Returned so the permission button keeps the pick on screen until the save settles.
       return api
         .patchSession(selected.sessionId, {
@@ -204,8 +224,13 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
           ...(pick.sandbox !== undefined ? { sandbox: pick.sandbox } : {}),
         })
         .then((res) => replace(res.session))
-        .catch((e: unknown) => toastApiError(e))
-        .finally(() => setModeSaving(false));
+        .catch(async (e: unknown) => {
+          toastApiError(e);
+          // A message sent meanwhile has made the Session as strict as the button showed it.
+          const now = await api.getSession(selected.sessionId).catch(() => null);
+          if (now !== null) replace(now.session);
+        })
+        .finally(() => setPermissionPick(null));
     },
     [selected, modeSaving, replace],
   );
