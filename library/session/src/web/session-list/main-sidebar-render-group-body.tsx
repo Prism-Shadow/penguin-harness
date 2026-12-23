@@ -10,7 +10,13 @@ import {
   revealPlan,
 } from "@prismshadow/penguin-web/internal";
 
-import type { useMainSidebarShowMore } from "./main-sidebar-show-more";
+import { SessionRows, type RowsFrom, type RowsShown } from "./main-sidebar-render-rows";
+import {
+  RevealRows,
+  type RevealActs,
+  type RevealShown,
+  type useMainSidebarShowMore,
+} from "./main-sidebar-show-more";
 
 /** Consecutive live main statements 138..138, called once in original hook order. */
 export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSidebarShowMore>) {
@@ -29,8 +35,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     searching,
     effectiveSortMode,
     fetchScope,
-    renderRows,
-    renderRevealRows,
+    revealOf,
   } = scope;
 
   const orderRows = (rows: SessionInfo[]) =>
@@ -40,13 +45,14 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
       order: sessionOrder,
       recencyOf: placeOf,
     });
-  const renderGroupBody = (
+  /** What a group shows under its row. */
+  const groupBody = (
     groupKey: string,
     rows: SessionInfo[],
     withAgentHint: boolean,
     total: number | undefined,
     activeAgents: string[],
-  ) => {
+  ): GroupBodyShown => {
     // Row order: the pinned cluster first, then — under manual sort — the stored order
     // within each pin partition (lib/session-order.ts). Both reorder only rows already
     // FETCHED: a pinned conversation that lives past the loaded pages does not surface
@@ -68,7 +74,6 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
       keepsRow,
     );
     const orderedActive = orderRows(visibleActive);
-    /** Manual sort only (never on a search-filtered view): drag scope + the group's full ordered list, so a drop commits the whole partition. */
     const dragCtx =
       effectiveSortMode === "manual" && !searching
         ? { scope: groupKey, fullRows: orderedActive }
@@ -109,49 +114,78 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
             0,
             Math.min(SIDEBAR_PAGE_SIZE, shownActive.length + hiddenActive) - shownActive.length,
           );
-    const bodyKey = !empty
+    // The same window the chat pane's skeleton covers: the Agent groups render as soon as the
+    // Agents arrive, but the session pages are still being fetched — "no Sessions yet" is not the
+    // honest answer until they land.
+    const kind = !empty
       ? "rows"
       : loading || (awaitingRows && activePending)
         ? "waiting"
         : awaitingRows
           ? "none"
           : "note";
-    return (
-      <>
-        {/* The group's skeleton, its quiet line and its rows cross-fade into one another. */}
-        <CrossFade swapKey={bodyKey}>
-          {empty ? (
-            loading || (awaitingRows && activePending) ? (
-              // The same window the chat pane's skeleton covers: the Agent groups render as
-              // soon as the Agents arrive, but the session pages are still being fetched —
-              // "no Sessions yet" is not the honest answer until they land.
-              <ListWaiting rows={held || 2} />
-            ) : awaitingRows ? null : (
-              <ListNote>{S.chat.noSessions}</ListNote>
-            )
-          ) : (
-            <>
-              {/* Drag-reorder is offered under manual sort, and never on a search-filtered view. */}
-              {renderRows(shownActive, withAgentHint, dragCtx)}
-              {held > 0 && (
-                <div className="pt-0.5">
-                  <ListWaiting rows={held} />
-                </div>
-              )}
-            </>
-          )}
-        </CrossFade>
-
-        {!searching &&
-          renderRevealRows(
-            groupKey,
-            { ...plan, hidden: hiddenActive - held },
-            activeAgents,
-            canFetch,
-            `${bodyKey}\n${rowSet(shownActive.map((s) => s.sessionId))}`,
-          )}
-      </>
-    );
+    return {
+      kind,
+      list: {
+        rows: shownActive,
+        withAgentHint,
+        // Drag-reorder is offered under manual sort, and never on a search-filtered view.
+        ...(dragCtx !== undefined ? { drag: dragCtx } : {}),
+      },
+      held,
+      reveal: searching
+        ? null
+        : revealOf(groupKey, { ...plan, hidden: hiddenActive - held }, activeAgents, canFetch),
+    };
   };
-  return { ...scope, orderRows, renderGroupBody };
+  return { ...scope, orderRows, groupBody };
+}
+
+/** What a group shows under its row: its conversations, their skeleton or a quiet line, and the rows that show more or less of them. */
+export interface GroupBodyShown {
+  kind: "rows" | "waiting" | "none" | "note";
+  list: RowsShown;
+  /** How many rows are still to come: their room is held under the ones that are here. */
+  held: number;
+  reveal: RevealShown | null;
+}
+
+export function GroupBody({
+  shown,
+  from,
+  acts,
+}: {
+  shown: GroupBodyShown;
+  from: RowsFrom;
+  acts: RevealActs;
+}) {
+  const { kind, list, held, reveal } = shown;
+  return (
+    <>
+      {/* The group's skeleton, its quiet line and its rows cross-fade into one another. */}
+      <CrossFade swapKey={kind}>
+        {kind === "waiting" ? (
+          <ListWaiting rows={held || 2} />
+        ) : kind === "none" ? null : kind === "note" ? (
+          <ListNote>{S.chat.noSessions}</ListNote>
+        ) : (
+          <>
+            <SessionRows shown={list} from={from} />
+            {held > 0 && (
+              <div className="pt-0.5">
+                <ListWaiting rows={held} />
+              </div>
+            )}
+          </>
+        )}
+      </CrossFade>
+      {reveal !== null && (
+        <RevealRows
+          shown={reveal}
+          acts={acts}
+          layoutDependency={`${kind}\n${rowSet(list.rows.map((s) => s.sessionId))}`}
+        />
+      )}
+    </>
+  );
 }
