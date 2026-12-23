@@ -552,12 +552,17 @@ export function translateEvents(
  * on `err.cause` (a socket close, `ECONNRESET`, a provider stream abort, …); taking only
  * `.message` throws that away and leaves a bare, unactionable "terminated". This walks the
  * `cause` chain and appends each level's message and error `code`, so it surfaces as e.g.
- * "terminated: other side closed (UND_ERR_SOCKET)". Segments are de-duplicated and the
+ * "terminated: other side closed (UND_ERR_SOCKET)". A segment the message already ends with is
+ * left out (an SDK that puts the HTTP status before its cause's sentence says it once), and the
  * chain walk guards against cycles; a non-Error cause tail (string/number) is still kept.
  */
 export function describeError(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
   const parts: string[] = [];
+  const add = (piece: string) => {
+    if (piece && !parts.some((part) => part === piece || part.endsWith(` ${piece}`)))
+      parts.push(piece);
+  };
   const seen = new Set<unknown>();
   let cur: unknown = error;
   while (cur instanceof Error && !seen.has(cur)) {
@@ -565,13 +570,10 @@ export function describeError(error: unknown): string {
     const code = (cur as { code?: unknown }).code;
     let piece = cur.message || cur.name;
     if (typeof code === "string" && code && !piece.includes(code)) piece = `${piece} (${code})`;
-    if (piece && !parts.includes(piece)) parts.push(piece);
+    add(piece);
     cur = (cur as { cause?: unknown }).cause;
   }
-  if (cur != null && !(cur instanceof Error)) {
-    const tail = String(cur);
-    if (tail && !parts.includes(tail)) parts.push(tail);
-  }
+  if (cur != null && !(cur instanceof Error)) add(String(cur));
   return parts.join(": ") || error.message || String(error);
 }
 

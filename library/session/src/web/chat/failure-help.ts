@@ -17,7 +17,10 @@ import {
   isWebPage,
   lacksPermission,
   limitPasses,
+  mayBeMissing,
   namesModel,
+  namesOtherCause,
+  namesRate,
   providerSentenceOf,
 } from "./provider-error";
 
@@ -59,14 +62,25 @@ export interface FailedRequest {
   switchedTo?: { provider: string; modelId: string } | undefined;
 }
 
+/** What the provider's words complain of, with a right that is missing told from a model that is. */
+function complaintIn(message: string | undefined): FailureKind | null {
+  const complaint = complaintOf(message);
+  if (complaint !== "model" || !lacksPermission(message)) return complaint;
+  // "… does not exist or you do not have access to it": which of the two, nobody can say.
+  return mayBeMissing(message) ? "refused" : "permission";
+}
+
 export function failureKind(failed: FailedRequest): FailureKind {
   const status = httpStatusOf(failed.message);
-  const complaint = complaintOf(failed.message);
+  const complaint = complaintIn(failed.message);
   // Whatever the code: no model answered, but a guard or a sign-in page on the way, or an address
   // that serves none. One that failed itself (5xx) or found the message too big said that much.
   const page = isWebPage(failed.message) && status !== 413 && (status === null || status < 500);
   if (page && complaint !== "proxy") return "webPage";
-  switch (failed.errorCode ?? failed.status) {
+  const code = failed.errorCode ?? failed.status;
+  const refusal = ["auth", "rate_limited", "denied", "rejected"].includes(code ?? "");
+  if (refusal && namesOtherCause(failed.message)) return "refused";
+  switch (code) {
     case "auth":
       return "key";
     case "rate_limited":
@@ -87,7 +101,7 @@ export function failureKind(failed: FailedRequest): FailureKind {
     case "network":
       if (failed.message === undefined) return "offline";
       if (status === null) return complaint ?? breakdownOf(failed.message) ?? "unknown";
-      return status >= 500 ? "down" : (complaint ?? "refused");
+      return status >= 500 ? "down" : status === 408 ? "slow" : (complaint ?? "refused");
     case "malformed":
       return "garbled";
     case "output_truncated":
@@ -129,7 +143,11 @@ export function failureWhat(
   const what =
     kind === "model" && failed.model === undefined
       ? S.chat.failure.noSuchModel(provider)
-      : S.chat.failure.what[kind](provider, model);
+      : // A page that says 413 comes from what stands before the model, with a limit of its own.
+        S.chat.failure.what[kind](
+          provider,
+          kind === "tooLong" && isWebPage(failed.message) ? provider : model,
+        );
   // Nobody can say more about a refusal than who refused and with which code.
   const said = status === null ? what : S.chat.failure.withStatus(what, status);
   // The stand-in for a provider nobody named may open the sentence, and in Chinese stands among
@@ -179,6 +197,13 @@ const MAYBE_THE_ADDRESS = [
   "refused",
 ] as const;
 
+/** Whether nobody can say for certain what happened, so that the provider's words are shown. */
+const unsure = (kind: FailureKind, { message }: FailedRequest): boolean =>
+  kind === "refused" ||
+  kind === "unknown" ||
+  // The code for too many requests, with a sentence about something else.
+  (kind === "busy" && !limitPasses(message) && !namesRate(message));
+
 /** What happened and what helps. */
 export function failureHelp(failed: FailedRequest): FailureHelp {
   const t = S.chat.failure;
@@ -214,10 +239,7 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
       : address !== undefined
         ? t.ownTodo[address]
         : t.todo[kind],
-    words:
-      moved || (kind !== "refused" && kind !== "unknown")
-        ? null
-        : providerSentenceOf(failed.message),
+    words: !moved && unsure(kind, failed) ? providerSentenceOf(failed.message) : null,
     fix,
     label: fix === "account" ? t.fixAccount(provider) : t.fix[fix],
     href: fix === "account" ? account : null,

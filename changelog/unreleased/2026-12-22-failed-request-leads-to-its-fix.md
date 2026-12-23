@@ -16,11 +16,13 @@ When a model request fails, its line now says what happened in one sentence, wha
 - Too many requests, no answer, no connection, and a provider in trouble lead to Retry, after the number of attempts.
 - A rate limit is never called an empty account, also where a provider, like Google, words both alike.
 - An account whose quota is used up is called that, since it may have no credit left or a limit of its own.
-- A country that a provider doesn't serve, a web page that answered in its place (a guard or a sign-in page on the way), a proxy that wants a password, a certificate that isn't accepted and a model server that isn't running are each called that, and not a key without rights or a missing internet connection. For a web page and a proxy the button opens the proxy settings.
+- A model that the account may not use is not called missing.
+- A country that a provider doesn't serve, a web page that answered in its place (a guard or a sign-in page on the way, where the failure shows that it was a page), a proxy that wants a password, a certificate that isn't accepted and a model server that isn't running are each called that, and not a key without rights or a missing internet connection. For a web page and a proxy the button opens the proxy settings.
 - For an address that somebody typed, whatever a wrong address may cause leads to the model's settings.
-- Where a provider answers one of these with another code than usual, its own words decide. Where nobody can say for certain what happened, the line says who refused with which code, and shows the provider's own sentence.
-- Once Retry has sent the request, the line says that it was sent again.
+- Where a provider answers one of these with another code than usual, its own words decide. A refused IP address isn't blamed on the key, and a request above the account's own limit isn't called too many requests. Where nobody can say for certain what happened, the line says who refused with which code, and shows the provider's own sentence, never the words of the library that read the answer.
 - A provider that failed, went silent or broke off in the middle of an answer is said to have done that. Only one that couldn't be reached is called out of reach.
+- Once Retry has sent the request, the line says that it was sent again.
 - The buttons come together with the line. Retry came up to a second later and moved Details aside.
-- Details open with the same two sentences and the same button. "File an issue on GitHub" is offered only where PenguinHarness may be at fault, and is the main button only where it is.
+- In a subagent's own view, which has no such button, the line says what happened and asks for nothing.
+- Details open with the same two sentences and the same button. "File an issue on GitHub" is offered only where the cause isn't known or is PenguinHarness itself, and is the main button only in the second case.
 - Sending to a model without a key, or in a Project without a default model, shows a message with the button that sets it.

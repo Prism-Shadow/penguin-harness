@@ -329,7 +329,7 @@ function ReconnectLine({
       onRetryNow: main ? ctx.onRetryNow : undefined,
       onStop: main ? ctx.onGiveUp : undefined,
     },
-    { last, switchedTo },
+    { last, switchedTo, helps: main },
   );
   const show = ctx.onShowFailure;
   const failure = {
@@ -642,7 +642,11 @@ export function MessageItem({
       );
     }
     case "llm_error": {
-      const notice = llmErrorNotice(item, { last, switchedTo });
+      const notice = llmErrorNotice(item, {
+        last,
+        switchedTo,
+        helps: ctx.origin.length === 0,
+      });
       const failure = {
         ...fatalFailure(item),
         ...(switchedTo !== undefined ? { switchedTo } : {}),

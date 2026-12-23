@@ -12,6 +12,7 @@
  *   and what to do, with the help for it (failure-help.test.ts).
  * - Why, while it goes on, is the cause in words and the HTTP status the provider's message names, never the
  *   provider's message itself; a cause with no words still reads as one.
+ * - Given a place without the button, as a subagent's own view, it asks for nothing.
  * - Given a fatal error, its line says what happened and what to do; the provider's words only
  *   where nobody can say what happened.
  */
@@ -163,10 +164,23 @@ describe("a fatal error's line", () => {
       help: { fix: "key", label: "Change key" },
     });
     expect(
-      inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
+      inLang("en", () =>
+        llmErrorNotice(
+          fatal({ errorCode: undefined, errorMessage: '{"error":{"message":"boom"}}' }),
+        ),
+      ),
     ).toMatchObject({
       text: "[Failed]: The request failed. It says: “boom”",
     });
+  });
+
+  it("asks for nothing where there is no button for it", () => {
+    const line = (item: LlmErrorItem) =>
+      inLang("en", () => llmErrorNotice(item, { helps: false })).text;
+    expect(line(fatal())).toBe("[Failed]: The model provider doesn’t accept this API key.");
+    expect(line(fatal({ errorCode: "denied", errorMessage: "403 Forbidden" }))).toContain(
+      "Forbidden",
+    );
   });
 
   it("says that the request was sent again, once it was", () => {

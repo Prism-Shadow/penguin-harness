@@ -47,6 +47,8 @@ export interface RequestRetryPresses {
 export interface FailureStanding {
   last?: boolean;
   switchedTo?: FailedRequest["switchedTo"];
+  /** Whether what helps can be pressed there; not in a subagent's own view. */
+  helps?: boolean;
 }
 
 export interface RequestNotice {
@@ -82,7 +84,7 @@ export function requestNotice(
    * `gaveUp`: whether the conversation still stands on it (what to do is said only while it is
    * there to do), and the model it went on to since.
    */
-  { last = true, switchedTo }: FailureStanding = {},
+  { last = true, switchedTo, helps = true }: FailureStanding = {},
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const m = DEFAULT_MAX_TURN_ATTEMPTS;
@@ -97,7 +99,7 @@ export function requestNotice(
     return {
       ...NO_WAIT,
       phase: "gaveUp",
-      text: f.line(help.what, `${f.tried(item.attempt)}${whatNow(item, help, last)}`),
+      text: f.line(help.what, `${f.tried(item.attempt)}${whatNow(item, help, last, helps)}`),
       help,
     };
   }
@@ -126,22 +128,28 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
 
 /**
  * What follows what happened: what to do about it while that is there to do, or the provider's own
- * sentence where nobody knows; that it was sent again, once it was.
+ * sentence where nobody knows; that it was sent again, once it was. A line without the button asks
+ * for nothing.
  */
-function whatNow(item: ReconnectItem | LlmErrorItem, help: FailureHelp, last: boolean): string {
+function whatNow(
+  item: ReconnectItem | LlmErrorItem,
+  help: FailureHelp,
+  last: boolean,
+  helps: boolean,
+): string {
   const t = S.chat.failure;
   if (item.sentAgainAtMs !== undefined) return t.sentAgain;
   if (!last) return "";
-  return help.words === null ? help.todo : t.itSays(help.words);
+  return help.words !== null ? t.itSays(help.words) : helps ? help.todo : "";
 }
 
 /** A fatal request's line: what happened, what to do about it, and the button that does it. */
 export function llmErrorNotice(
   item: LlmErrorItem,
-  { last = true, switchedTo }: FailureStanding = {},
+  { last = true, switchedTo, helps = true }: FailureStanding = {},
 ): { text: string; help: FailureHelp } {
   const help = failureHelp({ ...failedOf(item), switchedTo });
-  return { text: S.chat.failure.line(help.what, whatNow(item, help, last)), help };
+  return { text: S.chat.failure.line(help.what, whatNow(item, help, last, helps)), help };
 }
 
 /** A ladder's failure, as its details report it. */
