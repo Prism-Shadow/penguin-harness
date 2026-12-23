@@ -65,7 +65,7 @@ async function setUp(page, account) {
   return ids;
 }
 
-/** Reads each painted frame until `window.__frames()`. */
+/** Reads each painted frame until `window.__frames()`; ready with the first, which is from before. */
 const watch = (page) =>
   page.evaluate(() => {
     const frames = [];
@@ -112,21 +112,24 @@ const watch = (page) =>
       frame.list = list?.scrollTop ?? null;
       frames.push(frame);
     };
-    const tick = () => {
-      if (!on) return;
-      const observer = new ResizeObserver(() => {
-        observer.disconnect();
-        read();
-      });
-      observer.observe(document.documentElement);
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
     window.__frames = () => {
       on = false;
       document.removeEventListener("transitionrun", count);
       return frames;
     };
+    return new Promise((ready) => {
+      const tick = () => {
+        if (!on) return;
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          read();
+          if (frames.length > 0) ready();
+        });
+        observer.observe(document.documentElement);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
   });
 
 /** The frames painted while `act` runs and until the page has been still for a while. */
@@ -349,11 +352,14 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
   test.setTimeout(480_000);
   await page.setViewportSize({ width: 1440, height: HEIGHT });
   const { start, panel, plain } = await setUp(page, "stepaway");
+  const third = await start("Tide tables", "Tide tables, some words to read here", "allow-all");
   await page.goto(chat(panel));
   await pane(page, panel).getByTestId("dock-toggle-right").click();
   const dock = pane(page, panel).locator('[data-testid="dock"][data-open="true"]');
   await expect(dock).toBeVisible();
   await row(page, plain).click();
+  await expect(pane(page, plain)).toBeVisible();
+  await expect(pane(page, panel)).toHaveCount(0);
   await page.setViewportSize({ width: 1080, height: HEIGHT });
   await row(page, panel).click();
   const kept = pane(page, panel).getByRole("button", { name: /此对话已打开/ });
@@ -377,10 +383,10 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
   const here = async () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
   };
-  const elsewhere = () => page.request.delete(`${BASE}/api/sessions/${start}`);
+  const elsewhere = () => page.request.delete(`${BASE}/api/sessions/${third}`);
   for (const [gone, remove] of [
     [plain, here],
-    [start, elsewhere],
+    [third, elsewhere],
   ]) {
     await row(page, gone).click();
     await expect(pane(page, gone)).toBeVisible();
@@ -404,6 +410,7 @@ test("New chat says that its panel is kept back", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: HEIGHT });
   const { plain } = await setUp(page, "stepdraft");
   const newChat = page.locator("[data-slot=sidebar]").getByRole("button", { name: "新建对话" });
+  await page.goto(chat(plain));
   await newChat.first().click();
   await expect(page).toHaveURL(/\/chat\/new/);
   const button = page.getByTestId("dock-toggle-right");
