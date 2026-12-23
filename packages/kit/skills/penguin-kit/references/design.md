@@ -214,7 +214,7 @@ A pack may set:
 A pack may not change, and the bridge never maps:
 
 - **The focus ring** (`ring`, `sidebar-ring`): glacier under every pack. A pack's accent is also its primary fill, so a ring in that colour disappears on a checked switch or a primary button.
-- **The modal scrim** (`overlay`): black at 30%, no blur (a search overlay's blur is the kit's, not a pack's).
+- **The modal scrim** (`overlay`): black at 30%, no blur, a search overlay's included.
 - **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue.
 - **What a status hue means**, or where status colour may appear.
 
@@ -366,7 +366,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 | Sidebar, Dock | Open and close | Width (dock: height) on `spatial.default`; the dock closes on `spatial.fast`; dragging the edge does not animate |
 | Tree | A branch's children grow in as they fade in, and fold and fade out before they unmount | `usePresence` with height: height on `spatial.default`, opacity on `effects.default`; closing on the `fast` pair; the chevron turns with them |
 | Command palette, model selector dialog | Open and close | Opacity only, on `effects.fast` both ways, the scrim with it; no scale, no travel |
-| A conversation's composer (`PromptInput inline`, `expanded`) | One line, the card with a row of controls, the box for long writing | What it holds decides, never the scroll position; expanding is the reader's. By transforms alone, from the drawn frame, growing on the pack's layout lane and shrinking on its exit lane: the card is two pieces, a top edge that travels and a foot that stands still, and the text is carried by `translate`, never rewrapped on the way. The page above is laid out once, at the start |
+| A conversation's composer (`PromptInput inline`, `expanded`) | One line, the card with a row of controls, the box for long writing | What it holds decides, never the scroll position; expanding is the reader's. By transforms alone, from the drawn frame, growing on the pack's layout lane and shrinking on its exit lane: the card is two pieces, a top edge that travels and a foot that stands still, and the text is carried by `translate`, never rewrapped on the way. The page above goes with the top edge, in the same frames: a transcript at its end the whole way, a centred greeting half of it, a reader further up not at all. It is laid out at the start and at the end, never on the way |
 | Its first paint, a restored text, reduced motion | | At once |
 
 ### Rules

@@ -29,6 +29,9 @@
  * - The card that lists the files a reply names is there from the first frame, on a first visit, on
  *   a return and on a return to the middle. The server says beside the messages which of them exist;
  *   on a return it is asked again, and however late it answers, nothing moves.
+ * - A picture and a diagram in a reply have their full size, on a first visit and on a return. When
+ *   they come soon, they are there from the first frame and no text moves. When they are slower than
+ *   the conversation waits, the text under them stays, and they are there at once on the return.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
@@ -130,6 +133,11 @@ const watch = (page, id) =>
         rows[el.dataset.streamBlock] = {
           element: idOf(el),
           bottom: Math.round(r.bottom),
+          // A row can stand still while the text in it moves. The labels of a diagram are its own.
+          texts: [...el.querySelectorAll("p:not(svg p)")]
+            .map((text) => text.getBoundingClientRect())
+            .filter(({ top, bottom }) => bottom > at.top && top < at.bottom)
+            .map(({ bottom }) => Math.round(bottom)),
           veils: veils(el, pane),
         };
       }
@@ -258,12 +266,17 @@ async function open(page, id, again = true, whole = async () => {}) {
       else if (was.element !== is.element) moved.push(`frame ${i}: ${key} is mounted again later`);
       else if (Math.abs(was.bottom - is.bottom) > 1) {
         moved.push(`frame ${i}: ${key} ends at ${was.bottom}, then ${is.bottom}`);
+      } else if (
+        was.texts.length !== is.texts.length ||
+        was.texts.some((bottom, n) => Math.abs(bottom - is.texts[n]) > 1)
+      ) {
+        moved.push(`frame ${i}: the texts of ${key} end at ${was.texts}, then ${is.texts}`);
       } else if (was.veils !== is.veils) {
         moved.push(`frame ${i}: ${key} is veiled by "${was.veils}", then "${is.veils}"`);
       }
     }
   }
-  return { moved, last };
+  return { moved, last, seen };
 }
 
 test("a short last round is painted where it stays", async ({ page }) => {
@@ -755,3 +768,53 @@ test("the files a reply names are listed from the first frame", async ({ page })
     }
   }
 });
+
+for (const [when, ms] of [
+  ["soon", 100],
+  ["late", 1000],
+]) {
+  test(`a picture and a diagram that come ${when} are read at full size`, async ({ page }) => {
+    test.setTimeout(600_000);
+    // What draws the diagrams is loaded with the first one of the page.
+    await page.route(/mermaid[^/]*\.js/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.continue();
+    });
+    await page.route("**/sketches/*.svg", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="teal"/></svg>',
+      });
+    });
+    const projectId = await setUp(page);
+    const other = await conversation(page, projectId, "Aside", 1, 5);
+    // The mock answers these words with a reply that shows the picture and the diagram.
+    const sketched = await conversation(page, projectId, `${when} picture test`, 3, 40);
+    // Soon is a diagram nobody has seen, once an earlier one has brought what draws it.
+    const earlier =
+      when === "soon" ? await conversation(page, projectId, "late picture test", 1, 5) : null;
+    await page.goto(`${BASE}/chat/${other}`);
+    await expect(row(page, sketched)).toBeVisible();
+    if (earlier !== null) {
+      await open(page, earlier);
+      await expect(page.locator("[data-pane] svg[id^=pk-mermaid]")).toBeVisible();
+      await open(page, other);
+    }
+    const reply = page.locator("[data-pane] [data-stream-block]").last();
+    for (const visit of ["first", "second"]) {
+      const { moved, seen } = await open(page, sketched, visit === "second");
+      if (when === "soon" || visit === "second") expect(moved, `${visit} visit`).toEqual([]);
+      const under = seen.map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      expect(Math.max(...under) - Math.min(...under), "the text under them").toBeLessThanOrEqual(1);
+
+      const sketch = await reply.locator('img[alt="A sketch"]').boundingBox();
+      expect([sketch.width, sketch.height], `${visit} visit`).toEqual([480, 360]);
+      const cut = await reply
+        .locator("[data-slot=mermaid-scroller]")
+        .evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect(cut, `${visit} visit: the diagram is whole`).toBeLessThanOrEqual(0);
+      await open(page, other);
+    }
+  });
+}

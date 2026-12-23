@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `trace`
+- **PR:** [#2382](https://github.com/Prism-Shadow/penguin-harness/pull/2382)
 
 [English](2026-12-23-first-list-after-start.md)
 

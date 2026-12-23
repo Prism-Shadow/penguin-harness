@@ -41,6 +41,8 @@ export function createMainChatView(
     user,
     modeSaving,
     models,
+    modelsRead,
+    agentsRead,
     usageBuckets,
     selected,
     pageAgentId,
@@ -78,7 +80,7 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
-    filesSettled,
+    repliesReady,
     streamScrollRef,
   } = scope;
 
@@ -119,7 +121,7 @@ export function createMainChatView(
   // Read once it stays read: history read again mid-run keeps the header's figures on screen.
   // With the messages, not before them: beside the figures stands the outline's button, and whether
   // it is needed is measured on the messages.
-  if (selected && ((!stream.loading && filesSettled) || stream.error || offlineHistory)) {
+  if (selected && ((!stream.loading && repliesReady) || stream.error || offlineHistory)) {
     historyReadRef.current = selected.sessionId;
   }
   const historyRead = historyReadRef.current === (selected?.sessionId ?? null);
@@ -174,6 +176,7 @@ export function createMainChatView(
       onCompact={onCompact}
       modelRef={activeModelRef}
       {...(models !== null ? { models: models.models } : {})}
+      modelsRead={modelsRead}
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
@@ -206,6 +209,7 @@ export function createMainChatView(
       modeSaving={modeSaving}
       autoFocus
       agents={agents}
+      agentsRead={agentsRead}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}

@@ -69,6 +69,7 @@ import {
   followToBottom,
   holdPlace,
   placeOf,
+  scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
 import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./reading-line";
@@ -918,6 +919,8 @@ export const MessageStream = memo(function MessageStream({
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
   const untouched = useRef(savedScrollOnMountRef.current?.following !== false);
+  /** The reader has pressed or turned the wheel since the glide began: it does not end that. */
+  const grabbed = useRef(false);
   const landedAt = useRef(-Infinity);
   /** A glide has just landed and nobody has acted since: see stream-follow.ts. */
   const settling = () =>
@@ -962,6 +965,8 @@ export const MessageStream = memo(function MessageStream({
   useEffect(() => () => cancelReturn(), []);
   /** Local previous scrollTop, only for detecting the user fighting the return animation upward (the follow object keeps its own). */
   const lastTopRef = useRef<number | null>(null);
+  /** Where the view stands on the page, to hold the text there when something above it goes. */
+  const placeRef = useRef<Place | null>(null);
   const syncJump = () => {
     const el = scrollRef.current;
     jump.set(
@@ -1204,6 +1209,7 @@ export const MessageStream = memo(function MessageStream({
     if (line !== null && Math.abs(driftOf(el, line)) > 1) heldLineRef.current = null;
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
+    placeRef.current = scrolledPlace(el, placeRef.current);
     // Scrollbar-drag / keyboard scroll upward during the return cancels it (wheel/touch cancel in their own handlers).
     // One with no input behind it is the browser clamping the view against rows being measured.
     if (
@@ -1240,7 +1246,11 @@ export const MessageStream = memo(function MessageStream({
   useLayoutEffect(() => {
     const apply = () => {
       const el = scrollRef.current;
-      if (el) el.style.overflowAnchor = jump.get() || menuOpen ? "auto" : "none";
+      if (!el) return;
+      const stays = jump.get() || menuOpen;
+      el.style.overflowAnchor = stays ? "auto" : "none";
+      // The message box takes a transcript that follows its end along as it grows.
+      el.toggleAttribute("data-following", !stays);
     };
     apply();
     return jump.subscribe(apply);
@@ -1304,8 +1314,9 @@ export const MessageStream = memo(function MessageStream({
       }
     }
     const controller = new AbortController();
-    const onInput = () => {
+    const onInput = (event: Event) => {
       untouched.current = false;
+      if (event.type !== "keydown") grabbed.current = true;
     };
     // A keyboard shortcut or a click in the outline can also move the transcript.
     for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
@@ -1408,7 +1419,7 @@ export const MessageStream = memo(function MessageStream({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    let place: Place | null = null;
+    placeRef.current = null;
     const ro = new ResizeObserver((entries) => {
       // Cancel any queued rAF since ResizeObserver runs post-layout and pre-paint in the same frame.
       cancelFollowRaf();
@@ -1427,7 +1438,9 @@ export const MessageStream = memo(function MessageStream({
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
       placeFirstPart();
-      const edges = el.getBoundingClientRect();
+      // The frame's edges, which are the scroller's own: while the message box grows or shrinks the
+      // scroller is drawn on its way along with it, and that is no change of its place.
+      const edges = (el.parentElement ?? el).getBoundingClientRect();
       let held: Place | null = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
@@ -1481,13 +1494,13 @@ export const MessageStream = memo(function MessageStream({
         } else {
           followToBottom(el, follow);
         }
-      } else if (!returningRef.current && place !== null && edges.height > 0) {
+      } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {
         // The reader is parked here: a notice above the page moves the header, not the text.
-        held = holdPlace(el, follow, edges, place);
+        held = holdPlace(el, follow, edges, placeRef.current);
         lastTopRef.current = el.scrollTop;
       }
       // A hidden page stands nowhere.
-      place = edges.height > 0 ? (held ?? placeOf(el, edges)) : null;
+      placeRef.current = edges.height > 0 ? (held ?? placeOf(el, edges)) : null;
       recordAnchor(el);
       syncJump();
     });
@@ -1554,8 +1567,9 @@ export const MessageStream = memo(function MessageStream({
     const el = scrollRef.current;
     if (!el) return;
     dropPendingAnchorRestore(false);
+    grabbed.current = false;
     const land = (at: HTMLElement) => {
-      untouched.current = true;
+      untouched.current = !grabbed.current;
       landedAt.current = performance.now();
       follow.resume();
       stickToBottom(at, follow);

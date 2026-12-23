@@ -10,7 +10,6 @@ import {
   scopeKey,
   scoped,
   toastApiError,
-  usePageWorkspace,
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -27,6 +26,7 @@ import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import type { ListRead } from "../chat-input";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
 
@@ -50,6 +50,7 @@ import { changeCompactionLimit } from "./change-compaction-limit";
 import { useOutlineRailFit } from "../conversation-outline";
 import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
+import { useReplyReady } from "../reply-ready";
 import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
@@ -77,6 +78,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setCredentialGuide,
     infoOpen,
     setModels,
+    models,
+    modelsFailed,
+    setModelsFailed,
     processes,
     setProcesses,
     procBusy,
@@ -99,6 +103,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     stream,
     streamScrollRef,
     allItems,
+    uiScopeKey,
+    memoryUnknown,
     user,
   } = scope;
 
@@ -590,25 +596,32 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
 
-  const pageWorkspace = usePageWorkspace();
-  const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
+  const workspace = selected?.workspace ?? null;
   // Which of the files the replies name exist: kept with the Session, asked again behind it.
-  const { files, settled: filesSettled } = useNamedFiles({
+  const arrived = selected !== null && !stream.loading && stream.error === null;
+  const files = useNamedFiles({
     scopeKey: uiScopeKey,
-    sessionId: selected?.sessionId ?? null,
-    workspace: selected?.workspace ?? null,
-    arrived: selected !== null && !stream.loading && stream.error === null,
+    sessionId: selectedSessionId,
+    workspace,
+    arrived,
     items: allItems,
     older: stream.prefixItems,
     said: stream.namedFiles,
   });
+  const repliesReady = useReplyReady({
+    files,
+    workspace,
+    arrived,
+    items: allItems,
+    memoryUnknown,
+  });
   // Which outline shape fits: the gutter tick rail, or (exactly when it can't show —
   // phones without hover, and any window whose gutter a docked panel ate) the toolbar's
-  // dropdown index button. Measured on the messages, which wait for their files, too.
+  // dropdown index button. Measured on the messages, which wait for what they name, too.
   const railFit = useOutlineRailFit(
     streamScrollRef,
     stream.version,
-    stream.loading || !filesSettled,
+    stream.loading || !repliesReady,
   );
 
   // Session switch: resets the usage-fetch marker, any thinking-level switch staged behind its
@@ -821,6 +834,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       prevModelsProjectRef.current = projectId;
       setModels(null);
     }
+    setModelsFailed(false);
     void (async () => {
       try {
         const res = await api.getModels(projectId, null);
@@ -837,12 +851,36 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         void api.putPrefs({ credentialGuideSeen: true }).catch(() => undefined);
       } catch {
         // A failed fetch doesn't affect the rest of the page.
+        if (!cancelled) setModelsFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [projectId, userId]);
+
+  /** While there are no models to list: they are being read, or that failed and can be repeated. */
+  const modelsRead = useMemo<ListRead | undefined>(() => {
+    if (models !== null) return undefined;
+    const current = () => prevModelsProjectRef.current === projectId;
+    return {
+      state: modelsFailed ? "failed" : "loading",
+      again: () => {
+        if (!projectId) return;
+        setModelsFailed(false);
+        api.getModels(projectId, null).then(
+          (res) => {
+            if (!current()) return;
+            lastModels.set(userId, projectId, res);
+            setModels(scoped(projectId, res));
+          },
+          () => {
+            if (current()) setModelsFailed(true);
+          },
+        );
+      },
+    };
+  }, [models, modelsFailed, projectId, userId]);
 
   // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
   // default model: refetch the model config so the "project default" marker and a later
@@ -859,6 +897,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       if (!detail || detail.defaultModel === undefined) return;
       lastModels.forget(userId, projectId);
       setModels(null);
+      setModelsFailed(false);
       api
         .getModels(projectId, null)
         .then((res) => {
@@ -866,7 +905,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           lastModels.set(userId, projectId, res);
           setModels(scoped(projectId, res));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!cancelled) setModelsFailed(true);
+        });
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     return () => {
@@ -915,6 +956,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   );
   return {
     ...scope,
+    modelsRead,
     selectedSessionId,
     selectedAgentId,
     goalPlugin,
@@ -943,7 +985,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setSettledTurnSignal,
     selectedLastActiveAt,
     files,
-    filesSettled,
+    repliesReady,
     railFit,
     selectedSessionIdRef,
     runningProcessCount,
