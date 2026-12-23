@@ -179,10 +179,12 @@ test("a channel's name keeps its place beside the header's controls", async ({ p
 test("the bottom panel stands still as the find bar opens at the largest text size", async ({
   page,
 }) => {
-  await open(page, "/chat/s-hooks-index", 820, "xl");
-  await page.setViewportSize({ width: 820, height: 800 });
-  await page.getByTestId("dock-toggle-bottom").first().click();
+  await open(page, "/chat/s-hooks-index", 1240, "xl");
   const panel = page.locator('[data-testid="dock"][data-position="bottom"]');
+  await page.getByTestId("dock-toggle-bottom").first().click();
+  await expect(panel).toBeVisible();
+  // The message box keeps its whole height here, so nothing is left to give.
+  await page.setViewportSize({ width: 820, height: 800 });
   const edge = () => panel.evaluate((el) => Math.round(el.getBoundingClientRect().top));
   let last;
   await expect
