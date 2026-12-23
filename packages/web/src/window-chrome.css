@@ -157,6 +157,11 @@
 .ui-shell[data-wallpaper] [data-slot="sidebar-inset"] {
   --muted-foreground: color-mix(in oklab, var(--ui-fg-muted) 65%, var(--ui-fg));
 }
+/* A theme's line is a fixed light grey, which shines on a picture darker than the page: here the
+   shell's two lines, under the top row and beside the sidebar, are a little of the ink. */
+.ui-shell[data-wallpaper] {
+  --shell-line: color-mix(in srgb, var(--ui-fg) 9%, transparent);
+}
 
 .shell-card,
 .shell-nav {
@@ -204,7 +209,7 @@
     border-radius: 0;
     background-color: transparent;
     box-shadow:
-      0 0 0 1px var(--sidebar-border),
+      0 0 0 1px var(--shell-line, var(--sidebar-border)),
       0 0 0 200vmax var(--sidebar);
   }
   .ui-shell[data-variant="flat"] .shell-card[data-recessed] {
@@ -590,7 +595,7 @@
     inset-block-end: -1px;
     inset-inline: calc(var(--sidebar-width) - var(--shell-bar-start)) 0;
     height: 1px;
-    background-color: var(--border);
+    background-color: var(--shell-line, var(--border));
   }
   .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
