@@ -321,7 +321,7 @@ function fieldRoom(field: HTMLElement, rem: number) {
 /** Pressed for itself (a menu of its own, a tab, a field's clear button), not to do something and go. */
 const STAYS_OPEN = `[aria-haspopup], [role], ${FIELD} *`
 
-type Seen = { width: number; order: number; words: string }
+type Seen = { width: number; order: number; words?: string }
 /** The keys of the actions in the menu, whether the last one on the row is the solid button, and
  * whether the row is under the title. */
 type Fit = { folded: string; solid: boolean; wrapped: boolean }
@@ -505,9 +505,11 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     const show = (next: Fit) => {
       if (!sameFit(next, latest.current.fit)) flushSync(() => shape(next))
     }
-    // Another text size or font: what is in the menu goes on the row to be measured, too.
+    // Another text size or font: what is in the menu goes on the row to be measured, too. From an open
+    // one it goes there once that closes, and has its old width until then. The menu's own words may
+    // bring the font.
     const anew = () => {
-      seen.clear()
+      for (const one of seen.values()) one.words = undefined
       flushSync(() => shape((was) => ({ ...was })))
     }
     const changed = (width: number, own: boolean) => {

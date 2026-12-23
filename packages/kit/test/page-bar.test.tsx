@@ -371,6 +371,21 @@ describe("PageHeaderActions in the page", () => {
     expect(shown()).toEqual(ALL)
   })
 
+  it("keeps an open menu open as a font or a text size comes, and measures what is in it once it closes", () => {
+    at(390)
+    const more = actions().querySelector<HTMLButtonElement>('[aria-label="More actions"]')!
+    act(() => more.click())
+    const held = () => document.querySelector(".pk-page-header-menu")?.textContent
+    expect(held()).toBe("Archive")
+    document.documentElement.style.fontSize = "18px"
+    turned(390)
+    expect(held()).toBe("Archive")
+    expect(more.isConnected).toBe(true)
+    word = 85
+    act(() => more.click())
+    expect(shown()).toEqual(ALL)
+  })
+
   it("measures again when a button on the row changes by itself", () => {
     at(410)
     expect(shown()).toEqual(ALL)
