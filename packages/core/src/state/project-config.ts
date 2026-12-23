@@ -36,12 +36,35 @@ import type {
 } from "../interfaces/index.js";
 import { THINKING_LEVEL_NAMES } from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
-import { NPM_PACKAGE_NAME } from "../plugin/package-json.js";
-import { isValidFeatureIdent } from "../plugin/table.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
 import { projectConfigPath } from "./paths.js";
+import { reportUnreadSetting, settingAsWritten } from "./unread-setting.js";
+import {
+  PLUGIN_MACHINE_ID,
+  effectivePluginTable,
+  isMachineTable,
+  parsePluginTable,
+  parsePluginTables,
+  pluginTableToToml,
+  pluginTablesToToml,
+  type PluginRequirement,
+  type PluginTable,
+  type PluginTables,
+} from "./plugin-tables.js";
+
+export {
+  PLUGIN_MACHINE_ID,
+  effectivePluginTable,
+  parsePluginTable,
+  parsePluginTables,
+  pluginTableToToml,
+  pluginTablesToToml,
+  type PluginRequirement,
+  type PluginTable,
+  type PluginTables,
+};
 
 /** Model reference: a `(provider, model_id)` pair (never string-concatenated anywhere). */
 export interface ModelRef {
@@ -200,7 +223,8 @@ export const DEFAULT_CHAT_THINKING_LEVELS: readonly DefaultChatThinkingLevel[] =
  * Every key is optional and independent:
  * - `agent_id`: the Agent preselected on the draft page (must name an existing Agent);
  * - `workspace`: the prefilled Workspace directory (absent/empty = a temporary workspace);
- * - `approval_mode`: the prefilled approval mode (absent = the built-in "allow-all");
+ * - `approval_mode`: the prefilled approval mode (absent = the built-in "allow-all"; one that
+ *   cannot be read = `always-ask`, see readChatApprovalMode);
  * - `thinking_level`: fallback thinking level for Agents whose config has no explicit
  *   `model.thinking_level` (see Agent's thinking-level resolution chain in agent.ts).
  * The default Model is deliberately NOT here: it stays the top-level `default_model`
@@ -263,7 +287,8 @@ export interface ProjectConfig {
   tools?: ToolModelTable;
   /**
    * New-chat defaults block; absent by default (`defaultProjectConfig` never includes it —
-   * absent = the pre-existing behavior). Loaded tolerantly: invalid values drop per key.
+   * absent = the pre-existing behavior). Loaded tolerantly: invalid values drop per key, except
+   * an approval mode that cannot be read, which is `always-ask` (readChatApprovalMode).
    */
   default_chat?: ProjectChatDefaults;
   /**
@@ -273,8 +298,8 @@ export interface ProjectConfig {
    * the key, or no block, is off. The factory rule set is seeded at project creation like the
    * model presets (copied in, never rewritten afterward), with the switch left off; a config
    * from before the seeding — absent block, or a block without a `rules` list — reads as the
-   * factory set until the first saved edit materializes the list. Loaded tolerantly: an
-   * invalid value drops per key, and a dropped `enabled` reads as off like an absent one.
+   * factory set until the first saved edit materializes the list. Loaded tolerantly, and never
+   * to a looser policy: an `enabled` that is neither true nor false is on (readCommandPolicy).
    */
   command_policy?: CommandPolicyConfig;
   /**
@@ -637,25 +662,54 @@ export function parseToolModelTable(value: unknown): ToolModelTable | undefined 
 }
 
 /**
- * Leniently parses the `[default_chat]` block (new-chat defaults): each key is validated
- * independently and an invalid value (wrong type / unknown enum member / `"none"` as a
- * thinking level) drops that key rather than failing the load — the block only ever
- * prefills new chats, so bad data must never block reading the model table. Returns
- * undefined when the value is not a table or nothing valid remains (absent block =
- * the pre-existing behavior).
+ * The approval mode a `[default_chat]` block pins, from the block as its file holds it. Only an
+ * absent block or key pins nothing. A value that is no mode, a misspelled one included, reads as
+ * `always-ask`: with no pin a new Session starts on the looser `allow-all`, and a typing mistake
+ * must not end there. `unread` then quotes the setting for the settings page and the log.
+ *
+ * Exported for the server's ProjectConfigService, which reads its own cached parse of the file.
  */
-function parseDefaultChat(value: unknown): ProjectChatDefaults | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const t = value as Record<string, unknown>;
+export function readChatApprovalMode(block: unknown): {
+  mode?: ChatApprovalMode;
+  unread?: string;
+} {
+  if (block === undefined) return {};
+  if (!isTable(block)) {
+    return { mode: "always-ask", unread: settingAsWritten("default_chat", block) };
+  }
+  const value = block.approval_mode;
+  if (value === undefined) return {};
+  if ((CHAT_APPROVAL_MODES as readonly unknown[]).includes(value)) {
+    return { mode: value as ChatApprovalMode };
+  }
+  return { mode: "always-ask", unread: settingAsWritten("approval_mode", value) };
+}
+
+/** Says in the log that a Project's approval mode could not be read, and what stands in for it. */
+export function reportUnreadApprovalMode(file: string, unread: string | undefined): void {
+  if (unread === undefined) return;
+  reportUnreadSetting(
+    file,
+    `${unread} names no approval mode (${CHAT_APPROVAL_MODES.join(", ")}); it counts as always-ask.`,
+  );
+}
+
+/**
+ * Leniently parses the `[default_chat]` block (new-chat defaults): each key is validated
+ * independently and an invalid value (wrong type / unknown enum member) drops that key rather
+ * than failing the load — the block only ever prefills new chats, so bad data must never block
+ * reading the model table. The approval mode is the exception: a value that cannot be read is
+ * `always-ask` (readChatApprovalMode), never "no pin". Returns undefined when nothing remains
+ * (absent block = the pre-existing behavior).
+ */
+function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | undefined {
+  const t = isTable(value) ? value : {};
   const out: ProjectChatDefaults = {};
   if (typeof t.agent_id === "string" && t.agent_id !== "") out.agent_id = t.agent_id;
   if (typeof t.workspace === "string" && t.workspace !== "") out.workspace = t.workspace;
-  if (
-    typeof t.approval_mode === "string" &&
-    (CHAT_APPROVAL_MODES as readonly string[]).includes(t.approval_mode)
-  ) {
-    out.approval_mode = t.approval_mode as ChatApprovalMode;
-  }
+  const approval = readChatApprovalMode(value);
+  reportUnreadApprovalMode(file, approval.unread);
+  if (approval.mode !== undefined) out.approval_mode = approval.mode;
   if (
     typeof t.thinking_level === "string" &&
     (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(t.thinking_level)
@@ -665,213 +719,61 @@ function parseDefaultChat(value: unknown): ProjectChatDefaults | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** What a `[command_policy]` block holds that cannot be read; every key absent when all of it can. */
+export interface UnreadCommandPolicy {
+  /** The switch (or the whole block) as written. The policy is on. */
+  enabled?: string;
+  /** The `rules` value as written, when it is no list. The factory set applies. */
+  rules?: string;
+  /** Rules with no pattern, by name or place in the list: there is nothing to match, so they guard nothing. */
+  noPattern?: string[];
+}
+
 /**
- * Leniently parses the `[command_policy]` block (sandbox command policy): each key is
- * validated independently and an invalid value drops that key rather than failing the
- * load. A non-boolean `enabled` drops, which reads as off like an absent one (only
- * `enabled = true` switches the policy on); a `rules` value that is not an array reads as
- * absent, i.e. the factory set. A present array is the literal list — invalid entries are
- * dropped individually, which can narrow the deny set, but the write paths validate up front
- * and the file is never hand-edited by design, so this only fires for hand-placed data. A
- * rule's `action` other than `"deny"` / `"ask"` reads as absent, i.e. `deny` (the safe
- * direction).
+ * Reads the `[command_policy]` block (sandbox command policy) as its file holds it. It never fails
+ * the load, and no value it cannot read makes the policy looser:
+ * - `enabled`: only an absent key (or block) is off besides `false`. Any other value that is not a
+ *   boolean, like a block that is no table, is on.
+ * - `rules`: a value that is not an array reads as absent, i.e. the factory set. A present array is
+ *   the literal list. A rule without a name takes its place in the list as one, a rule's `enabled`
+ *   that is not a boolean reads as on, and an `action` other than `"deny"` / `"ask"` as `deny`. A
+ *   rule without a pattern has nothing to match and is left out, like one whose pattern does not
+ *   compile (see compileRule).
+ * `unread` names what was not understood, for the settings page and the log.
  *
  * Exported for the server's ProjectConfigService, which holds a cached parse of the same
  * file — the same sharing rule as projectConfigFromTable, so the two paths can never
  * narrow the block differently.
  */
-/** What a Project asks of one plugin. `version` absent (or `"*"` in the file) means whatever the deployment ships. */
-export interface PluginRequirement {
-  version?: string;
-  /** User-selected non-built-in additive/config features (PRFC-0027). */
-  features?: string[];
-}
-
-/** A plugin table: package name → what is asked of it, in the file's order. */
-export type PluginTable = Record<string, PluginRequirement>;
-
-/**
- * The whole `[plugins]` key: the table every machine runs, and each machine's own table.
- *
- *   [plugins]
- *   "@scope/everywhere" = "*"
- *
- *   [plugins.Xk3v9Qa_bT2mLp0z]
- *   "@scope/only-there" = "*"
- *   "@scope/everywhere" = "1.2.3"   # this machine's entry wins over the shared one
- *
- * A machine table is keyed by the machine's OWN id — the 16 characters its server mints on
- * first boot — never by an ssh alias, which a rename or a repointed host would silently move.
- * What a machine runs is `effectivePluginTable(tables, itsId)`: the shared table, plus its own
- * table, its own entry winning for a name both carry. A plugin listed only in a machine table
- * runs, and is installed, on that machine alone.
- */
-export interface PluginTables {
-  all: PluginTable;
-  machines: Record<string, PluginTable>;
-}
-
-/** A machine's own id: 12 random bytes as base64url (the machines repo mints it). */
-export const PLUGIN_MACHINE_ID = /^[A-Za-z0-9_-]{16}$/;
-
-/**
- * Whether an outer `[plugins]` member is a per-machine `[plugins.<machineId>]` sub-table rather
- * than a shared plugin requirement:
- * - A non-npm 16-char machine id (e.g. containing uppercase letters or starting with `_`) is
- *   always a machine sub-table.
- * - For an all-lowercase 16-char key, a table carrying a string `version` or an array `features`
- *   is a shared requirement (preserving base compatibility including any ignored legacy fields);
- *   everything else (including machine tables whose `version`/`features` plugins are written in
- *   object form by `pluginTablesToToml`) is a machine sub-table.
- */
-function isMachineTable(key: string, value: unknown): boolean {
-  if (!PLUGIN_MACHINE_ID.test(key) || !isTable(value)) {
-    return false;
+export function readCommandPolicy(value: unknown): {
+  policy?: CommandPolicyConfig;
+  unread: UnreadCommandPolicy;
+} {
+  const unread: UnreadCommandPolicy = {};
+  if (value === undefined) return { unread };
+  if (!isTable(value)) {
+    unread.enabled = settingAsWritten("command_policy", value);
+    return { policy: { enabled: true }, unread };
   }
-  if (!NPM_PACKAGE_NAME.test(key)) return true;
-  if (Object.hasOwn(value, "version") && typeof value.version === "string") return false;
-  if (
-    Object.hasOwn(value, "features") &&
-    Array.isArray(value.features) &&
-    Object.keys(value).every((k) => k === "version" || k === "features")
-  ) {
-    return false;
-  }
-  return true;
-}
-
-function parsePluginTableInner(
-  value: unknown,
-  skipMachineTables: boolean,
-): PluginTable | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const out: PluginTable = {};
-  for (const [rawName, spec] of Object.entries(value as Record<string, unknown>)) {
-    const name = rawName.trim();
-    if (name === "" || (skipMachineTables && isMachineTable(name, spec))) continue;
-    if (typeof spec === "string") {
-      const version = spec.trim();
-      out[name] = version === "" || version === "*" ? {} : { version };
-      continue;
-    }
-    if (!isTable(spec)) continue;
-    const raw = spec as { version?: unknown; features?: unknown };
-    const version = raw.version;
-    if (version !== undefined && typeof version !== "string") continue;
-    let features: string[] | undefined;
-    if (Array.isArray(raw.features)) {
-      const cleaned = [
-        ...new Set(
-          raw.features
-            .filter((f): f is string => typeof f === "string")
-            .map((f) => f.trim())
-            .filter((f) => isValidFeatureIdent(f)),
-        ),
-      ];
-      if (cleaned.length > 0) features = cleaned;
-    }
-    const req: PluginRequirement = {};
-    if (version !== undefined && version.trim() !== "" && version.trim() !== "*") {
-      req.version = version.trim();
-    }
-    if (features !== undefined) req.features = features;
-    out[name] = req;
-  }
-  return out;
-}
-
-/**
- * Leniently parses one plugin table. An entry's value is a version requirement string
- * (`"*"` for any) or a table with an optional `version` and optional `features`; an entry of any
- * other shape is dropped rather than failing the load.
- */
-export function parsePluginTable(value: unknown): PluginTable | undefined {
-  return parsePluginTableInner(value, true);
-}
-
-/** Parses the whole `[plugins]` key, the shared table and every machine's; undefined when it is not a table. */
-export function parsePluginTables(value: unknown): PluginTables | undefined {
-  const all = parsePluginTableInner(value, true);
-  if (all === undefined) return undefined;
-  const machines: Record<string, PluginTable> = {};
-  for (const [rawKey, spec] of Object.entries(value as Record<string, unknown>)) {
-    if (isMachineTable(rawKey, spec)) {
-      machines[rawKey] = parsePluginTableInner(spec, false) ?? {};
-    }
-  }
-  return { all, machines };
-}
-
-/**
- * What one machine runs: the shared table, then that machine's own entries — its requirement
- * replacing the shared one for a name both list. `machineId` null means a machine whose id is
- * not known (a machine no server has started on yet): the shared table alone.
- */
-export function effectivePluginTable(tables: PluginTables, machineId: string | null): PluginTable {
-  const own = machineId === null ? undefined : tables.machines[machineId];
-  return own === undefined ? { ...tables.all } : { ...tables.all, ...own };
-}
-
-function serializePluginTable(
-  table: PluginTable,
-  inMachineTable: boolean,
-): Record<string, string | { version?: string; features?: string[] }> {
-  return Object.fromEntries(
-    Object.entries(table).map(([name, req]) => {
-      if (req.features && req.features.length > 0) {
-        return [name, { version: req.version ?? "*", features: req.features }];
-      }
-      // Inside a machine table, package names that match requirement fields (`version` /
-      // `features`) are written in table form so `isMachineTable` never mistakes the
-      // machine sub-table for a shared requirement on a package named after the machine id.
-      if (inMachineTable && (name === "version" || name === "features")) {
-        return [name, { version: req.version ?? "*" }];
-      }
-      return [name, req.version ?? "*"];
-    }),
-  );
-}
-
-/** A plugin table as it is written: the string form wherever only a version is asked. */
-export function pluginTableToToml(
-  table: PluginTable,
-): Record<string, string | { version?: string; features?: string[] }> {
-  return serializePluginTable(table, false);
-}
-
-/**
- * The whole `[plugins]` key as it is written: the shared entries, then one sub-table per
- * machine. A machine table left empty is dropped — "this machine adds nothing" is what its
- * absence already says.
- */
-export function pluginTablesToToml(tables: PluginTables): Record<string, unknown> {
-  const out: Record<string, unknown> = serializePluginTable(tables.all, false);
-  for (const [machineId, table] of Object.entries(tables.machines)) {
-    if (Object.keys(table).length === 0) continue;
-    if (Object.hasOwn(out, machineId)) {
-      throw new Error(
-        `[plugins] key collision: machine table '${machineId}' conflicts with shared plugin '${machineId}'`,
-      );
-    }
-    out[machineId] = serializePluginTable(table, true);
-  }
-  return out;
-}
-
-export function parseCommandPolicy(value: unknown): CommandPolicyConfig | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const t = value as Record<string, unknown>;
   const out: CommandPolicyConfig = {};
-  if (typeof t.enabled === "boolean") out.enabled = t.enabled;
-  if (Array.isArray(t.rules)) {
+  if (typeof value.enabled === "boolean") {
+    out.enabled = value.enabled;
+  } else if (value.enabled !== undefined) {
+    out.enabled = true;
+    unread.enabled = settingAsWritten("enabled", value.enabled);
+  }
+  if (Array.isArray(value.rules)) {
     const rules: CommandPolicyRule[] = [];
-    for (const entry of t.rules) {
-      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
-      const r = entry as Record<string, unknown>;
-      if (typeof r.name !== "string" || r.name === "") continue;
-      if (typeof r.pattern !== "string" || r.pattern === "") continue;
+    const noPattern: string[] = [];
+    for (const [index, entry] of value.rules.entries()) {
+      const r = isTable(entry) ? entry : {};
+      const name = typeof r.name === "string" && r.name !== "" ? r.name : `rule ${index + 1}`;
+      if (typeof r.pattern !== "string" || r.pattern === "") {
+        noPattern.push(name);
+        continue;
+      }
       rules.push({
-        name: r.name,
+        name,
         pattern: r.pattern,
         ...(typeof r.description === "string" && r.description !== ""
           ? { description: r.description }
@@ -881,13 +783,40 @@ export function parseCommandPolicy(value: unknown): CommandPolicyConfig | undefi
       });
     }
     out.rules = rules;
+    if (noPattern.length > 0) unread.noPattern = noPattern;
+  } else if (value.rules !== undefined) {
+    unread.rules = settingAsWritten("rules", value.rules);
   }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return { ...(Object.keys(out).length > 0 ? { policy: out } : {}), unread };
+}
+
+/** The block for enforcement, with what could not be read said in the log. */
+function parseCommandPolicy(file: string, value: unknown): CommandPolicyConfig | undefined {
+  const { policy, unread } = readCommandPolicy(value);
+  if (unread.enabled !== undefined) {
+    reportUnreadSetting(
+      file,
+      `${unread.enabled} does not say whether the command policy is on (true or false); the policy is on.`,
+    );
+  }
+  if (unread.rules !== undefined) {
+    reportUnreadSetting(
+      file,
+      `${unread.rules} is not a list of command policy rules; the factory rules apply.`,
+    );
+  }
+  for (const name of unread.noPattern ?? []) {
+    reportUnreadSetting(
+      file,
+      `command policy rule "${name}" has no pattern, so it guards nothing.`,
+    );
+  }
+  return policy;
 }
 
 /**
  * Narrows an already-parsed `.project_config.toml` table into a typed `ProjectConfig`
- * (`file` is used in error messages only). Shared by `loadProjectConfig` and callers that
+ * (`file` is used in error messages and the log only). Shared by `loadProjectConfig` and callers that
  * hold a cached parse of the same file (the server's ProjectConfigService), so the two
  * paths can never validate differently.
  *
@@ -902,8 +831,8 @@ export function projectConfigFromTable(
   const defaultModel = parseRefField(file, "default_model", parsed.default_model);
   const visionModel = parseRefField(file, "vision_model", parsed.vision_model);
   const tools = parseToolModelTable(parsed.tools);
-  const defaultChat = parseDefaultChat(parsed.default_chat);
-  const commandPolicy = parseCommandPolicy(parsed.command_policy);
+  const defaultChat = parseDefaultChat(file, parsed.default_chat);
+  const commandPolicy = parseCommandPolicy(file, parsed.command_policy);
   const plugins = parsePluginTables(parsed.plugins);
   const providers = parseProviderTable(parsed.providers);
   return {

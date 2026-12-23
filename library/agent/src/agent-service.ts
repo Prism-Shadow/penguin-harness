@@ -174,12 +174,10 @@ function indexAgentPlugins(library: readonly LibraryPlugin[]) {
 export type { AgentListItem, AgentCreation } from "./types.js";
 
 /**
- * The agent service's component declaration: it keeps the server's manifest key
- * (`@prismshadow/penguin-server#AgentService`, the one plugins require) while the class lives
- * in this package; the server's provider node — named `AgentService`, as the component was —
- * builds and binds it, so this declaration is not itself an assembled node.
+ * The agent service's component declaration (`penguin#AgentService`): the server's provider node
+ * — named `AgentService` — builds and binds it, so this declaration is not itself an assembled node.
  */
-@Component({ name: "AgentServiceImpl", key: "@prismshadow/penguin-server#AgentService" })
+@Component({ name: "AgentServiceImpl" })
 export class AgentService implements AgentLifecycle {
   @Use() private readonly paths!: AgentPaths;
   private get root(): string {
@@ -252,7 +250,7 @@ export class AgentService implements AgentLifecycle {
     // The plugin library is read once for the whole list (every Agent is checked against the
     // same files). Meta reads and mtime stats for each Agent run in parallel (Promise.all
     // preserves the sorted order).
-    const library = indexAgentPlugins(this.library.list());
+    const library = indexAgentPlugins(await this.library.current());
     // An index row is listed only while its folder is an Agent by the routes' own rule: a row
     // whose folder has lost its system_config.yaml would be a card that neither opens nor deletes.
     const present = await Promise.all(

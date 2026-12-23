@@ -20,12 +20,15 @@ export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebar
   // still mounted. Re-registered when the field opens or closes so the handler reads the state.
   useEffect(
     () =>
-      onCommand("sessions.search", () => {
-        if (inCompany) return false;
-        if (rootRef.current !== null && rootRef.current.getClientRects().length === 0) return false;
-        if (searchOpen) searchInputRef.current?.focus();
-        else setSearchOpen(true);
-      }),
+      onCommand(
+        "sessions.search",
+        () => {
+          if (searchOpen) searchInputRef.current?.focus();
+          else setSearchOpen(true);
+        },
+        () =>
+          !inCompany && (rootRef.current === null || rootRef.current.getClientRects().length > 0),
+      ),
     [searchOpen, inCompany],
   );
   const [listFolded, setListFolded] = useState(false);

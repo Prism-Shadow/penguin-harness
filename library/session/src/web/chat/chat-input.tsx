@@ -152,6 +152,7 @@ import {
   localizedShortText,
   longPasteFileName,
   newlineShortcutLabel,
+  readPaste,
   sendShortcutLabel,
   skillSlashItems,
   splitDroppedFiles,
@@ -186,7 +187,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
-import { audioClipMime, isAudioFileName, splitAudioClips } from "./audio-clips";
+import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
 
 import { PermissionSelect } from "./permission-select";
@@ -2193,24 +2194,22 @@ export function ChatInput({
     if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
+  // Copied files go the way dropped ones do (addDroppedFiles); which of the clipboard's forms is
+  // the copy, and what is only its icon or its picture, is lib/paste-files.ts.
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    // The subagent variant takes text only: a pasted file/image falls through to the
-    // browser's default handling (which drops the binary and keeps any text).
-    if (variant !== "session") return;
-    const files: File[] = [];
-    for (const item of e.clipboardData.items) {
-      if (item.kind === "file") {
-        const file = item.getAsFile();
-        if (file && (isImageFile(file) || audioClipMime(file) || isAudioFileName(file.name))) {
-          files.push(file);
-        }
-      }
-    }
-    if (files.length > 0) {
+    const paste = readPaste(e.clipboardData);
+    if (paste.kind === "files") {
       e.preventDefault();
-      addDroppedFiles(files);
+      if (variant !== "session") {
+        toastInfo(S.chat.pasteTextOnly);
+        return;
+      }
+      if (paste.refused.length > 0) toastError(S.chat.pasteRefused([...paste.refused]));
+      if (paste.files.length > 0) addDroppedFiles([...paste.files]);
       return;
     }
+    // The subagent variant has nowhere to attach a long text: it goes in as it is.
+    if (variant !== "session") return;
     // A paste too long for the text box (a whole log) is attached as a text file instead:
     // inserted, it makes every later keystroke re-render the whole text and the tab hangs.
     // Goal mode takes no file attachments, so there the text goes in as it always did.
