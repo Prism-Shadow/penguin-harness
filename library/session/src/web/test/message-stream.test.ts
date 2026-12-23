@@ -341,7 +341,11 @@ describe("MessageStream error banner", () => {
   });
   const failuresStream = (items: ChatItem[], taskRunning = true) => {
     stubLocalStorage().setItem("penguin.activityDisplayMode", "standard");
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     const transcript = createElement(RouterStream, {
       items,
       version: 1,
