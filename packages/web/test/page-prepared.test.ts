@@ -8,7 +8,9 @@
  *   library/session), and a key that nobody takes does not reach what listens for it there.
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
- * - App Center is drawn in pieces too, and the hand has its turn between them.
+ *   When its row was pressed for that, what is typed before the address is back is held for it.
+ * - App Center is drawn in pieces too, and the hand has its turn between them. In the panel of the
+ *   conversation on screen it leaves nothing, and the message box keeps the keyboard.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
@@ -173,6 +175,17 @@ it("gives a page the keyboard back when a navigation ends where it began", async
   await run(() => router.navigate("/chat/here"));
   expect(await takesWords()).toBe(true);
 
+  // Pressed again while another is on its way: words typed before the address is back are held.
+  await run(() => router.navigate("/chat/held"));
+  holdWords("here");
+  expect(typedFor()).toBe("here");
+  await run(() => router.navigate("/chat/here"));
+  expect(typedFor()).toBe("here");
+  // It is the one that is addressed again, and has a box of its own.
+  await run(() => words.focus());
+  holdWords("here");
+  expect(document.activeElement).toBe(words);
+
   // Held back by a question about unsaved words. The row pressed for it had begun to hold what is
   // typed; that is over, too.
   router.getBlocker("unsaved", () => true);
@@ -234,4 +247,16 @@ it("draws App Center in pieces, with the conversation on screen until it is whol
     vi.unstubAllGlobals();
   }
   expect(new Set(drawnAt.slice(0, CARDS)).size).toBeGreaterThan(1);
+});
+
+it("leaves the keyboard in the message box when App Center opens in the conversation's panel", async () => {
+  const router = await mountPages();
+  const words = page("chat:here")!.querySelector("textarea")!;
+  words.focus();
+  let left = 0;
+  words.addEventListener("blur", () => (left += 1));
+  await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
+  expect(page("catalog")).not.toBeNull();
+  expect(document.activeElement).toBe(words);
+  expect(left).toBe(0);
 });

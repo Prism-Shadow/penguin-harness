@@ -2424,8 +2424,9 @@
   }
 
   /* MARK: Skeleton */
+  /* In light the ink at 7%, not `muted`: that fill lies too close to a grey page to be seen. */
   .pk-skeleton {
-    @apply bg-muted rounded-md;
+    @apply rounded-md bg-foreground/7 dark:bg-muted;
   }
 
   /* MARK: Slider */
@@ -6083,6 +6084,11 @@
 
   .pk-entity-card-media-variant-image {
     @apply bg-muted size-16 rounded-lg [&_img]:size-full [&_img]:object-cover;
+  }
+
+  /* In light a skeleton lets its ground through: here that is the card, not the slot's own grey. */
+  .pk-entity-card-media:has(> .pk-skeleton) {
+    @apply bg-transparent dark:bg-muted;
   }
 
   .pk-entity-card-orientation-vertical > .pk-entity-card-media-variant-image {
