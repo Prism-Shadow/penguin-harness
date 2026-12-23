@@ -29,14 +29,14 @@ A Web App screen takes only helpers that draw nothing from `penguin-ui`: toasts,
 
 ## Where a design question is answered
 
-Read the file; no server has to run. When two of them disagree, the earlier one wins, and you correct the other in the same change.
+Read the file; no server has to run. `packages/kit/DESIGN.md` decides how things look, `.agents/skills/penguin-harness-frontend/SKILL.md` how the Web App behaves and explains itself. Where two rules differ, the one with the later owner ruling wins (rulings carry their date), and you correct the older one in the same change instead of leaving it. With no ruling, the earlier in this list wins.
 
 1. `packages/kit/DESIGN.md`: color, type, density, focus, menus, motion, icons, voice. It is long: search its headings and read the section.
 2. The pattern pages above.
 3. `packages/kit-site/src/content/components/<name>.mdx`: one component, with its examples in `packages/kit-site/src/examples/`.
 4. `packages/kit-site/src/blocks/`: whole screens.
 
-The third-party skills in `.agents/skills` (`shadcn`, `impeccable`, `emil-design-eng`, `baseline-ui`, `frontend-design` and others) are for reviews. They don't know this product, so the list above wins. Never run `npx shadcn add` here.
+The third-party skills in `.agents/skills` (`shadcn`, `impeccable`, `emil-design-eng`, `baseline-ui`, `frontend-design` and others) are for reviews. They don't know this product, so the files above win. Never run `npx shadcn add` here.
 
 ## Always
 
