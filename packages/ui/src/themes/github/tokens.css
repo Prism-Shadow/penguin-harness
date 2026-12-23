@@ -55,9 +55,9 @@
   /* ---- Colour — surfaces ---- */
   --ui-canvas: #ffffff;
   --ui-surface: #ffffff;
-  --ui-surface-muted: var(--color-gray-50);
+  --ui-surface-muted: var(--color-gray-100);
   --ui-fill-neutral: var(--color-gray-100);
-  --ui-inset: var(--color-gray-50);
+  --ui-inset: var(--color-gray-100);
   --ui-overlay: #ffffff;
   --ui-overlay-backdrop: rgb(0 0 0 / 0.3); /* Fluent's Smoke, the same in both modes */
   --ui-icon-plate: #ffffff;
@@ -65,7 +65,8 @@
   /* ---- Colour — text ---- */
   --ui-fg: var(--color-gray-900);
   --ui-fg-emphasis: var(--ui-fg);
-  --ui-fg-muted: var(--color-gray-500);
+  /* A trace under gray-500, for 4.5:1 on the muted surfaces too. */
+  --ui-fg-muted: oklch(54% 0.027 264.364);
   --ui-fg-subtle: var(--color-gray-400);
   --ui-fg-link: #0b57d0; /* brand-700 */
   --ui-fg-link-hover: #1a73e8; /* brand-600 */
