@@ -20,6 +20,13 @@
  *   back: the transcript holds it, once.
  * - Given a message a run was given and never recorded, it comes back; given one the Trace holds,
  *   as a Task's input or as delivered steering, it does not.
+ * - Given a disk with no room left while messages are delivered or taken back, none of them comes
+ *   back; their rows go as soon as there is room. A Task's input does not come back either when the
+ *   server ends before there is room.
+ * - Given a message whose run recorded it while the disk refused the Trace, its row stays until the
+ *   Trace has the record.
+ * - Given a message that nobody takes back, the Trace is asked about it once, not each time somebody
+ *   opens the conversation.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
  *   slow to connect), and a server that dies, it comes back, with what was queued behind it. Given
  *   it was sent under a key, the next server says under that key that the message arrived, until
@@ -37,12 +44,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { userText } from "@prismshadow/penguin-core";
+import { Session, userText } from "@prismshadow/penguin-core";
 import type {
   MessagesResponse,
   SentMessageResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
+import { TraceService } from "../src/services/trace-service.js";
 import {
   apiClient,
   createTestApp,
@@ -108,7 +116,8 @@ describe("messages no run has recorded, across the end of the server", () => {
     also.push(async () => {
       await app.deps.manager.shutdown();
       await app.cleanup();
-      await rm(root, { recursive: true, force: true });
+      // Something of the stopped server can still write its last file.
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
     return { app, api: apiClient(app.app, (await loginAdmin(app.app)).cookie) };
   };
@@ -385,6 +394,91 @@ describe("messages no run has recorded, across the end of the server", () => {
 
     expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
     expect(rows()).toMatchObject([{ id: "lost", taken_at: null }]);
+  });
+
+  /** From now on the rows of kept messages can't be changed, as on a disk without room; the result undoes it. */
+  const noRoom = () => {
+    for (const change of ["UPDATE", "DELETE"])
+      t.deps.db.exec(
+        `CREATE TEMP TRIGGER full_${change} BEFORE ${change} ON queued_messages
+         BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`,
+      );
+    return () => t.deps.db.exec("DROP TRIGGER full_UPDATE; DROP TRIGGER full_DELETE");
+  };
+  const texts = () =>
+    t.deps.db
+      .prepare("SELECT json_extract(recall, '$.text') AS text FROM queued_messages ORDER BY seq")
+      .all()
+      .map((row) => row.text);
+
+  it("messages delivered or taken back while the disk was full don't come back", async () => {
+    await steer({ text: "delivered steering" });
+    await send("a recorded input", { queueIfBusy: true });
+    await send("taken back by hand", { queueIfBusy: true });
+    const roomAgain = noRoom();
+    const byHand = (await snapshot()).pendingFollowUps![1]!;
+    expect((await api.delete(`/api/sessions/${sid}/follow-ups/${byHand.id}`)).status).toBe(200);
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length === 3, 15_000);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect(texts()).toHaveLength(3);
+    t.deps.manager.sweepIdle(Date.now() + 86_400_000);
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+
+    roomAgain();
+    await send("another message");
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect(texts()).toEqual([]);
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+  });
+
+  it("a server that ends with changes it could not write makes them once there is room", async () => {
+    await send("taken back by hand", { queueIfBusy: true });
+    const roomAgain = noRoom();
+    const byHand = (await snapshot()).pendingFollowUps![0]!;
+    expect((await api.delete(`/api/sessions/${sid}/follow-ups/${byHand.id}`)).status).toBe(200);
+    roomAgain();
+    await restart();
+    expect(texts()).toEqual([]);
+  });
+
+  it("a Task's input the Trace holds doesn't come back after an end on a full disk", async () => {
+    await send("a recorded input", { queueIfBusy: true });
+    await send("never begun", { queueIfBusy: true });
+    noRoom();
+    answer[0]!();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+
+    const next = await afterCrash();
+
+    expect(await transcript(next.api)).toEqual(["the first question", "a recorded input"]);
+    expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "never begun" }]);
+  });
+
+  it("a message keeps its row while the disk refuses the Trace that would hold it", async () => {
+    const refused = vi
+      .spyOn(Session.prototype, "unsavedTrace")
+      .mockReturnValue({ reason: "disk_full", since: new Date().toISOString(), records: 2 });
+    await send("the next one", { queueIfBusy: true });
+    answer[0]!();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    expect(texts()).toEqual(["the next one"]);
+
+    refused.mockReturnValue(null);
+    await send("and the one after", { queueIfBusy: true });
+    answer[1]!();
+    await waitFor(() => mock.requests.length === 3, 15_000);
+    expect(texts()).toEqual([]);
+  });
+
+  it("the Trace is asked once about a message that nobody takes back", async () => {
+    await send("still waiting", { queueIfBusy: true });
+    await restart();
+    const read = vi.spyOn(TraceService.prototype, "readMessagesPage");
+    for (let i = 0; i < 3; i += 1)
+      expect((await snapshot()).returnedSteering).toMatchObject([{ text: "still waiting" }]);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   /** A Session of an Agent whose MCP server never answers: its run waits before the first request. */
