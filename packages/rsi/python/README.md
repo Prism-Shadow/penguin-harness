@@ -25,6 +25,25 @@ async def main():
 asyncio.run(main())
 ```
 
+A void evaluation's `failed_runs[].reason` carries the raw judge diagnostic for the host to
+read; `reflexion_loop` never reflects on a void evaluation, so the diagnostic never reaches
+the reflector, the bank or the next proposal. A complete evaluation still banks its lesson.
+
+## Finding the trace for a run
+
+The primitives never copy a Trace into the evaluation record. The rollout port drives the
+real Session and may return its `session_id`; the host records which `(case_id, run_index)`
+cell opened which Session, and the caller resolves a cell back to its trace through that
+mapping. Build the mapping fresh for each `evaluate` call — one rollout factory per call — so
+repeated or concurrent evaluations never cross-number; a failed run that already opened a
+Session stays resolvable, because the rollout records the mapping before the judge runs.
+[`examples/trace_mapping.py`](examples/trace_mapping.py) shows the pattern end to end (a
+complete matrix, a failed run, concurrent and duplicate calls):
+
+```sh
+PYTHONPATH=packages/rsi/python python3 packages/rsi/python/examples/trace_mapping.py
+```
+
 ## Tests
 
 The frozen vectors in [`../test/vectors.json`](../test/vectors.json) are shared with the

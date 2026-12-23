@@ -42,6 +42,24 @@ Design rules the package holds:
   Refusals carry structured reasons (`unknown_version`, `version_rejected`,
   `override_unacknowledged`, ...). Approval rolls the tree forward and seals a
   `VerificationProof`.
+- **Diagnostics stay with the host.** A void evaluation's `failed_runs[].reason` carries the
+  raw judge diagnostic for the host to read. The Reflexion loop never reflects on a void
+  evaluation, so that diagnostic never reaches the reflector, the bank or the next proposal;
+  a complete evaluation still banks its lesson normally.
+
+## Finding the trace for a run
+
+The primitives never copy a Trace into the evaluation record. The `RolloutPort` drives the
+real Session and may return its `session_id`; the host records which `(case_id, run_index)`
+cell opened which Session, and the caller resolves a cell back to its trace through that
+mapping. Build the mapping fresh for each `evaluate` call — one rollout factory per call — so
+repeated or concurrent evaluations of a candidate never cross-number. A failed run that
+already opened a Session stays resolvable, because the rollout records the mapping before the
+judge runs. [`examples/trace-mapping.mjs`](examples/trace-mapping.mjs) shows the pattern end to
+end (a complete matrix, a failed run, concurrent and duplicate calls); after
+`pnpm --filter @prismshadow/rsi build`, run it with
+`node packages/rsi/examples/trace-mapping.mjs`. The server end-to-end test resolves real
+Session traces the same way.
 
 Evaluation records, metrics and proofs use the field names and canonical-hash formulas of
 PRFC-0028 (UEP): RFC 8785 JCS, domain-separated SHA-256 (`rsi-eval-v1`, `rsi-proof-v1`, plus

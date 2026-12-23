@@ -1,7 +1,8 @@
 /**
  * A Reflexion-style lesson loop: evaluate the current candidate, reflect one lesson from the
  * result into the bank, propose one child that reads the bank, and let the gate decide. The
- * bank is append-only, so a later round sees every earlier lesson.
+ * bank is append-only, so a later round sees every earlier lesson. A void evaluation is never
+ * reflected: its raw diagnostics stay in the record for the host, out of the bank and proposals.
  */
 import type { CandidateTree } from "../candidate-tree.js";
 import type { ExperienceBank } from "../experience-bank.js";
@@ -47,18 +48,23 @@ export async function reflexionLoop(options: ReflexionOptions): Promise<Algorith
 
   const rounds: RoundReport[] = [];
   for (let round = 1; round <= (options.rounds ?? 3); round++) {
-    const lesson = await options.reflector.reflect({
-      agent_state_version: current.agent_state_version,
-      evaluation: currentEval,
-      lessons: options.bank.list(),
-      seed: draw(),
-      round,
-    });
-    await options.bank.append({
-      text: lesson,
-      agent_state_version: current.agent_state_version,
-      benchmark_id: options.benchmark.id,
-    });
+    // A void evaluation's failed_runs carry raw judge diagnostics: they stay with the host, never the lesson path.
+    const reflectionSeed = draw();
+    let lesson: string | undefined;
+    if (currentEval.metrics !== null) {
+      lesson = await options.reflector.reflect({
+        agent_state_version: current.agent_state_version,
+        evaluation: currentEval,
+        lessons: options.bank.list(),
+        seed: reflectionSeed,
+        round,
+      });
+      await options.bank.append({
+        text: lesson,
+        agent_state_version: current.agent_state_version,
+        benchmark_id: options.benchmark.id,
+      });
+    }
     const [candidate] = await sample({
       tree: options.tree,
       mutation: options.mutation,
@@ -89,7 +95,7 @@ export async function reflexionLoop(options: ReflexionOptions): Promise<Algorith
     });
     rounds.push({
       round,
-      lesson,
+      ...(lesson === undefined ? {} : { lesson }),
       candidates: [
         {
           version: candidate!.version,

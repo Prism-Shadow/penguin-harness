@@ -101,22 +101,26 @@ async def reflexion_loop(
 
     round_reports = []
     for round_number in range(1, rounds + 1):
-        lesson = await reflector.reflect(
-            {
-                "agent_state_version": current["agent_state_version"],
-                "evaluation": current_eval,
-                "lessons": bank.list(),
-                "seed": draw(),
-                "round": round_number,
-            }
-        )
-        await bank.append(
-            {
-                "text": lesson,
-                "agent_state_version": current["agent_state_version"],
-                "benchmark_id": benchmark["id"],
-            }
-        )
+        # A void evaluation's failed_runs carry raw judge diagnostics: they stay with the host, never the lesson path.
+        reflection_seed = draw()
+        lesson = None
+        if current_eval["metrics"] is not None:
+            lesson = await reflector.reflect(
+                {
+                    "agent_state_version": current["agent_state_version"],
+                    "evaluation": current_eval,
+                    "lessons": bank.list(),
+                    "seed": reflection_seed,
+                    "round": round_number,
+                }
+            )
+            await bank.append(
+                {
+                    "text": lesson,
+                    "agent_state_version": current["agent_state_version"],
+                    "benchmark_id": benchmark["id"],
+                }
+            )
         candidates = await sample(
             tree,
             mutation,
@@ -134,20 +138,18 @@ async def reflexion_loop(
         evaluation = await evaluate(benchmark, candidate, rollout, evaluator, runs_per_case, concurrency)
         tree.attach_evaluation(evaluation)
         result = await update(tree, benchmark, current_eval, evaluation, runtime, gate_policy)
-        round_reports.append(
+        round_report = {"round": round_number}
+        if lesson is not None:
+            round_report["lesson"] = lesson
+        round_report["candidates"] = [
             {
-                "round": round_number,
-                "lesson": lesson,
-                "candidates": [
-                    {
-                        "version": candidate["version"],
-                        "evaluation": evaluation,
-                        "approved": result["approved"],
-                        "reasons": result["reasons"],
-                    }
-                ],
+                "version": candidate["version"],
+                "evaluation": evaluation,
+                "approved": result["approved"],
+                "reasons": result["reasons"],
             }
-        )
+        ]
+        round_reports.append(round_report)
         if result["approved"]:
             current = candidate
             current_eval = evaluation

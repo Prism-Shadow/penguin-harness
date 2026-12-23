@@ -11,6 +11,9 @@
  *   gated, Then its version is rejected and the next version is never the rejected one.
  * - The mutation and reflection conversations reach the model as their own tasks, and the
  *   rollout conversations carry the candidate's AGENTS.md in their system prompt.
+ * - The rollout reports each run's session_id and the host maps (version, case, run) to it, so
+ *   after evaluate the caller resolves any cell — including a failed one — back to its Trace;
+ *   no trace is copied into the evaluation record.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -97,7 +100,7 @@ describe("the RSI Simple APIs over real Sessions", { timeout: 120_000 }, () => {
   });
 
   /** One conversation as a task: opens a Session, sends the text, waits for the answer. */
-  async function ask(text: string): Promise<string> {
+  async function ask(text: string): Promise<{ text: string; sessionId: string }> {
     const created = await client.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {
       approvalMode: "allow-all",
     });
@@ -126,10 +129,33 @@ describe("the RSI Simple APIs over real Sessions", { timeout: 120_000 }, () => {
       output = (last.payload as TextPayload).text;
       return output.length > 0;
     });
-    return output;
+    return { text: output, sessionId };
   }
 
   const stateDir = () => agentStateDir(t.root, projectId, "default_agent");
+
+  // The host's trace mapping: each rollout records which (version, case, run) cell opened
+  // which Session. The loop evaluates each version once, so the coordinate is unique; a
+  // repeated evaluation of one version would build a fresh map per call (see the SDK example).
+  const sessions = new Map<string, string>();
+  const cellKey = (version: string, caseId: string, runIndex: number) =>
+    `${version}#${caseId}#${runIndex}`;
+
+  /** Resolves a record's cell back to its Session and reads the Trace from the host. */
+  async function traceOf(
+    record: { agent_state_version: string },
+    caseId: string,
+    runIndex: number,
+  ): Promise<{ sessionId: string; messages: AmspRecord[] }> {
+    const sessionId = sessions.get(cellKey(record.agent_state_version, caseId, runIndex))!;
+    expect(sessionId, `no Session mapped for ${caseId} run ${runIndex}`).toBeTruthy();
+    const messages = (await t.deps.traceService.readMessages(
+      projectId,
+      "default_agent",
+      sessionId,
+    )) as AmspRecord[];
+    return { sessionId, messages };
+  }
 
   const rollout: RolloutPort = {
     async run(input) {
@@ -138,31 +164,34 @@ describe("the RSI Simple APIs over real Sessions", { timeout: 120_000 }, () => {
         await fs.writeFile(path.join(stateDir(), rel), content);
       }
       const started = Date.now();
-      const output = await ask(input.case.prompt);
+      const { text, sessionId } = await ask(input.case.prompt);
+      sessions.set(cellKey(input.agent_state_version, input.case.id, input.run_index), sessionId);
       return {
-        output,
+        output: text,
         cost_usd: 0.01,
         duration_ms: Date.now() - started,
         tokens: { input: 100, output: 20 },
+        session_id: sessionId,
       };
     },
   };
   const mutation: MutationPort = {
     async propose(input) {
-      const reply = await ask(
+      const { text } = await ask(
         `RSI-MUTATE\nCurrent AGENTS.md:\n${input.parent.files["AGENTS.md"] ?? ""}\n` +
           `Lessons:\n${input.lessons.map((l) => l.text).join("\n")}\n` +
           "Reply with the full new AGENTS.md text only.",
       );
-      return { "AGENTS.md": reply };
+      return { "AGENTS.md": text };
     },
   };
   const reflector: ReflectorPort = {
     async reflect(input) {
-      return ask(
+      const { text } = await ask(
         `RSI-REFLECT\nEvaluation metrics: ${JSON.stringify(input.evaluation.metrics)}\n` +
           "Reply with one lesson sentence.",
       );
+      return text;
     },
   };
   // The rubric lives here alone: the judge rewards the marker; no other port receives it.
@@ -203,6 +232,23 @@ describe("the RSI Simple APIs over real Sessions", { timeout: 120_000 }, () => {
     const rolloutBodies = bodies.filter((b) => b.includes("Write the alpha report."));
     expect(rolloutBodies.length).toBeGreaterThanOrEqual(4);
     expect(rolloutBodies.some((b) => b.includes("Always end every report"))).toBe(true);
+
+    // Every rollout cell resolves back to its own Session and Trace through the host mapping.
+    const resolved = new Set<string>();
+    for (const record of [tree.evaluationOf(1)!, tree.evaluationOf(2)!]) {
+      for (const entry of record.per_case) {
+        const prompt = benchmark.cases.find((c) => c.id === entry.case_id)!.prompt;
+        for (let runIndex = 0; runIndex < entry.scores.length; runIndex++) {
+          const { sessionId, messages } = await traceOf(record, entry.case_id, runIndex);
+          expect(resolved.has(sessionId)).toBe(false);
+          resolved.add(sessionId);
+          expect(JSON.stringify(messages)).toContain(prompt);
+        }
+      }
+    }
+    expect(resolved.size).toBe(8);
+    // The record copies no trace: the Session ids live only in the host's mapping.
+    expect(JSON.stringify(tree.evaluationOf(2)!)).not.toContain("session_id");
   }, 120_000);
 
   it("seals a verifiable proof from the real evaluations and never reuses a rejected version", async () => {
@@ -222,6 +268,17 @@ describe("the RSI Simple APIs over real Sessions", { timeout: 120_000 }, () => {
       runs_per_case: 2,
     });
     expect(worseEval.metrics!.score).toBe(0);
+    // The caller resolves this evaluation's cells to their Traces after evaluate returns.
+    const worseSessions = new Set<string>();
+    for (const entry of worseEval.per_case) {
+      const prompt = benchmark.cases.find((c) => c.id === entry.case_id)!.prompt;
+      for (let runIndex = 0; runIndex < entry.scores.length; runIndex++) {
+        const { sessionId, messages } = await traceOf(worseEval, entry.case_id, runIndex);
+        worseSessions.add(sessionId);
+        expect(JSON.stringify(messages)).toContain(prompt);
+      }
+    }
+    expect(worseSessions.size).toBe(4);
     const refused = await update({
       tree,
       benchmark,
