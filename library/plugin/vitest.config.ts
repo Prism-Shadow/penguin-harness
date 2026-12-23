@@ -1,5 +1,3 @@
-import { libraryAlias, libraryVitestConfig } from "../../vitest.shared.js";
+import { libraryVitestConfig } from "../../vitest.shared.js";
 
-export default libraryVitestConfig({
-  aliases: [libraryAlias("bootstrap", "tarball")],
-});
+export default libraryVitestConfig();

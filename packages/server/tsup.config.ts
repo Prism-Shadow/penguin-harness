@@ -140,7 +140,6 @@ export default defineConfig({
     "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",
-    "@prismshadow/penguin-library-bootstrap",
     "@prismshadow/penguin-library-observability",
     "@prismshadow/penguin-library-trace",
     "@prismshadow/penguin-library-project",
