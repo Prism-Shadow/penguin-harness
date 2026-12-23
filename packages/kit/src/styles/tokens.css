@@ -657,6 +657,7 @@
 
   --sidebar: var(--chrome);
   --sidebar-accent: oklch(1 0 0 / 0.14);
+  --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
   --sidebar-accent-foreground: var(--accent-foreground);
 
   --surface: oklch(0.191 0 0);

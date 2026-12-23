@@ -420,9 +420,13 @@ const kitStyle = (file: string) =>
 /** The light the kit lays on a sidebar row: white, how much of it for each state (0 to 1). */
 const ROW_LIGHT = (() => {
   const tokens = kitStyle("tokens.css");
-  const row = /\.pk-sidebar-menu-button \{[^}]*?@apply ([^;]+);/.exec(kitStyle("style-penguin.css"))![1]!;
+  const row = /\.pk-sidebar-menu-button \{[^}]*?@apply ([^;]+);/.exec(
+    kitStyle("style-penguin.css"),
+  )![1]!;
   const part = (state: string) => {
-    const [, percent] = new RegExp(`(?:^|\\s)${state}:bg-sidebar-accent(?:/(\\d+))?(?=\\s)`).exec(row)!;
+    const [, percent] = new RegExp(`(?:^|\\s)${state}:bg-sidebar-accent(?:/(\\d+))?(?=\\s)`).exec(
+      row,
+    )!;
     return Number(percent ?? 100) / 100;
   };
   const strength = (css: string) =>
@@ -433,7 +437,10 @@ const ROW_LIGHT = (() => {
     current: current * part("data-active"),
   });
   const dark = tokens.indexOf("\n.dark {");
-  return { light: inMode(strength(tokens.slice(0, dark))), dark: inMode(strength(tokens.slice(dark))) };
+  return {
+    light: inMode(strength(tokens.slice(0, dark))),
+    dark: inMode(strength(tokens.slice(dark))),
+  };
 })();
 const rowsOn = (ground: Rgba, mode: ThemeModeName) => {
   const lit = (a: number) => composite({ ...WHITE, a }, ground);
@@ -450,9 +457,13 @@ function expectCurrentRowLit(ground: Rgba, mode: ThemeModeName, seen: string) {
   expect(steps, `ground < hover < pressed < current, ${seen}`).toEqual(
     [...steps].sort((a, b) => a - b),
   );
-  expect(contrastRatio(hover, ground), `hover off the ground, ${seen}`).toBeGreaterThanOrEqual(1.04);
+  expect(contrastRatio(hover, ground), `hover off the ground, ${seen}`).toBeGreaterThanOrEqual(
+    1.04,
+  );
   expect(contrastRatio(current, hover), `current off hover, ${seen}`).toBeGreaterThanOrEqual(1.12);
-  expect(contrastRatio(current, ground), `current off the ground, ${seen}`).toBeGreaterThanOrEqual(1.18);
+  expect(contrastRatio(current, ground), `current off the ground, ${seen}`).toBeGreaterThanOrEqual(
+    1.18,
+  );
 }
 
 describe("the sidebar's current row is lighter than the ground, hover between them", () => {
