@@ -426,10 +426,7 @@ test("archiving a conversation that waits for an approval says that it still doe
   await expect(archived.locator("[data-corner-count]")).toHaveText("1");
   await expect(row).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+b");
-  await expect(page.locator('[data-slot="sidebar"]').first()).toHaveAttribute(
-    "data-state",
-    "collapsed",
-  );
+  await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
   await expect(archived.locator("[data-corner-count]")).toHaveText("1");
   await page.keyboard.press("ControlOrMeta+b");
   await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();
