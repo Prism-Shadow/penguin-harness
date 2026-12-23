@@ -14,6 +14,7 @@ export const queuedMessages: Migration = {
         seq        INTEGER PRIMARY KEY AUTOINCREMENT,
         id         TEXT NOT NULL UNIQUE, -- the recall handle, as task_state names it
         session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,
+        sender     TEXT REFERENCES users(user_id) ON DELETE CASCADE, -- who sent it and takes it back; NULL when nobody signed in did
         recall     TEXT NOT NULL,        -- JSON RecallStore { text, images, audio?, files }: the message as the composer sent it; the files' bytes are in the Session scratchpad
         taken_at   TEXT,                 -- when a run was given it; NULL while it waits. The Trace says whether that run recorded it
         sent_at    TEXT NOT NULL         -- the timestamp of the message's own record, which the Trace keeps
