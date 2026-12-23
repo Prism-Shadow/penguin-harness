@@ -265,16 +265,19 @@
 /* A part a narrow container hides (a label, a value or a caret beside an icon) fades out before it
    leaves the row and fades in when it comes back (DESIGN.md §Motion). Hide it with `hidden` and
    `opacity-0` under the same container query. In a page that is itself arriving
-   (`data-arriving`, its first frames) it stands there at once. */
+   (`data-arriving`, its first frames) it stands there at once: with no transition, not with
+   `:not([data-arriving] *)` on the starting style, which makes the browser style every element of
+   the page again when the mark goes. */
 @utility motion-fit {
   transition-property: opacity, display;
   transition-behavior: allow-discrete;
   transition-duration: var(--duration-spring-effects-fast);
   transition-timing-function: var(--ease-spring-effects-fast);
-  &:not([data-arriving] *) {
-    @starting-style {
-      opacity: 0;
-    }
+  @starting-style {
+    opacity: 0;
+  }
+  [data-arriving] & {
+    transition-property: none;
   }
 }
 
