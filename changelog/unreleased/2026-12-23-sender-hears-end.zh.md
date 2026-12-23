@@ -13,3 +13,4 @@ Session 可以用 `input_subagent` 向另一个 Session 的子 Agent 发送 Prom
 - 有人停止了子 Agent 时，消息写明 `stopped`；失败时写明 `failed` 和原因。发送方自己停止的轮次不会报告给它。
 - 子 Agent 所属的 Session 仍然不会收到消息：这项工作不是它要求的。
 - 等待这条消息的发送方会保持加载，直到收到为止。
+- 后台工作运行期间修改了 Project 的模型时，它的报告同样会送达。此前这份报告会丢失。
