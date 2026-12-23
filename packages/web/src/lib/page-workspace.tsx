@@ -2,6 +2,7 @@ import {
   startTransition,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -33,6 +34,7 @@ import {
   holdWhatIsTyped,
   pagesArrived,
   pagesAsked,
+  pagesSettled,
 } from "./page-asked";
 import {
   closePage,
@@ -233,6 +235,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     onScreen.current = layout;
     if (layout === ref.current) pagesArrived(layout);
   }, [layout]);
+  useEffect(pagesSettled, [layout]);
   // The router has a new address at once, and React renders it in a transition: a page that is not
   // of that address has been left already.
   const router = useContext(RouterContext)?.router;

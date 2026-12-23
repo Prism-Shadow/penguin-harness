@@ -16,9 +16,9 @@ import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
 let ahead: { session: string | null } | null = null;
 let asked: PageLayout | null = null;
 /**
- * What was asked for is there. The pages left for it are out of sight by then and go on as left for
- * their own drawing (`usePageLeft`): to tell them would have React render once more in the frame in
- * which the new page comes. For everyone else nothing is asked for any more.
+ * What was asked for is there: nothing is asked for any more. The slots hear of it a moment later
+ * (`pagesSettled`), when those out of sight know that they are: told before, the page that was left
+ * would be rendered once more in the frame in which the new one comes.
  */
 let arrived = false;
 /** What is typed on the way was meant for a conversation that was deleted: nobody holds it. */
@@ -29,8 +29,8 @@ const tell = () => {
 };
 
 export function askForPages(next: PageLayout | null): void {
+  if (next === asked && !arrived) return;
   arrived = false;
-  if (next === asked) return;
   asked = next;
   tell();
 }
@@ -38,6 +38,10 @@ export function askForPages(next: PageLayout | null): void {
 export function pagesArrived(layout: PageLayout): void {
   if (layout === asked) arrived = true;
   else askForPages(null);
+}
+/** The effects of the pages that came have run. */
+export function pagesSettled(): void {
+  if (arrived) askForPages(null);
 }
 export const pagesAsked = () => (arrived ? null : asked);
 
@@ -84,10 +88,10 @@ function subscribe(listener: () => void) {
 }
 
 /** Whether this page has been left for one that is not on screen yet. */
-export function usePageLeft(page: OpenPage | undefined): boolean {
+export function usePageLeft(page: OpenPage | undefined, shown: boolean): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => isLeft(page, asked),
+    () => shown && isLeft(page, asked),
     () => false,
   );
 }

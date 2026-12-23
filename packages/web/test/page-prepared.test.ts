@@ -11,16 +11,20 @@
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
  *   When its row was pressed for that, what is typed before the address is back is held for it.
+ * - Given App Center stands in the conversation's other panel, it takes a press again when the
+ *   conversation is back on screen.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
 import { createElement as h, use, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { AFTER_DELETE } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
+import type { OpenPage } from "../src/lib/page-layout";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
+import { SessionAppDockBody } from "../src/lib/session-app-dock";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
@@ -32,6 +36,8 @@ let ready: () => void;
 let slow: Promise<void>;
 /** What stood on screen, one entry for each commit that changed it. */
 let shown: string[];
+/** The conversation App Center stands beside, in the panel that the address says nothing of. */
+let besides: string | null;
 /** How often the slow conversation was begun to be drawn. */
 let tries: number;
 
@@ -51,6 +57,18 @@ function PageArea() {
     "main",
     { "data-page-viewport": "" },
     layout.pages.map(({ id }) => h(PageSlot, { key: id, id, children: h(Words, { id }) })),
+    besides !== null && visible === besides && h(InPanel, { pages: layout.pages, host: besides }),
+  );
+}
+function InPanel({ pages, host }: { pages: readonly OpenPage[]; host: string }) {
+  return h(
+    "div",
+    { "data-dock-content": "" },
+    h(SessionAppDockBody, {
+      page: pages.find(({ kind }) => kind === "catalog")!,
+      host: pages.find(({ id }) => id === host)!,
+      active: true,
+    }),
   );
 }
 const page = (id: string) => document.querySelector<HTMLElement>(`[data-workspace-page="${id}"]`);
@@ -59,12 +77,14 @@ beforeEach(() => {
   HTMLElement.prototype.getAnimations = () => [];
   setActiveStrings(en);
   shown = [];
+  besides = null;
   tries = 0;
   slow = new Promise((resolve) => (ready = resolve));
   agentServer();
 });
 afterEach(async () => {
   await unmountAll();
+  vi.restoreAllMocks();
   delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
   setActiveStrings(zh);
   localStorage.clear();
@@ -145,6 +165,34 @@ it("holds nothing that is typed as a deletion leads to another conversation", as
   expect(document.activeElement).toBe(document.body);
   await run(() => router.navigate("/chat/held"));
   expect(typedFor()).toBe("held");
+});
+
+it("lets the page in the other panel take a press again when its conversation is back", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(600, 40, 400, 300),
+  );
+  const router = await mountPages();
+  await run(() => router.navigate("/apps"));
+  const { id } = document.querySelector<HTMLElement>('[data-pane="full"]')!;
+  besides = "chat:here";
+  await run(() => router.navigate("/chat/here"));
+  const inPanel = document.getElementById(id)!;
+  const words = inPanel.querySelector("textarea")!;
+  const takesPress = async () => {
+    let heard = false;
+    words.onpointerdown = () => (heard = true);
+    await run(() => words.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    await run(() => words.focus());
+    return heard && document.activeElement === words;
+  };
+  expect(inPanel.dataset.pane).toBeDefined();
+  expect(await takesPress()).toBe(true);
+
+  await run(() => router.navigate("/chat/there"));
+  expect(inPanel.dataset.pane).toBeUndefined();
+  await run(() => router.navigate("/chat/here"));
+  expect(inPanel.dataset.pane).toBeDefined();
+  expect(await takesPress()).toBe(true);
 });
 
 it("gives a page the keyboard back when a navigation ends where it began", async () => {
