@@ -99,7 +99,7 @@ describe("a Workbench with a file that cannot be read", { timeout: 60_000 }, () 
       const files = await git.listFiles({ fs: nodeFs, gitdir: repo, ref: head!.oid });
       return { oid: head!.oid, files: files.filter((f) => f.startsWith(`workbenches/${id}/`)) };
     };
-    return { client, last, reload: () => client.post(`${BASE}/${id}/reload`) };
+    return { client, last, reload: async () => client.post(`${BASE}/${id}/reload`) };
   }
   const all = (id: string) =>
     ["index.ts", "notes.txt", "package.json"].map((f) => `workbenches/${id}/${f}`);
