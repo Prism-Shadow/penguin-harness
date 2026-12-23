@@ -5,6 +5,7 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useReturnFocus } from "../lib/return-focus"
 import { useStackRow } from "../lib/stack-row"
 import { useComposedRefs } from "../lib/text"
@@ -13,9 +14,13 @@ import { cn } from "../lib/utils"
 import { Button } from "./button"
 import { useOpenAfterMount } from "../lib/presence"
 
+const AlertDialogRoot = staysWithPage(AlertDialogPrimitive.Root)
+const AlertDialogPopup = popupOfPage(AlertDialogPrimitive.Popup)
+const PagePortal = portalOfPage(AlertDialogPrimitive.Portal)
+
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
   const open = useOpenAfterMount(props.open)
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} open={open} />
+  return <AlertDialogRoot data-slot="alert-dialog" {...props} open={open} />
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
@@ -26,7 +31,7 @@ function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
 
 function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
   return (
-    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
+    <PagePortal data-slot="alert-dialog-portal" {...props} />
   )
 }
 
@@ -76,7 +81,7 @@ function AlertDialogContent(
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay ref={overlayRef} />
-      <AlertDialogPrimitive.Popup
+      <AlertDialogPopup
         ref={composedRef}
         tabIndex={-1}
         initialFocus={initialFocus}
@@ -93,7 +98,7 @@ function AlertDialogContent(
         {...props}
       >
         {children}
-      </AlertDialogPrimitive.Popup>
+      </AlertDialogPopup>
     </AlertDialogPortal>
   )
 }

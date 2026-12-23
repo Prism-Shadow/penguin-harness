@@ -19,6 +19,8 @@ import { runParts } from "./fold-parts";
 
 /** With less than this part of the edge's way left, the page takes its own time. */
 const LATE = 0.5;
+/** The foot's buttons, which stand in another place in each state. */
+const FOOT = ".sidebar-foot > [data-only], .sidebar-foot-rail";
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -72,6 +74,7 @@ class Fold {
       return;
     }
     this.shell.setAttribute("data-folding", "");
+    this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
@@ -165,10 +168,24 @@ class Fold {
     next.focus({ preventScroll: true });
   }
 
+  /**
+   * On the way the foot's buttons are seen in both their places, and either takes a press. The
+   * keyboard and a screen reader have those that stay, not those that are `going`.
+   */
+  private oneFoot(going: "open" | "rail" | null): void {
+    for (const set of this.shell.querySelectorAll<HTMLElement>(FOOT)) {
+      const goes = set.dataset.only === going;
+      if (goes) set.setAttribute("aria-hidden", "true");
+      else set.removeAttribute("aria-hidden");
+      for (const button of set.querySelectorAll("button")) button.tabIndex = goes ? -1 : 0;
+    }
+  }
+
   /** Everything is where it belongs. */
   private rest(): void {
     this.passFocus();
     this.shell.removeAttribute("data-folding");
+    this.oneFoot(null);
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();
     this.parts = [];

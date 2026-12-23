@@ -1,9 +1,11 @@
 import { ChevronDownIcon } from "lucide-react"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { cva } from "class-variance-authority"
+import { portalOfPage } from "../lib/page-overlays"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
+const PagePortal = portalOfPage(NavigationMenuPrimitive.Portal)
 
 function NavigationMenu({
   align = "start",
@@ -103,7 +105,7 @@ function NavigationMenuPositioner({
   ...props
 }: NavigationMenuPrimitive.Positioner.Props) {
   return (
-    <NavigationMenuPrimitive.Portal>
+    <PagePortal>
       <NavigationMenuPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}
@@ -120,7 +122,7 @@ function NavigationMenuPositioner({
           <NavigationMenuPrimitive.Viewport className="relative size-full overflow-hidden" />
         </NavigationMenuPrimitive.Popup>
       </NavigationMenuPrimitive.Positioner>
-    </NavigationMenuPrimitive.Portal>
+    </PagePortal>
   )
 }
 

@@ -71,6 +71,7 @@ import {
   ThingMenu,
   ThingMenuButton,
   deleteEntry,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 
 /** A failure the page or the dialog could not get past, said where it happened. */
@@ -298,11 +299,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
     if (busy) return;
     setSubmitted(true);
     if (!valid) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -414,11 +411,7 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
     if (busy) return;
     setSubmitted(true);
     if (password === "") {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);

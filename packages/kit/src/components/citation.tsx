@@ -3,10 +3,13 @@
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { ExternalLinkIcon, GlobeIcon } from "lucide-react"
+import { closesWithPage } from "../lib/page-overlays"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 import { PopoverContent } from "./popover"
+
+const CitationRoot = closesWithPage(PopoverPrimitive.Root)
 
 const CitationContext = React.createContext<{ index?: number; href?: string }>({})
 
@@ -39,7 +42,7 @@ function Citation({
 }) {
   return (
     <CitationContext.Provider value={{ index, href }}>
-      <PopoverPrimitive.Root data-slot="citation" {...props} />
+      <CitationRoot data-slot="citation" {...props} />
     </CitationContext.Provider>
   )
 }

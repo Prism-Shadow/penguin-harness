@@ -4,6 +4,7 @@ import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 import { incrementFlag } from "../lib/dom-flag"
+import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
@@ -17,7 +18,9 @@ import {
   InputGroupInput,
 } from "./input-group"
 
-const Combobox = ComboboxPrimitive.Root
+const Combobox = closesWithPage(ComboboxPrimitive.Root)
+const PagePortal = portalOfPage(ComboboxPrimitive.Portal)
+const PagePopup = closingPopupOfPage(ComboboxPrimitive.Popup)
 
 function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />
@@ -135,7 +138,7 @@ function ComboboxContent({
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   const footprint = anchor === undefined ? position : undefined
   return (
-    <ComboboxPrimitive.Portal>
+    <PagePortal>
       <ComboboxPrimitive.Positioner
         {...(footprint ? footprint.placement : { align, alignOffset, side })}
         sideOffset={sideOffset}
@@ -143,7 +146,7 @@ function ComboboxContent({
         anchor={anchor ?? footprint?.anchor}
         className="isolate z-50"
       >
-        <ComboboxPrimitive.Popup
+        <PagePopup
           data-slot="combobox-content"
           data-anchor-footprint={footprint?.footprint}
           data-chips={!!anchor}
@@ -156,9 +159,9 @@ function ComboboxContent({
           <ComboboxPopupContext.Provider value={true}>
             <PopupAnchorReset>{props.children}</PopupAnchorReset>
           </ComboboxPopupContext.Provider>
-        </ComboboxPrimitive.Popup>
+        </PagePopup>
       </ComboboxPrimitive.Positioner>
-    </ComboboxPrimitive.Portal>
+    </PagePortal>
   )
 }
 
