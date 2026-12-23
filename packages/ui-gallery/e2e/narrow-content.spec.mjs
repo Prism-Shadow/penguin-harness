@@ -160,6 +160,23 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   const buttons = await actions.boundingBox();
   expect(bar.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
   expect(Math.round(buttons.x)).toBe(beside.actions);
+  // That line is on the card: at its inset, as far under its edge as over the rule that ends it.
+  const card = await page.locator('[data-slot="shell-card"]').boundingBox();
+  const row = await header.boundingBox();
+  const inset = card.x + card.width - (bar.x + bar.width);
+  expect(Math.abs(bar.x - card.x - inset)).toBeLessThanOrEqual(1);
+  const below = row.y + row.height - (bar.y + bar.height);
+  expect(below).toBeGreaterThan(6);
+  expect(Math.abs(bar.y - card.y - below)).toBeLessThanOrEqual(1.5);
+  const rule = () => header.evaluate((el) => getComputedStyle(el, "::before").opacity);
+  expect(await rule()).toBe("1");
+  // Beside the title it is on the window's ground, over the card's edge, and the title stays.
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await expect
+    .poll(async () => (await header.getByRole("search").boundingBox()).y)
+    .toBeLessThan(30);
+  expect((await title.boundingBox()).width).toBeGreaterThan(60);
+  expect(await rule()).toBe("0");
 });
 
 test("a channel's name keeps its place beside the header's controls", async ({ page }) => {

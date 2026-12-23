@@ -72,12 +72,14 @@ const BAR =
 // moves for it. The first line keeps the bar's height; the find takes a second one under it, the
 // title's place from 48rem, and from 56rem the room beside the title. The run state stands at every
 // width: where the title gives its place up, only the state is left of its block (`contents`).
+// Beside the folded sidebar the title keeps the room it is drawn back into, and nothing more.
 const FIND_TITLE =
-  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:[&>h1]:sr-only";
-// On a phone that line starts at the bar's own edge: the sidebar's trigger, and the count beside
-// it, are on the first alone (`--trigger-room`).
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:grow-0 group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:[&>h1]:sr-only";
+// That second line starts at the page's own edge, not after what stands on the first alone
+// (`--trigger-room`): on a phone the sidebar's trigger with its count, beside the folded sidebar
+// the room the title is drawn back into. There it is the first line on the card (`--find-room`).
 const FIND_SLOT =
-  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] w-[calc(100%+var(--trigger-room,0px))] pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:w-auto @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:pb-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
+  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] w-[calc(100%+var(--trigger-room,0px))] pt-(--find-room,0px) pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:w-auto @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:py-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {

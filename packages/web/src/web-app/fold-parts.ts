@@ -86,7 +86,7 @@ function ways({ open, rail, stop, gap }: Lengths): [selector: string, path: Path
       {
         at: (fold) => ({
           insetInlineStart: `${edge(fold) - Math.max(open, stop)}px`,
-          opacity: fold,
+          opacity: `max(${fold}, var(--row-rule, 0))`,
         }),
         pseudoElement: "::before",
       },

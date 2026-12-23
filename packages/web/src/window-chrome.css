@@ -438,6 +438,12 @@
   .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
+  /* A second line in a conversation's row (an open find bar) is on the card, so it starts at the
+     card's inset and as far under its edge as it stands over its own rule. */
+  .ui-shell[data-page-beside="rail"] [data-top-row] {
+    --trigger-room: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
+    --find-room: calc(var(--spacing) * 2 + 1px);
+  }
   .ui-shell[data-column-next]
     [data-page-wait]
     > [data-pane]:not([data-stands])
@@ -490,7 +496,13 @@
   }
   .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
-    opacity: 0;
+    opacity: var(--row-rule, 0);
+  }
+  /* Under an open find bar with a line of its own, the rule is on the card in both states. */
+  @container session-toolbar (width < 48rem) {
+    .ui-shell [data-top-row][data-find-open]::before {
+      --row-rule: 1;
+    }
   }
   /* A block that held the page's header and the notices under it, once it holds nothing. */
   .ui-shell
