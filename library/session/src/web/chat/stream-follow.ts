@@ -239,6 +239,8 @@ export interface Edges {
 export interface Place extends Edges {
   asked: number;
   took: number;
+  /** Where it stood in the frame drawn before `frame`, and how far the text was moved since. */
+  drawn?: Edges & { frame: number; held: number };
 }
 
 export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
@@ -258,10 +260,16 @@ export function scrolledPlace(el: ScrollContainer, place: Place | null): Place |
 
 /**
  * Keeps what is being read where it is on the screen when something above the container takes room
- * or gives it back (a notice across the top of the page): its top edge moves then, and its bottom
- * edge stays. A container that moved as a whole, or that something below it made taller or
- * shorter, is left alone, and so is its position. Near the top of a transcript, and in one too
- * short to scroll, there is less to scroll than the edge moved; the rest moves with the edge.
+ * or gives it back (a notice across the top of the page, the find bar's line in the header): its
+ * top edge moves then, by more than its bottom edge does. A container that moved as a whole, or
+ * that something below it made taller or shorter, is left alone, and so is its position. Near the
+ * top of a transcript, and in one too short to scroll, there is less to scroll than the edge moved;
+ * the rest moves with the edge.
+ *
+ * The page may be laid out more than once before a frame is drawn: a dock below gives its room up
+ * to the header's new line, hears of that line, and takes it back. What the reader saw is the last
+ * frame drawn, so `now` is compared with that (`frame` is the one being made; left out, it is
+ * another one each time), and not with a layout nobody saw.
  *
  * Returns the place to compare the next change with. The browser rounds a position to device
  * pixels, so a height that closes over many frames goes on from what was asked, not from what the
@@ -274,17 +282,31 @@ export function holdPlace(
   follow: StreamFollow,
   now: Edges,
   before: Place | null,
+  frame = Number.NaN,
 ): Place {
-  const moved =
-    before === null || Math.abs(now.bottom - before.bottom) > 1 ? 0 : now.top - before.top;
-  if (before === null || moved === 0) return placeOf(el, now);
+  if (before === null) return placeOf(el, now);
+  const drawn =
+    before.drawn?.frame === frame
+      ? before.drawn
+      : { top: before.top, bottom: before.bottom, frame, held: 0 };
+  const moved = now.top - drawn.top;
+  const whole = Math.abs(now.bottom - drawn.bottom - moved) <= 1;
+  const left = (whole ? 0 : moved) - drawn.held;
+  if (left === 0) return { ...placeOf(el, now), drawn };
   const end = el.scrollHeight - el.clientHeight;
   const pulledBack = before.took > end && el.scrollTop >= end - 1;
   const from = el.scrollTop === before.took || pulledBack ? before.asked : el.scrollTop;
-  const asked = Math.max(0, from + moved);
+  const asked = Math.max(0, from + left);
   el.scrollTop = asked;
   follow.placed(metricsOf(el));
-  return { top: now.top, bottom: now.bottom, asked, took: el.scrollTop };
+  const held = drawn.held + asked - from;
+  return {
+    top: now.top,
+    bottom: now.bottom,
+    asked,
+    took: el.scrollTop,
+    drawn: { ...drawn, held },
+  };
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {
