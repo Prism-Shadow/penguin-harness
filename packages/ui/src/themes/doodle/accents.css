@@ -7,33 +7,33 @@
  * cocoa ink under a pastel chalk lifted for dark paper. The selectors match only Doodle's id, so a
  * preset another theme lists paints nothing here.
  */
-:root[data-theme="doodle"][data-accent="ink"] {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="ink"] {
   --ui-accent: #402e40;
 }
-:root[data-theme="doodle"][data-accent="ink"].dark {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="ink"].dark {
   --ui-accent: #ebe2d3;
 }
-:root[data-theme="doodle"][data-accent="marker"] {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="marker"] {
   --ui-accent: #bf501e;
 }
-:root[data-theme="doodle"][data-accent="marker"].dark {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="marker"].dark {
   --ui-accent: #ec9060;
 }
-:root[data-theme="doodle"][data-accent="grass"] {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="grass"] {
   --ui-accent: #297343;
 }
-:root[data-theme="doodle"][data-accent="grass"].dark {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="grass"].dark {
   --ui-accent: #7fc193;
 }
-:root[data-theme="doodle"][data-accent="crayon"] {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="crayon"] {
   --ui-accent: #b52a22;
 }
-:root[data-theme="doodle"][data-accent="crayon"].dark {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="crayon"].dark {
   --ui-accent: #ff8a7a;
 }
-:root[data-theme="doodle"][data-accent="grape"] {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="grape"] {
   --ui-accent: #6d43b8;
 }
-:root[data-theme="doodle"][data-accent="grape"].dark {
+:is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="grape"].dark {
   --ui-accent: #b49ae9;
 }

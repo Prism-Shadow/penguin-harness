@@ -1,8 +1,8 @@
 /**
- * Settings → Appearance, the theme-pack group: every theme pack this server offers, the built-in
- * ones first, one kit Item each — its colours in the current mode, its name, its version and what
- * it builds on — with Export on every row and Remove on an imported pack's. The section's
- * title row carries Import (an admin's), and the whole list takes a dropped pack.
+ * Settings → Appearance → Theme packs, a page of its own: every theme pack this server offers, the
+ * built-in ones first, one kit Item each (its colours in the current mode, its name, its version
+ * and what it builds on), with Export on every row and Remove on an imported pack's. The last row
+ * is Import (an admin's), and the whole list takes a dropped pack.
  *
  * An admin imports per server, and every account picks from what is installed. So importing and
  * removing are an admin's: a member sees the rows, exports any of them, and reads a line saying
@@ -242,12 +242,7 @@ export function ThemePacksSection() {
   });
   // Every account picks from these; only an admin imports or removes one, for the whole server.
   const card = (
-    <SettingsCard
-      anchor="theme-packs"
-      title={T.title}
-      description={S.settingsPage.scopeServer}
-      footnote={admin ? undefined : T.adminOnly}
-    >
+    <SettingsCard footnote={admin ? undefined : T.adminOnly}>
       {rows}
       {admin && (
         <SettingsRow

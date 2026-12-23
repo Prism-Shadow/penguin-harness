@@ -20,7 +20,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provisionAndLogin } from "./auth.mjs";
@@ -137,10 +137,11 @@ async function leaks(page, { from, speed, busy }) {
       (selector) => document.querySelector(selector).getBoundingClientRect().height,
     ),
   );
-  return page.evaluate(
+  const { over, ...found } = await page.evaluate(
     async ({ frames, box, heads }) => {
       let rows = 0;
       let folders = 0;
+      let over = null;
       const seen = new Set();
       for (const data of frames) {
         const image = new Image();
@@ -166,12 +167,20 @@ async function leaks(page, { from, speed, busy }) {
         };
         if (ink(heads[0] + heads[1], 0) > 2) rows++;
         if (ink(heads[0], 2) > 2) folders++;
+        if (rows + folders > 0) over ??= data;
         seen.add(data);
       }
-      return { frames: seen.size, rows, folders };
+      return { frames: seen.size, rows, folders, over };
     },
     { frames, box, heads },
   );
+  // The first such frame, to look at.
+  if (over !== null)
+    await writeFile(
+      test.info().outputPath(`from-the-${from}-${speed}-busy-${busy}.png`),
+      Buffer.from(over, "base64"),
+    );
+  return found;
 }
 
 test("no row is ever drawn over a pinned head, also while the page is busy", async ({ page }) => {
@@ -295,11 +304,14 @@ test("a conversation that rises does not take the list up with it", async ({ pag
       new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const top = el.getBoundingClientRect().top;
     const rows = [...el.querySelectorAll('[data-head-cut="rows"] [data-sidebar="menu-item"]')];
-    const first = rows.findIndex((row) => row.getBoundingClientRect().top >= top + 58);
+    // Under the heads, and not its folder's first: that one has nowhere to rise to.
+    const first = rows.findIndex(
+      (row) =>
+        row !== row.parentElement.firstElementChild && row.getBoundingClientRect().top >= top + 58,
+    );
     const [riser, next] = [rows[first], rows[first + 1]];
     if (riser.parentElement !== next.parentElement)
       throw new Error("the folder ends at the first row");
-    if (riser === riser.parentElement.firstElementChild) throw new Error("the row is at the top");
     const before = { scrollTop: el.scrollTop, next: next.getBoundingClientRect().top };
     riser.parentElement.prepend(riser);
     await frames();

@@ -30,6 +30,7 @@
     },
     "library/setting/src/web/settings-kit.tsx fixed-color": {
       "each page's own accent, which tells it from its neighbours in any theme": [
+        "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
         "about: page(InfoIcon, Line.InfoIcon, \"#64748B\"),",
         "account: page(UserIcon, Line.UserIcon, \"#0EA5E9\"),",
         "agentApi: page(CodeIcon, Line.CodeIcon, \"#8B5CF6\"),",

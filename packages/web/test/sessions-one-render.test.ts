@@ -122,6 +122,11 @@ beforeEach(() => {
   let id = 0;
   vi.stubGlobal("requestAnimationFrame", (go: () => void) => (frames.set(++id, go), id));
   vi.stubGlobal("cancelAnimationFrame", (which: number) => frames.delete(which));
+  // Only `frame` brings the next frame. The timer that stands in for one (lib/once-a-frame.ts)
+  // carries the same function: on a slow machine it would come first.
+  const later = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", ((go: () => void, ...more: [number?]) =>
+    [...frames.values()].includes(go) ? undefined : later(go, ...more)) as typeof setTimeout);
   vi.stubGlobal("Notification", { permission: "granted" });
   vi.stubGlobal("penguinNotices", {
     finished: (notice: { sessionId: string; body: string }) => finished.push(notice),

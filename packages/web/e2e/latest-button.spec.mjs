@@ -209,13 +209,13 @@ test("in a channel too, only the button covers the messages, and it is as wide a
   const button = page.locator('[data-slot="message-scroller-button"][data-active="true"]');
   await expect(button).toBeVisible();
 
-  const faded = await stream.evaluate((view) => {
-    const found = [];
-    for (const el of [...view.querySelectorAll("*"), view]) {
-      if (getComputedStyle(el).maskImage !== "none") found.push(el.dataset.slot ?? el.className);
-    }
-    return found;
-  });
+  // Only what fades: an icon is a mask of a picture, and a line that can shimmer has no box at rest.
+  const faded = await stream.evaluate((view) =>
+    [view, ...view.querySelectorAll("*")]
+      .filter((el) => el.getClientRects().length > 0)
+      .filter((el) => getComputedStyle(el).maskImage.includes("gradient"))
+      .map((el) => el.dataset.slot ?? el.outerHTML.slice(0, 200)),
+  );
   expect(faded, "every message at full ink").toEqual([]);
   const arrow = await button.boundingBox();
   expect(arrow.width, "the arrow").toBeLessThanOrEqual(32);
