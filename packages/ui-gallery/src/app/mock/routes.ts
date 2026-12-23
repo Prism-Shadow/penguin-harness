@@ -1837,9 +1837,14 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
+  .get("/api/sessions/:sessionId/steer/:steerId", () =>
+    fail(409, "not_pending", "Already delivered."),
+  )
   .delete("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "Already delivered."),
   )
+  // Every answer of the demo arrives, so no message is ever asked after.
+  .get("/api/sessions/:sessionId/sent/:messageKey", () => ({ keptMs: 0 }))
   .delete("/api/sessions/:sessionId/follow-ups/:followUpId", () =>
     fail(409, "follow_up_started", "Already started."),
   )
