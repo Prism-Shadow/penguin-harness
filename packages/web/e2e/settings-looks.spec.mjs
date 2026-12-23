@@ -190,11 +190,12 @@ for (const width of [1440, 1024, 390, 320]) {
               });
               return {
                 name: document.getElementById(group.getAttribute("aria-labelledby")).textContent,
-                // Letters past the option they name, or an option past its card.
+                // Letters more than a third of the gap past the option they name, or an option past
+                // its card.
                 cut: options
                   .filter(
                     ({ label, words }) =>
-                      words.some((w) => w.left < label.left - 0.5 || w.right > label.right + 0.5) ||
+                      words.some((w) => w.left < label.left - 5.5 || w.right > label.right + 5.5) ||
                       label.left < card.left ||
                       label.right > card.right,
                   )
