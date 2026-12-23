@@ -3401,14 +3401,15 @@ export function ChatInput({
 
   // The hints, longest first: the box shows the first that fits its line whole. None names the keys
   // (Enter, Shift+Enter): they are the Send button's tooltip.
-  const hints =
+  const mode =
     running && interruptMode
       ? [S.chat.interruptPlaceholder, S.chat.interruptPlaceholderShort]
       : running && followUpMode
         ? [S.chat.followUpPlaceholder, S.chat.followUpPlaceholderShort]
         : running && onSteer
-          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort, S.chat.inputPlaceholderShort]
-          : [S.chat.inputPlaceholder, S.chat.inputPlaceholderShort];
+          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort]
+          : [S.chat.inputPlaceholder];
+  const hints = [...mode, S.chat.inputPlaceholderShort];
 
   const liveRef = useRef({
     addDroppedFiles,

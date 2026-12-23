@@ -36,6 +36,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
@@ -420,7 +421,23 @@ async function held(page, text) {
 }
 
 /** Ends it: a conversation that waits would show on the start page of the cases after this one. */
-const letGo = (page, session) => page.request.post(`${session}/interrupt`, { data: {} });
+async function letGo(page, session) {
+  const stopped = await page.request.post(`${session}/abort`);
+  expect(stopped.ok(), await stopped.text()).toBeTruthy();
+}
+
+test("during a run a narrow box with the largest text still has a hint", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const steerMode of ["steer", "followup", "interrupt"]) {
+    const text = await conversation(page);
+    await setAccountPrefs(page.request, { textSize: "xl", steerMode });
+    await page.reload();
+    const session = await held(page, text);
+    await expect(text, steerMode).toHaveAttribute("placeholder", "输入消息");
+    await letGo(page, session);
+  }
+  await setAccountPrefs(page.request, { textSize: "m", steerMode: "steer" });
+});
 
 test("a long queue scrolls, and the message box stays in the window", async ({ page }) => {
   test.setTimeout(120_000);
