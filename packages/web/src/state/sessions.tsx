@@ -83,6 +83,7 @@ import type { UserEventHandler } from "./user-events";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
+import { noteProjectSeen } from "../lib/session-seen";
 import {
   forgetSessionMachines,
   machineForSession,
@@ -2016,6 +2017,7 @@ export function SessionsProvider({
     // the rows themselves: dropped while they are still displayed, every one of them would
     // route at THIS server until the refetch lands.
     if (contextChanged) forgetSessionMachines();
+    noteProjectSeen(projectId);
     void store.getState().reload();
   }, [
     store,
