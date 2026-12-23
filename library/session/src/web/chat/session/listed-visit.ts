@@ -55,6 +55,15 @@ function leave(sessionId: string | null): void {
   if (listed === sessionId) setListed(null);
 }
 
+/**
+ * Whether the window's address names this conversation. On the way from another page to a
+ * conversation, the workspace shows the last one for a moment first: nobody came to that one. The
+ * page's own route can't tell, it still names the conversation it was left at.
+ */
+export function isAddressed(sessionId: string | null): boolean {
+  return sessionId === null || window.location.pathname.endsWith(`/chat/${sessionId}`);
+}
+
 /** Whether `sessionId` is still to be listed for this visit; it counts as listed from here on. */
 export function startsVisit(sessionId: string): boolean {
   if (sessionId === listed) return false;
@@ -71,10 +80,13 @@ export function useListedVisit(
   sessionId: string | null,
   list: () => void,
 ): void {
-  useEffect(() => stayOn(routeSessionId), [routeSessionId]);
+  useEffect(
+    () => (isAddressed(routeSessionId) ? stayOn(routeSessionId) : undefined),
+    [routeSessionId],
+  );
 
   useEffect(() => {
-    if (sessionId !== null && startsVisit(sessionId)) list();
+    if (sessionId !== null && isAddressed(routeSessionId) && startsVisit(sessionId)) list();
     // The visit is the conversation entered, not its caches or its title.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);

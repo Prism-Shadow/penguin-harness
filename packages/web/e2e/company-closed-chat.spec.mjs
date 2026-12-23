@@ -13,7 +13,7 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const ORG = "harbour";
-const TITLE = "Print the tables";
+const TITLES = ["Print the tables", "Check the moon"];
 
 test("a chat closed in the Temporary group is listed again only by coming to it", async ({
   page,
@@ -43,33 +43,39 @@ test("a chat closed in the Temporary group is listed again only by coming to it"
     return res.json();
   };
   await post("", { orgId: ORG, name: "Harbour", mission: "Tide tables for small boats." });
-  const { ticketId } = await post(`/${ORG}/tickets`, {
-    title: TITLE,
-    goal: "A page for each month.",
-    owner: `agent:${ORG}_ceo`,
-  });
-  const { sessionId } = await post(`/${ORG}/tickets/${ticketId}/start`, { message: "Start." });
+  const tickets = [];
+  for (const title of TITLES) {
+    const { ticketId } = await post(`/${ORG}/tickets`, {
+      title,
+      goal: "A page for each month.",
+      owner: `agent:${ORG}_ceo`,
+    });
+    const { sessionId } = await post(`/${ORG}/tickets/${ticketId}/start`, { message: "Start." });
+    tickets.push({ title, sessionId });
+  }
+  const [first, second] = tickets;
 
   const sidebar = page.getByRole("complementary");
   const group = sidebar.getByRole("button", { name: /^Temporary/ });
   const conversation = page.getByPlaceholder(/Type a message/).filter({ visible: true });
+  const row = ({ title }) => sidebar.getByRole("button", { name: new RegExp(`^${title}`) });
   const closeAll = async () => {
     await sidebar.getByRole("button", { name: "Close all", exact: true }).click();
     await expect(group).toHaveCount(0);
   };
   const toTickets = async () => {
     await sidebar.getByRole("link", { name: "Tickets", exact: true }).click();
-    await expect(page.locator("[data-ticket-card]").filter({ visible: true })).toHaveCount(1);
+    await expect(page.locator("[data-ticket-card]").filter({ visible: true })).toHaveCount(2);
     await expect(conversation).toHaveCount(0);
   };
-  const openFromTicket = async () => {
+  const openFromTicket = async (ticket = first) => {
     await toTickets();
-    await page.locator("[data-ticket-card]").click();
-    const dialog = page.getByRole("dialog", { name: TITLE });
+    await page.locator("[data-ticket-card]").filter({ hasText: ticket.title }).click();
+    const dialog = page.getByRole("dialog", { name: ticket.title });
     const sessions = dialog.getByRole("button", { name: /^Ticket sessions/ });
     if ((await sessions.getAttribute("aria-expanded")) !== "true") await sessions.click();
-    await dialog.locator(`button[data-tooltip$="${sessionId}"]`).first().click();
-    await expect(page).toHaveURL(`${BASE}/chat/${sessionId}`);
+    await dialog.locator(`button[data-tooltip$="${ticket.sessionId}"]`).first().click();
+    await expect(page).toHaveURL(`${BASE}/chat/${ticket.sessionId}`);
     await expect(conversation).toBeVisible();
   };
 
@@ -94,9 +100,16 @@ test("a chat closed in the Temporary group is listed again only by coming to it"
   await expect(conversation).toBeVisible();
   await expect(group).toBeVisible();
 
+  // Another chat opened from Tickets lists that one alone, not the closed one it passes by.
+  await closeAll();
+  await openFromTicket(second);
+  await expect(group).toBeVisible();
+  await expect(row(second)).toHaveCount(1);
+  await expect(row(first)).toHaveCount(0);
+
   await closeAll();
   const tab = await page.context().newPage();
-  await tab.goto(`${BASE}/chat/${sessionId}`, { waitUntil: "commit" });
+  await tab.goto(`${BASE}/chat/${first.sessionId}`, { waitUntil: "commit" });
   await tab.reload();
   await expect(
     tab.getByRole("complementary").getByRole("button", { name: /^Temporary/ }),

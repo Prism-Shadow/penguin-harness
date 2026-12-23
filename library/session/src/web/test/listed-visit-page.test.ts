@@ -23,6 +23,7 @@ beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   root = createRoot(document.createElement("div"));
   list.mockClear();
+  window.history.replaceState(null, "", "/chat/s1");
 });
 afterEach(() => act(async () => root.unmount()));
 
@@ -38,6 +39,18 @@ it("lists it once it has loaded, and not again while the reader stays", async ()
 it("lists it again once its page was hidden", async () => {
   await draw(page("s1"));
   await draw(page("s1", { shown: false }));
+  await draw(page("s1"));
+  expect(list).toHaveBeenCalledTimes(2);
+});
+
+it("does not list one that is only shown on the way to another conversation", async () => {
+  await draw(page("s1"));
+  await draw(page("s1", { shown: false }));
+  window.history.replaceState(null, "", "/chat/s2");
+  await draw(page("s1"));
+  await draw(page("s1", { shown: false }));
+  expect(list).toHaveBeenCalledTimes(1);
+  window.history.replaceState(null, "", "/chat/s1");
   await draw(page("s1"));
   expect(list).toHaveBeenCalledTimes(2);
 });
