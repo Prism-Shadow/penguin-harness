@@ -562,6 +562,10 @@ export interface RuntimeSession {
   hasPendingBackgroundNotices?(): boolean;
   /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
   recoverBackgroundNotices?(events: readonly BackgroundTaskDoneEvent[]): void;
+  /** Hands this runtime's completion events, queued and to come, to the one that replaces it (core `Session.redirectBackgroundNotices`). Optional, like onBackgroundNotice. */
+  redirectBackgroundNotices?(successor: (event: BackgroundTaskDoneEvent) => void): void;
+  /** Queues one completion event a replaced runtime handed over (core `Session.queueBackgroundNotice`). Optional, like onBackgroundNotice. */
+  queueBackgroundNotice?(event: BackgroundTaskDoneEvent): void;
   /** Whether background results are still owed — a queued notice, or reporting work still running (core `Session.hasOutstandingBackgroundWork`); an idle Session without them is quiescent. Optional: a fake without it reads as quiescent. */
   hasOutstandingBackgroundWork?(): boolean;
   /** Refreshes the listen-port probes behind the process list's `serviceUrl` (core `Session.probeBackgroundCommandServices`). Optional: test fakes may omit it. */

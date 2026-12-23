@@ -917,13 +917,14 @@ export class SessionManager {
   /**
    * Whether a Session is quiescent: no Task running, and no background results still owed —
    * no completion notice queued and no reporting command or subagent round still running (core
-   * `Session.hasOutstandingBackgroundWork`). A caller that takes a single final answer returns
-   * only then. A Session that is not loaded owes nothing: its notices left with its runtime.
+   * `Session.hasOutstandingBackgroundWork`), in a runtime a reload replaced either. A caller that
+   * takes a single final answer returns only then. A Session that is not loaded owes nothing: its
+   * notices left with its runtime.
    */
   isQuiescent(sessionId: string): boolean {
     if (this.statusOf(sessionId) !== "idle") return false;
     const entry = this.entries.get(sessionId);
-    return !(entry?.session.hasOutstandingBackgroundWork?.() ?? false);
+    return entry === undefined || this.quiescentNow(entry);
   }
 
   /**
@@ -948,7 +949,9 @@ export class SessionManager {
 
   /** Whether the entry's Session owes no background report right now (see isQuiescent). */
   private quiescentNow(entry: RuntimeEntry): boolean {
-    return !(entry.session.hasOutstandingBackgroundWork?.() ?? false);
+    return ![entry.session, ...(entry.retired?.keys() ?? [])].some((runtime) =>
+      runtime.hasOutstandingBackgroundWork?.(),
+    );
   }
 
   /**
@@ -3286,6 +3289,13 @@ export class SessionManager {
     if (currentId !== sessionId) this.entries.delete(sessionId);
     this.entries.set(currentId, entry);
     this.registerNoticeListener(currentId, session);
+    // The conversation goes on in the new runtime, so the reports of the old one's background work,
+    // those still queued there and those to come, are delivered here.
+    if (session.queueBackgroundNotice) {
+      existing?.session.redirectBackgroundNotices?.((event) =>
+        session.queueBackgroundNotice!(event),
+      );
+    }
     if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(currentId);
     await this.recoverSubagentReports(entry, {
       projectId: row.projectId,
@@ -3355,8 +3365,8 @@ export class SessionManager {
         if (this.closed || this.deletingSessions.has(sessionId)) return;
         const row = this.deps.sessions.findById(sessionId);
         if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
-        const entry = this.entries.get(sessionId);
-        if (!entry) {
+        const loaded = this.entries.get(sessionId);
+        if (!loaded) {
           // The runtime entry left the active table between the signal and this lock —
           // the queued notices left with the released Session object. Say so instead of
           // dropping the report invisibly (the sweep pins entries with pending notices,
@@ -3366,7 +3376,13 @@ export class SessionManager {
         }
         // Busy or queued-behind: not a loss — the running/next run's engine drains the
         // same notice queue at its own input-assembly boundaries.
-        if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return;
+        if (loaded.status !== "idle" || loaded.queuedModel || loaded.followUps.length > 0) return;
+        if (loaded.session.hasPendingBackgroundNotices?.() === false) return;
+        // A Task like any other: it runs with what was saved since. When the runtime cannot be
+        // rebuilt now, the loaded one still delivers its reports itself.
+        const entry = await this.ensureEntry(sessionId).catch(() => loaded);
+        // Deleted, or shut down, during the load.
+        if (this.closed || this.entries.get(sessionId) !== entry) return;
         const input = entry.session.takeBackgroundNotices?.() ?? [];
         if (input.length === 0) return;
         this.launchTask(entry, input);

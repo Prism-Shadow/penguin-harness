@@ -490,6 +490,8 @@ export class Session {
   private pendingNotices: BackgroundTaskDoneEvent[] = [];
   /** Idle-arrival signal for the host (see `onBackgroundNotice`); null until a host subscribes. */
   private noticeListener: (() => void) | null = null;
+  /** Where this Session's completion events go once another runtime has taken its place (see `redirectBackgroundNotices`). */
+  private noticeSuccessor: ((event: BackgroundTaskDoneEvent) => void) | null = null;
   /** The host's background-state listener (see `onBackgroundState`); the Session owns the Environment's slot and fans out. */
   private backgroundStateListener: (() => void) | null = null;
   /** The wait between Tasks of a `runUntilQuiescent` call; null whenever no such call is waiting. */
@@ -561,7 +563,7 @@ export class Session {
     };
     // Completion events of run_in_background launches flow from the Environment into the
     // notice queue (events fired before this attach are buffered by the Environment).
-    config.environment.setBackgroundTaskListener?.((event) => this.handleBackgroundDone(event));
+    config.environment.setBackgroundTaskListener?.((event) => this.queueBackgroundNotice(event));
     // Background-state pings: the host's listener (onBackgroundState) and a waiting
     // runUntilQuiescent both hear them, so the Session holds the Environment's single slot.
     config.environment.setBackgroundStateListener?.(() => {
@@ -1680,11 +1682,31 @@ export class Session {
     this.backgroundStateListener = listener;
   }
 
-  /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
-  private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
+  /**
+   * Queues a background completion event; a running Task delivers it at the next boundary,
+   * otherwise the host is signaled (see pendingNotices).
+   *
+   * @internal Not SDK surface: public for a host that replaces a runtime (see
+   * `redirectBackgroundNotices`).
+   */
+  queueBackgroundNotice(event: BackgroundTaskDoneEvent): void {
+    if (this.noticeSuccessor !== null) return this.noticeSuccessor(event);
     this.pendingNotices.push(event);
     if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
     this.quiescenceWait?.poke();
+  }
+
+  /**
+   * Hands over the completion events of this Session, those queued now and every later one, to
+   * the runtime that takes its place. The background work goes on here; the conversation that
+   * waits for its result goes on there.
+   *
+   * @internal Not SDK surface: the platform's session manager calls it through its own runtime
+   * port when it replaces an idle runtime.
+   */
+  redirectBackgroundNotices(successor: (event: BackgroundTaskDoneEvent) => void): void {
+    this.noticeSuccessor = successor;
+    for (const event of this.pendingNotices.splice(0)) successor(event);
   }
 
   /**
@@ -1693,11 +1715,14 @@ export class Session {
    * restart, a replaced runtime). They join the same queue as live reports — a running Task
    * delivers them at its next boundary, an idle Session signals the host — and are written to
    * the Trace at delivery like any notice, so the parent's next load no longer finds them owed.
+   * A report that is queued already is not queued again: the Trace does not hold it yet.
    * Label and output are capped here, as the live producer caps them.
    */
   recoverBackgroundNotices(events: readonly BackgroundTaskDoneEvent[]): void {
     if (events.length === 0) return;
     for (const event of events) {
+      const { kind, id } = event;
+      if (this.pendingNotices.some((queued) => queued.kind === kind && queued.id === id)) continue;
       this.pendingNotices.push({
         ...event,
         label: reportLabel(event.label),

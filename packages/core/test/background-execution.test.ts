@@ -1163,6 +1163,35 @@ describe("Session background notices", () => {
     expect(session.hasPendingBackgroundNotices()).toBe(false);
   });
 
+  it("goes to the runtime that takes a Session's place: what is queued and what is to come, once each", () => {
+    const runtime = () => {
+      const { environment, fire } = listenerEnvironment();
+      const llm = new ReplyLLM();
+      const session = new Session({
+        meta: META,
+        ...IMAGES,
+        bootstrap: async () => ({ llm }),
+        environment,
+      });
+      return { session, fire };
+    };
+    const [replaced, current] = [runtime(), runtime()];
+    let signaled = 0;
+    current.session.onBackgroundNotice(() => (signaled += 1));
+    replaced.fire(DONE_EVENT);
+    replaced.session.redirectBackgroundNotices((e) => current.session.queueBackgroundNotice(e));
+    replaced.fire({ ...DONE_EVENT, id: "proc-later" });
+    // The Trace does not hold a queued report yet, so a recovery from it finds the same one owed.
+    current.session.recoverBackgroundNotices([DONE_EVENT]);
+
+    expect(signaled).toBeGreaterThanOrEqual(2);
+    expect(replaced.session.takeBackgroundNotices()).toEqual([]);
+    const ids = current.session
+      .takeBackgroundNotices()
+      .map((m) => parseBackgroundTaskDoneMessage((m.payload as TextPayload).text)!.done.id);
+    expect(ids).toEqual([DONE_EVENT.id, "proc-later"]);
+  });
+
   it("a stopped command's notice says stopped, not failed", async () => {
     const { environment, fire } = listenerEnvironment();
     const session = new Session({

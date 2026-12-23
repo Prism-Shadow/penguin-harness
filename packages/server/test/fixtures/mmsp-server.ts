@@ -59,20 +59,20 @@ export function textReply(text: string, usage: Record<string, unknown> | null): 
 }
 
 export async function startMmspServer(
-  answer: (request: MmspRequest) => MmspReply,
+  answer: (request: MmspRequest) => MmspReply | Promise<MmspReply>,
 ): Promise<MmspServer> {
   const requests: MmspRequest[] = [];
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => {
+    req.on("end", async () => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Omit<
         MmspRequest,
         "path" | "headers"
       >;
       const request: MmspRequest = { ...body, path: req.url ?? "", headers: req.headers };
       requests.push(request);
-      const reply = answer(request);
+      const reply = await answer(request);
       res.writeHead(200, { "content-type": "text/event-stream" });
       if ("hang" in reply) {
         res.write(": waiting\n\n");
