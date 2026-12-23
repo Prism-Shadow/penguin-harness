@@ -10,9 +10,12 @@
  * - Given a page that went away after it had it and before the server heard so, the next page shows
  *   it once and tells the server.
  * - Given one that is refused (another person's, or gone), the box stays as it is, without a word.
+ * - Given one that could not be read, or whose removal the server did not hear, the page asks again
+ *   when it is offered again, and does not put it into the box a second time.
+ * - Given one that another page is taking, this one leaves it alone and asks again a minute later.
  * - Given a server that knows only the one request that hands over and removes, that one is used.
  */
-import { createElement as h, type ComponentProps } from "react";
+import { createElement as h, useState, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthProvider, LocaleProvider } from "@prismshadow/penguin-web/internal";
@@ -21,21 +24,40 @@ import {
   loadDraft,
   sessionDraftKey,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
-import { useReturnedMessages } from "@prismshadow/penguin-library-session/web/chat/use-returned-messages";
+import {
+  ASK_AGAIN_MS,
+  useReturnedMessages,
+} from "@prismshadow/penguin-library-session/web/chat/use-returned-messages";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import { mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  mount,
+  run,
+  settle,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import type { FakeFetch, FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
+type PendingSteeringInfo = NonNullable<
+  ComponentProps<typeof ChatInput>["returnedSteering"]
+>[number];
 type Props = ComponentProps<typeof ChatInput>;
 
 const SESSION = "s-stopped";
 
+/** The next list of returned messages, as the server's next event brings it. */
+let offer: (list: PendingSteeringInfo[]) => void;
+const listOf = (ids: readonly string[]): PendingSteeringInfo[] =>
+  ids.map((id) => ({ id, text: id, images: 0, files: 0 }));
 /** The composer of a conversation, with its stored draft, as the chat page puts them together. */
 function Composer({ offered }: { offered: readonly string[] }) {
+  const [list, setList] = useState(() => listOf(offered));
+  offer = setList;
   const draft = useSessionDraft(SESSION);
   const props = {
     status: "idle",
@@ -50,7 +72,7 @@ function Composer({ offered }: { offered: readonly string[] }) {
     onStop: async () => {},
     initialText: draft.initial.text,
     onTextChange: draft.onTextChange,
-    returnedSteering: offered.map((id) => ({ id, text: id, images: 0, files: 0 })),
+    returnedSteering: list,
     returned: useReturnedMessages(SESSION, draft),
   } as unknown as Props;
   return h(ChatInput, props);
@@ -94,6 +116,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await unmountAll();
   vi.unstubAllGlobals();
 });
@@ -178,4 +201,57 @@ it("takes it the old way from a server that only knows that one", async () => {
   await waitFor(() => box() === "the words");
   await waitFor(() => asked().length === 3 && stored().tookBack === undefined);
   expect(stored().text).toBe("the words");
+});
+
+it.each([
+  ["the line was dead", () => Promise.reject(new TypeError("the line is dead"))],
+  ["the server had a fault", () => apiError(500, "internal")],
+])("asks again for a message it could not read, once it is offered again: %s", async (_, fault) => {
+  const working = answer;
+  answer = fault;
+  await open("the words");
+  await waitFor(() => asked().length === 1);
+  await settle();
+  expect(asked()).toEqual(["GET the words"]);
+  expect(box()).toBe("");
+
+  answer = working;
+  await run(() => offer(listOf(["the words"])));
+  await waitFor(() => asked().length === 3);
+  expect(box()).toBe("the words");
+});
+
+it("tells a server that did not hear it, and leaves the box as it is by then", async () => {
+  const working = answer;
+  answer = (request, id) => {
+    if (request.method === "GET") return working(request, id);
+    throw new TypeError("the line is dead");
+  };
+  await open("the words");
+  await waitFor(() => asked().length === 2);
+  await type(document.querySelector("textarea")!, "something else");
+
+  answer = working;
+  await run(() => offer(listOf(["the words"])));
+  await waitFor(() => asked().length === 3 && stored().tookBack === undefined);
+  expect(asked().slice(2)).toEqual(["DELETE the words"]);
+  expect(box()).toBe("something else");
+
+  await run(() => offer(listOf(["the words"])));
+  expect(asked()).toHaveLength(3);
+});
+
+it("asks again in a minute when the server says nothing in between", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  const working = answer;
+  answer = () => Promise.reject(new TypeError("the line is dead"));
+  await open("the words");
+  await waitFor(() => asked().length === 1);
+  await settle();
+  answer = working;
+  await run(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_MS - 1000));
+  expect(asked()).toEqual(["GET the words"]);
+  await run(() => vi.advanceTimersByTimeAsync(1000));
+  await waitFor(() => asked().length === 3);
+  expect(box()).toBe("the words");
 });
