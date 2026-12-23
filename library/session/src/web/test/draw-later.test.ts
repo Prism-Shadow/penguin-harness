@@ -36,19 +36,31 @@ describe("drawQueue", () => {
     expect(drawn).toEqual([0, 1, 2, 3]);
   });
 
-  it("ends the rest on a scroll anywhere, with more rows per frame until none waits", () => {
-    const queue = drawQueue(2, 8);
+  it("pauses between two frames that draw, and not once the reader scrolls", () => {
+    const queue = drawQueue(4, 100);
     queue.rest(300);
-    wait(queue, 12);
-    const scroller = document.body.appendChild(document.createElement("div"));
-    scroller.dispatchEvent(new Event("scroll"));
-    frames(1);
+    wait(queue, 16);
+    vi.advanceTimersByTime(330);
+    expect(drawn).toHaveLength(4);
+    vi.advanceTimersByTime(60);
+    expect(drawn).toHaveLength(4);
+    vi.advanceTimersByTime(60);
     expect(drawn).toHaveLength(8);
+    document.body.appendChild(document.createElement("div")).dispatchEvent(new Event("scroll"));
+    frames(2);
+    expect(drawn).toHaveLength(16);
+  });
+
+  it("ends a rest on a scroll anywhere, for the rows that wait then", () => {
+    const queue = drawQueue(2);
+    queue.rest(300);
+    wait(queue, 2);
+    document.body.appendChild(document.createElement("div")).dispatchEvent(new Event("scroll"));
     frames(1);
-    expect(drawn).toHaveLength(12);
-    drawn = [];
-    wait(queue, 5);
-    frames(1);
+    expect(drawn).toHaveLength(2);
+    queue.rest(300);
+    wait(queue, 2);
+    frames(2);
     expect(drawn).toHaveLength(2);
   });
 

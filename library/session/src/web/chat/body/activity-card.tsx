@@ -24,7 +24,7 @@
  * Closing a card whose line has scrolled out of view lands the view back on the card.
  *
  * A long run opens on the frame after the press, however many steps it has: the steps that can be
- * seen under the line are drawn at once, the ones below the window a few per frame after the
+ * seen under the line are drawn at once, the ones below the window a few at a time after the
  * opening, each in the line it already has (`draw-later.ts`).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -157,8 +157,8 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
 /** A closed step and the gap under it, in px at the default text size. */
 const STEP_PITCH = 28;
 
-/** The steps that wait: two per frame once the body has its height, or eight on a scroll to them. */
-const queue = drawQueue(2, 8);
+/** The steps that wait: eight at a time once the body has its height, or every frame on a scroll. */
+const queue = drawQueue(8, 100);
 
 /**
  * One step under the line. `later`: it is below the window as the body opens, so its line stands

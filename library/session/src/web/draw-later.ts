@@ -14,8 +14,12 @@ export interface DrawQueue {
   rest(ms: number): void;
 }
 
-/** Draws `perFrame` rows a frame, `scrolling` of them from the moment the reader scrolls. */
-export function drawQueue(perFrame: number, scrolling = perFrame): DrawQueue {
+/**
+ * Draws `perFrame` rows a frame, then rests for `pause` ms: any change to a long conversation has a
+ * price of its own, whatever its size, so a few larger ones cost less than many small ones. From the
+ * moment the reader scrolls there is no pause.
+ */
+export function drawQueue(perFrame: number, pause = 0): DrawQueue {
   const waiting = new Set<() => void>();
   let frame = 0;
   let timer = 0;
@@ -50,12 +54,13 @@ export function drawQueue(perFrame: number, scrolling = perFrame): DrawQueue {
 
   function drawSome() {
     frame = 0;
-    let left = scrolled ? scrolling : perFrame;
+    let left = perFrame;
     for (const draw of waiting) {
       if (left-- === 0) break;
       waiting.delete(draw);
       draw();
     }
+    if (!scrolled) restUntil = performance.now() + pause;
     next();
   }
 

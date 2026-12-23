@@ -375,7 +375,7 @@ describe("work display modes", () => {
       vi.unstubAllGlobals();
     });
 
-    it("opens with the steps that have room in the window, and draws the others a few per frame", async () => {
+    it("opens with the steps that have room in the window, and draws the others after it", async () => {
       await mount(group(steps, settled));
       await click(header());
       const first = drawn();
