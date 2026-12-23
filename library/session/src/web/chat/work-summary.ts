@@ -1,6 +1,24 @@
 import { localWorkTime, mergedIntervalMs } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ThinkingItem, ToolCallItem } from "@prismshadow/penguin-web/internal";
 
+import { isDenied, isFailed } from "./tool-activity";
+
+/** The group's calls that were refused, those that failed, and whether these are all of them. */
+export function undoneWork(items: readonly ChatItem[]): {
+  denied: ToolCallItem[];
+  failed: ToolCallItem[];
+  all: boolean;
+} {
+  const calls = items.filter((it): it is ToolCallItem => it.kind === "tool_call" && !it.outputOnly);
+  const denied = calls.filter(isDenied);
+  const failed = calls.filter(isFailed);
+  return {
+    denied,
+    failed,
+    all: calls.length > 0 && denied.length + failed.length === calls.length,
+  };
+}
+
 /** The union of observed thinking, argument generation and execution in this group. */
 export function summarizeWork(
   items: readonly ChatItem[],

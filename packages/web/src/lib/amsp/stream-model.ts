@@ -1231,6 +1231,17 @@ export function registerLocalDecision(model: StreamModel, toolCallId: string): v
   model.localDecisions.add(toolCallId);
 }
 
+/** The answer given on this end did not count (another came first, or it never arrived). */
+export function forgetLocalDecision(
+  model: StreamModel,
+  origin: readonly string[] | undefined,
+  toolCallId: string,
+): void {
+  model.localDecisions.delete(toolCallId);
+  const card = findToolCard(model, origin, toolCallId);
+  if (card?.decisionSource === "manual") card.decisionSource = "remote";
+}
+
 /**
  * Pending-approvals table key: `origin.join("/") + " " + toolCallId` (empty
  * origin for the main session). A parent/child session's tool_call_id can

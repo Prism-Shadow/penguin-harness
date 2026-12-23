@@ -2,7 +2,8 @@
 /**
  * Video and audio files in the Files panel (library/workspace/src/web/workspace-browser.tsx),
  * against a Session's Workspace behind the package's fetch fake that lists a video, an audio file
- * and a file of a type nothing can preview.
+ * a file of a type nothing can preview
+ * and a text file that is deleted meanwhile.
  *
  * - Given a video, when it is opened, it plays in the browser's player straight from the file's
  *   content URL, and the panel reads nothing of it first.
@@ -10,6 +11,7 @@
  * - Given a video the browser cannot decode, when the player fails, the preview says the browser
  *   cannot play it and to download it instead — and Download is still in the path row.
  * - Given a file of a type nothing previews, it still says the type is not supported.
+ * - Given a text file that was deleted after its row was drawn, it says that the file is gone.
  */
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +24,8 @@ import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 
 const SESSION = "session-media";
-const FILES = ["teaser.mp4", "voice.flac", "archive.tar.gz"];
+const DELETED = "notes.md";
+const FILES = ["teaser.mp4", "voice.flac", "archive.tar.gz", DELETED];
 
 function disk(): { contentReads: () => FetchRequest[] } {
   const fetch = stubFetch(async ({ method, path, query }) => {
@@ -40,6 +43,8 @@ function disk(): { contentReads: () => FetchRequest[] } {
         })),
       });
     }
+    if (path === `${base}/content` && query.get("path") === DELETED)
+      return apiError(404, "path_not_found");
     if (path === `${base}/content` && method === "GET") {
       return new Response(new Uint8Array([0, 1, 2, 3]), {
         headers: { "content-type": "application/octet-stream", etag: 'W/"1"' },
@@ -120,5 +125,12 @@ describe("a media file in the Files panel", () => {
     await open("archive.tar.gz");
     await waitFor(() => document.body.textContent?.includes(S.files.previewUnsupported) === true);
     expect(player()).toBeNull();
+  });
+
+  it("says that a file deleted meanwhile no longer exists", async () => {
+    disk();
+    await open(DELETED);
+    await waitFor(() => document.body.textContent?.includes(S.files.previewGone) === true);
+    expect(document.body.textContent).not.toContain(S.files.previewUnsupported);
   });
 });

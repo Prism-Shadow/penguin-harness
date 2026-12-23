@@ -448,6 +448,16 @@ export interface MessagesPageInfo {
   agentState?: string;
 }
 
+/**
+ * Which of the files a window's replies name exist in the Session's Workspace, each as the reply
+ * spells it: the page draws its file cards with the messages. A name in neither list was not looked
+ * at in time (named-files.ts), and the page asks for it.
+ */
+export interface HistoryNamedFiles {
+  existing: string[];
+  missing: string[];
+}
+
 /** Message history: the full messages and events from concatenating all of this Session's Trace files in order (excludes partial_*). */
 export interface MessagesResponse {
   /**
@@ -516,6 +526,8 @@ export interface HistoryLinesWindow {
   /** What `/messages` answers beside the records, captured before any file is read. */
   envelope: {
     page?: MessagesPageInfo;
+    /** Looked at after the window was read. Older machines omit it. */
+    namedFiles?: HistoryNamedFiles;
     live?: MessagesLiveTail;
     pendingInputs: AmspRecord[];
     serverNowMs: number;
@@ -610,6 +622,7 @@ export interface HistoryPage {
   bytes: number;
   page?: MessagesPageInfo;
   live?: MessagesLiveTail;
+  namedFiles?: HistoryNamedFiles;
   serverNowMs: number | null;
 }
 
