@@ -11,6 +11,8 @@
  *   ones, images and files included, when the server stops and starts again, the stream's snapshot
  *   names all three in the order they were sent, the model is asked nothing, and each comes back
  *   whole when the composer takes it. After that it is gone, through another restart too.
+ * - Given a message that came back, reading it leaves it there with its files, for a page that goes
+ *   away before it has it; it goes when the composer says that it has it.
  * - Given the same queue and a server that dies, the messages come back just the same.
  * - Given a queued message whose Task had begun its request when the server died, nothing comes
  *   back: the transcript holds it, once.
@@ -215,6 +217,34 @@ describe("messages no run has recorded, across the end of the server", () => {
     await restart();
     expect((await snapshot()).returnedSteering).toBeUndefined();
     expect(mock.requests).toHaveLength(2);
+  });
+
+  it("one that came back can be read before it is taken, and is there until it is", async () => {
+    await steer({
+      text: "for this Task",
+      images: [PNG],
+      files: [{ fileName: "notes.txt", dataUrl: NOTES }],
+    });
+    const waiting = (await snapshot()).pendingSteering![0]!.id;
+    expect((await api.get(`/api/sessions/${sid}/steer/${waiting}`)).status).toBe(409);
+    await restart();
+    const [back] = (await snapshot()).returnedSteering!;
+    const one = `/api/sessions/${sid}/steer/${back!.id}`;
+
+    for (const page of ["one that closes while it reads", "the next one"]) {
+      const res = await api.get(one);
+      expect(res.status, page).toBe(200);
+      expect(await res.json(), page).toEqual({
+        text: "for this Task",
+        images: [PNG],
+        files: [{ fileName: "notes.txt", dataUrl: NOTES }],
+      });
+      expect((await snapshot()).returnedSteering, page).toEqual([back]);
+    }
+
+    expect((await api.delete(`${one}?read=1`)).status).toBe(204);
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    expect((await api.get(one)).status).toBe(409);
   });
 
   it("a server that dies leaves them on the disk", async () => {

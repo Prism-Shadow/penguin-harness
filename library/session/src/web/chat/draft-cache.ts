@@ -72,6 +72,11 @@ export interface DraftCache {
    * Dropped by the first edit: from then on the text is the user's and is cached like any other.
    */
   aiPrefill?: true;
+  /**
+   * Messages no run delivered whose words this draft took in, by their ids, until the server has
+   * let go of them (use-returned-messages.ts).
+   */
+  tookBack?: string[];
 }
 
 /** Minimal storage interface (a subset of localStorage). */
@@ -138,6 +143,10 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   }
   if (o.aiPrefill === true) out.aiPrefill = true;
   if (o.goal === true) out.goal = true;
+  if (Array.isArray(o.tookBack)) {
+    const ids = o.tookBack.filter((id): id is string => typeof id === "string");
+    if (ids.length > 0) out.tookBack = ids;
+  }
   if (Array.isArray(o.promptHooks)) {
     const names = o.promptHooks.filter((n): n is string => typeof n === "string");
     if (names.length > 0) out.promptHooks = names;

@@ -332,6 +332,9 @@ export interface SubagentMessageResponse {
  * longer queued, with a code per endpoint because the reasons read differently to the user:
  * `not_pending` — the steering message already reached the model; `follow_up_started` — the
  * follow-up already auto-started as a task of its own (unknown ids land on the same code).
+ *
+ * GET /api/sessions/:id/steer/:steerId answers the same about a message no run delivered
+ * (`returnedSteering`), and leaves it and its files where they are.
  */
 export interface RecalledMessageResponse {
   text: string;

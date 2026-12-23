@@ -14,5 +14,6 @@ A message is on disk before the server says it has it. When the server stops bef
 - After a restart nothing is sent by itself: the run the messages were for is over. All of them come back at once, in the order they were sent, with images, audio clips and files. A goal's message comes back as plain words.
 - A message that a run was given just before the stop is looked up in the Trace, however many runs were stopped before it. It comes back only when the Trace does not hold it, so it is never sent twice.
 - Several messages that come back at once now keep their order in the composer. They used to be reversed.
+- The composer reads a returned message first (`GET /api/sessions/:id/steer/:steerId`) and has it deleted once its draft holds it. A page that closes in between used to lose it.
 - When the server has taken a message, only the sent words leave the composer. It used to be emptied, along with what had been typed meanwhile.
 - Inputs the server sends for itself, such as a schedule's, are not kept. `penguin` in the terminal does not show returned messages; they wait for the Web App.
