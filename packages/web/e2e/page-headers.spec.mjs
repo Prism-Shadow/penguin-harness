@@ -210,7 +210,13 @@ async function survey(widths) {
       const phone = width < 768;
       if (phone && folded) continue;
       await at(width);
-      const now = header(phone);
+      let now = header(phone);
+      // The sidebar beside an open panel answers a width once it has lasted (WIDTH_LASTS_MS, 150).
+      if (now.faults.length > 0 || now.cut !== null) {
+        await new Promise((done) => setTimeout(done, 200));
+        await drawn();
+        now = header(phone);
+      }
       whole ??= now.names;
       const gone = await missing(whole, now.names);
       for (const fault of [...now.faults, ...gone.map((name) => `${name} is gone`)])
