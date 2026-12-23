@@ -4,7 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
-import { closesWithPage, portalOfPage } from "../lib/page-overlays"
+import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { useHeightTween } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -112,6 +112,7 @@ const EMPTY_ID = () => undefined
 
 const PopoverRoot = closesWithPage(PopoverPrimitive.Root)
 const PagePortal = portalOfPage(PopoverPrimitive.Portal)
+const PagePopup = closingPopupOfPage(PopoverPrimitive.Popup)
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   const storeRef = React.useRef<PopoverNamingStore | null>(null)
@@ -208,7 +209,7 @@ function PopoverContent({
         anchor={position.anchor ?? anchor}
         className="isolate z-50"
       >
-        <PopoverPrimitive.Popup
+        <PagePopup
           ref={composedRef}
           data-slot="popover-content"
           data-anchor-footprint={position.footprint}
@@ -221,7 +222,7 @@ function PopoverContent({
           {...props}
         >
           <PopupAnchorReset>{children}</PopupAnchorReset>
-        </PopoverPrimitive.Popup>
+        </PagePopup>
       </PopoverPrimitive.Positioner>
     </PagePortal>
   )

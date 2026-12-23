@@ -88,7 +88,8 @@ async function leave(page, go, expected, pages = "[data-workspace-page]") {
       const from = document.querySelector(`${pages}[data-pane]`).dataset.workspacePage;
       window.__stop = window.__painted(() => {
         const drawn = [...document.querySelectorAll(pages)].filter(
-          (e) => e.dataset.stands !== undefined || (e.dataset.pane && seen(e)),
+          // A page in a dock starts out clear, with its dialog.
+          (e) => e.dataset.stands !== undefined || (e.dataset.pane && e.checkVisibility()),
         );
         // While one page stands for the next, only the first is drawn.
         const front = (drawn.find((e) => e.dataset.stands !== undefined) ?? drawn[0])?.dataset
@@ -130,7 +131,16 @@ async function models(page) {
 /** App Center is on screen, and nothing of the page before holds the window. */
 async function atApps(page) {
   await expect(pane(page, APPS)).toBeVisible();
-  expect(await over(page)).toEqual([]);
+  await expect.poll(() => over(page)).toEqual([]);
+  // The keyboard is this page's, or nobody's yet: not that of the page before, nor of a frame of the app.
+  expect(
+    await page.evaluate(
+      (apps) =>
+        document.activeElement === document.body ||
+        !!document.activeElement.closest(`[data-workspace-page="${apps}"]`),
+      APPS,
+    ),
+  ).toBe(true);
   await expect(root(page)).not.toHaveAttribute("aria-hidden");
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
   await page.keyboard.press("Escape");

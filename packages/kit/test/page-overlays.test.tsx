@@ -226,6 +226,17 @@ describe("a page's overlays", () => {
     })
   })
 
+  it("a panel that came back takes the focus from nothing as it closes", async () => {
+    const [, make] = STAYS["floating panel"]!
+    const box = <input id="message" />
+    await draw(<>{box}{make(() => {})}</>)
+    await move("away")
+    await move("here")
+    act(() => document.getElementById("message")!.focus())
+    await draw(<>{box}{null}</>)
+    expect(document.activeElement?.id).toBe("message")
+  })
+
   it("let Escape through to the next page", async () => {
     await draw(STAYS.dialog![1](() => {}))
     const heard = vi.fn((event: Event) => event.defaultPrevented)
@@ -283,6 +294,62 @@ describe("a page's overlays", () => {
     })
   })
 
+  describe.each(["left", "away"] as const)("closing on a page that is %s, a window", (place) => {
+    it("gives the focus to nothing", async () => {
+      function Picker() {
+        const [open, setOpen] = React.useState(false)
+        useCloseWithPage(() => open, () => setOpen(false))
+        return (
+          <>
+            <button id="opener" onClick={() => setOpen(true)}>Model</button>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogContent><DialogTitle>Model</DialogTitle><Name /></DialogContent>
+            </Dialog>
+          </>
+        )
+      }
+      await draw(<Picker />)
+      const opener = document.getElementById("opener")!
+      act(() => opener.focus())
+      await act(async () => opener.click())
+      await settle()
+      expect(popup("dialog-content")!.contains(document.activeElement)).toBe(true)
+      await move(place)
+      expect(popup("dialog-content")?.hasAttribute("data-open") ?? false).toBe(false)
+      expect(document.activeElement).toBe(document.body)
+    })
+  })
+
+  it("a page closed with its dialog open leaves nothing behind", async () => {
+    function Page() {
+      const [open, setOpen] = React.useState(false)
+      React.useLayoutEffect(() => () => page.end(), [])
+      return (
+        <div>
+          <button id="opener" onClick={() => setOpen(true)}>Rename</button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent><DialogTitle>Rename</DialogTitle><Name /></DialogContent>
+          </Dialog>
+        </div>
+      )
+    }
+    for (const place of ["here", "away"] as const) {
+      page = new PageOverlays()
+      await draw(<Page />)
+      const opener = document.getElementById("opener")!
+      act(() => opener.focus())
+      await act(async () => opener.click())
+      await settle()
+      expect(layer()!.contains(document.activeElement)).toBe(true)
+      await move(place)
+      await draw(null, false)
+      expect(document.activeElement).toBe(document.body)
+      expect([...document.body.children]).toEqual([host])
+      expect(host.getAttributeNames()).toEqual([])
+      expect(document.documentElement.style.overflow + document.body.style.overflow).not.toContain("hidden")
+    }
+  })
+
   it("a dialog that hangs on a control closes with its page, and is gone on return", async () => {
     // A popup whose exit takes a while: it is not over when the page is out of sight.
     const running = { finished: new Promise(() => {}), effect: null, cancel() {}, finish() {} }
@@ -317,6 +384,8 @@ describe("a page's overlays", () => {
       expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
       await move(place)
       expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)
+      // The focus is the next page's.
+      expect(document.activeElement).toBe(document.body)
       await move("away")
       await move("here")
       expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)

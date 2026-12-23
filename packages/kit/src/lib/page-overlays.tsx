@@ -74,6 +74,11 @@ export class PageOverlays {
     return this.#layer
   }
 
+  // Whether the page has anything open.
+  get isEmpty(): boolean {
+    return !this.#layer?.hasChildNodes()
+  }
+
   // Says where the page is now, in the frame in which the page itself comes or goes.
   move(place: PagePlace): void {
     const from = this.place
@@ -116,6 +121,7 @@ export class PageOverlays {
 
   // The page is closed.
   end(): void {
+    this.place = "away"
     this.#layer?.remove()
     this.#layer = this.#field = this.#caret = null
   }
@@ -128,16 +134,22 @@ export class PageOverlays {
 }
 
 const PageContext = React.createContext<PageOverlays | null>(null)
-/** In a page's overlay: what opens there hangs in that overlay, and goes with it. */
-const InOverlay = React.createContext(false)
+/** In a page's overlay: what opens there hangs in that overlay, and goes with it. `closing` as it does. */
+const InOverlay = React.createContext<"open" | "closing" | null>(null)
 type FocusProps = { initialFocus?: unknown; finalFocus?: unknown }
 /** What the popup of a dialog is told about the focus once its page was left. */
-type Told = FocusProps & { opener?: () => HTMLElement | true }
+type Told = FocusProps & { opener?: () => HTMLElement | boolean }
 const FocusContext = React.createContext<Told>({})
 /** Out of sight it hands the focus to nobody. */
 const NO_RETURN: FocusProps = { finalFocus: false }
 /** One that was open before takes up its caret again, not its first field. */
 const NO_FOCUS: FocusProps = { initialFocus: false, finalFocus: false }
+
+// Whether the page around the caller is not on screen, or on its way out, when asked.
+export function usePageLeft(): () => boolean {
+  const page = React.useContext(PageContext)
+  return React.useCallback(() => !!page && page.place !== "here", [page])
+}
 
 // `null` for overlays of no page, as where no provider is.
 export function PageOverlaysProvider({ value, children }: { value: PageOverlays | null; children?: React.ReactNode }) {
@@ -179,31 +191,60 @@ export function useCloseWithPage(isOpen: () => boolean, close: () => void): void
   )
 }
 
+// What the popup below closes with its page: a closed menu costs its page nothing.
+type Closing = { root: React.RefObject<{ close(): void } | null>; isOpen: React.RefObject<boolean> }
+const ClosingContext = React.createContext<Closing | null>(null)
+
+function ClosesWithPage({ root, isOpen, children }: React.PropsWithChildren<Closing>) {
+  const [closing, setClosing] = React.useState(false)
+  useCloseWithPage(
+    () => isOpen.current,
+    () => {
+      setClosing(true)
+      root.current?.close()
+    }
+  )
+  return (
+    <InOverlay.Provider value={closing ? "closing" : "open"}>
+      <ClosingContext.Provider value={null}>{children}</ClosingContext.Provider>
+    </InOverlay.Provider>
+  )
+}
+
+// The popup of what closes with its page: then its button doesn't get the focus back. The next page has it.
+export function closingPopupOfPage<T>(popup: T): T {
+  const Popup = popup as Part<FocusProps>
+  function ClosingPopup(props: FocusProps) {
+    const closing = React.useContext(InOverlay) === "closing"
+    return <Popup {...props} {...(closing && NO_RETURN)} />
+  }
+  return ClosingPopup as T
+}
+
 // The root of what closes with its page: a menu, a popover, a list, a hint.
 export function closesWithPage<T>(root: T): T {
   const Root = root as Part<RootProps>
-  function ClosesWithPage(props: RootProps) {
-    const own = React.useRef<{ close(): void } | null>(null)
-    const actions = props.actionsRef ?? own
-    const isOpen = useIsOpen(props)
-    useCloseWithPage(
-      () => isOpen.current,
-      () => actions.current?.close()
-    )
+  function Closes(props: RootProps) {
     const page = React.useContext(PageContext)
+    const own = React.useRef<{ close(): void } | null>(null)
+    const isOpen = useIsOpen(props)
+    const actions = props.actionsRef ?? own
+    const closing = React.useMemo(() => ({ root: actions, isOpen }), [actions, isOpen])
     if (!page) return <Root {...props} />
     return (
-      <Root
-        {...props}
-        actionsRef={actions}
-        onOpenChange={(open, details) => {
-          props.onOpenChange?.(open, details)
-          if (props.open === undefined && !details.isCanceled) isOpen.current = open
-        }}
-      />
+      <ClosingContext.Provider value={closing}>
+        <Root
+          {...props}
+          actionsRef={actions}
+          onOpenChange={(open, details) => {
+            props.onOpenChange?.(open, details)
+            if (props.open === undefined && !details.isCanceled) isOpen.current = open
+          }}
+        />
+      </ClosingContext.Provider>
     )
   }
-  return ClosesWithPage as T
+  return Closes as T
 }
 
 // The root of what stays with its page: a dialog, a sheet, a drawer, a panel.
@@ -265,12 +306,13 @@ export function staysWithPage<T>(root: T): T {
       queueMicrotask(() => {
         setWaking(0)
         const { current: from } = opener
-        if (page.place === "here")
-          setFocus(
-            kept.current
-              ? { opener: () => (from instanceof HTMLElement && from.isConnected ? from : true) }
-              : {}
-          )
+        const back = () => {
+          const at = document.activeElement
+          // What has taken the focus since keeps it.
+          if (at !== document.body && !page.current.contains(at)) return false
+          return from instanceof HTMLElement && from.isConnected ? from : true
+        }
+        if (page.place === "here") setFocus(kept.current ? { opener: back } : {})
       })
     }, [waking, page])
     // A hidden tree doesn't hear its own store, and would come back as it went, or halfway through its
@@ -335,10 +377,15 @@ export function portalOfPage<T>(portal: T): T {
   function PortalOfPage({ children, ...props }: Props) {
     const page = React.useContext(PageContext)
     const inOverlay = React.useContext(InOverlay)
+    const closing = React.useContext(ClosingContext)
     if (!page) return <Portal {...props}>{children}</Portal>
     return (
       <Portal {...props} container={props.container ?? (inOverlay ? undefined : page)}>
-        <InOverlay.Provider value={true}>{children}</InOverlay.Provider>
+        {closing ? (
+          <ClosesWithPage {...closing}>{children}</ClosesWithPage>
+        ) : (
+          <InOverlay.Provider value="open">{children}</InOverlay.Provider>
+        )}
       </Portal>
     )
   }

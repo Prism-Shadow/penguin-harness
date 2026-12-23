@@ -6,6 +6,7 @@ import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { useReturnFocus } from "../lib/return-focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -67,6 +68,7 @@ function AlertDialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
+  const { render, finalFocus } = useReturnFocus(popupRef)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay ref={overlayRef} />
@@ -79,6 +81,8 @@ function AlertDialogContent(
           if (popup && (target === true || target.closest('[data-slot$="-footer"]'))) return popup
           return target
         }}
+        render={render}
+        finalFocus={finalFocus}
         data-slot="alert-dialog-content"
         data-size={size}
         data-has-media={hasMedia ? "" : undefined}

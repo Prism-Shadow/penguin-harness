@@ -3,13 +3,14 @@
 import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "lucide-react"
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
-import { closesWithPage, portalOfPage } from "../lib/page-overlays"
+import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { PopupAnchorReset, usePopupPlacement } from "./popover"
 
 const Select = closesWithPage(SelectPrimitive.Root)
 const PagePortal = portalOfPage(SelectPrimitive.Portal)
+const PagePopup = closingPopupOfPage(SelectPrimitive.Popup)
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
@@ -105,7 +106,7 @@ function SelectContent({
             trigger's value: 1px of popup padding matches the trigger's border, so the popup's
             edge covers the trigger's instead of leaving a 1px sliver beside it. The List is
             the scroller; its scroll padding (MARK: Select) keeps options clear of the arrows. */}
-        <SelectPrimitive.Popup
+        <PagePopup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           data-anchor-footprint={position.footprint}
@@ -120,7 +121,7 @@ function SelectContent({
             <PopupAnchorReset>{children}</PopupAnchorReset>
           </SelectPrimitive.List>
           <SelectScrollDownButton />
-        </SelectPrimitive.Popup>
+        </PagePopup>
       </SelectPrimitive.Positioner>
     </PagePortal>
   )

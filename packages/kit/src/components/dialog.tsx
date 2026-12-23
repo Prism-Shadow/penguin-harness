@@ -7,6 +7,7 @@ import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { useReturnFocus } from "../lib/return-focus"
 import { syncScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -71,6 +72,7 @@ function DialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef, !isCommand)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
+  const { render, finalFocus } = useReturnFocus(popupRef)
   return (
     <DialogPortal>
       <DialogOverlay
@@ -86,6 +88,8 @@ function DialogContent(
         data-has-body={hasBody ? "" : undefined}
         data-has-footer={hasFooter ? "" : undefined}
         initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        render={render}
+        finalFocus={finalFocus}
         className={cn(
           "pk-dialog-content fixed left-1/2 z-50 flex w-full flex-col -translate-x-1/2 outline-none",
           placement === "center" && "top-1/2 -translate-y-1/2",

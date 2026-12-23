@@ -67,13 +67,14 @@ export function settleOverlays(): void {
   asked = true;
   queueMicrotask(() => {
     asked = false;
-    const moves = [...pages].flatMap(([overlays, { place }]) => {
+    const moving = [...pages].flatMap(([overlays, { place }]) => {
       const to = place();
-      return to === overlays.place ? [] : [() => overlays.move(to)];
+      return to === overlays.place ? [] : [{ overlays, to }];
     });
-    if (!moves.length) return;
+    const move = () => moving.forEach(({ overlays, to }) => overlays.move(to));
     // A dialog's own effects (its hold on the scroll and the keyboard) go in this same frame.
-    flushSync(() => moves.forEach((move) => move()));
+    if (moving.some(({ overlays }) => !overlays.isEmpty)) flushSync(move);
+    else move();
   });
 }
 
