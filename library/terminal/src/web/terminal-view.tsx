@@ -285,8 +285,7 @@ export function TerminalView({
   // remounted: the xterm instance, its scrollback and its WebSocket all outlive a switch
   // (the view pool exists to keep exactly those alive). The ref is what lets the
   // once-per-mount effect below read the current appearance without depending on it.
-  const appearance = useTheme();
-  const { terminalDark } = appearance;
+  const { terminalDark } = useTheme();
   const { user, sessionVia } = useAuth();
   const userId = user?.userId ?? "";
   const darkRef = useRef(terminalDark);
@@ -307,18 +306,18 @@ export function TerminalView({
   const menu = useRef<TerminalMenuActs | null>(null);
   const external = useRef(false);
   external.current = isDesktopShellWindow({ sessionVia });
-  // The app's own mode and pack are in the deps too: they move the surface the screen reads.
-  // Read a frame later: the provider writes the mode and the pack onto the root in its own
-  // effect, which runs after this one.
+  // The app's own mode and pack move the surface the screen reads. The page has them later than
+  // React: the mode once its cross-fade has photographed the old window, a pack with its stylesheet.
   useEffect(() => {
     if (!shown) return;
     const apply = (): void => {
       if (termRef.current) applyTheme(termRef.current, terminalDark, hostRef.current);
     };
     apply();
-    const frame = requestAnimationFrame(apply);
-    return () => cancelAnimationFrame(frame);
-  }, [shown, terminalDark, appearance.dark, appearance.themeId]);
+    const page = new MutationObserver(apply);
+    page.observe(document.documentElement, { attributeFilter: ["class", "data-theme"] });
+    return () => page.disconnect();
+  }, [shown, terminalDark]);
   const shownRef = useRef(shown);
   const comeBack = useRef<() => void>(() => {});
   /** In the frame a kept view comes back in, a size that changed meanwhile is fitted at once. */
