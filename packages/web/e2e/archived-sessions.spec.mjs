@@ -109,7 +109,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   ).toHaveCount(0);
 
   // Settings › 已归档对话, from the account menu at the sidebar's foot.
-  await sidebar.locator('[data-sidebar="footer"] button[aria-haspopup="menu"]').click();
+  await sidebar.getByRole("button", { name: /· 成员$/ }).click();
   await page.getByRole("menuitem", { name: "已归档对话", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/conversations\/archived/);
   const dialog = page.locator('[data-slot="sidebar-inset"]');
