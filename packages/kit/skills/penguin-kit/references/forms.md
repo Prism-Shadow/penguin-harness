@@ -224,7 +224,7 @@ import { PasswordInput } from "@prismshadow/penguin-kit"
 
 The eye button is named “Show password” or “Hide password” and keeps focus in the field, so people can check what they typed and keep typing.
 
-Props and `ref` go to the `<input>`, so label it with a [Field](forms.md#field) as usual. On a sign-up or change-password form, pass `autoComplete="new-password"`.
+Props and `ref` go to the `<input>`, so label it with a [Field](forms.md#field) as usual. On a sign-up or change-password form, pass `autoComplete="new-password"`. For a secret that is no login, such as an API key, pass `autoComplete="off"`: browsers and password managers then leave the field empty.
 
 ## Textarea
 
