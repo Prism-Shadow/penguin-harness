@@ -21,6 +21,7 @@
 import { INITIAL_THEME_ID, type ThemeBase } from "@prismshadow/penguin-ui";
 import { applyThemeAttributes } from "@prismshadow/penguin-ui/boot";
 import { crossFadeTheme } from "./theme-cross-fade";
+import { twoFrames } from "./two-frames";
 
 /** Marks an imported pack's stylesheet link, valued with the pack's id (the pre-paint script's name). */
 export const THEME_PACK_ATTR = "data-theme-pack";
@@ -48,10 +49,6 @@ export interface ThemeSwitcher {
 
 /** The base, as a target: where a page whose own pack failed falls back to. */
 const FALLBACK: ThemeTarget = { id: INITIAL_THEME_ID, base: "modern", href: null };
-
-const twoFrames = (work: () => void): void => {
-  requestAnimationFrame(() => requestAnimationFrame(work));
-};
 
 export function createThemeSwitcher(doc: Document, hooks: ThemeSwitchHooks): ThemeSwitcher {
   const afterPaint = hooks.afterPaint ?? twoFrames;

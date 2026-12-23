@@ -14,6 +14,8 @@
  * Without view transitions the switch applies at once. The caller asks only when there is
  * something to change.
  */
+import { twoFrames } from "./two-frames";
+
 export const THEME_TRANSITION_TYPE = "penguin-theme";
 const SWITCHING_ATTR = "data-theme-switching";
 
@@ -44,10 +46,8 @@ export function crossFadeTheme(doc: Document, apply: () => void): void {
   // does have every element styled again, so it waits for the frame after the change's own. A
   // skipped transition rejects `ready` and may do so before its update has run: wait for both.
   void Promise.allSettled([transition.updateCallbackDone, transition.ready]).then(() =>
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        if (turn === latest) root.removeAttribute(SWITCHING_ATTR);
-      }),
-    ),
+    twoFrames(() => {
+      if (turn === latest) root.removeAttribute(SWITCHING_ATTR);
+    }),
   );
 }
