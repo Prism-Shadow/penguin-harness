@@ -52,6 +52,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { TaskStats } from "@prismshadow/penguin-web/internal";
 
+import { plainReply } from "./reply-blocks";
 import { ReadReply } from "./voice/voice-scope";
 
 export interface ForkTarget {
@@ -93,11 +94,11 @@ export function TaskStatsLine({
   const b = stats?.tokensByBucket;
   const input = b ? b.cacheRead + b.cacheWrite : 0;
 
-  // Computed at click time (CopyButton takes a getter): the reply text, or the formatted
-  // stats line when there's no reply body.
+  // Computed at click time (CopyButton takes a getter): the reply text, its blocks as what they
+  // say, or the formatted stats line when there's no reply body.
   const copyText = () =>
     assistantText?.trim() || stats === null
-      ? (assistantText ?? "")
+      ? plainReply(assistantText ?? "", locale)
       : formatTaskStats(stats, {
           stats: S.chat.statsLabel,
           input: S.chat.statInput,
@@ -162,7 +163,7 @@ export function TaskStatsLine({
         )}
       </span>
       {/* Pinned at the row's end, outside the scrollable stats span. */}
-      {readAloudText && <ReadReply text={readAloudText} />}
+      {readAloudText && <ReadReply text={plainReply(readAloudText, locale)} />}
       <CopyButton text={copyText} label={S.chat.copyReply} size="sm" className="shrink-0" />
       {/* Fork sits to the RIGHT of copy (review request): copy is the frequent action and
           keeps its accustomed spot; the click only opens the confirmation below — the fork

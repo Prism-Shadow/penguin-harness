@@ -93,6 +93,10 @@ export interface LineChartProps {
   legend?: boolean;
   /** The axes' names, in rows around the plot. */
   captions?: { x?: string; y?: string };
+  /** The axis labels' size, px; the charts' small size when omitted. */
+  axisFont?: number;
+  /** Lets a keyboard and a touch read the plot frame's values column by column (ChartFrame). */
+  inspectable?: boolean;
 }
 
 /** Where the marks go: a column's x, a value's y, the fill's foot. */
@@ -228,6 +232,8 @@ export function LineChart({
   label,
   legend = series.length > 1,
   captions,
+  axisFont,
+  inspectable,
 }: LineChartProps) {
   const [hover, setHover] = useState<number | null>(null);
   const [active, setActive] = useState<number | null>(null);
@@ -314,6 +320,7 @@ export function LineChart({
     width,
     height: height ?? CHART_H,
     fmtValue,
+    axisFont,
   });
   const floor = Math.min(geom.max, Math.max(geom.min, 0));
   const labelled = pointLabels
@@ -332,6 +339,8 @@ export function LineChart({
           hover={hover}
           onHover={setHover}
           label={label}
+          axisFont={axisFont}
+          inspectable={inspectable}
           bubble={(i) => (
             <SeriesBubble
               title={names[i] ?? ""}

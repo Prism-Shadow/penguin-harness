@@ -1322,7 +1322,7 @@ const cssLeftBorderCheck: Check = (analysis) =>
  * not one of them.
  */
 const MONO_MARKS =
-  /\.ui-activity\b[^,]*\[data-slot="(?:label|progress)"\]|\.ui-notice\b[^,\s]*::before|\.ui-chart\b[^,]*\btext\b|\.ui-widget\b[^,]*\[data-figure\]/;
+  /\.ui-activity\b[^,]*\[data-slot="(?:label|progress)"\]|\.ui-notice\b[^,\s]*::before|\.ui-chart\b[^,]*\btext\b|\.ui-(?:widget|floe)\b[^,]*\[data-figure\]/;
 
 /** Rule 16: a hook recipe (`.ui-*`) setting a mono `font-family`, off the marks above. */
 const cssHookMonoCheck: Check = (analysis) =>

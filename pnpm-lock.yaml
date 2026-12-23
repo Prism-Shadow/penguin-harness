@@ -2455,6 +2455,9 @@ importers:
       '@prismshadow/a2ui':
         specifier: workspace:*
         version: link:../a2ui
+      '@prismshadow/floe':
+        specifier: workspace:*
+        version: link:../floe
       '@prismshadow/penguin-theme-pack':
         specifier: workspace:*
         version: link:../theme-pack
