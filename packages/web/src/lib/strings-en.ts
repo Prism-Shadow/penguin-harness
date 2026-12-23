@@ -118,8 +118,6 @@ export const en: Strings = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "Collapse",
     expandGroup: "Expand",
-    pinGroup: "Pin group",
-    unpinGroup: "Unpin group",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "Overview",
@@ -489,6 +487,9 @@ export const en: Strings = {
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
+      "approval.allow": "Allow the waiting step",
+      "approval.deny": "Deny the waiting step",
+      undo: "Undo the last action",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
@@ -542,6 +543,7 @@ export const en: Strings = {
     newShell: "New terminal",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "No terminal open yet",
+    shellEnded: "The terminal that was open here has ended",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -668,7 +670,6 @@ export const en: Strings = {
     moreGroups: (n: number): string => `More groups (${n})`,
     empty: "No archived chats.",
     noMatches: "No archived chats match.",
-    running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
@@ -764,6 +765,9 @@ export const en: Strings = {
       "sessions.search": "Find a conversation among all of yours.",
       "find.open": "Find text in the area you are working in.",
       "find.all": "Find text in every area of the page at once.",
+      "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
+      "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
+      undo: "Works while a notice with Undo is showing.",
     } as Partial<Record<string, string>>,
     open: "Open",
     chatCard: "Chats",
@@ -1530,6 +1534,7 @@ export const en: Strings = {
     restore: "Restore",
     workbenches: "Workbenches",
     separate: "Open in a new window",
+    separateTab: "Open in new tab",
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
@@ -1553,6 +1558,7 @@ export const en: Strings = {
     title: "App Center",
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     empty:
       "A workbench is a page an Agent hosts beside the chat. The ones your Agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
@@ -1863,7 +1869,7 @@ export const en: Strings = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each dot says; the page notice restates the same count in its own
+   * sentences below are what each count stands for; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
@@ -1871,7 +1877,11 @@ export const en: Strings = {
     presetUpdates: (n: number) =>
       n === 1 ? "1 new preset model to add" : `${n} new preset models to add`,
     unexpectedErrors: (n: number) => (n === 1 ? "1 unexpected error" : `${n} unexpected errors`),
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** A count with its word, on an entry with room for one: every one of them an update… */
+    countUpdates: (n: number) => (n === 1 ? "1 update" : `${n} updates`),
+    /** …or some of them only waiting to be looked at (errors, requests). */
+    countWaiting: (n: number) => `${n} waiting`,
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("; "),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "Something needs attention",
@@ -2003,12 +2013,14 @@ export const en: Strings = {
 
   common: {
     save: "Save",
+    open: "Open",
     cancel: "Cancel",
+    undo: "Undo",
     close: "Close",
     create: "Create",
     delete: "Delete",
-    undo: "Undo",
     edit: "Edit",
+    rename: "Rename",
     settings: "Settings",
     confirm: "Confirm",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -2040,6 +2052,7 @@ export const en: Strings = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "Copy",
     copied: "Copied",
+    copyFailed: "Couldn't copy it.",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "More info",
     /** The same, named for what it explains — so the trigger never repeats the heading it sits in. */
@@ -5006,7 +5019,11 @@ export const en: Strings = {
     searchSessionsPlaceholder: "Search chats…",
     searchClear: "Clear search",
     /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "No matches among loaded chats",
+    searchNoMatches: "No matching chats",
+    searchAsking: "Searching all chats…",
+    searchFailed: "Couldn’t search all chats. Retry",
+    searchMachinesAway: (names: string) =>
+      `No answer from ${names}, so only its loaded chats were searched`,
     listSettings: "List options",
     groupModeSection: "Group by",
     sortModeSection: "Sort by",
@@ -5021,10 +5038,17 @@ export const en: Strings = {
     deleteWorkspace: "Delete workspace",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "Browse files",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
-        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
+    copyWorkspacePath: "Copy path",
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} ${running === 1 ? "is" : "are"} still running`,
+        waiting > 0 && `${waiting} ${waiting === 1 ? "is" : "are"} waiting for your approval`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? ` ${now.join(" and ")}; archiving stops nothing.` : "";
+      return count > 0
+        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched.${going} Unarchive any of them under Archived chats and the workspace comes back.`
+        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`;
+    },
     deleteWorkspaceArchived: (count: number) =>
       `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
@@ -5032,7 +5056,6 @@ export const en: Strings = {
     tempWorkspaces: "Temporary workspaces",
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
     machineTag: (machine: string) => `on ${machine}`,
-    newSessionInWorkspace: "New chat in this workspace",
     start: {
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
@@ -5203,6 +5226,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionScheduled: "Has a scheduled task still to fire",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "Background",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `Exit code ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5297,11 +5322,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    decisionAllow: "Approved",
-    decisionDeny: "Denied",
-    decisionManual: "manual",
-    decisionAuto: "auto",
-    decisionPolicy: "policy",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "Approved",
+    approvedByYou: "Approved by you",
+    denied: "Denied",
+    deniedByYou: "Denied by you",
+    deniedByRule: "Denied by a rule",
     thinking: "Thinking",
     subagent: "Subagent",
     subagentRunning: "Running",
@@ -5398,6 +5424,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session ID",
     copySessionId: "Copy session ID",
+    copyId: "Copy ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
     processStop: "Stop",
@@ -5606,9 +5633,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "Manage in agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "Previous groups",
-    nextGroupPage: "Next groups",
+    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
     contextUnknown: "Context usage: unknown until the next request reports it",
@@ -5816,9 +5841,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "Failed",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
+    copyPlain: "Copy as plain text",
     copyReply: "Copy reply",
+    copyImage: "Copy picture",
+    copyImageFailed: "Couldn't copy this picture.",
+    quote: "Quote",
     a2ui: {
       lang: "en",
       fill: "Fill in",
@@ -5901,6 +5935,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This copies the conversation up to this reply into a new chat. The original chat stays unchanged.",
     forkSessionConfirmAction: "Fork",
     forkSessionFailed: "This reply could not be located. Refresh and try again.",
+    forkSessionNothing: "This chat has no finished reply to fork from yet.",
+    forkNoReply: "No reply yet",
+    sessionArchived: "Archived",
+    sessionArchivedRunning: "Archived, still running",
+    sessionArchivedWaiting: "Archived, still waiting for your approval",
     copyMessage: "Copy message",
     deleteSession: "Delete chat",
     renameSession: "Rename chat",
@@ -5925,6 +5964,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     loadMore: "More",
     /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
     expandRestSessions: (n: number) => `Show ${n} more ${n === 1 ? "chat" : "chats"}`,
+    expandRestFailed: (n: number) => `Couldn’t load ${n} more ${n === 1 ? "chat" : "chats"}. Retry`,
     sessionSource: {
       user: "User",
       api: "API",
@@ -5934,6 +5974,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     archivedStub: {
       note: "This chat is archived. Unarchive it to read it; it returns to the sidebar.",
+      running: "It is still running.",
+      waiting: "It is waiting for your approval.",
     },
     /** The skills note's fixed phrase (the count picks the plural); the skill names follow it as `nameList`. */
     skillsLabel: (count: number): string => `Using skill${count === 1 ? "" : "s"}`,
@@ -6470,7 +6512,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
     /** A file that was there when its row was drawn, and is not when it is opened. */
-    previewMissing: "This file no longer exists",
+    previewGone: "This file is no longer here. It may have been moved or deleted.",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,

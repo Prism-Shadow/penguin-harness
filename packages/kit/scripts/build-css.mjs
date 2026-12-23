@@ -11,9 +11,10 @@ import { missingKeyframes } from "./check-keyframes.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { __unstable__loadDesignSystem, compile, optimize } from "@tailwindcss/node";
+import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { dropDeadDeclarations } from "./dedupe-declarations.mjs";
+import { classWordsUsed, NOT_CLASSES } from "./not-classes.mjs";
 import { withoutComments } from "./without-comments.mjs";
 import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
 
@@ -78,16 +79,28 @@ function collectCandidates() {
   const lister = new Scanner({ sources });
   lister.scan();
   const files = lister.files ?? [];
+  const sourcesOf = files.map((file) => ({
+    content: withoutComments(file, readFileSync(file, "utf8")),
+    extension: path.extname(file).slice(1),
+    file,
+  }));
+  for (const { file, content } of sourcesOf) {
+    const used = classWordsUsed(file, content);
+    if (used.length)
+      throw new Error(
+        `${path.relative(kitRoot, file)} uses ${used.join(", ")} as a class: take it out of ` +
+          "NOT_CLASSES in scripts/not-classes.mjs, or it ships without its rule.",
+      );
+  }
   const candidates = Array.from(
     new Set(
       new Scanner({}).scanFiles(
-        files.map((file) => ({
-          content: withoutComments(file, readFileSync(file, "utf8")),
-          extension: path.extname(file).slice(1),
-        })),
+        sourcesOf.map(({ content, extension }) => ({ content, extension })),
       ),
     ),
-  ).sort();
+  )
+    .filter((candidate) => !NOT_CLASSES.has(candidate))
+    .sort();
   return { candidates, fileCount: files.length };
 }
 
@@ -123,6 +136,12 @@ async function compileLayoutCss(candidates) {
 async function compilePrebuiltCss() {
   const compiler = await compile(PREBUILT_INPUT_CSS, {
     base: kitRoot,
+    // Tailwind writes every translucent colour twice: opaque first, for a browser without
+    // `color-mix()`, then the real one in an `@supports` block. Every colour token is `oklch()`,
+    // and a browser that reads those and runs Tailwind 4 (Chrome 111, Safari 16.4, Firefox 128)
+    // has `color-mix()`, so the first is never seen. The web build drops it too
+    // (packages/web/scripts/optimize-web-css.mjs).
+    polyfills: Polyfills.AtProperty,
     onDependency() {},
   });
   const rawCss = compiler.build([]);

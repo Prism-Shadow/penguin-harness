@@ -6,8 +6,8 @@
  * `toastError` (with a problem report), `toastApiError` — and they still land in the UI package's
  * `toastStore`, which suites read and which times each one out. `AppToasts` forwards every new
  * entry to the kit's `toast()` with the same kind and lifetime; an error that carries a report
- * gets the kit toast's action, which opens the report and closes the toast, and so does a toast
- * with an action of its own (Undo). Mount it once, beside the kit `Toaster`.
+ * gets the kit toast's action, which opens the report and closes the toast. Mount it once, beside
+ * the kit `Toaster`.
  */
 import { useEffect, useRef } from "react";
 import { toast } from "@prismshadow/penguin-kit";
@@ -21,8 +21,8 @@ const DURATION: Readonly<Record<ToastItem["kind"], number>> = {
   attention: 6000,
   error: 6000,
 };
-/** A toast with a report or an action stays long enough to reach it. */
-const ACTION_DURATION = 10_000;
+/** An error that carries a report stays long enough to reach its action. */
+const REPORT_DURATION = 10_000;
 
 const KIT_TYPE: Readonly<Record<ToastItem["kind"], "success" | "info" | "warning" | "error">> = {
   success: "success",
@@ -43,22 +43,15 @@ export function AppToasts() {
         if (forwarded.has(item.id) || item.leaving) continue;
         forwarded.add(item.id);
         const { report } = item;
-        const action =
-          report === undefined
-            ? item.action
-            : {
-                label: reportLabel.current,
-                onPress: () => openReport(typeof report === "function" ? report() : report),
-              };
         const id = toast.add({
           title: item.text,
           type: KIT_TYPE[item.kind],
-          timeout: action === undefined ? DURATION[item.kind] : ACTION_DURATION,
-          ...(action !== undefined && {
+          timeout: report === undefined ? DURATION[item.kind] : REPORT_DURATION,
+          ...(report !== undefined && {
             actionProps: {
-              children: action.label,
+              children: reportLabel.current,
               onClick: () => {
-                action.onPress();
+                openReport(typeof report === "function" ? report() : report);
                 toast.close(id);
               },
             },

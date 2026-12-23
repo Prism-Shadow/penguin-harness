@@ -5,6 +5,8 @@
  * chat defaults), the draft storage an organization channel's composer shares, the Skill text
  * helpers, the transcript's follow-the-bottom scroller and the short Session id.
  */
+export { findForkPosition } from "./fork-position";
+
 export { ChatDrafts } from "./iface";
 export type { ParkedDraft } from "./iface";
 export { DRAFT_SESSION_ID, parkActiveDraft } from "./draft-sessions";
@@ -16,6 +18,7 @@ export {
   loadDraft,
   saveDraft,
 } from "./draft-cache";
+export { onPageLeave } from "./on-page-leave";
 export type { DraftCache, DraftStorage } from "./draft-cache";
 export { hasUnsentDraft, prepareNewChatDraft } from "./new-chat";
 export { dispatchChatDefaultsChanged } from "./chat-defaults-event";

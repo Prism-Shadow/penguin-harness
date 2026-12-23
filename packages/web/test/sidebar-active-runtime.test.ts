@@ -47,11 +47,19 @@ vi.mock("../src/state/sessions", () => ({
     isLoadedFor: () => true,
     hasMoreFor: () => false,
     activityWatermarkFor: () => null,
-    loadMoreFor: vi.fn(),
+    loadGroups: vi.fn(async () => {}),
+    loadRestFor: vi.fn(async () => true),
+    releaseRest: vi.fn(),
+    searchFor: vi.fn(async () => ({ missing: [] })),
+    endSearch: vi.fn(),
+    isDeleted: () => false,
+    machineIds: fixture.empty,
+    askingMachineIds: fixture.empty,
     loading: false,
     remove: vi.fn(),
     replace: vi.fn(),
   }),
+  useSessionsStore: () => ({ getState: vi.fn(), setState: vi.fn() }),
 }));
 vi.mock("../src/lib/company-context", () => ({ useCompany: () => fixture.company }));
 vi.mock("../src/lib/use-update-badges", () => ({

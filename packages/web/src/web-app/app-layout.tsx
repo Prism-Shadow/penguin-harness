@@ -71,8 +71,8 @@ import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
 import { WindowNav, WindowNavHole } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
+import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
-import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The pinned sidebar's width until the reader drags its edge. */
@@ -295,20 +295,27 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const [openSearchOnExpand, setOpenSearchOnExpand] = useState(false);
   useEffect(() => {
     const offs = [
-      onCommand("sidebar.toggle", () => {
-        if (!pinnedSidebarOnScreen()) return false;
-        setOpenSearchOnExpand(false);
-        toggleShown();
-      }),
-      onCommand("chat.new", () => {
-        if (!inDefaultMode) return false;
-        newChat();
-      }),
-      onCommand("sessions.search", () => {
-        if (!inDefaultMode || !pinnedSidebarOnScreen() || !shownCollapsed) return false;
-        setOpenSearchOnExpand(true);
-        toggleShown();
-      }),
+      onCommand(
+        "sidebar.toggle",
+        () => {
+          setOpenSearchOnExpand(false);
+          toggleShown();
+        },
+        pinnedSidebarOnScreen,
+      ),
+      onCommand(
+        "chat.new",
+        () => newChat(),
+        () => inDefaultMode,
+      ),
+      onCommand(
+        "sessions.search",
+        () => {
+          setOpenSearchOnExpand(true);
+          toggleShown();
+        },
+        () => inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed,
+      ),
     ];
     return () => {
       for (const off of offs) off();
@@ -453,6 +460,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           <SidebarInset
             render={<div />}
             data-has-banner={bannerMounted ? "" : undefined}
+            data-phone-count={column.menuNote?.count ? "" : undefined}
             className={cn(
               "min-h-0 overflow-hidden",
               background.image === null ? "bg-background" : "bg-transparent",
@@ -464,8 +472,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 App info entry). */}
             {!fullScreen && (
               <PhoneTopBar
-                label={column.menuNote !== null ? `${menuName} · ${column.menuNote}` : menuName}
-                dot={column.menuNote !== null}
+                label={
+                  column.menuNote !== null ? `${menuName} · ${column.menuNote.text}` : menuName
+                }
+                waiting={column.menuNote?.count ?? 0}
               />
             )}
 
@@ -782,18 +792,21 @@ function useFoldedOnceClosed(collapsed: boolean): boolean {
  * and its dot says (in that name) that something inside waits.
  *
  * A page that draws its own header at the top of the page marks it `data-phone-bar` and leaves
- * room at its start (`max-md:ps-11`, keyed on the same condition): the bar then draws no bar of
- * its own, only the trigger, laid over that header's leading edge, so the phone shows one bar
- * (a chat's title and actions after the trigger) instead of two stacked. With the
- * initial-password banner between them the bar stays a bar, since the page's header is no
- * longer at the top. The trigger stays first in the reading and tab order either way.
+ * room at its start (`max-md:ps-11`, or `ps-19` while the trigger has a count, keyed on the same
+ * condition): the bar then draws no bar of its own, only the trigger, laid over that header's
+ * leading edge, so the phone shows one bar (a chat's title and actions after the trigger) instead
+ * of two stacked. With the initial-password banner between them the bar stays a bar, since the
+ * page's header is no longer at the top. The trigger stays first in the reading and tab order
+ * either way.
  */
-function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
+function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
   return (
     <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
-      <SidebarTrigger aria-label={label} className="relative">
+      <SidebarTrigger aria-label={label} className={cn(waiting > 0 && "w-auto gap-1 px-1.5")}>
         <ControlIcon icon={PanelLeftOpenIcon} />
-        {dot && <UpdateDot className="absolute end-1 top-1" />}
+        {/* Beside the icon: over this small button it would cover it. As wide as "99+" for any
+            number, so the title after it keeps its place while the number changes. */}
+        {waiting > 0 && <CornerCount count={waiting} className="static min-w-7 anim-fade" />}
       </SidebarTrigger>
       {/* The name fades out as a page's own header takes the bar's place, and back in when it
           goes (`display` waits for the fade: allow-discrete). */}

@@ -1,8 +1,8 @@
 /**
  * Company mode's sidebar draws its controls and marks the way the shell's sidebar does
- * (packages/web/src/web-app/sidebar/nav-icon.tsx): Kubai's line style in the text colour, drawn
- * 18/16 larger with the stroke scaled down by as much, so a Kubai line icon matches Lucide's by
- * eye. Every icon in the sidebar is Kubai (DESIGN.md §Iconography: one component, one set).
+ * (packages/web/src/web-app/sidebar/nav-icon.tsx): Kubai's line style in the text colour, at the
+ * shell's icon size, which follows the reader's text size. Every icon in the sidebar is Kubai
+ * (DESIGN.md §Iconography: one component, one set).
  *
  * Kubai's built-in hover motion runs 760ms to 2.5s on a timing the library does not let us set,
  * far outside the kit's spring tokens (DESIGN.md §Motion), so it is off (`trigger="none"`): the
@@ -10,9 +10,7 @@
  */
 import type { CSSProperties } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
-
-const SCALE = 18 / 16;
-const STROKE = 1.75 / SCALE;
+import { KUBAI_STROKE, kubaiSize } from "@prismshadow/penguin-web/internal";
 
 export function SidebarGlyph({
   icon: Icon,
@@ -25,16 +23,15 @@ export function SidebarGlyph({
   className?: string;
   style?: CSSProperties;
 }) {
-  const size = box * SCALE;
-  const inset = (box - size) / 2;
+  const { size, style: sized } = kubaiSize(box);
   return (
     <Icon
       aria-hidden
       size={size}
-      strokeWidth={STROKE}
+      strokeWidth={KUBAI_STROKE}
       trigger="none"
       {...(className !== undefined ? { className } : {})}
-      style={{ width: size, height: size, margin: inset, flexShrink: 0, ...style }}
+      style={{ ...sized, ...style }}
     />
   );
 }

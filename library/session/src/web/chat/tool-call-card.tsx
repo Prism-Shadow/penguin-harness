@@ -21,7 +21,7 @@
  * then shows that instead. An approval never shows a folded value: its block reads the call the
  * pending approval carries, which the server always sends whole.
  */
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   Button,
@@ -73,9 +73,10 @@ import {
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
+import { refreshApprovalKeys, useApprovalKey, useApprovalKeys } from "./approval-keys";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { Presence, usePresence } from "./presence";
-import { toolActivity } from "./tool-activity";
+import { exitText, toolActivity } from "./tool-activity";
 import {
   DurationText,
   RequestedScope,
@@ -93,6 +94,9 @@ const DESCRIBED_TOOLS = new Set([
   "run_subagent",
   "input_subagent",
 ]);
+
+/** The tools whose output ends with the code their command ended with. */
+const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
 
 /** The three file tools: previewed by their `file_path` argument. */
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
@@ -446,9 +450,8 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
 function toolState(item: ToolCallItem, state: RunState): ToolState {
   if (state === "waiting") return "approval-requested";
   if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
+  if (state === "denied") return "output-denied";
   if (state === "failed") {
-    if ((item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted")
-      return "output-denied";
     if (item.outputStatus === "aborted") return "output-cancelled";
     return "output-error";
   }
@@ -559,10 +562,51 @@ function ToolArguments({ name, text, said }: { name: string; text: string; said:
   );
 }
 
+/** The block that asks, with the two answers and the keys that give them (approval-keys.ts). */
+function WaitingApproval({
+  onDecide,
+  children,
+}: {
+  onDecide: (decision: "allow" | "deny") => Promise<void>;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const live = useApprovalKeys(ref);
+  const keys = { allow: useApprovalKey("allow", live), deny: useApprovalKey("deny", live) };
+  return (
+    <Confirmation ref={ref} state="approval-requested" shortcutsLive={live} className="ms-6">
+      {children}
+      <ConfirmationActions>
+        <ConfirmationAction
+          decision="deny"
+          aria-label={S.chat.deny}
+          {...keys.deny}
+          onClick={() => onDecide("deny")}
+        >
+          {S.chat.deny}
+        </ConfirmationAction>
+        <ConfirmationAction
+          decision="allow"
+          aria-label={S.chat.approve}
+          {...keys.allow}
+          onClick={() => onDecide("allow")}
+        >
+          {S.chat.approve}
+        </ConfirmationAction>
+      </ConfirmationActions>
+    </Confirmation>
+  );
+}
+
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
+  // Answered: the block is on its way out, and the keys go on to the next one.
+  const waits = pending !== undefined;
+  useEffect(() => {
+    if (!waits) refreshApprovalKeys();
+  }, [waits]);
 
   // Display-only, and confined to the name props below: every name-keyed decision on this card
   // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
@@ -628,7 +672,16 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // The row's figures arrive once the call has run (its duration): they fade in where they sit,
   // and a row that loads already settled shows them at once.
   const metaRef = useRef<HTMLSpanElement>(null);
-  const metaMounted = usePresence(metaRef, duration !== undefined || background, false);
+  const denied = state === "denied" ? stateLabel : undefined;
+  const note =
+    denied ??
+    (COMMAND_TOOLS.has(item.name) && item.outputComplete ? exitText(output) : undefined) ??
+    (background ? S.chat.backgroundCall : undefined);
+  const metaMounted = usePresence(
+    metaRef,
+    duration !== undefined || note !== undefined,
+    false,
+  );
 
   return (
     <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
@@ -640,7 +693,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
             <ToolTitle>{shownName}</ToolTitle>
           </Hinted>
-          {stateLabel !== undefined && <span className="sr-only">{stateLabel}</span>}
+          {stateLabel !== undefined && denied === undefined && (
+            <span className="sr-only">{stateLabel}</span>
+          )}
           {/* What the call acts on, the part of the row that gives way: the model's line about
               it, then the path (cut in the middle, so the file name stays), whole on hover. */}
           {shown.description !== undefined && (
@@ -659,10 +714,12 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           )}
           {metaMounted && (
             // The row's figures, in the list's column: a call made with run_in_background (or
-            // moved there) says where its work went, then how long it ran.
+            // moved there) says where its work went, then how long it ran; a command that ended
+            // with a code of its own says that. A refused one says who refused it, in place of a
+            // time: it never ran.
             <ToolMeta ref={metaRef}>
-              {background && S.chat.backgroundCall}
-              {background && duration !== undefined && " · "}
+              {note}
+              {note !== undefined && duration !== undefined && " · "}
               {duration !== undefined && <DurationText duration={duration} />}
             </ToolMeta>
           )}
@@ -719,7 +776,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                         alt={S.chat.toolImageAlt}
                         loading="lazy"
                         variant="outline"
-                        className="h-40 w-auto max-w-full [&_img]:object-contain"
+                        className="h-40 w-auto max-w-full data-[state=error]:w-64 [&_img]:object-contain"
                       />
                     </ImageLightboxTrigger>
                     <ImageLightboxContent src={src} alt={S.chat.toolImageAlt} />
@@ -737,9 +794,8 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       <Presence show={pending !== undefined} className="-mt-2" inert={pending === undefined}>
         <div className="pt-2">
           {pending && (
-            // What is approved is what the approval itself carries: the whole call. Y and N
-            // answer it while the focus is in the block.
-            <Confirmation state="approval-requested" className="ms-6">
+            // What is approved is what the approval itself carries: the whole call.
+            <WaitingApproval onDecide={(d) => ctx.onApprove(item.toolCallId, d, ctx.origin)}>
               {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
               <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
               <ConfirmationRequest className="flex flex-col gap-2">
@@ -750,7 +806,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                 </CodeBlock>
                 {payload !== null && (
                   <CodeBlock size="sm">
-                    <CodeBlockContent wrap className="max-h-72">
+                    <CodeBlockContent wrap data-sample="" className="max-h-72">
                       {payload}
                     </CodeBlockContent>
                   </CodeBlock>
@@ -775,23 +831,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                   <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
                 </Tooltip>
               )}
-              <ConfirmationActions>
-                <ConfirmationAction
-                  decision="deny"
-                  aria-label={S.chat.deny}
-                  onClick={() => ctx.onApprove(item.toolCallId, "deny", ctx.origin)}
-                >
-                  {S.chat.deny}
-                </ConfirmationAction>
-                <ConfirmationAction
-                  decision="allow"
-                  aria-label={S.chat.approve}
-                  onClick={() => ctx.onApprove(item.toolCallId, "allow", ctx.origin)}
-                >
-                  {S.chat.approve}
-                </ConfirmationAction>
-              </ConfirmationActions>
-            </Confirmation>
+            </WaitingApproval>
           )}
         </div>
       </Presence>

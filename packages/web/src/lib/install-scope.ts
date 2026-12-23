@@ -251,9 +251,15 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.files.treeWidth",
+    key: "penguin.files.treeWidth.v2",
     scope: "browser",
     why: "How wide that tree pane was dragged, in px; the same layout preference, one axis over.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.files.treeWidth",
+    scope: "browser",
+    why: "The same width as earlier versions stored it, still read while the key above is not set.",
   },
   {
     kind: "exact",
@@ -610,6 +616,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.dock.layout",
     scope: "install",
     why: "Dock tab arrangements keyed by conversation, holding Session ids and terminal ids.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.files.view",
+    scope: "install",
+    why: "The file open in each Files tab and its scroll place, keyed by file scope (a user, a Session or an Agent's folder).",
   },
   {
     kind: "exact",
