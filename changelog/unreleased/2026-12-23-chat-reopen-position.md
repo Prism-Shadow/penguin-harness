@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `library/session`, `ui`
-- **PR:** PRLINK
+- **PR:** [#2440](https://github.com/Prism-Shadow/penguin-harness/pull/2440)
 
 [中文版](2026-12-23-chat-reopen-position.zh.md)
 
