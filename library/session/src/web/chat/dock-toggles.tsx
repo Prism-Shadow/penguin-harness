@@ -102,7 +102,10 @@ export function KeptBackToggle() {
   useSyncExternalStore(subscribeDock, dockVersion);
   if (!useOwnDocks(isDockKeptBack())) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-raised flex h-(--pane-header-height) items-center justify-end pe-[calc(var(--window-row-inset-end,0px)+--spacing(4))] *:pointer-events-auto">
+    <div
+      data-no-drag=""
+      className="absolute end-0 top-0 z-raised flex h-(--pane-header-height) items-center pe-[calc(var(--controls-room,0px)+--spacing(4))]"
+    >
       <DockToggles agentsPending={false} rightOnly />
     </div>
   );

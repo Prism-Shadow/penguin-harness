@@ -776,7 +776,7 @@
     [tabindex],
     [data-no-drag]
   ),
-:root[data-window-controls] .ui-shell .pk-dock-header,
+:root[data-window-controls] .ui-shell :is(.pk-dock-header, [data-no-drag]),
 :root[data-window-controls]
   :is(
     [role="dialog"],
