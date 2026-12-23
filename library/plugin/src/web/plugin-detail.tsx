@@ -115,7 +115,6 @@ import {
   useIsMobile,
 } from "@prismshadow/penguin-kit";
 import {
-  AnvilIcon,
   AppWindowIcon,
   BookOpenIcon,
   FileXIcon,
@@ -148,6 +147,7 @@ import {
   failureOf,
   failureWords,
 } from "@prismshadow/penguin-web/internal";
+import { TileIcon, type TileIconSource } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
 import { PluginCover, PluginTile, coverSource } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
@@ -640,9 +640,17 @@ function PluginOverview({
           <ItemGroup>
             {parts.map((part) => (
               <Item key={part.key} variant="outline" size="sm">
-                <ItemMedia variant="icon">
-                  <part.mark />
-                </ItemMedia>
+                {part.mark !== undefined && (
+                  <ItemMedia variant="icon">
+                    <part.mark />
+                  </ItemMedia>
+                )}
+                {part.app !== undefined && (
+                  // A size larger than the line icons, in the middle of their column.
+                  <ItemMedia className="-mx-0.5">
+                    <TileIcon shortcut={part.app} size={20} />
+                  </ItemMedia>
+                )}
                 <ItemContent>
                   <ItemTitle>
                     {part.name}
@@ -724,7 +732,9 @@ function Gallery({ shots, label }: { shots: readonly Shot[]; label: string }) {
 /** One thing a plugin installs, as its row in What it installs. */
 interface Part {
   key: string;
-  mark: LucideIcon;
+  /** Its kind's icon; an app has its own. */
+  mark?: LucideIcon;
+  app?: TileIconSource;
   name: string;
   /** What kind of part it is, in a word ("Skill", "Workbench"). */
   kind: string;
@@ -780,7 +790,7 @@ function includedParts(
     const openIt = openWorkbench?.get(workbench.name);
     parts.push({
       key: `workbench:${workbench.name}`,
-      mark: AnvilIcon,
+      app: { workbenchId: workbench.name, plugin: row.name },
       name: workbench.name,
       kind: S.plugins.partKind.workbench,
       ...(openIt !== undefined

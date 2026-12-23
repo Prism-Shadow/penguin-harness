@@ -44,7 +44,7 @@ import {
   SectionTitle,
   cn,
 } from "@prismshadow/penguin-kit";
-import { AnvilIcon, BookOpenIcon, FishingHookIcon, PlugIcon, ServerIcon } from "lucide-react";
+import { BookOpenIcon, FishingHookIcon, PlugIcon, ServerIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import { useRead, S, localizedText, workbenchTabsOf } from "@prismshadow/penguin-web/internal";
 import {
@@ -53,6 +53,8 @@ import {
   McpSetUpModal,
   ModuleStatusMark,
   PluginDetailModal,
+  TileIcon,
+  type TileIconSource,
   artOf,
   hasParts,
   isSelected,
@@ -83,11 +85,13 @@ const MANAGED_ON = {
 } as const satisfies Record<string, PluginsSubPage | "tools">;
 
 /**
- * One part on a line, an `Item` of its kind's group: its kind's icon, its name, what is known of
- * it under the name (a version, hook points, a target), and its own controls at the end.
+ * One part on a line, an `Item` of its kind's group: its kind's icon (an app its own), its name,
+ * what is known of it under the name (a version, hook points, a target), and its own controls at
+ * the end.
  */
 function FactRow({
   icon: Icon,
+  app,
   name,
   mono = false,
   muted = false,
@@ -95,6 +99,8 @@ function FactRow({
   children,
 }: {
   icon?: IconComponent;
+  /** The app this row stands for, in place of `icon`. */
+  app?: TileIconSource;
   name: ReactNode;
   mono?: boolean;
   muted?: boolean;
@@ -107,6 +113,12 @@ function FactRow({
       {Icon !== undefined && (
         <ItemMedia variant="icon">
           <Icon aria-hidden />
+        </ItemMedia>
+      )}
+      {app !== undefined && (
+        // A size larger than the line icons, in the middle of their column.
+        <ItemMedia className="-mx-0.5">
+          <TileIcon shortcut={app} size={20} />
         </ItemMedia>
       )}
       <ItemContent>
@@ -125,10 +137,17 @@ function FactRow({
 }
 
 /** The row that names a part the library ships and the Agent lacks. */
-function MissingRow({ icon, name }: { icon: IconComponent; name: string }) {
+function MissingRow({
+  name,
+  ...mark
+}: {
+  icon?: IconComponent;
+  app?: TileIconSource;
+  name: string;
+}) {
   return (
     <FactRow
-      icon={icon}
+      {...mark}
       name={name}
       mono
       muted
@@ -279,7 +298,7 @@ export function AgentPartsSection({
               return (
                 <FactRow
                   key={workbench.id}
-                  icon={AnvilIcon}
+                  app={{ ...workbench, workbenchId: workbench.id, plugin: entry.name }}
                   name={first ? localizedText(locale, first.title, first.titleZh) : workbench.name}
                 >
                   {workbench.version && <span className="font-mono">v{workbench.version}</span>}
@@ -287,7 +306,7 @@ export function AgentPartsSection({
               );
             })}
             {missing.workbenches.map((name) => (
-              <MissingRow key={name} icon={AnvilIcon} name={name} />
+              <MissingRow key={name} app={{ workbenchId: name, plugin: entry.name }} name={name} />
             ))}
           </PartKind>
         )}
