@@ -2,12 +2,12 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `session`, `server`, `web`, `cli`, `amsp`, `plugins`, `docs`
+- **Scope:** `session`, `server`, `web`, `cli`, `amsp`, `agent`, `plugins`, `docs`
 - **PR:** [#2399](https://github.com/Prism-Shadow/penguin-harness/pull/2399)
 
 [中文版](2026-12-23-approval-names-subagent.zh.md)
 
-Some models, Gemini among them, give a tool call the function's name as its id, so two subagents often wait for approval under the same id. The second question then refused the first one, which was recorded as "denied by user". Both now stay open. Every question has an id of its own, and its answer names it, so an answer never runs another call.
+Some models, Gemini among them, give a tool call the function's name as its id, so two subagents often wait for approval under the same id. The second question then refused the first one, which was recorded as "denied by user". Both now stay open. Every question has an id of its own, and its answer names it, so an answer never runs another call. The same holds in **Try it** on an Agent's API tab.
 
 ## Details
 
