@@ -129,8 +129,8 @@ test("what is typed after a row's … button presses nothing without a field", a
     await expect(entry(page, "Rename")).toBeVisible();
     if (leave !== "the menu") {
       await entry(page, leave).click();
-      const asks = page.locator('[role="dialog"], [role="alertdialog"]');
-      await expect(asks.locator(":focus")).toHaveCount(1);
+      const asked = () => document.activeElement.closest('[role="dialog"], [role="alertdialog"]');
+      await page.waitForFunction(asked);
     }
     await page.keyboard.press("Escape");
     expect(await typesOn(page, " a d"), leave).toEqual([]);
