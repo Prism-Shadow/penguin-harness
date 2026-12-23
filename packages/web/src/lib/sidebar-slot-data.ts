@@ -5,10 +5,8 @@ export interface SidebarSectionData {
   mode: string;
   /**
    * `header`: the switcher row above the nav. `body`: the scroll area, below the page nav.
-   * `menu`: a group of rows in the account menu the column's foot opens (the Project rows), so
-   * its `Full` renders a `DropdownMenuGroup`.
    */
-  place: "header" | "body" | "menu";
+  place: "header" | "body";
   /** Its place among the sections of the same mode and place, ascending. */
   order: number;
 }

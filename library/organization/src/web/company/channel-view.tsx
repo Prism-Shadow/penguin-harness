@@ -646,7 +646,7 @@ export function ChannelView() {
       {/* A cited file a message names opens in the preview beside the stream. */}
       <CitedFileOpenerProvider open={openCited}>
       {/* No fill of its own: the shell's column paints the page, and goes clear over a wallpaper. */}
-      <div className="flex h-full min-h-0 flex-col">
+      <div data-page-top="" className="flex h-full min-h-0 flex-col">
         <ChannelHeader
           projectId={projectId}
           orgId={orgId}
@@ -660,7 +660,8 @@ export function ChannelView() {
           }}
         />
         {detailError !== null && detail === null && (
-          <Alert variant="destructive" role="alert" className="rounded-none border-x-0 border-t-0">
+          // A card of the page, clear of the content card's corners.
+          <Alert variant="destructive" role="alert" className="mx-3 mt-3 w-auto shrink-0 md:mx-4">
             <CircleAlertIcon />
             <AlertDescription>
               {S.company.channels.channelLoadFailed} · {detailError}
