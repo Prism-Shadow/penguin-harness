@@ -116,6 +116,26 @@ test("a dragged colour shows in the preview, then everywhere", async ({ page }) 
   await expect.poll(() => value(page, "--ui-accent")).toBe(dragged);
 });
 
+test("corners held under the pointer show in the preview, then everywhere", async ({ page }) => {
+  await open(page);
+  await customize(page);
+  const slider = page.locator("[data-slot=slider]").first();
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  const before = await value(page, "--ui-radius-md");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 8, y);
+  await page.mouse.down();
+  // Slower than a drag's own pace: each step alone is a single change.
+  for (const part of [0.2, 0.5, 0.9]) {
+    await page.mouse.move(box.x + box.width * part, y);
+    await page.waitForTimeout(300);
+    expect(await value(page, "--ui-radius-md")).toBe(before);
+  }
+  await page.mouse.up();
+  await expect.poll(() => value(page, "--ui-radius-md")).not.toBe(before);
+});
+
 test("text nobody could read stays in the preview", async ({ page }) => {
   await open(page);
   await customize(page);

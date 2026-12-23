@@ -126,9 +126,11 @@ function useAtRest<T>(value: T): T {
     const events = new AbortController();
     const options = { capture: true, signal: events.signal };
     window.addEventListener("pointerdown", down, options);
-    // The last two: another window took the pointer, so no `pointerup` comes.
-    for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"])
+    // Where another window takes the pointer, no `pointerup` comes. `blur` is not captured: an
+    // element that loses the focus under a held pointer lets nothing go.
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
       window.addEventListener(name, up, options);
+    window.addEventListener("blur", up, { signal: events.signal });
     return () => {
       events.abort();
       clearTimeout(timer.current);
