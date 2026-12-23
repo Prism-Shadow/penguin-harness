@@ -105,7 +105,12 @@ export interface FilesStatRequest {
 export interface FilesStatResponse {
   /** Confirmed existing paths (regular files within bounds), preserving request order and deduplicated; out-of-bounds and resolution failures count as non-existent. */
   existing: string[];
+  /** Why the Workspace itself can't be used, and the Session can't go on in it; absent when it can. */
+  workspaceTrouble?: WorkspaceTrouble;
 }
+
+/** Core's (workspace-access.ts): deleted, not to be read, or on a drive that isn't connected. */
+export type WorkspaceTrouble = "missing" | "locked" | "unplugged";
 
 export interface WorkspaceFileContent {
   data: Buffer;

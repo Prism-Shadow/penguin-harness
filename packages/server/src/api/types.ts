@@ -923,6 +923,7 @@ export type {
   FilesMoveRequest,
   FilesStatRequest,
   FilesStatResponse,
+  WorkspaceTrouble,
   FilesWriteRequest,
   WorkspaceFileEntry,
   WorkspaceFilesResponse,

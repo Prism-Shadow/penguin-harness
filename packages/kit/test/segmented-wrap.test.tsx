@@ -19,6 +19,8 @@ let host: HTMLDivElement
 let resized: Array<{ run: () => void; watched: Set<Element> }> = []
 /** Pixels to a character: another font has other widths. */
 let advance = 10
+/** How far the raised chip reaches: it keeps its place of before until it is moved. */
+let chip = 0
 
 const isWell = (el: Element) => el.getAttribute("data-slot") === "segmented"
 const items = (el: Element) => [...el.querySelectorAll("[data-slot=segmented-item]")]
@@ -31,6 +33,8 @@ const oneRow = (el: Element) => {
 const saved = {
   clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!,
   scrollWidth: Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth")!,
+  offsetLeft: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")!,
+  offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!,
   rect: Element.prototype.getBoundingClientRect,
 }
 
@@ -45,7 +49,21 @@ beforeAll(() => {
   Object.defineProperty(Element.prototype, "scrollWidth", {
     configurable: true,
     get(this: Element) {
-      return isWell(this) ? Math.max(this.clientWidth, this.hasAttribute("data-wrap") ? 0 : oneRow(this)) : 0
+      return isWell(this) ? Math.max(this.clientWidth, chip, this.hasAttribute("data-wrap") ? 0 : oneRow(this)) : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      const well = this.parentElement
+      return well && isWell(well) && items(well).includes(this) ? Math.max(...items(well).map(wide)) : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, "offsetLeft", {
+    configurable: true,
+    get(this: HTMLElement) {
+      const at = this.parentElement ? items(this.parentElement).indexOf(this) : -1
+      return at < 0 ? 0 : PAD + at * (this.offsetWidth + GAP)
     },
   })
   Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -56,12 +74,15 @@ beforeAll(() => {
 afterAll(() => {
   Object.defineProperty(Element.prototype, "clientWidth", saved.clientWidth)
   Object.defineProperty(Element.prototype, "scrollWidth", saved.scrollWidth)
+  Object.defineProperty(HTMLElement.prototype, "offsetLeft", saved.offsetLeft)
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", saved.offsetWidth)
   Element.prototype.getBoundingClientRect = saved.rect
 })
 
 beforeEach(() => {
   resized = []
   advance = 10
+  chip = 0
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -136,6 +157,17 @@ describe("a Segmented too narrow for its options", () => {
     expect(cols(el)).toBeNull()
     resize(150)
     expect(cols(el)).toBe("2")
+  })
+
+  it("stands on one row while the raised chip still reaches past it", () => {
+    room = 1000
+    const el = show(["This period", "Last period"])
+    chip = 230
+    show(["12", "11"])
+    expect(cols(el)).toBeNull()
+    chip = 354
+    resize(354)
+    expect(cols(el)).toBeNull()
   })
 
   it("measures again when its labels change", () => {

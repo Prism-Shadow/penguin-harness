@@ -229,10 +229,11 @@ Every payload that reports a failure carries the same error pair: `error_code`, 
 
 ```ts
 type ErrorCode =
-  // abort causes (a user interruption, or the turn cap)
+  // abort causes (a user interruption, a server shutdown, or the turn cap)
   | "user_abort"
   | "backoff_interrupted"
   | "compaction_interrupted"
+  | "server_shutdown"         // the server shut down (a restart, an update, a stop) mid-run
   | "max_turns"               // the Task reached max_turns; error_message names the cap
   // LLM request failures (request_end / compaction_end)
   | "timeout"                 // idle timeout / connection went silent
@@ -416,7 +417,7 @@ interface CompactionEndPayload {
 interface AbortPayload {
   type: "abort";
   error_code?: ErrorCode;     // user_abort / backoff_interrupted / compaction_interrupted /
-                              // max_turns (the turn cap)
+                              // server_shutdown / max_turns (the turn cap)
   error_message?: string;     // the turn cap's names the cap: "reached max turns (40)"
   reason?: string | null;     // legacy: older Traces carry the cause as English prose here;
                               // the engine no longer writes it

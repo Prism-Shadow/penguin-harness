@@ -19,7 +19,7 @@ import {
   slotDomId,
   contextualDockPage,
 } from "./session-app-dock";
-import { usePageLeft } from "./page-asked";
+import { holdWhatIsTyped, usePageLeft } from "./page-asked";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
@@ -92,7 +92,10 @@ const TAKES_NOTHING = {
   onPointerDownCapture: refuse,
   onMouseDownCapture: refuse,
   onClickCapture: refuse,
-  onFocusCapture: ({ target }: FocusEvent<HTMLElement>) => target.blur(),
+  onFocusCapture: ({ target }: FocusEvent<HTMLElement>) => {
+    target.blur();
+    holdWhatIsTyped();
+  },
 };
 
 /**
@@ -152,7 +155,7 @@ export function PageSlot({
   const focused = shown && layout.focus === id;
   const slotRef = useRef<HTMLDivElement>(null);
   // Still drawn, but left: the page that was pressed is on its way.
-  const left = usePageLeft(id) && shown;
+  const left = usePageLeft(page) && shown;
   useLayoutEffect(() => {
     const holder = document.activeElement;
     if (left && holder instanceof HTMLElement && slotRef.current?.contains(holder)) holder.blur();
