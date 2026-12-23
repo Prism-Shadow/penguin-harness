@@ -3842,11 +3842,22 @@
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
-  /* variant="raised": a filled card lifted off the page, the floating composer's card: the card
-     fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
-     button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
+  /* variant="raised": a conversation's box, told from the page by its fill alone at rest: the card
+     on a ground a step darker, with the soft edge. While the text has focus it comes a little
+     nearer: a firmer edge and one wide, faint shadow, mostly downward, faded in by the group's own
+     transition. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
-    @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 data-[control-disabled]:shadow-none;
+    --lift: color-mix(in srgb, var(--shadow-key) 36%, transparent);
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--edge-soft), 0 4px 20px transparent;
+
+    .dark & {
+      --lift: var(--shadow-key);
+    }
+
+    &:has(textarea:focus-visible) {
+      box-shadow: 0 0 0 1px var(--edge), 0 4px 20px var(--lift);
+    }
   }
 
   /* On the card the toolbar's controls are quiet ghost buttons: no edge or fill until hovered or
@@ -4054,12 +4065,12 @@
     }
 
     & > .pk-prompt-input-surface {
-      inset: calc(-1rem - var(--travel)) -1rem calc(var(--spacing) * 5.5 - 1px);
+      inset: calc(-1.5rem - var(--travel)) -1.5rem calc(var(--spacing) * 5.5 - 1px);
       overflow: clip;
       visibility: hidden;
 
       &::before {
-        inset: calc(1rem - 1px + var(--travel)) calc(1rem - 1px) calc(var(--travel) * -1);
+        inset: calc(1.5rem - 1px + var(--travel)) calc(1.5rem - 1px) calc(var(--travel) * -1);
         border-radius: var(--bar-radius) var(--bar-radius) 0 0;
         visibility: visible;
       }
