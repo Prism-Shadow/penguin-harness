@@ -103,14 +103,15 @@ function Layout() {
   const location = useLocation();
   const navigationType = useNavigationType();
   useRouteCanonical(location.pathname);
-  useRouteScroll(location);
+  // On the Harness Map a chosen place has an address of its own; the page stays where it is, and
+  // brings into sight itself what an address opens.
+  const onMap = /^\/map(\/|$)/.test(location.pathname);
+  useRouteScroll(onMap ? { ...location, key: `map${location.hash}` } : location);
   // After the route scroll: Back to a hub list puts it where the visitor left it.
   useListReturn(location, navigationType);
-  // The Harness Map is one screen high under the bar, over its own background, with no footer.
-  const onMap = /^\/map(\/|$)/.test(location.pathname);
 
   return (
-    <div className={`relative flex flex-col ${onMap ? "h-dvh overflow-hidden" : "min-h-full"}`}>
+    <div className="relative flex min-h-full flex-col">
       {!onMap && !location.pathname.startsWith("/rfcs") && <NeonBackground />}
       <AnnouncementBar />
       <SiteNav
@@ -118,10 +119,10 @@ function Layout() {
         pathname={location.pathname}
         renderLink={routeLink}
       />
-      <main className={onMap ? "min-h-0 flex-1" : "flex-1"}>
+      <main className="flex-1">
         <Outlet />
       </main>
-      {!onMap && <Footer />}
+      <Footer />
     </div>
   );
 }

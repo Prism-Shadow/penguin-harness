@@ -1,11 +1,6 @@
 /**
- * The Harness Map. The land is nearly without colour, so the one accent, the lit thread, is the
- * only thing that speaks. Regions are ruled, not boxed, and get a shade deeper towards the bottom:
- * from what people need, through what it can do, down to what everything rests on.
- *
- * Places are placed from their world box (`--x --y --w --h`) and the camera's scale (`--z`, on
- * the layer). Text keeps a readable size at every scale: it grows with the map between two
- * bounds, from the scale its place is first seen at (`--u`), and never under 12px.
+ * The Harness Map's page: a title, the tabs, one diagram and the details beside it. The diagrams'
+ * own look is in views/kit.css and in each view's file. Ink, lines and the accent are the site's.
  */
 .map {
   --map-sea: #f3f4f6;
@@ -26,9 +21,9 @@
   --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
   /* The app icons' corner, as at home-screen size. */
   --ui-radius-lg: 12px;
-  display: flex;
-  height: 100%;
-  flex-direction: column;
+  max-width: 90rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
   color: var(--map-ink);
   font-size: 0.875rem;
   line-height: 1.45;
@@ -55,87 +50,20 @@
   cursor: default;
 }
 
-/* ---------- The strip over the map ---------- */
-.map-toolbar {
+/* ---------- Title and tabs ---------- */
+.map-top {
   display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  height: 3.25rem;
-  padding: 0 1.25rem;
-  border-bottom: 1px solid var(--map-line);
-  background: var(--map-land);
-}
-.map-crumbs {
-  display: flex;
-  min-width: 0;
   align-items: center;
   gap: 0.75rem;
+  padding-top: 0.875rem;
 }
-.map-crumbs ol {
-  display: flex;
-  min-width: 0;
-  align-items: center;
+.map-top h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
 }
-.map-crumbs li {
-  display: flex;
-  min-width: 0;
-  flex-shrink: 1;
-  align-items: center;
-  white-space: nowrap;
-}
-.map-crumbs li:first-child {
-  flex-shrink: 0;
-}
-.map-crumbs li > :is(a, span) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.map-crumbs li > svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex-shrink: 0;
-  margin: 0 0.25rem;
+.map-top p {
+  flex: 1;
   color: var(--map-muted);
-}
-.map-crumbs h1 {
-  font-size: 1rem;
-  font-weight: 600;
-}
-.map-crumbs a {
-  color: var(--map-muted);
-}
-.map-crumbs a:hover {
-  color: var(--map-ink);
-}
-.map-crumbs [aria-current] {
-  font-weight: 600;
-}
-.map-crumbs > p {
-  overflow: hidden;
-  color: var(--map-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.map-about-button {
-  align-self: center;
-  padding: 0.25rem;
-  color: var(--map-muted);
-}
-.map-about-button:hover,
-.map-about-button[aria-pressed="true"] {
-  color: var(--map-ink);
-}
-.map-about-button svg {
-  width: 1rem;
-  height: 1rem;
-}
-.map-tools {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.25rem;
 }
 .map-search {
   display: flex;
@@ -143,14 +71,14 @@
   height: 2rem;
   align-items: center;
   gap: 0.5rem;
-  margin-right: 0.5rem;
   padding: 0 0.5rem 0 0.625rem;
-  border: 1px solid var(--map-line);
+  border: 1px solid var(--map-line-strong);
   border-radius: 6px;
+  background: var(--map-raised);
   color: var(--map-muted);
 }
 .map-search:hover {
-  border-color: var(--map-line-strong);
+  border-color: var(--map-muted);
 }
 .map-search span {
   flex: 1;
@@ -159,288 +87,121 @@
 .map-search kbd {
   font-size: 0.75rem;
 }
-.map-tool {
-  display: flex;
-  height: 2rem;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0 0.625rem;
-  border-radius: 6px;
-  color: var(--map-muted);
-  white-space: nowrap;
-}
-.map-tool:hover,
-.map-tool[aria-expanded="true"] {
-  background: var(--map-hover);
-  color: var(--map-ink);
-}
-:is(.map-search, .map-tool) svg {
+.map-search svg {
   width: 1rem;
   height: 1rem;
   flex-shrink: 0;
 }
-.map-menu {
-  position: relative;
+.map-tabs {
+  margin-top: 0.375rem;
+  border-bottom: 1px solid var(--map-line);
 }
-.map-menu-sheet {
-  position: absolute;
-  z-index: var(--layer-menu);
-  top: calc(100% + 6px);
-  right: 0;
-  width: 20rem;
-  max-width: calc(100vw - 2rem);
-  padding: 0.375rem;
-  border: 1px solid var(--map-line);
-  border-radius: 8px;
-  background: var(--map-raised);
-  box-shadow: var(--map-shadow);
-}
-.map-choices button,
-.map-switch {
+.map-tabs ul {
   display: flex;
-  width: 100%;
-  padding: 0.5rem 0.625rem;
-  border-radius: 6px;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.map-tabs a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 2px solid transparent;
+  color: var(--map-muted);
+  font-size: 0.9375rem;
   font-weight: 500;
-  text-align: left;
+  white-space: nowrap;
 }
-.map-choices button {
-  flex-direction: column;
+.map-tabs a:hover {
+  color: var(--map-ink);
 }
-.map-switch {
+.map-tabs a[aria-current] {
+  border-color: var(--map-lit);
+  color: var(--map-lit-ink);
+}
+/* The first three show how it works, the others what it is made from. */
+.map-tabs li:nth-child(4) {
+  margin-left: 0.75rem;
+  padding-left: 0.75rem;
+  background: linear-gradient(var(--map-line), var(--map-line)) left center / 1px 1rem no-repeat;
+}
+
+/* ---------- The diagram, and what stands beside it ---------- */
+.map-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21.5rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+.map-stage {
+  min-width: 0;
+}
+.map-says {
+  display: flex;
+  min-height: 2.5rem;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  color: var(--map-muted);
 }
-.map-choices button:hover,
-.map-switch:hover {
+.map-says label {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+.map-panel {
+  position: sticky;
+  top: 4.25rem;
+  max-height: calc(100dvh - 5rem);
+  margin-top: 2.5rem;
+  overflow-y: auto;
+  border: 1px solid var(--map-line);
+  border-radius: 8px;
+  background: var(--map-raised);
+  overscroll-behavior: contain;
+}
+.map-start {
+  padding: 0.875rem 1.125rem 1rem;
+}
+.map-start h2 {
+  font-weight: 600;
+}
+.map-examples ul {
+  margin: 0.375rem -0.5rem 0;
+}
+.map-examples button {
+  width: 100%;
+  padding: 0.5rem;
+  border-radius: 6px;
+  text-align: left;
+}
+.map-examples button:hover {
   background: var(--map-hover);
 }
-.map-menu-sheet small {
+.map-examples button span {
+  color: var(--map-lit-ink);
+  font-weight: 500;
+}
+.map-examples small {
   display: block;
   margin-top: 0.125rem;
   color: var(--map-muted);
   font-size: 0.8125rem;
-  font-weight: 400;
 }
-.map-switch input {
-  position: relative;
-  width: 1.875rem;
-  height: 1.125rem;
-  flex-shrink: 0;
-  appearance: none;
-  border-radius: 999px;
-  background: var(--map-line-strong);
-  transition: background 150ms;
+.map-colours {
+  margin-top: 1rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--map-line);
 }
-.map-switch input::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 0.875rem;
-  height: 0.875rem;
-  border-radius: 50%;
-  background: #fff;
-  content: "";
-  transition: translate 150ms;
+.map-elsewhere {
+  margin-top: 0.5rem;
 }
-.map-switch input:checked {
-  background: var(--color-brand-600);
-}
-.map-switch input:checked::after {
-  translate: 0.75rem 0;
-}
-
-/* ---------- The stage ---------- */
-.map-body {
-  position: relative;
-  min-height: 0;
-  flex: 1;
-  overflow: hidden;
-  background: var(--map-sea);
-}
-.map-stage {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  outline: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.map-stage[data-dragging] {
-  cursor: grabbing;
-}
-.map-layer {
-  --z: 1;
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 0;
-  height: 0;
-  will-change: transform;
-}
-.map-sheet,
-.map-place {
-  position: absolute;
-  width: calc(var(--w) * var(--z) * 1px);
-  height: calc(var(--h) * var(--z) * 1px);
-}
-.map-sheet {
-  background: var(--map-land);
-  box-shadow:
-    0 0 0 1px var(--map-line),
-    var(--map-shadow);
-}
-.map-place {
-  /* How much larger the map is than when this place came into view. */
-  --k: calc(var(--z) / var(--u));
-  --pad: clamp(8px, calc(var(--k) * 10px), 16px);
-  --small: clamp(12px, calc(var(--k) * 12px), 13px);
-  top: calc(var(--y) * var(--z) * 1px);
-  left: calc(var(--x) * var(--z) * 1px);
-  /* No fill mode: a place at rest is no layer of its own, so its heading can lie over the lines. */
-  animation: fade-in 160ms ease-out;
-}
-.map-place:is([data-role="tile"], [data-role="cell"]):not([data-face="open"]) {
-  z-index: 2;
-}
-.map-face {
-  position: absolute;
-  inset: 0;
-  display: block;
-  overflow: hidden;
-  padding: var(--pad);
-  color: inherit;
-  cursor: default;
-}
-.map-place:is([data-role="region"], [data-role="main"], [data-role="group"], [data-face="open"])
-  > .map-face {
-  z-index: 3;
-}
-.map-place[data-face="open"] > .map-face {
-  bottom: auto;
-  height: calc(var(--head) * var(--z) * 1px);
-}
-.map .map-face:focus-visible {
-  outline: 2px solid var(--map-lit);
-  outline-offset: -2px;
-}
-.map-name {
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-  font-size: clamp(13px, calc(var(--k) * 15px), 17px);
-  font-weight: 600;
-  line-height: 1.3;
-}
-.map-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-.map-icon {
-  width: 1.25em;
-  height: 1.25em;
-  flex-shrink: 0;
-  color: var(--map-muted);
-}
-.map-line {
-  display: -webkit-box;
-  margin-top: 0.25em;
-  overflow: hidden;
-  color: var(--map-muted);
-  font-size: clamp(12px, calc(var(--k) * 12px), 14px);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-.map-stat {
-  position: absolute;
-  top: var(--pad);
-  right: var(--pad);
-  color: var(--map-muted);
-  font-size: clamp(12px, calc(var(--k) * 12px), 14px);
-  text-align: right;
-  white-space: nowrap;
-}
-.map-stat b {
-  color: var(--map-ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-/* What a closed place holds, by name, while its places have no room of their own. */
-.map-holds {
-  --chip: var(--small);
-  display: flex;
-  overflow: hidden;
-  flex-wrap: wrap;
-  gap: calc(var(--chip) * 0.45);
-  margin-top: 10px;
-}
-.map-holds > span {
-  max-width: 100%;
-  overflow: hidden;
-  padding: 0 0.5em;
-  border: 1px solid var(--map-line);
-  border-radius: 4px;
-  color: var(--map-muted);
-  font-size: var(--chip);
-  line-height: 1.7;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-:root.dark .map-holds > span {
-  border-color: var(--map-line-strong);
-}
-.map-holds > span[data-lit] {
-  border-color: transparent;
-  background: var(--map-lit-land);
+.map-elsewhere a {
   color: var(--map-lit-ink);
+  text-underline-offset: 2px;
 }
-/* Where a place is in the code, on its own card. */
-.map-code {
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
-  color: var(--map-muted);
-  font-size: var(--small);
-}
-.map-code > span > span,
-.map-code code {
-  display: block;
-}
-.map-code code {
-  overflow-wrap: anywhere;
-  color: var(--map-ink);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-}
-.map-code i {
-  margin-left: 0.75em;
-  color: var(--map-muted);
-  font-style: normal;
-}
-/* What it goes with: a plugin, a command, a capability. */
-.map-ties {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(var(--small) * 0.45) calc(var(--small) * 1.1);
-  margin-top: 10px;
-  color: var(--map-muted);
-  font-size: var(--small);
-  line-height: 1.7;
-}
-.map-tie {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--map-ink);
-  white-space: nowrap;
-}
-.map-tie:hover {
-  color: var(--map-lit-ink);
+.map-elsewhere a:hover {
+  text-decoration: underline;
 }
 .map-status {
   flex-shrink: 0;
@@ -453,497 +214,9 @@
   white-space: nowrap;
 }
 
-/* Regions: ruled, each row of the map a shade deeper. */
-.map-place:is([data-role="region"], [data-role="main"]) {
-  box-shadow: 0 0 0 0.5px var(--map-line);
-}
-.map-place:is(
-    [data-region="libraries"],
-    [data-region="engine"],
-    [data-region="extensions"]
-  )[data-role="region"] {
-  background: var(--map-land-carry);
-}
-.map-place:is([data-region="rules"], [data-region="repositories"])[data-role="region"] {
-  background: var(--map-land-keep);
-}
-.map-place[data-role="region"] {
-  --pad: clamp(10px, calc(var(--z) * 18px), 26px);
-}
-.map-place[data-role="region"] .map-name {
-  font-size: clamp(13px, calc(var(--z) * 16px), 30px);
-}
-/* Open, a heading keeps in line with what is under it. */
-.map-place[data-face="open"]:not([data-role="main"], [data-role="group"]) {
-  --pad: calc(var(--p) * var(--z) * 1px);
-}
-.map-place[data-face="open"]:not([data-role="main"], [data-role="group"]) .map-line {
-  font-size: clamp(12px, calc(var(--z) / var(--o) * 13px), 18px);
-  -webkit-line-clamp: 1;
-}
-.map-place[data-face="open"][data-role="region"] .map-line {
-  font-size: clamp(12px, calc(var(--z) * 12px), 16px);
-}
-.map-place[data-face="open"]:is([data-role="tile"], [data-role="cell"]) .map-name {
-  font-size: clamp(16px, calc(var(--z) / var(--o) * 18px), 26px);
-}
-/* A place on a phone is wider than the screen once open: its sentence is not. */
-.map-stage[data-tall] .map-place[data-face="open"][data-role="region"] .map-line {
-  max-width: 20rem;
-  -webkit-line-clamp: 2;
-}
-/* A flat place keeps its heading in a column, left of what it holds. */
-.map-place[data-face="open"][data-beside] > .map-face {
-  bottom: 0;
-  width: calc(var(--head) * var(--z) * 1px);
-  height: auto;
-}
-.map-place[data-face="open"][data-beside]:not([data-role="main"]) .map-line {
-  -webkit-line-clamp: 4;
-}
-.map-place[data-face="open"][data-beside] .map-stat {
-  position: static;
-  display: block;
-  margin-top: 0.5rem;
-  text-align: left;
-}
-.map-place[data-face="open"][data-beside] > .map-meters {
-  top: auto;
-  right: auto;
-  bottom: var(--pad);
-  left: var(--pad);
-}
-.map-place[data-role="main"] {
-  --pad: clamp(10px, calc(var(--z) * 18px), 26px);
-}
-.map-place[data-role="main"] .map-face {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  padding-top: calc(var(--pad) * 0.9);
-}
-.map-place[data-role="main"] .map-name {
-  font-size: clamp(15px, calc(var(--z) * 22px), 32px);
-  white-space: nowrap;
-}
-.map-place[data-role="main"] .map-line {
-  font-size: clamp(12px, calc(var(--z) * 14px), 17px);
-  -webkit-line-clamp: 1;
-}
-.map-place[data-role="main"] .map-stat {
-  top: calc(var(--pad) * 1.15);
-}
-/* On the phone's tall sheet its sentence goes under its name. */
-.map-stage[data-tall] .map-place[data-role="main"] .map-face {
-  display: block;
-}
-.map-stage[data-tall] .map-place[data-role="main"] .map-line {
-  font-size: clamp(12px, calc(var(--z) * 13px), 17px);
-  -webkit-line-clamp: 2;
-}
-.map-place[data-role="group"] > .map-face {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding: 0;
-}
-.map-place[data-role="group"] .map-name {
-  flex-shrink: 0;
-  font-size: clamp(12px, calc(var(--z) * 13px), 22px);
-}
-.map-place[data-role="group"] .map-line {
-  margin: 0;
-  font-size: clamp(12px, calc(var(--z) * 12px), 15px);
-  -webkit-line-clamp: 1;
-}
-
-/* A capability: its app's icon and its name, until there is room for its sentence. */
-.map-place[data-role="tile"] {
-  --pad: clamp(8px, calc(var(--k) * 10px), 14px);
-  border-radius: 8px;
-}
-.map-place[data-role="tile"]:not([data-face="name"]) {
-  background: var(--map-tile);
-}
-.map-place[data-role="tile"] .map-name {
-  gap: clamp(6px, calc(var(--k) * 10px), 12px);
-  font-size: clamp(12px, calc(var(--k) * 15px), 22px);
-}
-.map-place[data-role="tile"] .map-title {
-  overflow-wrap: normal;
-}
-.map-place[data-role="tile"][data-face="name"] .map-name {
-  height: 100%;
-}
-.map-place[data-role="tile"][data-face="name"] .map-face {
-  padding: 0 clamp(3px, calc(var(--k) * 6px), 12px);
-}
-/* On a narrow canvas its icon stands over its name, as on a home screen. */
-.map-place[data-stacked][data-face="name"] .map-name {
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.3em;
-  text-align: center;
-  white-space: nowrap;
-}
-.map-place[data-role="cell"] {
-  border: 1px solid var(--map-line);
-  border-radius: 6px;
-  background: var(--map-cell);
-}
-.map-place[data-role="cell"][data-face="name"] .map-name {
-  height: 100%;
-}
-.map-place[data-role="cell"][data-face="name"] .map-face {
-  padding: 0 var(--pad);
-}
-.map-place[data-status="planned"] {
-  border: 1px dashed var(--map-line-strong);
-  background: transparent;
-}
-.map-place:is([data-role="tile"], [data-role="cell"], [data-role="region"]):not(
-    [data-face="open"]
-  ):hover {
-  background: var(--map-hover);
-}
-
-/* ---------- The thread ---------- */
-.map-place > * {
-  transition: opacity 180ms;
-}
-.map-place[data-dim]:not([data-face="open"]) > * {
-  opacity: 0.38;
-}
-.map-place[data-dim] [data-app-tile] {
-  filter: saturate(0.4);
-}
-.map-place[data-lit]:not([data-face="open"]) {
-  background: var(--map-lit-land);
-  color: var(--map-lit-ink);
-}
-.map-place[data-lit]:not([data-face="open"]) :is(.map-icon, .map-line) {
-  color: inherit;
-}
-.map-place[data-selected]:not([data-face="open"]) {
-  box-shadow: 0 0 0 2px var(--map-lit);
-}
-/* A closed region names what is in it, on one line from afar; on a thread, what is lit in it. */
-.map-slot {
-  position: absolute;
-  z-index: 3;
-  right: 0;
-  left: calc(var(--pad) - 0.5em);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 0.4em;
-  font-size: clamp(12px, calc(var(--z) * 13px), 14px);
-  line-height: 1.6;
-}
-.map-slot > * {
-  padding: 0 0.5em;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-.map-slot > [data-more] {
-  color: var(--map-muted);
-}
-.map-slot > a:hover {
-  background: var(--map-line);
-}
-.map-slot[data-lit] > :not([data-more]) {
-  background: var(--map-lit-land);
-  color: var(--map-lit-ink);
-}
-.map-slot[data-lit] > a:hover {
-  background: var(--map-lit);
-  color: var(--map-land);
-}
-/* How to reach an open capability from outside, beside its heading. */
-.map-reach {
-  position: absolute;
-  z-index: 3;
-  top: var(--pad);
-  right: var(--pad);
-  display: grid;
-  max-width: 50%;
-  gap: 4px 0.75rem;
-  grid-template-columns: auto auto;
-  font-size: 0.8125rem;
-}
-.map-face > .map-reach {
-  position: static;
-  max-width: none;
-  margin-top: 12px;
-  grid-template-columns: auto 1fr;
-  font-size: var(--small);
-}
-.map-reach > span {
-  display: contents;
-}
-.map-reach > span > :first-child {
-  color: var(--map-muted);
-}
-.map-reach [data-code] {
-  overflow-wrap: anywhere;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-}
-/* A band of the libraries: ruled over its whole width, its name in the column left of its cards. */
-.map-band {
-  position: absolute;
-  top: calc(var(--y) * var(--z) * 1px);
-  left: calc(var(--x) * var(--z) * 1px);
-  width: calc(var(--w) * var(--z) * 1px);
-  height: calc(var(--h) * var(--z) * 1px);
-  pointer-events: none;
-}
-.map-band + .map-band::before {
-  position: absolute;
-  top: -9px;
-  right: 0;
-  left: 0;
-  border-top: 1px solid var(--map-line);
-  content: "";
-}
-.map-band > :is(b, span) {
-  display: block;
-  width: 122px;
-}
-.map-band > b {
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-.map-band > span {
-  margin-top: 0.125rem;
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-}
-.map-stage[data-tall] .map-band > :is(b, span) {
-  width: auto;
-}
-/* The map is answering now: its own introduction steps aside for the lines. */
-.map-stage[data-thread] .map-place[data-role="main"] .map-line {
-  opacity: 0;
-}
-.map-lines {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
-  overflow: visible;
-  pointer-events: none;
-}
-.map-lines g {
-  transform: scale(var(--z));
-}
-.map-lines path {
-  fill: none;
-  stroke: var(--map-lit);
-  stroke-width: 1.75px;
-  vector-effect: non-scaling-stroke;
-}
-.map-lines path:not([data-leg]) {
-  animation: fade-in 240ms ease-out both;
-}
-.map-lines path[data-leg="ahead"] {
-  stroke-dasharray: 2 5;
-  stroke-linecap: round;
-}
-.map-dot {
-  position: absolute;
-  z-index: 3;
-  top: calc(var(--y) * var(--z) * 1px - 3px);
-  left: calc(var(--x) * var(--z) * 1px - 3px);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--map-lit);
-  pointer-events: none;
-}
-/* On the corner of its place, half of it outside: it never lies on the name. */
-.map-step {
-  position: absolute;
-  z-index: 1;
-  top: -0.6875rem;
-  right: -0.6875rem;
-  display: grid;
-  width: 1.375rem;
-  height: 1.375rem;
-  place-items: center;
-  border: 1.5px solid var(--map-lit);
-  border-radius: 50%;
-  background: var(--map-land);
-  color: var(--map-lit-ink);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-.map-place[data-step="current"] .map-step {
-  background: var(--map-lit);
-  color: var(--map-land);
-}
-
-/* ---------- Size against limit ---------- */
-/* In the place of the region's own number. */
-.map-meters {
-  position: absolute;
-  z-index: 3;
-  top: var(--pad);
-  right: var(--pad);
-  display: flex;
-  gap: 1.25rem;
-  color: var(--map-muted);
-  font-size: clamp(12px, calc(var(--k) * 12px), 15px);
-  pointer-events: none;
-}
-.map-meter {
-  display: block;
-  white-space: nowrap;
-}
-.map-meter b {
-  color: var(--map-ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.map-meter-track {
-  display: block;
-  height: 3px;
-  margin-top: 4px;
-  border-radius: 2px;
-  background: var(--map-line);
-}
-.map-meter-track span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--map-ink);
-}
-/* How large one library, package or plugin is, against the largest of its kind. */
-.map-size {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  background: var(--map-line);
-  pointer-events: none;
-}
-.map-size span {
-  display: block;
-  height: 100%;
-  background: var(--map-muted);
-}
-.map-later {
-  display: block;
-  color: var(--map-muted);
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-
-/* ---------- In the corner ---------- */
-.map-corner {
-  position: absolute;
-  z-index: 4;
-  bottom: 11px;
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  pointer-events: none;
-}
-.map-zoom {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid var(--map-line);
-  border-radius: 6px;
-  background: var(--map-raised);
-  pointer-events: auto;
-}
-.map-zoom button {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  color: var(--map-muted);
-}
-.map-zoom button + button {
-  border-left: 1px solid var(--map-line);
-}
-.map-zoom button:hover {
-  background: var(--map-hover);
-  color: var(--map-ink);
-}
-.map-zoom svg {
-  width: 1rem;
-  height: 1rem;
-}
-.map-minimap {
-  visibility: hidden;
-  overflow: hidden;
-  border: 1px solid var(--map-line);
-  border-radius: 6px;
-  background: var(--map-raised);
-  opacity: 0;
-  transition:
-    opacity 180ms,
-    visibility 180ms;
-}
-.map-minimap[data-shown],
-.map-corner:hover .map-minimap {
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-}
-.map-minimap svg {
-  display: block;
-  width: 11.5rem;
-  max-height: 14rem;
-}
-.map-minimap rect {
-  fill: var(--map-land);
-  stroke: var(--map-line-strong);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-}
-.map-minimap rect[data-here] {
-  fill: var(--map-tile);
-}
-.map-minimap .map-minimap-frame {
-  fill: var(--map-lit-land);
-  stroke: var(--map-lit);
-  stroke-width: 1.5px;
-}
-.map-hint {
-  position: absolute;
-  z-index: 4;
-  bottom: 17px;
-  left: 1.25rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-  pointer-events: none;
-}
-.map-hint svg {
-  width: 1rem;
-  height: 1rem;
-}
-
 /* ---------- The panel ---------- */
-.map-panel {
-  position: absolute;
-  z-index: 5;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 368px;
-  overflow-y: auto;
-  border-left: 1px solid var(--map-line);
-  background: var(--map-raised);
-  overscroll-behavior: contain;
-}
 .map-detail {
-  padding: 1rem 1.25rem 2rem;
+  padding: 0.875rem 1.125rem 1.5rem;
 }
 .map-detail-top {
   display: flex;
@@ -983,24 +256,6 @@
   margin-top: 0.375rem;
   color: var(--map-muted);
   text-wrap: pretty;
-}
-.map-enter {
-  display: inline-flex;
-  height: 2rem;
-  align-items: center;
-  gap: 0.375rem;
-  margin-top: 0.875rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 6px;
-  font-weight: 500;
-}
-.map-enter:hover {
-  background: var(--map-hover);
-}
-.map-enter svg {
-  width: 0.875rem;
-  height: 0.875rem;
 }
 .map-about {
   margin-top: 1rem;
@@ -1250,151 +505,54 @@
   color: var(--map-land);
 }
 
-/* ---------- The list ---------- */
-.map-body[data-view="outline"] {
-  background: var(--map-land);
-}
-.map-outline {
-  height: 100%;
-  overflow-y: auto;
-  padding: 1rem 1.25rem 3rem;
-}
-.map-body[data-view="outline"][data-panel] .map-outline {
-  margin-right: 368px;
-}
-.map-outline > ul {
-  max-width: 48rem;
-  margin: 0 auto;
-}
-.map-outline ul ul {
-  padding-left: 1.5rem;
-}
-.map-outline li[data-depth="0"] + li[data-depth="0"] {
-  margin-top: 0.375rem;
-  padding-top: 0.375rem;
-  border-top: 1px solid var(--map-line);
-}
-.map-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.25rem;
-  padding: 0.375rem 0.375rem 0.375rem 0;
-  border-radius: 6px;
-}
-.map-row[data-selected] {
-  background: var(--map-lit-land);
-}
-.map-row > button,
-.map-row-space {
-  width: 1.5rem;
-  height: 1.375rem;
-  flex-shrink: 0;
-}
-.map-row > button {
-  display: grid;
-  place-items: center;
-  color: var(--map-muted);
-}
-.map-row > button svg {
-  width: 1rem;
-  height: 1rem;
-  transition: rotate 150ms;
-}
-.map-row > button[aria-expanded="true"] svg {
-  rotate: 90deg;
-}
-.map-row > [data-app-tile] {
-  margin-right: 0.5rem;
-}
-.map-row-text {
-  min-width: 0;
-  flex: 1;
-}
-.map-row-text > span:last-child {
-  display: block;
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-}
-.map-row .map-place-link {
-  color: var(--map-ink);
-  font-weight: 500;
-}
-.map-outline li[data-depth="0"] > .map-row .map-place-link {
-  font-size: 1rem;
-  font-weight: 600;
-}
-.map-row-stat {
-  flex-shrink: 0;
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-}
-.map-row-stat b {
-  color: var(--map-ink);
-  font-weight: 600;
-}
-
 /* ---------- Smaller screens ---------- */
+/* Beside the diagram there is no room: what is chosen opens over its right side. */
 @media (max-width: 1179px) {
-  .map-search {
-    width: 9rem;
+  .map-body {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .map-tool span,
-  .map-crumbs > p {
-    display: none;
-  }
-}
-@media (min-width: 900px) and (max-width: 1179px) {
   .map-panel {
-    width: 320px;
+    position: static;
+    max-height: none;
+    margin-top: 0;
   }
-  .map-body[data-view="outline"][data-panel] .map-outline {
-    margin-right: 320px;
-  }
-}
-@media (max-width: 899px) {
-  .map-panel {
-    top: auto;
-    width: 100%;
-    height: 46%;
-    border-top: 1px solid var(--map-line);
-    border-left: 0;
-  }
-  .map-body[data-view="outline"][data-panel] .map-outline {
-    height: 54%;
-    margin-right: 0;
-  }
-}
-@media (max-width: 639px) {
-  .map-toolbar {
-    gap: 0.5rem;
-    padding: 0 0.75rem;
-  }
-  .map-search {
-    width: 2rem;
-    justify-content: center;
-    margin: 0;
-    border: 0;
-  }
-  .map-search :is(span, kbd),
-  .map-hint {
-    display: none;
-  }
-  /* Where the reader is and what holds it; the rest of the way is a zoom out. */
-  .map-crumbs li:not(:nth-last-child(-n + 2)),
-  .map-crumbs li:nth-last-child(2) > svg {
-    display: none;
-  }
-  .map-crumbs li:nth-last-child(2) > a {
-    max-width: 5.5rem;
-  }
-  .map-outline {
-    padding: 0.75rem 0.75rem 2rem;
-  }
-  .map-menu-sheet {
+  .map-body[data-panel] .map-panel {
     position: fixed;
-    top: auto;
-    right: 0.75rem;
-    left: 0.75rem;
+    z-index: 20;
+    top: 3.5rem;
+    right: 0;
+    bottom: 0;
+    width: 21.5rem;
+    max-height: none;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    box-shadow: var(--map-shadow);
+  }
+}
+@media (max-width: 767px) {
+  .map {
+    padding: 0 1rem 2rem;
+  }
+  .map-search {
     width: auto;
+  }
+  .map-search kbd,
+  .map-top p {
+    display: none;
+  }
+  .map-search {
+    margin-left: auto;
+  }
+  .map-body[data-panel] .map-panel {
+    top: auto;
+    left: 0;
+    width: auto;
+    height: 52dvh;
+    border-width: 1px 0 0;
+    border-radius: 12px 12px 0 0;
+  }
+  /* The chosen box can be scrolled clear of the sheet. */
+  .map-body[data-panel] {
+    padding-bottom: 52dvh;
   }
 }

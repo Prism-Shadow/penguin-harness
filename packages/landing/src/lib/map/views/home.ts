@@ -1,0 +1,28 @@
+/** The view a place opens in when its address names none: the one whose question it answers. */
+import type { NodeSummary } from "../../../../../docs/map/src/types";
+import type { ViewId } from "./types";
+
+/** By the beginning of its id; the longest that fits counts. */
+const HOMES: Readonly<Record<string, ViewId>> = {
+  scenarios: "architecture",
+  entrances: "architecture",
+  "entrances/cli/": "code",
+  capabilities: "architecture",
+  libraries: "code",
+  engine: "code",
+  "engine/task": "task",
+  "engine/disk": "runtime",
+  "engine/update": "release",
+  extensions: "ecosystem",
+  rules: "conventions",
+  "rules/release": "release",
+  repositories: "ecosystem",
+};
+
+export function homeOf({ id }: Pick<NodeSummary, "id">): ViewId {
+  const fits = Object.keys(HOMES).filter(
+    (start) => id === start || id.startsWith(start.endsWith("/") ? start : `${start}/`),
+  );
+  const nearest = fits.sort((a, b) => b.length - a.length)[0];
+  return nearest === undefined ? "architecture" : HOMES[nearest]!;
+}

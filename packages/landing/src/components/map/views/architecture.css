@@ -1,0 +1,53 @@
+/** The stack: full-width layers, the boxes in each of one size, the extensions beside three of them. */
+.mv-architecture,
+.mv-lower > div {
+  display: grid;
+  gap: 0.5rem;
+}
+.mv-architecture .mv-boxes {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.mv-needs .mv-box,
+.mv-ways .mv-box {
+  min-height: 2.375rem;
+  font-size: 0.875rem;
+}
+.mv-abilities > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+.mv-abilities h3 {
+  padding: 0 0.125rem 0.25rem;
+  font-size: 0.8125rem;
+}
+.mv-abilities .mv-boxes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+.mv-abilities .mv-box {
+  min-height: 2.75rem;
+  justify-content: flex-start;
+  text-align: left;
+}
+.mv-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9.5rem;
+  gap: 0.5rem;
+}
+.mv-parts .mv-boxes {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+/* Beside the three lowest layers, as high as they are together. */
+.mv-side {
+  display: flex;
+  flex-direction: column;
+}
+.mv-side .mv-boxes {
+  flex: 1;
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+}

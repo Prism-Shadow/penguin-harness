@@ -1,10 +1,10 @@
-/** Directions: a worked example as a list of steps beside the map, which moves along. */
+/** A worked example as numbered steps; the diagram beside it carries the same numbers. */
 import { useEffect, useRef } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import type { Journey } from "../../../../docs/map/src/types";
-import type { NodeIndex } from "../../lib/map/thread";
+import type { NodeIndex } from "../../lib/map/views/types";
 import { S } from "../../lib/strings";
-import { MapIcon } from "./map-icon";
+import { PanelHead } from "./panel";
 import { PlaceLink } from "./place-link";
 
 export function ExamplePanel({
@@ -30,23 +30,13 @@ export function ExamplePanel({
   const last = journey.steps.length;
   return (
     <div className="map-detail map-example">
-      <header>
-        <div className="map-detail-top">
-          <p>{S.map.example.kind}</p>
-          <button
-            type="button"
-            aria-label={S.map.example.close}
-            title={S.map.example.close}
-            onClick={onClose}
-          >
-            <MapIcon name="cross" />
-          </button>
-        </div>
-        <h2>
-          <span>{journey.title[locale]}</span>
-        </h2>
-        <p className="map-detail-line">{journey.line[locale]}</p>
-      </header>
+      <PanelHead
+        kind={S.map.example.kind}
+        close={S.map.example.close}
+        onClose={onClose}
+        title={<span>{journey.title[locale]}</span>}
+        line={journey.line[locale]}
+      />
       <ol ref={list} className="map-steps">
         {journey.steps.map((one, index) => {
           const place = nodes.get(one.node);
