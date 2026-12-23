@@ -14,7 +14,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import {
   Button,
@@ -30,7 +29,6 @@ import {
   SearchInput,
   Spinner,
   cn,
-  useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { ApiError, S, api, apiErrorText, formatBytes } from "@prismshadow/penguin-web/internal";
 import type { StoredFont } from "@prismshadow/penguin-server/api";
@@ -329,7 +327,8 @@ export function FontDialog({
         <DialogHeader>
           <DialogTitle>{words.title[kind]}</DialogTitle>
         </DialogHeader>
-        <Middle>
+        {/* All between the title and the buttons moves together where a window is too low for it. */}
+        <DialogBody className="flex flex-1 flex-col gap-4">
           <FileUpload
             className="shrink-0"
             value={[]}
@@ -375,7 +374,7 @@ export function FontDialog({
               </p>
             )}
           </FileUpload>
-          <DialogBody className="min-h-20 flex-1">
+          <DialogBody aria-label={S.settings.fonts} className="min-h-20 flex-1">
             <div
               ref={list}
               id={`${id}-list`}
@@ -440,9 +439,8 @@ export function FontDialog({
             busy={busy}
             onDelete={() => setDeleting(true)}
           />
-        </Middle>
-        {/* Side by side on a phone too: stacked, they take a row from the list. */}
-        <DialogFooter className="flex-row justify-end">
+        </DialogBody>
+        <DialogFooter>
           <DialogClose render={<Button variant="outline" disabled={busy} />}>
             {S.common.cancel}
           </DialogClose>
@@ -543,19 +541,6 @@ const FontRow = memo(function FontRow({
   );
 });
 
-/** All between the title and the buttons, which moves together where a window is too low for it. */
-function Middle({ children }: { children: ReactNode }) {
-  const scroller = useScrollFade<HTMLDivElement>("y");
-  return (
-    <div
-      ref={scroller}
-      className="-mx-4 -my-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-1 scroll-fade-y [--scroll-fade-size:--spacing(6)]"
-    >
-      {children}
-    </div>
-  );
-}
-
 /** The chosen font in a line of its text, and what it would do. */
 function Outcome({
   kind,
@@ -581,57 +566,50 @@ function Outcome({
 }) {
   const words = S.settings.ownFont;
   const family = font === null ? themeFont : SAMPLE_FACE;
-  const scroller = useScrollFade<HTMLDivElement>("y");
   return (
-    <div className="flex shrink-0 basis-36 flex-col border-t border-border">
-      <div
-        ref={scroller}
-        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3 scroll-fade-y [--scroll-fade-size:--spacing(6)]"
-      >
-        <div className="flex min-h-7 shrink-0 items-start justify-between gap-2">
-          <p
-            aria-hidden
-            className="min-w-0 text-xl leading-snug break-words"
-            style={{
-              fontFamily: drawnIn(family, themeFont),
-              zoom: check ? check.scale / 100 : 1,
-            }}
-          >
-            {words.sample[kind]}
-          </p>
-          {/* A font of one's own is deleted here, beside what it looks like. */}
-          {font?.file !== undefined && size !== undefined && (
-            <IconAction label={words.remove(font.label)} disabled={busy} onClick={onDelete}>
-              <Trash2Icon />
-            </IconAction>
-          )}
-        </div>
-        <div
-          role="status"
-          className="flex shrink-0 flex-col gap-1 text-xs text-pretty text-muted-foreground"
+    // One height, whatever it has to say.
+    <DialogBody aria-label={font?.label ?? themeFont} className="flex h-36 shrink-0 flex-col gap-2">
+      <div className="flex min-h-7 shrink-0 items-start justify-between gap-2">
+        <p
+          aria-hidden
+          className="min-w-0 text-xl leading-snug break-words"
+          style={{
+            fontFamily: drawnIn(family, themeFont),
+            zoom: check ? check.scale / 100 : 1,
+          }}
         >
-          {font === null ? (
-            <p>{words.pick}</p>
-          ) : check === undefined ? (
-            slow && <p>{words.checking}</p>
-          ) : check === null ? (
-            <p className="text-destructive">
-              {font.file === undefined
-                ? words.notInstalled(font.label)
-                : words.notAFont(font.label)}
-            </p>
-          ) : (
-            fontNotes(kind, bold === undefined ? font : { ...font, bold }, check, size).map(
-              (note) => (
-                <p key={note.text} className={cn(note.warn && "text-foreground")}>
-                  {note.text}
-                </p>
-              ),
-            )
-          )}
-        </div>
+          {words.sample[kind]}
+        </p>
+        {/* A font of one's own is deleted here, beside what it looks like. */}
+        {font?.file !== undefined && size !== undefined && (
+          <IconAction label={words.remove(font.label)} disabled={busy} onClick={onDelete}>
+            <Trash2Icon />
+          </IconAction>
+        )}
       </div>
-    </div>
+      <div
+        role="status"
+        className="flex shrink-0 flex-col gap-1 text-xs text-pretty text-muted-foreground"
+      >
+        {font === null ? (
+          <p>{words.pick}</p>
+        ) : check === undefined ? (
+          slow && <p>{words.checking}</p>
+        ) : check === null ? (
+          <p className="text-destructive">
+            {font.file === undefined ? words.notInstalled(font.label) : words.notAFont(font.label)}
+          </p>
+        ) : (
+          fontNotes(kind, bold === undefined ? font : { ...font, bold }, check, size).map(
+            (note) => (
+              <p key={note.text} className={cn(note.warn && "text-foreground")}>
+                {note.text}
+              </p>
+            ),
+          )
+        )}
+      </div>
+    </DialogBody>
   );
 }
 
