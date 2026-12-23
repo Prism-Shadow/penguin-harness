@@ -264,19 +264,21 @@ describe("Writer", () => {
       // Occupy the date-dir path with a regular file so mkdir (and the append) must fail.
       const dateDirPath = join(tracesDir, "2026-01-09");
       await writeFile(dateDirPath, "blocker", "utf8");
+      const opening = meta();
       const results = await Promise.allSettled([
-        writer.write(meta()),
+        writer.write(opening),
         writer.write(assistantText("also blocked")),
       ]);
       // Each failure surfaces to its own caller (callers log it as best-effort)...
       expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
 
-      // ...and the chain is not wedged: once the cause clears, later writes land normally.
+      // ...and the chain is not wedged: once the cause clears, later writes land normally, behind
+      // the session_meta the file opens with. No resume could read the file without it.
       await rm(dateDirPath);
       const recovered = assistantText("after recovery");
       await writer.write(recovered);
       const rows = await readTrace(writer.currentPath());
-      expect(rows).toEqual([recovered]);
+      expect(rows).toEqual([opening, recovered]);
     });
   });
 
@@ -329,6 +331,37 @@ describe("Writer", () => {
       // The torn half-record is skipped as malformed; both intact records survive.
       expect(parseTraceLines(raw)).toEqual([first, healed]);
     });
+
+    it.each([0, 40])(
+      "writes a session_meta that failed at byte %i ahead of the next record",
+      async (at) => {
+        const writer = new Writer({ tracesDir, sessionId: SESSION_ID, date: new Date(2026, 0, 9) });
+        const opening = meta();
+        const proto = await fileHandleProto(tracesDir);
+        const originalWrite = proto.write;
+        const writeSpy = vi.spyOn(proto, "write");
+        try {
+          if (at > 0)
+            writeSpy.mockImplementationOnce(function (this: unknown, ...args: unknown[]) {
+              return originalWrite.call(this, args[0], args[1], at);
+            });
+          writeSpy.mockImplementationOnce(() => Promise.reject(new Error("ENOSPC")));
+          await expect(writer.write(opening)).rejects.toThrow(/ENOSPC/);
+        } finally {
+          writeSpy.mockRestore();
+        }
+        const answer = assistantText("written once there was room");
+        await writer.write(answer);
+        await writer.write(answer);
+        const raw = await readFile(writer.currentPath(), "utf8");
+        expect(parseTraceLines(raw)).toEqual([opening, answer, answer]);
+
+        // The next file opens with its own.
+        await writer.rotate();
+        await writer.write(answer);
+        expect(await readTrace(writer.currentPath())).toEqual([answer]);
+      },
+    );
 
     it("bails out of a zero-progress write and appends cleanly afterwards (nothing reached the file)", async () => {
       const writer = new Writer({

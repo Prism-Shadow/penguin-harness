@@ -97,7 +97,9 @@ function isRecordable(msg: AmspRecord): boolean {
  * it blocks this instance's chain until it settles — deliberate head-of-line blocking, because
  * ordering cannot be preserved around an append whose outcome is still unknown. Callers
  * (context_engine, Session) already treat Trace writes as best-effort and log the surfaced
- * error.
+ * error. A record that failed is not written again, with one exception: the `session_meta` a file
+ * opens with. Without it nothing in the file can be resumed, so it goes in ahead of the next
+ * record (a full disk that has room again).
  */
 export class Writer {
   private readonly tracesDir: string;
@@ -109,6 +111,8 @@ export class Writer {
   private preparedIndex = -1;
   /** True while the current shard may end mid-record — assigned per shard by the tail probe, set by a mid-record append failure, cleared once a record fully lands. The next record then starts on a fresh line. */
   private tornTail = false;
+  /** The current file's `session_meta` for as long as it has not reached the file. */
+  private owedMeta: AmspRecord | null = null;
   /** Serialization chain: mutating operations run strictly in submission order (see class docs). */
   private chain: Promise<void> = Promise.resolve();
 
@@ -152,16 +156,26 @@ export class Writer {
   async write(msg: AmspRecord): Promise<void> {
     if (!isRecordable(msg)) return;
     return this.enqueue(async () => {
+      if (isSessionMeta(msg)) this.owedMeta = msg;
       const path = this.currentPath();
       if (this.preparedIndex !== this.index) {
         await mkdir(dirname(path), { recursive: true });
         this.tornTail = await this.probeTornTail(path);
         this.preparedIndex = this.index;
       }
-      const record = `${JSON.stringify(msg)}\n`;
-      await this.appendRecord(path, this.tornTail ? `\n${record}` : record);
-      this.tornTail = false; // the record (and any heal prefix) fully reached the file
+      if (this.owedMeta !== null) {
+        await this.appendLine(path, this.owedMeta);
+        this.owedMeta = null;
+      }
+      if (!isSessionMeta(msg)) await this.appendLine(path, msg);
     });
+  }
+
+  /** Appends one record, on a fresh line when the file ends mid-record. */
+  private async appendLine(path: string, msg: AmspRecord): Promise<void> {
+    const record = `${JSON.stringify(msg)}\n`;
+    await this.appendRecord(path, this.tornTail ? `\n${record}` : record);
+    this.tornTail = false; // the record (and any heal prefix) fully reached the file
   }
 
   /**
@@ -240,6 +254,7 @@ export class Writer {
       // No torn-tail bookkeeping here: the first write to the new index re-probes and
       // reassigns the flag, so the previous shard's state cannot leak into the next file.
       this.index += 1;
+      this.owedMeta = null; // the old file's
     });
   }
 }
