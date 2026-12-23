@@ -11,7 +11,8 @@
  * A row with none of these draws no mark. What the mark leaves unsaid is still one click away:
  * the conversation itself, and its menu.
  */
-import type { SessionActivity } from "@prismshadow/penguin-web/internal";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import type { SessionActivity, SourceMark } from "@prismshadow/penguin-web/internal";
 
 export type RowGlyph =
   | { kind: "approvals"; count: number }
@@ -22,7 +23,7 @@ export type RowGlyph =
   | { kind: "background"; count: number }
   | { kind: "relay"; label: string }
   | { kind: "pinned" }
-  | { kind: "source"; label: string; glyph: string };
+  | { kind: "source"; label: string; icon: KubaiIconComponent };
 
 export interface RowGlyphInput {
   approvals: number;
@@ -33,7 +34,7 @@ export interface RowGlyphInput {
   background: number;
   pinned: boolean;
   /** The program that opened it (backgroundSourceMark), or null for a person's own chat. */
-  source: { sourceLabel: string; sourceGlyph: string } | null;
+  source: SourceMark | null;
 }
 
 export function rowGlyph(row: RowGlyphInput): RowGlyph | null {
@@ -46,6 +47,6 @@ export function rowGlyph(row: RowGlyphInput): RowGlyph | null {
   if (row.relay) return { kind: "relay", label: row.relay };
   if (row.pinned) return { kind: "pinned" };
   if (row.source !== null)
-    return { kind: "source", label: row.source.sourceLabel, glyph: row.source.sourceGlyph };
+    return { kind: "source", label: row.source.sourceLabel, icon: row.source.sourceIcon };
   return null;
 }

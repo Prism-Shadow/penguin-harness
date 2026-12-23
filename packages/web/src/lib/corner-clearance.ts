@@ -2,7 +2,7 @@
  * Keeps the bottom-right corner column — the download window (web-app/corner-stack.tsx) and the
  * kit's toasts stacked above it — off the surfaces a user types in. A surface that must never
  * be covered registers its root with {@link useKeepCornerClear} (the chat composer does, its
- * notices and send button included); the column reads {@link useCornerPlace}.
+ * notices and send button included); the column follows {@link followCornerPlace}.
  *
  * While a registered surface reaches under the column's width, the column stands above that
  * surface's top edge instead of at the window's bottom, and is capped to the room left above it
@@ -12,7 +12,7 @@
  * one), the column keeps its ordinary place. The column is never folded or moved sideways for
  * this, so the toasts and the download window stay in the one place they always are.
  */
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { RefObject } from "react";
 import { hasNativeResizeObserver } from "./defer-after-paint";
 
@@ -122,21 +122,24 @@ function measure(): CornerPlace | null {
 const samePlace = (a: CornerPlace | null, b: CornerPlace | null): boolean =>
   a === b || (a !== null && b !== null && a.bottom === b.bottom && a.maxHeight === b.maxHeight);
 
-/** The corner column's place clear of every registered surface; null for its ordinary place. */
-export function useCornerPlace(): CornerPlace | null {
-  const [place, setPlace] = useState<CornerPlace | null>(null);
-  useEffect(() => {
-    const update = () => {
-      const next = measure();
-      setPlace((current) => (samePlace(current, next) ? current : next));
-    };
-    listeners.add(update);
-    window.addEventListener("resize", update);
-    update();
-    return () => {
-      listeners.delete(update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
-  return place;
+/**
+ * Tells `listener` the corner column's place clear of every registered surface, now and at each
+ * change; null for its ordinary place. While the composer or a panel beside it changes its size
+ * that is once a frame, so a listener writes it where it belongs and renders nothing.
+ */
+export function followCornerPlace(listener: (place: CornerPlace | null) => void): () => void {
+  let place = measure();
+  const update = () => {
+    const next = measure();
+    if (samePlace(place, next)) return;
+    place = next;
+    listener(next);
+  };
+  listeners.add(update);
+  window.addEventListener("resize", update);
+  listener(place);
+  return () => {
+    listeners.delete(update);
+    window.removeEventListener("resize", update);
+  };
 }

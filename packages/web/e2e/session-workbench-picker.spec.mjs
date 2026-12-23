@@ -202,7 +202,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   await expect(
     page.locator('[data-pane="left"][data-workspace-page*="' + second.sessionId + '"]'),
   ).toBeVisible();
-  await attached.getByTestId("dock-tab-close").click();
+  await attached.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(page).toHaveURL(new RegExp("/chat/" + second.sessionId));
   await expect.poll(counts).toEqual({ [second.sessionId]: 1 });
   expect(
@@ -227,7 +227,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
     const sidebar = page.getByRole("navigation", { name: "Apps", exact: true });
     await expect(sidebar.locator('[data-app-row^="session-tool/' + kind + '/"]')).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("session")).toBe(second.sessionId);
-    await tab.getByTestId("dock-tab-close").click();
+    await tab.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
     await expect(composer).toHaveValue("Keep my draft while browsing");
   }
   // Only explicitly opening this Session's terminal starts its first shell.
@@ -240,7 +240,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   const shell = await group.getByTestId("terminal-tab").getAttribute("data-tab-id");
   await page
     .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]:visible')
-    .getByTestId("dock-tab-close")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
     .click();
   await expect(page).toHaveURL(new RegExp("/chat/" + none.sessionId));
   await page.goto("/apps");
@@ -253,7 +253,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   expect(await counts()).toEqual({ [second.sessionId]: 1, [none.sessionId]: 1 });
   await page
     .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]:visible')
-    .getByTestId("dock-tab-close")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
     .click();
 
   // Previous layouts store physical panel IDs. Opening the same scoped app should use its
@@ -278,7 +278,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   });
   await expect(memory).toHaveCount(1);
   expect(new URL(page.url()).searchParams.get("session")).toBe(none.sessionId);
-  await memory.locator("..").getByTestId("dock-tab-close").click();
+  await memory.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(page).toHaveURL(new RegExp("/chat/" + none.sessionId));
   expect(
     await page.evaluate(

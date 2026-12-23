@@ -16,6 +16,7 @@ import type { RefObject } from "react";
 import {
   ChevronDownIcon,
   ExpandIcon,
+  ExternalLinkIcon,
   RotateCwIcon,
   SearchIcon,
   SettingsIcon,
@@ -31,8 +32,6 @@ import {
   MotionItem,
   MotionList,
   CollapsibleTrigger,
-  ContextMenu,
-  ContextMenuContent,
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
@@ -59,13 +58,18 @@ import {
 import {
   LineIcon,
   ListIconButton,
+  MENU_KEY,
+  ROW_MENU_MARK,
   PAGE_DRAG_TYPE,
   RowActionsMenu,
-  RowMenuItems,
+  RowContextMenu,
   S,
+  opensInOwnWindow,
   reloadPage,
+  separateLabel,
   setAppMuted,
   useAppAudioOf,
+  useAuth,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -143,6 +147,7 @@ function AppsGroup({
   onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
+  const { sessionVia } = useAuth();
   const projectId = useProject().currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(projectId, rows.length > 0);
   const [folded, setFolded] = useState(readFolded);
@@ -183,12 +188,29 @@ function AppsGroup({
     workspace.openPage(row.page);
     onNavigate?.();
   };
-  /** A row's menu: full screen and reload, the two things a tab does besides open and close. */
-  const menuOf = (row: SidebarAppRow): RowActionItem[] => [
+  /** A row's menu: what a browser tab's does, the × and the speaker of the row included. */
+  const menuOf = (row: SidebarAppRow, act: AppRowActs): RowActionItem[] => [
+    ...(opensInOwnWindow(row.page.path, { sessionVia })
+      ? [
+          {
+            id: "separate",
+            label: separateLabel(),
+            icon: <LineIcon icon={ExternalLinkIcon} />,
+            group: "open" as const,
+            hotkey: MENU_KEY.newWindow,
+            onSelect: () => {
+              workspace.separate(row.page);
+              onNavigate?.();
+            },
+          },
+        ]
+      : []),
     {
       id: "fullscreen",
       label: S.sidebarApps.fullScreen,
       icon: <LineIcon icon={ExpandIcon} />,
+      group: "open",
+      hotkey: MENU_KEY.fullScreen,
       onSelect: () => {
         workspace.fullScreen(row.page);
         onNavigate?.();
@@ -198,7 +220,29 @@ function AppsGroup({
       id: "reload",
       label: S.sidebarApps.reload,
       icon: <LineIcon icon={RotateCwIcon} />,
+      group: "change",
+      hotkey: MENU_KEY.reload,
       onSelect: () => reloadPage(row.page.id),
+    },
+    ...(act.audio !== null
+      ? [
+          {
+            id: "mute",
+            label: act.audio === "muted" ? S.appAudio.unmute : S.appAudio.mute,
+            icon: <LineIcon icon={act.audio === "muted" ? VolumeXIcon : Volume2Icon} />,
+            group: "change" as const,
+            hotkey: MENU_KEY.mute,
+            onSelect: act.onToggleAudio,
+          },
+        ]
+      : []),
+    {
+      id: "close",
+      label: S.common.close,
+      icon: <LineIcon icon={XIcon} />,
+      group: "remove",
+      hotkey: MENU_KEY.close,
+      onSelect: act.onClose,
     },
   ];
   const toggleFold = (open: boolean) => {
@@ -295,24 +339,27 @@ function AppsGroup({
             <SidebarMenu aria-label={S.sidebarApps.title} compact className="relative">
               <MotionList animate={query === ""}>
                 {visible.map((row) => {
-                  const audio = audioOf(row.key);
+                  const act: AppRowActs = {
+                    audio: projectId === null ? null : audioOf(row.key),
+                    onToggleAudio: () => {
+                      if (projectId !== null)
+                        setAppMuted(projectId, row.key, audioOf(row.key) !== "muted");
+                    },
+                    onClose: () => {
+                      workspace.close(row.page.id);
+                      onNavigate?.();
+                    },
+                  };
                   return (
                     <AppMenuRow
                       key={row.key}
                       layoutDependency={visible.map((r) => r.key).join("\0")}
                       row={row}
                       active={activeAppKey === row.key}
-                      menu={menuOf(row)}
-                      audio={projectId === null ? null : audio}
-                      onToggleAudio={() => {
-                        if (projectId !== null) setAppMuted(projectId, row.key, audio !== "muted");
-                      }}
+                      getMenu={() => menuOf(row, act)}
+                      {...act}
                       canReorder={sort === "default"}
                       onOpen={() => open(row)}
-                      onClose={() => {
-                        workspace.close(row.page.id);
-                        onNavigate?.();
-                      }}
                       onReorder={(id) => {
                         if (rows.some((item) => item.page.id === id)) {
                           workspace.reorder(id, row.page.id);
@@ -330,6 +377,14 @@ function AppsGroup({
       </SidebarGroup>
     </Collapsible>
   );
+}
+
+/** What an open app's row does at its end, and in its menu. */
+interface AppRowActs {
+  /** Its speaker: sounding or muted; null while it is silent and not muted. */
+  audio: AppAudioState | null;
+  onToggleAudio: () => void;
+  onClose: () => void;
 }
 
 /**
@@ -350,24 +405,21 @@ function AppMenuRow({
   layoutDependency,
   row,
   active,
-  menu,
+  getMenu,
   audio,
   onToggleAudio,
   canReorder,
   onOpen,
   onClose,
   onReorder,
-}: {
+}: AppRowActs & {
   layoutDependency?: string;
   row: SidebarAppRow;
   active: boolean;
-  menu: readonly RowActionItem[];
-  /** Its speaker: sounding or muted; null while it is silent and not muted. */
-  audio: AppAudioState | null;
-  onToggleAudio: () => void;
+  /** The row's menu, built as it opens. */
+  getMenu: () => readonly RowActionItem[];
   canReorder: boolean;
   onOpen: () => void;
-  onClose: () => void;
   /** Drop the page with this id before this row; false when it is not one of the list's. */
   onReorder: (id: string) => boolean;
 }) {
@@ -390,7 +442,7 @@ function AppMenuRow({
       size="compact"
       isActive={active}
       // Room for the ×, the speaker and "more" (the kit's own padding fits one action).
-      className={audio !== null ? "pr-19" : "pr-13"}
+      className={cn(audio !== null ? "pr-19" : "pr-13", ROW_MENU_MARK)}
       data-app-row={row.key}
       aria-current={active ? "page" : undefined}
       {...(name !== row.title ? { "aria-label": name } : {})}
@@ -423,7 +475,7 @@ function AppMenuRow({
     </SidebarMenuButton>
   );
   return (
-    <ContextMenu>
+    <RowContextMenu getItems={getMenu}>
       <MotionItem
         {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
         render={<SidebarMenuItem />}
@@ -458,7 +510,7 @@ function AppMenuRow({
           </Tooltip>
         )}
         {/* As a browser tab: "more" on hover, then the × at the end, always there. */}
-        <RowActionsMenu items={menu} className="right-7" />
+        <RowActionsMenu getItems={getMenu} className="right-7" />
         <Tooltip>
           <TooltipTrigger
             render={<SidebarMenuAction aria-label={S.common.close} onClick={onClose} />}
@@ -468,9 +520,6 @@ function AppMenuRow({
           <TooltipContent>{S.common.close}</TooltipContent>
         </Tooltip>
       </MotionItem>
-      <ContextMenuContent className="min-w-48">
-        <RowMenuItems items={menu} kind="context" />
-      </ContextMenuContent>
-    </ContextMenu>
+    </RowContextMenu>
   );
 }

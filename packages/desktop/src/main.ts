@@ -167,9 +167,15 @@ import {
   materialWindowOptions,
   type WindowMaterialPage,
 } from "./window-material.js";
-import { readWindowAppearance, writeWindowAppearance } from "./window-appearance.js";
+import {
+  readWindowAppearance,
+  readWindowRow,
+  writeWindowAppearance,
+  writeWindowRow,
+} from "./window-appearance.js";
 import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
+import { storeWhenWindowsClose } from "./closing-window.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
 import {
   besideWindow,
@@ -252,6 +258,8 @@ const appWindows = new Set<BrowserWindow>();
 const preloadPath = (): string => path.join(app.getAppPath(), "dist", "preload.cjs");
 /** Told when the main window's page changes, for the appearance it may not report. */
 let materialPage: WindowMaterialPage | null = null;
+/** Where a page last had the centre of its top row: the next window's lights start there. */
+let rowCenter: number | undefined;
 /** The macOS menu bar, and what the App's pages say about its entries (menu.ts, menu-commands.ts). */
 let appMenuBar: AppMenuHandle | null = null;
 let menuCommands: MenuCommands | null = null;
@@ -421,7 +429,7 @@ function createWindow(url: string): void {
     show: false,
     autoHideMenuBar: true,
     // No system title bar: the Web App's top row takes its place (see title-bar.ts).
-    ...titleBarWindowOptions(process.platform),
+    ...titleBarWindowOptions(process.platform, rowCenter),
     // macOS: filled as the page is, until the material comes behind it (window-material.ts).
     ...materialWindowOptions(process.platform, nativeTheme.shouldUseDarkColors),
     ...(iconPath !== null ? { icon: iconPath } : {}),
@@ -564,9 +572,23 @@ function adoptAppWindow(host: BrowserWindow): void {
   contents.on("did-navigate", () => menuCommands?.navigated(contents));
   // A window can be on screen some frames before its page is: only then can a pixel of the page be
   // copied, and only then may the desktop come behind it. A copy that fails must not keep it out.
-  host.once("show", () => {
+  const whenPainted = () => {
+    if (host.isDestroyed() || !host.isVisible()) return;
     const painted = () => materialPage?.painted(host);
     contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).then(painted, painted);
+  };
+  host.on("show", whenPainted);
+  host.on("restore", whenPainted);
+  // A load that fails ends on the browser's own error page, which paints no ground, and no
+  // navigation is reported for it.
+  contents.on("did-fail-load", (_event, code, _reason, _url, isMainFrame) => {
+    if (isMainFrame && code !== LOAD_ABORTED) materialPage?.failed(host);
+  });
+  // A page loaded into a window on screen has nothing on it yet, not even once it asks.
+  contents.on("did-navigate", () => materialPage?.replaced(host));
+  contents.on("dom-ready", () => {
+    if (!host.isVisible()) return;
+    contents.executeJavaScript(PAGE_PAINTED).then(whenPainted, () => undefined);
   });
   reportMaximized(host);
   const stayOnApp = (event: {
@@ -583,6 +605,15 @@ function adoptAppWindow(host: BrowserWindow): void {
   contents.on("will-navigate", stayOnApp);
   contents.on("will-redirect", stayOnApp);
 }
+
+/** Run in a page: resolves once something of it has been on screen. */
+const PAGE_PAINTED = `new Promise((painted) => {
+  new PerformanceObserver((list, observer) => {
+    if (list.getEntriesByName("first-contentful-paint").length === 0) return;
+    observer.disconnect();
+    painted();
+  }).observe({ type: "paint", buffered: true });
+})`;
 
 /** Chromium's ERR_ABORTED: a load that another one replaced, or that was called off. */
 const LOAD_ABORTED = -3;
@@ -1040,6 +1071,7 @@ function newAppWindow(page = "/"): void {
         preload: preloadPath(),
         platform: process.platform,
         dark: nativeTheme.shouldUseDarkColors,
+        rowCenter,
       }),
       create: (options) => new BrowserWindow(options),
       guard: (child) => {
@@ -1602,6 +1634,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
 
   app.on("second-instance", () => showMainWindow());
 
+  storeWhenWindowsClose(app);
+
   // Every renderer and child process that dies says so in the log: the app window's page (which
   // the window then reloads), a browser tab's, DevTools', the GPU process, the embedded server.
   app.on("render-process-gone", (_event, contents, details) => {
@@ -1683,6 +1717,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // The page's last light/dark choice, before any window is built: macOS draws the
       // window's material in it (window-appearance.ts).
       nativeTheme.themeSource = readWindowAppearance(app.getPath("userData"));
+      rowCenter = readWindowRow(app.getPath("userData"));
       // GUI launches on macOS/Linux miss the login shell's exports (model API keys for
       // core's env fallback, the PATH the agent shell needs). Import them fill-missing
       // before anything reads process.env — boot() resolves PENGUIN_HOME from it, and
@@ -1733,6 +1768,15 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
             writeWindowAppearance(app.getPath("userData"), appearance);
           } catch (err) {
             logLine(`[shell] the window appearance could not be saved: ${String(err)}`);
+          }
+        },
+        (centerY) => {
+          if (centerY === rowCenter) return;
+          rowCenter = centerY;
+          try {
+            writeWindowRow(app.getPath("userData"), centerY);
+          } catch (err) {
+            logLine(`[shell] the top row's place could not be saved: ${String(err)}`);
           }
         },
       );

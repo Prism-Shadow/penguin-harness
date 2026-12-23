@@ -171,6 +171,10 @@ export interface DesktopWorkResponse {
   messages: number;
   /** Commands conversations left running in the background. */
   commands: number;
+  /** Terminals with a program running, in the background and stopped ones too. */
+  terminals: number;
+  /** The names of those programs, one for each. */
+  programs: string[];
 }
 
 /**
