@@ -1,7 +1,7 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
-import { ShimmerText, useComposedRefs, useOverflowTitle } from "../lib/text"
+import { ShimmerText, textBox, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import {
@@ -42,11 +42,14 @@ function metaWraps({
   return need > room + 0.5
 }
 
-/** The extent of an element's text in fractional px (a cut title's whole width). */
+/**
+ * The extent of an element's text in fractional px (a cut title's whole width). Under a running
+ * shimmer the light's band is far wider than the words: only the words count.
+ */
 function textExtent(el: HTMLElement) {
   if (typeof document.createRange === "function") {
     const range = document.createRange()
-    range.selectNodeContents(el)
+    range.selectNodeContents(textBox(el))
     const width = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect().width : 0
     if (width > 0) return width
   }
