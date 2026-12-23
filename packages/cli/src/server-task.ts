@@ -220,6 +220,19 @@ export class SessionStream {
   }
 }
 
+/**
+ * Asks about one call. `gone` is aborted when the call went with a server that restarted: the
+ * prompt then answers null, and nothing is decided.
+ */
+export type ApprovalPrompt = (
+  tc: AmspRecord<ToolCallPayload>,
+  gone: AbortSignal,
+) => Promise<ApprovalDecision | null>;
+
+/** A tool call id is unique within one Session only: whose call it is belongs to the key. */
+const callKey = (toolCallId: string, origin?: readonly string[]): string =>
+  [...(origin ?? []), toolCallId].join(" ");
+
 export interface WatchTaskOptions {
   client: ServerClient;
   sessionId: string;
@@ -231,7 +244,7 @@ export interface WatchTaskOptions {
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: ApprovalPrompt;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -341,22 +354,31 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The calls asked about here that have no answer yet. */
+  const questions = new Map<string, AbortController>();
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
+    const key = callKey(tc.payload.tool_call_id, ev.origin);
+    if (questions.has(key)) return; // told again after a reconnect
+    const gone = new AbortController();
+    questions.set(key, gone);
     const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
+      if (gone.signal.aborted) return;
+      let decision: ApprovalDecision | null = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc);
+        decision = await prompt(tc, gone.signal);
       } finally {
+        questions.delete(key);
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== null) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
+      if (decision === null) return;
       try {
         await opts.client.request(
           "POST",
@@ -368,6 +390,18 @@ export async function watchTask(
       }
     };
     promptChain = promptChain.then(run, run);
+  };
+
+  /** Takes back the questions that the server, back after it was away, does not ask any more. */
+  const takeBackLost = async (): Promise<void> => {
+    const asked = await opts.client
+      .request<{ approvals: Array<{ tool_call: ToolCallPayload; origin?: string[] }> }>(
+        "GET",
+        `/api/sessions/${opts.sessionId}/approvals`,
+      )
+      .then((res) => res.approvals.map((a) => callKey(a.tool_call.tool_call_id, a.origin)))
+      .catch((): string[] => []);
+    for (const [key, gone] of questions) if (!asked.includes(key)) gone.abort();
   };
 
   for (;;) {
@@ -413,7 +447,11 @@ export async function watchTask(
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
-          if (!owed) break;
+          if (!owed) {
+            // A server that restarted has no question of the run that went with it.
+            if (stream.reopened && questions.size > 0) await takeBackLost();
+            break;
+          }
           if (!awaitingReports) {
             awaitingReports = true;
             opts.untilQuiescent?.onWaiting?.(true);

@@ -34,6 +34,10 @@
  * - Given a run is followed when the server goes away, then the chat says so once however long it
  *   takes, asks for it less and less often, says once that it is back, and goes on with the run;
  *   a run that ended meanwhile gives the prompt back.
+ * - Given a question is open when the server goes away, then each of the two lines has a row of its
+ *   own and the question stands again below it, with what was typed at it, and takes its answer once.
+ * - Given the server restarted and its run went with it, then the chat prompts again, and the Enter
+ *   meant for the question approves nothing.
  * - Given the server is away, then the first Ctrl-C leaves the chat, a question open or not; one
  *   that comes when it is back already stops the Task as ever.
  * - Given the server was away while the chat waited at its prompt, then nothing is said, and the
@@ -60,6 +64,7 @@ import { registerChatCommand } from "../src/commands/chat.js";
 import { SessionStream } from "../src/server-task.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
+import { rowsOnScreen } from "./screen.js";
 
 const t = getMessages("en");
 const SESSION_ID = "session-2026-11-06-13-09-04-cec67b17";
@@ -91,14 +96,14 @@ interface Chat {
 const FLOOD = 200_000;
 
 /** Starts `penguin chat` with `argv`; on a terminal (raw mode, keystrokes) when `tty` is set, else over a pipe. */
-function startChat(argv: string[], tty = false, language: "en" | "zh" = "en"): Chat {
+function startChat(argv: string[], tty = false, language: "en" | "zh" = "en", columns = 12): Chat {
   const stdin = new PassThrough() as PassThrough & {
     isTTY?: boolean;
     setRawMode?: (mode: boolean) => unknown;
   };
   const outputProps = Object.getOwnPropertyDescriptors(process.stdout);
   if (tty) {
-    Object.defineProperty(process.stdout, "columns", { value: 12, configurable: true });
+    Object.defineProperty(process.stdout, "columns", { value: columns, configurable: true });
     Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
     stdin.isTTY = true;
     stdin.setRawMode = () => stdin;
@@ -168,8 +173,8 @@ async function endAndExit(chat: Chat, session: FakeSessionState, enter = "\n"): 
 }
 
 /** Resumes `SESSION_ID` (by its fragment) and waits until the chat says it follows the run under way. */
-async function resumeRunning(tty = false): Promise<Chat> {
-  const chat = startChat(["--resume", "cec67b17"], tty);
+async function resumeRunning(tty = false, columns?: number): Promise<Chat> {
+  const chat = startChat(["--resume", "cec67b17"], tty, "en", columns);
   await vi.waitFor(() => expect(chat.printed()).toContain(t.chatFollowingResumed()));
   return chat;
 }
@@ -650,6 +655,85 @@ describe("chat while its server is away", () => {
     chat.type("\u0003");
     await chat.done;
   });
+
+  /** The question on the screen, which the server tells anew to whoever comes back. */
+  const openQuestion = async (tty: boolean): Promise<Chat> => {
+    const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" });
+    server.pendingApprovals = [{ type: "approval_request", toolCall: call }];
+    const chat = await resumeRunning(tty, 200);
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
+    return chat;
+  };
+  /** The decisions the server was sent, in order. */
+  const decisions = (): unknown[] =>
+    server.requests
+      .filter((r) => r.method === "POST" && r.path.includes("/approvals/"))
+      .map((r) => (r.body as { decision: unknown }).decision);
+
+  it.each(["", "n"])(
+    "asks an open question again below each line, %j typed at it",
+    async (typed) => {
+      const session = runningSession();
+      const chat = await openQuestion(true);
+      chat.type(typed);
+      const question = (t.approvePrompt() + typed).trimEnd();
+      const rows = (): string[] => rowsOnScreen(chat.printed(), 200);
+      await vi.waitFor(() => expect(rows().at(-1)).toBe(question));
+      const above = rows().slice(0, -1);
+      server.vanish();
+      await vi.waitFor(() => expect(chat.printed()).toContain(away));
+      const gone = t.client.streamWaiting("fetch failed");
+      expect(rows()).toEqual([...above, gone, question]);
+      server.comeBack();
+      await vi.waitFor(() => expect(chat.printed()).toContain(back));
+      expect(rows()).toEqual([...above, gone, back, question]);
+      // Told again by the server that is back, it is still the one question.
+      await vi.waitFor(() => expect(server.watching(SESSION_ID)).toBe(1));
+      chat.type(typed === "" ? "n\r" : "\r");
+      await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+      await endAndExit(chat, session, "\r");
+      expect(decisions()).toEqual(["deny"]);
+      expect(occurrences(chat.printed(), t.approvePrompt())).toBe(3);
+    },
+  );
+
+  it("asks an open question again below each line over a pipe too", async () => {
+    const session = runningSession();
+    const chat = await openQuestion(false);
+    const question = t.approvePrompt();
+    const gone = t.client.streamWaiting("fetch failed");
+    server.vanish();
+    await vi.waitFor(() => expect(chat.printed()).toContain(away));
+    expect(chat.printed().endsWith(`${question}\n${gone}\n${question}`)).toBe(true);
+    server.comeBack();
+    await vi.waitFor(() => expect(chat.printed()).toContain(back));
+    expect(chat.printed().endsWith(`${gone}\n${question}\n${back}\n${question}`)).toBe(true);
+    chat.type("no\n");
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    await endAndExit(chat, session);
+  });
+
+  it.each([true, false])(
+    "approves nothing by an Enter meant for a question that went with the server (terminal: %s)",
+    async (tty) => {
+      const session = runningSession();
+      const chat = await openQuestion(tty);
+      server.vanish();
+      await vi.waitFor(() => expect(chat.printed()).toContain(away));
+      session.status = "idle";
+      const prompt = chat.next("> ");
+      server.comeBack();
+      await prompt();
+      const enter = tty ? "\r" : "\n";
+      const again = chat.next("> ");
+      chat.type(enter);
+      await again();
+      chat.type(`/exit${enter}`);
+      await chat.done;
+      expect(chat.printed()).not.toContain("[approved]");
+      expect(decisions()).toEqual([]);
+    },
+  );
 
   it("stops the Task on a Ctrl-C that reaches a server that is back", async () => {
     vi.mocked(SessionStream.pauseBefore).mockImplementation((n) => (n > 5 ? 60_000 : 1));
