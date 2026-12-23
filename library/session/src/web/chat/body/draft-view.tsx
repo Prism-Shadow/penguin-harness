@@ -1353,7 +1353,7 @@ export function DraftView({
     agents.length > 0
       ? selectedAgent !== null && (thinkingLevel !== null || agentConfigFailed || here.failed)
       : workspaceMachine === null
-        ? !agentsLoading
+        ? !localAgentsLoading
         : remoteAgentsFailure !== null;
   const detailsRead =
     !reachable ||
