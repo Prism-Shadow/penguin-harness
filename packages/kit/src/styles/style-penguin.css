@@ -13,7 +13,7 @@
   }
 
   .pk-code-block-content:where([data-wrap]),
-  .pk-sidebar-content {
+  :is(.pk-sidebar-content) {
     @apply scroll-fade-y;
   }
 
