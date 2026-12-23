@@ -7,6 +7,8 @@
  *   in the conversation once.
  * - Given the first message sent from home, the reloaded page goes to the conversation it began,
  *   with what was typed after it, and New chat is empty.
+ * - Given New chat is opened again while that message is on its way, no draft of it is left in the
+ *   sidebar once it went, also when the page is loaded again before its answer came.
  * - Given a message the server never got, it is still in the box.
  * - Given the first message sent from home and slow to go, Send says so, before and after Back and
  *   Forward; another Enter sends nothing, and what was typed meanwhile goes to the conversation.
@@ -93,6 +95,29 @@ test("the first message from home leads on to its conversation", async ({ page }
   await expect(box).toBeFocused();
   await expect(box).toHaveValue("");
 });
+
+for (const reloads of [false, true]) {
+  const how = reloads ? "before a reload" : "that then arrives";
+  test(`a first message left for New chat ${how} is no draft`, async ({ page }) => {
+    const { frames, box } = await open(page, `parked${reloads}`, { conversation: false });
+    const drafts = page.getByRole("button", { name: "草稿", exact: true });
+    const created = Promise.withResolvers();
+    if (!reloads) frames.slowDown((call) => (isCreate(call) ? created.promise.then(() => 0) : 0));
+    await write(page, "the first message");
+    const asked = frames.nextCall(isCreate);
+    if (reloads) await sendUnheard(page, frames);
+    else await page.keyboard.press("Enter");
+    await asked;
+    await page.keyboard.press("ControlOrMeta+Alt+n");
+    await expect(drafts).toBeVisible();
+    await expect(box).toHaveValue("");
+    if (reloads) await page.reload();
+    else created.resolve();
+    await expect(page.locator("[data-session-id]").first()).toBeVisible();
+    await expect(drafts).toHaveCount(0);
+    await expect(box).toHaveValue("");
+  });
+}
 
 test("a message the server never got is still in the box", async ({ page }) => {
   const { frames, box } = await open(page, "reloadlost", { conversation: true });

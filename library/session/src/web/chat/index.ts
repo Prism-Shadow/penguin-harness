@@ -43,6 +43,8 @@ export type { DraftSessionEntry } from "./draft-sessions";
 
 export { useDraftSessions } from "./draft-sessions";
 
+export { useArrivedDrafts } from "./use-arrived-drafts";
+
 export { sessionDraftKey } from "./draft-cache";
 
 export { removeDraftSession } from "./draft-sessions";

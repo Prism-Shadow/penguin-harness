@@ -8,7 +8,7 @@ import {
   loadSessionOrder,
 } from "@prismshadow/penguin-web/internal";
 import { loadGroupOrder } from "./group-order";
-import { useDraftSessions, type DraftSessionEntry } from "../chat";
+import { useArrivedDrafts, useDraftSessions, type DraftSessionEntry } from "../chat";
 
 import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
 
@@ -16,6 +16,7 @@ import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
 export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSearchOpen>) {
   const {
     user,
+    activeSessionId,
     currentProjectId,
     collapseStoreKey,
     pinStoreKey,
@@ -75,6 +76,7 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
   const [deletingDraft, setDeletingDraft] = useState<DraftSessionEntry | null>(null);
   /** Parked draft conversations of this user × Project, newest first (reactive module store). */
   const draftEntries = useDraftSessions(user?.userId ?? null, currentProjectId);
+  useArrivedDrafts(user?.userId ?? null, currentProjectId, draftEntries, activeSessionId);
   /** Session currently being renamed (null = none) and the title being typed. */
   const [renamingSession, setRenamingSession] = useState<SessionInfo | null>(null);
   const [renameText, setRenameText] = useState("");
