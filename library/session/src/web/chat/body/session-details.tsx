@@ -55,7 +55,7 @@ export function SessionDetails({
       <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size={16} />
       {agentName === null ? (
         // As wide as "General Agent", so the folder beside it stays where it is for most.
-        <Skeleton className="h-3 w-21" />
+        <Skeleton className="h-3 w-19" />
       ) : (
         <span data-leave="2" className="max-w-40 truncate">
           {agentName}
