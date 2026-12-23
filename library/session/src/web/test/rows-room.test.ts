@@ -6,6 +6,8 @@
  *
  * - Given a reader at the end, when they leave it or come back, rows go and come in far above, and
  *   the page stays as tall and the text where it was.
+ * - Given a picture arrives above the text, the text stays on its pixel, though the browser scrolls
+ *   after it by whole pixels only.
  * - Given every row was once on the page, each stands where it does with all of them mounted, at
  *   every place on the way down and up.
  */
@@ -21,8 +23,10 @@ const VIEW = 700;
 const PADDING = 20;
 const COUNT = 60;
 const question = (i: number) => i % 2 === 0;
+/** What a row is taller by than when it came in: its picture has arrived. */
+let late: Map<number, number>;
 const heightOf = (i: number) =>
-  question(i) ? 60 + (i % 5) * 22.4 : 90 + ((i * 137) % 900) + 0.375;
+  (late.get(i) ?? 0) + (question(i) ? 60 + (i % 5) * 22.4 : 90 + ((i * 137) % 900) + 0.375);
 const rows: TranscriptRow[] = Array.from({ length: COUNT }, (_, i) => ({
   key: `row-${i}`,
   estHeight: 300,
@@ -87,10 +91,10 @@ function Page() {
   );
 }
 
-/** The view goes to `to`, and the page hears of it. */
+/** The view goes to `to`, by whole pixels as in a browser, and the page hears of it. */
 async function scrollTo(to: number): Promise<void> {
   await act(async () => {
-    top = to;
+    top = Math.round(to);
     scroller.dispatchEvent(new Event("scroll"));
   });
   for (let n = 0; n < 5 && frames.length > 0; n += 1)
@@ -99,6 +103,7 @@ async function scrollTo(to: number): Promise<void> {
 
 beforeEach(async () => {
   frames = [];
+  late = new Map();
   following = true;
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
   vi.stubGlobal("cancelAnimationFrame", () => {});
@@ -148,6 +153,25 @@ it("keeps the page as tall and the text in place as the reader leaves the end an
   expect(mounted(), "and came back").toBe(before.rows);
   expect(layout().height).toBeCloseTo(before.height, 3);
   expect(lastRow()).toBeCloseTo(before.last, 3);
+});
+
+it("keeps the text on its pixel when a picture above it arrives", async () => {
+  following = false;
+  await scrollTo(end() - 3000);
+  // Rows came in above, and this layout does not scroll after the text: read the screen again.
+  await scrollTo(top);
+  const onScreen = () =>
+    [...scroller.querySelectorAll<HTMLElement>("[data-stream-block]")].find(
+      (el) => el.getBoundingClientRect().bottom > 0,
+    )!;
+  const text = onScreen();
+  const stood = text.getBoundingClientRect().top;
+  const above = (text.previousElementSibling as HTMLElement).dataset["streamBlock"]!;
+  late.set(Number(above.slice(4)), 110.75);
+  // The browser follows the text by whole pixels, and says that it scrolled.
+  await scrollTo(top + 111);
+  expect(onScreen()).toBe(text);
+  expect(text.getBoundingClientRect().top).toBeCloseTo(stood, 3);
 });
 
 it("has every row where it stands with all of them on the page, once each has been there", async () => {

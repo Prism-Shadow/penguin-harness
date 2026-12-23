@@ -537,6 +537,9 @@ export function TranscriptRows({
       return;
     }
     const viewport = scroller.clientHeight || 800;
+    // Before the text's new place is noted: what is above it may have got its height since (a
+    // picture), and this may hear of it before the observer of the rows does.
+    keepOnPixel();
     const rows = measureRows(scroller, heightsRef.current);
     const held = rangeRef.current;
     const room: RowRoom = {
@@ -579,6 +582,7 @@ export function TranscriptRows({
     isFollowing,
     heightOf,
     spaceOver,
+    keepOnPixel,
     wentElsewhere,
     setRange,
     hasPendingAnchorRestore,
@@ -693,7 +697,6 @@ export function TranscriptRows({
       // The layout is clean here, so this reads it for nothing. Also with the reader further up: a
       // row above the text may get its height late (a picture), and one that folds brings the end
       // of the window closer, and neither fires a scroll event.
-      keepOnPixel();
       computeRange();
     });
     measureRef.current = { ro, seen: new Set() };
@@ -702,7 +705,7 @@ export function TranscriptRows({
       ro.disconnect();
       measureRef.current = null;
     };
-  }, [measuring, computeRange, keepOnPixel, observeRows]);
+  }, [measuring, computeRange, observeRows]);
 
   // A row's element is kept while the list is the same one, so a move of the range hands React
   // the rows it already has and it renders only those that come in.
