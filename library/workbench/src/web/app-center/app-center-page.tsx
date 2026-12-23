@@ -230,9 +230,11 @@ function appCenterPath(params: URLSearchParams): string {
 
 /**
  * How many cards the page opens with, and how many arrive in each frame after: two rows of a wide
- * grid, then a row.
+ * grid, then as many as a frame has time for.
  */
-const ARRIVING = { first: 16, step: 8 };
+const ARRIVING = { first: 16, step: 4 };
+/** The same for the matches of a search, which answer a key: the first of them come with it. */
+const MATCHING = { first: 8, step: 4, again: true };
 
 /** The recent row's machine apps that stay openable while their machine is connected. */
 const openable = new WeakMap<GridApp, GridApp>();
@@ -263,7 +265,7 @@ function SearchResults({
   matches: readonly GridApp[];
   tile: (app: GridApp) => ReactNode;
 }) {
-  const shown = useArriving(matches.length, { ...ARRIVING, again: true });
+  const shown = useArriving(matches.length, MATCHING);
   return (
     <Section>
       <SectionHeader>

@@ -5,7 +5,11 @@
  *
  * Given more apps than fit the window,
  * When the page opens,
- * Then the first cards are there at once and the rest join below them, in order.
+ * Then the first cards are there at once and the rest join below them, in order, a few a frame.
+ *
+ * Given a search with more matches than that,
+ * When its first letters are typed,
+ * Then the first matches are there at once and the rest a few a frame.
  *
  * Given a page opened before,
  * When the viewer comes back to it,
@@ -21,6 +25,10 @@
  * When an app of it is let go of on the panel's own title,
  * Then it stays in the folder.
  *
+ * Given a page with a folder that is closed,
+ * When it opens,
+ * Then nothing is measured for the folder's panel until the folder is opened.
+ *
  * Given an app that left the list while it was dragged out of its folder, so its drag's end was
  *   never told,
  * When a file is dropped somewhere else on the page,
@@ -34,7 +42,7 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
-import { click, run, settle, unmountAll } from "./helpers/dom";
+import { click, run, settle, type, unmountAll } from "./helpers/dom";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 
 const workbench = (id: string): WorkbenchInfo => ({
@@ -113,6 +121,10 @@ const marks = () =>
     (li) => `${li.dataset["drop"]} ${li.dataset["app"]?.replace(`${AGENT_ID}/`, "")}`,
   );
 
+/** The most cards that came in one frame after the first ones. */
+const largestStep = (counts: number[]) =>
+  Math.max(...counts.slice(1).map((n, i) => n - counts[i]!));
+
 beforeEach(() => {
   // jsdom loads no picture: here the browser has them all.
   vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
@@ -136,6 +148,25 @@ it("shows the first cards at once, and the rest join below them in order", async
   expect(counts[0]).toBeLessThan(ids.length);
   // Only ever added to, and never out of order.
   for (const list of seen) expect(list).toEqual(ids.slice(0, list.length));
+  expect(largestStep(counts)).toBeLessThanOrEqual(4);
+});
+
+it("shows a search's first matches at once, and the rest a few at a time", async () => {
+  const ids = Array.from({ length: 40 }, (_, i) => `app-${String(i).padStart(2, "0")}`);
+  await open(ids);
+  await until(() => shown().length === ids.length);
+  const matches = () =>
+    document.querySelectorAll(`ul[aria-label="${en.appCenter.searchResults}"] > li`).length;
+  const counts: number[] = [];
+  const watch = new MutationObserver(() => counts.push(matches()));
+  watch.observe(document.body, { childList: true, subtree: true });
+  await type(document.querySelector(`input[aria-label="${en.appCenter.searchLabel}"]`)!, "app-");
+  await until(() => matches() === ids.length);
+  watch.disconnect();
+  const grown = counts.filter((n) => n > 0);
+  expect(grown[0]).toBeGreaterThanOrEqual(5);
+  expect(grown[0]).toBeLessThanOrEqual(8);
+  expect(largestStep(grown)).toBeLessThanOrEqual(4);
 });
 
 it("is there at once on the way back, before the server answers", async () => {
@@ -234,6 +265,18 @@ it("leaves an app in its folder when it is let go of on the folder's own panel",
   await drag(item("alpha"), "dragend");
   await settle();
   expect(server.writes(LAYOUT_PATH)).toHaveLength(0);
+});
+
+it("measures the page for a folder's panel only once the folder is opened", async () => {
+  const measured = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  const page = () => document.querySelector("[data-app-center-scroll]");
+  await open(["alpha", "beta"], {
+    v: 1,
+    items: [{ type: "folder", id: "f1", name: "Work", apps: [key("alpha"), key("beta")] }],
+  });
+  expect(measured.mock.contexts).not.toContain(page());
+  await click(document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!);
+  expect(measured.mock.contexts).toContain(page());
 });
 
 it("leaves a file's drop alone when a drag out of a folder never told its end", async () => {
