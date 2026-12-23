@@ -310,7 +310,7 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   await expect(hint).toHaveText(fs.realpathSync(folder));
   await clearOfTheRow(hint, item, 720, "at 900 px");
   // Where the path needs more lines than there is room for, it opens above the row.
-  await page.mouse.move(300, 200);
+  await page.mouse.move(700, 200);
   await expect(hint).toHaveCount(0);
   await page.setViewportSize({ width: 420, height: 720 });
   await item.hover();
