@@ -23,6 +23,7 @@ import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
 import { ownSend } from "../own-send";
+import { FolderGoneLine } from "./folder-gone-line";
 import { SessionDetails } from "./session-details";
 
 export function createMainChatView(
@@ -49,6 +50,8 @@ export function createMainChatView(
     activeModelRef,
     stream,
     sessionDraft,
+    folder,
+    onMoveFolder,
     onDraftTextChange,
     alreadySent,
     sendWaiting,
@@ -200,7 +203,10 @@ export function createMainChatView(
         handoff && { occurrence: handoff.occurrence, message: handoff.item.errorMessage }
       }
       {...(handoff !== null
-        ? { onShowRefusal: () => setFailureShown(handoffFailure(handoff.item)) }
+        ? {
+            onShowRefusal: () =>
+              setFailureShown({ failure: handoffFailure(handoff.item), press: null }),
+          }
         : {})}
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}
@@ -269,6 +275,18 @@ export function createMainChatView(
     />
   );
 
+  /** Over the message box while the conversation's folder can't be used. */
+  const folderNotice = selected !== null && folder.trouble !== null && (
+    <FolderGoneLine
+      projectId={projectId}
+      session={selected}
+      trouble={folder.trouble}
+      machineId={machineForSession(selected.sessionId)}
+      refusals={folder.refusals}
+      onMove={onMoveFolder}
+    />
+  );
+
   /**
    * Header glyph state. Never unread: this is the Session on screen, so its last reply is being
    * read right now — the read/unread split is a sidebar affordance, and passing the live marker
@@ -292,6 +310,7 @@ export function createMainChatView(
     vision,
     emptyChat,
     input,
+    folderNotice,
     headerActivity,
     backgroundCount,
   };

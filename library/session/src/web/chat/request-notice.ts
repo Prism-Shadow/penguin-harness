@@ -1,25 +1,25 @@
 /**
  * What a model request that failed says in the conversation: one notice, a title that names
- * where it stands (「正在重试」, 「已重试」, 「请求失败」, 「模型请求失败」) over one plain sentence —
- * whether the request is being retried, was retried, or ended the run.
+ * where it stands (「正在重试」, 「已重试」) over one plain sentence, or, once the run ended on it,
+ * what happened over what to do about it (failure-help.ts), with the button that does it.
  *
- * A retry ladder is one notice from its first failure on. Its attempt is the turn's, of the
- * engine's ceiling (`request_end.attempt` counts every attempt, the first request included), so
- * the sentence is about the next attempt while it waits and the one sent after:
+ * A retry ladder is one notice from its first failure on, and for as long as it goes on it says one
+ * thing: 「正在重试」 over what happened and the attempt it is at
+ * (`request_end.attempt` counts every attempt, the first request included). Between one attempt
+ * and the next only the count and the end of the sentence change, and its two presses, Retry now
+ * and Stop retrying (granted in the main session only), keep their places:
  *
- * - waiting, a live countdown running: 「23 秒后发起第 3/10 次请求。上次失败：…」, with Retry now
- *   and Stop retrying when the caller grants them (main session only);
- * - the attempt going out: 「正在发起第 3/10 次请求。上次失败：…」;
- * - the attempt sent: 「已发起第 3/10 次请求。上次失败：…」, which stays as the record of a ladder
- *   that recovered;
- * - the run ended on it (the attempts ran out, or a stop came during a wait):
- *   「6 次请求均失败：…」.
+ * - waiting, a live countdown running: 「…。第 3 次尝试将在 23 秒后开始。」, and whose wait it is when
+ *   the provider asked for it: 「…。它要求等 90 秒。第 3 次尝试将在 23 秒后开始。」;
+ * - the attempt running, or its wait too short to count: 「…正在进行。」, Retry now held, since it
+ *   has nothing to skip;
+ * - over, something having followed it: 「已重试」, the record of a ladder that recovered;
+ * - the run ended on it (the attempts ran out, or a stop came during a wait): the same notice a
+ *   fatal error leaves, and how often it was tried.
  *
- * Why is the cause in words and the HTTP status the provider's message names, never the
- * provider's message itself: that is the failure details' (`RequestFailure`, the notice's
- * 「详情」), which a fatal error's notice opens too.
+ * The provider's message is the failure details' (`RequestFailure`, the notice's 「详情」). Its
+ * sentence is on the notice only where nobody can say for certain what happened.
  */
-import { DEFAULT_MAX_TURN_ATTEMPTS } from "@prismshadow/penguin-core/interfaces";
 import type { RetryAction } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type {
@@ -28,15 +28,17 @@ import type {
   ReconnectItem,
 } from "@prismshadow/penguin-web/internal";
 
-import { httpStatusOf } from "./provider-error";
+import { failureHelp, failureWhat } from "./failure-help";
+import type { FailedRequest, FailureHelp } from "./failure-help";
+import { askedWaitOf } from "./provider-error";
 import type { RequestFailure } from "./request-failure-report";
 
 export type RequestNoticePhase = "waiting" | "trying" | "retried" | "gaveUp";
 
 export interface RequestRetryPresses {
-  /** Skips the remaining backoff wait; offered only while the countdown runs. */
+  /** Skips the remaining backoff wait. */
   onRetryNow?: (() => void) | undefined;
-  /** Stops retrying (the session abort); offered only while the countdown runs. */
+  /** Stops retrying (the session abort). */
   onStop?: (() => void) | undefined;
 }
 
@@ -48,72 +50,125 @@ export interface RequestNotice {
   text: string;
   /** `waiting`: the line for a number of seconds left; null otherwise. */
   countdown: ((seconds: number) => string) | null;
+  /**
+   * While it goes on: the sentence at its longest, the wait's. Whoever draws the notice keeps room for
+   * it, so that the notice has one height whichever of the two it says.
+   */
+  longest: string | null;
   /** `waiting`: when the next attempt runs (epoch ms); null otherwise. */
   nextAt: number | null;
-  /** `waiting`: Retry now, when granted; null otherwise. */
+  /** While it goes on: Retry now, when granted, held while an attempt runs; null otherwise. */
   retryNow: RetryAction | null;
-  /** `waiting`: Stop retrying, when granted; null otherwise. */
+  /** While it goes on: Stop retrying, when granted; null otherwise. */
   stop: RetryAction | null;
+  /** `gaveUp`: what helps now; null while the request is still being tried. */
+  help: FailureHelp | null;
 }
 
-const NO_WAIT = { countdown: null, nextAt: null, retryNow: null, stop: null } as const;
+/** Where a failure that ended a run stands by now, and who reads it. */
+export interface FailureStanding extends Pick<FailedRequest, "switchedTo" | "locked"> {
+  /** Whether what helps can be pressed here (see helpText). */
+  helps?: boolean;
+}
+
+const NO_WAIT = {
+  countdown: null,
+  longest: null,
+  nextAt: null,
+  retryNow: null,
+  stop: null,
+  help: null,
+} as const;
+
+/**
+ * Whether a ladder still goes on: it waits for its next attempt, or that attempt runs and nothing
+ * has come of it. `last`: the transcript's last step, in a run that is still going.
+ */
+export function ladderGoesOn(item: ReconnectItem, last: boolean): boolean {
+  return item.gaveUp !== true && (!item.retrying || last);
+}
 
 export function requestNotice(
   item: ReconnectItem,
   /** When the next attempt runs (epoch ms) while a live countdown runs to it; null otherwise. */
   countdownTo: number | null,
   presses: RequestRetryPresses = {},
+  /** Whether the ladder still goes on (ladderGoesOn). */
+  goesOn = ladderGoesOn(item, false),
+  { helps = true, ...standing }: FailureStanding = {},
 ): RequestNotice {
   const t = S.chat.requestRetry;
-  const m = DEFAULT_MAX_TURN_ATTEMPTS;
   const next = item.attempt + 1;
-  const why = t.why(
-    t.cause(item.errorCode ?? item.status) ?? t.unknownCause,
-    httpStatusOf(item.errorMessage),
-  );
-  if (item.gaveUp === true)
+  if (item.gaveUp === true) {
+    const help = failureHelp({ ...failedOf(item), ...standing });
     return {
-      phase: "gaveUp",
-      title: t.titleFailed,
-      text: t.failed(item.attempt, why),
       ...NO_WAIT,
+      phase: "gaveUp",
+      title: help.what,
+      text: `${S.chat.failure.tried(item.attempt)}${helpText(help, helps)}`,
+      help,
     };
-  if (item.retrying)
+  }
+  const what = failureWhat(failedOf(item));
+  if (!goesOn)
     return {
       phase: "retried",
       title: t.titleRetried,
-      text: t.retried(t.sent(next, m), why),
+      text: t.retried(what, next),
       ...NO_WAIT,
     };
-  const sending = t.retrying(t.sending(next, m), why);
-  if (countdownTo === null)
-    return { phase: "trying", title: t.titleRetrying, text: sending, ...NO_WAIT };
-  const press = (label: string, onClick: (() => void) | undefined): RetryAction | null =>
-    onClick === undefined ? null : { label, onClick };
+  const waits = countdownTo !== null;
+  const { onRetryNow, onStop } = presses;
+  // The wait is the provider's where it asked for no less than what is waited.
+  const asked = askedWaitOf(item.errorMessage);
+  const theirs = asked !== null && asked * 1000 >= (item.plannedDelayMs ?? 0);
+  const asks = theirs ? S.chat.failure.asksToWait(asked) : "";
+  const waiting = (seconds: number) => t.waiting(what, seconds, next, asks);
+  // A long wait is counted in minutes, and its last two in seconds.
+  const planned = Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000));
   return {
-    phase: "waiting",
+    phase: waits ? "waiting" : "trying",
     title: t.titleRetrying,
-    text: sending,
-    countdown: (seconds) => t.retrying(t.waiting(seconds, next, m), why),
+    text: t.trying(what, next),
+    countdown: waits ? waiting : null,
+    longest: [waiting(planned), waiting(Math.min(planned, 119))].reduce((a, b) =>
+      b.length > a.length ? b : a,
+    ),
     nextAt: countdownTo,
-    retryNow: press(t.retryNow, presses.onRetryNow),
-    stop: press(t.stop, presses.onStop),
+    retryNow:
+      onRetryNow === undefined
+        ? null
+        : { label: t.retryNow, onClick: onRetryNow, disabled: !waits },
+    stop: onStop === undefined ? null : { label: t.stop, onClick: onStop },
+    help: null,
   };
 }
 
+const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
+  errorCode: item.errorCode,
+  status: item.kind === "reconnect" ? item.status : undefined,
+  message: item.errorMessage,
+  model: item.model,
+});
+
 /**
- * A fatal request's notice: its title, and one sentence saying why in short when the code or the
- * provider's message says (else that the reason is in the details).
+ * What to do about it, or what the provider says where nobody knows what happened. A line without
+ * the button, as in a subagent's own view (`helps` false), asks for nothing.
  */
-export function llmErrorNotice(item: LlmErrorItem): { title: string; text: string } {
-  const t = S.chat.requestRetry;
-  const cause = t.cause(item.errorCode);
-  const status = httpStatusOf(item.errorMessage);
-  const why = cause !== null ? t.why(cause, status) : status !== null ? `HTTP ${status}` : null;
-  return {
-    title: S.chat.llmErrorTitle,
-    text: why === null ? S.chat.llmErrorUnknown : `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
-  };
+const helpText = ({ words, todo }: FailureHelp, helps: boolean): string =>
+  words !== null ? S.chat.failure.itSays(words) : helps ? todo : "";
+
+/** A fatal request's notice: what happened, what to do about it, and the button that does it. */
+export function llmErrorNotice(
+  item: LlmErrorItem,
+  { helps = true, ...standing }: FailureStanding = {},
+): {
+  title: string;
+  text: string;
+  help: FailureHelp;
+} {
+  const help = failureHelp({ ...failedOf(item), ...standing });
+  return { title: help.what, text: helpText(help, helps), help };
 }
 
 /** A ladder's failure, as its details report it. */
@@ -121,7 +176,6 @@ export function ladderFailure(item: ReconnectItem, phase: RequestNoticePhase): R
   return {
     phase,
     attempt: item.attempt,
-    maxAttempts: DEFAULT_MAX_TURN_ATTEMPTS,
     status: item.status,
     ...failureFields(item),
   };
@@ -132,7 +186,6 @@ export function fatalFailure(item: LlmErrorItem): RequestFailure {
   return {
     phase: "fatal",
     attempt: item.attempt ?? 1,
-    maxAttempts: DEFAULT_MAX_TURN_ATTEMPTS,
     status: "fatal",
     ...failureFields(item),
   };
@@ -147,7 +200,6 @@ export function handoffFailure(item: CompactionItem): RequestFailure {
   return {
     phase: "handoff",
     attempt: 1,
-    maxAttempts: DEFAULT_MAX_TURN_ATTEMPTS,
     status: "retryable",
     ...failureFields(item),
   };

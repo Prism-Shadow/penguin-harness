@@ -3,9 +3,14 @@ import type { ModelRefDto, TracePosition } from "@prismshadow/penguin-server/api
 import {
   ApiError,
   S,
+  AttachmentTray,
+  adoptDraftUploads,
   api,
   bucketCostUsd,
+  draftUploadsWait,
   filesApi,
+  requestModelSettings,
+  requestSettings,
   toastApiError,
   toastFailure,
   toldFailure,
@@ -14,8 +19,9 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
-import type { RequestFailure } from "../request-failure-report";
+import type { FailurePress, RequestFailure } from "../request-failure-report";
 import { chatDrafts } from "../chat-drafts";
+import { draftKey, loadDraft, saveDraft } from "../draft-cache";
 import { findForkPosition } from "../fork-position";
 import { prepareNewChatDraft, prepareNewChatWithText } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
@@ -33,10 +39,20 @@ const EMPTY_ORIGIN: string[] = [];
 export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>) {
   // The request-failure dialog's subject: set by the stream's ctx.onShowFailure (message-item
   // renders the entry point), cleared on close. Lives here with the other turn controls.
-  const [failureShown, setFailureShown] = useState<RequestFailure | null>(null);
+  const [failureShown, setFailureShown] = useState<{
+    failure: RequestFailure;
+    press: FailurePress | null;
+  } | null>(null);
+  const onShowFailure = useCallback(
+    (failure: RequestFailure, press: FailurePress | null) => setFailureShown({ failure, press }),
+    [],
+  );
+  // The model picker a failed request's "Choose another model" opens (main-chat-body.tsx).
+  const [modelAsked, setModelAsked] = useState(false);
   const {
     navigate,
     user,
+    currentProject,
     projectId,
     addSession,
     models,
@@ -69,6 +85,36 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     if (user && projectId) prepareNewChatDraft(user.userId, projectId);
     navigate(`/chat/${DRAFT_SESSION_ID}`);
   }, [user, projectId, navigate]);
+
+  // The way on from a conversation whose folder is gone (body/folder-gone-line.tsx): a new one of
+  // the same Agent in the folder chosen, with what was typed and attached here in its box.
+  const onMoveFolder = useCallback(
+    async (workspace: string, machineId: string | null) => {
+      const composer = composerRef.current;
+      if (!user || !projectId || !selected || composer === null) return;
+      const files = await draftUploadsWait(user.userId, projectId);
+      // Somebody who has gone on to another conversation meanwhile stays there.
+      if (composerRef.current !== composer) return;
+      prepareNewChatDraft(user.userId, projectId, undefined, { files });
+      const { text, references, skills, tray } = composer.handOver();
+      const key = draftKey(user.userId, projectId);
+      saveDraft(key, {
+        ...loadDraft(key),
+        ...(text !== "" ? { text } : {}),
+        ...(skills.length > 0 ? { skills } : {}),
+      });
+      adoptDraftUploads(user.userId, projectId, { tray: tray ?? new AttachmentTray(), references });
+      navigate(`/chat/${DRAFT_SESSION_ID}`, {
+        state: {
+          projectId,
+          agentId: selected.agentId,
+          workspace,
+          ...(machineId !== null ? { machineId } : {}),
+        },
+      });
+    },
+    [composerRef, user, projectId, selected, navigate],
+  );
 
   // The same from a conversation that has gone: what was typed and attached in it, if anything,
   // waits unsent in the new chat's box, and the draft of the conversation that has gone goes.
@@ -139,7 +185,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
         addSession(created.session);
         navigate(`/chat/${created.session.sessionId}`);
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
       }
     },
     [selected, addSession, navigate],
@@ -161,6 +207,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // items and MessageStream do not re-render unnecessarily.
   const actionRefs = useRef({
     selected,
+    activeModelRef,
     onStop,
     pricingOf,
     modelPricing,
@@ -170,6 +217,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   });
   actionRefs.current = {
     selected,
+    activeModelRef,
     onStop,
     pricingOf,
     modelPricing,
@@ -185,6 +233,26 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     const sel = actionRefs.current.selected;
     if (sel) void api.postRetryNow(sel.sessionId).catch(() => undefined);
   }, []);
+  const onFixRequest = useCallback<NonNullable<StreamRenderContext["onFixRequest"]>>(
+    (fix, model) => {
+      const ref = model ?? actionRefs.current.activeModelRef;
+      if (fix === "model") setModelAsked(true);
+      else if (fix === "network") requestSettings({ section: "network" });
+      else if (ref !== null)
+        requestModelSettings({
+          provider: ref.provider,
+          modelId: ref.modelId,
+          what: fix === "key" ? "key" : "model",
+        });
+    },
+    [],
+  );
+  const modelsLocked = currentProject?.role === "member";
+  const networkLocked = user?.isAdmin === false;
+  const lockedSettings = useMemo<StreamRenderContext["lockedSettings"]>(
+    () => ({ models: modelsLocked, network: networkLocked }),
+    [modelsLocked, networkLocked],
+  );
   const onGiveUp = useCallback(() => {
     void actionRefs.current.onStop();
   }, []);
@@ -221,7 +289,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   }, [sessionId]);
 
   const taskRunning = stream.taskState !== "idle";
-  const canRetry = Boolean(selected && !taskRunning);
+  // Held while a run goes on by whoever draws them (retryOffer, failureActions in message-item.tsx).
+  const canRetry = Boolean(selected);
   const workspace = selected?.workspace ?? null;
   const ctx = useMemo<StreamRenderContext>(
     () => ({
@@ -235,7 +304,9 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onRetryNow,
       onGiveUp,
       ...(canRetry ? { onRetry, onEditStopped } : {}),
-      onShowFailure: setFailureShown,
+      onShowFailure,
+      onFixRequest,
+      lockedSettings,
       onOpenFile: openWorkspaceFile,
       onOpenSubagent,
       onOpenMemory,
@@ -256,6 +327,9 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       taskCost,
       onRetryNow,
       onGiveUp,
+      onShowFailure,
+      onFixRequest,
+      lockedSettings,
       canRetry,
       onRetry,
       onEditStopped,
@@ -294,6 +368,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   return {
     ...scope,
     newChat,
+    onMoveFolder,
     newChatWithTyped,
     onFork,
     pricingOf,
@@ -302,5 +377,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     subagentQuestions,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
   };
 }

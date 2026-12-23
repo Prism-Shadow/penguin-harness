@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../src/components/context-menu"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../src/components/tooltip"
 
 // The delegated tooltip path (under a TooltipProvider) closes at once on a press or Escape, and
@@ -132,6 +133,31 @@ describe("delegated Tooltip, on a control whose popup is open", () => {
     trigger.setAttribute("aria-expanded", "false")
     hover("a")
     expect(popup("a tip")).toBeDefined()
+  })
+
+  it("stays shut on a row whose right-click menu is open", async () => {
+    host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+    act(() =>
+      root!.render(
+        <TooltipProvider delay={0} closeDelay={0}>
+          <ContextMenu>
+            <Tooltip>
+              <TooltipTrigger render={<ContextMenuTrigger render={<button id="row" />} />}>row</TooltipTrigger>
+              <TooltipContent>row tip</TooltipContent>
+            </Tooltip>
+            <ContextMenuContent>
+              <ContextMenuItem>Copy</ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
+        </TooltipProvider>
+      )
+    )
+    await act(async () => void document.getElementById("row")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })))
+    expect(document.querySelector('[role="menu"]')).not.toBeNull()
+    hover("row")
+    expect(popup("row tip")).toBeUndefined()
   })
 })
 

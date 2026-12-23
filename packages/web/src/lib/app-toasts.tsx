@@ -6,9 +6,10 @@
  * `toastError` (with a problem report), `toastApiError` — and they still land in the UI package's
  * `toastStore`, which suites read and which times each one out. `AppToasts` forwards every new
  * entry to the kit's `toast()` with the same kind and lifetime; an error that carries a report
- * gets the kit toast's action, which opens the report and closes the toast. One the app takes back
- * (`withdrawToast`) closes there too; otherwise the kit's own timer closes it, which waits while
- * the pointer is on it. Mount it once, beside the kit `Toaster`.
+ * gets the kit toast's action, which opens the report and closes the toast, and so does a toast
+ * with an action of its own. One the app takes back (`withdrawToast`) closes there too;
+ * otherwise the kit's own timer closes it, which waits while the pointer is on it. Mount it once,
+ * beside the kit `Toaster`.
  */
 import { useEffect, useRef } from "react";
 import { toast } from "@prismshadow/penguin-kit";
@@ -22,8 +23,8 @@ const DURATION: Readonly<Record<ToastItem["kind"], number>> = {
   attention: 6000,
   error: 6000,
 };
-/** An error that carries a report stays long enough to reach its action. */
-const REPORT_DURATION = 10_000;
+/** A toast with a report or an action stays long enough to reach it. */
+const ACTION_DURATION = 10_000;
 
 const KIT_TYPE: Readonly<Record<ToastItem["kind"], "success" | "info" | "warning" | "error">> = {
   success: "success",
@@ -46,15 +47,22 @@ export function AppToasts() {
         if (shown !== undefined && item.withdrawn) toast.close(shown);
         if (shown !== undefined || item.leaving) continue;
         const { report } = item;
+        const action =
+          report === undefined
+            ? item.action
+            : {
+                label: reportLabel.current,
+                onPress: () => openReport(typeof report === "function" ? report() : report),
+              };
         const id = toast.add({
           title: item.text,
           type: KIT_TYPE[item.kind],
-          timeout: report === undefined ? DURATION[item.kind] : REPORT_DURATION,
-          ...(report !== undefined && {
+          timeout: action === undefined ? DURATION[item.kind] : ACTION_DURATION,
+          ...(action !== undefined && {
             actionProps: {
-              children: reportLabel.current,
+              children: action.label,
               onClick: () => {
-                openReport(typeof report === "function" ? report() : report);
+                action.onPress();
                 toast.close(id);
               },
             },
