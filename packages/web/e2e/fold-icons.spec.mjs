@@ -18,7 +18,7 @@
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
-import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
+import { allowCompanyMode, foldSidebar, standInBridge } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const P = "password123";
@@ -301,6 +301,25 @@ test("the foot's icons are reached once on the way, and a press takes the one se
     expect(pressed, way).not.toContain(false);
     await page.waitForTimeout(600);
   }
+});
+
+test("a list at its end is there again after the sidebar folded and unfolded", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const id = await prepare(page, "icons_list_end");
+  for (let i = 0; i < 9; i += 1)
+    await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
+      data: MODEL,
+    });
+  await conversation(page, id);
+  const list = page.locator(".main-lists");
+  const place = () => list.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight]);
+  await expect.poll(async () => (await place())[1]).toBeGreaterThan(60);
+  await page.waitForTimeout(500);
+  await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  const [end] = await place();
+  expect(end).toBeGreaterThan(60);
+  for (const folded of [true, false, true, false]) await foldSidebar(page, folded);
+  expect((await place())[0]).toBeCloseTo(end, 0);
 });
 
 test("a group's folder turns in one step, at full strength", async ({ page }) => {
