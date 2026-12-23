@@ -13,7 +13,6 @@ import {
   toastApiError,
   toastFailure,
   toldFailure,
-  useProject,
 } from "@prismshadow/penguin-web/internal";
 import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub";
 
@@ -49,6 +48,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   const {
     navigate,
     user,
+    currentProject,
     projectId,
     addSession,
     models,
@@ -212,8 +212,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     },
     [],
   );
-  const modelsLocked = useProject().currentProject?.role === "member";
-  const networkLocked = user !== null && !user.isAdmin;
+  const modelsLocked = currentProject?.role === "member";
+  const networkLocked = user?.isAdmin === false;
   const lockedSettings = useMemo<StreamRenderContext["lockedSettings"]>(
     () => ({ models: modelsLocked, network: networkLocked }),
     [modelsLocked, networkLocked],
