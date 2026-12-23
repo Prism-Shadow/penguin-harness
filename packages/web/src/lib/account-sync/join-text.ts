@@ -29,8 +29,32 @@ const UNSPACED = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}";
 const IN_WORD = new RegExp(`^(?![${UNSPACED}])[\\p{L}\\p{M}\\p{N}_]`, "u");
 const TOKENS = new RegExp(`(?:(?![${UNSPACED}])[\\p{L}\\p{M}\\p{N}_])+|\\s+|[\\s\\S]`, "gu");
 
-/** Above this many comparisons of words, a stretch changed all over counts as one change. */
-const COMPARE_MAX = 250_000;
+/** With more words changed than this, the stretch from the first to the last is one change. */
+const CHANGED_MAX = 400;
+
+const isHan = (text: string, at: number): boolean => {
+  const code = text.charCodeAt(at);
+  return code >= 0x4e00 && code <= 0x9fff;
+};
+
+/** The words of `text` and what stands between them, in order. */
+function tokensOf(text: string): string[] {
+  const tokens: string[] = [];
+  let at = 0;
+  while (at < text.length) {
+    // Most of a Chinese text: no need to look for more.
+    if (isHan(text, at)) {
+      tokens.push(text[at]!);
+      at += 1;
+      continue;
+    }
+    let to = at + 1;
+    while (to < text.length && !isHan(text, to)) to += 1;
+    for (const token of text.slice(at, to).match(TOKENS) ?? []) tokens.push(token);
+    at = to;
+  }
+  return tokens;
+}
 
 const inWord = (text: string, at: number) => IN_WORD.test(text.slice(at, at + 2));
 
@@ -66,6 +90,42 @@ function trimmed({ from, put }: Edit, old: string): Edit {
   return { from: from + start, to: from + rest, put: put.slice(start, put.length - end) };
 }
 
+/**
+ * Which words of `a` stay in `b`, and where they stand there: -1 for one that goes. As few change
+ * as possible; null when these are more than {@link CHANGED_MAX}. The work grows with the changes
+ * and not with the text (Myers, An O(ND) Difference Algorithm).
+ */
+function keptWords(a: readonly string[], b: readonly string[]): Int32Array | null {
+  /** How far into `a` each diagonal has come, `CHANGED_MAX + 1` being the one both start on. */
+  const reach = new Int32Array(2 * CHANGED_MAX + 3);
+  const mid = CHANGED_MAX + 1;
+  const steps: Int32Array[] = [];
+  const comesFromAbove = (row: Int32Array, center: number, k: number, d: number) =>
+    k === -d || (k !== d && row[center + k - 1]! < row[center + k + 1]!);
+  for (let d = 0; d <= CHANGED_MAX; d += 1) {
+    // What the last step has reached, for the way back.
+    steps.push(reach.slice(mid - d - 1, mid + d + 2));
+    for (let k = -d; k <= d; k += 2) {
+      let x = comesFromAbove(reach, mid, k, d) ? reach[mid + k + 1]! : reach[mid + k - 1]! + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1;
+      reach[mid + k] = x;
+      if (x < a.length || x - k < b.length) continue;
+      const kept = new Int32Array(a.length).fill(-1);
+      for (let step = d, on = k; step >= 0; step -= 1) {
+        const row = steps[step]!;
+        const above = comesFromAbove(row, step + 1, on, step);
+        const from = step === 0 ? 0 : row[step + 1 + (above ? on + 1 : on - 1)]! + (above ? 0 : 1);
+        for (; x > from; x -= 1) kept[x - 1] = x - 1 - on;
+        if (step === 0) break;
+        on += above ? 1 : -1;
+        x = row[step + 1 + on]!;
+      }
+      return kept;
+    }
+  }
+  return null;
+}
+
 /** The changes that make `now` of `was`, in order; a changed word counts as a whole. */
 function editsOf(was: string, now: string): Edit[] {
   let [start, end] = sameEnds(was, now);
@@ -75,22 +135,10 @@ function editsOf(was: string, now: string): Edit[] {
   }
   while (cutsWord(was, start) || cutsWord(now, start)) start -= 1;
   while (end > 0 && (cutsWord(was, was.length - end) || cutsWord(now, now.length - end))) end -= 1;
-  const a = was.slice(start, was.length - end).match(TOKENS) ?? [];
-  const b = now.slice(start, now.length - end).match(TOKENS) ?? [];
-  if (a.length * b.length > COMPARE_MAX) {
-    return [{ from: start, to: was.length - end, put: b.join("") }];
-  }
-  // The longest run of words both have, from the end back.
-  const wide = b.length + 1;
-  const common = new Uint16Array((a.length + 1) * wide);
-  for (let i = a.length - 1; i >= 0; i -= 1) {
-    for (let j = b.length - 1; j >= 0; j -= 1) {
-      common[i * wide + j] =
-        a[i] === b[j]
-          ? common[(i + 1) * wide + j + 1]! + 1
-          : Math.max(common[(i + 1) * wide + j]!, common[i * wide + j + 1]!);
-    }
-  }
+  const a = tokensOf(was.slice(start, was.length - end));
+  const b = tokensOf(now.slice(start, now.length - end));
+  const kept = keptWords(a, b);
+  if (kept === null) return [{ from: start, to: was.length - end, put: b.join("") }];
   const edits: Edit[] = [];
   let at = start;
   let open: (Edit & { old: string }) | null = null;
@@ -105,7 +153,7 @@ function editsOf(was: string, now: string): Edit[] {
   let i = 0;
   let j = 0;
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
+    if (i < a.length && kept[i] === j) {
       // Words changed side by side are one change: with one of them gone, the space between is too.
       if (open !== null && a[i]!.trim() === "" && gap === "" && replaces(open)) gap = a[i]!;
       else {
@@ -123,8 +171,7 @@ function editsOf(was: string, now: string): Edit[] {
       open.put += gap;
       gap = "";
     }
-    const removes =
-      j === b.length || (i < a.length && common[(i + 1) * wide + j]! >= common[i * wide + j + 1]!);
+    const removes = i < a.length && kept[i] === -1;
     if (removes) {
       open.old += a[i]!;
       at += a[i]!.length;

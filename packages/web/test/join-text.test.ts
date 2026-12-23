@@ -5,6 +5,8 @@
  *   own, and a word in the middle of being typed isn't torn.
  * - What one side sent or deleted is gone, also with letters added to it on the other.
  * - The caret stays behind the words it stood behind.
+ * - A long text both wrote in at several places stands once.
+ * - A save counts as arrived when its words stand whole at their place, and not for their letters.
  * - Two devices that type at once, with a slow line between, end with the same text: every word of
  *   each once, and no save after the last one.
  */
@@ -86,6 +88,27 @@ function numbers(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+describe("a long text", () => {
+  const chinese = (length: number) =>
+    Array.from({ length }, (_, i) => String.fromCharCode(0x4e00 + ((i * 37) % 6000))).join("");
+  const english = Array.from({ length: 700 }, (_, i) => `word${i}`).join(" ");
+  it.each([
+    ["600 Chinese characters", chinese(600)],
+    ["20,000 Chinese characters", chinese(20_000)],
+    ["700 words", english],
+  ])("stands once when both write at its start and its end (%s)", (_name, was) => {
+    const text = join(was, `Theirs. ${was} And theirs.`, `Mine. ${was} And mine.`);
+    expect(text).toBe(`Theirs. \nMine. ${was} And theirs.\nAnd mine.`);
+  });
+
+  it("is replaced as a whole when most of it was written anew", () => {
+    const was = chinese(1000);
+    const mine = "新".repeat(1000);
+    expect(join(was, was, mine)).toBe(mine);
+    expect(join(was, `${was}。后来`, mine)).toContain(mine);
+  });
+});
 
 describe("whether a save got through", () => {
   it.each([
