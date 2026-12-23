@@ -288,21 +288,24 @@ test("a goal's budget is not saved by leaving the page", async ({ page }) => {
   await expect(budget("500k")).toBeVisible();
 
   const back = () => page.goBack();
-  const palette = async () => {
+  const palette = (pick) => async () => {
     await page.keyboard.press("ControlOrMeta+k");
     await page.keyboard.type("Blue harbour");
-    await page
-      .getByRole("option", { name: /Blue harbour/ })
-      .first()
-      .click();
+    const option = page.getByRole("option", { name: /Blue harbour/ }).first();
+    await expect(option).toHaveAttribute("aria-selected", "true");
+    await pick(option);
   };
+  const byMouse = palette((option) => option.click());
+  const byKey = palette(() => page.keyboard.press("Enter"));
   const sidebar = () => row(there).click();
   for (const [way, go, words, after] of [
     ["Back", back, "", "500k"],
     ["Back", back, "5", "500k"],
     ["Back", back, "5x", "500k"],
-    ["⌘K", palette, "", "500k"],
-    ["⌘K", palette, "5", "500k"],
+    ["⌘K and the mouse", byMouse, "", "500k"],
+    ["⌘K and the mouse", byMouse, "5", "500k"],
+    ["⌘K and Enter", byKey, "", "500k"],
+    ["⌘K and Enter", byKey, "5", "500k"],
     ["the sidebar", sidebar, "", "500k"],
     ["the sidebar", sidebar, "5x", "500k"],
     ["the sidebar", sidebar, "750k", "750k"],
