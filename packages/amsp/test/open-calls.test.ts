@@ -21,6 +21,7 @@ import {
   toolCallOutput,
   withOrigin,
 } from "../src/records/index.js";
+import type { AmspRecord } from "../src/records/index.js";
 
 const output = (toolCallId: string) =>
   toolCallOutput({ output: "x", toolCallId, status: "completed" });
@@ -40,6 +41,10 @@ describe("a call nobody has decided", () => {
 
   it.each([
     ["its Request completing", requestEnd("completed")],
+    [
+      "its Request ending in an old Trace, which does not say how",
+      { payload: { type: "request_end" } } as AmspRecord,
+    ],
     ["another call's output", output("c2")],
     [
       "a part of an output",

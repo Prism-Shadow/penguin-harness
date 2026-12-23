@@ -643,6 +643,35 @@ describe("approvals", () => {
     expect(answers.map((c) => c.path)).toEqual([answerPath("call_2")]);
   });
 
+  it("a question about a call the stream never showed is taken back like any other", async () => {
+    const fake = createFetchFake();
+    // The server lists a subagent's call too, whose record did not come down this stream.
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_2", ["child-1"])] });
+    const asked = gate();
+    fake.stream("POST", RUNS, [
+      ...opening(),
+      frame(taskBegin(), "ep-1"),
+      frame(call("call_1"), "ep-2"),
+      () => asked.promise,
+      frame(decision("call_2", "deny", ["child-1"]), "ep-3"),
+      frame(decision("call_1", "allow"), "ep-4"),
+      frame(taskEnd(), "ep-5"),
+      DONE,
+    ]);
+    let read = "";
+    const takenBackAfter: string[] = [];
+    const run = clientOf(fake).stream({
+      input: "x",
+      onApproval: (_toolCall, _origin, { signal }) => {
+        asked.open();
+        signal.addEventListener("abort", () => takenBackAfter.push(read));
+        return new Promise<never>(() => {}); // the person never answers it
+      },
+    });
+    for await (const record of run) read = (record.payload as { type?: string }).type ?? "";
+    expect(takenBackAfter).toEqual(["tool_call"]);
+  });
+
   it("does not look again while an answer is being decided", async () => {
     const fake = createFetchFake();
     // The server lists the call until the answer lands.
