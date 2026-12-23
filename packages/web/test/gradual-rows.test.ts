@@ -28,6 +28,12 @@ async function frame(): Promise<void> {
 beforeEach(() => {
   frames = [];
   vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  // jsdom has no `matchMedia`; the list asks it whether the reader wants less motion.
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 });
 afterEach(async () => {
   await unmountAll();
