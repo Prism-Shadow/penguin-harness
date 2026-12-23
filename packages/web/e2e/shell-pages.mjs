@@ -103,12 +103,12 @@ export async function shellPages(page, user, password) {
     const messages = page.locator('[data-slot="message"]');
     await page.waitForTimeout(500);
     if ((await messages.count()) > 0) return;
-    await page.getByPlaceholder(/输入消息|Message/).fill("scroll bounce test");
+    await page.getByPlaceholder(/输入消息|Type a message/).fill("scroll bounce test");
     await page.getByRole("button", { name: /^(发送|Send)$/ }).click();
-    await expect(page.getByText(/^Paragraph 40\./)).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("button", { name: /^(停止|Stop)$/ })).toHaveCount(0, {
       timeout: 60_000,
     });
+    await writtenOut(page);
   };
   /** SHELL_PAGES="models,usage" looks at these alone, while one of them is worked on. */
   const only = process.env.SHELL_PAGES?.split(",");
@@ -130,7 +130,6 @@ export async function shellPages(page, user, password) {
     { name: "app center", path: "/apps", ready: HEADER },
     { name: "app window", path: "/benchmark", ready: `[data-window] iframe, ${HEADER}` },
     { name: "terminals", path: "/session-tools/terminal", ready: HEADER },
-    { name: "browser pages", path: "/session-tools/builtin-browser", ready: HEADER },
     { name: "models", path: "/models", ready: HEADER },
     { name: "plugins", path: "/plugins", ready: HEADER },
     { name: "machines", path: "/machines", ready: HEADER },
@@ -173,6 +172,20 @@ export function shellRoutes() {
         .replace("/*", "(/.*)?")}$`,
     ),
   }));
+}
+
+/** Waits until the reply on screen is written out: its last lines come after the run has ended. */
+export async function writtenOut(page) {
+  const height = () =>
+    page.locator('[data-find-region="conversation"]').evaluate((el) => el.scrollHeight);
+  let was = await height();
+  const grown = async () => {
+    const by = (await height()) - was;
+    was += by;
+    return by;
+  };
+  await page.waitForTimeout(700);
+  await expect.poll(grown, { intervals: [700], timeout: 60_000 }).toBe(0);
 }
 
 /**

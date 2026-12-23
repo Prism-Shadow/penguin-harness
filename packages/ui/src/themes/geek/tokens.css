@@ -61,7 +61,7 @@
  * every name in both modes — so nothing of Frost's shows through it.
  */
 /* Light: paper. */
-:root[data-theme="geek"] {
+:is(:root, [data-theme-scope])[data-theme="geek"] {
   /* Tailwind bridge. white = the surface. */
   --color-white: var(--ui-surface);
   --color-gray-50: #fbfafa;
@@ -436,7 +436,7 @@
 }
 
 /* Dark: opencode's warm near-black, with the ink set calm. */
-:root[data-theme="geek"].dark {
+:is(:root, [data-theme-scope])[data-theme="geek"].dark {
   /* Tailwind bridge: 950 keeps the base's canvas value, 900 raised, 800 hover / panel line,
      700 control line, then the ink ramp — 500 subtle, 400 muted, 100 body, 50 the near-white
      for headings. white stays literal: `dark:*-white/N` hairlines read it as ink. */

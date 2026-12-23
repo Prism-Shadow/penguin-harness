@@ -308,7 +308,7 @@ for (const browserName of ["webkit", "chromium"]) {
         .poll(() =>
           field.evaluate((el) => {
             const field = el.getBoundingClientRect();
-            const composer = el.closest(".dock-composer-scroll").getBoundingClientRect();
+            const composer = el.closest('[data-slot="prompt-input-dock"]').getBoundingClientRect();
             // Chromium leaves the bottom padding and some line leading below the caret.
             const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
             return (
@@ -345,7 +345,8 @@ for (const browserName of ["webkit", "chromium"]) {
         let line = 17;
         if (position === "middle") {
           line = 9;
-          await field.press("Control+Home");
+          // The key for it differs between systems.
+          await field.evaluate((el) => el.setSelectionRange(0, 0));
           for (let i = 0; i < line; i++) await field.press("ArrowDown");
         } else {
           await field.press("Control+End");

@@ -73,6 +73,274 @@ for (const lang of ["en", "zh"]) {
   });
 }
 
+/** The elements that cut their text off or run out of their own width, by their words. */
+const cutOff = (list) =>
+  list.evaluateAll((els) =>
+    els
+      .filter((el) =>
+        [el, ...el.querySelectorAll("*")].some(
+          (e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1,
+        ),
+      )
+      .map((el) => el.textContent.trim()),
+  );
+
+for (const { width, size, lang, last } of [
+  { width: 768, size: "xl", lang: "en", last: "Other" },
+  { width: 320, size: "m", lang: "zh", last: "其他" },
+]) {
+  test(`the plugins' names are whole and every tab is in reach at ${width}px in ${lang}`, async ({
+    page,
+  }) => {
+    await open(page, "/plugins", width, size, lang);
+    const names = page.locator("[data-store-open]");
+    await expect(names.first()).toBeVisible();
+    expect(await cutOff(names)).toEqual([]);
+    // The tabs that have no room are in the menu at the end of their row, which lists them all.
+    const tabs = await page.getByRole("tab").allInnerTexts();
+    expect(tabs.at(-1)).toBe(last);
+    await page.locator('[data-slot="tabs-menu"]:visible').click();
+    const entries = page.getByRole("menuitemradio");
+    await expect(entries).toHaveText(tabs);
+    for (const entry of await entries.all()) await expect(entry).toBeEnabled();
+    await entries.last().click();
+    await expect(page.getByRole("tab", { name: last, exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+}
+
+for (const width of [320, 776]) {
+  test(`the button under a reply covers no figure and names the time at ${width}px`, async ({
+    page,
+  }) => {
+    await open(page, "/chat/s-hooks-index", width, "xl");
+    const more = page.getByRole("button", { name: "More usage", exact: true });
+    await expect(more.last()).toBeAttached();
+    const over = await more.evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const box = button.getBoundingClientRect();
+        const footer = button.closest('[data-slot="message-footer"]');
+        const texts = document.createTreeWalker(footer, NodeFilter.SHOW_TEXT);
+        const hit = [];
+        while (texts.nextNode()) {
+          const words = document.createRange();
+          words.selectNodeContents(texts.currentNode);
+          let { left, right } = words.getBoundingClientRect();
+          for (let el = texts.currentNode.parentElement; el !== footer; el = el.parentElement)
+            if (getComputedStyle(el).overflowX !== "visible")
+              right = Math.min(right, el.getBoundingClientRect().right);
+          if (right > left && right > box.left + 1 && left < box.right - 1)
+            hit.push(texts.currentNode.data);
+        }
+        return hit;
+      }),
+    );
+    expect(over).toEqual([]);
+    // A figure that has no room beside the button, the time at last, is one press away.
+    await more.last().click();
+    const elapsed = page.locator("dl > div").filter({ hasText: "Elapsed" });
+    await expect(elapsed).toHaveText(/^Elapsed\d/);
+  });
+}
+
+test("an open find bar has a line of its own beside the folded sidebar too", async ({ page }) => {
+  await open(page, "/chat/s-hooks-index", 820, "m");
+  const header = page.locator("[data-session-toolbar]");
+  const actions = header.locator('[data-slot="chat-header-actions"]');
+  const left = async (part) => Math.round((await part.boundingBox()).x);
+  const title = header.locator("h1");
+  const beside = await left(title);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect.poll(() => left(title)).toBeLessThan(beside - 200);
+  await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible();
+  const shut = { title: await left(title), actions: await left(actions) };
+  await page.locator("textarea").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  const bar = await header.getByRole("search").boundingBox();
+  const buttons = await actions.boundingBox();
+  expect(bar.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
+  expect({ title: await left(title), actions: Math.round(buttons.x) }).toEqual(shut);
+  // That line is on the card: at its inset, as far under its edge as over the rule that ends it.
+  const card = await page.locator('[data-slot="shell-card"]').boundingBox();
+  const row = await header.boundingBox();
+  const inset = card.x + card.width - (bar.x + bar.width);
+  expect(Math.abs(bar.x - card.x - inset)).toBeLessThanOrEqual(1);
+  const below = row.y + row.height - (bar.y + bar.height);
+  expect(below).toBeGreaterThan(6);
+  expect(Math.abs(bar.y - card.y - below)).toBeLessThanOrEqual(1.5);
+  const rule = () => header.evaluate((el) => getComputedStyle(el, "::before").opacity);
+  expect(await rule()).toBe("1");
+  // Beside the title it is on the window's ground, over the card's edge, and the title stays.
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await expect
+    .poll(async () => (await header.getByRole("search").boundingBox()).y)
+    .toBeLessThan(30);
+  expect((await title.boundingBox()).width).toBeGreaterThan(60);
+  expect(await rule()).toBe("0");
+});
+
+// One line in both states, or one of its own in both: a window has the same in either.
+for (const width of [1000, 1200]) {
+  test(`a fold under an open find bar moves only what goes with the card at ${width}px`, async ({
+    page,
+  }) => {
+    await open(page, "/chat/s-hooks-index", width, "m");
+    await page.locator("textarea").first().focus();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(page.locator("[data-session-toolbar]").getByRole("search")).toBeVisible();
+    // Slowed down, so every machine draws the way there in many frames.
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Animation.enable");
+    await devtools.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+    for (const folded of [true, false]) {
+      await page.evaluate(() => {
+        const row = document.querySelector("[data-session-toolbar]");
+        const box = (selector) => row.querySelector(selector).getBoundingClientRect();
+        const card = document.querySelector('[data-slot="shell-card"]');
+        window.drawn = [];
+        const read = () => {
+          window.drawn.push({
+            buttons: box('[data-slot="chat-header-actions"]').left,
+            low: row.getBoundingClientRect().bottom,
+            find: box('[role="search"]').left - card.getBoundingClientRect().left,
+          });
+          window.reading = requestAnimationFrame(read);
+        };
+        read();
+      });
+      await page.keyboard.press("ControlOrMeta+b");
+      await expect(page.locator(".ui-shell[data-folding]")).toBeVisible();
+      await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible({ timeout: 20_000 });
+      const drawn = await page.evaluate(() => {
+        cancelAnimationFrame(window.reading);
+        return window.drawn;
+      });
+      const far = (part) =>
+        Math.max(...drawn.map((d) => d[part])) - Math.min(...drawn.map((d) => d[part]));
+      expect(drawn.length).toBeGreaterThan(5);
+      expect(far("buttons"), `folded: ${folded}`).toBeLessThanOrEqual(0.5);
+      expect(far("low"), `folded: ${folded}`).toBeLessThanOrEqual(0.5);
+      // The card's edge and the field are a frame apart at times, a few px; a field that hangs on
+      // the wrong edge is off by the sidebar's width.
+      if (width === 1000) expect(far("find"), `folded: ${folded}`).toBeLessThanOrEqual(8);
+    }
+  });
+}
+
+test("a channel's name keeps its place beside the header's controls", async ({ page }) => {
+  await open(page, "/org/demo/docs-team/channels/ch_releases&company=1", 780, "xl");
+  const header = page.locator("[data-top-row]");
+  await expect(header.locator("h2")).toHaveText("releases");
+  const { cut, over } = await header.evaluate((el) => {
+    const title = el.querySelector("h2");
+    const info = title.nextElementSibling.getBoundingClientRect();
+    const actions = el.querySelector('[data-slot="chat-header-actions"]').getBoundingClientRect();
+    return { cut: title.scrollWidth - title.clientWidth, over: info.right - actions.left };
+  });
+  expect(cut).toBeLessThanOrEqual(0);
+  expect(over).toBeLessThanOrEqual(0);
+});
+
+test("the bottom panel stands still as the find bar opens at the largest text size", async ({
+  page,
+}) => {
+  await open(page, "/chat/s-hooks-index", 1240, "xl");
+  const panel = page.locator('[data-testid="dock"][data-position="bottom"]');
+  await page.getByTestId("dock-toggle-bottom").first().click();
+  await expect(panel).toBeVisible();
+  // The message box keeps its whole height here, so nothing is left to give.
+  await page.setViewportSize({ width: 820, height: 800 });
+  const edge = () => panel.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  let last;
+  await expect
+    .poll(async () => {
+      const [was, now] = [last, (last = await edge())];
+      return was === now && now < 600;
+    })
+    .toBe(true);
+  await page.locator("textarea").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(page.locator("[data-session-toolbar]").getByRole("search")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await edge()).toBe(last);
+});
+
+test("the text stands still as the find bar opens and closes over a panel at its greatest height", async ({
+  page,
+}) => {
+  await open(page, "/chat/s-hooks-index", 1280, "xl");
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.getByTestId("dock-toggle-bottom").first().click();
+  const panel = page.locator('[data-testid="dock"][data-position="bottom"]');
+  await expect(panel).toBeVisible();
+  await page.waitForTimeout(800);
+  const region = page.locator('[data-find-region="conversation"]');
+  await region.evaluate((el) => {
+    el.dispatchEvent(new WheelEvent("wheel", { deltaY: -10 }));
+    el.scrollTop = 200;
+  });
+  await page.waitForTimeout(300);
+  const at = () =>
+    region.evaluate((el) => {
+      const line = el.querySelector("[data-stream-block]").getBoundingClientRect().top;
+      const dock = document.querySelector('[data-testid="dock"][data-position="bottom"]');
+      return { line, dock: dock.getBoundingClientRect().top };
+    });
+  const before = await at();
+  const search = page.locator("[data-session-toolbar]").getByRole("search");
+  for (let i = 0; i < 2; i += 1) {
+    await page.locator("textarea").first().focus();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(search).toBeVisible();
+    await page.waitForTimeout(400);
+    const open = await at();
+    expect(Math.abs(open.line - before.line)).toBeLessThanOrEqual(0.5);
+    expect(open.dock).toBe(before.dock);
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveCount(0);
+    await page.waitForTimeout(400);
+    expect(Math.abs((await at()).line - before.line)).toBeLessThanOrEqual(0.5);
+  }
+});
+
+test("an employee's card holds its last line at the largest text size", async ({ page }) => {
+  await open(page, "/org/demo/docs-team/chart&company=1", 1280, "xl");
+  const cards = page.locator("article", { has: page.locator('[data-slot="meta-line"]') });
+  await expect(cards.first()).toBeVisible();
+  const below = await cards.evaluateAll((els) =>
+    els.map((el) => {
+      const line = el.querySelector('[data-slot="meta-line"]').getBoundingClientRect();
+      return Math.round(line.bottom - el.getBoundingClientRect().bottom);
+    }),
+  );
+  expect(below).toHaveLength(3);
+  for (const by of below) expect(by).toBeLessThanOrEqual(-8);
+});
+
+test("the bottom panel's start page shows its names whole beside the sidebar", async ({ page }) => {
+  await open(page, "/chat/s-hooks-index", 800, "xl");
+  await page.getByTestId("dock-toggle-bottom").first().click();
+  const names = page.locator("[data-launch-key]");
+  await expect(names.first()).toBeVisible();
+  expect(await cutOff(names)).toEqual([]);
+});
+
+for (const size of ["m", "xl"]) {
+  test(`the resting ball keeps its distance from the edge at size ${size}`, async ({ page }) => {
+    await open(page, "/chat/s-hooks-index", 1600, size);
+    const ball = page.getByTestId("dock-launcher-ball");
+    await expect(ball).toBeVisible();
+    const gap = () =>
+      ball.evaluate((el) => {
+        const area = el.closest('[data-slot="floating-ball"]').getBoundingClientRect();
+        return Math.round(area.right - el.getBoundingClientRect().right);
+      });
+    await expect.poll(gap).toBe(16);
+  });
+}
+
 test("what a sidebar entry says at its end stands at the row's end", async ({ page }) => {
   await open(page, "/apps", 1440, "m");
   const notes = page.locator("[data-nav-count]");
@@ -88,4 +356,41 @@ test("what a sidebar entry says at its end stands at the row's end", async ({ pa
     expect(gap).toBeGreaterThan(4);
     expect(gap).toBeLessThan(12);
   }
+});
+
+test("tabs come to rest at the same place however late the font arrives", async ({ page }) => {
+  const rest = async (late) => {
+    await page.route(/\.woff2/, async (route) => {
+      await new Promise((done) => setTimeout(done, late));
+      await route.continue();
+    });
+    await open(page, "/agents/docs-expert?tab=schedules", 390, "m");
+    const list = page.locator('main [data-slot="tabs-list"]').first();
+    await expect(list.locator('[aria-selected="true"]')).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(300);
+    await page.unroute(/\.woff2/);
+    return list.evaluate((el) => el.scrollLeft);
+  };
+  const soon = await rest(0);
+  expect(soon).toBeGreaterThan(0);
+  expect(await rest(1500)).toBe(soon);
+});
+
+test("tabs that someone has moved stay there when one gets wider", async ({ page }) => {
+  await open(page, "/agents/docs-expert?tab=overview", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  await expect(list).toBeVisible();
+  const [moved, after] = await list.evaluate(async (el) => {
+    const drawn = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await drawn();
+    el.scrollLeft = el.scrollWidth;
+    await drawn();
+    const moved = el.scrollLeft;
+    el.querySelector('[role="tab"]:not([aria-selected="true"])').append(" and more");
+    await drawn();
+    return [moved, el.scrollLeft];
+  });
+  expect(moved).toBeGreaterThan(0);
+  expect(after).toBe(moved);
 });

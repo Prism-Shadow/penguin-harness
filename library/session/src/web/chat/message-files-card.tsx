@@ -60,9 +60,13 @@ export function MessageFilesCard({
   const [opening] = useState(() => !files.shown);
   const placeRef = useRef<HTMLDivElement>(null);
   // Rows are rendered ahead of the page's reveal: what became known since is in its first frame.
+  // Asked for only then, or every card would have the page render again before that frame.
   useLayoutEffect(() => {
-    setShown((now) => ({ ...now, existing: files.existing(now.named) }));
-  }, [files]);
+    const existing = files.existing(named);
+    if (named.some((p) => shownRef.current.has(p) !== existing.has(p))) {
+      setShown({ named, existing });
+    }
+  }, [files, named]);
   useEffect(() => {
     if (named.length === 0) return;
     let left = false;
