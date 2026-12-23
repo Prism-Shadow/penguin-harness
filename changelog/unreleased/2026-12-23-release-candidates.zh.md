@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** feature
 - **Scope:** release workflow, OSS mirror, core, CLI, server, desktop, web, docs
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2414](https://github.com/Prism-Shadow/penguin-harness/pull/2414)
 
 [English](2026-12-23-release-candidates.md)
 
