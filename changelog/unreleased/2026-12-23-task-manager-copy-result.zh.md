@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `task-manager`
+- **PR:** [#2462](https://github.com/Prism-Shadow/penguin-harness/pull/2462)
 
 [English](2026-12-23-task-manager-copy-result.md)
 
