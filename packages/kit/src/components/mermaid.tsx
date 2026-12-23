@@ -118,26 +118,30 @@ let renders = 0
 // Mermaid renders through shared scratch elements, so renders run one at a time.
 let queue: Promise<unknown> = Promise.resolve()
 const MERMAID_CACHE_LIMIT = 128
-const mermaidSvgCache = new Map<string, string>()
+/** What a source draws: its SVG, or Mermaid's message for one that does not parse. */
+type Drawing = { svg: string } | { error: string }
+const mermaidCache = new Map<string, Drawing>()
 
-function getCachedMermaid(source: string): string | undefined {
-  const hit = mermaidSvgCache.get(source)
+function getCachedMermaid(source: string): Drawing | undefined {
+  const hit = mermaidCache.get(source)
   if (hit !== undefined) {
-    mermaidSvgCache.delete(source)
-    mermaidSvgCache.set(source, hit)
+    mermaidCache.delete(source)
+    mermaidCache.set(source, hit)
   }
   return hit
 }
 
-function setCachedMermaid(source: string, svg: string) {
-  if (mermaidSvgCache.size >= MERMAID_CACHE_LIMIT) {
-    const oldest = mermaidSvgCache.keys().next().value
-    if (oldest !== undefined) mermaidSvgCache.delete(oldest)
+function setCachedMermaid(source: string, drawing: Drawing) {
+  if (mermaidCache.size >= MERMAID_CACHE_LIMIT) {
+    const oldest = mermaidCache.keys().next().value
+    if (oldest !== undefined) mermaidCache.delete(oldest)
   }
-  mermaidSvgCache.set(source, svg)
+  mermaidCache.set(source, drawing)
 }
 
-function renderMermaid(source: string) {
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+function renderMermaid(source: string): Promise<Drawing> {
   const cached = getCachedMermaid(source)
   if (cached !== undefined) return Promise.resolve(cached)
   const next = queue.then(async () => {
@@ -146,17 +150,21 @@ function renderMermaid(source: string) {
     const mermaid = await loadMermaid()
     renders += 1
     const id = `pk-mermaid-${renders}`
-    try {
-      const { svg } = await mermaid.render(id, source)
-      setCachedMermaid(source, svg)
-      return svg
-    } finally {
-      document.getElementById(id)?.remove()
-      document.getElementById(`d${id}`)?.remove()
-    }
+    const drawing: Drawing = await mermaid
+      .render(id, source)
+      .then(({ svg }) => ({ svg }), (error: unknown) => ({ error: messageOf(error) }))
+    document.getElementById(id)?.remove()
+    document.getElementById(`d${id}`)?.remove()
+    setCachedMermaid(source, drawing)
+    return drawing
   })
   queue = next.catch(() => {})
   return next
+}
+
+/** How to draw a diagram ahead of its place in the page; null when a `Mermaid` of it stands at once. */
+function mermaidAhead(source: string): (() => Promise<unknown>) | null {
+  return mermaidCache.has(source.trim()) ? null : () => renderMermaid(source.trim()).catch(() => undefined)
 }
 
 function sourceOf(children: React.ReactNode) {
@@ -165,7 +173,7 @@ function sourceOf(children: React.ReactNode) {
   return ""
 }
 
-type DrawState = { source: string; svg: string } | { source: string; error: string }
+type DrawState = { source: string } & Drawing
 
 /**
  * A Mermaid diagram from its source. Mermaid loads the first time a diagram mounts. A diagram
@@ -182,16 +190,22 @@ function Mermaid({
 }) {
   const t = useKitStrings()
   const source = sourceOf(children).trim()
-  const cachedSvg = getCachedMermaid(source)
-  const [nearRef, near] = useNearViewport<HTMLElement>(cachedSvg !== undefined)
+  const cached = getCachedMermaid(source)
+  const [nearRef, near] = useNearViewport<HTMLElement>(cached !== undefined)
   const figureRef = useComposedRefs(nearRef, ref)
   const [drawn, setDrawn] = React.useState<DrawState | undefined>(() =>
-    cachedSvg !== undefined ? { source, svg: cachedSvg } : undefined
+    cached !== undefined ? { source, ...cached } : undefined
   )
 
+  // Again each time a page that was drawn hidden is shown: it may have been drawn ahead meanwhile.
+  React.useLayoutEffect(() => {
+    const ahead = getCachedMermaid(source)
+    if (ahead !== undefined) setDrawn((prev) => (prev?.source === source ? prev : { source, ...ahead }))
+  }, [source])
+
   React.useEffect(() => {
-    if (cachedSvg !== undefined) {
-      setDrawn((prev) => (prev?.source === source && "svg" in prev ? prev : { source, svg: cachedSvg }))
+    if (cached !== undefined) {
+      setDrawn((prev) => (prev?.source === source && "svg" in prev ? prev : { source, ...cached }))
       return
     }
     if (!near) return
@@ -200,13 +214,8 @@ function Mermaid({
     const start = () => {
       if (!alive) return
       renderMermaid(source).then(
-        (svg) => alive && setDrawn({ source, svg }),
-        (error: unknown) =>
-          alive &&
-          setDrawn({
-            source,
-            error: error instanceof Error ? error.message : String(error),
-          })
+        (drawing) => alive && setDrawn({ source, ...drawing }),
+        (error: unknown) => alive && setDrawn({ source, error: messageOf(error) })
       )
     }
     if (typeof requestAnimationFrame === "function") {
@@ -218,14 +227,14 @@ function Mermaid({
       alive = false
       if (raf !== null) cancelAnimationFrame(raf)
     }
-  }, [source, near, cachedSvg])
+  }, [source, near, cached])
 
-  const current =
-    cachedSvg !== undefined ? { source, svg: cachedSvg } : drawn?.source === source ? drawn : undefined
+  const current: Drawing | undefined = cached ?? (drawn?.source === source ? drawn : undefined)
+  const svg = current && "svg" in current ? current.svg : undefined
   // Held stable: a new object would make React rebuild the SVG and drop a selection inside it.
   const html = React.useMemo(
-    () => (current && "svg" in current ? { __html: current.svg } : undefined),
-    [current]
+    () => (svg !== undefined ? { __html: svg } : undefined),
+    [svg]
   )
   const error = current && "error" in current ? current.error : undefined
 
@@ -333,4 +342,4 @@ function MermaidDiagram({ html, label }: { html: { __html: string }; label: stri
   )
 }
 
-export { Mermaid }
+export { Mermaid, mermaidAhead }

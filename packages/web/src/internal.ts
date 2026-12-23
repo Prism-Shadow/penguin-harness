@@ -156,6 +156,7 @@ export type {
 } from "./lib/amsp/memory-changes";
 export {
   FIRST_PAINT_BYTES,
+  FIRST_READ,
   TAIL_UNITS,
   createStreamController,
 } from "./lib/amsp/stream-controller";
