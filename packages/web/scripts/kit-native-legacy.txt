@@ -1,3 +1,0 @@
-# Files check-kit-native.mjs skips: still wholly on the UI package (no kit import), never rewritten
-# in P4. Known open items, listed on every run (p4-r1-api-003). A file leaves this list in the
-# commit that rewrites it on the kit; the gate says which entries already pass.

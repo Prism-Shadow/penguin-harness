@@ -1,24 +1,18 @@
 // @vitest-environment jsdom
 /**
- * The model-picker dialog's logic (the model-picker feature's model-picker-logic.ts) and its no-key
- * overlay (the model-picker feature's model-picker-modal.tsx).
+ * The model picker's logic (model-picker-logic.ts) and what its panel does with it.
  *
- * - The rail shows the groups holding a key-configured model, in the user's saved order; the
- *   selected and the default model stay visible without a key, the toggle counts and then lists
- *   the key-less ones, and with no key anywhere everything is listed with nothing to toggle.
- * - The dialog opens on the current model's group and row, else the first group with a key,
- *   else the first group, else nothing.
- * - A row's marks follow the model card's order (default, vision, fast, discount): an
- *   unannotated entry counts as vision-capable, a zero-cost row is free, an unpriced one
- *   unmarked, and only this Project's default model is marked default.
- * - Search ranks exact, prefix, word-boundary, substring, then provider-only matches, groups
- *   the results by provider best-first, and finds exactly what the old dropdown found.
- * - The keyboard wraps up and down through the list's rows or the rail's groups, moves between
- *   rail and list with left, right and Tab, and names a group with ⌥/Alt+1–9 while leaving
- *   ⌘/Ctrl+digit to the browser.
- * - When no model in the picker has a configured key, an overlay reminds the user to connect a
- *   model provider or configure an API key and offers a button that closes the picker and
- *   navigates to `/models`.
+ * - The models with a key stand in the user's saved provider order; the selected and the default
+ *   model stay with them without one, and every other model without a key stands apart. With no key
+ *   anywhere everything is listed, and the picker leads to the Models page instead.
+ * - Everything together starts with the recent models, and each model stands once; a provider's
+ *   own view is complete. One provider has no headings, and the models without a key are one line.
+ * - A search goes through every provider, best matches first: exact, prefix, word boundary,
+ *   substring, the words apart, then the provider alone; it says how many it found and leads to
+ *   the matches without a key.
+ * - The picker opens on the current model, else the first one with a key.
+ * - A row's marks follow the model card's order (default, vision, fast, discount).
+ * - The arrow keys wrap, a page and a group stop at the ends, and only the lines in sight are drawn.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -26,24 +20,28 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import type { ModelCredentialRowLike } from "@prismshadow/penguin-web/internal";
 import {
-  entryRow,
+  ALL_VIEW,
+  KEYLESS_VIEW,
+  countOf,
   groupShortcutIndex,
-  hasKeyedPickerModel,
-  hiddenModelCount,
-  initialGroupId,
+  inSight,
+  layOut,
   matchRank,
-  movePickerNav,
-  pickerGroups,
+  moveHighlight,
+  openingItem,
+  pickerCatalog,
+  pickerItems,
   pickerRowTags,
-  searchPickerGroups,
-  stepIndex,
+  sharedNames,
+  type PickerItem,
 } from "@prismshadow/penguin-library-model/web/model-picker/model-picker-logic";
 import { ModelPickerModal } from "@prismshadow/penguin-library-model/web/model-picker/model-picker-modal";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, recentModelsKey, rememberRecentModel } from "@prismshadow/penguin-web/internal";
 import {
   button,
   click,
   mount,
+  run,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -76,71 +74,184 @@ const pool: ModelCredentialRowLike[] = [
 
 const ids = (groups: { id: string }[]) => groups.map((g) => g.id);
 
-describe("pickerGroups: the rail", () => {
-  it("shows only groups holding a key-configured model, in library order", () => {
-    const groups = pickerGroups(pool, { showAll: false });
+const words = {
+  recent: "recent",
+  matches: (n: number, provider: string | null) => `${n} in ${provider ?? "all"}`,
+};
+type Lines = Parameters<typeof pickerItems>[1];
+/** A view as short words: headings in brackets, a mixed row with its provider. */
+const lines = (
+  models: ModelCredentialRowLike[],
+  options: Partial<Lines> = {},
+  scope: Parameters<typeof pickerCatalog>[1] = {},
+) =>
+  pickerItems(pickerCatalog(models, scope), {
+    view: ALL_VIEW,
+    query: "",
+    recent: [],
+    clearable: false,
+    words,
+    ...options,
+  });
+const read = (items: PickerItem<ModelCredentialRowLike>[]) =>
+  items.map((i) =>
+    i.kind === "heading"
+      ? `[${i.label}]`
+      : i.kind === "model"
+        ? `${i.model.modelId}${i.mixed ? ` @${i.group.id}` : ""}`
+        : i.kind === "keyless"
+          ? `keyless ${i.count}`
+          : i.kind,
+  );
+
+describe("pickerCatalog: what there is to choose", () => {
+  it("holds the models with a key, in library order, and the others apart", () => {
+    const { groups, keyless: rest, keyed } = pickerCatalog(pool, {});
     expect(ids(groups)).toEqual(["anthropic", "moonshot"]);
     expect(groups[0]!.rows.map((m) => m.modelId)).toEqual(["claude-sonnet-4-6"]);
+    expect(ids(rest)).toEqual(["deepseek", "anthropic", "custom"]);
+    expect(countOf(rest)).toBe(3);
+    expect(keyed).toBe(true);
   });
 
   it("follows the user's saved group order", () => {
-    expect(ids(pickerGroups(pool, { showAll: false, groupOrder: ["moonshot"] }))).toEqual([
+    expect(ids(pickerCatalog(pool, { groupOrder: ["moonshot"] }).groups)).toEqual([
       "moonshot",
       "anthropic",
     ]);
   });
 
-  it("keeps the selected and the default model visible without a key", () => {
-    const groups = pickerGroups(pool, {
-      showAll: false,
+  it("keeps the selected and the default model with the others, key or not", () => {
+    const { groups, keyless: rest } = pickerCatalog(pool, {
       selected: { provider: "deepseek", modelId: "deepseek-v4" },
       defaultModel: { provider: "custom", modelId: "my-proxy" },
     });
     expect(ids(groups)).toEqual(["deepseek", "anthropic", "moonshot", "custom"]);
+    expect(rest.flatMap((g) => g.rows).map((m) => m.modelId)).toEqual(["claude-opus-4-8"]);
   });
 
-  it("the toggle reaches every key-less model: counted, then listed with their groups", () => {
-    expect(hiddenModelCount(pool, { showAll: false, query: "" })).toBe(3);
-    // The count follows the search, so the toggle names what it would add to these results.
-    expect(hiddenModelCount(pool, { showAll: false, query: "claude" })).toBe(1);
-    const all = pickerGroups(pool, { showAll: true });
-    expect(ids(all)).toEqual(["deepseek", "anthropic", "moonshot", "custom"]);
-    expect(all.flatMap((g) => g.rows)).toHaveLength(pool.length);
-    expect(hiddenModelCount(pool, { showAll: true, query: "" })).toBe(0);
-  });
-
-  it("lists everything, with nothing to toggle, when no model has a key", () => {
-    const bare = pool.map((m) => keyless(m.provider, m.modelId));
-    const bareGroups = pickerGroups(bare, { showAll: false });
-    expect(bareGroups.flatMap((g) => g.rows)).toHaveLength(5);
-    expect(hiddenModelCount(bare, { showAll: false, query: "" })).toBe(0);
-    expect(hasKeyedPickerModel(bareGroups)).toBe(false);
-    expect(hasKeyedPickerModel(pickerGroups(pool, { showAll: false }))).toBe(true);
+  it("knows that no model has a key", () => {
+    const {
+      groups,
+      keyless: rest,
+      keyed,
+    } = pickerCatalog(
+      pool.map((m) => keyless(m.provider, m.modelId)),
+      {},
+    );
+    expect(countOf(groups)).toBe(5);
+    expect(rest).toEqual([]);
+    expect(keyed).toBe(false);
   });
 });
 
-describe("initialGroupId / entryRow: the opening focus", () => {
-  it("opens on the current model's group and row", () => {
+describe("pickerItems: the lines of a view", () => {
+  const many = [
+    ...Array.from({ length: 6 }, (_, i) => configured("anthropic", `claude-${i}`)),
+    ...Array.from({ length: 6 }, (_, i) => configured("openrouter", `router-${i}`)),
+    keyless("google", "gemini"),
+  ];
+
+  it("lists every provider under its name", () => {
+    expect(read(lines(pool))).toEqual([
+      "[Anthropic]",
+      "claude-sonnet-4-6",
+      "[Moonshot (Kimi)]",
+      "kimi-k2.6",
+    ]);
+  });
+
+  it("leads with the recent models, each model once, and leaves a provider's own view whole", () => {
+    const recent = ["openrouter:router-2", "gone:model", "anthropic:claude-1"];
+    const all = read(lines(many, { recent }));
+    expect(all.slice(0, 3)).toEqual(["[recent]", "router-2 @openrouter", "claude-1 @anthropic"]);
+    expect(all.filter((l) => l.startsWith("claude-1"))).toHaveLength(1);
+    expect(all).toHaveLength(3 + 1 + 5 + 1 + 5);
+    const own = read(lines(many, { recent, view: "anthropic" }));
+    expect(own).toHaveLength(7);
+    expect(own).toContain("claude-1");
+  });
+
+  it("leaves the recent models out of a short list", () => {
+    expect(read(lines(pool, { recent: ["moonshot:kimi-k2.6"] }))[0]).toBe("[Anthropic]");
+  });
+
+  it("gives one provider no heading, and its models without a key one line", () => {
+    const one = [configured("anthropic", "a"), keyless("anthropic", "b"), keyless("google", "c")];
+    expect(read(lines(one))).toEqual(["a", "rule", "keyless 2"]);
+    const rest = read(lines(one, { view: KEYLESS_VIEW }));
+    expect(rest[0]).toBe("back");
+    expect(rest).toHaveLength(5);
+  });
+
+  it("starts with the empty choice where there is one", () => {
+    expect(lines(pool, { clearable: true })[0]!.kind).toBe("clear");
+  });
+
+  it("searches every provider, says what it found, and leads to the matches without a key", () => {
+    const found = lines(pool, { query: "claude" });
+    expect(read(found)).toEqual([
+      "[1 in all]",
+      "claude-sonnet-4-6 @anthropic",
+      "rule",
+      "keyless 1",
+    ]);
+    expect(read(lines(pool, { query: "claude", view: "anthropic" }))[0]).toBe("[1 in Anthropic]");
+    expect(read(lines(pool, { query: "claude", view: KEYLESS_VIEW }))).toEqual([
+      "[1 in all]",
+      "claude-opus-4-8 @anthropic",
+    ]);
+    expect(lines(pool, { query: "no such model" })).toEqual([]);
+  });
+
+  it("puts the best match first, whichever provider has it", () => {
+    const models = [
+      configured("anthropic", "claude-sonnet-4-6"),
+      configured("anthropic", "sonnet-lite"),
+      configured("moonshot", "sonnet"),
+    ];
+    expect(read(lines(models, { query: "sonnet" })).slice(1)).toEqual([
+      "sonnet @moonshot",
+      "sonnet-lite @anthropic",
+      "claude-sonnet-4-6 @anthropic",
+    ]);
+  });
+
+  it("finds words in any order, the provider's name among them", () => {
+    expect(read(lines(pool, { query: "4.6 claude" }))).toContain("claude-sonnet-4-6 @anthropic");
+    expect(read(lines(pool, { query: "moonshot k2" }))).toContain("kimi-k2.6 @moonshot");
+  });
+
+  it("knows the names two providers share", () => {
+    const models = [configured("anthropic", "claude-5"), configured("openrouter", "claude-5")];
+    expect([...sharedNames(lines(models, { query: "claude" }))]).toEqual(["claude-5"]);
+    expect(sharedNames(lines(models)).size).toBe(0);
+  });
+});
+
+describe("openingItem: where the highlight stands first", () => {
+  it("is the current model", () => {
+    const items = lines(pool);
+    expect(openingItem(items, { provider: "moonshot", modelId: "kimi-k2.6" })).toBe(3);
+  });
+
+  it("with nothing chosen, is the first model with a key", () => {
+    // The default without a key puts deepseek first, but it cannot run.
+    const items = lines(
+      pool,
+      {},
+      { defaultModel: { provider: "deepseek", modelId: "deepseek-v4" } },
+    );
+    expect(read(items)[1]).toBe("deepseek-v4");
+    expect(read(items)[openingItem(items, null)]).toBe("claude-sonnet-4-6");
+  });
+
+  it("is the empty choice where that is what is chosen, and the best match in a search", () => {
+    expect(openingItem(lines(pool, { clearable: true }), null)).toBe(0);
     const value = { provider: "moonshot", modelId: "kimi-k2.6" };
-    const groups = pickerGroups(pool, { showAll: false, selected: value });
-    expect(initialGroupId(groups, value)).toBe("moonshot");
-    expect(entryRow(groups[1]!.rows, value)).toBe(0);
-  });
-
-  it("with nothing chosen, opens on the first group that has a key", () => {
-    // The key-less default puts deepseek first on the rail, but it cannot run.
-    const groups = pickerGroups(pool, {
-      showAll: false,
-      defaultModel: { provider: "deepseek", modelId: "deepseek-v4" },
-    });
-    expect(ids(groups)[0]).toBe("deepseek");
-    expect(initialGroupId(groups, null)).toBe("anthropic");
-  });
-
-  it("falls back to the first group when nothing has a key, and to null on an empty rail", () => {
-    const bare = pool.map((m) => keyless(m.provider, m.modelId));
-    expect(initialGroupId(pickerGroups(bare, { showAll: false }), null)).toBe("deepseek");
-    expect(initialGroupId([], null)).toBeNull();
+    const items = lines([...pool, configured("moonshot", "kimi")], { query: "kimi" });
+    expect(read(items)[openingItem(items, value, true)]).toBe("kimi @moonshot");
+    expect(openingItem([], null)).toBe(-1);
   });
 });
 
@@ -182,73 +293,53 @@ describe("pickerRowTags: a row's marks", () => {
   });
 });
 
-describe("search across groups", () => {
-  it("ranks exact, prefix, word-boundary, substring, then provider-only matches", () => {
+describe("matchRank", () => {
+  it("ranks exact, prefix, word-boundary, substring, the words apart, then the provider alone", () => {
     const row = { provider: "openai", modelId: "gpt-5-mini", displayName: "GPT-5 Mini" };
     expect(matchRank(row, "gpt-5 mini")).toBe(0);
     expect(matchRank(row, "gpt")).toBe(1);
     expect(matchRank(row, "mini")).toBe(2);
     expect(matchRank(row, "ini")).toBe(3);
-    expect(matchRank(row, "openai")).toBe(4);
-  });
-
-  it("groups results by provider, the group with the best match first, best rows first", () => {
-    const models = [
-      configured("anthropic", "claude-sonnet-4-6"),
-      configured("anthropic", "sonnet-lite"),
-      configured("moonshot", "sonnet"),
-    ];
-    const results = searchPickerGroups(models, { showAll: false, query: "sonnet" });
-    // moonshot holds the exact match, so it leads although anthropic comes first on the rail.
-    expect(ids(results)).toEqual(["moonshot", "anthropic"]);
-    expect(results[1]!.rows.map((m) => m.modelId)).toEqual(["sonnet-lite", "claude-sonnet-4-6"]);
-  });
-
-  it("finds exactly what the dropdown's search found: the same visibility, only reordered", () => {
-    const found = (showAll: boolean) =>
-      searchPickerGroups(pool, { showAll, query: "claude" }).flatMap((g) => g.rows);
-    expect(found(false)).toHaveLength(1);
-    expect(found(true)).toHaveLength(2);
+    expect(matchRank(row, "mini gpt")).toBe(4);
+    expect(matchRank(row, "openai")).toBe(5);
   });
 });
 
 describe("keyboard", () => {
-  const shape = {
-    groupCount: 3,
-    rowCount: (g: number) => [2, 4, 1][g] ?? 0,
-    // The current model sits at row 2 of the second group.
-    entry: (g: number) => (g === 1 ? 2 : 0),
-  };
+  // [Anthropic] 1 2 3 [Moonshot] 5, a rule, 7
+  const items = ["heading", "model", "model", "model", "heading", "model", "rule", "keyless"].map(
+    (kind) => ({ kind }),
+  ) as unknown as PickerItem<ModelCredentialRowLike>[];
 
-  it("stepIndex wraps, and enters from nothing at the near end", () => {
-    expect(stepIndex(2, 3, 1)).toBe(0);
-    expect(stepIndex(0, 3, -1)).toBe(2);
-    expect(stepIndex(-1, 3, 1)).toBe(0);
-    expect(stepIndex(-1, 3, -1)).toBe(2);
-    expect(stepIndex(0, 0, 1)).toBe(-1);
+  it("steps over headings and rules, and wraps", () => {
+    expect(moveHighlight(items, 3, "next", 2)).toBe(5);
+    expect(moveHighlight(items, 7, "next", 2)).toBe(1);
+    expect(moveHighlight(items, 1, "previous", 2)).toBe(7);
+    expect(moveHighlight(items, -1, "next", 2)).toBe(1);
+    expect(moveHighlight([], -1, "next", 2)).toBe(-1);
   });
 
-  it("up/down walk the list's rows, wrapping", () => {
-    const nav = { region: "list" as const, group: 1, row: 3 };
-    expect(movePickerNav(nav, "down", shape)).toEqual({ region: "list", group: 1, row: 0 });
-    expect(movePickerNav(nav, "up", shape)).toEqual({ region: "list", group: 1, row: 2 });
+  it("stops at the ends for a page, a group, the first and the last", () => {
+    expect(moveHighlight(items, 1, "pageDown", 3)).toBe(5);
+    expect(moveHighlight(items, 5, "pageDown", 3)).toBe(7);
+    expect(moveHighlight(items, 2, "pageUp", 3)).toBe(1);
+    expect(moveHighlight(items, 2, "nextGroup", 3)).toBe(5);
+    expect(moveHighlight(items, 7, "nextGroup", 3)).toBe(7);
+    expect(moveHighlight(items, 5, "previousGroup", 3)).toBe(1);
+    expect(moveHighlight(items, 5, "first", 3)).toBe(1);
+    expect(moveHighlight(items, 5, "last", 3)).toBe(7);
   });
 
-  it("up/down in the rail walk the groups, and the list lands on the group's entry row", () => {
-    const nav = { region: "rail" as const, group: 0, row: 1 };
-    expect(movePickerNav(nav, "down", shape)).toEqual({ region: "rail", group: 1, row: 2 });
-    expect(movePickerNav(nav, "up", shape)).toEqual({ region: "rail", group: 2, row: 0 });
-  });
-
-  it("left/right and Tab move between the rail and the list", () => {
-    const list = { region: "list" as const, group: 1, row: 2 };
-    const rail = { region: "rail" as const, group: 1, row: 2 };
-    expect(movePickerNav(list, "left", shape)).toEqual(rail);
-    expect(movePickerNav(list, "tab", shape)).toEqual(rail);
-    expect(movePickerNav(list, "right", shape)).toEqual(list);
-    expect(movePickerNav(rail, "right", shape)).toEqual(list);
-    expect(movePickerNav(rail, "tab", shape)).toEqual(list);
-    expect(movePickerNav(rail, "left", shape)).toEqual(rail);
+  it("draws the lines in sight and a few beside them", () => {
+    const { tops, height } = layOut(
+      Array.from({ length: 400 }, () => ({ kind: "model" })) as unknown as typeof items,
+      8,
+    );
+    expect(height).toBe(3200);
+    const [first, last] = inSight(tops, 1600, 1680);
+    expect([first <= 200, last >= 209, last - first < 40]).toEqual([true, true, true]);
+    expect(inSight(tops, 0, 80)[0]).toBe(0);
+    expect(inSight(tops, 3120, 3200)[1]).toBe(399);
   });
 
   it("⌥1–9 / Alt+1–9 name a group; the browser keeps ⌘/Ctrl+digit", () => {
@@ -272,49 +363,12 @@ describe("keyboard", () => {
   });
 });
 
-describe("ModelPickerModal: no-key overlay", () => {
-  const bareModels = pool.map((m) => ({
-    provider: m.provider,
-    modelId: m.modelId,
+describe("ModelPickerModal", () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({
+    ...configured(i < 150 ? "anthropic" : "openrouter", `model-${i}`),
     contextWindow: 128_000,
   })) as ModelInfo[];
-
-  const keyedModels = pool.map((m) => ({
-    ...m,
-    contextWindow: 128_000,
-  })) as ModelInfo[];
-
-  it("shows the overlay when no model has a key and navigates to /models on button click", async () => {
-    const onClose = vi.fn();
-    const router = createMemoryRouter(
-      [
-        {
-          path: "/chat/new",
-          element: h(ModelPickerModal, {
-            open: true,
-            onClose,
-            title: S.chat.chooseModel,
-            models: bareModels,
-            value: null,
-            onPick: () => {},
-          }),
-        },
-        { path: "/models", element: h("p", null, "Models Library") },
-      ],
-      { initialEntries: ["/chat/new"] },
-    );
-    await mount(h(RouterProvider, { router }));
-    const overlay = document.querySelector('[data-testid="model-picker-no-key-overlay"]');
-    expect(overlay).not.toBeNull();
-    expect(overlay?.textContent).toContain(S.modelPicker.noKeyTitle);
-    expect(overlay?.textContent).toContain(S.modelPicker.noKeyHint);
-
-    await click(button(S.modelPicker.goToModels));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    await waitFor(() => router.state.location.pathname === "/models");
-  });
-
-  it("does not show the overlay when at least one model has a configured key", async () => {
+  const mountPicker = (props: Partial<Parameters<typeof ModelPickerModal>[0]>) => {
     const router = createMemoryRouter(
       [
         {
@@ -323,15 +377,118 @@ describe("ModelPickerModal: no-key overlay", () => {
             open: true,
             onClose: () => {},
             title: S.chat.chooseModel,
-            models: keyedModels,
+            projectId: "p",
+            models: many,
             value: null,
             onPick: () => {},
+            ...props,
           }),
         },
+        { path: "/models", element: h("p", null, "Models Library") },
       ],
       { initialEntries: ["/chat/new"] },
     );
-    await mount(h(RouterProvider, { router }));
-    expect(document.querySelector('[data-testid="model-picker-no-key-overlay"]')).toBeNull();
+    return mount(h(RouterProvider, { router })).then(() => router);
+  };
+  const box = () => document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+  const options = () => [...document.querySelectorAll<HTMLElement>("[data-model]")];
+  const active = () => document.getElementById(box().getAttribute("aria-activedescendant")!)!;
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    run(() =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+      ),
+    );
+  const type = (text: string) =>
+    run(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(box(), text);
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  it("opens on the current model, draws only what is near it, and chooses it with Enter", async () => {
+    const onPick = vi.fn();
+    await mountPicker({ value: { provider: "openrouter", modelId: "model-200" }, onPick });
+    expect(options().length).toBeLessThan(40);
+    expect(active().dataset.model).toBe("openrouter:model-200");
+    expect(active().getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => document.activeElement === box());
+    await press("ArrowDown");
+    expect(active().dataset.model).toBe("openrouter:model-201");
+    await press("Enter");
+    expect(onPick.mock.calls[0]![0].modelId).toBe("model-201");
+  });
+
+  it("searches every provider although one is chosen, and goes back to it", async () => {
+    await mountPicker({});
+    const tab = () => document.querySelector('[role="tab"][aria-selected="true"]')!;
+    await waitFor(() => document.activeElement === box());
+    await press("ArrowLeft");
+    await press("ArrowDown");
+    expect(document.activeElement).toBe(tab());
+    expect(tab().textContent).toContain("150");
+    await press("ArrowRight");
+    expect(document.activeElement).toBe(box());
+    await type("model-29");
+    expect(tab().textContent).toBe(`${S.modelPicker.all}11`);
+    expect(document.querySelector('[role="status"]')!.textContent).toBe(
+      S.modelPicker.matchesInAll(11),
+    );
+    await press("Escape");
+    expect(box().value).toBe("");
+    expect(tab().textContent).toContain("150");
+  });
+
+  it("shows the models last used first", async () => {
+    localStorage.clear();
+    rememberRecentModel("p", { provider: "openrouter", modelId: "model-299" });
+    rememberRecentModel("p", { provider: "anthropic", modelId: "model-3" });
+    rememberRecentModel("p", { provider: "anthropic", modelId: "model-3" });
+    expect(JSON.parse(localStorage.getItem(recentModelsKey("p"))!)).toEqual([
+      "anthropic:model-3",
+      "openrouter:model-299",
+    ]);
+    await mountPicker({});
+    expect(
+      options()
+        .slice(0, 2)
+        .map((o) => o.dataset.model),
+    ).toEqual(["anthropic:model-3", "openrouter:model-299"]);
+  });
+
+  it("chooses no model while the conversation is held, and says why", async () => {
+    const onPick = vi.fn();
+    await mountPicker({ onPick, held: S.chat.modelSwitchInSessionHeld });
+    expect(document.body.textContent).toContain(S.chat.modelSwitchInSessionHeld);
+    await click(options()[2]!);
+    await press("Enter");
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("offers no way out of a form", async () => {
+    await mountPicker({ stay: true });
+    expect(document.body.textContent).not.toContain(S.modelPicker.manage);
+    await unmountAll();
+    const router = await mountPicker({});
+    await click(button(S.modelPicker.manage));
+    await waitFor(() => router.state.location.pathname === "/models");
+  });
+
+  it("with no key anywhere, says so and leads to the Models page", async () => {
+    const onClose = vi.fn();
+    const router = await mountPicker({
+      onClose,
+      models: pool.map((m) => ({
+        provider: m.provider,
+        modelId: m.modelId,
+        contextWindow: 128_000,
+      })) as ModelInfo[],
+    });
+    const overlay = document.querySelector('[data-testid="model-picker-no-key-overlay"]');
+    expect(overlay?.textContent).toContain(S.modelPicker.noKeyTitle);
+    expect(overlay?.textContent).toContain(S.modelPicker.noKeyHint);
+    await click(button(S.modelPicker.goToModels));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => router.state.location.pathname === "/models");
   });
 });

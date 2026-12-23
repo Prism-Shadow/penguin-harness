@@ -58,10 +58,6 @@ import {
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -91,14 +87,7 @@ import {
   Spinner,
   useHighlightedCode,
 } from "@prismshadow/penguin-kit";
-import {
-  BookOpenIcon,
-  EllipsisIcon,
-  KeyRoundIcon,
-  PlusIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { BookOpenIcon, KeyRoundIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useUnsavedChanges } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -109,6 +98,9 @@ import {
   useMachineInfo,
   toastApiError,
   failureNode,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
 } from "@prismshadow/penguin-web/internal";
 import { APPROVAL_MODES } from "@prismshadow/penguin-web/internal-hub";
 import { ApiSessionSettings, ApiConcurrencySettings } from "./api-session-settings";
@@ -377,7 +369,12 @@ function KeyRow({
   onDelete: (record: AgentApiKeyInfo) => void;
 }) {
   return (
-    <Item data-testid="api-key" size="sm">
+    <ThingMenu
+      getItems={() =>
+        canDelete ? [deleteEntry(() => onDelete(record), S.agent.apiDeleteKey)] : []
+      }
+      render={<Item data-testid="api-key" size="sm" />}
+    >
       <ItemMedia variant="icon">
         <KeyRoundIcon aria-hidden />
       </ItemMedia>
@@ -409,30 +406,10 @@ function KeyRow({
       </ItemContent>
       {canDelete && (
         <ItemActions>
-          <DropdownMenu>
-            <Tip label={S.agent.actionsFor(record.name)}>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={S.agent.actionsFor(record.name)}
-                  />
-                }
-              >
-                <EllipsisIcon aria-hidden />
-              </DropdownMenuTrigger>
-            </Tip>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onClick={() => onDelete(record)}>
-                <Trash2Icon aria-hidden />
-                {S.agent.apiDeleteKey}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ThingMenuButton label={S.agent.actionsFor(record.name)} />
         </ItemActions>
       )}
-    </Item>
+    </ThingMenu>
   );
 }
 
@@ -479,7 +456,7 @@ export function ApiTabView(p: ApiTabViewProps) {
   const approvalId = `api-approval-mode-${p.agentRef}`;
   const draftId = `api-key-name-${p.agentRef}`;
   const onDraftKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
       e.stopPropagation();
       p.onCancelKey();
     }

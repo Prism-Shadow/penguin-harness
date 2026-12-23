@@ -45,7 +45,13 @@ import type {
 } from "./types.js";
 import { Settings } from "@prismshadow/penguin-library-setting";
 import { maskApiKey } from "@prismshadow/penguin-library-messaging/mask";
-import { pluginHostFrom, pluginPackageDisplayOf, pluginPackageOf, pluginTitleOf } from "./host.js";
+import {
+  pluginCardTextOf,
+  pluginHostFrom,
+  pluginPackageDisplayOf,
+  pluginPackageOf,
+  type PluginCardText,
+} from "./host.js";
 import type { PluginPackageDisplay } from "./host.js";
 import { iconRef } from "@prismshadow/penguin-library-http/icon-response";
 
@@ -860,8 +866,8 @@ export interface PluginConfigStoreDeps {
   groups: () => readonly SettingsGroup[];
   /** The npm package of the plugin a module belongs to; undefined for the host's own modules. */
   packageOf?: (module: string) => string | undefined;
-  /** A loaded plugin's display name, from its card; undefined when it carries none. */
-  titleOf?: (pkg: string) => { title: string; titleZh?: string } | undefined;
+  /** A loaded plugin's name and what it is, from its card; undefined when it carries none. */
+  cardOf?: (pkg: string) => PluginCardText | undefined;
   /** A loaded plugin's version and icon, from its package on this machine. */
   displayOf?: (pkg: string) => PluginPackageDisplay;
 }
@@ -938,7 +944,7 @@ export class PluginConfigStore {
   private entry(group: SettingsGroup): PluginConfigEntry {
     const { name, configuration } = group;
     const plugin = group.from === undefined ? undefined : this.deps.packageOf?.(group.from);
-    const title = plugin === undefined ? undefined : this.deps.titleOf?.(plugin);
+    const card = plugin === undefined ? undefined : this.deps.cardOf?.(plugin);
     const display = plugin === undefined ? undefined : this.deps.displayOf?.(plugin);
     return {
       name,
@@ -946,8 +952,10 @@ export class PluginConfigStore {
       values: maskValues(configuration, { ...defaultsOf(configuration), ...this.stored(name) }),
       ...(group.parent !== undefined ? { parent: group.parent } : {}),
       ...(plugin !== undefined ? { plugin } : {}),
-      ...(title !== undefined ? { pluginTitle: title.title } : {}),
-      ...(title?.titleZh !== undefined ? { pluginTitleZh: title.titleZh } : {}),
+      ...(card !== undefined ? { pluginTitle: card.title } : {}),
+      ...(card?.titleZh !== undefined ? { pluginTitleZh: card.titleZh } : {}),
+      ...(card?.description !== undefined ? { pluginDescription: card.description } : {}),
+      ...(card?.descriptionZh !== undefined ? { pluginDescriptionZh: card.descriptionZh } : {}),
       ...(display?.version !== undefined ? { pluginVersion: display.version } : {}),
       ...(display?.icon !== undefined && plugin !== undefined
         ? { pluginIcon: iconRef(pluginIconRoute(plugin), display.icon) }
@@ -993,7 +1001,7 @@ export class PluginConfigProvider {
       groups: () => groups,
       // The host is claimed per read: the plugins of this generation are recorded after this setup.
       packageOf: (module) => pluginPackageOf(pluginHostFrom(resources), module),
-      titleOf: (pkg) => pluginTitleOf(pluginHostFrom(resources), pkg),
+      cardOf: (pkg) => pluginCardTextOf(pluginHostFrom(resources), pkg),
       displayOf: (pkg) => pluginPackageDisplayOf(pluginHostFrom(resources), pkg),
     });
     this.pluginConfig = store;

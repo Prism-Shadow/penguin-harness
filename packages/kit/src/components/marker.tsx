@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { ShimmerText } from "../lib/text"
 import { cn } from "../lib/utils"
 
 const markerVariants = cva(
@@ -50,14 +51,16 @@ function MarkerIcon({ className, ...props }: React.ComponentProps<"span">) {
   )
 }
 
-function MarkerContent({ className, ...props }: React.ComponentProps<"span">) {
+function MarkerContent({ className, children, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="marker-content"
       className={cn("pk-marker-content min-w-0 wrap-break-word", className)}
       {...props}
-    />
+    >
+      <ShimmerText>{children}</ShimmerText>
+    </span>
   )
 }
 
-export { Marker, MarkerIcon, MarkerContent, markerVariants }
+export { Marker, MarkerIcon, MarkerContent, ShimmerText, markerVariants }

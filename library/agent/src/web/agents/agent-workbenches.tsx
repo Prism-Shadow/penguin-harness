@@ -44,6 +44,8 @@ import {
   useAgentLocation,
   localizedText,
   cardBodyClick,
+  MENU_KEY,
+  type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 import {
   useWorkbenchRepair,
@@ -62,6 +64,7 @@ import { buildWorkbenchImportPrompt } from "./workbench-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
 import { WorkbenchMark } from "./workbench-row";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import { AppWindowIcon } from "lucide-react";
 
 /** What a workbench row needs of the tab around it. */
 export interface WorkbenchRowsOptions {
@@ -160,10 +163,11 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
   const restore = useRestoreApp();
   const local = agents.find((agent) => agent.agentId === agentId);
   const agentName = machineId === null && local ? agentDisplayName(local) : agentId;
-  const { menu, modals: actionModals } = useWorkbenchActions(
-    { projectId, agentId, machineId },
-    onChanged,
-  );
+  const {
+    menuItems,
+    menuButton,
+    modals: actionModals,
+  } = useWorkbenchActions({ projectId, agentId, machineId }, onChanged);
   const { repair, modal: repairModal } = useWorkbenchRepair();
   const modals = (
     <>
@@ -197,27 +201,45 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
     const source = sourceOf(workbench.id);
     // The body opens the workbench's files; "Open" stays the way into the app.
     const open = () => onOpenFiles({ kind: "workbench", name: workbench.id, title });
+    const openApp =
+      first && running && projectId
+        ? () =>
+            restore(
+              locatedAppKey(agentId, workbench.id, machineId),
+              shortcutOfWorkbench(projectId, { agentId, agentName }, workbench, machineId),
+            )
+        : undefined;
+    const items = (): RowActionItem[] => [
+      ...(openApp !== undefined
+        ? [
+            {
+              id: "open",
+              label: S.workbenches.openAction,
+              icon: <AppWindowIcon aria-hidden />,
+              group: "open",
+              hotkey: MENU_KEY.open,
+              onSelect: openApp,
+            } satisfies RowActionItem,
+          ]
+        : []),
+      ...menuItems(workbench, running, source?.title, failedActions(workbench, title)),
+    ];
     const controls = (
       <>
         {enabled !== undefined && (
           <WorkbenchSwitch workbench={{ ...workbench, enabled }} title={title} options={options} />
         )}
-        {first && running && projectId && (
+        {openApp !== undefined && (
           <Button
             size="sm"
             variant="outline"
             aria-label={`${S.workbenches.open} ${title}`}
-            onClick={() =>
-              restore(
-                locatedAppKey(agentId, workbench.id, machineId),
-                shortcutOfWorkbench(projectId, { agentId, agentName }, workbench, machineId),
-              )
-            }
+            onClick={openApp}
           >
             {S.workbenches.openAction}
           </Button>
         )}
-        {menu(workbench, title, running, source?.title, failedActions(workbench, title))}
+        {menuButton(title, items)}
       </>
     );
     return (
@@ -235,6 +257,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
         onBodyClick={cardBodyClick(open)}
         description={loadNotice(workbench)}
         meta={workbench.version ? `v${workbench.version}` : undefined}
+        getItems={items}
         trailing={controls}
       />
     );
@@ -246,7 +269,9 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
     return (
       <>
         {source && <SourceMark title={source.title} onShow={() => onShowPlugin(source.name)} />}
-        {menu(workbench, title, running, source?.title, failedActions(workbench, title))}
+        {menuButton(title, () =>
+          menuItems(workbench, running, source?.title, failedActions(workbench, title)),
+        )}
       </>
     );
   };

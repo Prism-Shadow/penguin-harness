@@ -10,7 +10,7 @@
  * Nothing here is read before the panel opens: a source runs only while it is on screen.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useMatch, useNavigate } from "react-router";
 import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   AgentAvatar,
@@ -28,12 +28,6 @@ import {
   FileTextIcon,
   FolderIcon,
   MessageSquareIcon,
-  PanelBottomIcon,
-  PanelRightIcon,
-  SettingsIcon,
-  SidebarIcon,
-  SquarePenIcon,
-  TerminalIcon,
 } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { DRAFT_SESSION_ID, prepareNewChatDraft } from "@prismshadow/penguin-library-session/web";
@@ -43,6 +37,7 @@ import { PaletteDialog, type PalettePlacePicker } from "../../components/palette
 import { LineIcon } from "../../components/ui/group-list";
 import { agentSettingsPath } from "../../lib/agent-location";
 import { isConversationAgent } from "../../lib/builtin-agents";
+import { COMMAND_ICONS } from "../../lib/shortcuts/command-icons";
 import { SEARCH_PAGE, conversationTotal, searchWord } from "../../lib/palette/conversation-search";
 import { BATCH_MAX, chunks, matchItems } from "../../lib/palette/palette-match";
 import {
@@ -59,7 +54,14 @@ import {
   type PaletteSourceResult,
 } from "../../lib/palette/palette-types";
 import { usePaletteFetch } from "../../lib/palette/use-palette-fetch";
-import { useOtherProjects } from "./other-projects";
+import {
+  OTHER_LATEST,
+  forgetOtherProjects,
+  readLatest,
+  rememberedAgents,
+  rememberedLatest,
+  useOtherProjects,
+} from "./other-projects";
 import { navKeysFor } from "../../lib/nav-pages";
 import { requestSettings } from "../../lib/settings-request";
 import {
@@ -77,6 +79,7 @@ import { currentPlatform } from "../../lib/shortcuts/platform";
 import { keyboardLayout } from "../../lib/shortcuts/store";
 import type { CommandId } from "../../lib/shortcuts/types";
 import { displayedBinding, useKeymap } from "../../lib/shortcuts/use-keymap";
+import { sessionActivityLabel } from "../../lib/session-activity";
 import { S } from "../../lib/strings";
 import { listSource, usePaletteCommands } from "../../rescue/palette";
 import { useAuth } from "../../state/auth";
@@ -95,9 +98,15 @@ import { DestinationIcon } from "../sidebar/nav-icon";
 
 const glyph = (icon: KubaiIconComponent) => <LineIcon icon={icon} />;
 
-/** Whether a read failed by the server's fault. A refusal (a folder that is gone) is an answer. */
-const broke = (read: PromiseSettledResult<unknown>): boolean =>
-  read.status === "rejected" && !(read.reason instanceof ApiError && read.reason.status < 500);
+/**
+ * Whether a read had no answer: the server failed, or nobody was reached (status 0). A refusal (a
+ * folder that is gone) is an answer.
+ */
+const broke = (read: PromiseSettledResult<unknown>): boolean => {
+  if (read.status === "fulfilled") return false;
+  const status = read.reason instanceof ApiError ? read.reason.status : 0;
+  return status < 400 || status >= 500;
+};
 
 /** A row's chord, as the platform writes it; null while unbound or unreachable on this host. */
 function chordOf(id: CommandId): string | null {
@@ -175,9 +184,6 @@ function useShellActions(): ShellActions {
   }, [navigate, userId, projectId, setCurrentAgentId, setCurrentProjectId]);
 }
 
-/** How many recent conversations each other Project's Agent offers while the field is empty. */
-const OTHER_RECENT_PER_AGENT = 3;
-
 // ---------------------------------------------------------------------------------------------
 // Conversations
 
@@ -206,13 +212,157 @@ function named(
   return { s, title: s.title ?? S.chat.defaultSessionTitle, detail: where.join(" / ") };
 }
 
+const rowId = (sessionId: string | null): string => `session:${sessionId ?? ""}`;
+
 const sessionItem = ({ s, title, detail }: NamedSession, actions: ShellActions): PaletteItem => ({
-  id: `session:${s.sessionId}`,
+  id: rowId(s.sessionId),
   title,
   detail,
   icon: CONVERSATION_MARK,
+  ...stateOf(s),
   run: () => actions.openSession(s),
 });
+
+/** Whether it waits for the person before it goes on. */
+const waitsForPerson = (s: SessionInfo): boolean => s.pendingApprovalCount > 0;
+
+/** What a conversation is doing, as the sidebar's row says it. */
+function stateOf(s: SessionInfo): Pick<PaletteItem, "state"> {
+  if (waitsForPerson(s))
+    return {
+      state: { label: S.chat.runWaiting, short: S.commandPalette.waitsShort, waits: true },
+    };
+  if (s.status === "idle") return {};
+  return { state: { label: sessionActivityLabel(s.status) } };
+}
+
+/** The most of them a group lists: the last conversations stay in sight below it. */
+const UNDER_WAY_ROWS = 5;
+
+/** Those of `sessions` that wait for the person, then those that run; the latest first. */
+const underWay = (sessions: readonly SessionInfo[]): SessionInfo[] =>
+  sessions
+    .filter((s) => isSidebarRow(s) && (waitsForPerson(s) || s.status !== "idle"))
+    .sort(
+      (a, b) => Number(waitsForPerson(b)) - Number(waitsForPerson(a)) || compareActivityDesc(a, b),
+    );
+
+/** Rows asked of an Agent while nothing is typed: the tab itself lists more than All does. */
+const latestLimit = ({ tab }: PaletteQuery): number =>
+  tab === "conversations" ? SEARCH_PAGE + 1 : OTHER_LATEST;
+
+/** The other Projects' latest conversations: the last opening's until the server has answered. */
+function useLatestElsewhere(query: PaletteQuery) {
+  const { others, pending } = useOtherProjects(query.place, query.ready);
+  const { projects, currentProject } = useProject();
+  const currentId = currentProject?.projectId ?? null;
+  const limit = latestLimit(query);
+  const asks = others.map((p) => ({ ...p, agentIds: p.agents.map((a) => a.agentId) }));
+  const fetched = usePaletteFetch<SessionInfo[]>(
+    asks.length > 0
+      ? `${asks.map((a) => `${a.projectId}:${a.agentIds.join(",")}`).join("\n")}\n${limit}`
+      : null,
+    async () => {
+      // One that does not answer is said by the conversations' own source, which asks for the same.
+      const answers = await Promise.allSettled(
+        asks.map((a) => readLatest(a.projectId, a.agentIds, limit)),
+      );
+      return answers.flatMap((a) =>
+        a.status === "fulfilled" ? a.value.flatMap((r) => (r.ok ? r.sessions : [])) : [],
+      );
+    },
+  );
+  const { machine } = query.place;
+  const remembered = useMemo(
+    () =>
+      machine !== null && machine !== "all"
+        ? []
+        : projects
+            .filter((p) => p.projectId !== currentId)
+            .flatMap((p) => rememberedLatest(p.projectId)),
+    [projects, currentId, machine],
+  );
+  return { sessions: fetched.data ?? remembered, others, pending: pending || fetched.pending };
+}
+
+/**
+ * The conversations of every Project in the place that wait for the person, then those that run.
+ * A row keeps its place while someone reads: each is ranked as it was when the panel first knew of
+ * it, and one that ends stays, its word gone. This Project's are known at once; the others' are
+ * the last opening's at first, and what the server adds to those joins below all that is listed.
+ */
+export function useUnderWay(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
+  const { place } = query;
+  const { sessions, loading } = useSessions();
+  const { projects, currentProject, agents } = useProject();
+  const currentId = currentProject?.projectId ?? null;
+  const elsewhere = useLatestElsewhere(query);
+  /** Each as the panel first knew of it, and those it has listed. */
+  const [known] = useState(() => ({
+    own: false,
+    far: null as readonly SessionInfo[] | null,
+    first: new Map<string, SessionInfo>(),
+    listed: new Set<string>(),
+  }));
+  const meet = (list: readonly SessionInfo[]) => {
+    for (const s of underWay(list))
+      if (!known.first.has(s.sessionId)) known.first.set(s.sessionId, s);
+  };
+  // This Project's are settled with the first list there is; the others' with each answer.
+  if (!known.own && !loading) {
+    known.own = true;
+    meet(sessions);
+  }
+  if (known.far !== elsewhere.sessions) {
+    known.far = elsewhere.sessions;
+    meet(elsewhere.sessions);
+  }
+  const count = known.first.size;
+  const { others, pending } = elsewhere;
+  return useMemo(() => {
+    const own = new Map(agents.map((a) => [a.agentId, agentDisplayName(a)]));
+    const far = new Map(others.map((p) => [p.projectId, p]));
+    const now = new Map([...elsewhere.sessions, ...sessions].map((s) => [s.sessionId, s]));
+    const all = underWay([...known.first.values()]).flatMap((first) => {
+      const { sessionId, projectId } = first;
+      // Only a few of another Project's are asked for: one that is not among them has ended.
+      const ended = { ...first, status: "idle" as const, pendingApprovalCount: 0 };
+      const s = now.get(sessionId) ?? (projectId === currentId ? undefined : ended);
+      if (s === undefined || !isSidebarRow(s) || !inPlaceProject(place, s.projectId)) return [];
+      return s.projectId !== currentId || inPlace(place, machineForSession(sessionId)) ? [s] : [];
+    });
+    const shown = all.filter((s, i) => i < UNDER_WAY_ROWS || known.listed.has(s.sessionId));
+    for (const s of shown) known.listed.add(s.sessionId);
+    const items = shown.map((s) => {
+      if (s.projectId === currentId)
+        return sessionItem(
+          named(s, (id) => own.get(id) ?? id),
+          actions,
+        );
+      const project = projects.find((p) => p.projectId === s.projectId);
+      const agent = (id: string) => {
+        const list = far.get(s.projectId)?.agents ?? rememberedAgents(s.projectId);
+        const there = list.find((a) => a.agentId === id);
+        return there === undefined ? id : agentDisplayName(there);
+      };
+      return sessionItem(named(s, agent, project && projectDisplayName(project)), actions);
+    });
+    // The conversations' own source counts them.
+    return { items, total: 0, of: all.length, pending };
+  }, [
+    known,
+    count,
+    sessions,
+    elsewhere.sessions,
+    others,
+    pending,
+    projects,
+    agents,
+    currentId,
+    place,
+    actions,
+  ]);
+}
 
 /** What the server answered about conversations: rows, how many there are, and whether that is all. */
 interface FoundSessions {
@@ -230,7 +380,12 @@ interface FoundSessions {
  * Agent's finds once something is typed, and on the source's own tab the latest ones past the
  * loaded pages; the other Projects in the place answer with their recent or matching ones.
  */
-export function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
+export function useConversations(
+  query: PaletteQuery,
+  actions: ShellActions,
+  /** The conversation on screen: the highlight starts on the one before it. */
+  openId: string | null = null,
+): PaletteSourceResult {
   const { sessions, loading, machineIds, workspaceCountsByAgent, activityWatermarkFor } =
     useSessions();
   const { currentProject, agents } = useProject();
@@ -278,7 +433,7 @@ export function useConversations(query: PaletteQuery, actions: ShellActions): Pa
   const recent = text === "";
   const ownTab = query.tab === "conversations";
   /** Rows asked for an Agent: with one over what is listed, a full page says there are more. */
-  const limit = recent && !ownTab ? OTHER_RECENT_PER_AGENT : SEARCH_PAGE + 1;
+  const limit = recent ? latestLimit(query) : SEARCH_PAGE + 1;
   const asks: Array<{ projectId: string; name?: string; agentIds: string[] }> = !ready
     ? []
     : [
@@ -306,30 +461,38 @@ export function useConversations(query: PaletteQuery, actions: ShellActions): Pa
       const totals = new Map<string, number>();
       let more = false;
       const answers = await Promise.allSettled(
-        // One request a Project, or one per BATCH_MAX Agents for a Project with more: the
-        // server refuses a longer batch whole.
-        asks.flatMap((ask) =>
-          chunks(ask.agentIds, BATCH_MAX).map(async (agentIds) => {
-            const res = await api.batchSessions(
-              ask.projectId,
-              agentIds.map((agentId) => {
-                const own = agentName(
-                  ask.name === undefined ? agentId : `${ask.projectId}/${agentId}`,
+        asks.flatMap((ask) => {
+          // One request a Project, or one per BATCH_MAX Agents for a Project with more: the
+          // server refuses a longer batch whole.
+          const reads =
+            recent && ask.name !== undefined
+              ? [readLatest(ask.projectId, ask.agentIds, limit)]
+              : chunks(ask.agentIds, BATCH_MAX).map((agentIds) =>
+                  api
+                    .batchSessions(
+                      ask.projectId,
+                      agentIds.map((agentId) => {
+                        const own = agentName(
+                          ask.name === undefined ? agentId : `${ask.projectId}/${agentId}`,
+                        );
+                        const word = searchWord(text, `${ask.name ?? ""} ${own}`);
+                        return {
+                          agentId,
+                          limit,
+                          order: "activity" as const,
+                          category: "active" as const,
+                          ...(recent ? { withCounts: true } : {}),
+                          ...(word !== undefined ? { search: word } : {}),
+                        };
+                      }),
+                      null,
+                      signal,
+                    )
+                    .then((res) => res.results),
                 );
-                const word = searchWord(text, `${ask.name ?? ""} ${own}`);
-                return {
-                  agentId,
-                  limit,
-                  order: "activity" as const,
-                  category: "active" as const,
-                  ...(recent ? { withCounts: true } : {}),
-                  ...(word !== undefined ? { search: word } : {}),
-                };
-              }),
-              null,
-              signal,
-            );
-            for (const r of res.results) {
+          return reads.map(async (read) => {
+            const results = await read;
+            for (const r of results) {
               if (!r.ok) {
                 // An Agent another machine holds: its conversations are the loaded pages'.
                 if (r.reason === "error") more = true;
@@ -342,9 +505,9 @@ export function useConversations(query: PaletteQuery, actions: ShellActions): Pa
                 );
               else if (r.sessions.length >= limit) more = true;
             }
-            return res.results.flatMap((r) => (r.ok ? r.sessions : []));
-          }),
-        ),
+            return results.flatMap((r) => (r.ok ? r.sessions : []));
+          });
+        }),
       );
       return {
         sessions: answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])),
@@ -398,9 +561,11 @@ export function useConversations(query: PaletteQuery, actions: ShellActions): Pa
     if (recent) {
       // This Project's total is known without asking; another's is once any answer told it.
       const elsewhere = others.map((p) => fetched.data?.totals.get(p.projectId));
+      const start = items.find((item) => item.id !== rowId(openId))?.id;
       return {
         ...again,
         items,
+        ...(start !== undefined ? { start } : {}),
         pending: waiting,
         total: Math.max(
           items.length,
@@ -438,6 +603,7 @@ export function useConversations(query: PaletteQuery, actions: ShellActions): Pa
     total,
     machinesWhole,
     allAsked,
+    openId,
   ]);
 }
 
@@ -685,12 +851,12 @@ function useFiles(query: PaletteQuery, actions: ShellActions): PaletteSourceResu
 // Commands and pages
 
 /** The shell's own commands, ahead of the palette's standing ones. */
-const TOGGLES: ReadonlyArray<{ id: CommandId; icon: KubaiIconComponent; words: string[] }> = [
-  { id: "sidebar.toggle", icon: SidebarIcon, words: ["sidebar", "侧栏", "侧边栏"] },
-  { id: "dock.toggleRight", icon: PanelRightIcon, words: ["dock", "panel", "右侧"] },
-  { id: "dock.toggleBottom", icon: PanelBottomIcon, words: ["dock", "panel", "底部", "下侧"] },
-  { id: "terminal.toggle", icon: TerminalIcon, words: ["terminal", "shell", "终端"] },
-  { id: "terminal.new", icon: TerminalIcon, words: ["terminal", "shell", "终端"] },
+const TOGGLES: ReadonlyArray<{ id: CommandId; words: string[] }> = [
+  { id: "sidebar.toggle", words: ["sidebar", "侧栏", "侧边栏"] },
+  { id: "dock.toggleRight", words: ["dock", "panel", "右侧"] },
+  { id: "dock.toggleBottom", words: ["dock", "panel", "底部", "下侧"] },
+  { id: "terminal.toggle", words: ["terminal", "shell", "终端"] },
+  { id: "terminal.new", words: ["terminal", "shell", "终端"] },
 ];
 
 function useShellCommands(actions: ShellActions): PaletteItem[] {
@@ -704,7 +870,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
         id: "cmd:new-chat",
         title: S.commandPalette.newChat,
         keywords: ["new chat", "conversation", "新对话"],
-        icon: glyph(SquarePenIcon),
+        icon: glyph(COMMAND_ICONS["chat.new"]),
         shortcut: chordOf("chat.new"),
         run: () => {
           if (!runCommand("chat.new")) actions.go(`/chat/${DRAFT_SESSION_ID}`);
@@ -714,7 +880,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
         id: "cmd:settings",
         title: S.commandPalette.openSettings,
         keywords: ["settings", "preferences", "设置", "偏好"],
-        icon: glyph(SettingsIcon),
+        icon: glyph(COMMAND_ICONS["settings.open"]),
         shortcut: chordOf("settings.open"),
         run: () => requestSettings(),
       },
@@ -722,7 +888,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
         id: `cmd:${t.id}`,
         title: S.shortcuts.commands[t.id],
         keywords: t.words,
-        icon: glyph(t.icon),
+        icon: glyph(COMMAND_ICONS[t.id]),
         shortcut: chordOf(t.id),
         run: () => void runCommand(t.id),
       })),
@@ -871,7 +1037,8 @@ function usePlacePicker(
   const triggerProps = {
     variant: "ghost",
     size: "xs",
-    className: "min-w-0 gap-1 px-1.5 text-xs font-normal text-foreground",
+    className:
+      "min-w-11 shrink-999 gap-1 px-1.5 text-xs font-normal text-foreground pointer-coarse:h-[max(2.75rem,44px)]",
     "aria-label": `${S.commandPalette.placeLabel}: ${label}`,
     "aria-haspopup": "menu",
     "aria-keyshortcuts": "Alt+ArrowDown",
@@ -881,7 +1048,12 @@ function usePlacePicker(
   const face = (
     <>
       <LineIcon icon={FolderIcon} box={14} />
-      <span className="truncate">{label}</span>
+      {/* One line of a wrapping box, whose first item never wraps: a name with no room for a few
+          letters goes to the next line, out of sight. */}
+      <span className="flex h-4 min-w-0 flex-wrap overflow-hidden leading-4">
+        <span className="h-4 w-0" />
+        <span className="max-w-full min-w-6 flex-1 basis-auto truncate">{label}</span>
+      </span>
       <LineIcon icon={ChevronDownIcon} box={12} />
     </>
   );
@@ -956,11 +1128,27 @@ export function ShellPalette() {
   const sources = useMemo<PaletteSource[]>(
     () => [
       {
+        id: "under-way",
+        tab: "conversations",
+        order: 5,
+        recentOnly: true,
+        heading: () => S.commandPalette.headings.underWay,
+        // This Project's are there from the start: a later one is another's.
+        laterHeading: () => S.commandPalette.headings.underWayElsewhere,
+        use: (q) => useUnderWay(q, useShellActions()),
+      },
+      {
         id: "conversations",
         tab: "conversations",
         order: 10,
+        starts: true,
         heading: () => S.commandPalette.headings.conversations,
-        use: (q) => useConversations(q, useShellActions()),
+        use: (q) =>
+          useConversations(
+            q,
+            useShellActions(),
+            useMatch("/chat/:sessionId")?.params.sessionId ?? null,
+          ),
       },
       {
         id: "agents",
@@ -1006,6 +1194,8 @@ export function ShellPalette() {
     [added],
   );
   const picker = usePlacePicker(place, setPlace);
+  const userId = user?.userId;
+  useEffect(() => forgetOtherProjects, [userId]);
   return (
     <PaletteDialog
       sources={sources}

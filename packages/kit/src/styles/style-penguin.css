@@ -410,9 +410,9 @@
   }
 
   .pk-badge-variant-destructive {
-    /* The hover fill is deeper than the rest fill, so the text steps 20% toward ink (snow in dark)
-       to stay above 4.5:1 on it. */
-    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive [a]:hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:bg-destructive/20;
+    /* On the deeper fill, the hover's and the one dark has at rest, the text steps 20% toward ink
+       (snow in dark) to stay above 4.5:1. */
+    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive [a]:hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:bg-destructive/20 dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))];
   }
 
   /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
@@ -422,7 +422,7 @@
   }
 
   .pk-badge-variant-warning {
-    @apply bg-warning/12 text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] [a]:hover:bg-warning/20;
+    @apply bg-warning/12 text-(--warning-ink) [a]:hover:bg-warning/20;
   }
 
   .pk-badge-variant-info {
@@ -1941,7 +1941,7 @@
 
   .pk-loading-dots-dot {
     @apply size-[0.3em] rounded-full bg-current opacity-30;
-    animation: pk-loading-dot var(--duration-loading-dots) var(--ease-out) infinite;
+    animation: pk-loading-dot var(--duration-loading-dots) steps(4) infinite;
   }
 
   .pk-loading-dots-dot:nth-child(2) {
@@ -2279,7 +2279,7 @@
        both modes, hover 30% of it and pressed 65%. See-through, so they read on every pack and on
        the window material; the current row is at least 1.12:1 from hover and has the edge below
        (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -2350,7 +2350,7 @@
 
   .pk-sidebar-menu-sub-button {
     /* The states of .pk-sidebar-menu-button. */
-    @apply relative text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -2967,7 +2967,7 @@
   }
 
   .pk-questionnaire-shortcut {
-    @apply border-input bg-background text-muted-foreground size-5 translate-y-[--spacing(0.45)] group-data-[has-description]/questionnaire-choice:translate-y-0.5 items-center justify-center rounded-md border font-mono text-[0.625rem] font-medium leading-none;
+    @apply border-input bg-background text-muted-foreground size-5 translate-y-[--spacing(0.45)] group-data-[has-description]/questionnaire-choice:translate-y-0.5 items-center justify-center rounded-md border font-mono text-xs font-medium leading-none;
   }
 
   .pk-questionnaire-input-wrapper {
@@ -3850,11 +3850,25 @@
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
-  /* variant="raised": a filled card lifted off the page, the floating composer's card: the card
-     fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
-     button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
+  /* variant="raised": a conversation's box, told from the page by its fill alone at rest: the card
+     on a ground a step darker, with the soft edge. While the text has focus it comes a little
+     nearer: a firmer edge and one wide, faint shadow, mostly downward, faded in by the group's own
+     transition. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
-    @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 data-[control-disabled]:shadow-none;
+    --near: var(--edge);
+    --lift: color-mix(in srgb, var(--shadow-key) 36%, transparent);
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--edge-soft), 0 4px 20px transparent;
+
+    /* A shadow says little on a dark ground: there the edge says it. */
+    .dark & {
+      --near: color-mix(in srgb, var(--foreground) 18%, transparent);
+      --lift: var(--shadow-key);
+    }
+
+    &:has(textarea:focus-visible) {
+      box-shadow: 0 0 0 1px var(--near), 0 4px 20px var(--lift);
+    }
   }
 
   /* On the card the toolbar's controls are quiet ghost buttons: no edge or fill until hovered or
@@ -4062,12 +4076,12 @@
     }
 
     & > .pk-prompt-input-surface {
-      inset: calc(-1rem - var(--travel)) -1rem calc(var(--spacing) * 5.5 - 1px);
+      inset: calc(-1.5rem - var(--travel)) -1.5rem calc(var(--spacing) * 5.5 - 1px);
       overflow: clip;
       visibility: hidden;
 
       &::before {
-        inset: calc(1rem - 1px + var(--travel)) calc(1rem - 1px) calc(var(--travel) * -1);
+        inset: calc(1.5rem - 1px + var(--travel)) calc(1.5rem - 1px) calc(var(--travel) * -1);
         border-radius: var(--bar-radius) var(--bar-radius) 0 0;
         visibility: visible;
       }
@@ -4287,7 +4301,7 @@
   }
 
   .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
-    @apply text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))];
+    @apply text-(--warning-ink);
   }
 
   .pk-context-trigger[data-tone=destructive] .pk-context-trigger-percent {
@@ -4471,9 +4485,10 @@
     @apply justify-end gap-2;
   }
 
-  /* The shortcut key inside a decision button, quieter than the label. */
+  /* The shortcut key inside a decision button, quieter than the label, and dimmed like a disabled
+     control while it answers nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-0 pointer-coarse:hidden;
+    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-30 pointer-coarse:hidden;
   }
 
   /* MARK: Permission rule */
@@ -4562,7 +4577,7 @@
   }
 
   .pk-plan-step {
-    @apply data-[step-status=done]:*:data-[slot=trace-title]:text-muted-foreground;
+    @apply data-[step-status=done]:*:[.pk-trace-title]:text-muted-foreground;
   }
 
   /* MARK: Suggestions */
@@ -5464,34 +5479,38 @@
   }
 
   /* MARK: FloatingBall */
+  .pk-floating-ball {
+    --floating-ball-size: --spacing(12);
+  }
+
   /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
      transition. */
   /* A released ball settles on the overlay's enter timing; tucking slides it past its edge and fades
      it on the exit timing, and restoring slides it back in. A drag follows the pointer at once. */
   .pk-floating-ball-wrapper {
-    /* Given another place (`data-moving`) the ball travels there on the spatial spring; its fades
-       keep the tap curve. With its area (a sidebar folding, a dock opening) it moves in the
-       area's own frames, without a motion of its own. */
-    @apply [transition:opacity_var(--duration-enter)_var(--ease-out)] data-dragging:transition-none data-moving:[transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-moving:data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
+    /* Sent to another place by the reader (`data-moving`) the ball travels there on the spatial
+       spring; its fades keep the tap curve. With its area (a sidebar folding, a dock opening) it
+       moves in the area's own frames, without a motion of its own. */
+    @apply data-moving:[transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-moving:data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
   }
 
   .pk-floating-ball-trigger {
     /* Raised and neutral, never a filled primary: the ball stays over every page, and the page's
        own primary (Send, a create button) is the one filled action in view (DESIGN.md). */
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 focus-visible:ring-ring focus-visible:ring-offset-background size-(--floating-ball-size) rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
   }
 
   .pk-floating-ball-tuck {
     @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 min-h-[24px] min-w-[24px] rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
-  /* The handle appears once the ball has left (it fades in after the exit). It is a tab of the
+  /* The handle appears once the ball the reader tucked has left (it fades in after the exit). It is a tab of the
      ball's own surface with a chevron that points back into the page, so it reads as something to
      pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge, and
-     never narrower than a click needs. In a page that is itself arriving (`data-arriving`) it
-     stands there at once. */
+     never narrower than a click needs. Tucked for want of
+     room, it stands there at once. */
   .pk-floating-ball-handle {
-    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] [&:not([data-arriving]_*)]:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
+    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 }
 
@@ -6122,7 +6141,7 @@
   }
 
   .pk-image-lightbox-img {
-    @apply cursor-zoom-in rounded-md object-contain;
+    @apply cursor-zoom-in rounded-md object-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid;
   }
 
   .pk-image-lightbox-content[data-zoom='fit'] .pk-image-lightbox-img {
@@ -6301,10 +6320,11 @@
     font-family: var(--font-sans-latin);
   }
 
-  /* A small numbered chip riding the text; it never changes the line's height. It sits 2px after
-     the word it cites and flush against what follows (a space or the sentence's punctuation). */
+  /* A small numbered chip riding the text. Its negative margins keep it from ever changing the
+     line's height, whatever the text's size. It sits 2px after the word it cites and flush against
+     what follows (a space or the sentence's punctuation). */
   .pk-citation-trigger {
-    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring ms-0.5 h-4 min-w-4 rounded-sm px-1 text-[0.625rem] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
+    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring -my-1 ms-0.5 h-4 min-w-4 rounded-sm px-1 text-xs leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
   }
 
   .pk-citation-content {
@@ -7017,6 +7037,8 @@
   }
 }
 
+/* Up and down each on the ease-out curve, held by the stops between, since each stretch runs in
+   steps (tokens.css, --animate-spin). */
 @keyframes pk-loading-dot {
   0%,
   60%,
@@ -7024,9 +7046,17 @@
     opacity: 0.3;
     transform: translateY(0);
   }
+  10% {
+    opacity: 0.914;
+    transform: translateY(-0.132em);
+  }
   30% {
     opacity: 1;
     transform: translateY(-0.15em);
+  }
+  40% {
+    opacity: 0.386;
+    transform: translateY(-0.018em);
   }
 }
 
@@ -7060,6 +7090,12 @@
     &:focus-visible {
       transition-property: color, background-color, text-decoration-color, opacity;
     }
+  }
+
+  /* A row of the sidebar opens a page, and its press is the first answer: there in the next frame,
+     not faded in. Only its end fades. */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button):active {
+    transition-property: none;
   }
 
   /* The labels over a sliding indicator (a segmented option, a tab, a dock tab) change ink on the

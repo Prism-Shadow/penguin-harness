@@ -68,6 +68,7 @@ export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
 export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
+export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
@@ -129,7 +130,9 @@ export * from "./components/ui/chord-kbd";
 export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
+export * from "./components/ui/thing-menu";
 export * from "./components/ui/work-mark";
+export * from "./components/waiting-chats";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
 export { KUBAI_STROKE, kubaiSize } from "./lib/kubai-size";
@@ -218,7 +221,6 @@ export {
   splitAttachments,
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
-export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
@@ -314,6 +316,7 @@ export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
+export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {
@@ -451,6 +454,7 @@ export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
 export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
+export { COMMAND_ICONS } from "./lib/shortcuts/command-icons";
 export * from "./lib/shortcuts/plain-key";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
@@ -486,6 +490,7 @@ export * from "@prismshadow/penguin-library-trace/web";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
+export * from "./lib/stood";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";

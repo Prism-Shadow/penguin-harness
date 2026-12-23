@@ -291,9 +291,35 @@ function getNearObserver(): IntersectionObserver | null {
         cb()
       }
     },
-    { rootMargin: "400px 0px" }
+    // rootMargin counts from the window alone: in a box that scrolls, what is outside the box would
+    // only be near once it is on screen. scrollMargin is the same for such boxes.
+    { rootMargin: "400px 0px", scrollMargin: "400px 0px" } as IntersectionObserverInit
   )
   return nearObserver
+}
+
+function scrollerOf(el: Element): HTMLElement | null {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    if (box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY)) return box
+  }
+  return null
+}
+
+/**
+ * Runs `change`, which gives `el` another height at once, and keeps what is under `el` where it is
+ * on screen when `el` reaches over the upper edge of the box it scrolls in. The browser does that
+ * by itself for what is wholly above the edge; across it, it holds on to the part that changes.
+ */
+export function holdBelow(el: Element | null, change: () => void) {
+  const scroller = el && scrollerOf(el)
+  // A box that says "none" places its content itself, such as a chat that follows its end.
+  if (!scroller || getComputedStyle(scroller).overflowAnchor === "none") return change()
+  const edge = scroller.getBoundingClientRect().top
+  const before = el.getBoundingClientRect()
+  change()
+  if (before.top >= edge || before.bottom <= edge) return
+  const moved = el.getBoundingClientRect().bottom - before.bottom
+  if (moved !== 0) scroller.scrollTop += moved
 }
 
 export function useNearViewport<T extends Element>(initial = false): [React.RefObject<T | null>, boolean] {
@@ -317,20 +343,6 @@ export function useNearViewport<T extends Element>(initial = false): [React.RefO
     }
   }, [near])
   return [ref, near]
-}
-
-export function useScrollOverflow<T extends HTMLElement>() {
-  const ref = React.useRef<T>(null)
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const stop = observeOverflow(el, (axes) => el.setAttribute("data-overflow", axes))
-    return () => {
-      stop()
-      el.removeAttribute("data-overflow")
-    }
-  }, [])
-  return ref
 }
 
 export function useScrollFocusable<T extends HTMLElement>(tabIndex?: number, getLabel?: (el: T) => string) {
