@@ -611,7 +611,7 @@ function SidebarIndicatorMenu({ className, ref, children, ...props }: React.Comp
   useIndicator(root, fill, ":scope>li>[data-active]", true)
   return (
     <SidebarMenuList ref={useComposedRefs(ref, root)} className={cn("relative isolate", className)} {...props}>
-      <li ref={fill} aria-hidden className="pk-sidebar-menu-indicator" />
+      <li ref={fill} role="none" aria-hidden className="pk-sidebar-menu-indicator" />
       {children}
     </SidebarMenuList>
   )
