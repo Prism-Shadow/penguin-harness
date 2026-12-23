@@ -76,6 +76,7 @@ import {
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
+  EscapeStep,
   Field,
   FieldDescription,
   FieldError,
@@ -673,6 +674,13 @@ function TicketDialog({
           )}
         </SheetHeader>
 
+        {editing !== null && (
+          <EscapeStep
+            onEscape={() => {
+              if (!busy) leaveSection(() => setEditing(null));
+            }}
+          />
+        )}
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
           {error !== null && detail === null ? (
             <ErrorLine message={error} onRetry={() => void load()} />

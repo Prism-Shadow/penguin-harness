@@ -281,6 +281,10 @@ export function closesWithPage<T>(root: T): T {
   return Closes as T
 }
 
+// What Escape takes back in a dialog before the dialog itself, the innermost last.
+type EscapeSteps = (() => void)[]
+export const StepsContext = React.createContext<React.RefObject<EscapeSteps> | null>(null)
+
 // The root of what stays with its page: a dialog, a sheet, a drawer, a panel.
 export function staysWithPage<T>(root: T): T {
   const Root = root as Part<RootProps>
@@ -392,9 +396,20 @@ export function staysWithPage<T>(root: T): T {
       </FocusContext.Provider>
     )
   }
-  function Stays(props: RootProps) {
+  function Stays({ onOpenChange, ...props }: RootProps) {
     const page = React.useContext(PageContext)
-    return page ? <StaysWithPage {...props} page={page} /> : <Root {...props} />
+    const steps = React.useRef<EscapeSteps>([])
+    const change: RootProps["onOpenChange"] = (open, details) => {
+      const step = steps.current.at(-1)
+      if (open || details.reason !== "escape-key" || !step) return onOpenChange?.(open, details)
+      details.cancel()
+      step()
+    }
+    return (
+      <StepsContext.Provider value={steps}>
+        {page ? <StaysWithPage {...props} onOpenChange={change} page={page} /> : <Root {...props} onOpenChange={change} />}
+      </StepsContext.Provider>
+    )
   }
   return Stays as T
 }

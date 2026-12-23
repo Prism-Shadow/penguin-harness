@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
   Empty,
+  EscapeStep,
   EmptyDescription,
   EmptyHeader,
   Item,
@@ -410,6 +411,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                           <span className="text-muted-foreground">{t.notKept}</span>
                         ) : rollback.state === "armed" && rollback.id === entry.id ? (
                           <>
+                            <EscapeStep onEscape={() => setRollback({ state: "idle" })} />
                             <span>{t.rollbackConfirm}</span>
                             <Button
                               size="sm"

@@ -30,6 +30,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  EscapeStep,
   FloatingPanel,
   FloatingPanelContent,
   HoverCard,
@@ -607,6 +608,91 @@ describe("a page's overlays", () => {
     })
     expect(menu()).toBeNull()
     expect(document.activeElement).toBe(more)
+  })
+
+  it("Escape gives a button that the mouse pressed no focus, also when the editor was kept first", async () => {
+    const mouse = (el: HTMLElement) =>
+      act(async () => {
+        const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true })
+        Object.defineProperty(down, "pointerType", { value: "mouse" })
+        el.dispatchEvent(down)
+        if (el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }))) el.focus()
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))
+      })
+    let kept = false
+    function Rule() {
+      const [editing, setEditing] = React.useState(false)
+      return (
+        <>
+          <button id="edit" disabled={editing} onClick={() => setEditing(true)}>Edit</button>
+          {editing && <EscapeStep onEscape={() => kept || setEditing(false)} />}
+          {editing && <input autoFocus />}
+          {editing && <button id="save" onClick={() => setEditing(false)}>Save</button>}
+        </>
+      )
+    }
+    await draw(<Dialog open><DialogContent><DialogTitle>Rules</DialogTitle><Rule /></DialogContent></Dialog>)
+    const byId = (id: string) => document.getElementById(id)
+    for (const close of [() => press("Escape"), async () => {
+      kept = true
+      await press("Escape")
+      expect(byId("save")).not.toBeNull()
+      await mouse(byId("save")!)
+    }]) {
+      await mouse(byId("edit")!)
+      await close()
+      await settle()
+      expect(byId("save")).toBeNull()
+      expect(document.activeElement).not.toBe(byId("edit"))
+    }
+  })
+
+  it.each([
+    ["dialog", true],
+    ["sheet", true],
+    ["drawer", true],
+    ["dialog", false],
+  ] as const)("Escape takes back the editor open in a %s first (in a page: %s)", async (kind, inPage) => {
+    const closed = vi.fn()
+    function Rule() {
+      const [editing, setEditing] = React.useState(0)
+      return (
+        <>
+          <button id="edit" disabled={editing > 0} onClick={() => setEditing(2)}>Edit</button>
+          {editing > 0 && <EscapeStep onEscape={() => setEditing(0)} />}
+          {editing > 0 && <input id="rule" autoFocus />}
+          {editing > 1 && <EscapeStep onEscape={() => setEditing(1)} />}
+          {editing > 1 && <i id="inner" />}
+        </>
+      )
+    }
+    const all = {
+      dialog: <Dialog defaultOpen onOpenChange={closed}><DialogContent><DialogTitle>Rules</DialogTitle><Rule /></DialogContent></Dialog>,
+      sheet: <Sheet defaultOpen onOpenChange={closed}><SheetContent><SheetTitle>Rules</SheetTitle><Rule /></SheetContent></Sheet>,
+      drawer: <Drawer defaultOpen onOpenChange={closed}><DrawerContent><DrawerTitle>Rules</DrawerTitle><Rule /></DrawerContent></Drawer>,
+    }
+    await draw(all[kind], inPage)
+    const edit = document.getElementById("edit")!
+    await act(async () => {
+      edit.focus()
+      edit.click()
+    })
+    await press("Escape")
+    expect([!!document.getElementById("inner"), !!document.getElementById("rule")]).toEqual([false, true])
+    await press("Escape")
+    await settle()
+    expect(document.getElementById("rule")).toBeNull()
+    expect(document.activeElement).toBe(edit)
+    // Held down, the key does nothing more.
+    await act(async () => {
+      edit.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat: true, bubbles: true, cancelable: true }))
+    })
+    expect(closed).not.toHaveBeenCalled()
+    await act(async () => edit.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape", bubbles: true })))
+    await press("Escape")
+    await settle()
+    expect(closed).toHaveBeenCalledTimes(1)
+    expect(closed.mock.calls[0]![0]).toBe(false)
   })
 
   it("every portal of the kit's overlays goes through the page's layer", () => {
