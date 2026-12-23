@@ -237,6 +237,7 @@ const untidy = (page) =>
         if (w > 1 && h > 3) found.push(`over: ${a.text} / ${b.text}`);
       }
     for (const path of root.querySelectorAll(".mv-arrows path")) {
+      if (!path.checkVisibility()) continue;
       const matrix = path.getScreenCTM();
       const length = path.getTotalLength();
       const crossed = new Set();
