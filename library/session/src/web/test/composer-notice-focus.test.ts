@@ -45,7 +45,7 @@ afterEach(async () => {
 
 /** The box of a conversation whose model holds 200k, for an Agent that compacts at 300k. */
 async function composer(sessionId: string, change: () => Promise<void>) {
-  const props = {
+  const props: Partial<ComponentProps<typeof ChatInput>> = {
     status: "idle",
     sessionId,
     agents: [],
@@ -59,8 +59,9 @@ async function composer(sessionId: string, change: () => Promise<void>) {
     onChangeCompactionLimit: change,
     onSend: async () => true,
     onStop: async () => {},
-  } as ComponentProps<typeof ChatInput>;
-  const page = h(SignedIn, null, h(LocaleProvider, null, h(ChatInput, props)));
+  };
+  const input = h(ChatInput, props as ComponentProps<typeof ChatInput>);
+  const page = h(SignedIn, null, h(LocaleProvider, null, input));
   await mount(h(MemoryRouter, null, h(AuthProvider, null, page)));
   await waitFor(() => document.querySelector("[data-slot=alert]") !== null);
 }
