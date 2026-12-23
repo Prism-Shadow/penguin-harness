@@ -55,8 +55,8 @@ import { SessionStream, watchTask } from "../server-task.js";
 import {
   answerCommand,
   EXIT_APPROVAL_WAITING,
-  hasTerminal,
   leaveBehind,
+  placeToAsk,
   UnaskedApproval,
 } from "../unasked-approval.js";
 
@@ -198,6 +198,11 @@ export function registerInputCommand(session: Command, t: Messages): void {
 
       const stream = new SessionStream(client, sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
+      const asking = placeToAsk(json ? process.stderr : out, false);
+      const asker =
+        asking === null || (renderer !== undefined && asking.stream === out)
+          ? renderer
+          : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
       let interrupted = false;
       /** The message's follow-up id while it waits in the queue; null otherwise. */
@@ -232,9 +237,9 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
+          ...(asker ? { asker } : {}),
           approvalPrompt: async (toolCall, { rule, ...asked }) => {
-            if (hasTerminal())
-              return promptApproval({ t, output: json ? process.stderr : out, ...asked });
+            if (asking !== null) return promptApproval({ t, output: asking.stream, ...asked });
             const tool = toolCall.payload.name;
             asked.show();
             return steered
@@ -301,6 +306,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
+        asking?.release();
       }
     });
 }

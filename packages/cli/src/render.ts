@@ -745,6 +745,11 @@ export class StreamRenderer {
     redraw?.();
   }
 
+  /** The question on the screen gets no answer: the cursor goes on from behind it. */
+  leaveQuestion(): void {
+    this.out.write("\n");
+  }
+
   /** One line about a question, between it and what was decided while it is open; a locked screen stays locked. */
   noteQuestion(text: string): void {
     const redraw = this.hideInput?.();
