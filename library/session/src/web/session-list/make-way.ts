@@ -5,8 +5,8 @@
  */
 const SAMPLES = 64;
 /**
- * The words go this much earlier and come back this much later (ms). Where rows come or go the
- * kit's MotionList moves them on the main thread, up to a frame apart from the fade.
+ * How much earlier the words go, and how much later they come back, where the kit's MotionList
+ * moves the rows (ms): it does so on the main thread, up to a frame apart from the fade.
  */
 const APART_MS = 17;
 
@@ -73,16 +73,17 @@ export function wayMade(
 }
 
 /**
- * Lets the words of `li` make way for the rows that pass it. It reads the page now and returns what
- * starts the fades.
+ * Lets the words of `li` make way for the rows that pass it; `listMoves` says that the MotionList
+ * moves them. It reads the page now and returns what starts the fades.
  */
 export function makeWay(
   li: HTMLElement,
   passes: readonly Pass[],
   height: number,
   timing: KeyframeAnimationOptions,
+  listMoves: boolean,
 ): () => Animation[] {
-  const early = Math.ceil((APART_MS * SAMPLES) / Number(timing.duration));
+  const early = listMoves ? Math.ceil((APART_MS * SAMPLES) / Number(timing.duration)) : 0;
   const frames = wayMade(progress(timing), passes, height, early);
   // The open conversation keeps its fill: only what is written on it makes way. And the row itself
   // may be fading in or out.

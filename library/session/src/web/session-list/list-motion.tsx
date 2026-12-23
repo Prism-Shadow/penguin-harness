@@ -340,7 +340,7 @@ export class GlidingRows extends Component<GlidingRowsProps> {
         .filter(({ at }) => at > i || !crossing.has(row.id))
         .map(({ from, to }) => ({ from: row.from - from, to: row.to - to }))
         .filter((pass) => meets(pass, height));
-      if (passes.length > 0) fades.push([row.li, makeWay(row.li, passes, height, timing)]);
+      if (passes.length > 0) fades.push([row.li, makeWay(row.li, passes, height, timing, changed)]);
     }
     for (const [li, part] of fades) parting.set(li, part());
 
