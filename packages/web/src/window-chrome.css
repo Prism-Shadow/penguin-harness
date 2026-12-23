@@ -1036,6 +1036,7 @@
       left: 0;
       width: 1px;
       height: var(--ahead);
+      /* ui-allow fixed-color: no colour anyone sees, only something to draw */
       background: rgb(128 128 128 / 0.001);
       pointer-events: none;
     }
