@@ -537,6 +537,15 @@ describe("the palette panel", () => {
     await answer("conversations", { items: items("conversations", ["Fix the dock"]), retry });
     expect(highlighted()).toBe("conversations:Fix the dock");
     expect(words()).not.toContain(S.commandPalette.unfinished);
+    // The line above it says that this may not be all.
+    expect(metaTitle()).toBe(S.commandPalette.unfinished);
+    await vi.waitFor(() =>
+      expect(document.querySelector("[role=dialog] [role=status]")!.textContent).toBe(
+        `${S.commandPalette.unfinished}, ${S.commandPalette.count(1)}`,
+      ),
+    );
+    await answer("conversations", null);
+    expect(metaTitle()).toBe(S.commandPalette.results);
   });
 
   it("says in the list that a long search goes on, where its first find comes to stand", async () => {

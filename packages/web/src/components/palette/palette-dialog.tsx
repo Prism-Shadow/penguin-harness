@@ -893,12 +893,11 @@ const PaletteResults = memo(function PaletteResults({
     !recent && tab !== "all" && !pending && view.rows.length === 0 && tabs.includes("all")
       ? () => onGo({ tab: "all" })
       : undefined;
-  // Nothing to show, and some of it could not be asked for: that is not "nothing found".
+  // Some of it could not be asked for: that is not "nothing found", nor is what is found all.
   const failures = [...answers.values()].flatMap((a) => (a.retry === undefined ? [] : [a.retry]));
+  const unfinished = failures.length > 0 && !pending;
   const again =
-    failures.length > 0 && !pending && view.rows.length === 0
-      ? () => failures.forEach((retry) => retry())
-      : undefined;
+    unfinished && view.rows.length === 0 ? () => failures.forEach((retry) => retry()) : undefined;
   // Nothing found yet with a source that cannot tell: "0+" says nothing the empty list does not.
   const untold = total === 0 && more;
   const says =
@@ -907,6 +906,8 @@ const PaletteResults = memo(function PaletteResults({
       : untold
         ? S.commandPalette.noResults
         : S.commandPalette.count(total, more);
+  const heard =
+    unfinished && again === undefined ? `${S.commandPalette.unfinished}, ${says}` : says;
   // Whether something is found is known once all have answered.
   const certain = recent ? leads() : query.ready && !pending;
   link.current = { tabs, run, instead: again ?? searchAll, certain };
@@ -932,14 +933,14 @@ const PaletteResults = memo(function PaletteResults({
     // The region remembers the tab it last named, across the results it outlives.
     if (region.dataset.tab !== tab) {
       region.dataset.tab = tab;
-      region.textContent = `${S.commandPalette.tabs[tab]}, ${says}`;
+      region.textContent = `${S.commandPalette.tabs[tab]}, ${heard}`;
       return;
     }
     const timer = setTimeout(() => {
-      region.textContent = says;
+      region.textContent = heard;
     }, ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [live, tab, says, pending, listed]);
+  }, [live, tab, heard, pending, listed]);
 
   // As the panel starts to close its results stay as they are: what was chosen may lead to another
   // Project, and the sources, which still run while it fades, then answer for that one.
@@ -951,7 +952,11 @@ const PaletteResults = memo(function PaletteResults({
         {/* Where all three have no room beside each other the place gives way first, down to its
             mark, then this; the count is always whole. */}
         <span className="min-w-0 grow truncate font-medium text-foreground">
-          {recent ? S.commandPalette.listed[tab] : S.commandPalette.results}
+          {unfinished
+            ? S.commandPalette.unfinished
+            : recent
+              ? S.commandPalette.listed[tab]
+              : S.commandPalette.results}
         </span>
         <PlaceSlot />
         {/* Room for the longest it mostly says: the place beside it keeps still. */}
