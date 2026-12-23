@@ -1,8 +1,8 @@
 /**
  * The company sidebar's Temporary group of ticket sessions (library/organization/src/web/company/temp-session.ts).
  *
- * - Opening a session adds it at the top, or moves it there under the title it was opened
- *   with; the list has no cap and never holds a desk session.
+ * - Opening a session adds it at the top; one that is listed keeps its place and takes the
+ *   title it was opened with. The list has no cap and never holds a desk session.
  * - ✕ removes one entry (the rest keep their order; an unknown one changes nothing), and
  *   "Close all" every entry of that organization, telling subscribers once; nothing else
  *   removes any: going elsewhere only moves the on-screen mark.

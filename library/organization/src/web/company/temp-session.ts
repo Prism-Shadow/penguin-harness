@@ -6,7 +6,7 @@
  * that names it and leads back to it later. So opening one from a ticket's dialog adds it to
  * this list, and the sidebar draws the list as a collapsible group below the Desks group:
  *
- * - Opening a session puts it at the top, or moves it there if it is already listed.
+ * - Opening a session puts it at the top. One that is already listed keeps its place.
  * - An entry stays until the reader removes it: its own ✕, or the group's "Close all". Nothing
  *   else does — going elsewhere keeps it, a reload keeps it, and the list has no cap.
  * - A desk session is never listed: its desk row already names it.
