@@ -7,9 +7,10 @@
  *
  * - Given a notice that was up, or one that came or went while the page was off screen, when the
  *   page is shown, then nothing animates and the notice is there, or gone, at once.
- * - Given a page on screen, when a notice comes, then it enters with motion.
+ * - Given a page on screen, when a notice comes, then it enters with motion, and opens to the height
+ *   it has with what its contents add as they are laid out.
  */
-import { Activity, createElement as h, useRef } from "react";
+import { Activity, createElement as h, useLayoutEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Presence, useSwapFade } from "@prismshadow/penguin-library-session/web/chat/presence";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -24,8 +25,8 @@ beforeEach(() => {
   for (const spring of ["effects-fast", "effects-default", "spatial-fast", "spatial-default"]) {
     root.setProperty(`--duration-spring-${spring}`, "200ms");
   }
-  HTMLElement.prototype.animate = function () {
-    ran();
+  HTMLElement.prototype.animate = function (frames) {
+    ran(frames);
     return { finished: new Promise(() => {}), cancel() {}, addEventListener() {} };
   } as unknown as typeof animate;
 });
@@ -69,6 +70,24 @@ it("enters with motion on a page that is on screen", async () => {
   const view = await mount(page(true, false));
   await view.rerender(page(true, true));
   expect(ran).toHaveBeenCalled();
+});
+
+it("opens to the height its contents have once they are laid out", async () => {
+  // A box that adds a line under itself after it has measured its text.
+  const Measured = () => {
+    const [foot, setFoot] = useState(false);
+    useLayoutEffect(() => setFoot(true), []);
+    return h("p", null, "Text", foot && h("i"));
+  };
+  const box = (show: boolean) => h(Presence, { show, children: h(Measured) });
+  const tall = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  tall.mockImplementation(function (this: Element) {
+    return new DOMRect(0, 0, 100, this.querySelector("i") ? 140 : 100);
+  });
+  const view = await mount(box(false));
+  await view.rerender(box(true));
+  tall.mockRestore();
+  expect(ran).toHaveBeenCalledWith({ height: ["0px", "140px"] });
 });
 
 it("fades a swap on screen, and not one made off screen", async () => {
