@@ -6,9 +6,9 @@ type Origin = React.RefObject<HTMLElement | null>
 const origins = new WeakMap<Element, Origin>()
 
 /**
- * Where a dialog or sheet leaves the focus as it closes: with what had it before. Base UI notes
- * that once the window is on the page, and by then a field with `autoFocus` has the focus, so it
- * would go back to a field that has left together with the window.
+ * Where a dialog, sheet or drawer leaves the focus as it closes: with what had it before. Base UI
+ * notes that once the window is on the page, and by then a field with `autoFocus` has the focus, so
+ * it would go back to a field that has left together with the window.
  *
  * `finalFocus` is the popup's; `note` stands in it.
  */

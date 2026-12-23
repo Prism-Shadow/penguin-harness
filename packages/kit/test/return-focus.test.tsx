@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from "../src/components/alert-dialog"
 import { Dialog, DialogContent, DialogTitle } from "../src/components/dialog"
+import { Drawer, DrawerContent, DrawerTitle } from "../src/components/drawer"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +19,7 @@ import { Sheet, SheetContent, SheetTitle } from "../src/components/sheet"
 const KINDS = {
   dialog: [Dialog, DialogContent, DialogTitle],
   sheet: [Sheet, SheetContent, SheetTitle],
+  drawer: [Drawer, DrawerContent, DrawerTitle],
   "alert dialog": [AlertDialog, AlertDialogContent, AlertDialogTitle],
 } as unknown as Record<string, [React.ElementType, React.ElementType, React.ElementType]>
 
