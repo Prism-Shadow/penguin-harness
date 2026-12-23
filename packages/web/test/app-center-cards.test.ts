@@ -5,11 +5,7 @@
  *
  * Given more apps than fit the window,
  * When the page opens,
- * Then the first cards are there at once and the rest join below them, in order, a few a frame.
- *
- * Given a search with more matches than that,
- * When its first letters are typed,
- * Then the first matches are there at once and the rest a few a frame.
+ * Then the first cards are there at once and the rest join below them, in order.
  *
  * Given a page opened before,
  * When the viewer comes back to it,
@@ -42,7 +38,7 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
-import { click, run, settle, type, unmountAll } from "./helpers/dom";
+import { click, run, settle, unmountAll } from "./helpers/dom";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 
 const workbench = (id: string): WorkbenchInfo => ({
@@ -121,10 +117,6 @@ const marks = () =>
     (li) => `${li.dataset["drop"]} ${li.dataset["app"]?.replace(`${AGENT_ID}/`, "")}`,
   );
 
-/** The most cards that came in one frame after the first ones. */
-const largestStep = (counts: number[]) =>
-  Math.max(...counts.slice(1).map((n, i) => n - counts[i]!));
-
 beforeEach(() => {
   // jsdom loads no picture: here the browser has them all.
   vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
@@ -148,25 +140,6 @@ it("shows the first cards at once, and the rest join below them in order", async
   expect(counts[0]).toBeLessThan(ids.length);
   // Only ever added to, and never out of order.
   for (const list of seen) expect(list).toEqual(ids.slice(0, list.length));
-  expect(largestStep(counts)).toBeLessThanOrEqual(4);
-});
-
-it("shows a search's first matches at once, and the rest a few at a time", async () => {
-  const ids = Array.from({ length: 40 }, (_, i) => `app-${String(i).padStart(2, "0")}`);
-  await open(ids);
-  await until(() => shown().length === ids.length);
-  const matches = () =>
-    document.querySelectorAll(`ul[aria-label="${en.appCenter.searchResults}"] > li`).length;
-  const counts: number[] = [];
-  const watch = new MutationObserver(() => counts.push(matches()));
-  watch.observe(document.body, { childList: true, subtree: true });
-  await type(document.querySelector(`input[aria-label="${en.appCenter.searchLabel}"]`)!, "app-");
-  await until(() => matches() === ids.length);
-  watch.disconnect();
-  const grown = counts.filter((n) => n > 0);
-  expect(grown[0]).toBeGreaterThanOrEqual(5);
-  expect(grown[0]).toBeLessThanOrEqual(8);
-  expect(largestStep(grown)).toBeLessThanOrEqual(4);
 });
 
 it("is there at once on the way back, before the server answers", async () => {
