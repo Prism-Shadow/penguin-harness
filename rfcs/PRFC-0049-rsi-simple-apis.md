@@ -153,14 +153,26 @@ case; neither can read what it is graded on, because the data never reaches it.
 judges with anti-reward-hacking reviewers and surface execution traces. The Simple APIs
 keep both in the ports, not in the primitives: the rollout port drives the real Session
 and therefore owns the execution Trace, and the evaluator port owns the rubric and the
-anti-cheat review of each output. The Trace is not copied into the evaluation record; the
-caller reads it from the host that ran the rollout, keyed by the Session — the server
-end-to-end test reads the messages back through the host's trace service. A review that
-fails must void the record (failure code, null metrics and evaluation ID) or reject the
+anti-cheat review of each output. The Trace is not copied into the evaluation record. The
+rollout reports the Session it ran (`session_id`), and the host keeps a mapping from each
+evaluation cell — a `(case_id, run_index)` coordinate within one evaluation — to that
+Session; the caller resolves a cell from the record's `per_case` or `failed_runs` and reads
+the Trace from the host. The mapping is built fresh for each `evaluate` call, so repeated or
+concurrent evaluations of a candidate never cross-number, and a failed run that already
+opened a Session stays resolvable because the rollout records it before the judge runs. Both
+SDKs ship a runnable example and a regression test for this resolution, and the server
+end-to-end test reads real Session traces back through the host's trace service. A review
+that fails must void the record (failure code, null metrics and evaluation ID) or reject the
 challenger's version before `update` runs; either way the gate refuses, so a failed review
 can never promote a candidate. The proof seals what was measured, not whether it was
 honestly earned — honesty is the reviewer's judgement, expressed through the records it
 allows to exist.
+
+**Diagnostics stay with the host, out of the lesson path.** A void evaluation keeps its raw
+judge diagnostics in `failed_runs[].reason` for the host to read from the record and the
+tree. The Reflexion loop never reflects on a void evaluation: those diagnostics never reach
+the reflector, the experience bank or the next proposal, so a failing judge cannot teach the
+loop its own error text. A complete evaluation still reflects and banks its lesson normally.
 
 ## Invariants
 [invariants]: #invariants
@@ -181,7 +193,8 @@ evidence of improvement.
 Averaging the cells that happened to succeed rewards candidates whose failures are hidden,
 and the evaluation ID would fingerprint a number that was never measured. The void record
 keeps the failed cells with their failure codes so a host can retry or diagnose, but it can
-never pass the gate.
+never pass the gate. Its raw diagnostics stay with the host: the Reflexion loop skips
+reflection on a void evaluation, so they never reach the bank or the next proposal.
 
 ### Versions are never reused
 
