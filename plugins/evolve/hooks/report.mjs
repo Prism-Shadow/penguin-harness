@@ -33,7 +33,7 @@ const TEXT = {
     refuted: () =>
       "Two fresh judges did not both find the improved result better, so the search goes on in another way.",
     confirmed: ({ from, to }) =>
-      `Two fresh judges confirmed the gain: ${from} → ${to} points. What worked is now being written down and tried on another task.`,
+      `Two fresh judges confirmed the gain: ${from} → ${to} points. Whether what worked here helps on other tasks, too, is being tried now.`,
     title: "Total",
     label: (n) => (n === 0 ? "First" : `Round ${n}`),
     improved: (r) =>
@@ -44,8 +44,19 @@ const TEXT = {
       r.own
         ? `**Your result went from ${r.from} to ${r.to} of ${FULL} points; the Agent stays at version ${r.agent.from}, because ${r.why}.**`
         : `**Your own result was already good (${r.first} of ${FULL} points); the Agent stays at version ${r.agent.from}, because ${r.why}.**`,
-    harm: (c) => `what worked here did not help on another task of this kind (${c.from} → ${c.to})`,
+    handover: (r) => `**Your result went from ${r.from} to ${r.to} of ${FULL} points.**`,
+    /** After the user has got the better result: what became of the version. */
+    upgraded: (r) =>
+      `**The Agent went from version ${r.agent.from} to version ${r.agent.to}**: what worked here ${r.check.to > r.check.from ? "also helped" : "did no harm"} ${r.check.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"}.`,
+    stays: (r) =>
+      `**The Agent stays at version ${r.agent.from}, because ${r.why}.** You keep the better result above.`,
+    harm: (c) =>
+      `what worked here did not help ${c.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"} (${c.from} → ${c.to})`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
+    cut: (byUser) =>
+      byUser
+        ? "you stopped the trial of what worked here"
+        : "what worked here could not be tried to the end",
     kept: (r) =>
       `**Your result was already good (${r.first} of ${FULL} points)${r.harder > 0 ? `, and so were the Agent's on ${r.harder} harder ${r.harder === 1 ? "task" : "tasks"} of the same kind` : ""}; the Agent stays at version ${r.agent.from}.**`,
     rolled_back: (r) =>
@@ -133,8 +144,14 @@ const TEXT = {
       r.own
         ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`
         : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`,
-    harm: (c) => `这次有效的做法放到另一道同类题上没有帮助（${c.from} → ${c.to}）`,
+    handover: (r) => `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）**。`,
+    upgraded: (r) =>
+      `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}**：这次有效的做法${r.check.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}${r.check.to > r.check.from ? "也有帮助" : "没有坏处"}。`,
+    stays: (r) => `**智能体保持版本 ${r.agent.from}，因为${r.why}**。上面更好的结果照样归你使用。`,
+    harm: (c) =>
+      `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}没有帮助（${c.from} → ${c.to}）`,
     conflict: () => "它的文件在运行期间被改动过，没有覆盖任何内容",
+    cut: (byUser) => (byUser ? "你停止了对这次做法的检验" : "对这次做法的检验没有能做完"),
     kept: (r) =>
       `**你的结果本来就很好（${r.first} 分，满分 ${FULL}）${r.harder > 0 ? `，智能体在 ${r.harder} 道更难的同类题上也做得一样好` : ""}；智能体保持版本 ${r.agent.from}**。`,
     rolled_back: (r) =>
@@ -231,7 +248,8 @@ export const firstFiles = (run) => path.join(runDir(run), "first");
 
 /**
  * What there is to tell the user by now, in order, each piece under an id of its own. Only a new
- * score is worth a message of its own (`wakes`); the rest goes along with the next one.
+ * score and the better result are worth a message of their own (`wakes`); the rest goes along with
+ * the next one.
  */
 export function newsOf(run) {
   const t = TEXT[run.language];
@@ -273,10 +291,14 @@ export function newsOf(run) {
     }
     if (c.full && k === 0)
       news.push({ id: "already", text: t.already({ total: c.best.score.total }) });
+    // The better result for the user's own task is his at once. What is better about it is in the
+    // words of whoever wrote the lesson.
+    const handover = k === 0 && Boolean(run.better);
     if (c.gain)
       news.push({
-        id: `confirmed-${k}`,
+        id: handover ? "handover" : `confirmed-${k}`,
         text: t.confirmed({ from: c.gain.from.total, to: c.gain.to.total }),
+        ...(handover ? { wakes: true, handover } : {}),
       });
   });
   return news;
@@ -323,14 +345,41 @@ function pointsOf(c) {
 /** The result of a case that counts in the end; for the user's own task the one he is given. */
 const handed = (run, c) => c.gain?.step ?? (c === run.cases[0] && run.best ? run.best : c.base);
 
+/**
+ * What the user reads of a finished run is one message, or two: `handover`, with the better result
+ * as soon as its gain is confirmed, and `after`, with what became of the version. `whole` is both.
+ */
+export const partsOf = (run) => (run.handover?.shown ? ["handover", "after"] : ["whole"]);
+const lastPart = (run) => partsOf(run).at(-1);
+
 /** What is known of a run as the props of the `<Evolution>` block; what is not known is left out. */
-export function evolutionOf(run) {
+export function evolutionOf(run, part = "whole") {
   const t = TEXT[run.language];
   const c = caseIn(run);
-  const done = run.status === "done";
-  const agent = run.agent ?? { from: run.baseline_version, to: run.baseline_version };
+  const handover = part === "handover";
+  const done = run.status === "done" || handover;
+  const still = { from: run.baseline_version, to: run.baseline_version };
+  const agent = handover ? still : (run.agent ?? still);
   if (!done || !c.first) return { phase: PHASES[run.phase] ?? "optimize", agent };
   const points = pointsOf(c);
+  const versions = points.map((p) => t.label(p.n));
+  const best = t.label(points.find((p) => p.step === handed(run, c)).n);
+  const verdict = {
+    check: run.check
+      ? {
+          ...(run.check.name ? { name: run.check.name } : {}),
+          from: run.check.from,
+          to: run.check.to,
+          max: FULL,
+          kind: run.check.kind,
+        }
+      : undefined,
+    lesson: run.outcome === "improved" ? run.adopted.lesson : undefined,
+    untested: run.untested_edits > 0 ? run.untested_edits : undefined,
+  };
+  // The scores and what is better stand in the message before this one.
+  if (part === "after")
+    return { phase: "done", outcome: run.outcome, agent, versions, best, ...verdict };
   const { criteria } = measureOf(c, Boolean(c.confirmed));
   const values = (of) => points.map((p) => of(p.score));
   const measured = criteria.flatMap((k, i) => (k.trials ? [{ k, i }] : []));
@@ -351,11 +400,11 @@ export function evolutionOf(run) {
         ],
   );
   return {
-    phase: "done",
-    outcome: run.outcome,
+    phase: handover ? "verify" : "done",
+    outcome: handover ? undefined : run.outcome,
     agent,
-    versions: points.map((p) => t.label(p.n)),
-    best: t.label(points.find((p) => p.step === handed(run, c)).n),
+    versions,
+    best,
     task: c.title,
     scores: [
       { name: t.title, values: values((s) => s.total), max: FULL, total: true },
@@ -377,26 +426,18 @@ export function evolutionOf(run) {
           }
         : undefined,
     rejected: rejected.length > 0 ? rejected : undefined,
-    check: run.check
-      ? {
-          ...(run.check.name ? { name: run.check.name } : {}),
-          from: run.check.from,
-          to: run.check.to,
-          max: FULL,
-          kind: run.check.kind,
-        }
-      : undefined,
     better: c.gain ? run.better : undefined,
     causes: (c.causes ?? c.first.causes).slice(0, 4),
-    lesson: run.outcome === "improved" ? run.adopted.lesson : undefined,
-    untested: run.untested_edits > 0 ? run.untested_edits : undefined,
+    ...(handover ? {} : verdict),
   };
 }
 const PHASES = { baseline: "baseline", review: "review", harder: "review", try: "verify" };
 
 /** The `<Evolution>` block. */
-export function evolutionBlock(run) {
-  const props = Object.entries(evolutionOf(run)).flatMap(([name, value]) => attr(name, value));
+export function evolutionBlock(run, part = lastPart(run)) {
+  const props = Object.entries(evolutionOf(run, part)).flatMap(([name, value]) =>
+    attr(name, value),
+  );
   return ["<Evolution", ...props, "/>"].join("\n");
 }
 
@@ -405,7 +446,7 @@ const button = (label, send, more = "") =>
   `<Button label={${JSON.stringify({ en: TEXT.en[label], zh: TEXT.zh[label] })}} send=${JSON.stringify(send)}${more} />`;
 
 /** The one or two sentences above the card: what came of the run, and what the task comes to. */
-function above(run, c, t) {
+function above(run, c, t, part) {
   const own = run.cases[0];
   const settled = (own.key?.conclusions ?? []).filter((k) => !k.open);
   const right = pointsOf(own).find((p) => p.step === handed(run, own)).score.key !== false;
@@ -416,11 +457,11 @@ function above(run, c, t) {
       : own.key?.conclusions?.length > 0
         ? t.unsettled()
         : "";
-  return [headline(run, c, t), main].filter(Boolean).join(t.join);
+  return [headline(run, c, t, part), main].filter(Boolean).join(t.join);
 }
 
 /** Where the points come from and what the run went through, for whoever wants to know. */
-function detailsOf(run, c, t) {
+function detailsOf(run, c, t, part) {
   const { conclusions = [], changed = [] } = c.key ?? {};
   const settled = conclusions.filter((k) => !k.open);
   const open = conclusions.filter((k) => k.open).map((k) => k.what);
@@ -445,7 +486,7 @@ function detailsOf(run, c, t) {
         kept: handed(run, c) === c.base,
       }),
     asked.length > 0 && t.asked(asked),
-    run.outcome === "improved" && t.effect(run),
+    part === "whole" && run.outcome === "improved" && t.effect(run),
   ].filter(Boolean);
 }
 
@@ -467,7 +508,13 @@ function askedOf(run, c) {
   return list.some((a) => !a.passed) ? list : [];
 }
 
-function headline(run, c, t) {
+/** Why the version stays although a gain was confirmed. */
+function whyStays(run, t) {
+  if (run.conflict) return t.conflict();
+  return run.cut ? t.cut(/^the user/.test(run.cut.reason)) : t.harm(run.check);
+}
+
+function headline(run, c, t, part) {
   const [first] = run.cases;
   const facts = {
     agent: run.agent,
@@ -476,38 +523,57 @@ function headline(run, c, t) {
     from: pointsOf(c)[0].score.total,
     to: c.gain?.to.total,
   };
+  if (part === "handover") return t.handover(facts);
   if (run.outcome === "improved") return t.improved(facts);
-  if (c.gain) return t.better({ ...facts, why: run.conflict ? t.conflict() : t.harm(run.check) });
+  if (c.gain) return t.better({ ...facts, why: whyStays(run, t) });
   if (run.outcome === "kept")
     return t.kept({ ...facts, harder: run.cases.filter((k, i) => i > 0 && k.first).length });
   return t.rolled_back({ ...facts, minutes: c.late ? Math.ceil(run.duration_s / 60) : 0 });
 }
 
+/** What stands above the card of the second message: what became of the version. */
+const verdictText = (run, t) =>
+  run.outcome === "improved"
+    ? [t.upgraded(run), t.effect(run)].join(t.join)
+    : t.stays({ agent: run.agent, why: whyStays(run, t) });
+
 /**
- * The finished report: what the user has from it in two sentences, the card, and behind a fold how
- * it was checked. Whoever reads it knows nothing of baselines, keys and rounds.
+ * The report, or a part of it: what the user has from the run in two sentences, the card, and
+ * behind a fold how it was checked. Whoever reads it knows nothing of baselines, keys and rounds.
  */
-export function reportText(run) {
+export function reportText(run, part = lastPart(run)) {
   const t = TEXT[run.language];
   const c = caseIn(run);
+  const after = part === "after";
   const { left = [] } = run.delivered ?? {};
   const title = JSON.stringify({ en: TEXT.en.details, zh: TEXT.zh.details });
-  const details = detailsOf(run, c, t).map((line) => `- ${line}`);
+  const details = after ? [] : detailsOf(run, c, t, part).map((line) => `- ${line}`);
+  // While the run goes on there is nothing to press: the next message has the buttons.
+  const buttons =
+    part === "handover"
+      ? []
+      : [
+          ...(run.outcome === "rolled_back" && !c.gain ? [button("onLabel", t.on)] : []),
+          button("missedLabel", t.missed),
+          // `anytime`: it names its run, so it stays right when the conversation has moved on.
+          ...(run.outcome === "improved"
+            ? [button("undo", t.undo + t.which(run), " anytime")]
+            : []),
+        ];
   return [
-    above(run, c, t),
-    evolutionBlock(run),
-    ...(left.length > 0 ? [t.left(left)] : []),
-    [`<Details title={${title}}>`, "", ...details, "", "</Details>"].join("\n"),
-    ...(run.outcome === "rolled_back" && !c.gain ? [button("onLabel", t.on)] : []),
-    button("missedLabel", t.missed),
-    // `anytime`: it names its run, so it stays right when the conversation has moved on.
-    ...(run.outcome === "improved" ? [button("undo", t.undo + t.which(run), " anytime")] : []),
+    after ? verdictText(run, t) : above(run, c, t, part),
+    evolutionBlock(run, part),
+    ...(left.length > 0 && !after ? [t.left(left)] : []),
+    ...(details.length > 0
+      ? [[`<Details title={${title}}>`, "", ...details, "", "</Details>"].join("\n")]
+      : []),
+    ...buttons,
   ].join("\n\n");
 }
 
 const answerOf = (run, step) => readText(path.join(frozenDir(run, step), "answer.md")).trim();
 
-/** The result for the last message; one the user has read already is not shown again. */
+/** The result for a message; one the user has read already is not shown again. */
 export const answerText = (run) =>
   run.best === "base" && run.told?.includes("result")
     ? TEXT[run.language].stands(run.delivered.files)
@@ -520,6 +586,8 @@ export function endText(run) {
   if (run.status === "stopped") {
     return `Self-evolution run: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
   }
+  if (run.status === "done")
+    return `Self-evolution run: it is over (${run.cut?.reason ?? run.outcome}). End your turn now and write nothing: you are called with the report for the user.`;
   if (run.status !== "failed") {
     return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
   }

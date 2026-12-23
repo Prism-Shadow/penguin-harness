@@ -393,6 +393,14 @@ async function openAnswers(dir, job) {
       why: reason(job),
     };
   }
+  if (job.ranking && trials.length > 0) {
+    const counted = labels.map((label) => {
+      const failed = trials.filter((t) => measured[label][t.id].pass === false);
+      const kinds = [...new Set(failed.map((t) => t.because))];
+      return [label, { failed: failed.length, of: trials.length, where: kinds }];
+    });
+    writeJson(path.join(dir, "measured.json"), Object.fromEntries(counted));
+  }
   const reasons = job.kind === "review" || job.causes;
   for (const label of reasons && trials.length > 0 ? labels : []) {
     const failed = trials.filter((t) => measured[label][t.id].pass === false);

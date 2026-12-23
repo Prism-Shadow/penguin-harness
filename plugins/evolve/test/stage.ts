@@ -183,6 +183,8 @@ export class Stage {
 
   /** What a check command said last. */
   lastCheck = "";
+  /** The order a judge puts the letters in, in place of the one the answers deserve. */
+  ranks: string[] | null = null;
 
   constructor() {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
@@ -238,6 +240,7 @@ export class Stage {
   /** Plays one subagent: reads its folder, writes its result, runs its own check command. */
   perform(dir: string, script: Script) {
     this.lastCheck = "";
+    this.ranks = null;
     const brief = fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8");
     const { kind } = JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8"));
     const lesson =
@@ -373,7 +376,7 @@ export class Stage {
       if (sheet.ranking) {
         const worth = (letter: string) =>
           Object.values<any>(sheet.checks).filter((row) => row[letter] === true).length;
-        sheet.ranking = letters.sort((a, b) => worth(b) - worth(a));
+        sheet.ranking = this.ranks ?? letters.sort((a, b) => worth(b) - worth(a));
       }
       for (const row of Object.values<any>(sheet.checks)) row.why = "compared";
       const meant = JSON.stringify(sheet);
@@ -920,7 +923,14 @@ export class Chat {
     this.send(prompt);
     this.start(setup);
     this.play(script);
-    return this.said.at(-1)!;
+    return this.report();
+  }
+
+  /** What the user has read about the finished run: its last message, behind the better result. */
+  report(): string {
+    const last = this.said.at(-1)!;
+    const handover = this.said.findLast((text) => text.includes('phase="verify"'));
+    return last.includes("scores=") || !handover ? last : `${handover}\n\n${last}`;
   }
 
   current(): Record<string, any> {

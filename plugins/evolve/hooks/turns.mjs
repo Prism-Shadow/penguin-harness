@@ -80,7 +80,8 @@ export function turnOf(run, also = "") {
   run.told ??= [];
   const untold = newsOf(run).filter((n) => !run.told.includes(n.id));
   const opening = run.told.length === 0;
-  const open = opening || allHome(run) || untold.some((n) => n.result) || lostWork(run);
+  const now = untold.some((n) => n.result || n.handover);
+  const open = opening || allHome(run) || now || lostWork(run);
   if (open) {
     hire(run);
     delete run.due;
@@ -92,6 +93,22 @@ export function turnOf(run, also = "") {
   run.told.push(...news.map((n) => n.id));
   const calls = called.map((w) => startOf(run, w));
   if (calls.length === 0 && news.length === 0 && !also) return null;
+  const start = [
+    "call run_subagent once with each of these arguments, exactly as they stand, all in one go:",
+    ...calls.map((c) => JSON.stringify(c)),
+    "",
+  ];
+  if (news.some((n) => n.handover))
+    return {
+      text: [
+        "Self-Evolution Mode: the next step.",
+        ...(calls.length > 0
+          ? [`First, before you write anything, ${start[0]}`, ...start.slice(1)]
+          : []),
+        ...(calls.length > 0 ? ["When all of them have started, write one message."] : []),
+        handoverText(run),
+      ].join("\n"),
+    };
   const result = news.find((n) => n.result);
   const said = [also, ...news.filter((n) => n !== result).map((n) => n.text)]
     .filter(Boolean)
@@ -102,9 +119,8 @@ export function turnOf(run, also = "") {
       "Self-Evolution Mode: the next step.",
       ...(calls.length > 0
         ? [
-            `${tell ? "First, before you write anything, call" : "Call"} run_subagent once with each of these arguments, exactly as they stand, all in one go:`,
-            ...calls.map((c) => JSON.stringify(c)),
-            "",
+            tell ? `First, before you write anything, ${start[0]}` : `Now ${start[0]}`,
+            ...start.slice(1),
           ]
         : []),
       ...(calls.length > 0 && tell ? ["When all of them have started, write one message:"] : []),
@@ -138,16 +154,37 @@ export function turnOf(run, also = "") {
   };
 }
 
-/** The last turn of a run: the result, then the report. */
-export const lastTurn = (run) =>
+const exactly = (...parts) =>
   [
-    "Self-Evolution Mode: the run is over. Your message to the user now is the result of his task, followed by the report. Write what stands between the two rows of dashes, exactly as it is and without the dashes, with nothing before or after it.",
+    "Write what stands between the two rows of dashes, exactly as it is and without the dashes, with nothing before or after it.",
     "----------",
-    answerText(run),
-    "",
-    reportText(run),
+    parts.join("\n\n"),
     "----------",
   ].join("\n");
+
+/** Has the better result shown, with its card. That it was shown is seen by `handoverFault`. */
+function handoverText(run) {
+  Object.assign(run.handover, {
+    asked: run.handover.asked + 1,
+    at: run.handover.at ?? new Date().toISOString(),
+  });
+  return [
+    `Your message to the user now is the better result for his task, followed by its card. ${exactly(answerText(run), reportText(run, "handover"))}`,
+    "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+  ].join("\n");
+}
+
+/** The last turn of a run: the report, behind the result where the user has not got it before. */
+export const lastTurn = (run) =>
+  `Self-Evolution Mode: the run is over. ${
+    run.cut
+      ? "If subagents of it still work, first stop them with input_subagent and abort: true. "
+      : ""
+  }${
+    run.handover?.shown
+      ? `Your message to the user now says what became of it. ${exactly(reportText(run))}`
+      : `Your message to the user now is the result of his task, followed by the report. ${exactly(answerText(run), reportText(run))}`
+  }`;
 
 const flat = (text) => text.replace(/\s+/g, "");
 
@@ -155,12 +192,38 @@ const flat = (text) => text.replace(/\s+/g, "");
  * What is wrong with the figures the user was given, or null: the score block (scores, version
  * and which result was handed over) has to be the script's own, and the result's figures its own.
  */
-export function faultIn(run, said) {
-  if (!flat(said).includes(flat(evolutionBlock(run))))
-    return `the block <Evolution … /> was changed or left out. Send it once more, exactly like this, with one sentence that says it replaces the one above:\n\n${evolutionBlock(run)}`;
+export function faultIn(run, said, part) {
+  const block = evolutionBlock(run, part);
+  if (!flat(said).includes(flat(block)))
+    return `the block <Evolution … /> was changed or left out. Send it once more, exactly like this, with one sentence that says it replaces the one above:\n\n${block}`;
+  if (!part && run.handover?.shown) return null;
   const told = figures(said);
   const lost = [...figures(answerText(run))].filter((f) => !told.has(f));
   if (lost.length > 0)
     return `the result you passed on lacks or changes these figures of the original: ${lost.slice(0, 12).join(", ")}. Correct them in one or two sentences.`;
+  return null;
+}
+
+/**
+ * What the main Agent has to do so that the user really has the better result, or null: a turn can
+ * be cut short or the model be out of reach. What it left out altogether is asked for again, what
+ * it changed is corrected once. A result that never got through stands in the last message.
+ */
+export function handoverFault(run, saidSince) {
+  const { handover } = run;
+  if (!handover?.at || handover.shown || handover.lost) return null;
+  const said = saidSince(handover.at);
+  const fault = faultIn(run, said, "handover");
+  if (!fault || handover.corrected) {
+    handover.shown = true;
+    handover.check = fault ? "wrong" : handover.corrected ? "corrected" : "right";
+    return null;
+  }
+  if (said.includes("<Evolution")) {
+    handover.corrected = true;
+    return `Self-Evolution Mode: in your last message ${fault}`;
+  }
+  if (handover.asked < MOST_ASKED) return `Self-Evolution Mode: ${handoverText(run)}`;
+  handover.lost = true;
   return null;
 }

@@ -8,7 +8,8 @@
 //                     the next case, a step harder, until the current version loses points
 //   round-N, score-N  an optimiser works on the best result so far; a judge says whether it helped
 //   confirm-N         two fresh judges confirm the gain, blind; without one the rounds go on
-//   lesson            what worked, written down from the difference
+//   lesson            meanwhile what worked is written down, and thrown away if there is no gain
+//   (handover)        the user gets the better result as soon as its gain is confirmed
 //   with/without, try the next case, twice with the lesson and twice without, judged blind
 //
 // Nothing is written into the Agent before the gain is confirmed and the lesson has done no harm.
@@ -27,12 +28,21 @@ import {
 } from "./agent-state.mjs";
 import { LIMIT, roundFits, spentTokens, usage } from "./budget.mjs";
 import { caseOf, frozenSets, ownCase, untouched } from "./cases.mjs";
-import { follow, nobodyWaits, observe, rest } from "./crew.mjs";
+import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
-import { evolutionOf, firstFiles, reportText } from "./report.mjs";
+import { evolutionOf, firstFiles, partsOf, reportText } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
-import { collect, doneJob, frozenDir, frozenWork, hashOf, runDir, RunError } from "./steps.mjs";
+import {
+  collect,
+  doneJob,
+  frozenDir,
+  frozenWork,
+  hashOf,
+  runDir,
+  RunError,
+  setAside,
+} from "./steps.mjs";
 import { lastWrite, readSession, saidIn, userTexts } from "./trace.mjs";
 import {
   candidateFile,
@@ -41,6 +51,7 @@ import {
   trialCase,
   tryOut,
   wantWork,
+  withLesson,
   withoutLesson,
 } from "./upgrade.mjs";
 
@@ -277,7 +288,10 @@ function step(run) {
     if (!c) return;
     if (c.none) return finish(run, "kept");
     run.phase = "optimize";
-    if (!improve(run, c, (r) => !roundFits(r))) return;
+    const over = improve(run, c, (r) => !roundFits(r));
+    if ((c.refuted?.length ?? 0) > (c.thrown ?? 0)) throwAway(run, c);
+    if (c.asking) ahead(run, c);
+    if (!over) return;
   } while (c.full);
   if (!c.gain) return finish(run, "rolled_back");
   upgrade(run, c);
@@ -305,21 +319,62 @@ function climb(run) {
   return { none: true };
 }
 
-/** From a confirmed gain to the new version, if the lesson does no harm on another task. */
-function upgrade(run, c) {
-  run.phase = "lesson";
+/** Has the lesson written; null until it is there. */
+function learn(run, c) {
   const lesson = lessonOf(run, c);
-  if (!lesson) return;
+  if (!lesson) return null;
   run.lesson ??= {
     kind: lesson.kind,
     ...(lesson.name ? { name: lesson.name } : {}),
     summary: lesson.summary,
     base: lesson.kind === "skill" ? hashOf(skillPath(run, lesson.name)) : null,
   };
+  return lesson;
+}
+
+/** Has a lesson tried on another task; returns that one once it is known. */
+function tryLesson(run, lesson, c) {
+  const other = (run.tried_on ??= trialCase(run, lesson, caseOf(run, run.at + 1), c) ?? undefined);
+  if (other) withLesson(run, lesson, other);
+  return other;
+}
+
+/** Both while the gain is still being confirmed, so that nobody waits for them afterwards. */
+function ahead(run, c) {
+  try {
+    const lesson = learn(run, c);
+    if (lesson) tryLesson(run, lesson, c);
+  } catch (err) {
+    // Without a gain it is not missed; with one, `upgrade` meets the same error again.
+    if (!(err instanceof RunError)) throw err;
+  }
+}
+
+/** The gain was refused, so what was learned from it counts for nothing. */
+function throwAway(run, c) {
+  const belongs = (step) =>
+    step === `${c.at}lesson` || /(^|-)with-\d$/.test(step) || step.startsWith("kept-");
+  letGo(run, setAside(run, belongs, c.refuted.length));
+  delete run.lesson;
+  delete run.tried_on;
+  c.thrown = c.refuted.length;
+}
+
+/** From a confirmed gain to the new version, if the lesson does no harm on another task. */
+function upgrade(run, c) {
+  run.phase = "lesson";
+  const lesson = learn(run, c);
+  if (!lesson) return;
   run.better = lesson.better;
   c.causes = lesson.causes;
+  // Better work on a harder task is nothing the user has asked for.
+  if (ending && c === run.cases[0] && !run.handover) {
+    run.best = c.gain.step;
+    run.delivered = deliver(run);
+    run.handover = { asked: 0 };
+  }
   run.phase = "try";
-  const other = (run.tried_on ??= trialCase(run, lesson, caseOf(run, run.at + 1), c) ?? undefined);
+  const other = tryLesson(run, lesson, c);
   if (!other) return;
   run.check ??= tryOut(run, lesson, other) ?? undefined;
   if (!run.check) return;
@@ -385,8 +440,11 @@ function finish(run, outcome, write) {
       run.snapshot = written.snapshot;
     }
   }
-  run.best = bestOf(run.cases[0]);
-  run.delivered = deliver(run);
+  // What the user has got already is his: he may have worked on the files since.
+  if (!run.handover) {
+    run.best = bestOf(run.cases[0]);
+    run.delivered = deliver(run);
+  }
   run.status = "done";
   run.phase = "done";
   run.finished_at = new Date().toISOString();
@@ -400,6 +458,7 @@ function finish(run, outcome, write) {
     finished_at: run.finished_at,
     language: run.language,
     request: run.request,
+    ...(run.cut ? { cut: run.cut } : {}),
     evolution: evolutionOf(run),
     confirmations: run.cases.flatMap((c, i) =>
       (c.confirmations ?? []).map(({ step, passed, judges }) => ({
@@ -413,7 +472,9 @@ function finish(run, outcome, write) {
         })),
       })),
     ),
-    report: reportText(run),
+    report: partsOf(run)
+      .map((part) => reportText(run, part))
+      .join("\n\n"),
   });
   releaseAgent(run.agent_dir, run.run);
 }
@@ -461,7 +522,22 @@ function deliver(run) {
   return { answer: path.join(frozenDir(run, run.best), "answer.md"), files: written, left };
 }
 
+/**
+ * Ends a run before its time. A gain that was confirmed by then is not lost with it: the user gets
+ * the better result and is told why the version stays.
+ */
 function close(run, status, reason) {
+  const c = run.cases?.[run.at ?? 0];
+  if (run.status === "running" && c?.gain && !run.cut) {
+    if (ending) run.cut = { status, reason };
+    try {
+      finish(run, "rolled_back");
+      saveRun(run);
+      return;
+    } catch {
+      // Not even the frozen result can be trusted any more.
+    }
+  }
   run.status = status;
   run.reason = reason;
   run.finished_at = new Date().toISOString();

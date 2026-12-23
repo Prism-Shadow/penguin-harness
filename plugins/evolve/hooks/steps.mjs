@@ -1,5 +1,6 @@
 // The steps of a run as background jobs: each step has a subagent with a folder of its own, is
 // started again once when it comes back without a result, and leaves a frozen result behind.
+import fs from "node:fs";
 import path from "node:path";
 import { createJob, copyWork, passedResult, unverified } from "./jobs.mjs";
 import {
@@ -143,6 +144,27 @@ export function collect(run) {
       });
     }
   }
+}
+
+/**
+ * Puts the jobs of some steps aside, done or not: what they were for did not come true. The steps
+ * are free again, and what they left behind stays for whoever looks into the run.
+ */
+export function setAside(run, belongs, mark) {
+  const jobs = run.jobs.filter((j) => belongs(j.step));
+  for (const step of new Set(jobs.map((j) => j.step))) {
+    const results = path.join(runDir(run), "results");
+    for (const [from, to] of [
+      [frozenDir(run, step), frozenDir(run, `${step}~${mark}`)],
+      [path.join(results, `${step}.json`), path.join(results, `${step}~${mark}.json`)],
+    ])
+      if (fs.existsSync(from)) fs.renameSync(from, to);
+  }
+  for (const job of jobs) {
+    job.step = `${job.step}~${mark}`;
+    if (job.state === "issued" || job.state === "started") job.state = "dropped";
+  }
+  return jobs;
 }
 
 export const resultOf = (run, step) => readJson(path.join(runDir(run), "results", `${step}.json`));

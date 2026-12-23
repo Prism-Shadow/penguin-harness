@@ -19,7 +19,7 @@ import { atWork, holdOf, observe } from "./crew.mjs";
 import { enter } from "./lock.mjs";
 import { loadRun, saveRun, stopRun, tick } from "./run.mjs";
 import { endOf, lastTask, readSession, readTrace, saidIn, toolCalls } from "./trace.mjs";
-import { faultIn, lastTurn, turnOf } from "./turns.mjs";
+import { faultIn, handoverFault, lastTurn, turnOf } from "./turns.mjs";
 
 const input = readInput();
 const tracePath = typeof input.trace_path === "string" ? input.trace_path : "";
@@ -74,16 +74,20 @@ if (run.status === "running" && end === "aborted") {
   const onRun = toolCalls(task).some((c) => /[\\/]evolve[\\/]+(evolve|jobs|crew)\b/.test(c.args));
   if (!onRun) answer();
   stopRun(run, "the user stopped it");
+  // With a confirmed gain there is something to hand over; that comes with the next turn.
+  if (run.status === "done") answer();
   conclude();
 }
 // The model could not be reached: the next turn goes on.
 if (end === "failed") answer();
+const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
 if (run.status === "running") {
   if (holdsAgent(run.agent_dir, run.run)) {
     recover(run.agent_dir);
     tick(run);
   } else stopRun(run, "it was idle for so long that another conversation took over the Agent");
 }
+if (run.status === "running" && missed) goOn(missed, "handover");
 if (run.status === "running") {
   const turn = turnOf(run);
   if (turn?.gaveUp) stopRun(run, "one of its subagents could not be started");

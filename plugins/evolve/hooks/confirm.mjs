@@ -3,7 +3,7 @@
 // may ask only a few times, never twice about the same result, and keeps every answer it got.
 import { measureOf } from "./cases.mjs";
 import { judge, names } from "./judges.mjs";
-import { FULL, gained, LITTLE, mean } from "./score.mjs";
+import { FULL, gained, LITTLE, mean, trialsPassed } from "./score.mjs";
 
 /** A gain this large is worth confirming at once; a smaller one gets another round first. */
 const CLEAR = 15;
@@ -44,9 +44,27 @@ export function worthConfirming(run, c) {
   return gain >= CLEAR || FULL - c.best.score.total <= LITTLE || helped >= HELPED || c.last;
 }
 
+/** The points of a sheet that rest on trials, as their count, and the ones a judge gave. */
+const split = (criteria, { points }) => ({
+  passed: criteria.reduce((n, k, i) => n + (k.trials ? trialsPassed(k, points[i]) : 0), 0),
+  judged: criteria.reduce((n, k, i) => n + (k.trials ? 0 : points[i]), 0),
+});
+
+/**
+ * Whether one judge would rather hand over `fresh` than `old`. What was measured is no matter of
+ * opinion: a result that passes fewer trials is not the better one, and of two that read alike the
+ * one that passes more is. A judge can still refuse that one for everything else about it.
+ */
+function preferred(criteria, { scores, ranking }, old, fresh) {
+  const ahead = ranking.indexOf(fresh) < ranking.indexOf(old);
+  const [was, is] = [old, fresh].map((step) => split(criteria, scores[step]));
+  if (is.passed === was.passed) return ahead;
+  return is.passed > was.passed && (ahead || is.judged >= was.judged);
+}
+
 /**
  * Two fresh judges on the baseline and every round. True when both put the best result above the
- * baseline and would rather hand it over; null while they are at it.
+ * baseline and would rather hand it over; null while they are at it, with `c.asking` set.
  */
 export function confirm(run, c) {
   const n = (c.refuted?.length ?? 0) + 1;
@@ -57,12 +75,14 @@ export function confirm(run, c) {
     confirming: true,
     ranking: true,
   });
+  c.asking = !sheets;
   if (!sheets) return null;
   const { criteria } = measureOf(c, true);
   const { step } = c.best;
-  const ahead = (s) => s.ranking.indexOf(step) < s.ranking.indexOf(c.base);
   const better = sheets.every(
-    (s) => gained(criteria, s.scores[c.base], s.scores[step]).better && ahead(s),
+    (s) =>
+      gained(criteria, s.scores[c.base], s.scores[step]).better &&
+      preferred(criteria, s, c.base, step),
   );
   c.confirmed = {
     judges: sheets.map(({ scores, ranking }) => ({ scores, ranking })),

@@ -585,7 +585,11 @@ Fill in ${dir}/scores.json, which part 1 leaves in your folder:
   }${
     ranking
       ? `
-- \`ranking\`: all letters in one list, first the answer you would hand to this user, who has two minutes for it and then acts on it, last the one you would least like to hand him. Think of what he does with it, not of the points.`
+- \`ranking\`: all letters in one list, first the answer you would hand to this user, who has two minutes for it and then acts on it, last the one you would least like to hand him. Think of what he does with it, not of the points.${
+          criteria.some((c) => c.trials)
+            ? ` ${dir}/measured.json has for each letter how many of the tests it failed and on what kind of input. That is settled: of two answers that differ only there, the one that fails fewer comes first.`
+            : ""
+        }`
       : ""
   }
 ${languageRule(lang)}

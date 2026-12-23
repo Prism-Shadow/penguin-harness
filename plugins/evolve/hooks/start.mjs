@@ -61,7 +61,7 @@ if (last?.status === "running") {
     "Self-Evolution Mode is on for this message.",
     ...(unseen
       ? [
-          `An earlier run ended without its report being shown (${last.outcome}, version ${last.agent.from} to ${last.agent.to}). Mention that in one sentence.`,
+          `An earlier run ended without its report being shown (${last.outcome}, version ${last.agent.from} to ${last.agent.to}). Mention that in one sentence.${last.handover?.shown ? "" : ` Its result is in ${visiblePath(last.delivered.answer)}; show the user that as well, before anything else.`}`,
         ]
       : []),
     "",

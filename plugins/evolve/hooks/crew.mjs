@@ -91,7 +91,7 @@ function give(run, w, { job, left }) {
 }
 const begun = (w, job) =>
   Object.assign(job, {
-    state: "started",
+    ...(job.state === "dropped" ? {} : { state: "started" }),
     session: w.session,
     subagent: w.subagent,
     started_at: new Date().toISOString(),
@@ -120,7 +120,11 @@ function wanted(run) {
   const settles = (at) =>
     steps(...(runs ? [`${at}solve-3`] : []), ...(facts ? [`${at}agree`] : []));
   const author = steps(`case-${k + 1}`);
-  const [main, side] = [[], []];
+  const [main, side, late] = [[], [], []];
+  // Whether the next message is the last one, so that the trial of the lesson is waited for. On the
+  // user's own task a confirmed gain is worth a message before that.
+  const asking = run.jobs.some((j) => /confirm-\d+-1$/.test(j.step) && !j.done_at);
+  const last = k > 0 ? Boolean(c?.gain) || asking : Boolean(run.handover);
 
   if (!c?.first) {
     if (k === 0) main.push(steps("base"));
@@ -135,25 +139,26 @@ function wanted(run) {
     if (facts && !runs) main.push([...worksOut(q, 1), [`${p}score-1-1`]]);
     else main.push(steps(`${p}score-1-1`));
   } else {
-    const last = c.rounds?.at(-1);
-    const n = last && !last.scored ? last.n : (last?.n ?? 0) + 1;
+    const newest = c.rounds?.at(-1);
+    const n = newest && !newest.scored ? newest.n : (newest?.n ?? 0) + 1;
     const m = (c.confirmations?.length ?? 0) + 1;
     const confirming = run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
-    if (c.gain) main.push(steps(`${p}lesson`), steps("*with-1"));
-    else if (confirming)
-      // What the two say decides what comes: the lesson and its trial, or one more round.
+    if (confirming)
+      // What the two say decides what comes: what the lesson is worth, or one more round.
       main.push(
-        steps(`${p}confirm-${m}-1`, "*try-1"),
-        steps(`${p}confirm-${m}-2`, "*try-2"),
-        // Not one of the two: they know the key conclusion and the trials.
-        [[`${p}lesson`, `${p}round-${n}`]],
-        [["*with-1", `${p}score-${n}-1`]],
+        steps(`${p}confirm-${m}-1`, ...(k > 0 ? ["*try-1"] : [])),
+        steps(`${p}confirm-${m}-2`, ...(k > 0 ? ["*try-2"] : [])),
       );
-    else main.push(steps(`${p}round-${n}`), steps(`${p}score-${n}-1`));
-    if (c.gain || confirming) main.push(steps("*with-2"), steps("*try-1"), steps("*try-2"));
+    if (confirming || c.gain) main.push(steps(`${p}lesson`));
+    if (!c.gain) main.push(steps(`${p}round-${n}`), steps(`${p}score-${n}-1`));
+    if (confirming || c.gain) {
+      const tries = [steps("*with-1"), steps("*with-2")];
+      if (last) main.push(...tries, steps("*try-1"), steps("*try-2"));
+      else late.push(...tries);
+    }
   }
   // A job nobody above would do: one that has to be done over.
-  const known = [...main, ...side].flat(2);
+  const known = [...main, ...late].flat(2);
   const left = run.jobs.filter(
     (j) => j.state === "issued" && !j.worker && !known.some((name) => fits(j.step, name)),
   );
@@ -163,12 +168,9 @@ function wanted(run) {
     for (const n of [1, 2]) side.push(worksOut(q, n));
     side.push(settles(q));
   }
-  side.push(steps(`${q}without-1`), steps(`${q}without-2`));
-  const last =
-    Boolean(c?.gain) || run.jobs.some((j) => /confirm-\d+-1$/.test(j.step) && !j.done_at);
+  side.push(steps(`${q}without-1`), steps(`${q}without-2`), ...late);
   return [
     ...[...main, ...left.map((j) => steps(j.step))].map((turns) => ({ turns, main: true })),
-    // The trial of the lesson needs them, and the message after a confirmed gain is the last.
     ...side.map((turns) => ({ turns, main: last })),
   ];
 }
@@ -188,7 +190,8 @@ export function hire(run) {
   if (list.every((x) => x.main)) for (const w of alive(run)) w.main = true;
   for (const { turns, main } of list) {
     const there = alive(run).filter((w) => w.state === "called" || busy(run, w) || turnFor(run, w));
-    if (there.length >= MOST_AT_ONCE) break;
+    const dropped = atWork(run).filter((w) => w.dropped).length;
+    if (there.length + dropped >= MOST_AT_ONCE) break;
     const open = turns
       .map((turn) => turn.filter((name) => !past(run, name) && !taken(run, name)))
       .filter((turn) => turn.length > 0);
@@ -247,6 +250,16 @@ export function observe(run, records) {
 function ended(run, w) {
   Object.assign(w, { over: true, told: true });
   if (w.job) jobOf(run, w).ended = true;
+}
+
+/** Lets go of whoever works on jobs that were put aside: nothing waits for him any more. */
+export function letGo(run, jobs) {
+  for (const w of alive(run)) {
+    if (!jobs.some((j) => j.id === w.job)) continue;
+    if (busy(run, w)) Object.assign(w, { over: w.state === "started", dropped: true });
+    jobOf(run, w).ended = true;
+    w.main = false;
+  }
 }
 
 /**

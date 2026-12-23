@@ -32,9 +32,9 @@ function elsewhere<T>(play: (chat: Chat) => T): T {
   }
 }
 
-/** One attribute of the card, as the page that draws it reads it. */
+/** One attribute of the card, as the page that draws it reads it; the newest where there are two. */
 const prop = (report: string, name: string) => {
-  const found = new RegExp(`^  ${name}=(.*)$`, "m").exec(report)?.[1];
+  const found = [...report.matchAll(new RegExp(`^  ${name}=(.*)$`, "gm"))].at(-1)?.[1];
   if (found === undefined) return undefined;
   return JSON.parse(found.startsWith("{") ? found.slice(1, -1) : found);
 };
@@ -228,7 +228,131 @@ describe("a task whose result can be made better", () => {
     chat.play({ ...BETTER, files: (kind) => ({ "mine.txt": "theirs", "out/new.txt": kind }) });
     expect(fs.readFileSync(path.join(stage.workspace, "out/new.txt"), "utf8")).toBe("optimize");
     expect(fs.readFileSync(path.join(stage.workspace, "mine.txt"), "utf8")).toBe("the user's edit");
-    expect(chat.said.at(-1)).toContain("Not overwritten, because you changed them meanwhile: mine");
+    expect(chat.report()).toContain("Not overwritten, because you changed them meanwhile: mine");
+  });
+});
+
+describe("the better result", () => {
+  const LINES = /quality 12 improved[^]*went from 67 to 83 of 100 points/;
+  /** A run up to the message with the better result; its last message. */
+  const upToHandover = (chat: Chat, script = BETTER) => {
+    chat.send(TASK);
+    chat.start();
+    while (!chat.said.some((text) => text.includes('phase="verify"'))) chat.step(script);
+    return chat.said.at(-1)!;
+  };
+
+  it("is the user's as soon as its gain is confirmed, while the lesson is still being tried", () => {
+    const chat = stage.session();
+    const message = upToHandover(chat, { ...BETTER, files: (kind) => ({ "note.txt": kind }) });
+    expect(message).toMatch(LINES);
+    expect(prop(message, "scores")).toBeDefined();
+    expect(prop(message, "better")).toHaveLength(1);
+    expect(prop(message, "agent")).toEqual({ from: 4, to: 4 });
+    expect(prop(message, "outcome")).toBeUndefined();
+    expect(buttons(message)).toEqual([]);
+    expect(fs.readFileSync(path.join(stage.workspace, "note.txt"), "utf8")).toBe("optimize");
+    expect(chat.current().status).toBe("running");
+    expect(chat.current().check).toBeUndefined();
+  });
+
+  it("is followed by one message on the version, which does not say it all again", () => {
+    const chat = stage.session();
+    upToHandover(chat);
+    const before = chat.said.length;
+    chat.play(BETTER);
+    expect(chat.said).toHaveLength(before + 1);
+    const last = chat.said.at(-1)!;
+    expect(last).toContain("**The Agent went from version 4 to version 5**: what worked here also");
+    expect(last).not.toMatch(/quality 12|scores=|better=/);
+    expect(prop(last, "check")).toMatchObject({ from: 67, to: 83 });
+    expect(prop(last, "lesson").name).toBe("refund-dates");
+    expect(buttons(last)).toEqual(["Add to the standard", "Undo this upgrade"]);
+  });
+
+  it("stays as the user has changed it when the run ends later", () => {
+    const chat = stage.session();
+    const script = { ...BETTER, files: () => ({ "note.txt": "theirs" }) };
+    upToHandover(chat, script);
+    fs.writeFileSync(path.join(stage.workspace, "note.txt"), "his own");
+    chat.play(script);
+    expect(fs.readFileSync(path.join(stage.workspace, "note.txt"), "utf8")).toBe("his own");
+    expect(chat.report()).not.toContain("Not overwritten");
+  });
+
+  it("does not get lost when the user writes in between or the server goes down", () => {
+    const chat = stage.session();
+    upToHandover(chat);
+    chat.send("Thanks! What is the capital of France?");
+    chat.endTurn("Paris.");
+    chat.loseThoseWhoWait();
+    chat.play(BETTER);
+    expect(chat.said.filter((text) => text.includes('phase="verify"'))).toHaveLength(1);
+    expect(prop(chat.report(), "outcome")).toBe("improved");
+  });
+
+  it.each([
+    ["shown again when the model was out of reach", 1, 2],
+    ["in the last message when it never got through", 9, 1],
+  ])("is %s", (_, silent, messages) => {
+    const chat = stage.session();
+    let left = silent;
+    const words = chat.words;
+    chat.words = (input) => (input.includes('phase="verify"') && left-- > 0 ? "" : words(input));
+    expect(chat.evolve(TASK, BETTER)).toMatch(LINES);
+    expect(chat.said.filter((text) => text.includes("<Evolution"))).toHaveLength(messages);
+  });
+
+  it.each([
+    ["stops the run", "you stopped the trial"],
+    ["loses the trial of its lesson", "could not be tried to the end"],
+  ])("is kept when the user %s after the gain", (_, why) => {
+    const before = stage.bytes();
+    const chat = stage.session();
+    if (why.startsWith("you")) {
+      upToHandover(chat);
+      chat.send("Stop the evolution");
+      expect(chat.run("stop")).toContain("you are called with the report");
+      chat.endTurn("");
+    } else chat.evolve(TASK, { ...BETTER, act: ({ kind, lesson }) => kind === "work" && !!lesson });
+    const report = chat.report();
+    expect(report).toMatch(LINES);
+    expect(report).toMatch(new RegExp(`the Agent stays at version 4, because .*${why}`, "i"));
+    expect(chat.event).toMatchObject({ outcome: "rolled_back" });
+    expect(stage.bytes()).toEqual(before);
+  });
+
+  /** The user presses stop in the very turn that was to show it. */
+  const stoppedBeforeShown = () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    while (chat.current().handover === undefined) {
+      chat.cut = Boolean(chat.current().cases[0].gain);
+      chat.step(BETTER);
+    }
+    expect(chat.said.join()).not.toContain("quality 12");
+    return chat;
+  };
+
+  it("comes with the next turn when the user stopped the one that was to show it", () => {
+    const chat = stoppedBeforeShown();
+    chat.sendPlain("What happened?");
+    chat.endTurn("You stopped it.");
+    expect(chat.report()).toMatch(LINES);
+    expect(chat.report()).toContain("because you stopped the trial");
+  });
+
+  it("is named to the main Agent when the user goes on with another task instead", () => {
+    const told = stoppedBeforeShown().send("Another task");
+    const file = /Its result is in (\S+);/.exec(told)![1]!;
+    expect(fs.readFileSync(file, "utf8")).toContain("quality 12 improved");
+  });
+
+  it("of a harder task is no news of its own, for the user has not asked for it", () => {
+    const chat = stage.session();
+    chat.evolve(TASK, { ...BETTER, first: 16, without: [16, 8] });
+    expect(chat.said.join()).not.toContain('phase="verify"');
   });
 });
 
@@ -239,7 +363,7 @@ describe("a lesson", () => {
     expect(report).toContain("quality 12 improved");
     expect(report).toContain("Your result went from 67 to 83 of 100 points");
     expect(report).toContain(
-      "the Agent stays at version 4, because what worked here did not help on another task of this kind",
+      "The Agent stays at version 4, because what worked here did not help on another task of this kind",
     );
     expect(prop(report, "check")).toMatchObject({
       name: "Another refund 1",
@@ -249,6 +373,44 @@ describe("a lesson", () => {
     });
     expect(report).not.toContain("saved");
     expect(stage.bytes()).toEqual(before);
+  });
+
+  it("is written and tried while the gain is being confirmed, and thrown away with a refused one", () => {
+    const seen: string[] = [];
+    let judged = 0;
+    const chat = stage.session();
+    const { meta, text } = skillLesson();
+    const report = chat.evolve(TASK, {
+      ...BETTER,
+      rounds: [12, 14],
+      confirms: [0, -10, 0, 0],
+      act: ({ kind, dir, lesson, task }) => {
+        if (kind === "judge" && task === 0) judged += 1;
+        if (kind === "lesson") {
+          const nth = seen.push(fs.readFileSync(path.join(dir, "after", "answer.md"), "utf8"));
+          fs.writeFileSync(path.join(dir, "lesson.json"), JSON.stringify(meta));
+          fs.writeFileSync(path.join(dir, "lesson.md"), `${text} Lesson number ${nth}.`);
+          expect(stage.check(dir).text).toContain("OK");
+          return true;
+        }
+        if (kind === "work" && lesson) seen.push(/Lesson number \d/.exec(lesson)![0]);
+      },
+    });
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(judged).toBe(6);
+    expect(seen.filter((x) => x.includes("quality"))).toEqual([
+      expect.stringContaining("quality 12"),
+      expect.stringContaining("quality 14"),
+    ]);
+    expect(stage.read(SKILL)).toContain("Lesson number 2.");
+    const { check, jobs } = chat.current();
+    expect(check.harmless).toBe(true);
+    // The tries that count were made with the lesson that counts.
+    const tries = jobs.filter(
+      (j: { step: string }) => /with-\d$/.test(j.step) && j.step.includes("-with-"),
+    );
+    for (const { dir } of tries)
+      expect(fs.readFileSync(path.join(dir, "skill", "SKILL.md"), "utf8")).toContain("number 2.");
   });
 
   it("is tried on the task itself where there is no other of its kind", () => {
@@ -468,7 +630,7 @@ describe("a task on which no gain can be confirmed", () => {
     expect(context).toContain(" more`");
     chat.goOn();
     chat.play(BETTER);
-    const next = chat.said.at(-1)!;
+    const next = chat.report();
     expect(prop(next, "outcome")).toBe("improved");
     expect(total(next)).toEqual([...Array(8).fill(67), 83]);
     expect(stage.version()).toBe(5);
@@ -483,7 +645,7 @@ describe("a task on which no gain can be confirmed", () => {
     run.started_at = new Date(Date.now() - minutes * 60_000).toISOString();
     fs.writeFileSync(path.join(chat.scratchpad, "EVOLVE.json"), JSON.stringify(run));
     chat.play(script);
-    return chat.said.at(-1)!;
+    return chat.report();
   };
 
   it("begins no round that leaves no time for the trial of a lesson, and says how long it looked", () => {
@@ -504,7 +666,7 @@ describe("a task on which no gain can be confirmed", () => {
     chat.send("Keep looking for an improvement");
     chat.goOn();
     chat.play({ ...refused, confirms: [0, -10, 0, 0] });
-    const report = chat.said.at(-1)!;
+    const report = chat.report();
     expect(prop(report, "outcome")).toBe("improved");
     expect(report).toContain("The gain was confirmed at the 5th check.");
   });
@@ -669,15 +831,35 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
   };
 
   it("takes no more messages of the main Agent than one that is judged", () => {
-    const { chat, report } = evolve({ alone: false, first: 12 });
+    const { chat, report } = evolve({ alone: false });
     expect(total(report)).toHaveLength(2);
-    expect(chat.said).toHaveLength(4);
+    expect(chat.said).toHaveLength(5);
   });
 
   it("has a lesson tried on the same trials where the task has no second of its kind", () => {
-    const { report } = evolve({ first: 12 });
+    const { report } = evolve({ with: 16 });
     expect(prop(report, "outcome")).toBe("improved");
     expect(prop(report, "check")).toMatchObject({ kind: "retest" });
+  });
+
+  it("that passes more trials is the better one even if both read alike and a judge ranks by chance", () => {
+    const { chat, report } = evolve({
+      with: 16,
+      act: ({ kind, dir }, cast) => {
+        const told = path.join(dir, "measured.json");
+        if (kind !== "judge" || !fs.existsSync(told)) return;
+        const counts = JSON.parse(fs.readFileSync(told, "utf8"));
+        const letters = Object.keys(counts).sort((a, b) => counts[b].failed - counts[a].failed);
+        expect(counts[letters[0]!]).toEqual({
+          failed: 6,
+          of: 12,
+          where: ["from ten on four times it"],
+        });
+        cast.ranks = letters;
+      },
+    });
+    expect(chat.current().cases[0].confirmations).toHaveLength(1);
+    expect(prop(report, "outcome")).toBe("improved");
   });
 
   it("is worth the share of trials it passes, whatever the judges think", () => {
@@ -1229,7 +1411,7 @@ describe("the main Agent's part in a run", () => {
     checkKey: [found, found],
     concludes: () => "60",
   };
-  /** The start, the first result, the rounds, the report. */
+  /** The start, the first result, the rounds, the better result, what became of the version. */
   it.each<[string, number, Script, object?]>([
     ["is judged", 1, BETTER],
     ["has a key conclusion", 1, facts, { context: "", criteria: factual }],
@@ -1247,8 +1429,8 @@ describe("the main Agent's part in a run", () => {
     const report = chat.evolve(TASK, script, setup);
     expect(prop(report, "outcome")).toBe("improved");
     expect(total(report)).toHaveLength(rounds + 1);
-    expect(chat.said).toHaveLength(3 + rounds);
-    expect(chat.asked).toBe(2 + rounds);
+    expect(chat.said).toHaveLength(4 + rounds);
+    expect(chat.asked).toBe(3 + rounds);
   });
 
   it("is not needed to pass a job on: whoever waits for it hears of it by himself", async () => {
@@ -1358,7 +1540,8 @@ describe("the figures of the report", () => {
 
   it("are right when the main Agent passes them on in other words around them", () => {
     const { chat, nth } = evolve((text) => `Here it is!\n\n${text}\n\nAnything else?`);
-    expect(nth).toBe(1);
+    expect(nth).toBe(2);
+    expect(chat.current().handover.check).toBe("right");
     expect(chat.current().report_check).toBe("right");
   });
 
@@ -1366,14 +1549,17 @@ describe("the figures of the report", () => {
     const { chat, nth } = evolve((text, n) =>
       n === 1 ? text.replace("[67,83]", "[67,99]") : text,
     );
-    expect(nth).toBe(2);
-    expect(chat.said.at(-1)).toContain("[67,83]");
-    expect(chat.current().report_check).toBe("corrected");
+    expect(nth).toBe(3);
+    expect(chat.said.at(-2)).toContain("[67,83]");
+    expect(chat.current().handover.check).toBe("corrected");
   });
 
   it("are asked for only once; what is still wrong then stands in the run's record", () => {
-    const { chat, nth } = evolve((text) => text.replace("[67,83]", "[67,99]"));
-    expect(nth).toBe(2);
+    const { chat, nth } = evolve((text) =>
+      text.replace("[67,83]", "[67,99]").replace('"to":5', '"to":6'),
+    );
+    expect(nth).toBe(4);
+    expect(chat.current().handover.check).toBe("wrong");
     expect(chat.current().report_check).toBe("wrong");
   });
 });
@@ -1733,8 +1919,9 @@ describe("after an upgrade", () => {
 it("speaks Chinese to a Chinese request", () => {
   const chat = stage.session();
   const report = chat.evolve("顾客退三件商品，一共退多少钱？", BETTER);
+  expect(report).toContain("**你的结果从 67 分提高到 83 分（满分 100）**。");
   expect(report).toContain(
-    "你的结果从 67 分提高到 83 分（满分 100），智能体从版本 4 升级到版本 5**。",
+    "**智能体从版本 4 升级到版本 5**：这次有效的做法放到另一道同类题上也有帮助。",
   );
   const undo = sends(report, "撤销这次升级", "zh");
   expect(chat.press(undo)).toContain("back at version 4");

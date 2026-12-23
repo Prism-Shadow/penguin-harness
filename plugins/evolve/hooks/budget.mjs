@@ -6,9 +6,12 @@ import { addTokens, modelOf, readSession, tokensOf } from "./trace.mjs";
 export const LIMIT = { minutes: 60, tokens: 1_500_000 };
 
 /** How long each kind of job on the way from a new round to a new version takes, in minutes. */
-const USUAL = { optimize: 5, judge: 2, lesson: 1, work: 5 };
-/** That way, one job after the other: the round, its score, the confirmation, the lesson, the tries, their judges. */
-const AHEAD = ["optimize", "judge", "judge", "lesson", "work", "judge"];
+const USUAL = { optimize: 5, judge: 2, work: 5 };
+/**
+ * That way, one job after the other: the round, its score, the confirmation, the tries, their
+ * judges. The lesson is written while the gain is being confirmed.
+ */
+const AHEAD = ["optimize", "judge", "judge", "work", "judge"];
 /** How many subagents it takes: the confirmation, the tries and their judges are two each. */
 const SUBAGENTS_AHEAD = 9;
 

@@ -30,11 +30,15 @@ export function wantWork(run, step, task, lesson) {
 
 const descriptionOf = (text) => /^description:\s*(.*)$/m.exec(text)?.[1] ?? "";
 
-/** Has the lesson written from the baseline and the best result of a case; null until it is there. */
+/**
+ * Has the lesson written from the baseline and the best result of a case; null until it is there.
+ * It does not wait for the gain to be confirmed: until then it has the points of the last judge.
+ */
 export function lessonOf(run, c) {
   const step = `${c.at}lesson`;
   const skills = path.join(stateDir(run.agent_dir), "skills");
   const all = fs.existsSync(skills) ? fs.readdirSync(skills) : [];
+  const gain = c.gain ?? { step: c.best.step, from: c.start_score, to: c.best.score };
   const own = all.filter((name) => isOwnSkill(run.agent_dir, name) && skillText(run, name));
   const spec = {
     task_text: textOf(c),
@@ -44,8 +48,8 @@ export function lessonOf(run, c) {
   };
   need(run, step, "lesson", spec, (dir, check, real) => {
     copyWork(frozenWork(run, c.base), path.join(real, "before"));
-    copyWork(frozenWork(run, c.gain.step), path.join(real, "after"));
-    const { from, to } = c.gain;
+    copyWork(frozenWork(run, gain.step), path.join(real, "after"));
+    const { from, to } = gain;
     writeJson(path.join(real, "gained.json"), {
       points: c.standard.map((k, i) => ({
         criterion: k.name,
@@ -86,11 +90,17 @@ export function trialCase(run, lesson, next, c) {
   return next?.none ? { ...c, at: `${c.at}again-`, sets_at: c.at, retest: true } : next;
 }
 
+/** Has a lesson tried twice at a case, beside the two tries without it; returns the steps. */
+export function withLesson(run, lesson, c) {
+  const steps = [1, 2].map((n) => `${c.at}with-${n}`);
+  for (const step of steps) wantWork(run, step, c.task, lesson);
+  return steps;
+}
+
 /** Tries a lesson out; null until it is known, else `{ harmless, from, to, name, kind }`. */
 export function tryOut(run, lesson, c) {
   const without = withoutLesson(run, c);
-  const with_ = [1, 2].map((n) => `${c.at}with-${n}`);
-  for (const step of with_) wantWork(run, step, c.task, lesson);
+  const with_ = withLesson(run, lesson, c);
   const steps = [...without, ...with_];
   if (!steps.every((s) => doneJob(run, s))) return null;
   const sheets = judge(run, c, `${c.at}try`, steps, { count: 2, lesson });

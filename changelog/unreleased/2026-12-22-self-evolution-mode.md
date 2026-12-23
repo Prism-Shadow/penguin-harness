@@ -15,9 +15,12 @@ Added **Self-Evolution Mode**, a button under the composer's text box. The resul
 - What the user could do without costs points, and an improved answer much longer than the first has to account for every new passage. A fact it adds, a date or a name included, needs a source, and the steps to the main figure may not get lost.
 - A run may have a gain confirmed three times at most, never twice for the same result. Every time stands in its record, and in the report once one was refused.
 - Every round is a point in the chart, also one that brought nothing; the next one then goes about it in another way. A run starts no new round that would not fit into an hour together with the trial of its lesson. The best result is handed over in any case, and **Keep improving** goes on from there.
-- The report has two sentences above its card: the gain with the version, and the conclusion in the user's own terms. How it was checked is folded away below the card.
+- The better result is handed over as soon as its gain is confirmed; a second message says whether the Agent went up a version. Neither gets lost when the user writes in between, closes the conversation or stops the run.
+- The lesson is written and tried while the gain is being confirmed, and thrown away with a refused one.
+- The judges who confirm a gain see how many trials each answer passed. One that passes fewer is never put first.
+- The report has at most two short sentences above its card: the gain, and the conclusion in the user's own terms. How it was checked is folded away below the card.
 - When the first result has next to nothing to improve, the run goes on with a harder task of the same kind, and the report says so.
-- The Agent speaks for itself during a run, and only when there is something to tell: at the start, with the first result, after every round, and with the report. The script compares the figures of the last message with its own and has the Agent correct it once.
+- The Agent speaks for itself during a run, and only when there is something to tell: at the start, with the first result, after every round, with the better result, and at the end. The script compares the figures of the last two messages with its own and has the Agent correct each once.
 - Undo names its upgrade, works with the mode off, and is refused once a newer version is in use.
 - An accepted version keeps its task, standard, check task and report beside its snapshot. A later run that changes the same Skill has to pass that check task again.
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.
