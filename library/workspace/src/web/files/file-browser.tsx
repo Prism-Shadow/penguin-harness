@@ -32,6 +32,7 @@ import {
 import { FileTree, type FileTreeRow } from "./file-tree";
 import { FilesAction, FilesPath } from "./frame";
 import { MediaPreview } from "./media-preview";
+import { PREVIEW_IMAGE } from "./preview-pane";
 import { FileDocument, ReaderFindBar, ReaderTools } from "./reader-tools";
 import { TreeSkeleton } from "./tree-pane";
 
@@ -215,12 +216,7 @@ export function FileBrowser<Row extends FileTreeRow>({
     }
     if (preview.kind === "image" && preview.url !== undefined) {
       return (
-        <Image
-          src={preview.url}
-          alt={preview.name}
-          variant="outline"
-          className="inline-block max-w-full align-top"
-        />
+        <Image src={preview.url} alt={preview.name} variant="outline" className={PREVIEW_IMAGE} />
       );
     }
     if (preview.kind === "pdf") {

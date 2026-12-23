@@ -62,7 +62,7 @@ CodeBlock
 
 Renders Markdown with code, diagrams, math and citations, while it streams.
 
-- Exports: `Markdown`, `MarkdownProvider`
+- Exports: `Markdown`, `MarkdownProvider`, `markdownAhead`
 - Types: `CitationItem`, `MarkdownBlockTrailer`, `MarkdownOptions`, `MarkdownPipeline`, `MarkdownFence`
 - Full page, every example's source inline: `/docs/components/markdown.md` on the kit site
 
@@ -184,7 +184,7 @@ When you replace `value` from outside, the cursor and scroll position stay where
 
 Draws a Mermaid diagram from its source, in the kit’s colors.
 
-- Exports: `Mermaid`
+- Exports: `Mermaid`, `mermaidAhead`
 - Full page, every example's source inline: `/docs/components/mermaid.md` on the kit site
 
 ### Usage

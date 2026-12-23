@@ -1046,20 +1046,19 @@ const nestedSurfaceCheck: Check = (analysis) => {
   });
 };
 
-/** Rule 18: gradient backgrounds, and backdrop filters on a unit without `.ui-glass` / `.ui-scrim`. */
+/** Rule 18: gradient backgrounds, and backdrop filters. */
 const decorationCheck: Check = (analysis) =>
-  analysis.units.flatMap((unit) => {
-    const glass = unit.tokens.some((t) => t.utility === "ui-glass" || t.utility === "ui-scrim");
-    return unit.tokens.flatMap((token) => {
+  analysis.units.flatMap((unit) =>
+    unit.tokens.flatMap((token) => {
       const u = token.utility;
       const gradient =
         /^bg-(?:gradient-|linear-|radial|conic)/.test(u) ||
         /^bg-\[(?:image:)?(?:repeating-)?(?:linear|radial|conic)-gradient/.test(u) ||
         /^\[background(?:-image)?:[^\]]*gradient/.test(u);
       const blur = /^(?:backdrop-(?:blur|saturate|filter)|\[(?:-webkit-)?backdrop-filter:)/.test(u);
-      return gradient || (blur && !glass) ? [{ line: token.line, found: token.raw }] : [];
-    });
-  });
+      return gradient || blur ? [{ line: token.line, found: token.raw }] : [];
+    }),
+  );
 
 /** Rule 20's hex half: hex colours in source strings outside the identity-data homes. */
 const hexCheck: Check = (analysis, policy) => {
@@ -1344,9 +1343,9 @@ const cssHookMonoCheck: Check = (analysis) =>
   );
 
 /**
- * Gradients painted by a hook recipe, and backdrop filters off the two hooks that may blur:
- * `.ui-glass` (the frosted layer) and `.ui-scrim` (the dimmed backdrop behind a dialog, which a
- * theme may blur; user decision, 2026-09-30).
+ * Gradients painted by a hook recipe, and backdrop filters: a layer over the page is solid, and the
+ * page behind a dialog is dimmed, never blurred (owner, 2026-12-22). The public sites' header,
+ * which is not the app's, keeps the one it has.
  *
  * A gradient carries the data's shape or a state transition — or, deliberately and once, the one
  * emphasis a surface carries — and is never atmosphere or decoration (owner, 2026-10-11 and
@@ -1380,7 +1379,7 @@ const cssDecorationCheck: Check = (analysis) =>
     if (
       /^(?:-webkit-)?backdrop-filter$/.test(decl.name) &&
       decl.value !== "none" &&
-      !/\.ui-(?:glass|scrim)\b/.test(selector)
+      !/\.site-ui-header\b/.test(selector)
     ) {
       return [{ line: decl.line, found: `${rule.selector} { ${decl.name}: ${decl.value} }` }];
     }

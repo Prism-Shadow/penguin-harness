@@ -99,8 +99,6 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The composer's card and the slash list that opens over it (W6) float with the menus.
   "ui-glass": [
     "ComposerCard",
-    // A separate wallpaper backdrop keeps filtering off the navigation column.
-    "NavigationBackdrop",
     // The public-site header floats above scrolling content; site.css fixes its appearance.
     "SiteHeader",
     "SlashMenu",
@@ -284,8 +282,8 @@ const RUN_STATES = new Set(["running"]);
 const EMPTY_FORMS = new Set(["page", "slot"]);
 const WAITING_STATES = new Set(["pending", "shown"]);
 const WAITING_FORMS = new Set(["rows", "page", "custom"]);
-/** Glass apart from a floating layer: a plugin tile or the navigation wallpaper backdrop. */
-const GLASS_KINDS = new Set(["tile", "navigation"]);
+/** Glass apart from a floating layer: a plugin tile. */
+const GLASS_KINDS = new Set(["tile"]);
 /** A chart's parts, wherever a chart's children are written (a mark component draws into the frame's svg). */
 const CHART_PARTS = new Set(["grid", "axis", "series", "area", "bar", "point", "label", "swatch"]);
 /** A glyph's one part (the duotone body under its line drawing), and its three sets. */
@@ -472,7 +470,7 @@ describe("style hooks", () => {
         }
         const glass = element.attributes.get("data-glass");
         if (names.has("ui-glass") && typeof glass === "string" && !GLASS_KINDS.has(glass)) {
-          problems.push(`${at} .ui-glass data-glass="${glass}" is not tile or navigation`);
+          problems.push(`${at} .ui-glass data-glass="${glass}" is not tile`);
         }
         if (names.has("ui-frame")) {
           for (const { slot } of childSlots(element)) {

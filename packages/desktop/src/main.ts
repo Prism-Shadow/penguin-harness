@@ -87,6 +87,7 @@ import {
   screen,
   session,
   shell,
+  webContents,
 } from "electron";
 import type {
   IpcMainEvent,
@@ -115,6 +116,7 @@ import { openServerLink } from "./server-link.js";
 import type { LinkWebSocket, ServerLink } from "./server-link.js";
 import { drainFailureText, drainInstall } from "./update-drain.js";
 import { embeddedCliEntry } from "./launcher.js";
+import { endAtQuit, mayEndHard, watchUnwritten } from "./last-step.js";
 import { webDistEntry, webDistFor } from "./web-dist.js";
 import { resolveTrayIcon, resolveWindowIcon, WINDOW_ICON_RELPATH } from "./app-icon.js";
 import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "./app-window.js";
@@ -161,8 +163,6 @@ import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
 import {
-  WINDOW_MATERIAL_CHANNEL,
-  gpuCompositingOn,
   installWindowMaterial,
   materialWindowOptions,
   type WindowMaterialPage,
@@ -175,6 +175,7 @@ import {
 } from "./window-appearance.js";
 import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
+import { storeWhenWindowsClose } from "./closing-window.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
 import {
   besideWindow,
@@ -304,6 +305,8 @@ let quitting = false;
 /** An update is stopping everything before the swap (install-gate.ts); the windows close for it. */
 let draining = false;
 let stopPromise: Promise<void> | null = null;
+/** Finishes what the app's pages leave to be written, before a quit's hard end. */
+const allOnDisk = watchUnwritten(app, () => webContents.getAllWebContents());
 let restartAttempts = 0;
 /** The main window's page died this many times in a row; a page that stays up resets it. */
 let rendererDeaths = 0;
@@ -1605,6 +1608,14 @@ function wireInstallGate(): void {
 
 // --- app lifecycle ---------------------------------------------------------
 
+/** What a quit still has to do with every window closed; `hardEnd`: the process ends itself after. */
+async function lastSteps(running: EmbeddedServer | null, hardEnd: boolean): Promise<void> {
+  if (running !== null) await stopEmbeddedServer(running, shellCredential);
+  if (!hardEnd) return;
+  if (await allOnDisk()) endAtQuit(app);
+  else logLine("[shell] not all of it is on the disk yet, so Electron ends the app");
+}
+
 function useInstalledProfile(): boolean {
   if (profile !== "release" || process.platform !== "win32") return true;
   try {
@@ -1632,6 +1643,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   );
 
   app.on("second-instance", () => showMainWindow());
+
+  storeWhenWindowsClose(app);
 
   // Every renderer and child process that dies says so in the log: the app window's page (which
   // the window then reloads), a browser tab's, DevTools', the GPU process, the embedded server.
@@ -1680,7 +1693,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   // is held until it is agreed to. will-quit comes only once every window has closed: the tray goes, the
   // link closes, the server this shell started is stopped gracefully (shutdown endpoint → kill),
   // and the quit is asked for again, which then passes through with nothing left to stop. A
-  // server someone else started keeps running: the app is only one of its clients.
+  // server someone else started keeps running: the app is only one of its clients. On macOS the
+  // process then ends itself (last-step.ts).
   const agreed = quitGate({
     agrees: () => (server === null ? Promise.resolve(true) : agreesToLeave(server.origin, "quit")),
     quit: () => app.quit(),
@@ -1699,11 +1713,17 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
     tray = null;
     link?.close();
     link = null;
-    if (server !== null && stopPromise === null) {
+    // A log-out waits for the server this shell started, and up to a second more for the disk. With
+    // nothing to stop it is not held at all.
+    const hardEnd = mayEndHard({ platform: process.platform, updating: draining });
+    if (stopPromise === null && (server !== null || (hardEnd && !leave.systemIsLeaving()))) {
       event.preventDefault();
       const running = server;
       server = null;
-      stopPromise = stopEmbeddedServer(running, shellCredential).finally(() => app.quit());
+      stopPromise = lastSteps(running, hardEnd)
+        .catch((err: unknown) => logLine(`[shell] the last steps of the quit: ${String(err)}`))
+        // Never from within this event: Electron would not hear it, and the app would stay.
+        .finally(() => setImmediate(() => app.quit()));
       return;
     }
     stopDesktopLog();
@@ -1759,7 +1779,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         nativeTheme,
         process.platform,
         logLine,
-        () => gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing),
         (appearance) => {
           try {
             writeWindowAppearance(app.getPath("userData"), appearance);
@@ -1777,13 +1796,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
           }
         },
       );
-      // A GPU process that falls back to software after launch (a crash, a lost device) is told
-      // to the page, which then drops its backdrop blurs.
-      app.on("gpu-info-update", () => {
-        const on = gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing);
-        for (const { webContents } of appWindows)
-          webContents.send(WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged, on);
-      });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
       // Before boot, and whatever the window is doing: the icon is there for as long as the
