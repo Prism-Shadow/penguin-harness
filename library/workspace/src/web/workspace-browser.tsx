@@ -2981,10 +2981,17 @@ export function WorkspaceBrowser({
             <Input
               id={renameFieldId}
               value={renameDraft}
-              autoFocus
               autoComplete="off"
               spellCheck={false}
               aria-describedby={`${renameFieldId}-hint`}
+              // Typing replaces the name and keeps the folder and the extension.
+              onFocus={(e) => {
+                const { value } = e.currentTarget;
+                if (value !== renameTarget?.path) return;
+                const from = value.lastIndexOf("/") + 1;
+                const stem = renameTarget.kind === "dir" ? value.length : stemEnd(baseName(value));
+                e.currentTarget.setSelectionRange(from, Math.min(from + stem, value.length));
+              }}
               onChange={(e) => setRenameDraft(e.target.value)}
             />
             <FieldDescription id={`${renameFieldId}-hint`}>{S.files.renameHint}</FieldDescription>
@@ -3010,7 +3017,6 @@ export function WorkspaceBrowser({
             <Input
               id={createFieldId}
               value={createName}
-              autoFocus
               autoComplete="off"
               spellCheck={false}
               aria-describedby={`${createFieldId}-hint`}
