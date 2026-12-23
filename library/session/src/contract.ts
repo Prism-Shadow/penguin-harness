@@ -127,11 +127,11 @@ export interface SessionsResponse {
    */
   workspaceLatest?: Record<string, string>;
   /**
-   * Present with `counts`: each Workspace path's newest `active` Session, as its `createdAt`
-   * (a path holding none is absent). With `workspaceCounts` this is what lets the sidebar list
-   * every Workspace that holds conversations and place the groups by recency before — or
-   * without — loading any of their rows; an archived Session does not move a group it is not
-   * shown in.
+   * Present with `counts`: when an `active` Session of each Workspace path was last worked in
+   * (the newest `lastActiveAt`; a path holding none is absent). With `workspaceCounts` this is
+   * what lets the sidebar list every Workspace that holds conversations and place the groups by
+   * recency before — or without — loading any of their rows; an archived Session does not move a
+   * group it is not shown in.
    */
   workspaceLatestActive?: Record<string, string>;
   /**
@@ -381,6 +381,9 @@ export interface SubagentMessageResponse {
  * longer queued, with a code per endpoint because the reasons read differently to the user:
  * `not_pending` — the steering message already reached the model; `follow_up_started` — the
  * follow-up already auto-started as a task of its own (unknown ids land on the same code).
+ *
+ * GET /api/sessions/:id/steer/:steerId answers the same about a message no run delivered
+ * (`returnedSteering`), and leaves it and its files where they are.
  */
 export interface RecalledMessageResponse {
   text: string;

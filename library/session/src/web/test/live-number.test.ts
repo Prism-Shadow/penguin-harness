@@ -8,15 +8,13 @@
  * - Given the history is still loading, the loaded value mounts a fresh AnimatedNumber (it shows
  *   at once), including on the render that turns counting on.
  * - Given another conversation (`scope`), the new value shows at once.
- *
- * CountRoom keeps room for the longest figure while it may count: none at rest, and after a run
- * only until the last count has settled. The room is a contained box of a fixed size, so a count
- * lays out nothing outside it, and it is as wide as the value being counted to.
+ * - The room of the token figure changes only when the total gains a digit or a unit.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CountRoom, LiveNumber } from "../chat/live-number";
+import { LiveNumber } from "../chat/live-number";
+import { tokensRoom } from "../chat/toolbar/main-session-details";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -92,27 +90,9 @@ describe("LiveNumber", () => {
   });
 });
 
-describe("CountRoom", () => {
-  it("keeps its room through a run and a moment after, and none at rest", () => {
-    vi.useFakeTimers();
-    document.documentElement.style.setProperty("--duration-spring-effects-default", "230ms");
-    try {
-      const box = (counting: boolean, figure = "0") => {
-        act(() => root.render(h(CountRoom, { counting, figure, children: figure })));
-        return host.querySelector("span")!;
-      };
-      const reserved = (counting: boolean) => box(counting).style.width !== "";
-      expect(reserved(false)).toBe(false);
-      expect(reserved(true)).toBe(true);
-      expect(box(true).className).toContain("[contain:size_layout]");
-      expect(box(true, "<$0.001").style.width).toBe("7.2ch");
-      expect(reserved(false)).toBe(true);
-      act(() => vi.advanceTimersByTime(1000));
-      expect(reserved(false)).toBe(false);
-      expect(box(false).className).not.toContain("contain");
-    } finally {
-      vi.useRealTimers();
-      document.documentElement.style.cssText = "";
-    }
-  });
+it("gives the token figure one room for as many digits", () => {
+  const rooms = (...totals: number[]) => new Set(totals.map(tokensRoom));
+  expect(rooms(0, 7)).toEqual(new Set([1]));
+  expect(rooms(10_000, 19_900, 20_000, 99_900)).toEqual(new Set([4.3]));
+  expect(rooms(1_000_000, 1_900_000, 9_900_000)).toEqual(new Set([3.8]));
 });

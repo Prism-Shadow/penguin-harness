@@ -2327,6 +2327,16 @@
     @apply p-2;
   }
 
+  /* Under a finger every row and every button on one is at least 10 units, side by side and never
+     over each other. `--sidebar-row` is a compact row's height, for what keeps a row's place. */
+  :is(.pk-sidebar-content, .pk-sidebar-menu) {
+    --sidebar-row: --spacing(6.5);
+
+    @media (pointer: coarse) {
+      --sidebar-row: --spacing(10);
+    }
+  }
+
   /* `compact`: the rows of a dense list (size="compact") stand 0.5 units apart, 7 units a row. */
   .pk-sidebar-menu {
     @apply gap-1 data-compact:gap-0.5;
@@ -2349,7 +2359,7 @@
        both modes, hover 30% of it and pressed 65%. See-through, so they read on every pack and on
        the window material; the current row is at least 1.12:1 from hover and has the edge below
        (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -2372,17 +2382,17 @@
   }
 
   .pk-sidebar-menu-button-size-default {
-    @apply h-8;
+    @apply h-8 pointer-coarse:h-10;
   }
 
   .pk-sidebar-menu-button-size-sm {
-    @apply h-7 text-xs;
+    @apply h-7 text-xs pointer-coarse:h-10;
   }
 
   /* A dense list of rows at the body size: the app sidebar's nav and conversations, 6.5 units
      tall, 7 apart in a `compact` menu (28px at the stock unit, 31px under modern). */
   .pk-sidebar-menu-button-size-compact {
-    @apply h-6.5;
+    height: var(--sidebar-row, --spacing(6.5));
   }
 
   .pk-sidebar-menu-button-size-lg {
@@ -2390,14 +2400,14 @@
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-0! pointer-coarse:right-0 pointer-coarse:w-10 pointer-coarse:peer-data-[size=lg]/menu-button:top-1! focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
      --sidebar-menu-badge-width, and the menu button reserves that plus the badge's end inset and a
      unit of air (never less than the 8 units a two-digit badge needs), so the title truncates first. */
   .pk-sidebar-menu-badge {
-    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75;
+    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-2.5!;
   }
 
   .pk-sidebar-menu-skeleton {
@@ -2420,7 +2430,7 @@
 
   .pk-sidebar-menu-sub-button {
     /* The states of .pk-sidebar-menu-button. */
-    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 pointer-coarse:h-10 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -5581,6 +5591,13 @@
      room, it stands there at once. */
   .pk-floating-ball-handle {
     @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
+  }
+
+  /* An area lower than the ball shows none of it, not a slice of it. */
+  @container (height < 3rem) {
+    .pk-floating-ball > * {
+      visibility: hidden;
+    }
   }
 }
 

@@ -22,12 +22,16 @@
  * And for a conversation that was asked for:
  * - The words join the draft its composer has, at the caret. An Enter after them sends them there,
  *   once, and what follows stays in the box. With a draft that was there already nothing goes.
+ *   With no words, what was selected in it still is.
  * - Given a word being composed when the composer comes on screen, it is committed whole first.
+ * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
+ * - Given the row of the conversation on screen is clicked, right after another's too, its own box
+ *   has the keyboard. Pressed with a key, the row keeps it.
  * - The box of the page that was left gives the keyboard up. A field outside the pages, a dialog
  *   and a conversation that is on screen already keep it, and so does everything where the primary
- *   pointer is a finger.
+ *   pointer is a finger. A menu keeps it while it is open, and not while it fades out.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Activity, createElement as h, useRef, useState } from "react";
@@ -36,6 +40,7 @@ import {
   endTyping,
   holdTyping,
   holdWords,
+  typeInto,
   useTypeAhead,
 } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -260,6 +265,19 @@ describe("typing on for a conversation that was asked for", () => {
     expect(sent).toEqual([]);
   });
 
+  it("leaves the selection as it was when nothing was typed", async () => {
+    pointer(false);
+    draft = "before after";
+    await mount(h(Conversation));
+    composer().setSelectionRange(2, 6, "backward");
+    pagesBox("left", true);
+    holdWords(SESSION);
+    await run(() => show(true));
+    await waitFor(() => document.activeElement === composer());
+    const { selectionStart, selectionEnd, selectionDirection } = composer();
+    expect([selectionStart, selectionEnd, selectionDirection]).toEqual([2, 6, "backward"]);
+  });
+
   it("sends what stood before the first Enter, once, and keeps the rest", async () => {
     pointer(false);
     await mount(h(Conversation));
@@ -310,6 +328,49 @@ describe("typing on for a conversation that was asked for", () => {
     expect(sent).toEqual([]);
   });
 
+  it("has the keyboard at once, and its place once the click's frame is painted", async () => {
+    pointer(false);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => frames.push(fn));
+    document.body.innerHTML =
+      '<div data-pane><div data-slot="composer"><textarea aria-label="Message"></textarea></div></div>';
+    const left = document.querySelector("textarea")!;
+    const rect = vi
+      .spyOn(left, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(40, 600, 500, 60));
+    holdWords(SESSION);
+    expect(document.activeElement).toBe(standIn());
+    expect(standIn()!.getAttribute("aria-label")).toBe("Message");
+    expect(rect).not.toHaveBeenCalled();
+    frames.forEach((fn) => fn(0));
+    expect(rect).not.toHaveBeenCalled();
+    await waitFor(() => standIn()!.style.left === "40px");
+    expect(standIn()!.style.top).toBe("600px");
+  });
+
+  it("goes to the conversation on screen when its row is pressed right after another's", () => {
+    pointer(false);
+    document.body.innerHTML = `<div data-pane data-workspace-page="chat:${SESSION}"><div data-slot="composer"><textarea></textarea></div></div><button></button>`;
+    const box = document.querySelector("textarea")!;
+    const rowOf = document.querySelector("button")!;
+    vi.spyOn(rowOf, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const byKey = vi.spyOn(rowOf, "matches").mockReturnValue(false);
+    // With the keyboard on the row, and where a press leaves it with the other's stand-in.
+    typeInto("another");
+    rowOf.focus();
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(box);
+    typeInto("another");
+    expect(document.activeElement).toBe(standIn());
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(box);
+    // Pressed with a key, it keeps the keyboard.
+    byKey.mockReturnValue(true);
+    rowOf.focus();
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(rowOf);
+  });
+
   it("takes the keyboard from nobody but the page that was left", () => {
     pointer(false);
     // jsdom draws nothing, and what is not drawn holds no keyboard.
@@ -324,6 +385,20 @@ describe("typing on for a conversation that was asked for", () => {
     inDialog.focus();
     holdWords(SESSION);
     expect(document.activeElement).toBe(inDialog);
+    dialog.remove();
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.setAttribute("role", "menu");
+    menu.dataset.slot = "dropdown-menu-content";
+    menu.dataset.open = "";
+    const entry = menu.appendChild(document.createElement("button"));
+    entry.focus();
+    holdWords(SESSION);
+    expect(document.activeElement).toBe(entry);
+    delete menu.dataset.open;
+    menu.dataset.closed = "";
+    holdWords(SESSION);
+    expect(document.activeElement).toBe(standIn());
+    standIn()!.remove();
     const here = pagesBox(SESSION, true);
     holdWords(SESSION);
     expect(document.activeElement).toBe(here);

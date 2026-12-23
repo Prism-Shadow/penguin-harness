@@ -9,6 +9,10 @@
  * - What stands over the box goes with its upper edge, in the same frames: the end of a transcript
  *   the whole way, the new chat's greeting half of it (it stands in the middle). A reader who
  *   scrolled up keeps their place.
+ * - A queued message that comes, or is taken back, leaves the end of the answer in view in every
+ *   frame, also when the next change comes while the list still glides.
+ * - In a low window the "/" list scrolls in the room that is left: the text, Send and the row under
+ *   the box stay in view at every height.
  * - A hint of the row under the box stands under the row, or above it where it needs more lines than
  *   there is room for, and never takes a press meant for the box. A name the row cut opens that one
  *   hint and no second one.
@@ -26,6 +30,7 @@
  * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
  *   opened with the keyboard gives it back to its button.
  * - `/agent` entered before the Agents have been read is not sent: it opens their list once they are.
+ *   The Send button runs a command as Enter does.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -238,30 +243,269 @@ test("/agent entered before the Agents are there opens their list and is not sen
   release();
   await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
   await expect(text).toHaveValue("");
+  // The Send button runs it too.
+  await page.keyboard.press("Escape");
+  await text.click();
+  await page.keyboard.type("/agent");
+  await page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
+  await expect(text).toHaveValue("");
+  // One without a list leaves the keyboard in the text, though Send is off again.
+  await page.keyboard.press("Escape");
+  await text.click();
+  await page.keyboard.type("/goal");
+  await page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.locator("[data-pane]").getByText("目标模式")).toBeVisible();
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("");
   expect(socket.calls.filter((c) => c.method === "POST" && /\/tasks$/.test(c.path))).toEqual([]);
 });
 
-/** The hint is whole in the window, under the item or above it, and the row's words stay free. */
+test("the row under the box shows once, with every word in its place", async ({ page }) => {
+  test.setTimeout(180_000);
+  await conversation(page);
+  const here = page.url();
+  // Each read answers at another time, so words that show as they come move their neighbours.
+  const reads = [
+    [/\/agents(\?|$)/, 900],
+    [/\/models(\?|$)/, 400],
+    [/\/chat-defaults/, 1300],
+    [/\/agents\/[^/]+\/config/, 600],
+  ];
+  const socket = await watchSocket(page);
+  socket.slowDown((call) => reads.find(([path]) => path.test(call.path))?.[1] ?? 0);
+  await page.addInitScript(() => {
+    window.__row = [];
+    const look = () => {
+      const row = document.querySelector('[data-pane] [data-slot="prompt-input-details"]');
+      if (row?.offsetHeight) {
+        const { top, height } = row.getBoundingClientRect();
+        const shown = getComputedStyle(row).visibility === "visible";
+        window.__row.push({
+          room: `${Math.round(top)} ${Math.round(height)}`,
+          items: shown
+            ? [...row.children]
+                .filter((el) => el.offsetWidth > 1)
+                .map(
+                  (el) =>
+                    `${el.innerText.trim()} at ${Math.round(el.getBoundingClientRect().left)}`,
+                )
+                .join(" | ")
+            : "",
+        });
+      }
+      requestAnimationFrame(() => setTimeout(look));
+    };
+    look();
+  });
+  for (const [where, url] of [
+    ["a conversation", here],
+    ["a new chat", "/chat/new"],
+  ]) {
+    await page.goto(url);
+    await expect(page.locator('[data-pane] [data-slot="prompt-input-details"]')).toContainText(
+      "General Agent",
+    );
+    await page.waitForTimeout(2500);
+    const seen = await page.evaluate(() => window.__row);
+    const states = [...new Set(seen.map((s) => s.items).filter(Boolean))];
+    expect(states, `${where}: ${states.join("\n")}`).toHaveLength(1);
+    expect([...new Set(seen.map((s) => s.room))], `${where}: its room`).toHaveLength(1);
+  }
+});
+
+/** The hint is whole in the window, under the item or above the box, and the words stay free. */
 async function clearOfTheRow(hint, item, height, message) {
   await expect
     .poll(
       async () => {
         const at = await hint.boundingBox();
         const own = await item.boundingBox();
+        const box = await item.page().locator("[data-pane] .pk-prompt-input-group").boundingBox();
         // The Agent's name has just arrived: its item, and the hint with it, is made anew.
         if (at === null || own === null) return "not there";
         if (at.y < 0 || at.y + at.height > height + 0.5) return "outside the window";
         if (at.y >= own.y + own.height - 6) return "under";
-        return at.y + at.height <= own.y + 1 ? "above" : "over the row";
+        return at.y + at.height <= box.y + 1 ? "above" : "over the text or the row";
       },
       { message },
     )
     .toMatch(/^(under|above)$/);
 }
 
+test("each queued message lifts the conversation as softly as the first", async ({ page }) => {
+  test.setTimeout(120_000);
+  const text = await conversation(page);
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  for (const words of ["the first one", "the second one", "the third one"]) {
+    await text.fill(words);
+    const steps = page.evaluate(async () => {
+      const dock = document.querySelector('[data-pane] [data-slot="prompt-input-dock"]');
+      const read = () => Math.round(dock.getBoundingClientRect().height);
+      const heights = [read()];
+      for (const until = performance.now() + 1500; performance.now() < until;) {
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+        if (read() !== heights.at(-1)) heights.push(read());
+      }
+      return heights;
+    });
+    await page.keyboard.press("Enter");
+    const heights = await steps;
+    expect(heights.length, `${words}: ${heights.join(" ")}`).toBeGreaterThan(3);
+  }
+});
+
+test("queued messages come and are taken back while the answer's end stays in view", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const text = await conversation(page);
+  const rows = page.locator("[data-pane] .pk-prompt-input-dock ul li");
+  const takeBack = (n) => rows.nth(n).getByRole("button", { name: "撤回" }).click();
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  for (const words of ["the first one", "the second one", "the third one"]) {
+    await text.fill(words);
+    await page.keyboard.press("Enter");
+    await expect(rows.filter({ hasText: words })).toBeVisible();
+  }
+  await page.waitForTimeout(400);
+  // How far the end is from view on every painted frame, and whether the button that leads to it shows.
+  await page.evaluate(() => {
+    const view = document.querySelector("[data-pane] .pk-message-scroller-viewport");
+    const seen = (window.__end = []);
+    const tick = () => {
+      if (window.__end !== seen) return;
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        const button = document.querySelector("[data-pane] .pk-message-scroller-button");
+        const shown = button?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        seen.push([Math.round(view.scrollHeight - view.clientHeight - view.scrollTop), !!shown]);
+      });
+      after.observe(document.documentElement);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await takeBack(0);
+  await page.waitForTimeout(80);
+  // The next change comes while the list still glides.
+  await text.fill("one more");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(600);
+  await takeBack(1);
+  await page.waitForTimeout(600);
+  const seen = await page.evaluate(() => {
+    const seen = window.__end;
+    window.__end = null;
+    return seen;
+  });
+  expect(seen.length).toBeGreaterThan(10);
+  expect(Math.max(...seen.map(([off]) => off))).toBeLessThanOrEqual(1);
+  expect(seen.filter(([, shown]) => shown)).toHaveLength(0);
+});
+
+test("after a queued message is sent at once the view goes on with its answer", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const text = await conversation(page);
+  const rows = page.locator("[data-pane] .pk-prompt-input-dock ul li");
+  const toTheEnd = page.getByRole("button", { name: "回到最新消息" });
+  for (let round = 0; round < 3; round += 1) {
+    if (round > 0) {
+      // Up and back to the end by hand: that is over as well.
+      const view = await page.locator("[data-pane] .pk-message-scroller-viewport").boundingBox();
+      await page.mouse.move(view.x + view.width / 2, view.y + 100);
+      await page.mouse.wheel(0, -400);
+      await expect(toTheEnd).toBeVisible();
+      await page.mouse.wheel(0, 4000);
+      await expect(toTheEnd).toHaveCount(0);
+    }
+    await text.fill("slow text test");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+    for (const words of [`first of ${round}`, `second of ${round}`]) {
+      await text.fill(words);
+      await page.keyboard.press("Enter");
+      await expect(rows.filter({ hasText: words })).toBeVisible();
+    }
+    // What the reader did elsewhere before it, without leaving the end, is over as well.
+    if (round === 0) {
+      const toggle = page.getByTestId("dock-toggle-right").first();
+      await toggle.click();
+      await page.waitForTimeout(600);
+      await toggle.click();
+      await page.waitForTimeout(600);
+    } else if (round === 1) {
+      await page.locator("[data-pane] .pk-prompt-input").getByRole("combobox").first().click();
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Escape");
+    }
+    await rows.first().getByRole("button", { name: "打断" }).click();
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const view = document.querySelector("[data-pane] .pk-message-scroller-viewport");
+          return Math.round(view.scrollHeight - view.clientHeight - view.scrollTop);
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+    await expect(toTheEnd).toHaveCount(0);
+  }
+});
+
+test('in a low window the "/" list scrolls, and the text and Send stay in view', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 844, height: 720 });
+  const text = await conversation(page);
+  await page.evaluate(() => document.fonts.ready);
+  await text.focus();
+  await page.keyboard.type("/");
+  const list = page.locator('[data-pane] [data-slot="command-list"]');
+  const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
+  const send = page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true });
+  await expect(list).toBeVisible();
+  const whole = (await list.boundingBox()).height;
+  for (let height = 720; height >= 344; height -= 8) {
+    await page.setViewportSize({ width: 844, height });
+    const at = await Promise.all([list, text, send, row].map((el) => el.boundingBox()));
+    for (const box of at)
+      expect(box.y + box.height, `${height} px high`).toBeLessThanOrEqual(height + 0.5);
+    expect(at[0].y, `the list, ${height} px high`).toBeGreaterThanOrEqual(0);
+    expect(at[0].height, `the list, ${height} px high`).toBeGreaterThanOrEqual(72);
+  }
+  // The conversation has no room left for the round button beside it: none of it shows, not a slice.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toBeHidden();
+  // The list follows the keys: round to the last command, and on down from the first.
+  await page.keyboard.press("ArrowUp");
+  const lit = list.locator('[data-slot="command-item"][data-selected="true"]');
+  // The last row ends on a fraction of a pixel.
+  const whollySeen = { ratio: 0.98 };
+  await expect(lit).toBeInViewport(whollySeen);
+  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 8; i += 1) {
+    await expect(lit, `${i} down`).toBeInViewport(whollySeen);
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.setViewportSize({ width: 844, height: 720 });
+  await expect
+    .poll(async () => Math.round((await list.boundingBox()).height))
+    .toBe(Math.round(whole));
+});
+
 test("a hint of the row stands under it, and a press beside it lands", async ({ page }) => {
   const text = await conversation(page);
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
+  await expect(row).toBeVisible();
   const items = await row.locator(":scope > *").filter({ visible: true }).all();
   expect(items.length).toBeGreaterThan(4);
   const hint = page.locator('[data-slot="tooltip-content"]');
@@ -296,7 +540,7 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   );
   fs.mkdirSync(folder);
   await page.setViewportSize({ width: 900, height: 720 });
-  await conversation(page, undefined, folder);
+  const text = await conversation(page, undefined, folder);
   const item = page.locator('[data-pane] [data-slot="prompt-input-details"] [data-shorten="5"]');
   expect(await item.locator(".truncate").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
     true,
@@ -313,10 +557,18 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   await page.mouse.move(700, 200);
   await expect(hint).toHaveCount(0);
   await page.setViewportSize({ width: 420, height: 720 });
-  await item.hover();
-  await expect(hint).toBeVisible();
-  await expect(hint).toHaveText(fs.realpathSync(folder));
-  await clearOfTheRow(hint, item, 720, "at 420 px");
+  for (const lines of [1, 5, 12]) {
+    await text.fill(Array.from({ length: lines }, () => "What is being written").join("\n"));
+    await item.hover();
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(fs.realpathSync(folder));
+    await clearOfTheRow(hint, item, 720, `at 420 px, ${lines} lines`);
+    const at = await hint.boundingBox();
+    expect(at.x).toBeGreaterThanOrEqual(8);
+    expect(at.x + at.width).toBeLessThanOrEqual(420 - 8);
+    await page.mouse.move(210, 120);
+    await expect(hint).toHaveCount(0);
+  }
 });
 
 /** The skills list, once it has been read, and the chips over the message that say which are picked. */

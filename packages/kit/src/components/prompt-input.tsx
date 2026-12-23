@@ -89,6 +89,9 @@ const PromptInputContext = React.createContext<PromptInputContextValue | null>(n
 /** The composer's surface (the rounded InputGroup): the footprint of its toolbar's popups on a phone. */
 const PromptInputSurfaceContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null)
 
+/** The row under the box, for its hints. */
+const PromptInputDetailsContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null)
+
 /** The composer's state, for a part of your own: the staged files and the file dialog. */
 function usePromptInput() {
   const context = React.useContext(PromptInputContext)
@@ -410,23 +413,43 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
   useDetailsFit(localRef)
   useReturnToText(localRef)
   return (
-    <div
-      ref={composedRef}
-      data-slot="prompt-input-details"
-      className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
-      {...props}
-    />
+    <PromptInputDetailsContext.Provider value={localRef}>
+      <div
+        ref={composedRef}
+        data-slot="prompt-input-details"
+        className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
+        {...props}
+      />
+    </PromptInputDetailsContext.Provider>
   )
 }
 
-/** The tooltip of an item in the row: under it, or above it where there is no room. */
+const HINT_GAP = 4
+
+/**
+ * The way from an item of the row, `item` high and centred in it, up over the message box; 0 where
+ * the box leaves no room for the hint, or is expanded and ends too far up.
+ */
+function overBox(row: HTMLElement | null | undefined, item: number, hint: number) {
+  const dock = row?.closest("[data-slot=prompt-input-dock]")
+  const box = dock?.querySelector("[data-slot=prompt-input-group]")?.getBoundingClientRect()
+  if (!row || !box || dock?.hasAttribute("data-expanded") || box.top < hint + 2 * HINT_GAP) return 0
+  const at = row.getBoundingClientRect()
+  return Math.max(0, at.top + (at.height - item) / 2 - box.top + HINT_GAP)
+}
+
+/** The tooltip of an item in the row: under it, or above the box where there is no room. */
 function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<typeof TooltipContent>) {
+  const row = React.useContext(PromptInputDetailsContext)
   return (
     <TooltipContent
       side="bottom"
-      // Under the item it uses the item's own padding; above it, it stands clear of the words.
-      sideOffset={({ side }) => (side === "bottom" ? -5 : 0)}
-      collisionPadding={0}
+      // Under the item it uses the item's own padding. Above, it leaves what is being written free.
+      sideOffset={({ side, anchor, positioner }) =>
+        side === "bottom" ? -5 : overBox(row?.current, anchor.height, positioner.height)
+      }
+      // The row ends close to the window's foot, and the hint has the room down to it.
+      collisionPadding={{ top: 0, bottom: 0, left: 8, right: 8 }}
       // Never beside the item: a name as wide as the window would then lie over the row.
       collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
       className={cn("max-w-(--available-width) py-0.5 [&>.pk-tooltip-arrow]:hidden", className)}

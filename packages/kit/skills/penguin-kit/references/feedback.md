@@ -161,7 +161,7 @@ A short message about something that just happened, which goes away on its own.
 
 ### Usage
 
-Mount one `` near the root, inside `KitProvider` so its strings follow the app’s language:
+Mount one `<Toaster />` near the root, inside `KitProvider` so its strings follow the app’s language:
 
 ```tsx title="app.tsx"
 import { KitProvider, Toaster } from "@prismshadow/penguin-kit"

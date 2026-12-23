@@ -75,7 +75,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 ## 7. Copy and i18n
 
 1. The kit holds no product copy. Every user-visible default string (`Close`, `Copy`, `Loading`, sr-only and `aria-label` text included) comes from `KitProvider`: `<KitProvider locale="zh" strings={{ close: "…" }}>`. A part reads it with `useKitStrings()`; without a provider the kit speaks English. The built-in dictionaries are exported as `kitStrings.en` / `kitStrings.zh`. A prop that carries the same text (`title`, `text`, children) still wins over the dictionary.
-2. Text never truncates silently: a truncated label gets a tooltip with the full text. A kit part that truncates its own text sets a native `title` (lib/text.tsx: `truncateText`, `textOf`, `useOverflowTitle`); a caller that truncates (`truncate` on a table cell) passes `title` itself.
+2. Text never truncates silently: a truncated label gets a tooltip with the full text. A kit part that truncates its own text sets a native `title` (lib/text.tsx: `truncateText`, `textOf`, `useOverflowTitle`); a caller that truncates (`truncate` on a table cell) passes `title` itself, except in the Web App, which shows any cut line whole on hover and allows no native `title` on an element (`packages/web/test/no-native-title.test.ts`).
 
 ## 8. Files per component
 

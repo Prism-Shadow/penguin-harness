@@ -6,22 +6,28 @@
  * - The page on screen is left from the press on, also before the new address is rendered: the
  *   keyboard is with the box that holds what is typed for the next one (type-ahead.ts in
  *   library/session), and a key that nobody takes does not reach what listens for it there.
+ * - Given an entry of a menu led to the next page, that box has the keyboard once the menu closes,
+ *   and leaves it alone while the menu stays open.
+ * - Given a deletion leads to the next page, that box does not come: what is typed on was meant for
+ *   the conversation that has gone. The one a person asks for after it has the box again.
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
+ *   When its row was pressed for that, what is typed before the address is back is held for it.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
 import { createElement as h, use, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { AFTER_DELETE } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { agentServer, mountAgentApp } from "./helpers/agent-app";
-import { run, unmountAll, waitFor } from "./helpers/dom";
+import { run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 
 let ready: () => void;
@@ -127,6 +133,56 @@ it("leaves the page on screen before the new address is rendered", async () => {
   expect(document.activeElement).toBe(here);
 });
 
+it("holds what is typed after an entry of a menu that led to another conversation", async () => {
+  const router = await mountPages();
+  const menu = document.body.appendChild(document.createElement("div"));
+  menu.setAttribute("role", "menu");
+  menu.dataset.slot = "dropdown-menu-content";
+  const entry = menu.appendChild(document.createElement("button"));
+  const open = () => {
+    menu.dataset.open = "";
+    delete menu.dataset.closed;
+    entry.focus();
+  };
+  const close = () => {
+    delete menu.dataset.open;
+    menu.dataset.closed = "";
+  };
+  vi.spyOn(entry, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+
+  // A page that comes by itself while a person looks through a menu.
+  open();
+  await run(() => router.navigate("/chat/held"));
+  await settle();
+  expect(document.activeElement).toBe(entry);
+  await run(() => router.navigate(-1));
+
+  // The menu closes in the step that asks for the page.
+  open();
+  await run(() => {
+    void router.navigate("/chat/held");
+    close();
+  });
+  await waitFor(() => typedFor() === "held");
+  menu.remove();
+});
+
+it("holds nothing that is typed as a deletion leads to another conversation", async () => {
+  const router = await mountPages();
+  const words = page("chat:here")!.querySelector("textarea")!;
+  words.focus();
+  await run(() => router.navigate("/chat/held", { state: AFTER_DELETE }));
+  await run(() => words.focus());
+  expect(document.activeElement).toBe(document.body);
+  // Its address is there now, and it is still being drawn.
+  await run(() => router.navigate("/chat/slow", { state: AFTER_DELETE }));
+  await waitFor(() => tries > 0);
+  await run(() => words.focus());
+  expect(document.activeElement).toBe(document.body);
+  await run(() => router.navigate("/chat/held"));
+  expect(typedFor()).toBe("held");
+});
+
 it("gives a page the keyboard back when a navigation ends where it began", async () => {
   const router = await mountPages();
   const words = page("chat:here")!.querySelector("textarea")!;
@@ -156,6 +212,17 @@ it("gives a page the keyboard back when a navigation ends where it began", async
   // The address that is on screen, pressed again.
   await run(() => router.navigate("/chat/here"));
   expect(await takesWords()).toBe(true);
+
+  // Pressed again while another is on its way: words typed before the address is back are held.
+  await run(() => router.navigate("/chat/held"));
+  holdWords("here");
+  expect(typedFor()).toBe("here");
+  await run(() => router.navigate("/chat/here"));
+  expect(typedFor()).toBe("here");
+  // It is the one that is addressed again, and has a box of its own.
+  await run(() => words.focus());
+  holdWords("here");
+  expect(document.activeElement).toBe(words);
 
   // Held back by a question about unsaved words. The row pressed for it had begun to hold what is
   // typed; that is over, too.

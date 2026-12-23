@@ -15,14 +15,16 @@ const STILL_MOVING_MS = 600;
 /**
  * Shows where the open conversation is: when it changes by anything but a click on its row (the
  * search, a link, a new conversation), its folder opens and its row comes into view. A list the
- * reader is moving, or has moved since, stays where they have it. At the start only the scrolling
- * happens: a folder found closed is one the reader closed.
+ * reader is moving, or has moved since, stays where they have it, and so does one they deleted the
+ * open conversation from: the next one opened by itself. At the start only the scrolling happens: a
+ * folder found closed is one the reader closed.
  */
 export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOpenSession>) {
   const {
     rootRef,
     sessions,
     placeOf,
+    isDeleted,
     activeSessionId,
     groupMode,
     searching,
@@ -30,6 +32,7 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
     toggleGroup,
     setBroughtIn,
     clickedRowRef,
+    heldRef,
   } = scope;
   /** The conversation whose row is still to be shown: it may not be loaded or drawn yet. */
   const wanted = useRef<{ id: string; unfold: boolean; since: number } | null>(null);
@@ -62,11 +65,13 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
     const unfold = atStart.current !== activeSessionId;
     if (unfold) atStart.current = null;
     wanted.current = null;
+    const deleted = open.current !== null && isDeleted(open.current);
     open.current = activeSessionId;
     if (activeSessionId === null || clicked) return;
     setBroughtIn(activeSessionId);
+    if (deleted) return;
     wanted.current = { id: activeSessionId, unfold, since: performance.now() };
-  }, [activeSessionId, clickedRowRef, setBroughtIn]);
+  }, [activeSessionId, clickedRowRef, setBroughtIn, isDeleted]);
 
   // Every render until the list holds it: a page or the conversation's own read brings it.
   useLayoutEffect(() => {
@@ -87,7 +92,7 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
     bringIntoView(
       () => rootRef.current?.querySelector<HTMLElement>(row) ?? null,
       () => open.current !== want.id || movedAt.current > want.since - STILL_MOVING_MS,
-      first,
+      { arriving: first, keep: () => heldRef.current?.hold() },
     );
   });
   return scope;

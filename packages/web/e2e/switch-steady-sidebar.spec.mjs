@@ -420,9 +420,11 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
     await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
   };
   const elsewhere = () => page.request.delete(`${BASE}/api/sessions/${third}`);
-  for (const [gone, remove] of [
-    [plain, here],
-    [third, elsewhere],
+  // Deleted elsewhere, a conversation stays on screen and says so, with the words not yet sent.
+  const saysSo = pane(page, third).getByText("这个对话已被删除");
+  for (const [gone, remove, next, shown] of [
+    [plain, here, panel, kept],
+    [third, elsewhere, third, saysSo],
   ]) {
     await row(page, gone).click();
     await expect(pane(page, gone)).toBeVisible();
@@ -434,9 +436,9 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
     }
     const frames = await during(page, async () => {
       await remove();
-      await expect(kept).toBeVisible();
+      await expect(shown).toBeVisible();
     });
-    expect(frames.at(-1).on).toBe(panel);
+    expect(frames.at(-1).on).toBe(next);
     expect([...new Set(frames.map(width))], "the sidebar").toEqual([width(wide)]);
   }
 });
@@ -454,8 +456,12 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
   const drag = (from, to) =>
     during(page, async () => {
       const step = Math.sign(to - from) * 20;
-      for (let width = from; width !== to + step; width += step)
+      for (let width = from; width !== to + step; width += step) {
         await page.setViewportSize({ width, height: HEIGHT });
+        // As slow as a hand: the sidebar answers a width that lasts (WIDTH_LASTS_MS, 150), and the
+        // five without room for it would be over sooner.
+        await page.waitForTimeout(50);
+      }
     });
   const [open] = await during(page, async () => {});
 

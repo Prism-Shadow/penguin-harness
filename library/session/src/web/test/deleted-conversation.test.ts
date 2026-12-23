@@ -6,7 +6,10 @@
  * - Deleted in another window: the page stays at its address and says that the conversation was
  *   deleted; what was typed is in a box with the keyboard, where typing goes on. It is there after
  *   a reload too, and nothing is sent.
- * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft.
+ * - Messages a stopped run left: one that came back into the box is there once, one that is not this
+ *   person's is not offered, and one that could not be read yet is there with the words.
+ * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft. The page
+ *   it came from is kept while it is off the screen: shown again, it has neither words nor files.
  * - A message whose answer never came was handed to another Agent, and began a conversation there:
  *   the page of the deleted one stays all the same, with the words.
  * - With nothing typed, the page offers a new chat alone.
@@ -21,13 +24,16 @@
  * - A deletion the server refuses leaves the conversation as it was.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { Activity, createElement as h } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
+import { GoneConversation } from "@prismshadow/penguin-library-session/web/chat/gone-conversation";
 import { deleteConversation } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
 import type { ActPlace } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
 import {
+  AttachmentTray,
   CompanyContext,
+  PageArrival,
   S,
   ThemeProvider,
   useSessionsStore,
@@ -35,6 +41,7 @@ import {
 import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
 import {
   click,
+  mount,
   run,
   type,
   unmountAll,
@@ -49,7 +56,8 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { apiError, json } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
 import {
   loadDraft,
   saveDraft,
@@ -65,6 +73,8 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
 });
 
 const TYPED = "half a sentence about the harbour";
+/** Messages a stopped run left, by what the server answers this person about them. */
+const LEFT = { mine: "gulls first", theirs: "somebody else's plan", unread: "then the tide" };
 const USER = ADMIN_ME.user.userId;
 
 let world: DraftWorld;
@@ -114,14 +124,58 @@ async function open(sessionId: string) {
   );
 }
 
+/** The page of a conversation that has gone, with words and a file, on and off the screen. */
+function goneWithAFile() {
+  let stored = TYPED;
+  const tray = new AttachmentTray();
+  tray.bringBack([
+    {
+      kind: "file",
+      id: "f",
+      name: "tides.csv",
+      size: 3,
+      type: "text/csv",
+      blob: null,
+      url: null,
+      server: null,
+      upload: null,
+    },
+  ]);
+  const page = (shown: boolean, times: number) =>
+    h(PageArrival.Provider, {
+      value: times,
+      children: h(Activity, {
+        mode: shown ? "visible" : "hidden",
+        children: h(GoneConversation, {
+          deleted: true,
+          typed: () => stored,
+          onTextChange: (text) => (stored = text),
+          keep: (text) => void (stored = text),
+          tray,
+          onNewChat: () => (stored = ""),
+          onOverview: () => {},
+        }),
+      }),
+    });
+  return { page, stored: () => stored };
+}
+
 /** Two conversations of one Agent. The first was opened from the list. */
 beforeEach(async () => {
   localStorage.clear();
   world = draftWorld({
-    extra: ({ path }) =>
-      path === "/api/sessions/session-2/sent/k"
-        ? json({ taken: { sessionId: "session-2" }, keptMs: 3_600_000 })
-        : undefined,
+    extra: ({ path, method }) => {
+      if (path === "/api/sessions/session-2/sent/k") {
+        return json({ taken: { sessionId: "session-2" }, keptMs: 3_600_000 });
+      }
+      const left = path.split("/api/sessions/session-1/steer/")[1];
+      if (left === undefined) return undefined;
+      if (left === "theirs") return apiError(409, "not_pending");
+      if (left === "unread") return apiError(500, "internal");
+      return method === "GET"
+        ? json({ text: LEFT.mine, images: [], files: [] })
+        : new Response(null, { status: 204 });
+    },
   });
   for (let i = 0; i < 2; i++) {
     await fetch(`/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/sessions`, {
@@ -168,6 +222,24 @@ describe("a conversation that goes while it is open", () => {
     expect(address()).toBe("/chat/session-1");
   });
 
+  it("has a message a stopped run left once, and none of another person", async () => {
+    await type(box()!, TYPED);
+    const left = Object.entries(LEFT).map(([id, text]) => ({ id, text, images: 0, files: 0 }));
+    const path = socketWorld.streams.find((s) => s.path.includes("session-1/stream"))!.path;
+    await run(() =>
+      socketWorld.push(path, {
+        type: "task_state",
+        state: "idle",
+        queued: 0,
+        returnedSteering: left,
+      }),
+    );
+    await waitFor(() => box()!.value === `${LEFT.mine}\n${TYPED}`);
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    expect(kept()).toBe(`${LEFT.unread}\n\n${LEFT.mine}\n${TYPED}`);
+  });
+
   it("starts a new chat with what was typed, unsent", async () => {
     await type(box()!, TYPED);
     await run(() => inOtherWindow("session-1"));
@@ -178,6 +250,39 @@ describe("a conversation that goes while it is open", () => {
     expect(box()!.value).toBe(`${TYPED}s`);
     expect(loadDraft(sessionDraftKey(USER, "session-1")).text ?? "").toBe("");
     expect(world.tasks()).toHaveLength(0);
+  });
+
+  // Back at once finds the page still there, without having been off the screen.
+  it.each(["was off the screen", "had not gone yet"])(
+    "has nothing again on the way back to a page that %s",
+    async (how) => {
+      await unmountAll();
+      const { page, stored } = goneWithAFile();
+      const { rerender } = await mount(page(true, 1));
+      await click(button(S.chat.newChatWithTyped)!);
+      // Until the new chat is there, nothing on it moves.
+      expect(kept()).toBe(TYPED);
+      expect(says("tides.csv")).toBe(true);
+      if (how === "was off the screen") await rerender(page(false, 1));
+      await rerender(page(true, 2));
+      expect(kept()).toBeUndefined();
+      expect(says("tides.csv")).toBe(false);
+      expect(stored()).toBe("");
+      expect(button(S.nav.newChat)).toBeDefined();
+    },
+  );
+
+  // Another page with unsaved work can keep the way to the new chat closed.
+  it("keeps what is typed after a new chat that did not open", async () => {
+    await unmountAll();
+    const { page, stored } = goneWithAFile();
+    const { rerender } = await mount(page(true, 1));
+    await click(button(S.chat.newChatWithTyped)!);
+    await type(keptBox()!, "typed afterwards");
+    await rerender(page(false, 1));
+    await rerender(page(true, 2));
+    expect(kept()).toBe("typed afterwards");
+    expect(stored()).toBe("typed afterwards");
   });
 
   it("stays when a message of it turns out to have begun another conversation", async () => {

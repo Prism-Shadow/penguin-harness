@@ -2,6 +2,9 @@
 /**
  * The "…" button at a sidebar row's end (components/ui/session-row-menu.tsx). Its menu is built at
  * the first press, and then the button is another element.
+ *
+ * - Given an entry is pressed, the entries stay in the menu until it has faded out, so the pressed
+ *   one does not take the keyboard with it; then they are gone, and are built anew the next time.
  */
 import { act, createElement as h, useState } from "react";
 import { afterEach, expect, it } from "vitest";
@@ -9,13 +12,38 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  SidebarMenu,
+  SidebarMenuItem,
   SidebarProvider,
   TooltipProvider,
 } from "@prismshadow/penguin-kit";
 import { RowActionsMenu } from "../src/components/ui/session-row-menu";
-import { dialogs, mount, unmountAll, waitForMotion } from "./helpers/dom";
+import {
+  click,
+  dialogs,
+  menuItem,
+  mount,
+  run,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "./helpers/dom";
 
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
+});
+
+/** A closing menu stays on the page until the function this returns is called. */
+function holdFade(): () => void {
+  let fadedOut = () => {};
+  const finished = new Promise<void>((resolve) => (fadedOut = resolve));
+  HTMLElement.prototype.getAnimations = function () {
+    const closing = this.matches('[role="menu"][data-closed]');
+    return closing ? [{ finished } as unknown as Animation] : [];
+  };
+  return fadedOut;
+}
 
 function Row() {
   const [renaming, setRenaming] = useState(false);
@@ -63,4 +91,32 @@ it("has the focus again when a dialog of its first menu closes", async () => {
   await escape();
   await waitForMotion(() => dialogs().length === 0);
   expect(document.activeElement).toBe(more());
+});
+
+it("keeps the pressed entry until the menu has faded out", async () => {
+  const fadedOut = holdFade();
+  let built = 0;
+  let pressed = 0;
+  const getItems = () => {
+    built += 1;
+    return [{ id: "new", label: "New chat", icon: null, onSelect: () => void (pressed += 1) }];
+  };
+  const row = h(SidebarMenuItem, null, h(RowActionsMenu, { getItems, label: "Folder" }));
+  await mount(h(SidebarProvider, null, h(SidebarMenu, null, row)));
+  expect(built).toBe(0);
+
+  await click(document.querySelector('[aria-label="Folder"]')!);
+  await waitFor(() => document.querySelector('[role="menuitem"]') !== null);
+  const entry = menuItem("New chat");
+  await click(entry);
+  expect(pressed).toBe(1);
+  expect(entry.closest("[role=menu]")!.hasAttribute("data-open")).toBe(false);
+  expect(entry.isConnected).toBe(true);
+
+  await run(() => fadedOut());
+  await waitFor(() => !entry.isConnected);
+  const before = built;
+  await click(document.querySelector('[aria-label="Folder"]')!);
+  await waitFor(() => document.querySelector('[role="menuitem"]') !== null);
+  expect(built).toBeGreaterThan(before);
 });

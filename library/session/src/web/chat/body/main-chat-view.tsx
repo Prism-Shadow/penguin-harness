@@ -67,6 +67,7 @@ export function createMainChatView(
     agentSkills,
     agentSkillsAnswer,
     agentThinkingLevel,
+    agentSettingsRead,
     compactionLimit,
     onChangeCompactionLimit,
     onSend,
@@ -80,6 +81,7 @@ export function createMainChatView(
     onInterruptSteering,
     composerRef,
     onRecallSteering,
+    returned,
     onRecallFollowUp,
     onChangePermission,
     onCompact,
@@ -173,6 +175,7 @@ export function createMainChatView(
       pendingSteering={stream.pendingSteering}
       onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
+      returned={returned}
       onRecallSteering={onRecallSteering}
       onQueueFollowUp={ownSend(streamScrollRef, onQueueFollowUp)}
       onInterruptSend={ownSend(streamScrollRef, onInterruptSend)}
@@ -249,6 +252,9 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
+      detailsRead={
+        agentsRead?.state !== "loading" && modelsRead?.state !== "loading" && agentSettingsRead
+      }
       // The home's pickers, settled: where this conversation runs (session-details.tsx).
       details={
         <SessionDetails

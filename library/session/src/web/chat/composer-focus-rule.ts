@@ -7,14 +7,16 @@
  */
 /**
  * Who holds the keyboard when the composer comes on screen:
- * - `nobody`: the page itself, or an element that is no longer drawn (the draft's text box,
- *   its page just hidden, keeps `activeElement` until the browser notices);
+ * - `nobody`: the page itself, an element that is no longer drawn (the draft's text box,
+ *   its page just hidden, keeps `activeElement` until the browser notices), or an entry of a menu
+ *   that is fading out, such as the one that led here;
  * - `control`: a button or link, such as the sidebar row that opened this Session;
  * - `typing`: a field, a frame or embedded page, or anything inside a dialog or menu.
  */
 export type FocusHolder = "nobody" | "control" | "typing";
 
 const OVERLAY = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+const CLOSING_MENU = '[role="menu"][data-closed]';
 const TYPING_TAGS = new Set([
   "INPUT",
   "TEXTAREA",
@@ -29,6 +31,7 @@ export function focusHolder(active: Element | null, doc: Document): FocusHolder 
   if (!active || active === doc.body || active === doc.documentElement) return "nobody";
   if (!active.isConnected || active.closest("[inert]") || active.getClientRects().length === 0)
     return "nobody";
+  if (active.closest(CLOSING_MENU)) return "nobody";
   if (active.closest(OVERLAY)) return "typing";
   if (TYPING_TAGS.has(active.tagName)) return "typing";
   if ((active as HTMLElement).isContentEditable) return "typing";

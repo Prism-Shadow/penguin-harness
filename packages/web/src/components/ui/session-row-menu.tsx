@@ -8,7 +8,7 @@
  * menu puts the groups in their one order and a line between them (lib/menu-keys.ts holds the
  * order and the keys).
  */
-import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useState, type ReactNode } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   ArchiveIcon,
@@ -330,10 +330,12 @@ export function RowActionsMenu({
 }) {
   const [engaged, setEngaged] = useState(false);
   const [open, setOpen] = useState(false);
-  const drawn = useRef<readonly RowActionItem[]>([]);
+  // Until the menu has faded out: the entry that was pressed has the focus, and would take it along.
+  const [shown, setShown] = useState(false);
   const handleOpenChange = useCallback(
     (next: boolean) => {
       setOpen(next);
+      if (next) setShown(true);
       onOpenChange?.(next);
     },
     [onOpenChange],
@@ -345,8 +347,7 @@ export function RowActionsMenu({
   if (!engaged) {
     const openNow = () => {
       setEngaged(true);
-      setOpen(true);
-      onOpenChange?.(true);
+      handleOpenChange(true);
     };
     return (
       <SidebarMenuAction
@@ -372,10 +373,13 @@ export function RowActionsMenu({
       </SidebarMenuAction>
     );
   }
-  // The menu fades out with the entries it had.
-  if (open) drawn.current = getItems ? getItems() : (items ?? []);
+  const resolved = shown ? (getItems ? getItems() : (items ?? [])) : EMPTY_ITEMS;
   return (
-    <DropdownMenu open={open} onOpenChange={handleOpenChange}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={handleOpenChange}
+      onOpenChangeComplete={(isOpen) => !isOpen && setShown(false)}
+    >
       <DropdownMenuTrigger
         onContextMenu={(e) => {
           e.preventDefault();
@@ -390,11 +394,13 @@ export function RowActionsMenu({
         <LineIcon icon={MoreHorizontalIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start" className={ROW_MENU_WIDTH}>
-        <RowMenuItems items={drawn.current} kind="dropdown" />
+        <RowMenuItems items={resolved} kind="dropdown" />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
+
+const EMPTY_ITEMS: readonly RowActionItem[] = [];
 
 /** A row menu's width, from either way in: room for the keys, and the same box for both. */
 export const ROW_MENU_WIDTH = "min-w-48";

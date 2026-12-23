@@ -10,7 +10,7 @@ export interface SidebarActiveSessionStore {
   subscribe: (listener: () => void) => () => void;
   getActiveId: () => string | null;
   isActive: (sessionId: string) => boolean;
-  /** Updates the route-committed active id during render without emitting; returns true if listeners should be notified post-commit. */
+  /** Updates the route-committed active id during render without emitting; returns true, in every render, while listeners have yet to be notified post-commit. */
   syncRouteActive: (sessionId: string | null) => boolean;
   notify: () => void;
   setPending: (sessionId: string | null) => number;
@@ -23,11 +23,14 @@ export function createSidebarActiveSessionStore(
   let routeActiveId = initialRouteActiveId;
   let pendingId: string | null = null;
   let pendingToken = 0;
+  /** What the listeners last heard. React may render a change more than once before it commits. */
+  let told = initialRouteActiveId;
   const listeners = new Set<() => void>();
 
   const getActiveId = () => pendingId ?? routeActiveId;
 
   const notify = () => {
+    told = getActiveId();
     for (const listener of listeners) listener();
   };
 
@@ -44,12 +47,11 @@ export function createSidebarActiveSessionStore(
     },
     syncRouteActive(sessionId) {
       const prevRoute = routeActiveId;
-      const prevEffective = getActiveId();
       routeActiveId = sessionId;
       if (pendingId !== null && (pendingId === sessionId || sessionId !== prevRoute)) {
         pendingId = null;
       }
-      return getActiveId() !== prevEffective;
+      return getActiveId() !== told;
     },
     notify,
     setPending(sessionId) {

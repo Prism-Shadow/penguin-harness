@@ -5279,7 +5279,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statusRunning: "Running",
     statusCompacting: "Compacting",
     /** Settled Session that finished since the user last opened it (the unread dot; a Session already read shows no glyph, so it needs no label). */
-    statusCompletedUnread: "Done, unread",
+    statusCompletedUnread: "Ended, unread",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
@@ -6710,6 +6710,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "No subagents in this conversation yet",
     nodeRunning: "running",
     nodeDone: "done",
+    nodeFailed: "failed",
+    nodeStopped: "stopped",
     openAsSession: "Open as a full chat",
     /** The sign that a subagent waits, where a press goes to its question. */
     showWaiting: "Show the subagent's request",

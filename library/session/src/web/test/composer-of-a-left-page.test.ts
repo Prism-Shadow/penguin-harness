@@ -4,7 +4,8 @@
  *
  * - Given the address already names another conversation, or the next one is still being prepared,
  *   Enter and the send button send nothing, and the words stay in the box.
- * - Given the address names this conversation again, they send as ever.
+ * - Given the address names this conversation again, they send as ever, but not by an Enter that is
+ *   held since it opened the conversation.
  */
 import { act, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
@@ -64,9 +65,9 @@ it("sends nothing from a page that was left, and keeps the words", async () => {
   await mount(h(MemoryRouter, null, h(AuthProvider, null, app)));
   await waitFor(() => document.querySelector("textarea")?.value === "for the other one");
   const box = document.querySelector("textarea")!;
-  const enter = async () => {
+  const enter = async (repeat = false) => {
     await act(async () => {
-      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, repeat }));
     });
     await settle();
   };
@@ -77,6 +78,8 @@ it("sends nothing from a page that was left, and keeps the words", async () => {
   expect(box.value).toBe("for the other one");
 
   await act(async () => goAhead(null));
+  await enter(true);
+  expect(onSend).not.toHaveBeenCalled();
   await enter();
   expect(onSend).toHaveBeenCalledOnce();
 });

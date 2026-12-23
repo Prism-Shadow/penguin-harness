@@ -22,7 +22,10 @@
  *   as wide as it stays.
  * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
  *   first frame, also when a panel opened beside the page before had taken its room.
- * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
+ * - Before, while and after a reply is written every figure of the bar and every button in it keeps
+ *   its place, wide or narrow.
+ * - Back in one whose reply is still being written, what was read of it stands; only what came
+ *   since is written out.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
@@ -35,7 +38,8 @@
  * - What is typed without a pause after New chat, or after a conversation was chosen in the search or
  *   clicked in the list, is in that one's box, every letter in order, and an Enter after it sends it
  *   there, once. A word being composed on the way is committed whole. The conversation that was left
- *   gets nothing.
+ *   gets nothing. After a click on another and at once one back, it is in the one gone back to.
+ * - An Enter that opens a conversation from its row, held or pressed twice, does not send its draft.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
@@ -555,6 +559,90 @@ test("a message typed without a pause after a click in the list is sent there, w
   }
 });
 
+test("words typed after going back at once are in the conversation gone back to", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const back = await conversation(page, projectId, "Middle", 6, 100);
+  const passed = await conversation(page, projectId, "Aside", 6, 100);
+  const words = (id) =>
+    page.locator(`[data-workspace-page="chat:${id}"] [data-slot="composer"] textarea`);
+  const slow = await page.context().newCDPSession(page);
+  const speed = (rate) => slow.send("Emulation.setCPUThrottlingRate", { rate });
+  const history = async (id) =>
+    (await page.request.get(`${BASE}/api/sessions/${id}/history`)).text();
+  await page.goto(`${BASE}/chat/${back}`);
+  await expect(words(back)).toBeFocused();
+  for (const rate of [1, 6])
+    // Before the router has the other's address, before the page has it, and while it is prepared.
+    for (const pause of [0, 15, 60]) {
+      const text = `back after ${pause} at ${rate}.`;
+      const at = await Promise.all([passed, back].map((id) => row(page, id).boundingBox()));
+      await speed(rate);
+      for (const [n, { x, y, width, height }] of at.entries()) {
+        await page.mouse.click(x + width / 2, y + height / 2);
+        if (n === 0) await page.waitForTimeout(pause);
+      }
+      await page.keyboard.type(text);
+      await speed(1);
+      await expect(page).toHaveURL(new RegExp(back));
+      await expect(words(back)).toHaveValue(text);
+      await expect(words(back)).toBeFocused();
+      const others = await words(passed).evaluateAll((boxes) => boxes.map(({ value }) => value));
+      expect(others.join(""), "the box of the one passed, while it is there").toBe("");
+      // With words in the box already, the next ones follow them, and an Enter sends them all.
+      const [there, here] = at;
+      await speed(rate);
+      await page.mouse.click(there.x + there.width / 2, there.y + there.height / 2);
+      await page.waitForTimeout(pause);
+      await page.mouse.click(here.x + here.width / 2, here.y + here.height / 2);
+      await page.keyboard.type(" And more.");
+      await speed(1);
+      await expect(words(back)).toHaveValue(`${text} And more.`);
+      await page.keyboard.press("Enter");
+      await expect(words(back)).toHaveValue("");
+      await expect
+        .poll(async () => (await history(back)).split(`${text} And more.`).length - 1)
+        .toBe(1);
+      expect(await history(passed)).not.toContain(text);
+    }
+});
+
+test("an Enter that opens a conversation from its row does not send the draft there", async ({
+  page,
+}) => {
+  const projectId = await setUp(page);
+  const drafted = await conversation(page, projectId, "Middle", 6, 100);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  const words = (id) =>
+    page.locator(`[data-workspace-page="chat:${id}"] [data-slot="composer"] textarea`);
+  const history = async () =>
+    (await page.request.get(`${BASE}/api/sessions/${drafted}/history`)).text();
+  await page.goto(`${BASE}/chat/${drafted}`);
+  // Words that are nowhere in what a conversation starts with.
+  const draft = "a draft for the harbour";
+  await words(drafted).fill(draft);
+  await row(page, other).click();
+  await expect(words(other)).toBeFocused();
+  // Held down on the row until the conversation is there, and for a while then.
+  await row(page, drafted).focus();
+  for (let n = 0; n < 40; n += 1) {
+    await page.keyboard.down("Enter");
+    await page.waitForTimeout(25);
+  }
+  await page.keyboard.up("Enter");
+  await expect(words(drafted)).toBeFocused();
+  // On the row of the one on screen, pressed twice.
+  await page.keyboard.press("Shift+Tab");
+  await row(page, drafted).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(1000);
+  await expect(words(drafted)).toHaveValue(draft);
+  expect(await history()).not.toContain(draft);
+});
+
 test("a message typed without a pause after New chat is sent there, whole and once", async ({
   page,
 }) => {
@@ -694,49 +782,105 @@ test("the round button is at rest at once on a page opened from beside a panel",
 
 // The wide bar draws the figures, the narrow one only the icon that opens them.
 for (const width of [1080, 480]) {
-  test(`the bar's buttons stand while a reply is written, ${width} px wide`, async ({ page }) => {
+  test(`the bar's figures and buttons stand before, during and after a reply, ${width} px wide`, async ({
+    page,
+  }) => {
     test.setTimeout(600_000);
     await page.setViewportSize({ width, height: 720 });
-    const id = await conversation(page, await setUp(page), "Counted", 1, 5);
+    // From the fifth question on the outline has its button in the bar, and the tokens are 1.9k.
+    const id = await conversation(page, await setUp(page), "Counted", 5, 5);
     await page.goto(`${BASE}/chat/${id}`);
     const text = page.locator('[data-pane] [data-slot="composer"] textarea');
     await text.click();
     await text.fill("slow text test");
     await page.waitForTimeout(1500);
-    // Both edges of every button of the bar on each frame; the figures are the button that grows.
+    // Both edges of every button of the bar on each frame, and where each figure and its icon start.
     await page.evaluate(() => {
       window.__bar = [];
       const tick = () => {
-        const bar = {};
+        const at = {};
+        let said = "";
         for (const el of document.querySelectorAll("[data-pane] [data-session-toolbar] button")) {
-          const { left, right, width: wide } = el.getBoundingClientRect();
-          const name = el.getAttribute("aria-label") ?? "figures";
-          if (wide > 0) bar[name] = { left: Math.round(left), right: Math.round(right) };
+          const { left, right } = el.getBoundingClientRect();
+          if (left === right) continue;
+          const name = el.getAttribute("aria-label");
+          at[name ?? "figures"] = name ? `${left} to ${right}` : `to ${right}`;
+          if (name) continue;
+          said = el.textContent;
+          for (const icon of el.querySelectorAll("svg")) {
+            if (!icon.checkVisibility({ opacityProperty: true })) continue;
+            at[icon.classList[1]] = `from ${icon.getBoundingClientRect().left}`;
+            const figure = icon.nextElementSibling;
+            if (!figure) continue;
+            // The text itself: its box may be wider.
+            const range = document.createRange();
+            const texts = document.createTreeWalker(figure, NodeFilter.SHOW_TEXT);
+            const lefts = [];
+            while (texts.nextNode()) {
+              if (!texts.currentNode.parentElement.checkVisibility()) continue;
+              range.selectNodeContents(texts.currentNode);
+              const text = range.getBoundingClientRect();
+              if (text.width > 1) lefts.push(text.left);
+            }
+            at[`${icon.classList[1]}'s figure`] = `from ${Math.min(...lefts)}`;
+          }
         }
-        window.__bar.push(bar);
+        window.__bar.push({ at, said });
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     await page.keyboard.press("Enter");
     await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 60_000 });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
     const bars = await page.evaluate(() => window.__bar);
-    const first = bars[0];
-    expect(Object.keys(first).length).toBeGreaterThan(1);
+    const first = bars[0].at;
+    expect(Object.keys(first).length).toBeGreaterThan(width === 1080 ? 5 : 3);
     const moved = new Set();
-    for (const bar of bars)
-      for (const [name, at] of Object.entries(first)) {
-        const now = bar[name];
-        if (now?.right !== at.right || (name !== "figures" && now.left !== at.left))
-          moved.add(`${name} at ${at.left} to ${at.right}, then ${now?.left} to ${now?.right}`);
-      }
+    for (const { at } of bars)
+      for (const [name, was] of Object.entries(first))
+        if (at[name] !== was) moved.add(`${name} ${was}, then ${at[name]}`);
     expect([...moved]).toEqual([]);
-    const grown = new Set(bars.map((bar) => bar.figures.left));
-    if (width === 1080) expect(grown.size, "the figures grew").toBeGreaterThan(1);
-    else expect(grown.size).toBe(1);
+    expect(new Set(bars.map(({ said }) => said)).size, "the figures counted").toBeGreaterThan(3);
   });
 }
+
+test("a reply still being written goes on from what the reader left of it", async ({ page }) => {
+  test.setTimeout(240_000);
+  const projectId = await setUp(page);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  const id = await conversation(page, projectId, "Written", 1, 5);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(row(page, other)).toBeVisible();
+  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await text.click();
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-pane]")).toContainText("chunk-20 ", { timeout: 30_000 });
+  // The length of the reply on every frame this conversation is on screen.
+  await page.evaluate((sessionId) => {
+    window.__written = [];
+    const tick = () => {
+      const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
+      if (pane) window.__written.push(pane.innerText.match(/chunk-[^]*chunk-\d+/)?.[0].length ?? 0);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, id);
+  await row(page, other).click();
+  await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
+  const read = await page.evaluate(() => window.__written.splice(0).at(-1));
+  expect(read).toBeGreaterThan(100);
+  await page.waitForTimeout(300);
+  await row(page, id).click();
+  await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 30_000 });
+  const back = await page.evaluate(() => window.__written);
+  const short = back.filter((length, i) => length < Math.max(read, back[i - 1] ?? 0));
+  expect(
+    short,
+    `${read} characters were read; the first frames back: ${back.slice(0, 80)}`,
+  ).toEqual([]);
+});
 
 test("a message sent into an open conversation still rises in", async ({ page }) => {
   const id = await conversation(page, await setUp(page), "Sent", 2, 150);
