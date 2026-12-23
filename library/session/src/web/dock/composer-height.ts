@@ -11,8 +11,19 @@
  * a measurement either.
  */
 import { useSyncExternalStore } from "react";
-import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
-import { DOCK_MIN_HEIGHT_PX } from "./bottom-dock-size";
+import { COARSE_POINTER_QUERY, hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
+import { footLimits } from "./bottom-dock-size";
+
+/** A foot whose text is cut short, one that scrolls, and their limits: the app's styles.css. */
+const SHORT = "dock-composer-short";
+const SCROLLS = "dock-composer-scroll";
+const LIMITS = {
+  foot: "--dock-composer-max-height",
+  text: "--dock-composer-text-max-height",
+  least: "--dock-composer-text-min-height",
+};
+
+const px = (length: string): number => parseFloat(length) || 0;
 
 let height = 0;
 let byRoom = false;
@@ -119,16 +130,18 @@ function keepEditingLine(editor: HTMLTextAreaElement, oldTop: number, oldHeight:
     editor.scrollTop = Math.ceil(bottom - editor.clientHeight);
 }
 
-/** Keep the input and its notices reachable when a phone cannot fit them above an open dock.
- * `element` is the page's foot (ComposerFooter); past its room it scrolls, starting at the input
- * end, and its content keeps its natural height.
+/**
+ * The same ref while the bottom dock is open: it also gives the page's foot (ComposerFooter,
+ * `element`) and the text in it their greatest heights (footLimits), so that Send and what stands
+ * around the text stay in view in a low window. Past its room the foot scrolls, starting at the
+ * input end, and its content keeps its natural height.
  *
  * It is worked out in one direction: the window gives the conversation and the dock their room, the
  * room gives the foot its limit, and the foot's height is what the dock leaves clear. Nothing here
  * reads the dock or a height that the last limit has shortened, or the two would answer each other
  * and one window size would have several arrangements.
  */
-export function measureMergedComposer(element: HTMLElement | null): (() => void) | undefined {
+export function fitComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
   const content = element.firstElementChild;
   const chat = element.closest<HTMLElement>("[data-prompt-input-room]");
@@ -139,16 +152,19 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
     return measureComposer(element);
 
   const showEditor = () => {
-    if (!element.classList.contains("dock-composer-scroll")) return;
+    if (!element.classList.contains(SCROLLS)) return;
     const box = element.getBoundingClientRect();
     const field = editor.getBoundingClientRect();
     if (field.top < box.top) element.scrollTop += field.top - box.top;
     else if (field.bottom > box.bottom) element.scrollTop += field.bottom - box.bottom;
   };
   const viewport = window.visualViewport;
+  const coarse = window.matchMedia?.(COARSE_POINTER_QUERY);
   let available = 0;
   let width = 0;
-  // The text's own greatest height, from its style sheet.
+  // The text's own least and greatest height, from its style sheet, for the look it was read in.
+  let look = "";
+  let shortest = 0;
   let tallest = Infinity;
   const fit = () => {
     // Safari can raise the keyboard without resizing the layout viewport. Leave pinch zoom alone.
@@ -162,27 +178,48 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
     const byRoom = available > 0 && (room !== available || content.offsetWidth !== width);
     available = room;
     width = content.offsetWidth;
-    if (!element.classList.contains("dock-composer-scroll"))
-      tallest = parseFloat(getComputedStyle(editor).maxHeight) || Infinity;
-    // As tall as the words and the notices ask, whatever the last limit has left of them.
-    const text = editor.scrollHeight + editor.offsetHeight - editor.clientHeight;
-    const natural = element.scrollHeight - editor.offsetHeight + Math.min(text, tallest);
-    // Give the field room to edit even when that means a shorter dock. In a very short window
-    // both regions can still scroll; the user's stored dock ratio does not change.
-    const limit = Math.floor(
-      Math.max(available - DOCK_MIN_HEIGHT_PX, Math.min(text, available / 2)),
-    );
-    const scroll = natural > limit;
-    const maxHeight = scroll ? `${limit}px` : "";
-    const resized = element.style.getPropertyValue("--dock-composer-max-height") !== maxHeight;
+    const style = getComputedStyle(editor);
+    const edge = px(style.borderTopWidth) + px(style.paddingTop);
+    const seen = `${style.fontSize} ${edge}`;
+    if (seen !== look) {
+      look = seen;
+      const short = element.classList.contains(SHORT);
+      element.classList.remove(SHORT);
+      shortest = px(style.minHeight);
+      tallest = px(style.maxHeight) || Infinity;
+      element.classList.toggle(SHORT, short);
+    }
+    // As tall as the words ask, whatever the last limit has left of them.
+    const words = editor.scrollHeight + editor.offsetHeight - editor.clientHeight;
+    const text = Math.min(Math.max(words, shortest), tallest);
+    const foot = getComputedStyle(element);
+    const limits = footLimits({
+      room,
+      around:
+        content.getBoundingClientRect().height +
+        px(foot.paddingTop) +
+        px(foot.paddingBottom) -
+        editor.getBoundingClientRect().height,
+      text,
+      line: edge + (px(style.lineHeight) || text) + px(style.paddingBottom),
+      touch: coarse?.matches ?? false,
+    });
+    const least = limits.text === null ? null : Math.min(shortest, limits.text);
     const oldHeight = editor.clientHeight;
     const oldTop = editor.scrollTop;
-    element.classList.toggle("dock-composer-scroll", scroll);
-    element.style.setProperty("--dock-composer-max-height", maxHeight);
-    element.style.setProperty(
-      "--dock-composer-text-max-height",
-      scroll ? `${Math.min(limit, tallest)}px` : "",
-    );
+    let resized = false;
+    for (const [name, height] of [
+      [LIMITS.foot, limits.foot],
+      [LIMITS.text, limits.text],
+      [LIMITS.least, least],
+    ] as const) {
+      const next = height === null ? "" : `${height}px`;
+      if (element.style.getPropertyValue(name) === next) continue;
+      element.style.setProperty(name, next);
+      resized = true;
+    }
+    element.classList.toggle(SHORT, limits.text !== null);
+    element.classList.toggle(SCROLLS, limits.foot !== null);
     if (resized) take(element.getBoundingClientRect().height, byRoom);
     if (resized && document.activeElement === editor && editor.clientHeight < oldHeight)
       keepEditingLine(editor, oldTop, oldHeight);
@@ -201,9 +238,8 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
     viewport?.removeEventListener("scroll", fit);
     editor.removeEventListener("focus", showEditor);
     stopMeasuring?.();
-    element.classList.remove("dock-composer-scroll");
-    element.style.removeProperty("--dock-composer-max-height");
-    element.style.removeProperty("--dock-composer-text-max-height");
+    element.classList.remove(SHORT, SCROLLS);
+    for (const name of Object.values(LIMITS)) element.style.removeProperty(name);
     host.style.maxHeight = "";
   };
 }
