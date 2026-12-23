@@ -409,7 +409,7 @@ describe("a message in a conversation", () => {
       modeSaving: false,
       agents: [],
       machineId: null,
-      skills: ["one", "two"].map((name) => ({ name, description: name })),
+      skills: ["one", "two"].map((name) => ({ name, description: name, version: "1.0.0" })),
       box: draft.box,
       initialText: draft.initial.text ?? "",
       onTextChange: draft.onTextChange,
