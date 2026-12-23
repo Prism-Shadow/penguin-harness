@@ -132,8 +132,9 @@ async function rightClick(page, row) {
 }
 
 /** What a menu offers: each entry's words and the key it answers to. */
-const entriesOf = (page) =>
-  openMenu(page)
+const entriesOf = async (page) => {
+  await expect(openMenu(page).first()).toBeVisible();
+  return openMenu(page)
     .getByRole("menuitem")
     .evaluateAll((items) =>
       items.map((item) => {
@@ -142,6 +143,7 @@ const entriesOf = (page) =>
         return [words.join(" "), key?.textContent ?? null, item.getAttribute("data-hotkey")];
       }),
     );
+};
 
 const CHAT_ENTRIES = [
   ["Open in new tab", "W", "w"],
@@ -507,7 +509,8 @@ test("a person writes on after a menu has closed", async ({ page }) => {
     .last()
     .getByText("The tables are in order.");
   await expect(words).toBeVisible({ timeout: 30_000 });
-  const message = page.getByRole("textbox", { name: "Message" });
+  // Not the stand-in that takes what is typed while New chat is on its way.
+  const message = page.locator('[data-slot="composer"] textarea').filter({ visible: true });
   await message.fill("Compare");
   const closings = [
     [chat(page, QUIET), () => page.keyboard.press("c")],
@@ -730,10 +733,17 @@ test("a panel's tab has the header's moves on that tab, and closing", async ({ p
   await expect(tab("Terminal")).toBeVisible({ timeout: 60_000 });
   const addPanel = page.getByRole("button", { name: "Add panel" }).first();
 
+  // On the right, or at the bottom when the key was pressed before the page had settled: which one
+  // is dock.spec's question. The menu names the other edge either way.
+  const edge = await page
+    .locator('[data-testid="dock"][data-open="true"]')
+    .getAttribute("data-position");
+  const moves = ["Move to the bottom", "Move to the right"];
+  if (edge === "bottom") moves.reverse();
   await tab("Terminal").click({ button: "right" });
   expect(await keysOf(page), "the only tab").toEqual([
     ["Full screen", "f"],
-    ["Move to the bottom", "m"],
+    [moves[0], "m"],
     ["Close panel", "x"],
   ]);
   await expect(tab("Terminal"), "the tab the menu is about").toHaveAttribute("data-popup-open", "");
@@ -750,7 +760,7 @@ test("a panel's tab has the header's moves on that tab, and closing", async ({ p
   await expect(tab("Files")).toBeVisible();
 
   // To the other edge and back, then full screen and out.
-  for (const place of ["Move to the bottom", "Move to the right"]) {
+  for (const place of moves) {
     await tab("Files").click({ button: "right" });
     expect((await keysOf(page))[1]).toEqual([place, "m"]);
     await page.keyboard.press("m");
@@ -850,6 +860,7 @@ test("a file, a folder and the empty space of the Files panel", async ({ page })
   await row.click({ button: "right" });
   await page.keyboard.press("Backspace");
   await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   await expect(row).toBeVisible();
 
   const box = await panel.boundingBox();
