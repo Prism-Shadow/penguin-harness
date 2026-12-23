@@ -11,3 +11,4 @@ If you opened a menu in the sidebar and then went back, the menu stayed over the
 ## Details
 
 - This holds for the menus of chats and folders, the Project menu, and the lists and tooltips there.
+- A dialog opened from the sidebar, such as Delete chat or New workspace, closes too, and nothing is deleted or added. If you have typed a new name, you are still asked before it is dropped.

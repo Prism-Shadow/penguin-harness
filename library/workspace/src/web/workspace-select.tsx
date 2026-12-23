@@ -14,7 +14,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 
 import { ChevronDownIcon, FolderIcon } from "lucide-react";
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, useCloseOutsidePages } from "@prismshadow/penguin-web/internal";
 import { WorkspaceFinder } from "./workspace-finder";
 import { baseName } from "./workspace-finder-model";
 
@@ -92,6 +92,7 @@ export function WorkspaceSelect({
 }) {
   const fieldName = fieldLabel ?? S.chat.workspace;
   const [open, setOpen] = useState(false);
+  useCloseOutsidePages(open, () => setOpen(false));
 
   const trimmed = workspace.trim();
   // Short name: the last segment of the directory (a root keeps its own spelling); "temporary workspace" when empty.

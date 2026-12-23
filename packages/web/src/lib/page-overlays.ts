@@ -3,9 +3,10 @@
  * A dialog hangs in the document's body, so neither its page's box nor the `<Activity>` around it
  * hides it (page-slot.tsx). It goes, and comes back, in the frame in which the page does.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { PageOverlays } from "@prismshadow/penguin-kit";
+import { useCloseWithPage, type PageOverlays } from "@prismshadow/penguin-kit";
+import { PageIdentity } from "./page-focus";
 
 type PagePlace = PageOverlays["place"];
 
@@ -56,6 +57,16 @@ export function useAskingPage(close: () => void): [PageOverlays | null, (page?: 
     setPage((here.find(([, { focused }]) => focused()) ?? here[0])?.[0] ?? null);
   }, []);
   return [page, ask];
+}
+
+/**
+ * For a dialog the window itself asks in (one opened from the sidebar): it closes as a page is left,
+ * whichever, since it would stand over the next one. `isOpen` says no while it has words that are not
+ * saved, or a request out. In a page the dialog stays with that page, and this does nothing.
+ */
+export function useCloseOutsidePages(isOpen: boolean, close: () => void): void {
+  const inPage = useContext(PageIdentity) !== undefined;
+  useCloseWithPage(() => !inPage && isOpen, close);
 }
 
 /**

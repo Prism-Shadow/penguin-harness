@@ -16,7 +16,7 @@ import {
   Input,
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import { S, workspaceLabel } from "@prismshadow/penguin-web/internal";
+import { S, useCloseOutsidePages, workspaceLabel } from "@prismshadow/penguin-web/internal";
 
 import { draftSessionTitle } from "../chat";
 import type { MainSidebarState } from "./main-sidebar-controller";
@@ -36,6 +36,7 @@ function RenameWorkspaceDialog(props: {
   const { open, onClosed, path, initialAlias, onRename, onClose } = props;
   const form = useFormDraft(initialAlias);
   const requestClose = useGuardedClose(onClose, form.scope);
+  useCloseOutsidePages(open && !form.dirty, onClose);
   return (
     <Dialog
       open={open}

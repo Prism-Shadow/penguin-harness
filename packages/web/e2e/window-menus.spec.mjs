@@ -5,6 +5,10 @@
  *   menu is over the page that comes, a letter runs none of its entries, and what is typed is in that
  *   page's message box.
  * - Given the Project menu, when Back is pressed, then it is gone too.
+ * - Given a dialog opened from the sidebar (Delete, Rename with the old name, New workspace), when Back
+ *   is pressed, then it is gone, nothing was done, and what is typed is in the page's message box.
+ * - Given Rename with a new name typed, when Back is pressed, then the person is asked first; Discard
+ *   goes back without the dialog.
  */
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
@@ -81,4 +85,44 @@ test("the Project menu closes on Back", async ({ page }) => {
   await page.goBack();
   await expect(pane(page, `chat:${id}`)).toBeVisible();
   await expect(page.locator(MENU)).toHaveCount(0);
+});
+
+const rowEntry = (name) => async (page) => {
+  await row(page).click({ button: "right" });
+  await page.getByRole("menuitem", { name }).click();
+};
+const DIALOGS = {
+  Delete: rowEntry(/^Delete/),
+  Rename: rowEntry(/^Rename/),
+  "New workspace": (page) => sidebar(page).getByRole("button", { name: "New workspace" }).click(),
+};
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+for (const [name, open] of Object.entries(DIALOGS))
+  test(`${name} opened from the sidebar closes on Back and does nothing`, async ({ page }) => {
+    await apps(page);
+    await open(page);
+    await expect(page.locator(DIALOG)).toBeVisible();
+    await page.goBack();
+    await expect(pane(page, `chat:${id}`)).toBeVisible();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await expect(row(page)).toBeVisible();
+    await page.keyboard.type("on we go");
+    await expect(
+      pane(page, `chat:${id}`).getByRole("textbox", { name: "Message" }).first(),
+    ).toHaveValue("on we go");
+  });
+
+test("a new name typed in the sidebar's Rename is asked about on Back", async ({ page }) => {
+  await apps(page);
+  await DIALOGS.Rename(page);
+  await page.locator("#rename-session").fill("Harbour");
+  await page.goBack();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expect(page.locator("#rename-session")).toHaveValue("Harbour");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: /discard/i })
+    .click();
+  await expect(pane(page, `chat:${id}`)).toBeVisible();
+  await expect(page.locator(DIALOG)).toHaveCount(0);
 });

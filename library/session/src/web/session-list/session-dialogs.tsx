@@ -27,7 +27,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, useCloseOutsidePages } from "@prismshadow/penguin-web/internal";
 
 /**
  * Keeps a dialog mounted through its closing motion: `children` gets the last value it was
@@ -68,6 +68,7 @@ export function RenameSessionDialog(props: {
   const { open, onClosed, session, busy, error, onRename, onEdit, onClose } = props;
   const form = useFormDraft(session.title ?? "");
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  useCloseOutsidePages(open && !busy && !form.dirty, onClose);
   const blank = !form.draft.trim();
   return (
     <Dialog
@@ -146,6 +147,7 @@ export function ConfirmDelete({
 }) {
   const shown = useRef("");
   if (body !== null) shown.current = body;
+  useCloseOutsidePages(open && !busy, onClose);
   return (
     <AlertDialog
       open={open}
