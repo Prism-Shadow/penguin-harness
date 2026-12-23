@@ -237,7 +237,7 @@ The interface carries two planes, and only the first belongs to the agent loop:
 
 | Optional management member | Purpose |
 | --- | --- |
-| `listBackgroundCommands()`, `killBackgroundCommand(processId)` | List the background command processes; kill one by id (the whole process group) |
+| `listBackgroundCommands()`, `killBackgroundCommand(processId, opts?)` | List the background command processes; kill one by id (the whole process group), `quiet` when its end is not to be reported |
 | `probeBackgroundCommandServices()` | Refresh the listen-port probe behind a command's detected service URL |
 | `detachToolCall(toolCallId)` | Ask one running call to continue as a background task (the Web App's per-card button); answers `detached`, `not_running` or `not_detachable` |
 | `listBackgroundSubagents()`, `hasRunningBackgroundSubagents()` | List the live child sessions; report whether a background child is mid-round |
@@ -246,6 +246,7 @@ The interface carries two planes, and only the first belongs to the agent loop:
 | `setBackgroundSubagentThinkingLevel(childSessionId, level)` | Pin a live child's thinking level |
 | `setSubagentApprovalFallback(approve)` | Attach the host's session-lifetime fallback approval sink for child sessions |
 | `setSubagentStateListener`, `setBackgroundStateListener`, `setBackgroundTaskListener`, `setBackgroundMessageListener` | Attach the single listener for subagent run-state changes, background-task state changes, completion reports and live background-subagent messages |
+| `handOver()`, `takeOver(environments)` | Replace a Session's Environment while background work runs, as a save of its settings does. The work stays where it is; the new Environment lists, reads, stops and ends it, and receives its reports |
 
 `executeTool` yields `partial_tool_call_output` fragments and ends with exactly one complete `tool_call_output`. Nested messages tagged with `origin`, such as those `run_subagent` forwards, pass through unchanged.
 

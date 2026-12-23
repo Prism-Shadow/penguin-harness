@@ -26,8 +26,6 @@ function payloads(records: readonly AmspRecord[]) {
     );
 }
 const project = "default_project";
-/** An input_subagent wait longer than any child round here takes, even on a loaded machine. */
-const ROUND_WINDOW_MS = 30000;
 const agent = "default_agent";
 /** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
 const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
@@ -42,12 +40,14 @@ it("addresses and stops original child Sessions by true ID across authorized par
   const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
   let deletedInputs = 0;
   const provider = await startMmspServer((request) => {
-    const last = request.messages.at(-1);
-    const texts = last?.content_items.map((item) => item.text ?? "").join(" ") ?? "";
-    if (texts.trim() === "MUST_NOT_RECREATE_THE_CHILD") deletedInputs++;
-    if (/^HOLD_UNTIL_ABORT_[A-Z0-9_]+$/.test(texts.trim())) return { hang: true };
+    // One request can carry a message together with a subagent's report, or with an earlier
+    // message whose run was stopped: each text is looked at by itself.
+    const parts = (request.messages.at(-1)?.content_items ?? []).map((i) => (i.text ?? "").trim());
+    const texts = parts.join(" ");
+    if (parts.includes("MUST_NOT_RECREATE_THE_CHILD")) deletedInputs++;
+    if (/^HOLD_UNTIL_ABORT_[A-Z0-9_]+$/.test(parts.at(-1) ?? "")) return { hang: true };
     for (const [key, tool] of pending) {
-      if (texts.trim() !== key || !request.config.tools) continue;
+      if (!parts.includes(key) || !request.config.tools) continue;
       pending.delete(key);
       return {
         events: [
@@ -99,8 +99,11 @@ it("addresses and stops original child Sessions by true ID across authorized par
     const url = "/api/sessions/" + parent;
     async function task(key: string, name: string, args: Record<string, unknown>, from = url) {
       pending.set(key, { name, args });
-      const res = await client.post(from + "/tasks", { input: [{ type: "text", text: key }] });
-      expect(res.status, await res.clone().text()).toBeLessThan(300);
+      // Refused while a turn runs that a subagent's report started just before.
+      const input = [{ type: "text", text: key }];
+      await expect
+        .poll(async () => (await client.post(from + "/tasks", { input })).status)
+        .toBeLessThan(300);
       await expect
         .poll(
           async () => ({
@@ -132,9 +135,9 @@ it("addresses and stops original child Sessions by true ID across authorized par
       return host.deps.traceService.readMessages(project, agent, sid);
     }
     /**
-     * Waits until the parent owes no subagent report and runs no Task. After a restart, the
-     * parent's load recovers the reports a stopped runtime still owed it, and delivering them
-     * starts a parent turn (a post meanwhile is refused with task_in_progress, as designed):
+     * Waits until the parent owes no subagent report and runs no Task. A child that ends, or a
+     * load after a restart that recovers the reports a stopped runtime still owed, starts a
+     * parent turn (a post meanwhile is refused with task_in_progress, as designed):
      * the report is owed until its notice is in the parent's Trace, and the turn is over once
      * the parent is idle again.
      */
@@ -168,10 +171,6 @@ it("addresses and stops original child Sessions by true ID across authorized par
       await task("PARENT_" + step, "input_subagent", {
         subagent_id: step === "FULL_ID" ? ids[index] : handles[index],
         prompt: marker,
-        // The window outlasts the child's whole round, so the round always ends inside the
-        // call: a round that outlived it would report back later and start a parent turn
-        // that races the next post.
-        yield_time_ms: ROUND_WINDOW_MS,
       });
       const actual = await trace(ids[index]!);
       expect(payloads(actual).some((r) => r.role === "user" && r.text?.includes(marker))).toBe(
@@ -194,7 +193,6 @@ it("addresses and stops original child Sessions by true ID across authorized par
         {
           subagent_id: address,
           prompt: marker,
-          yield_time_ms: ROUND_WINDOW_MS,
         },
         "/api/sessions/" + otherId,
       );
@@ -242,6 +240,8 @@ it("addresses and stops original child Sessions by true ID across authorized par
     );
     await expect.poll(managed).toEqual([ids[1]]);
     expect((await client.post(url + "/subagents/" + ids[1] + "/abort", {})).status).toBe(202);
+    // The parent is told of both stops, which the replaced runtime saw, in turns of its own.
+    await parentSettled();
     await deliver("WARM", 0);
     client = apiClient(host.app, (await loginAdmin(host.app)).cookie);
     await deliver("RECONNECT", 1);
@@ -283,7 +283,6 @@ it("addresses and stops original child Sessions by true ID across authorized par
     await task("PARENT_PREFIXED", "input_subagent", {
       subagent_id: "subagent-" + handles[0],
       prompt: "DELIVERY_PREFIXED_HANDLE",
-      yield_time_ms: ROUND_WINDOW_MS,
     });
     expect(
       payloads(await trace(ids[0]!)).some(

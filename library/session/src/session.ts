@@ -11,6 +11,7 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
+  BackgroundWork,
   CompactAvailability,
   SessionTitleResult,
   StopReason,
@@ -562,6 +563,10 @@ export interface RuntimeSession {
   hasPendingBackgroundNotices?(): boolean;
   /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
   recoverBackgroundNotices?(events: readonly BackgroundTaskDoneEvent[]): void;
+  /** Leaves the background work that still runs, and its undelivered reports, to the runtime that replaces this one; dispose() ends none of it then (core `Session.handOverBackgroundWork`). Optional: without it, replacing the runtime ends the work. */
+  handOverBackgroundWork?(): BackgroundWork;
+  /** Goes on with the background work of the runtime this one replaces (core `Session.takeOverBackgroundWork`); called before the listeners are attached. Optional, like handOverBackgroundWork. */
+  takeOverBackgroundWork?(work: BackgroundWork): void;
   /** Whether background results are still owed — a queued notice, or reporting work still running (core `Session.hasOutstandingBackgroundWork`); an idle Session without them is quiescent. Optional: a fake without it reads as quiescent. */
   hasOutstandingBackgroundWork?(): boolean;
   /** Refreshes the listen-port probes behind the process list's `serviceUrl` (core `Session.probeBackgroundCommandServices`). Optional: test fakes may omit it. */
@@ -570,8 +575,8 @@ export interface RuntimeSession {
   onBackgroundMessage?(listener: (msg: AmspRecord) => void): void;
   /** Background command processes owned by the Session's environment (core `Session.listBackgroundCommands`). Optional: test fakes may omit it. */
   listBackgroundCommands?(): BackgroundCommandInfo[];
-  /** Kills one background command process (core `Session.killBackgroundCommand`); false when the id is unknown. Optional, like listBackgroundCommands. */
-  killBackgroundCommand?(processId: string): boolean;
+  /** Kills one background command process (core `Session.killBackgroundCommand`); false when the id is unknown. Its end is reported unless `quiet`. Optional, like listBackgroundCommands. */
+  killBackgroundCommand?(processId: string, opts?: { quiet?: boolean }): boolean;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */
   detachToolCall?(toolCallId: string): ToolDetachResult;
   /** The tool calls the Session is executing right now (core `Session.listToolCalls`), for a task monitor. Optional: test fakes may omit it, reading as none. */
@@ -675,8 +680,6 @@ export interface RuntimeEntry {
   provider: string;
   modelId: string;
   session: RuntimeSession;
-  /** Credential reloads may replace a runtime whose tools are still running. */
-  retired?: Map<RuntimeSession, Promise<void> | null>;
   /** A confirmed choice waiting behind the inputs already queued when it was made. */
   queuedModel?: { target: { provider: string; modelId: string }; after: Set<string> };
   /** The target of the handoff already in progress. */

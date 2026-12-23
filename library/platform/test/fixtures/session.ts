@@ -11,6 +11,8 @@
  * tests still import): same shapes, with the two TestDeps members it touches restated here so
  * the fixture carries no server imports.
  */
+import type { Environment } from "@prismshadow/penguin-core";
+import { Session } from "@prismshadow/penguin-core";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RuntimeSession, SessionManager } from "../../src/session-manager.js";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
@@ -36,6 +38,31 @@ export function fakeSession(
     async *compact() {},
     ...overrides,
   };
+}
+
+/** Core's own Session on a real Environment, for a scenario about its background work; no model answers it. */
+export function sessionOn(
+  environment: Environment,
+  sessionId: string,
+  overrides: Partial<Pick<RuntimeSession, "run">> = {},
+): RuntimeSession {
+  const session = new Session({
+    meta: {
+      session_id: sessionId,
+      provider: "custom",
+      model_id: "m1",
+      model_context_window: 1000,
+      system_prompt: "",
+      agent_state: "/tmp/state",
+      workspace: "/tmp/w",
+      source: "user",
+    },
+    imagesDir: "/tmp/images",
+    modelHasVision: true,
+    bootstrap: () => Promise.reject(new Error("this scenario has no model")),
+    environment,
+  });
+  return Object.assign(session, overrides);
 }
 
 let sequence = 0;

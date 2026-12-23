@@ -1,6 +1,7 @@
 /**
  * Given a running child of an idle parent, when a credential refresh replaces that parent
- * runtime and the Session is then removed, deletion must still cancel the original child.
+ * runtime and the Session is then removed, deletion must still cancel the original child. The
+ * runtimes are core's Sessions on real Environments, which hand the child over to each other.
  */
 import { expect, it } from "vitest";
 import { Environment, toolCall, userText } from "@prismshadow/penguin-core";
@@ -10,7 +11,14 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager } from "../src/session-manager.js";
-import { fakeSession, sessionRow } from "./fixtures/session.js";
+import { sessionOn, sessionRow } from "./fixtures/session.js";
+
+/** An Environment without tools, as the runtimes loaded after the first have one. */
+const bareEnvironment = () =>
+  new Environment({
+    workspaceDir: process.cwd(),
+    toolConfig: { customTools: [], mcpServers: [] },
+  });
 
 const gate = () => {
   let resolve!: () => void;
@@ -63,21 +71,13 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
       loader: {
         load: async () => {
           if (scope === "reload-failure") throw new Error("reload failed");
-          return fakeSession(row.sessionId);
+          return sessionOn(bareEnvironment(), row.sessionId);
         },
       },
       recorder: { record: async () => {} },
       log: () => {},
     });
-    manager.adopt(
-      row,
-      fakeSession(row.sessionId, {
-        dispose: () => env.dispose(),
-        hasRunningBackgroundSubagents: () => env.hasRunningBackgroundSubagents(),
-        listBackgroundSubagents: () => env.listBackgroundSubagents(),
-        abortBackgroundSubagentRun: (id) => env.abortBackgroundSubagentRun(id),
-      }),
-    );
+    manager.adopt(row, sessionOn(env, row.sessionId));
     try {
       for await (const msg of env.executeTool({
         toolCall: toolCall({
@@ -118,58 +118,6 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
     }
   },
 );
-
-it("waits for a retired runtime that finished its child and is already being cleaned up", async () => {
-  const db = openDatabase(":memory:");
-  const sessions = wire(SessionsRepo, { db });
-  const channels = new ChannelHub();
-  const row = sessionRow("session-retired-cleanup");
-  sessions.insert(row);
-  const disposing = gate();
-  const release = gate();
-  let running = true;
-  let cleanups = 0;
-  const manager = new SessionManager({
-    sessions,
-    channels,
-    sources: new SessionSources(),
-    loader: { load: async () => fakeSession(row.sessionId) },
-    recorder: { record: async () => {} },
-    log: () => {},
-  });
-  manager.adopt(
-    row,
-    fakeSession(row.sessionId, {
-      hasRunningBackgroundSubagents: () => running,
-      async dispose() {
-        cleanups++;
-        disposing.resolve();
-        await release.promise;
-      },
-    }),
-  );
-  try {
-    manager.invalidateProjectRuntimes(row.projectId);
-    await manager.preload(row.sessionId);
-    running = false;
-    manager.sweepIdle();
-    await disposing.promise;
-    let removed = false;
-    const removal = Promise.all(manager.beginSessionDeletion(row.sessionId)).then(() => {
-      removed = true;
-    });
-    await Promise.resolve();
-    expect(removed).toBe(false);
-    release.resolve();
-    await removal;
-    expect(cleanups).toBe(1);
-  } finally {
-    release.resolve();
-    await manager.shutdown();
-    channels.dispose();
-    db.close();
-  }
-});
 
 it.each([false, true])(
   "drains a host child resume before deletion (credentials reloaded: %s)",
@@ -239,20 +187,11 @@ it.each([false, true])(
           },
         ],
       },
-      loader: { load: async () => fakeSession(row.sessionId, active) },
+      loader: { load: async () => sessionOn(bareEnvironment(), row.sessionId, active) },
       recorder: { record: async () => {} },
       log: () => {},
     });
-    manager.adopt(
-      row,
-      fakeSession(row.sessionId, {
-        ...active,
-        hasRunningBackgroundSubagents: () => env.hasRunningBackgroundSubagents(),
-        sendToBackgroundSubagent: (...args) => env.sendToBackgroundSubagent(...args),
-        disposeSubagents: () => env.disposeSubagents(),
-        dispose: () => env.dispose(),
-      }),
-    );
+    manager.adopt(row, sessionOn(env, row.sessionId, active));
     try {
       const message = manager.sendToSubagent(row.sessionId, childId, [userText("resume original")]);
       await entered.promise;

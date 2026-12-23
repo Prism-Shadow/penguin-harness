@@ -237,7 +237,7 @@ interface EnvironmentInterface {
 
 | 可选管理成员 | 用途 |
 | --- | --- |
-| `listBackgroundCommands()`、`killBackgroundCommand(processId)` | 列出后台命令进程；按 id 杀掉其中一个（整个进程组） |
+| `listBackgroundCommands()`、`killBackgroundCommand(processId, opts?)` | 列出后台命令进程；按 id 杀掉其中一个（整个进程组），设 `quiet` 时不报告它的结束 |
 | `probeBackgroundCommandServices()` | 重新探测命令的监听端口，更新检测到的服务 URL |
 | `detachToolCall(toolCallId)` | 请求把一个运行中的调用转入后台任务继续执行（Web App 卡片上的按钮）；返回 `detached`、`not_running` 或 `not_detachable` |
 | `listBackgroundSubagents()`、`hasRunningBackgroundSubagents()` | 列出存活的子 Session；报告后台子 Agent 是否正处于某轮运行中 |
@@ -246,6 +246,7 @@ interface EnvironmentInterface {
 | `setBackgroundSubagentThinkingLevel(childSessionId, level)` | 固定一个存活子 Agent 的思考等级 |
 | `setSubagentApprovalFallback(approve)` | 挂上宿主的兜底审批出口，处理子 Session 的审批请求；它与 Session 同生命周期 |
 | `setSubagentStateListener`、`setBackgroundStateListener`、`setBackgroundTaskListener`、`setBackgroundMessageListener` | 为子 Agent 运行状态变化、后台任务状态变化、完成报告和后台子 Agent 实时消息各挂上唯一的监听器 |
+| `handOver()`、`takeOver(environments)` | 后台工作仍在运行时更换 Session 的 Environment（例如保存了设置）。工作留在原处继续；由新的 Environment 列出、读取、停止和结束它，并接收它的完成报告 |
 
 `executeTool` 产出 `partial_tool_call_output` 片段，最后恰好以一条完整的 `tool_call_output` 收尾。带 `origin` 标记的嵌套消息（例如 `run_subagent` 转发的那些）原样通过。
 

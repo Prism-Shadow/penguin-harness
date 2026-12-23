@@ -285,6 +285,8 @@ export class SubagentSessionManager {
   }
 
   resolveHistorical?: SubagentResolver;
+  /** Ends a round that runs in an Environment this one replaced (see ReplacedEnvironments.endRound). */
+  endReplacedRound?: (childSessionId: string, signal?: AbortSignal) => Promise<void> | undefined;
   private readonly resuming = new Map<
     string,
     { job: Promise<ManagedSubagentSession | null>; callers: Set<AbortSignal | undefined> }

@@ -239,11 +239,11 @@ export class TaskManagerModule {
           sessions.decideApproval(sessionId, pending.toolCall.payload.tool_call_id, "deny");
         }
         sessions.abortTask(sessionId);
+        // Quietly: the Session ends with this work, and a report would start it again.
         for (const proc of sessions.listProcesses(sessionId)) {
-          if (proc.running) sessions.killProcess(sessionId, proc.processId);
+          if (proc.running) sessions.killProcess(sessionId, proc.processId, { quiet: true });
         }
         for (const sub of sessions.subagentsOf(sessionId)) {
-          // Quietly: the Session ends with them, and a report would start it again.
           if (sub.running) sessions.abortSubagentRun(sessionId, sub.sessionId, { quiet: true });
         }
         const at = clock.now().toISOString();

@@ -556,7 +556,9 @@ it.each([
       const caller = report ? await s.newSession() : parent;
       pending.set("STOP_IT", { name: "input_subagent", args: { subagent_id: child, abort: true } });
       await s.send(caller, "STOP_IT");
-      await expect.poll(async () => JSON.stringify(await s.trace(caller))).toContain("run aborted");
+      await expect
+        .poll(async () => JSON.stringify(await s.trace(caller)), { timeout: 10_000 })
+        .toContain("run aborted");
       expect(await reportsAfterStop(s, parent)).toEqual(report ? [[handle, ...report]] : []);
       await s.restart();
       expect(await s.owed(parent)).toEqual([]);

@@ -95,6 +95,8 @@ export function createInputSubagentTool(
       const registeredIdOf = (live: ManagedSubagentSession): string | null | undefined =>
         manager.listLive().find((child) => child.sessionId === live.sessionId)?.subagentId;
       let session: ManagedSubagentSession | undefined;
+      let aborted = false;
+      const aborting = `[aborting subagent ${subagentId}'s current run]\n`;
       try {
         const resolved = await manager.resolveHistorical?.(subagentId);
         if (resolved?.hosted) {
@@ -152,6 +154,15 @@ export function createInputSubagentTool(
               );
               return { status: "fatal" };
             }
+            // A redirect of a round that still runs on the settings from before a save: it ends
+            // where it runs, and the prompt starts the next one here, on the current settings.
+            const ended =
+              abort && !empty ? manager.endReplacedRound?.(clue.sessionId, signal) : undefined;
+            if (ended) {
+              aborted = true;
+              yield delta(aborting);
+              await ended;
+            }
             session =
               (await manager.restore(
                 {
@@ -166,7 +177,7 @@ export function createInputSubagentTool(
                 signal,
               )) ?? undefined;
             if (signal?.aborted || manager.isDisposed) return { status: "aborted" };
-            if (session) yield delta(`[subagent ${subagentId} resumed]\n`);
+            if (session && !aborted) yield delta(`[subagent ${subagentId} resumed]\n`);
           }
         }
       } catch (err) {
@@ -189,11 +200,10 @@ export function createInputSubagentTool(
       // for the aborted round to settle so the prompt below starts a fresh round rather than
       // steering the dying one; an abort alone waits only briefly, to report the settled state
       // when it is near-instant — the wait is bounded by this call's own signal either way.
-      let aborted = false;
-      if (abort) {
+      if (abort && !aborted) {
         if (session.abortRun()) {
           aborted = true;
-          yield delta(`[aborting subagent ${subagentId}'s current run]\n`);
+          yield delta(aborting);
           const settleBy = empty ? Date.now() + ABORT_SETTLE_WAIT_MS : Number.POSITIVE_INFINITY;
           while (session.running && signal?.aborted !== true && Date.now() < settleBy) {
             await session.waitWake(Math.min(200, Math.max(1, settleBy - Date.now())));

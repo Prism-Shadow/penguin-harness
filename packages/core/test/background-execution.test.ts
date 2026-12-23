@@ -363,8 +363,10 @@ describe("exec_command run_in_background", () => {
     // The user's stop from the Web App's process list: the conversation still hears about it
     // — the dev server it started is down — it just must not hear "failed".
     expect(env.killBackgroundCommand(id)).toBe(true);
+    expect(env.hasReportingBackgroundWork(), "its end is still to come").toBe(true);
     await waitFor(() => events.length === 1);
     expect(events[0]).toMatchObject({ id, status: "stopped" });
+    expect(env.hasReportingBackgroundWork()).toBe(false);
     expect(env.killBackgroundCommand(id)).toBe(false);
   });
 
@@ -1161,6 +1163,42 @@ describe("Session background notices", () => {
     session.takeBackgroundNotices();
     expect(session.takeBackgroundNotices()).toHaveLength(0);
     expect(session.hasPendingBackgroundNotices()).toBe(false);
+  });
+
+  it("goes to the runtime that takes a Session's place: what is queued and what is to come, once each", () => {
+    const runtime = (running: boolean) => {
+      const { environment: fake, fire } = listenerEnvironment();
+      const environment: EnvironmentInterface = {
+        ...fake,
+        handOver: () => (running ? [environment] : []),
+        takeOver: ([from]) =>
+          from!.setBackgroundTaskListener!((event) => fire({ ...event, label: "taken over" })),
+      };
+      const session = new Session({
+        meta: META,
+        ...IMAGES,
+        bootstrap: async () => ({ llm: new ReplyLLM() }),
+        environment,
+      });
+      return { session, fire };
+    };
+    const [replaced, current] = [runtime(true), runtime(false)];
+    const child = { ...DONE_EVENT, kind: "subagent" as const, id: "11aa22bb" };
+    replaced.fire(child);
+    current.session.takeOverBackgroundWork(replaced.session.handOverBackgroundWork());
+    let signaled = 0;
+    current.session.onBackgroundNotice(() => (signaled += 1));
+    expect(signaled, "for the queued one").toBe(1);
+    replaced.fire({ ...DONE_EVENT, id: "proc-later" });
+    // The Trace does not hold a queued report yet, so a recovery from it finds the same one owed,
+    // under the handle the model wrote last: this one or the full Session ID.
+    current.session.recoverBackgroundNotices([child, { ...child, id: "session-child-11aa22bb" }]);
+
+    expect(replaced.session.takeBackgroundNotices()).toEqual([]);
+    const ids = current.session
+      .takeBackgroundNotices()
+      .map((m) => parseBackgroundTaskDoneMessage((m.payload as TextPayload).text)!.done.id);
+    expect(ids).toEqual([child.id, "proc-later"]);
   });
 
   it("a stopped command's notice says stopped, not failed", async () => {
