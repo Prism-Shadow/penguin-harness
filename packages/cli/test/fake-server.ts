@@ -566,6 +566,10 @@ export class FakeServer {
       else process.env[key] = value;
     }
     if (this.scratch) fs.rmSync(this.scratch, { recursive: true, force: true });
+    this.closeStreams();
+  }
+
+  private closeStreams(): void {
     for (const subs of this.subscribers.values()) {
       for (const sub of subs) {
         if (!sub.closed) {
@@ -578,6 +582,11 @@ export class FakeServer {
         }
       }
     }
+  }
+
+  /** Its streams end, and it goes on answering. */
+  dropStreams(): void {
+    this.closeStreams();
   }
 
   /**
@@ -2575,6 +2584,13 @@ export class FakeServer {
       if (rest === "/abort" && method === "POST") {
         session.aborts += 1;
         return new Response(null, { status: 202 });
+      }
+      if (rest === "/approvals" && method === "GET") {
+        const approvals = this.pendingApprovals.map(({ id, toolCall }) => ({
+          id,
+          tool_call: (toolCall as { payload: Json }).payload,
+        }));
+        return this.json({ approvals });
       }
       if (/^\/approvals\//.test(rest) && method === "POST") {
         const callId = decodeURIComponent(rest.slice("/approvals/".length));

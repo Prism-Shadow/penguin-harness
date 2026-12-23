@@ -977,6 +977,30 @@ describe("an approval on this command's input", () => {
     expect(decisions).toEqual([]);
   });
 
+  it("says that a question was answered elsewhere when its call is asked about again", async () => {
+    server.onTask = (session) => {
+      const ask = (id: string) =>
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          id,
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        });
+      ask("question-1");
+      void (async () => {
+        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
+        ask("question-2");
+        await vi.waitFor(() => expect(out().split("[y/N]")).toHaveLength(3)).catch(() => {});
+        server.finishRun(session.sessionId);
+      })();
+      return [];
+    };
+    expect(await runPiped(run)).toBe(0);
+    expect(out()).toMatch(/\[y\/N\] \n.*Answered elsewhere\.[^]*\[y\/N\]/);
+    expect(out()).not.toContain(t.approveStopped());
+    expect(out()).not.toContain(t.approvalDecision("allow"));
+    expect(decisions).toEqual([]);
+  });
+
   it("asks once though a reconnect tells it of the question again", async () => {
     const asks = server.onTask;
     server.onTask = (session, body) => {
@@ -991,6 +1015,11 @@ describe("an approval on this command's input", () => {
   it.each([
     ["came too late", 404, () => t.approveLate()],
     ["was not taken", 409, () => t.approveNotTaken("Server error 409 (refused): say which one")],
+    [
+      "was not confirmed",
+      502,
+      () => t.approveUnconfirmed("Server error 502 (refused): say which one"),
+    ],
   ])("shows no decision when the answer %s", async (_, status, said) => {
     server.onApproval = (session) => {
       server.finishRun(session.sessionId);

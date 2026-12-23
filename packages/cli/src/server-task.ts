@@ -84,6 +84,8 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
+  /** The subscription was opened anew at least once: the server may have restarted since. */
+  reopened = false;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
   private through: { epoch: string; seq: number } | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
@@ -145,6 +147,7 @@ export class SessionStream {
           await this.backoff();
           continue;
         }
+        if (this.attempts > 0) this.reopened = true;
         this.attempts = 0;
         if (value.id !== undefined) this.lastEventId = value.id;
         if (this.covered(value)) continue;
@@ -201,8 +204,11 @@ export type ApprovalPrompt = (
   asked: AskedApproval,
 ) => Promise<ApprovalDecision | null>;
 
-/** Why a question is open no longer: decided elsewhere, gone with its run, or the watch is over. */
-type Closed = ApprovalDecision | "stopped" | "over";
+/**
+ * Why a question is open no longer: decided elsewhere (`answered`: how, is not known here), gone
+ * with its run, or the watch is over.
+ */
+type Closed = ApprovalDecision | "answered" | "stopped" | "over";
 
 /** One call that waits for a decision, as this terminal knows it. */
 class Question {
@@ -224,8 +230,7 @@ const callKey = (toolCallId: string, origin?: readonly string[]): string =>
   [...(origin ?? []), toolCallId].join(" ");
 
 /** What a call wants to do, to tell a question told twice from another one. */
-const requestOf = ({ payload }: AmspRecord<ToolCallPayload>): string =>
-  `${payload.name} ${payload.arguments}`;
+const requestOf = (call: ToolCallPayload): string => `${call.name} ${call.arguments}`;
 
 export interface WatchTaskOptions {
   client: ServerClient;
@@ -367,12 +372,14 @@ export async function watchTask(
     const prompt = opts.approvalPrompt;
     const origin = ev.origin ?? [];
     const key = callKey(tc.payload.tool_call_id, origin);
-    const id = ev.id ?? requestOf(tc);
+    const id = ev.id ?? requestOf(tc.payload);
     const before = questions.get(key);
     if (before !== undefined) {
-      // Told again after a reconnect; another call under the id means the one before has ended.
+      // Told again after a reconnect. Another question about the call follows an answer given
+      // elsewhere: the server closes one that nobody answered first (`approval_closed`). A server
+      // that gives its questions no ids does not say.
       if (before.id === id) return;
-      takeBack(key, "stopped");
+      takeBack(key, ev.id !== undefined ? "answered" : "stopped");
     }
     const question = new Question(id);
     questions.set(key, question);
@@ -386,9 +393,11 @@ export async function watchTask(
         );
         return null;
       } catch (err) {
-        return err instanceof ApiError && err.status === 404
-          ? t.approveLate()
-          : t.approveNotTaken(err instanceof Error ? err.message : String(err));
+        const reason = err instanceof Error ? err.message : String(err);
+        // Only a refusal below 500 says that nothing was decided. A 5xx may come from anything
+        // between here and the server, also after the answer arrived.
+        if (!(err instanceof ApiError) || err.status >= 500) return t.approveUnconfirmed(reason);
+        return err.status === 404 ? t.approveLate() : t.approveNotTaken(reason);
       }
     };
     const run = async (): Promise<void> => {
@@ -412,7 +421,9 @@ export async function watchTask(
           if (question.closed === "stopped") say(t.approveStopped());
           else if (question.closed !== "over") {
             say(t.approveElsewhere());
-            renderer?.noteApprovalDecision(tc, question.closed);
+            if (question.closed !== "answered") {
+              renderer?.noteApprovalDecision(tc, question.closed);
+            }
           }
           return;
         }
@@ -435,6 +446,17 @@ export async function watchTask(
   const takeBack = (key: string, closed: Closed): void => {
     questions.get(key)?.close(closed);
     questions.delete(key);
+  };
+  /** Takes back the questions that the server, back after it was away, does not ask any more. */
+  const takeBackLost = async (): Promise<void> => {
+    const asked = await opts.client
+      .request<{ approvals: Array<{ id?: string; tool_call: ToolCallPayload }> }>(
+        "GET",
+        `/api/sessions/${opts.sessionId}/approvals`,
+      )
+      .then((res) => new Set(res.approvals.map((a) => a.id ?? requestOf(a.tool_call))))
+      .catch(() => new Set<string>());
+    for (const [key, { id }] of [...questions]) if (!asked.has(id)) takeBack(key, "stopped");
   };
   /** The watch is over, however it ended: no answer given here has a use, and none is waited for. */
   const settleQuestions = async (): Promise<void> => {
@@ -489,7 +511,9 @@ export async function watchTask(
             ev.quiescent === false &&
             tally.end().status === "completed";
           if (!owed) {
-            // The run is over, and what stands open is a subagent's in the background.
+            // The run is over, and what stands open is a subagent's in the background, unless the
+            // server restarted: then its questions went with it.
+            if (stream.reopened && questions.size > 0) await takeBackLost();
             stays = questions.size > 0;
             break;
           }

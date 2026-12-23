@@ -38,6 +38,8 @@
  * - Given a question whose run ends or is stopped elsewhere, then it goes and the chat prompts
  *   again; the Enter that was meant for it sends nothing. A subagent's question that waits on
  *   after the run is named, with where to answer it.
+ * - Given a question is open when the server goes away and comes back with the run gone, then a
+ *   question that went with it is taken back; only one the server still asks is named as waiting.
  * - Given the stream published part of the run before the history was read, then each piece is
  *   shown once.
  * - Given a resumed Session in the middle of a compaction, then the summary being written stays
@@ -555,6 +557,29 @@ describe("chat --resume on a Session that is still running", () => {
     chat.type("\x03");
     chat.type("/exit\r");
     await chat.done;
+  });
+
+  it.each([
+    { how: "went with the server", kept: false, said: t.approveStopped(), not: t.approveStays() },
+    { how: "is asked by it still", kept: true, said: t.approveStays(), not: t.approveStopped() },
+  ])("says what became of a question that $how after it was away", async ({ kept, said, not }) => {
+    const session = runningSession();
+    const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" });
+    server.pendingApprovals = [{ type: "approval_request", id: "question-1", toolCall: call }];
+    const chat = await resumeRunning(true);
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt().trimEnd()));
+    session.status = "idle";
+    if (!kept) server.pendingApprovals = [];
+    const prompt = chat.next("> ");
+    server.dropStreams();
+    await prompt();
+    expect(occurrences(chat.printed(), said)).toBe(1);
+    expect(chat.printed()).not.toContain(not);
+    chat.type("\r"); // meant for the question
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 50));
+    chat.type("/exit\r");
+    await chat.done;
+    expect(decisions()).toEqual([]);
   });
 
   it.each([
