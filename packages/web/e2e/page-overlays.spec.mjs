@@ -270,6 +270,7 @@ test("a menu and a picker close with their page and stay closed", async ({ page 
 });
 
 test("the folder chooser comes back with the keyboard, also from its menu", async ({ page }) => {
+  await page.goto(`${BASE}/apps`);
   await atApps(page);
   await page.locator("aside").first().getByText("新建对话", { exact: true }).click();
   const box = page.locator("main textarea").first();
