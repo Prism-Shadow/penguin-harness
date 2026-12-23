@@ -30,7 +30,7 @@ function partsOfPage(STILL) {
     for (const el of document.querySelectorAll('[data-slot="page-bar"] *')) {
       if (el.closest("svg") !== null && el.tagName !== "svg") continue;
       // The round button at the edge tucks itself away where it would lie over the messages.
-      if (el.closest('[data-slot="floating-ball-wrapper"]') !== null) continue;
+      if (el.closest('[data-slot^="floating-ball"]') !== null) continue;
       const text = [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
       // A card is seen by its edge, which can lie over the next one while all in it stands still.
       const card = el.matches('[data-slot="card"], [data-slot="entity-card"]');
