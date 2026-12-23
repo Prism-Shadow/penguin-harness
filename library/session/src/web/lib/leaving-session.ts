@@ -29,7 +29,8 @@ export const isLeaving = (sessionId: string | null): boolean =>
 
 /**
  * The words left unsent in conversations this window deleted, by the key of the draft that went
- * with them (chat/draft-cache.ts): Back to such a conversation still has them on its page.
+ * with them (chat/draft-cache.ts): Back to such a conversation still has them on its page, which
+ * stores them again.
  */
 const leftWords = new Map<string, string>();
 

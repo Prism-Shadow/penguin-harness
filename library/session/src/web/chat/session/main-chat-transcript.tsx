@@ -170,7 +170,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   const keepTyped = useCallback(
     (text: string) => {
       queued.current = null;
-      if (goneKey !== null) keepLeftWords(goneKey, text);
+      // Stored with the draft again, they are the window's to remember no longer.
+      if (goneKey !== null) keepLeftWords(goneKey, "");
       keep(text);
     },
     [goneKey, keep],
