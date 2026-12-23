@@ -30,11 +30,16 @@ it("a word with a hover note lies over the card's title, and a press on it opens
   );
   const word = (text: string) =>
     [...document.querySelectorAll<HTMLElement>("span")].find(
-      (el) => el.textContent === text && el.className.includes("z-10"),
+      (el) => el.textContent === text && el.classList.contains("relative"),
     );
+  const title = document.querySelector('[data-slot="entity-card-title"]')!;
   for (const text of ["Office", "Incompatible"]) {
     onOpen.mockClear();
+    // Over the title's cover: positioned, and after it in the card.
     expect(word(text), text).toBeDefined();
+    expect(
+      title.compareDocumentPosition(word(text)!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await click(word(text)!);
     expect(onOpen, text).toHaveBeenCalledTimes(1);
   }
