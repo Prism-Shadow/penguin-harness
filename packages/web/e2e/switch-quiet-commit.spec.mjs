@@ -17,6 +17,7 @@
  * measure in CSS. If it really needs the second render, name it here and leave it out.
  *
  * - From one conversation to another by a click in the list: the first visit, back, and there again.
+ *   Both replies have ended before: one that ends in that moment is another matter.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -97,6 +98,13 @@ const watchCommits = () => {
 
 test("nothing asks for a render while a conversation is put on screen", async ({ page }) => {
   const [one, two] = await setUp(page);
+  for (const id of [one, two])
+    await expect
+      .poll(
+        async () =>
+          (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status,
+      )
+      .toBe("idle");
   await page.addInitScript(watchCommits);
   await page.goto(`${BASE}/chat/${one}`);
   const shown = (id) => page.locator(`[data-workspace-page$="${id}"][data-pane]`);
