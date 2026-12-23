@@ -257,8 +257,11 @@ export function FontDialog({
   /** How many rows a page of the list holds. */
   function pageSize() {
     const row = list.current?.querySelector<HTMLElement>("[role=option]");
-    const view = list.current?.parentElement;
-    return row && view ? Math.max(1, Math.floor(view.clientHeight / row.offsetHeight) - 1) : 1;
+    const inner = list.current?.parentElement;
+    const outer = inner?.parentElement;
+    if (!row || !inner || !outer) return 1;
+    const view = Math.min(inner.clientHeight, outer.clientHeight);
+    return Math.max(1, Math.floor(view / row.offsetHeight) - 1);
   }
 
   function move(event: KeyboardEvent) {
@@ -327,8 +330,10 @@ export function FontDialog({
         <DialogHeader>
           <DialogTitle>{words.title[kind]}</DialogTitle>
         </DialogHeader>
-        {/* All between the title and the buttons moves together where a window is too low for it. */}
-        <DialogBody className="flex flex-1 flex-col gap-4">
+        {/* Where a window is too low for it, all between the title and the buttons moves together.
+            Without room for a line of the sample under the list, the list has no scroller of its
+            own and the sample stands over it: under hundreds of fonts nobody would find it. */}
+        <DialogBody className="flex flex-1 flex-col gap-4 [container-type:size]">
           <FileUpload
             className="shrink-0"
             value={[]}
@@ -374,7 +379,10 @@ export function FontDialog({
               </p>
             )}
           </FileUpload>
-          <DialogBody aria-label={S.settings.fonts} className="min-h-20 flex-1">
+          <DialogBody
+            aria-label={S.settings.fonts}
+            className="min-h-20 flex-1 [@container_((max-height:11rem)_or_((max-width:24rem)_and_(max-height:17rem)))]:order-1 [@container_((max-height:11rem)_or_((max-width:24rem)_and_(max-height:17rem)))]:flex-none [@container_((max-height:11rem)_or_((max-width:24rem)_and_(max-height:17rem)))]:overflow-visible"
+          >
             <div
               ref={list}
               id={`${id}-list`}
@@ -568,7 +576,10 @@ function Outcome({
   const family = font === null ? themeFont : SAMPLE_FACE;
   return (
     // One height, whatever it has to say.
-    <DialogBody aria-label={font?.label ?? themeFont} className="flex h-36 shrink-0 flex-col gap-2">
+    <DialogBody
+      aria-label={font?.label ?? themeFont}
+      className="flex h-36 shrink-0 flex-col gap-2 [@container_((max-height:11rem)_or_((max-width:24rem)_and_(max-height:17rem)))]:h-auto"
+    >
       <div className="flex min-h-7 shrink-0 items-start justify-between gap-2">
         <p
           aria-hidden
