@@ -122,11 +122,13 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   // retires on its own via the re-broadcast task_state. A recalled steer's row leaves the
   // queued tray at once, as its text lands in the composer.
   const { forgetSteering } = stream;
+  const { noteRecalled } = scope;
   const onRecallSteering = useCallback(
     async (steerId: string) => {
       if (!selected) return null;
       try {
         const recalled = await api.recallSteer(selected.sessionId, steerId);
+        noteRecalled(steerId);
         forgetSteering(steerId);
         return recalled;
       } catch (e) {
@@ -134,7 +136,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
         return null;
       }
     },
-    [selected, forgetSteering],
+    [selected, noteRecalled, forgetSteering],
   );
 
   // Interrupt on a queued steer's row: the server moves it to the head of the follow-up queue
@@ -157,13 +159,15 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
         // A queued follow-up carries no thinking level of its own: the level lives on the
         // Session and applies per model context, so a resend goes out at whatever the Session
         // is pinned to.
-        return await api.recallFollowUp(selected.sessionId, followUpId);
+        const recalled = await api.recallFollowUp(selected.sessionId, followUpId);
+        noteRecalled(followUpId);
+        return recalled;
       } catch (e) {
         toastApiError(e);
         return null;
       }
     },
-    [selected],
+    [selected, noteRecalled],
   );
 
   const onApprove = useCallback(

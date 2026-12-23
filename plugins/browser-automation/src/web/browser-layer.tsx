@@ -63,7 +63,7 @@ import {
 
 import type { BuiltinBrowserLoadWarning } from "@prismshadow/penguin-server/api";
 import { toastAttention } from "@prismshadow/penguin-ui";
-import { currentDockScope, isTabShown, openPanel, toneInk } from "@prismshadow/penguin-web-plugin";
+import { currentDockScope, isTabShown, offerPanel, toneInk } from "@prismshadow/penguin-web-plugin";
 import { isBlankUrl } from "./address";
 import { noteCursorEvent } from "./agent-cursor";
 import { AgentOverlay, type OverlayView } from "./agent-overlay";
@@ -381,7 +381,7 @@ function BrowserFollower() {
       };
       if (shouldReveal(event, onScreen, revealed)) {
         revealed.add(conversation);
-        openPanel(BROWSER_TAB);
+        offerPanel(BROWSER_TAB);
       }
     });
     const offResync = subscribeBuiltinBrowserResync(() => {

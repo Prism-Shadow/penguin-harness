@@ -638,6 +638,7 @@ export const en: Strings = {
     moveToBottom: "Move to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
+    rightDockKept: "open here, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -5573,8 +5574,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionRefusedHint:
       "The conversation is still there, but that machine refuses this server's reads.",
     sessionNotFound: "This conversation does not exist or was deleted",
-    sessionNotFoundHint:
-      "The conversation this link points to is gone, or you do not have access to it.",
+    sessionNotFoundHint: "It is gone, or you do not have access to it.",
+    sessionDeleted: "This conversation was deleted",
+    typedBefore: "What you typed and did not send",
+    newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
     machineAway: {

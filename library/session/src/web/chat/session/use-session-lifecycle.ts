@@ -192,7 +192,7 @@ export function useSessionLifecycle({
     shown: selected !== null,
     pending: routeSessionPending,
     routeSessionId,
-    deletedHere: routeSessionId !== null && isSessionDeleted(routeSessionId),
+    deleted: routeSessionId !== null && isSessionDeleted(routeSessionId),
     missing: probeKey !== null && probeMissingKey === probeKey,
   });
 

@@ -14,7 +14,7 @@
  *   answers, or by the time they undo it, stays there; a refusal is said.
  * - Archiving or deleting keeps a held row in step and never puts one in that the list does not
  *   hold; deleting leaves nothing behind of the conversation, and leaves the page only when it was
- *   the one open.
+ *   the one open, also when a tool stands beside it.
  */
 import { createElement as h } from "react";
 import { Toaster } from "@prismshadow/penguin-kit";
@@ -34,6 +34,7 @@ import {
   type ActPlace,
   type ConversationActs,
 } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
+import { AFTER_DELETE } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import {
   loadPinnedSessions,
   savePinnedSessions,
@@ -54,7 +55,7 @@ import {
   waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const PROJECT = "proj";
@@ -97,13 +98,15 @@ const server = () =>
   });
 
 /** The hook on a page of its own, handed out as `acts`; `pins` is what a second surface shows. */
-async function mountActs() {
-  const seen: { acts: ConversationActs; pins: ReadonlySet<string>; renders: number } = {
+async function mountActs(address = "/") {
+  const seen = {
     acts: null as unknown as ConversationActs,
-    pins: new Set(),
+    pins: new Set() as ReadonlySet<string>,
     renders: 0,
+    address,
   };
   function Host() {
+    seen.address = useLocation().pathname;
     seen.acts = useConversationActs();
     seen.renders += 1;
     return seen.acts.dialogs;
@@ -115,7 +118,7 @@ async function mountActs() {
   await mount(
     h(
       MemoryRouter,
-      null,
+      { initialEntries: [address] },
       h(LocaleProvider, null, h(AuthProvider, null, h(ProjectProvider, null, h(Host), h(Pins)))),
     ),
   );
@@ -337,9 +340,19 @@ describe("the list it keeps in step", () => {
 
     const open = place({ store: holding(session(), next), activeSessionId: "session-1" });
     await deleteConversation(open, session());
-    expect(open.navigate).toHaveBeenCalledExactlyOnceWith("/chat/session-2");
+    expect(open.navigate).toHaveBeenCalledExactlyOnceWith("/chat/session-2", {
+      state: AFTER_DELETE,
+    });
     const last = place({ store: holding(session()), activeSessionId: "session-1" });
     await deleteConversation(last, session());
-    expect(last.navigate).toHaveBeenCalledExactlyOnceWith("/chat");
+    expect(last.navigate).toHaveBeenCalledExactlyOnceWith("/chat/new", { state: AFTER_DELETE });
+  });
+
+  it("leaves the conversation it archives when a tool stands beside it", async () => {
+    server();
+    const seen = await mountActs("/apps?beside=session-1");
+    await run(() => seen.acts.run(session()).archive!());
+    await waitFor(() => seen.address !== "/apps");
+    expect(seen.address).toBe("/chat/new");
   });
 });
