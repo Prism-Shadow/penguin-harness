@@ -55,9 +55,13 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit";
 import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
-import { ApprovalRequest, HEAD, RequestStart } from "./approval-request";
+import { ANSWERS, ApprovalRequest, HEAD, RequestStart } from "./approval-request";
 import { LinkedText, findPlainWebUrls } from "./linked-text";
-import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
+import {
+  DETACHED_TOOL_NOTE_PREFIX,
+  textLabel,
+  visibleText,
+} from "@prismshadow/penguin-core/interfaces";
 
 import {
   EARLY_RING,
@@ -558,7 +562,7 @@ function WaitingApproval({
       className={cn("ms-6", EARLY_RING)}
     >
       {children}
-      <ConfirmationActions>
+      <ConfirmationActions className={ANSWERS}>
         <RequestStart card={ref} />
         <ConfirmationAction
           decision="deny"
@@ -678,12 +682,13 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
               // Beside a path the description takes its own width at most, and the path the rest.
               className={shown.target !== undefined ? "max-w-1/2 flex-initial" : undefined}
             >
-              {shown.description}
+              {textLabel(shown.description)}
             </ToolTarget>
           )}
           {shown.target !== undefined && (
             <ToolTarget data-detail={shown.target.key} code={shown.target.code}>
-              {shown.target.text}
+              {/* No mark in the text turns the row around, or hides in a path. */}
+              {(PATH_KEYS.has(shown.target.key) ? visibleText : textLabel)(shown.target.text)}
             </ToolTarget>
           )}
           {metaMounted && (

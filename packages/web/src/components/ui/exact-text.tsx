@@ -95,7 +95,7 @@ export function ExactText({
   label: string;
   /** A command or a path: laid out left to right, character by character. */
   code?: boolean;
-  /** A file's content: its start and how much follows are enough to decide by (approval-keys.ts). */
+  /** A file's content, the model's own words: the start and how much follows are enough to decide by (approval-keys.ts). */
   sample?: boolean;
   /** How many rows are in sight until it is scrolled or opened. */
   rows?: number;

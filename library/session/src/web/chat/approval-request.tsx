@@ -4,7 +4,8 @@
  * What runs leads and is there to the character: every argument the call carries, whole, the
  * command first and in the largest type. A long one scrolls in its box, which says how many lines
  * are below and opens whole. The model's own account of the call comes after all of that, small,
- * and named as its word: a sentence like “look at the files” can stand over any command.
+ * and named as its word: a sentence like “look at the files” can stand over any command. A long
+ * one scrolls in three rows, so that it never takes the call's place beside the buttons.
  *
  * A conversation stands at its end, so of a tall card the buttons are in sight first. What a person
  * has to know about a call of any length therefore stands next to them: that a path leads out of
@@ -72,7 +73,7 @@ export function ApprovalRequest({
   outside?: readonly OutsidePath[];
 }) {
   const request = useMemo(() => shownRequest(tool, argsJson, outside), [tool, argsJson, outside]);
-  const { parts, said, repeated, hidden } = request;
+  const { parts, said, saidBoxed, repeated, hidden } = request;
   return (
     <>
       <ConfirmationRequest>
@@ -86,11 +87,17 @@ export function ApprovalRequest({
           </dl>
         )}
       </ConfirmationRequest>
-      {said !== null && (
-        <ConfirmationDescription className="text-xs">
-          {S.chat.approvalSaid} <ExactInline lines={said} />
-        </ConfirmationDescription>
-      )}
+      {said !== null &&
+        (saidBoxed ? (
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+            {S.chat.approvalSaid}
+            <ExactText lines={said} label={S.chat.approvalSaid} sample rows={3} size="sm" />
+          </div>
+        ) : (
+          <ConfirmationDescription className="text-xs">
+            {S.chat.approvalSaid} <ExactInline lines={said} />
+          </ConfirmationDescription>
+        ))}
       {request.outside.map(({ path, moved }, i) => (
         <Warning key={i}>{(moved ? S.chat.approvalMoved : S.chat.approvalOutside)(path)}</Warning>
       ))}
@@ -114,8 +121,12 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
 
 /**
  * In the buttons' row while the start of `card` is above what is in sight: says so, and brings it.
- * It stands beside the buttons and moves none of them as it comes and goes.
+ * It stands beside the buttons and moves none of them as it comes and goes: where its words would
+ * wrap the row it is its arrow alone, and in the narrowest rows the buttons show no keys
+ * (`ANSWERS`, for the row).
  */
+export const ANSWERS =
+  "@container/answers @max-[18rem]/answers:[&_[data-slot=confirmation-action-key]]:hidden";
 export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) {
   const [above, setAbove] = useState(false);
   useEffect(() => {
@@ -142,7 +153,7 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
       type="button"
       size="sm"
       variant="outline"
-      className="me-auto rounded-full px-3"
+      className="me-auto rounded-full px-2.5 @min-[25rem]/answers:px-3"
       onClick={() => {
         const el = card.current;
         if (el === null) return;
@@ -153,8 +164,8 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
         (box ?? window).scrollBy({ top: by - (box?.getBoundingClientRect().top ?? 0) });
       }}
     >
-      <ArrowUpIcon data-icon="inline-start" />
-      {S.chat.approvalStart}
+      <ArrowUpIcon />
+      <span className="sr-only @min-[25rem]/answers:not-sr-only">{S.chat.approvalStart}</span>
     </Button>
   );
 }

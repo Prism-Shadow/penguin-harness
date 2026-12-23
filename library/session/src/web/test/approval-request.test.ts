@@ -10,8 +10,10 @@
  * - Given a call asked again because a path leads elsewhere by now, or one that names an argument
  *   twice, then the card says so there, too.
  * - Given a card whose start is above what is in sight, then the buttons' row says so, and a press
- *   there brings it.
- * - Given a character nobody would see, then a mark stands for it and the card counts it.
+ *   there brings it; given two places of the title reported at once, the newest counts.
+ * - Given a long description, then it stands in a box of three rows after the call.
+ * - Given a character nobody would see, then a mark stands for it and the card counts it, and none
+ *   turns around the row over the card, or the order in a command and a path.
  * - Given a tool the app does not know, then every argument is there under its own name.
  * - Only a file's content is marked as a sample for the approval keys: a command never is.
  */
@@ -126,15 +128,22 @@ describe("the card of a waiting tool call", () => {
   });
 
   it("says beside the buttons that the call starts above what is in sight, and brings its start", async () => {
-    let report: (seen: boolean, top: number) => void = () => {};
+    type Place = [seen: boolean, top: number];
+    let report: (...places: Place[]) => void = () => {};
     vi.stubGlobal(
       "IntersectionObserver",
       class {
         constructor(private readonly tell: (entries: unknown[]) => void) {}
         observe(el: Element) {
           if (el.getAttribute("data-slot") !== "confirmation-title") return;
-          report = (isIntersecting, top) =>
-            this.tell([{ isIntersecting, boundingClientRect: { top }, rootBounds: { top: 56 } }]);
+          report = (...places) =>
+            this.tell(
+              places.map(([isIntersecting, top]) => ({
+                isIntersecting,
+                boundingClientRect: { top },
+                rootBounds: { top: 56 },
+              })),
+            );
         }
         disconnect() {}
       },
@@ -145,7 +154,7 @@ describe("the card of a waiting tool call", () => {
         "[data-slot=confirmation-actions] > button:not([data-decision])",
       );
     expect(start()).toBeNull();
-    await act(async () => report(false, -300));
+    await act(async () => report([true, 100], [false, -300]));
     expect(start()!.textContent).toBe(S.chat.approvalStart);
     const scrolled = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
     vi.spyOn(it, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -320, 300, 900));
@@ -153,10 +162,49 @@ describe("the card of a waiting tool call", () => {
     expect(scrolled).toHaveBeenCalledWith({ top: -320 - 56 });
     expect(document.activeElement).toBe(it);
     // Below what is in sight it has not been passed yet, and in sight there is nothing to say.
-    await act(async () => report(false, 900));
+    await act(async () => report([false, 900]));
     expect(start()).toBeNull();
-    await act(async () => report(true, 100));
+    await act(async () => report([false, -300], [true, 100]));
     expect(start()).toBeNull();
+  });
+
+  it("gives a long description three rows, and tells of the rest", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `This call is safe, reason ${i + 1}.`);
+    const it = await card("exec_command", { cmd: "rm -r notes", description: lines.join("\n") });
+    const [command, said] = it.querySelectorAll<HTMLElement>("[data-slot=code-block-content]");
+    expect(command!.textContent).toBe("rm -r notes");
+    expect(said!.getAttribute("aria-label")).toBe(S.chat.approvalSaid);
+    expect(said!.style.getPropertyValue("--rows")).toBe("3");
+    expect(slot(said!, "code-block-line")).toEqual(lines);
+    await unmountAll();
+    const short = await card("exec_command", { cmd: "ls", description: "List the files" });
+    expect(short.querySelectorAll("[data-slot=code-block-content]").length).toBe(1);
+  });
+
+  it("lays out a command and a path left to right, whatever is in them", async () => {
+    const it = await card("exec_command", {
+      cmd: "cat \u05d0/1 \u05d1/2",
+      workdir: "/\u05d0/1/\u05d1/2",
+    });
+    const ordered = [...it.querySelectorAll('[class*="unicode-bidi:bidi-override"]')];
+    expect(ordered.map((el) => el.textContent)).toEqual([
+      "cat \u05d0/1 \u05d1/2",
+      "/\u05d0/1/\u05d1/2",
+    ]);
+  });
+
+  it("keeps the row over the card in order, too", async () => {
+    const row = async (name: string, args: object) => {
+      const it = (await card(name, args)).closest("[data-slot=tool-call]")!;
+      return slot(it, "tool-target");
+    };
+    expect(await row("exec_command", { cmd: "ls", description: "Read a \u202enote" })).toEqual([
+      "Read a <U+202E>note",
+    ]);
+    await unmountAll();
+    expect(await row("write_file", { file_path: "a  b/\u202egpj.sh", content: "" })).toEqual([
+      "a  b/<U+202E>gpj.sh",
+    ]);
   });
 
   it("marks a character nobody would see, and says so", async () => {
