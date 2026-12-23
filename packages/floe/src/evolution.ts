@@ -217,6 +217,35 @@ export function evolutionTotal(
   return { from, to: last, max: total.max };
 }
 
+/** How a check came out, said by its two figures alone: "passed" would read as a mark of its own. */
+export type FloeCheckResult = "higher" | "same" | "lower";
+
+/**
+ * What a report may say of its check; undefined without both figures. A run that adopted nothing
+ * although the check held says none: one judge may have found the new version worse on it, and
+ * the report holds only the mean of both.
+ */
+export function evolutionCheckResult(props: FloeEvolutionProps): FloeCheckResult | undefined {
+  const { from, to, kind } = props.check ?? {};
+  if (from === undefined || to === undefined) return undefined;
+  const result = to > from ? "higher" : to < from ? "lower" : "same";
+  const held = result === "higher" || (result === "same" && kind === "sibling");
+  return held && props.outcome === "rolled_back" ? undefined : result;
+}
+
+/**
+ * Whether judges gave points without knowing which version wrote what: once a new version was
+ * held against the old one, on every criterion that no trial measured. A run that lost no points
+ * has reviewers of one answer and nothing to compare.
+ */
+export function judgedBlind({ phase, outcome, scores }: FloeEvolutionProps): boolean {
+  if (phase !== "done" || (outcome !== "improved" && outcome !== "rolled_back")) return false;
+  const criteria = scores.filter(({ total }) => !total);
+  return criteria.length === 0
+    ? scores.length > 0
+    : criteria.some(({ measured, unverified }) => !measured && !unverified);
+}
+
 /** The check fell although the task itself did not: the other reason a version is not adopted. */
 export const worseOnCheck = (props: FloeEvolutionProps): boolean => {
   const total = evolutionTotal(props);
@@ -231,13 +260,13 @@ const RUNNING: Record<FloeLang, Record<Exclude<FloeEvolutionPhase, "done">, stri
     baseline: "Self-evolution is running: doing the task as the Agent does it today.",
     review: "Self-evolution is running: scoring the first answer.",
     optimize: "Self-evolution is running: turning the lost points into a lesson.",
-    verify: "Self-evolution is running: testing the new version blind.",
+    verify: "Self-evolution is running: redoing the task and comparing both versions.",
   },
   zh: {
     baseline: "自进化进行中：先按现在的水平完成任务。",
     review: "自进化进行中：正在给初版评分。",
     optimize: "自进化进行中：把丢分的原因总结成经验。",
-    verify: "自进化进行中：正在盲测新版本。",
+    verify: "自进化进行中：正在带着经验重做，并比较两个版本。",
   },
 };
 
@@ -273,9 +302,10 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
     }
     case "rolled_back": {
       if (worseOnCheck(props)) {
+        const again = props.check?.kind === "retest";
         return zh
-          ? `本题得分更高${inside}，但没有通过检验题。${stays}`
-          : `It scored higher here${inside} but did not pass the check.${stays}`;
+          ? `本题得分更高${inside}，但${again ? "再测一次变低了" : "同类题变差了"}。${stays}`
+          : `It scored higher here${inside} but lower ${again ? "when tested again" : "on a similar task"}.${stays}`;
       }
       // With two judges a run can be refused although the mean rose and the check held.
       if (total !== null && total.to > total.from) {

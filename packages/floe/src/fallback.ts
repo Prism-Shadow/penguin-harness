@@ -4,7 +4,12 @@
  * control its current value) and nothing reads like markup.
  */
 import { FLOE_NAMES } from "./catalog.js";
-import { evolutionSentence, evolutionVersions } from "./evolution.js";
+import {
+  evolutionCheckResult,
+  evolutionSentence,
+  evolutionVersions,
+  judgedBlind,
+} from "./evolution.js";
 import { answerText, fieldsIn, type FloeField } from "./form.js";
 import { formatChange, formatFigure, UNKNOWN } from "./format.js";
 import { detectLang } from "./lang.js";
@@ -55,6 +60,11 @@ const WORDS = {
     change: "Change",
     notAdopted: "not adopted",
     check: { sibling: "Another task of the same kind", retest: "The same task again" },
+    checked: {
+      sibling: { higher: "higher", same: "not worse", lower: "worse" },
+      retest: { higher: "higher", same: "not higher", lower: "worse" },
+    },
+    blind: "The judges scored without knowing which version wrote each answer.",
     causes: "Why points were lost",
     skill: "Saved as the Skill",
     agentsMd: "Saved in AGENTS.md",
@@ -86,6 +96,11 @@ const WORDS = {
     change: "变化",
     notAdopted: "未采用",
     check: { sibling: "同类检验题", retest: "同题重测" },
+    checked: {
+      sibling: { higher: "提高了", same: "没有变差", lower: "变差了" },
+      retest: { higher: "提高了", same: "没有提高", lower: "变差了" },
+    },
+    blind: "评委打分时不知道每份结果出自哪个版本。",
     causes: "丢分原因",
     skill: "已保存为 Skill",
     agentsMd: "已写入 AGENTS.md",
@@ -452,10 +467,11 @@ class Writer {
       turnedDown.length === 0
         ? ""
         : `${words.reasons}${words.colon.trimEnd()}\n\n${turnedDown.join("\n")}`;
+    const result = evolutionCheckResult(props);
     const checked =
       check === undefined || (check.from === undefined && check.to === undefined)
         ? ""
-        : `${words.check[check.kind]}${check.name === undefined ? "" : words.note(check.name)}${words.colon}${this.figure(check.from ?? null, {})} → ${this.figure(check.to ?? null, {})} / ${this.figure(check.max, {})}`;
+        : `${words.check[check.kind]}${check.name === undefined ? "" : words.note(check.name)}${words.colon}${this.figure(check.from ?? null, {})} → ${this.figure(check.to ?? null, {})} / ${this.figure(check.max, {})}${result === undefined ? "" : words.note(words.checked[check.kind][result])}`;
     const why =
       causes.length === 0
         ? ""
@@ -468,6 +484,7 @@ class Writer {
       bold(evolutionSentence(props, this.lang)),
       table === "" || scores.length === 0 || tested ? "" : words.allOpinion(kept),
       table,
+      table !== "" && judgedBlind(props) ? words.blind : "",
       reasons,
       checked,
       why,
