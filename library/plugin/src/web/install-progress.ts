@@ -9,7 +9,7 @@
  * another machine (which fetches the package itself, later), only start; a plugin with nothing
  * for Agents has no `agents`; a package known to carry no server part has no `start`.
  *
- * The server reports a stage and, for a release channel's download alone, an amount. The bar
+ * The server reports a stage and, for a download it can measure, an amount. The bar
  * shows the amount where there is one and a live mark where there is not; it never invents one.
  * Within one attempt it only moves forward (`furthest`): a report that would put it behind where
  * it stands is not drawn.
@@ -98,10 +98,9 @@ export function installReading(
 ): InstallReading | null {
   if (progress != null) {
     const { received, total } = progress;
-    return {
-      step: "fetch",
-      value: total !== null && total > 0 ? Math.min(1, Math.max(0, received / total)) : null,
-    };
+    const known =
+      total !== null && Number.isFinite(total) && total > 0 && Number.isFinite(received);
+    return { step: "fetch", value: known ? clamp01(received / total) : null };
   }
   if (stage == null) return null;
   if (stage.stage === "checking") return { step: "check", value: null };
@@ -136,6 +135,9 @@ export function furthest(prev: BarPlace | null, next: BarPlace): BarPlace {
   if (next.value === null) return prev;
   return prev.value === null || next.value > prev.value ? next : prev;
 }
+
+/** The last whole percent reached. 0.29 times 100 is a hair under 29, so the hair is added back. */
+const wholePercent = (share: number): number => Math.floor(share * 100 + 1e-9);
 
 /** What the flow is doing, as the bar draws it. */
 export type InstallPhase = "before" | "running" | "failed" | "agents" | "done";
@@ -190,10 +192,8 @@ export function installStepWords(
   const words = S.plugins.installModel;
   if (progress != null) {
     if (!short) return words.downloadingNow;
-    const total = progress.total;
-    return S.plugins.downloading(
-      total !== null && total > 0 ? Math.floor((progress.received / total) * 100) : null,
-    );
+    const share = installReading(null, progress)?.value ?? null;
+    return S.plugins.downloading(share === null ? null : wholePercent(share));
   }
   const said = short ? words.stepShort : words;
   if (stage?.stage === "checking") return said.checking;
@@ -209,7 +209,8 @@ export function installStepWords(
 /** The amount beside the sentence: the percent of a known total, else the bytes so far. */
 export function installAmount(progress: DownloadProgress | null | undefined): string | null {
   if (progress == null) return null;
-  const { received, total } = progress;
-  if (total !== null && total > 0) return `${Math.floor((received / total) * 100)}%`;
-  return received > 0 ? formatBytes(received) : null;
+  const share = installReading(null, progress)?.value ?? null;
+  if (share !== null) return `${wholePercent(share)}%`;
+  const { received } = progress;
+  return Number.isFinite(received) && received > 0 ? formatBytes(received) : null;
 }

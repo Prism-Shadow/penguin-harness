@@ -105,6 +105,11 @@ export abstract class WorkbenchTaskRunner {
   /** `idle` / `running` / … of a Session. */
   abstract statusOf(sessionId: string): SessionStatus;
   /**
+   * Whether an idle Session owes no background results any more (the server's `Sessions`
+   * satisfies it): `sessionResult` takes a single final answer, so it reads `running` until then.
+   */
+  abstract isQuiescent(sessionId: string): boolean;
+  /**
    * Starts one turn, taking it as a queued follow-up when the Session is busy. Mirrors the
    * server's `ScheduleTaskRunner` (whose `input` is a list of `[scheduled_task]`-free user
    * records) — the service only reads `statusOf`, the pair keeps the port unambiguous

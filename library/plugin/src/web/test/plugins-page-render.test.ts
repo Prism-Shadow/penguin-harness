@@ -238,25 +238,27 @@ describe("a removable workbench plugin", () => {
 
 describe("a server module's card", () => {
   const words = en.plugins.installModel;
-  it("offers an admin Install on server for a market package, and leaves uninstalling to the detail", () => {
+  const { install } = en.skills;
+  const { fromServer, fromProject } = en.plugins.uninstallRun;
+  it("offers an admin Install for a market package, and leaves uninstalling to the detail", () => {
     const available = card(moduleRow("none", false), true);
-    expect(buttonText(available, `${words.installServer} sandbox-bwrap`)).toBe(words.installServer);
+    expect(buttonText(available, `${install} sandbox-bwrap`)).toBe(install);
     const listed = card(moduleRow("active", false), true);
     for (const html of [available, listed]) {
-      expect(buttonText(html, `${words.uninstallServer} sandbox-bwrap`)).toBeUndefined();
+      expect(buttonText(html, `${fromServer} · sandbox-bwrap`)).toBeUndefined();
     }
-    expect(buttonText(listed, `${words.installServer} sandbox-bwrap`)).toBeUndefined();
+    expect(buttonText(listed, `${install} sandbox-bwrap`)).toBeUndefined();
   });
 
-  it("offers an admin enabling a module the build ships, never uninstalling it, and leaves disabling to the detail", () => {
+  it("offers an admin Install for a module the build ships, never uninstalling it, and leaves removing it to the detail", () => {
     const available = card(moduleRow("none"), true);
-    expect(buttonText(available, `${words.enableModule} sandbox-bwrap`)).toBe(words.enableModule);
+    expect(buttonText(available, `${install} sandbox-bwrap`)).toBe(install);
     const listed = card(moduleRow("active"), true);
-    expect(buttonText(listed, `${words.disableModule} sandbox-bwrap`)).toBeUndefined();
+    expect(buttonText(listed, `${fromProject} · sandbox-bwrap`)).toBeUndefined();
     for (const html of [available, listed]) {
-      expect(buttonText(html, `${words.uninstallServer} sandbox-bwrap`)).toBeUndefined();
-      expect(buttonText(html, `${words.installServer} sandbox-bwrap`)).toBeUndefined();
+      expect(buttonText(html, `${fromServer} · sandbox-bwrap`)).toBeUndefined();
     }
+    expect(buttonText(listed, `${install} sandbox-bwrap`)).toBeUndefined();
   });
 
   it("holds a member's server control on a market package, saying only an admin changes the server", () => {
@@ -267,9 +269,7 @@ describe("a server module's card", () => {
     };
     const html = card(row, false);
     const tag =
-      new RegExp(`<button[^>]*aria-label="${words.installServer} sandbox-bwrap"[^>]*>`).exec(
-        html,
-      )?.[0] ?? "";
+      new RegExp(`<button[^>]*aria-label="${install} sandbox-bwrap"[^>]*>`).exec(html)?.[0] ?? "";
     // Held, yet it keeps the pointer: the reason is its hover sentence and its description.
     expect(tag).toContain('aria-disabled="true"');
     expect(tag).toContain(`aria-description="${words.adminOnly}"`);
@@ -278,8 +278,7 @@ describe("a server module's card", () => {
   it("shows a member its status and no way to change a module the build ships", () => {
     for (const state of ["none", "active"] as const) {
       const html = card(moduleRow(state), false);
-      expect(buttonText(html, `${words.enableModule} sandbox-bwrap`)).toBeUndefined();
-      expect(buttonText(html, `${words.disableModule} sandbox-bwrap`)).toBeUndefined();
+      expect(buttonText(html, `${fromProject} · sandbox-bwrap`)).toBeUndefined();
       expect(text(html)).toContain(
         state === "active" ? en.plugins.status.installed : en.plugins.status.available,
       );
@@ -293,9 +292,7 @@ describe("a server module's card", () => {
 describe("a library plugin's card", () => {
   it("offers any member quick start and installing it on Agents", () => {
     const html = card(libraryRow, false, { categoryTitle: "Office Productivity" });
-    expect(buttonText(html, `${en.plugins.installModel.installAgent} data-analysis`)).toBe(
-      en.plugins.installModel.installAgent,
-    );
+    expect(buttonText(html, `${en.skills.install} data-analysis`)).toBe(en.skills.install);
     expect(buttonText(html, `${en.skills.quickInvoke} data-analysis`)).toBe(en.skills.quickInvoke);
     expect(text(html)).toContain("v0.2.13");
   });
@@ -752,7 +749,7 @@ describe("a plugin's MCP servers", () => {
     expect(inLocale(StdioDisclosure, { plugins: [LIBRARY] })).toBe("");
   });
 
-  it("names the values an Agent's copy waits for in the detail, and offers its owner Set up and Uninstall", () => {
+  it("names the values an Agent's copy waits for in the detail, and offers its owner Set up and Remove from Agent", () => {
     const section = (isOwner: boolean) =>
       inLocale(InstalledOnSection, {
         rows: [
@@ -776,11 +773,12 @@ describe("a plugin's MCP servers", () => {
     expect(owner).toContain(
       `${en.plugins.mcpNeedsSetup(["MAIL_CLIENT_SECRET"])} · ${en.plugins.mcpSetUpWhere}`,
     );
-    expect(buttonText(owner, `${en.skills.uninstall} General Agent`)).toBe(en.skills.uninstall);
+    const { fromAgent } = en.plugins.uninstallRun;
+    expect(buttonText(owner, `${fromAgent} · General Agent`)).toBe(fromAgent);
     const member = section(false);
     expect(buttonText(member, `${en.plugins.setUp} General Agent`)).toBeUndefined();
-    // Uninstalling is the owner's alone: a member sees who has it and nothing more.
-    expect(buttonText(member, `${en.skills.uninstall} General Agent`)).toBeUndefined();
+    // Removing it is the owner's alone: a member sees who has it and nothing more.
+    expect(buttonText(member, `${fromAgent} · General Agent`)).toBeUndefined();
     expect(text(member)).toContain("General Agent");
     expect(member).toContain(
       `${en.plugins.mcpNeedsSetup(["MAIL_CLIENT_SECRET"])} · ${en.plugins.mcpSetUpByOwner}`,

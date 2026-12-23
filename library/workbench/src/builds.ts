@@ -79,7 +79,7 @@ export interface BuildsHost {
   assets(): string | null;
   platform(): IfaceTable & { hash?: string };
   /** The interfaces a new workbench is given types for. */
-  keys: readonly string[];
+  keys: readonly [host: string, main: string];
   web(): WebFiles;
   now(): Date;
   log(line: string): void;

@@ -60,6 +60,7 @@
 @import "./components/shell/dock-frame/dock-frame.css";
 @import "./components/feedback/agent-cursor/agent-cursor.css";
 @import "./components/feedback/driving-shield/driving-shield.css";
+@import "./components/showcase/store-action.css";
 @import "./cursors.css";
 @import "./animations.css";
 /* The showcase family's sheet (components/showcase/showcase.css), served in ui-base like the

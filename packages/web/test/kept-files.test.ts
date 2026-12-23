@@ -15,6 +15,7 @@
  * - Given a file whose bytes were not kept (no room, too old, crowded out by newer ones, a page
  *   closed before they were read), then the draft says its name, and nothing of it can be sent.
  * - Given a draft of another data root behind the same address, then its files stay away.
+ * - Given a recording, then it is back as one; a version without recordings finds a file.
  * - Given files that are still being written, then whoever waits for them goes on once they are
  *   down, or once it is known that there is no room.
  */
@@ -82,6 +83,7 @@ const ports: TrayPorts = {
     return { uploadId };
   },
   unstage: (uploadId) => void staged.delete(uploadId),
+  objectUrl: () => "blob:clip",
   revoke: () => {},
   readDataUrl: async () => "data:,",
   waitToRetry: async () => {},
@@ -148,6 +150,28 @@ describe("the files of an unsent message", () => {
     // By name, for a message whose composer is gone.
     await kept.forgetSent(tray.ids);
     expect(shown((await open()).tray)).toEqual([]);
+  });
+
+  it("are back as recordings when they were, to be played and sent as sound", async () => {
+    const before = await open();
+    before.tray.restore({ images: [], audio: ["data:audio/mpeg;base64,SUQz"], files: [] });
+    before.tray.addAudio(new File(["RIFF"], "recording.wav"), "audio/wav");
+    await settle();
+
+    const { tray } = await open();
+    const { audio, files } = tray.getSnapshot();
+    expect(audio.map(({ name, size, src }) => [name, size, src])).toEqual([
+      ["audio-1.mp3", 3, "data:audio/mpeg;base64,SUQz"],
+      ["recording.wav", 4, "blob:clip"],
+    ]);
+    expect(files).toEqual([]);
+    expect(await tray.audioParts()).toHaveLength(2);
+    // A version that knows no recordings finds files.
+    expect([...rows.values()].map((row) => row.kind)).toEqual(["file", "file"]);
+
+    tray.clearSent(tray.ids, null);
+    await settle();
+    expect((await open()).tray.isEmpty).toBe(true);
   });
 
   it("are waited for until they are written, or can't be", async () => {

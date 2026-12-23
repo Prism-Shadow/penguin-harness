@@ -454,6 +454,18 @@ export class Environment implements EnvironmentInterface {
     return this.subagentSessions.hasRunning();
   }
 
+  /** Whether a command or child that will report its completion is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
+  hasReportingBackgroundWork(opts: { hosted?: boolean } = {}): boolean {
+    const command = this.commandSessions
+      .list()
+      .some(({ session }) => session.running && session.hasExitReport);
+    return (
+      command ||
+      this.subagentSessions.hasReportingRound() ||
+      (opts.hosted !== false && this.subagentSessions.hasHostedRound())
+    );
+  }
+
   /** All live subagent child sessions, foreground-window ones included (see EnvironmentInterface.listBackgroundSubagents). */
   listBackgroundSubagents(): BackgroundSubagentInfo[] {
     return this.subagentSessions.listLive();

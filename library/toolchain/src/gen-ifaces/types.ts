@@ -9,10 +9,9 @@ export interface PluginTableFeature {
 
 export interface PluginTableDep {
   readonly package: string;
-  readonly range?: string;
+  readonly version: string;
   readonly when?: string;
   readonly features?: readonly string[];
-  readonly optional?: boolean;
 }
 
 /** Host-provided validators and schema helpers injected by `@prismshadow/penguin-core`. */
@@ -27,7 +26,8 @@ export interface GenIfacesHost {
   formatFeatureExpr(expr: unknown): string;
   isFeatureExprError(err: unknown): err is Error;
   readonly builtinPartitionValidators: Readonly<Record<string, (value: string) => boolean>>;
-  isValidDepPackageSpecifier(spec: string): boolean;
+  isValidDepPackageName(name: string): boolean;
+  isValidDepVersionConstraint(constraint: string): boolean;
   isValidFeatureIdent(name: string): boolean;
 }
 
@@ -103,7 +103,7 @@ export interface BrowserDecl {
 
 export interface NameResolvers {
   packageNameOf(fileName: string): string | null;
-  moduleNameOf(fileName: string): string;
+  namespaceOf(fileName: string): string;
   packageOf(fileName: string): string;
 }
 
@@ -115,8 +115,8 @@ export interface GenState {
   readonly errors: string[];
   readonly fatalErrors: string[];
   readonly table: Record<string, Record<string, unknown>>;
-  readonly exportAliases: Map<string, string>;
   readonly ownerByKey: Map<string, { id: string; loc: string }>;
+  readonly typeOwnerByKey: Map<string, { id: string; loc: string }>;
   readonly implementationDeps: string[];
   readonly types: Record<string, unknown>;
   readonly manifests: Record<string, ManifestEntry>;

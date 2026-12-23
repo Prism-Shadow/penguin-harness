@@ -38,6 +38,7 @@ import { NOTIFICATIONS_KEY } from "../notification-pref";
  * to prevent.
  */
 export const LAUNCHER_HIDDEN_KEY = "penguin.dock.launcherHidden";
+export const SEND_SHORTCUT_KEY = "penguin.sendShortcut";
 export const STEER_MODE_KEY = "penguin.steerMode";
 export const UPLOAD_ORIGINAL_KEY = "penguin.uploadOriginalImages";
 export const PLUGINS_LAYOUT_KEY = "penguin.pluginsLayout";
@@ -58,6 +59,7 @@ export type SyncedPrefField =
   | "notifications"
   | "launcherHidden"
   | "steerMode"
+  | "sendShortcut"
   | "uploadOriginalImages"
   | "pluginsLayout"
   | "background";
@@ -125,6 +127,7 @@ export const SYNCED_PREFS: readonly SyncedPref[] = [
   flag("notifications", NOTIFICATIONS_KEY),
   flag("launcherHidden", LAUNCHER_HIDDEN_KEY),
   token("steerMode", STEER_MODE_KEY),
+  token("sendShortcut", SEND_SHORTCUT_KEY),
   flag("uploadOriginalImages", UPLOAD_ORIGINAL_KEY),
   token("pluginsLayout", PLUGINS_LAYOUT_KEY),
   object("background", BACKGROUND_STORAGE_KEYS.settings),

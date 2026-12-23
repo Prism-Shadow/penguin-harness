@@ -434,6 +434,27 @@ describe("a page's overlays", () => {
     })
   })
 
+  describe.each(Object.entries(CLOSES))("a %s of the window itself", (_name, [slot, node, open]) => {
+    it("closes as a page is left, gives the focus to nothing, and opens again", async () => {
+      await draw(<>{node}<button id="other">Other</button></>, false)
+      await act(async () => open())
+      await settle()
+      expect(popup(slot)!.closest("[data-overlays]")).toBeNull()
+      expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
+      await move("left")
+      expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)
+      expect(document.activeElement).toBe(document.body)
+      await move("away")
+      await move("here")
+      expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)
+      // Those that a press opens.
+      if (/^\(\) => \{\s*\}$/.test(open.toString())) return
+      await act(async () => open())
+      await settle()
+      expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
+    })
+  })
+
   it("close a menu that is open in a dialog, and keep the dialog", async () => {
     await draw(
       <Dialog open>
@@ -487,6 +508,41 @@ describe("a page's overlays", () => {
       env.IS_REACT_ACT_ENVIRONMENT = true
     }
     expect(early).toEqual([false, false, false, false])
+  })
+
+  it.each(["a page", "the window"])("a menu of %s that its owner opens gives the focus back, also after it closed with a page", async (of) => {
+    let open!: (open: boolean) => void
+    function Menu() {
+      const [isOpen, setOpen] = React.useState(false)
+      open = setOpen
+      return (
+        <DropdownMenu open={isOpen} onOpenChange={setOpen}>
+          <DropdownMenuTrigger>More</DropdownMenuTrigger>
+          <DropdownMenuContent><DropdownMenuItem>One</DropdownMenuItem></DropdownMenuContent>
+        </DropdownMenu>
+      )
+    }
+    await draw(of === "a page" ? <Menu /> : <PageOverlaysProvider value={null}><Menu /></PageOverlaysProvider>)
+    const more = host.querySelector("button")!
+    const menu = () => document.querySelector('[role="menu"][data-open]')
+    const show = async () => {
+      more.focus()
+      await act(async () => open(true))
+      await act(async () => void (await new Promise((done) => setTimeout(done, 60))))
+      expect(menu()).not.toBeNull()
+    }
+    await show()
+    await move("left")
+    await move("away")
+    await move("here")
+    expect(menu()).toBeNull()
+    await show()
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
+      await new Promise((done) => setTimeout(done, 120))
+    })
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(more)
   })
 
   it("every portal of the kit's overlays goes through the page's layer", () => {
