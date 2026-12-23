@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** refactor
 - **Scope:** `library/bootstrap`, `library/plugin`
+- **PR:** [#2424](https://github.com/Prism-Shadow/penguin-harness/pull/2424)
 
 [Chinese](2026-12-23-share-package-installation.zh.md)
 
