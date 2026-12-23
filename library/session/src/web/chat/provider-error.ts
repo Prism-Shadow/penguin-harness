@@ -142,7 +142,7 @@ const SDK_WORDS =
   /^(?:status code \(no body\)|API error occurred\b|Unexpected Status or Content-Type\b)/i;
 /** The error code that core adds after a sentence without it; the provider may name a field like that. */
 const ADDED_CODE =
-  / \([a-z]+(?:_[a-z]+)*_(?:error|exceeded|found|quota|denied|parameter|value|request|api_key|unsupported|failed)\)$/;
+  / \([a-z]+(?:_[a-z]+)*_(?:error|exceeded|found|quota|denied|parameter|value|request|api_key|unsupported|failed|disabled|expired|reached|verification)\)$/;
 
 /**
  * The provider's sentence as a notice can show it, once and without a status, a code, a page or a
