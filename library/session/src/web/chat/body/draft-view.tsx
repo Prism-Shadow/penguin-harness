@@ -1110,13 +1110,17 @@ export function DraftView({
 
   // The machine's own link says when there is nothing to wait for. A read that failed is over too.
   const reachable = remoteLink === null || remoteLink === "unknown" || remoteLink === "connected";
+  const agentRead =
+    agents.length > 0
+      ? selectedAgent !== null && (thinkingLevel !== null || here.failed)
+      : workspaceMachine === null
+        ? !agentsLoading
+        : remoteAgentsFailure !== null;
   const detailsRead =
     !reachable ||
-    ((selectedAgent !== null ||
-      (workspaceMachine === null ? !agentsLoading : remoteAgentsFailure !== null)) &&
+    (agentRead &&
       modelsRead?.state !== "loading" &&
-      (shownMode !== null || target.failed || here.failed) &&
-      (selectedAgent === null || thinkingLevel !== null || here.failed));
+      (shownMode !== null || target.failed || here.failed));
 
   // The message box and its row, which the dashboard pins at the page's foot, where a conversation has it.
   const composer = (
