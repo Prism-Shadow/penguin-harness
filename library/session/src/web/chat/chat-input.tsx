@@ -2669,6 +2669,9 @@ export function ChatInput({
     // the list, and then the words go out as they are.
     const command = slashMatches.find((item) => item.cmd === text.trim());
     if (command) {
+      // The button may be off a moment later: the keyboard goes back to the text, or on to the
+      // list the command opens.
+      focusAfterSend(textareaRef.current);
       command.run();
       return;
     }

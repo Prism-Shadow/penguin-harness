@@ -250,6 +250,14 @@ test("/agent entered before the Agents are there opens their list and is not sen
   await page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
   await expect(text).toHaveValue("");
+  // One without a list leaves the keyboard in the text, though Send is off again.
+  await page.keyboard.press("Escape");
+  await text.click();
+  await page.keyboard.type("/goal");
+  await page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.locator("[data-pane]").getByText("目标模式")).toBeVisible();
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("");
   expect(socket.calls.filter((c) => c.method === "POST" && /\/tasks$/.test(c.path))).toEqual([]);
 });
 
