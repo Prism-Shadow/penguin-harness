@@ -2581,7 +2581,9 @@ export function ChatInput({
               label={
                 p.interrupt
                   ? S.chat.interruptQueuedItem(queuedSummary(p))
-                  : S.chat.followUpQueuedItem(queuedSummary(p))
+                  : compacting
+                    ? S.chat.compactingQueuedItem(queuedSummary(p))
+                    : S.chat.followUpQueuedItem(queuedSummary(p))
               }
               disabled={recallingId !== null || busy}
               {...(onRecallFollowUp
