@@ -11,4 +11,5 @@ Pressing Escape while you edited a command rule closed the whole Project setting
 ## Details
 
 - The same goes for a section or the block form of a ticket, and for the roll-back question in the version history. A ticket still asks before it drops your changes.
-- After Escape, the keyboard is back on the button that opened the editor.
+- If you opened the editor with the keyboard, the focus goes back to the button that opened it.
+- Holding Escape down closes only the editor.

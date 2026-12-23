@@ -147,6 +147,7 @@ describe("command policy: what a new rule does on a hit", () => {
     const onClose = vi.fn();
     await openSecurityPage(onClose);
     const edit = en.project.commandPolicyEditRuleNamed(FACTORY_RULE.name);
+    button(edit).focus();
     await click(button(edit));
     await type(field(en.project.commandPolicyRuleName), "another-name");
     await pressEscape();
@@ -159,6 +160,7 @@ describe("command policy: what a new rule does on a hit", () => {
     expect(dialogText()).toContain(FACTORY_RULE.name);
     expect(dialogText()).not.toContain("another-name");
 
+    button(en.project.commandPolicyAddRule).focus();
     await click(button(en.project.commandPolicyAddRule));
     await pressEscape();
     await waitForMotion(() => document.activeElement === button(en.project.commandPolicyAddRule));
