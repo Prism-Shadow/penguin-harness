@@ -5,6 +5,7 @@ import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { JS_ONLY, declarations } from "../../scripts/declarations.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
+import { buildWorkbenchCompiler } from "../../scripts/workbench-compiler.mjs";
 
 export default defineConfig({
   // Explicitly name entries to preserve subpath exports: "./api", "./lock",
@@ -115,6 +116,8 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
+    // The thread workbenches are compiled on, beside the bundle that starts it.
+    await buildWorkbenchCompiler(path.join(here, "dist"));
     if (!JS_ONLY) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

@@ -186,6 +186,8 @@ for (const app of dirs) {
     // it the app builds no plugin package, and nothing else fails.
     "dist/penguin-kit.js",
     "dist/server.js",
+    // The thread the server compiles workbenches on: without it every compile holds the server up.
+    "dist/workbench-compile-worker.mjs",
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
