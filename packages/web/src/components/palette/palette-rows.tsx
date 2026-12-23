@@ -426,7 +426,8 @@ const PaletteRow = memo(function PaletteRow({
       // kit-native: the kit's command items move the highlight among mounted rows; these are the few on screen
       role="option"
       aria-selected="false"
-      aria-describedby={item.detail === undefined ? section : `${section} ${id}-detail`}
+      // Its name is all it says; the group's may be scrolled away.
+      aria-describedby={section}
       // Only the rows on screen are in the page: these say where each stands among them all.
       aria-posinset={place}
       aria-setsize={of}
@@ -449,7 +450,6 @@ const PaletteRow = memo(function PaletteRow({
         </span>
         {/* Both stand there empty too: a row keeps its shape as it goes from one item to another. */}
         <span
-          id={`${id}-detail`}
           // On the highlight the muted ink is too pale for small print in one of the themes.
           className="min-w-0 grow basis-10 truncate text-xs text-muted-foreground group-aria-selected:text-foreground/75"
         >
