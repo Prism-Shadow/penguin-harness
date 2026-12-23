@@ -580,7 +580,7 @@ for (const [when, ms] of [
 ]) {
   test(`a picture and a diagram that come ${when} are read at full size`, async ({ page }) => {
     test.setTimeout(600_000);
-    // What draws the diagrams is loaded with the first one.
+    // What draws the diagrams is loaded with the first one of the page.
     await page.route(/mermaid[^/]*\.js/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, ms));
       await route.continue();
@@ -596,8 +596,16 @@ for (const [when, ms] of [
     const other = await conversation(page, projectId, "Aside", 1, 5);
     // The mock answers these words with a reply that shows the picture and the diagram.
     const sketched = await conversation(page, projectId, `${when} picture test`, 3, 40);
+    // Soon is a diagram nobody has seen, once an earlier one has brought what draws it.
+    const earlier =
+      when === "soon" ? await conversation(page, projectId, "late picture test", 1, 5) : null;
     await page.goto(`${BASE}/chat/${other}`);
     await expect(row(page, sketched)).toBeVisible();
+    if (earlier !== null) {
+      await open(page, earlier);
+      await expect(page.locator("[data-pane] svg[id^=pk-mermaid]")).toBeVisible();
+      await open(page, other);
+    }
     const reply = page.locator("[data-pane] [data-stream-block]").last();
     for (const visit of ["first", "second"]) {
       const { moved, seen } = await open(page, sketched, visit === "second");

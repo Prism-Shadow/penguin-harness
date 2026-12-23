@@ -316,7 +316,7 @@ const server = http.createServer((req, res) => {
             "Here is the sketch.",
             `![A sketch](/sketches/${pictured[1]}.svg)`,
             "And how it works:",
-            "```mermaid\nflowchart TD\n  A[Read] --> B[Think] --> C[Write]\n```",
+            `\`\`\`mermaid\nflowchart TD\n  A[Read ${pictured[1]}] --> B[Think] --> C[Write]\n\`\`\``,
             "That is all of it.",
           ].join("\n\n"),
         },
