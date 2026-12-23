@@ -1087,6 +1087,16 @@ test("the files a reply names are listed from the first frame", async ({ page })
 
   await page.goto(`${BASE}/chat/${other}`);
   await expect(row(page, report)).toBeVisible();
+  // The reply names its files in the font of code. That comes before anything on the page wants
+  // it: fetched with the reply, it moves the lines by the difference to the system's font.
+  const fonts = () =>
+    page.evaluate(() =>
+      [...document.fonts]
+        .filter((font) => font.status === "loaded")
+        .map((font) => font.family)
+        .join(),
+    );
+  await expect.poll(fonts).toContain("Mono");
   const card = page.locator("[data-pane] [data-slot=changes]").last();
   for (const visit of ["first", "second"]) {
     const { moved } = await open(page, report, visit === "second");
