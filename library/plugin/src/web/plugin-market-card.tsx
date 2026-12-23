@@ -152,9 +152,10 @@ export function MarketPluginCard({
   state = null,
 }: MarketPluginCardProps) {
   const progress = typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
-  // A cover card's title stretches over the whole card: a word with a hover note lies over it, or
-  // the pointer never reaches it and the note never shows. A press there still opens the card.
+  // For a word with a hover note: under a cover card's stretched title the pointer never reaches it
+  // and the note never shows. A press there still opens the card.
   const noted: Partial<Noted> =
+    // kit-native: over the title, on the layer of the card's own actions.
     layout === "cover" ? { className: "relative z-10 cursor-default", onClick: onOpen } : {};
   const actions =
     action === "pending" ? (

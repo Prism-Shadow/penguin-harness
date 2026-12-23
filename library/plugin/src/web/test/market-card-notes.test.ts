@@ -6,7 +6,7 @@
  */
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { MarketPluginCard } from "@prismshadow/penguin-library-plugin/web/plugin-market-card";
+import { MarketPluginCard } from "../plugin-market-card";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(unmountAll);
@@ -29,7 +29,9 @@ it("a word with a hover note lies over the card's title, and a press on it opens
     }),
   );
   const word = (text: string) =>
-    [...document.querySelectorAll<HTMLElement>("span")].find((el) => el.textContent === text && el.className.includes("z-10"));
+    [...document.querySelectorAll<HTMLElement>("span")].find(
+      (el) => el.textContent === text && el.className.includes("z-10"),
+    );
   for (const text of ["Office", "Incompatible"]) {
     onOpen.mockClear();
     expect(word(text), text).toBeDefined();

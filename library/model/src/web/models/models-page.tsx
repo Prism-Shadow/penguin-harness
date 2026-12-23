@@ -3206,10 +3206,9 @@ export function ModelCard({
     yellow: "text-warning",
     red: "text-destructive",
   };
-  /**
-   * For what has a hover note: it lies over the stretched title, or the pointer never reaches it
-   * and the note never shows. A press there still opens the card.
-   */
+  // For a word with a hover note: under the card's stretched title the pointer never reaches it and
+  // the note never shows. A press there still opens the card.
+  // kit-native: over the title, on the layer of the card's own actions.
   const noted = { className: "relative z-10 cursor-default", onClick: onOpen };
   /** A reading with its hover note; the note is also spoken, after the reading. */
   const reading = (note: string, body: ReactNode, className = "") => (
