@@ -3,9 +3,11 @@
 #
 # Usage: publish-release-to-oss.sh <release-dir> <tag> [update-pointer]
 #   update-pointer: true to name <tag> in the mirror's pointer to the newest version, which this
-#   script then does only if it is: latest.json for GitHub's current latest Release, rc.json (the
-#   same shape) for a release candidate that is the newest one GitHub lists. A candidate never
-#   touches latest.json.
+#   script then does only if it is: latest.json for GitHub's current latest Release,
+#   releases/rc.json (the same shape) for a release candidate that is the newest one GitHub lists.
+#   A candidate never touches latest.json. Its own pointer lies under releases/, which with
+#   latest.json is all the bucket lets the public read, and is a convenience: one that cannot be
+#   written leaves a warning, since what a candidate's user runs asks GitHub too.
 #
 # Required environment:
 #   OSS_BUCKET, OSS_REGION, OSS_ENDPOINT, OSS_PUBLIC_BASE_URL and temporary
@@ -358,7 +360,7 @@ done
 newest_tag() {
   case "$POINTER" in
     latest.json) gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName ;;
-    rc.json)
+    releases/rc.json)
       gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isPrerelease,isDraft \
         | jq -r '[.[] | select(.isPrerelease and (.isDraft | not)) | .tagName
             | select(test("^v[0-9]+[.][0-9]+[.][0-9]+-rc[.][0-9]+$"))]
@@ -368,7 +370,7 @@ newest_tag() {
 }
 
 case "$TAG" in
-  *-rc.*) POINTER=rc.json ;;
+  *-rc.*) POINTER=releases/rc.json ;;
   *) POINTER=latest.json ;;
 esac
 
@@ -400,12 +402,17 @@ if [ "$UPDATE_POINTER" = "true" ]; then
       tag: $tag,
       version: $version,
       releaseBaseUrl: $releaseBaseUrl
-    }' > "$WORK_DIR/$POINTER"
+    }' > "$WORK_DIR/pointer.json"
 
   POINTER_URI="oss://$OSS_BUCKET/$POINTER"
   echo "Updating the mirror's pointer: $POINTER_URI"
-  oss_cp "$WORK_DIR/$POINTER" "$POINTER_URI" "no-cache"
-  verify_remote_file "$WORK_DIR/$POINTER" "$POINTER_URI"
+  if [ "$POINTER" = "latest.json" ]; then
+    oss_cp "$WORK_DIR/pointer.json" "$POINTER_URI" "no-cache"
+    verify_remote_file "$WORK_DIR/pointer.json" "$POINTER_URI"
+  elif ! oss_cp "$WORK_DIR/pointer.json" "$POINTER_URI" "no-cache" \
+    || ! (verify_remote_file "$WORK_DIR/pointer.json" "$POINTER_URI"); then
+    echo "::warning::The mirror carries $TAG, but its pointer $POINTER could not be written. People on a candidate hear of $TAG from GitHub instead."
+  fi
 else
   echo "Leaving $POINTER as it is."
 fi

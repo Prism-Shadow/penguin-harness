@@ -1,8 +1,10 @@
 /**
  * The mirror's pointers, moved by the real script against a bucket that is a folder and a `gh`
  * that answers from a list of releases:
- * - a release that is GitHub's latest moves latest.json and leaves rc.json alone;
- * - a candidate moves rc.json and leaves latest.json alone, byte for byte;
+ * - a release that is GitHub's latest moves latest.json and leaves releases/rc.json alone;
+ * - a candidate moves releases/rc.json and leaves latest.json alone, byte for byte;
+ * - a candidate's pointer that cannot be written is said, and the mirror still succeeds; a
+ *   release's fails it;
  * - a re-run of an older candidate moves nothing: rc.10 is newer than rc.9, and publishing order
  *   does not decide it;
  * - asked not to move a pointer, it mirrors the assets only.
@@ -37,7 +39,7 @@ const DESKTOP = [
 ];
 
 /** A bucket, a release's assets, and the two commands the script calls, on PATH. */
-function fixture(releases) {
+function fixture(releases, { refuses = null } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-oss-"));
   roots.push(root);
   const bucket = path.join(root, "bucket");
@@ -55,6 +57,7 @@ const value = (flag) => args[args.indexOf(flag) + 1];
 const [from, to] = args[0] === "cp"
   ? [at(args[1]), at(args[2])]
   : [value("--body").slice(7), path.join(bucket, value("--key"))];
+if (to === ${JSON.stringify(refuses && path.join(bucket, refuses))}) process.exit(1);
 if (!fs.existsSync(from) || (args[0] === "api" && fs.existsSync(to))) process.exit(1);
 fs.mkdirSync(path.dirname(to), { recursive: true });
 fs.copyFileSync(from, to);`,
@@ -66,7 +69,7 @@ console.log(process.argv[3] === "list"
   ? JSON.stringify(releases)
   : releases.find((r) => !r.isPrerelease && !r.isDraft).tagName);`,
   );
-  const mirror = (tag, update = "true") => {
+  const attempt = (tag, update = "true") => {
     const assets = path.join(root, `assets-${tag}`);
     fs.rmSync(assets, { recursive: true, force: true });
     fs.mkdirSync(assets);
@@ -94,28 +97,32 @@ console.log(process.argv[3] === "list"
         GITHUB_REPOSITORY: "example/repo",
       },
     });
-    assert.equal(run.status, 0, run.stdout + run.stderr);
+    return { status: run.status, output: run.stdout + run.stderr };
+  };
+  const mirror = (tag, update) => {
+    const { status, output } = attempt(tag, update);
+    assert.equal(status, 0, output);
   };
   const read = (name) => {
     const file = path.join(bucket, name);
     return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   };
-  return { mirror, read };
+  return { attempt, mirror, read };
 }
 
 const release = (tagName, isPrerelease = false) => ({ tagName, isPrerelease, isDraft: false });
 
-it("a candidate moves rc.json and leaves the pointer releases follow as it was", () => {
+it("a candidate moves releases/rc.json and leaves the pointer releases follow as it was", () => {
   const { mirror, read } = fixture([release("v0.3.0-rc.1", true), release("v0.2.24")]);
   mirror("v0.2.24");
   const before = read("latest.json");
   assert.equal(JSON.parse(before).tag, "v0.2.24");
-  assert.equal(read("rc.json"), null);
+  assert.equal(read("releases/rc.json"), null);
 
   mirror("v0.3.0-rc.1");
 
   assert.equal(read("latest.json"), before);
-  assert.deepEqual(JSON.parse(read("rc.json")), {
+  assert.deepEqual(JSON.parse(read("releases/rc.json")), {
     schemaVersion: 1,
     tag: "v0.3.0-rc.1",
     version: "0.3.0-rc.1",
@@ -124,7 +131,7 @@ it("a candidate moves rc.json and leaves the pointer releases follow as it was",
   assert.equal(read("releases/v0.3.0-rc.1/install.sh"), "v0.3.0-rc.1 install.sh");
 });
 
-it("a late re-run of an older candidate never moves rc.json back", () => {
+it("a late re-run of an older candidate never moves the pointer back", () => {
   const { mirror, read } = fixture([
     release("v0.3.0-rc.9", true),
     release("plugins/2026-12", true),
@@ -134,7 +141,7 @@ it("a late re-run of an older candidate never moves rc.json back", () => {
   mirror("v0.3.0-rc.10");
   mirror("v0.3.0-rc.9");
 
-  assert.equal(JSON.parse(read("rc.json")).tag, "v0.3.0-rc.10");
+  assert.equal(JSON.parse(read("releases/rc.json")).tag, "v0.3.0-rc.10");
   assert.notEqual(read("releases/v0.3.0-rc.9/install.sh"), null);
 });
 
@@ -144,4 +151,15 @@ it("moves no pointer when it is not asked to", () => {
 
   assert.equal(read("latest.json"), null);
   assert.notEqual(read("releases/v0.2.23/install.sh"), null);
+});
+
+it("a candidate's pointer the bucket refuses costs a warning, a release's the job", () => {
+  const releases = [release("v0.3.0-rc.1", true), release("v0.2.24")];
+  const candidate = fixture(releases, { refuses: "releases/rc.json" });
+  const { status, output } = candidate.attempt("v0.3.0-rc.1");
+  assert.equal(status, 0, output);
+  assert.match(output, /^::warning::.*v0\.3\.0-rc\.1/m);
+  assert.notEqual(candidate.read("releases/v0.3.0-rc.1/install.sh"), null);
+
+  assert.notEqual(fixture(releases, { refuses: "latest.json" }).attempt("v0.2.24").status, 0);
 });

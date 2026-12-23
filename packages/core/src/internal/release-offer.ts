@@ -38,6 +38,16 @@ export function offeredVersion(current: string, newest: NewestVersions): string 
   return found === undefined || found === null ? running : normalizeVersion(found);
 }
 
+/** The newest of each line that two sources know of: one may have heard later than the other. */
+export function newestOf(a: NewestVersions, b: NewestVersions): NewestVersions {
+  const later = (x: string | null, y: string | null): string | null =>
+    x === null || (y !== null && compareVersions(y, x) > 0) ? y : x;
+  return {
+    release: later(a.release, b.release),
+    candidate: later(a.candidate, b.candidate),
+  };
+}
+
 /** One published release, as the GitHub API lists it. */
 export interface ListedRelease {
   version: string;

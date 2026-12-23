@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareVersions,
   isCandidateVersion,
+  newestOf,
   offeredVersion,
   readReleaseList,
 } from "../src/index.js";
@@ -47,6 +48,16 @@ describe("what a running version is offered", () => {
     ["0.3.0-rc.2", null, null, "0.3.0-rc.2"],
   ])("%s, with %s and %s out, is offered %s", (running, release, candidate, offered) => {
     expect(offeredVersion(running, { release, candidate })).toBe(offered);
+  });
+
+  it("counts the newest of each line when two sources differ or one knows nothing", () => {
+    const mirror = { release: "0.2.24", candidate: "0.3.0-rc.9" };
+    const github = { release: "0.2.23", candidate: "0.3.0-rc.10" };
+    const newest = { release: "0.2.24", candidate: "0.3.0-rc.10" };
+    expect(newestOf(mirror, github)).toEqual(newest);
+    expect(newestOf(github, mirror)).toEqual(newest);
+    expect(newestOf({ release: null, candidate: null }, mirror)).toEqual(mirror);
+    expect(newestOf(mirror, { release: "0.2.24", candidate: null })).toEqual(mirror);
   });
 
   it("only the published form is a candidate", () => {

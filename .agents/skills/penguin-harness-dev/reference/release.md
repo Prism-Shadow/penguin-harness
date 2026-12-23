@@ -162,6 +162,15 @@ A candidate is a version people can install to test before the release: `v0.3.0-
 signed builds included, so it takes as long as a release. Preparing one is optional; the
 rehearsal on the release branch stays either way.
 
+**Candidates start with [#2414](https://github.com/Prism-Shadow/penguin-harness/pull/2414).** A tag
+runs the workflow of its own commit, and the one before that change knows no candidates: it would
+publish `v0.3.0-rc.1` as the latest release, to everyone, on GitHub, npm and the mirror. So a branch
+cut earlier takes `main` first. Check it on the commit to be tagged:
+
+```sh
+git cat-file -e HEAD:scripts/publish-candidate-release.mjs && echo "may carry a candidate"
+```
+
 1. Work on `release/<version>`, the branch of step 1 above. `main` never carries a candidate's
    version, or every build of it would call itself one.
 2. Raise every version that release preparation raises (see "What changes") to `<version>-rc.<N>`,
@@ -178,8 +187,21 @@ nothing: candidates and the release's own number are independent. A job that fai
 is rerun on the same tag.
 
 What the workflow does differently is in the header of `release.yml`: a GitHub pre-release, npm's
-`rc` tag, the mirror's `rc.json`, and no `publish-own-plugins`. Afterwards, check that nothing
-released moved:
+`rc` tag and the mirror's `releases/rc.json`. Three things to know:
+
+- **The GitHub Release is a draft until it is complete.** The last step of the `release` job
+  publishes it once every file is attached. When the job fails before that, re-run it: it fills the
+  same draft. When the candidate is already public and something after it failed, dispatch the
+  workflow with the tag, which skips the build.
+- **The mirror's pointer may fail with a warning.** Whether the workflow's cloud role may write
+  `releases/rc.json` is not known before the first candidate. Without it nothing else fails, and
+  people on a candidate hear of the next one from GitHub.
+- **A plugin with its own version is published for good.** npm gets Computer Use under `rc`, at the
+  version the release will carry, so a later change to it needs the next version. The release then
+  finds it on npm and warns that npm's `latest` of it still names the old one; a maintainer moves it
+  with the command in that warning.
+
+Afterwards, check that nothing released moved:
 
 ```sh
 gh release view --repo Prism-Shadow/penguin-harness --json tagName   # still the last release
@@ -245,9 +267,11 @@ in the PR body:
   So their npm version is the release's, never the manifest's: a fix in `sandbox-bwrap` ships
   as `@penguinharness/sandbox-bwrap@<release>` (0.2.23, not 0.2.4), and an advisory names that.
 - A plugin listed in `scripts/lib/own-version-plugins.mjs` (`computer-use`) carries its own
-  version — leave it. The stamp and the npm chain skip it; the release job attaches its tarball to
-  the Release (`scripts/pack-own-plugins.mjs`), and `publish-own-plugins` publishes that file to
-  npm once the repository variable `NPM_TRUSTED_PUBLISHING` is `true`. Its version moves in the
+  version — leave it. The stamp and the npm chain skip it; the npm job packs and
+  publishes it before that chain, since the server and the CLI ask for it at an exact version, and
+  the release job attaches the same tarball to the Release (`scripts/pack-own-plugins.mjs`), which
+  `publish-own-plugins` compares with npm's. Both publish only while the repository variable
+  `NPM_TRUSTED_PUBLISHING` is `true`. Its version moves in the
   pull request that changes the package (`check-plugin-versions.mjs`), never at release.
 - An external built-in plugin (a `@penguinharness/*` package from another repository, pinned in
   `packages/server`, `packages/cli` and `packages/desktop`; `plugins/README.md`) is not on the

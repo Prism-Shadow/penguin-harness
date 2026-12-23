@@ -132,7 +132,11 @@ const CI_ONLY = new Map([
   // Run only by release.yml, on a tag; their suites run in style.
   ["scripts/release-channel.mjs", null],
   ["scripts/publish-release-to-oss.sh", null],
+  ["scripts/publish-candidate-release.mjs", null],
+  ["scripts/publish-own-plugins.sh", null],
   ["scripts/test/release-channel.test.mjs", null],
+  ["scripts/test/publish-candidate-release.test.mjs", null],
+  ["scripts/test/release-npm-publish.test.mjs", null],
   ["scripts/test/publish-release-to-oss.test.mjs", null],
 ]);
 /**

@@ -64,11 +64,13 @@ import {
   VERSION,
   compareVersions,
   isCandidateVersion,
+  newestOf,
   normalizeVersion,
   offeredVersion,
   readReleaseList,
   userAgent,
 } from "@prismshadow/penguin-core";
+import type { NewestVersions } from "@prismshadow/penguin-core";
 import type { Command } from "commander";
 import type { CliMessages, InstallerSource } from "../messages/index.js";
 import { terminalInput } from "@prismshadow/penguin-server/cli";
@@ -92,6 +94,9 @@ export const RELEASE_LIST_API = `https://api.github.com/repos/${REPO_SLUG}/relea
 /** Public roots shared with the stable installer entry point. */
 export const OSS_ORIGIN = "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com";
 export const OSS_RELEASE_ROOT = `${OSS_ORIGIN}/releases`;
+const OSS_LATEST_POINTER = "latest.json";
+/** Under `releases/`, which with `latest.json` is all the bucket lets the public read. */
+const OSS_CANDIDATE_POINTER = "releases/rc.json";
 export const GITHUB_RELEASE_ROOT = `https://github.com/${REPO_SLUG}/releases/download`;
 
 export type DownloadSource = "auto" | "oss" | "github";
@@ -312,7 +317,7 @@ function isReleaseTag(value: string): boolean {
   return /^v[0-9A-Za-z][0-9A-Za-z._-]*$/.test(value);
 }
 
-/** Validates OSS latest.json, or rc.json of the same shape, exactly like the public forwarders, including its fixed bucket base. */
+/** Validates OSS latest.json, or the candidate pointer of the same shape, exactly like the public forwarders, including its fixed bucket base. */
 export function parseOssLatestManifest(value: unknown): ResolvedRelease | null {
   if (typeof value !== "object" || value === null) return null;
   const manifest = value as {
@@ -365,9 +370,11 @@ export async function fetchLatestVersion(
 }
 
 /**
- * What the running candidate `current` moves to: the newest release, else the newest candidate,
- * else itself. The mirror answers with its two pointers, `latest.json` and `rc.json`; without the
- * second the release is still offered. GitHub answers with its release list.
+ * The tag offered to a running candidate: the release if one is newer, else the next candidate,
+ * else itself. `auto` asks the mirror and GitHub side by side and takes the newest either names:
+ * the mirror's candidate pointer may be missing, refused or behind, and the server's update check,
+ * whose notice the Web App's button acts on, has GitHub's word. A forced source is asked alone,
+ * and its failure is the command's; the mirror without a candidate pointer still names the release.
  */
 async function resolveForCandidate(
   source: DownloadSource,
@@ -375,34 +382,44 @@ async function resolveForCandidate(
   t: CliMessages,
   fetcher: FetchLike,
 ): Promise<ResolvedRelease> {
-  if (source !== "github") {
-    try {
-      const release = await fetchOssRelease("latest.json", t, fetcher);
-      const candidate = await fetchOssRelease("rc.json", t, fetcher).catch(() => null);
-      const version = offeredVersion(current, {
-        release: release.version,
-        candidate: candidate?.version ?? null,
-      });
-      return { version, tag: `v${version}`, discoveredFrom: "oss" };
-    } catch (error) {
-      if (source === "oss") throw error;
-    }
+  const askMirror = async (): Promise<NewestVersions> => {
+    const [release, candidate] = await Promise.all([
+      fetchOssRelease(OSS_LATEST_POINTER, t, fetcher),
+      fetchOssRelease(OSS_CANDIDATE_POINTER, t, fetcher).catch(() => null),
+    ]);
+    return { release: release.version, candidate: candidate?.version ?? null };
+  };
+  const askGitHub = async (): Promise<NewestVersions> => {
+    const listed = readReleaseList(await fetchReleasesApi(RELEASE_LIST_API, t, fetcher));
+    if (listed === null) throw new Error(t.update.apiMalformed());
+    return {
+      release: listed.release?.version ?? null,
+      candidate: listed.candidate?.version ?? null,
+    };
+  };
+  const nothing: NewestVersions = { release: null, candidate: null };
+  const [mirror, github] = await Promise.allSettled([
+    source === "github" ? nothing : askMirror(),
+    source === "oss" ? nothing : askGitHub(),
+  ]);
+  if (mirror.status === "rejected" && source === "oss") throw mirror.reason;
+  if (github.status === "rejected" && (source === "github" || mirror.status === "rejected")) {
+    throw github.reason;
   }
-  const newest = readReleaseList(await fetchReleasesApi(RELEASE_LIST_API, t, fetcher));
-  if (newest === null) throw new Error(t.update.apiMalformed());
-  const version = offeredVersion(current, {
-    release: newest.release?.version ?? null,
-    candidate: newest.candidate?.version ?? null,
-  });
-  return { version, tag: `v${version}`, discoveredFrom: "github" };
+  const byMirror = mirror.status === "fulfilled" ? mirror.value : nothing;
+  const byGitHub = github.status === "fulfilled" ? github.value : nothing;
+  const version = offeredVersion(current, newestOf(byMirror, byGitHub));
+  // The mirror serves a version once its own pointer names it; one only GitHub names is GitHub's.
+  const onMirror = [byMirror.release, byMirror.candidate].includes(version);
+  return { version, tag: `v${version}`, discoveredFrom: onMirror ? "oss" : "github" };
 }
 
 /**
  * Resolves and validates one of the mirror's pointers: `latest.json` names the newest release,
- * `rc.json` the newest candidate. Callers decide whether failure is strict.
+ * `releases/rc.json` the newest candidate. Callers decide whether failure is strict.
  */
 export async function fetchOssRelease(
-  pointer: "latest.json" | "rc.json",
+  pointer: typeof OSS_LATEST_POINTER | typeof OSS_CANDIDATE_POINTER,
   t: CliMessages,
   fetcher: FetchLike = fetch,
 ): Promise<ResolvedRelease> {
@@ -440,7 +457,7 @@ export async function resolveRelease(
 
   if (source !== "github") {
     try {
-      return await fetchOssRelease("latest.json", t, fetcher);
+      return await fetchOssRelease(OSS_LATEST_POINTER, t, fetcher);
     } catch (error) {
       if (source === "oss") throw error;
     }

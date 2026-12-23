@@ -507,13 +507,19 @@ describe("an app that runs a release candidate", () => {
     expect(await target("0.3.0-rc.2", { [RELEASE_LIST_API]: { status: 403 } })).toBeNull();
   });
 
-  it("stays pinned to that target when the source test is inconclusive or the mirror is out", async () => {
+  it("is pinned to the newest candidate either source names, the source test being inconclusive", async () => {
     const pinned = {
       kind: "pinned",
       primaryUrl: githubFeedUrl("v0.3.0-rc.2"),
       fallbackUrl: ossFeedUrl("v0.3.0-rc.2"),
     };
-    for (const routes of [pointers("0.2.24", "0.3.0-rc.2"), list("v0.3.0-rc.2", "v0.2.24")]) {
+    const onGitHub = list("v0.3.0-rc.2", "v0.2.24");
+    for (const routes of [
+      pointers("0.2.24", "0.3.0-rc.2"),
+      onGitHub,
+      { ...onGitHub, ...pointers("0.2.24", null) },
+      { ...onGitHub, ...pointers("0.2.24", "0.3.0-rc.1") },
+    ]) {
       const { decision } = await runSelection(routes, [], "win32", "x64", 60_000, "0.3.0-rc.1");
       expect(await decision).toEqual(pinned);
     }

@@ -306,35 +306,63 @@ describe("release source selection", () => {
     const resolved = async (current: string, answers: Record<string, unknown>) =>
       (await resolveRelease("auto", undefined, current, t, serve(answers).fetcher)).tag;
 
+    const mirror = (release: string, candidate?: string) => ({
+      [`${ossOrigin}/latest.json`]: pointer(release),
+      ...(candidate && { [`${ossOrigin}/releases/rc.json`]: pointer(candidate) }),
+    });
+    const github = (...tags: string[]) => ({
+      [list]: tags.map((tag) => ({ tag_name: tag, prerelease: tag.includes("-rc.") })),
+    });
+
     it("moves to the next candidate, then to the release, and stays when neither is newer", async () => {
-      const mirror = (release: string, candidate: string) => ({
-        [`${ossOrigin}/latest.json`]: pointer(release),
-        [`${ossOrigin}/rc.json`]: pointer(candidate),
-      });
       expect(await resolved("0.3.0-rc.1", mirror("0.2.24", "0.3.0-rc.2"))).toBe("v0.3.0-rc.2");
       expect(await resolved("0.3.0-rc.2", mirror("0.3.0", "0.3.0-rc.2"))).toBe("v0.3.0");
       expect(await resolved("0.3.0-rc.2", mirror("0.2.24", "0.3.0-rc.2"))).toBe("v0.3.0-rc.2");
     });
 
-    it("still hears of the release when the mirror has no candidate pointer", async () => {
-      expect(await resolved("0.3.0-rc.2", { [`${ossOrigin}/latest.json`]: pointer("0.3.0") })).toBe(
-        "v0.3.0",
-      );
+    it("hears of the next candidate from GitHub when the mirror cannot name it or is behind", async () => {
+      const onGitHub = github("v0.3.0-rc.3", "v0.2.24");
+      for (const byMirror of [{}, mirror("0.2.24"), mirror("0.2.24", "0.3.0-rc.2")]) {
+        await expect(
+          resolveRelease(
+            "auto",
+            undefined,
+            "0.3.0-rc.1",
+            t,
+            serve({ ...onGitHub, ...byMirror }).fetcher,
+          ),
+        ).resolves.toEqual({ version: "0.3.0-rc.3", tag: "v0.3.0-rc.3", discoveredFrom: "github" });
+      }
     });
 
-    it("asks GitHub's list when the mirror is out, or when GitHub is the chosen source", async () => {
-      const answers = {
-        [list]: [
-          { tag_name: "v0.3.0-rc.2", prerelease: true },
-          { tag_name: "v0.2.24", prerelease: false },
-        ],
-      };
-      expect(await resolved("0.3.0-rc.1", answers)).toBe("v0.3.0-rc.2");
-      const github = serve(answers);
+    it("downloads from the mirror what the mirror names, GitHub's word being no newer", async () => {
+      const both = { ...github("v0.3.0-rc.2", "v0.2.24"), ...mirror("0.2.24", "0.3.0-rc.2") };
       await expect(
-        resolveRelease("github", undefined, "0.3.0-rc.1", t, github.fetcher),
-      ).resolves.toMatchObject({ tag: "v0.3.0-rc.2", discoveredFrom: "github" });
-      expect(github.calls).toEqual([list]);
+        resolveRelease("auto", undefined, "0.3.0-rc.1", t, serve(both).fetcher),
+      ).resolves.toMatchObject({ tag: "v0.3.0-rc.2", discoveredFrom: "oss" });
+    });
+
+    it("asks a forced source alone, which without a candidate pointer still names the release", async () => {
+      const answers = { ...github("v0.3.0-rc.2", "v0.2.24"), ...mirror("0.3.0") };
+      const bySource = async (source: "oss" | "github") => {
+        const { calls, fetcher } = serve(answers);
+        const { tag } = await resolveRelease(source, undefined, "0.3.0-rc.1", t, fetcher);
+        return { tag, askedGitHub: calls.includes(list), askedMirror: calls.length > 1 };
+      };
+      expect(await bySource("oss")).toEqual({
+        tag: "v0.3.0",
+        askedGitHub: false,
+        askedMirror: true,
+      });
+      expect(await bySource("github")).toEqual({
+        tag: "v0.3.0-rc.2",
+        askedGitHub: true,
+        askedMirror: false,
+      });
+    });
+
+    it("fails with GitHub's reason when no source answers", async () => {
+      await expect(resolved("0.3.0-rc.1", {})).rejects.toThrow(t.update.apiFailed(404));
     });
   });
 

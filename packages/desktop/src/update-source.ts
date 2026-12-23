@@ -16,15 +16,21 @@
  * for the next `-rc` alone and never finds the release.
  */
 import { createHash } from "node:crypto";
-import { isCandidateVersion, offeredVersion, readReleaseList } from "@prismshadow/penguin-core";
+import {
+  isCandidateVersion,
+  newestOf,
+  offeredVersion,
+  readReleaseList,
+  type NewestVersions,
+} from "@prismshadow/penguin-core";
 
 export const OSS_ORIGIN = "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com";
 export const OSS_RELEASE_ROOT = `${OSS_ORIGIN}/releases`;
 export const GITHUB_RELEASE_ROOT =
   "https://github.com/Prism-Shadow/penguin-harness/releases/download";
 export const OSS_LATEST_JSON_URL = `${OSS_ORIGIN}/latest.json`;
-/** The mirror's newest release candidate, in latest.json's shape. */
-export const OSS_CANDIDATE_JSON_URL = `${OSS_ORIGIN}/rc.json`;
+/** The mirror's newest release candidate, in latest.json's shape, where the public may read it. */
+export const OSS_CANDIDATE_JSON_URL = `${OSS_RELEASE_ROOT}/rc.json`;
 /** The recent releases, candidates included: asked only by an app that runs a candidate. */
 export const RELEASE_LIST_API =
   "https://api.github.com/repos/Prism-Shadow/penguin-harness/releases?per_page=20";
@@ -136,16 +142,46 @@ async function readOssPointer(fetchFn: FetchFn, url: string): Promise<string | n
   }
 }
 
+/** What the mirror's two pointers name for a candidate's app; null when it cannot name a release. */
+async function readOssPointers(fetchFn: FetchFn): Promise<NewestVersions | null> {
+  const [release, candidate] = await Promise.all([
+    readOssPointer(fetchFn, OSS_LATEST_JSON_URL),
+    readOssPointer(fetchFn, OSS_CANDIDATE_JSON_URL),
+  ]);
+  return release === null ? null : { release, candidate };
+}
+
+/** What GitHub's release list names; null when it cannot be read. */
+async function readGitHubList(fetchFn: FetchFn): Promise<NewestVersions | null> {
+  try {
+    const response = await fetchFn(RELEASE_LIST_API, {
+      headers: { accept: "application/vnd.github+json" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return null;
+    const listed = readReleaseList(
+      JSON.parse(new TextDecoder().decode(await response.arrayBuffer())),
+    );
+    if (listed === null) return null;
+    return {
+      release: listed.release?.version ?? null,
+      candidate: listed.candidate?.version ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The tag an app running `current` should be on, by the mirror's word: `latest.json` for a
- * release; for a candidate, whichever of `latest.json` and `rc.json` is offered to it (core's
- * release-offer.ts). Null when the mirror cannot say, which an unreadable `rc.json` alone is not.
+ * release; for a candidate, whichever of `latest.json` and `releases/rc.json` is offered to it
+ * (core's release-offer.ts). Null when the mirror cannot say, which an unreadable candidate
+ * pointer alone is not.
  */
 export async function resolveOssTag(fetchFn: FetchFn, current: string): Promise<string | null> {
-  const release = await readOssPointer(fetchFn, OSS_LATEST_JSON_URL);
-  if (release === null || !isCandidateVersion(current)) return release;
-  const candidate = await readOssPointer(fetchFn, OSS_CANDIDATE_JSON_URL);
-  return `v${offeredVersion(current, { release, candidate })}`;
+  if (!isCandidateVersion(current)) return readOssPointer(fetchFn, OSS_LATEST_JSON_URL);
+  const newest = await readOssPointers(fetchFn);
+  return newest === null ? null : `v${offeredVersion(current, newest)}`;
 }
 
 /** The tag an app running the candidate `current` should be on, by GitHub's release list; null when it cannot say. */
@@ -153,23 +189,20 @@ export async function resolveGitHubCandidateTag(
   fetchFn: FetchFn,
   current: string,
 ): Promise<string | null> {
-  try {
-    const response = await fetchFn(RELEASE_LIST_API, {
-      headers: { accept: "application/vnd.github+json" },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) return null;
-    const newest = readReleaseList(
-      JSON.parse(new TextDecoder().decode(await response.arrayBuffer())),
-    );
-    if (newest === null) return null;
-    return `v${offeredVersion(current, {
-      release: newest.release?.version ?? null,
-      candidate: newest.candidate?.version ?? null,
-    })}`;
-  } catch {
-    return null;
-  }
+  const newest = await readGitHubList(fetchFn);
+  return newest === null ? null : `v${offeredVersion(current, newest)}`;
+}
+
+/**
+ * The same for a candidate's app that has both sources to choose from: they are asked side by
+ * side and the newest either names counts, since the mirror's candidate pointer may be missing,
+ * refused or behind GitHub, and GitHub may be out of reach.
+ */
+async function resolveCandidateTag(fetchFn: FetchFn, current: string): Promise<string | null> {
+  const [mirror, github] = await Promise.all([readOssPointers(fetchFn), readGitHubList(fetchFn)]);
+  if (mirror === null && github === null) return null;
+  const nothing: NewestVersions = { release: null, candidate: null };
+  return `v${offeredVersion(current, newestOf(mirror ?? nothing, github ?? nothing))}`;
 }
 
 /**
@@ -332,7 +365,8 @@ export async function selectAutoUpdateFeed(
   opts: SelectAutoUpdateFeedOptions,
 ): Promise<FeedDecision> {
   const { fetchFn, platform, arch, current, log } = opts;
-  const deadlineMs = Date.now() + (opts.budgetMs ?? SPEED_PROBE_TOTAL_TIMEOUT_SECONDS * 1000);
+  const budgetMs = opts.budgetMs ?? SPEED_PROBE_TOTAL_TIMEOUT_SECONDS * 1000;
+  let deadlineMs = Date.now() + budgetMs;
   const candidate = isCandidateVersion(current);
   let tag: string | null = null;
 
@@ -346,9 +380,10 @@ export async function selectAutoUpdateFeed(
   const assetName = desktopUpdateAssetName(platform, arch);
   if (assetName === null) return inconclusive();
 
-  tag = await resolveOssTag(fetchFn, current);
-  if (tag === null && candidate) tag = await resolveGitHubCandidateTag(fetchFn, current);
+  tag = await (candidate ? resolveCandidateTag : resolveOssTag)(fetchFn, current);
   if (tag === null) return inconclusive();
+  // Asking GitHub for the candidates may take as long as the budget where it cannot be reached.
+  if (candidate) deadlineMs = Date.now() + budgetMs;
 
   const manifest = await loadReleaseDownloadManifest({ fetchFn, tag, assetName, deadlineMs });
   if (manifest === null) return inconclusive();

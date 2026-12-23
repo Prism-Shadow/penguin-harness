@@ -129,7 +129,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const facts = card("data-analysis");
   const openAction = facts.getByRole("button", { name: "打开 数据分析" });
   await expect(facts.locator("[data-store-meta]")).toContainText(
-    /v\d+\.\d+\.\d+ · \d+ 个 Agent 在用/,
+    /v\d+\.\d+\.\d+(-rc\.\d+)? · \d+ 个 Agent 在用/,
   );
   await expect(openAction).toBeEnabled();
   await expect(
