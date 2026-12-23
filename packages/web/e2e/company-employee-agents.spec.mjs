@@ -157,8 +157,10 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
   // The desk row is there, marked, and opens nothing — not the dead desk, not the latest
   // development conversation.
   const sidebar = page.getByRole("complementary");
-  const ghostRow = sidebar.getByRole("button", { name: `${GHOST} 的工位 · Agent 已删除` });
-  await expect(ghostRow).toHaveAttribute("aria-disabled", "true");
+  const ghostRow = sidebar.getByRole("button", {
+    name: `${GHOST} · Agent 已删除，无法打开工位`,
+  });
+  await expect(ghostRow).toBeDisabled();
   await ghostRow.click({ force: true });
   await expect(page).toHaveURL(new RegExp(`/org/${projectId}/${ORG}/chart$`));
 
