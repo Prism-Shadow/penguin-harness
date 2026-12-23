@@ -77,7 +77,7 @@ import {
   resumeTrace,
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
-import { WorkspaceMissingError, workspaceTrouble } from "./workspace-access.js";
+import { assertWorkspace } from "./workspace-access.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
@@ -940,10 +940,9 @@ export class Agent {
       );
     }
 
-    // The Workspace carries over from the original Session and must still be usable (throw if not, never auto-create).
+    // The Workspace carries over from the original Session and must still be there (throw if not, never auto-create).
     const workspaceDir = relocatedWorkspace(this.state.root, meta.workspace);
-    const trouble = await workspaceTrouble(workspaceDir);
-    if (trouble !== null) throw new WorkspaceMissingError(workspaceDir, trouble);
+    await assertWorkspace(workspaceDir);
 
     // The Model carries over from the Trace (the latest file's paired reference, or the target
     // of a completed switch whose session_update is still pending there — the next context

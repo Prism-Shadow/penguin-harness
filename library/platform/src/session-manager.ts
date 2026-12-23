@@ -68,6 +68,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
+  assertWorkspace,
   createAgent,
   findLatestTraceFile,
   getModel,
@@ -82,10 +83,9 @@ import {
   tracesDir,
   updatedModel,
   userText,
-  WorkspaceMissingError,
-  workspaceTrouble,
 } from "@prismshadow/penguin-core";
 import type {
+  WorkspaceMissingError,
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -388,11 +388,10 @@ export function createCoreSessionLoader(
       // No Trace (created but never run, and the runtime object is gone since): self-heal
       // rebuild under the row's own id — a new one would leave behind everything keyed by the
       // old (a messaging binding whose replies would never go out, a terminal, the client's
-      // route). A Workspace that can't be used → 409.
-      const trouble = await workspaceTrouble(row.workspace);
-      if (trouble !== null) {
-        throw toUnrecoverableError(new WorkspaceMissingError(row.workspace, trouble));
-      }
+      // route). A Workspace that isn't there → 409.
+      await assertWorkspace(row.workspace).catch((err: unknown) => {
+        throw toUnrecoverableError(err, "workspace_missing");
+      });
       // The source this process recorded at creation, else the one the row stands for: the
       // organization runtime's are `company`, the Agent API's `api` (unrunSource), the list's
       // reading of the same row.
@@ -438,11 +437,11 @@ export function createCoreSessionLoader(
 }
 
 /** A plain Error thrown by core recovery/self-heal rebuild → 409 (preserving the original, actionable message). */
-function toUnrecoverableError(err: unknown): HttpError {
+function toUnrecoverableError(err: unknown, code = "session_unrecoverable"): HttpError {
   if (err instanceof HttpError) return err;
   return new HttpError(
     409,
-    "session_unrecoverable",
+    code,
     err instanceof Error ? err.message : String(err),
     undefined,
     // By name: a hot reload may leave the error and this module on two copies of core.
