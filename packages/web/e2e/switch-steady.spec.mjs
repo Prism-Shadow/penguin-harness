@@ -1087,6 +1087,16 @@ test("the files a reply names are listed from the first frame", async ({ page })
 
   await page.goto(`${BASE}/chat/${other}`);
   await expect(row(page, report)).toBeVisible();
+  // The reply names its files in the font of code. That comes before anything on the page wants
+  // it: fetched with the reply, it moves the lines by the difference to the system's font.
+  const fonts = () =>
+    page.evaluate(() =>
+      [...document.fonts]
+        .filter((font) => font.status === "loaded")
+        .map((font) => font.family)
+        .join(),
+    );
+  await expect.poll(fonts).toContain("Mono");
   const card = page.locator("[data-pane] [data-slot=changes]").last();
   for (const visit of ["first", "second"]) {
     const { moved } = await open(page, report, visit === "second");
@@ -1153,7 +1163,11 @@ for (const [when, ms] of [
     for (const visit of ["first", "second"]) {
       const { moved, seen } = await open(page, sketched, visit === "second");
       if (when === "soon" || visit === "second") expect(moved, `${visit} visit`).toEqual([]);
-      const under = seen.map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      // A first visit may still be reading its messages in the first frames, with no row to measure.
+      const under = seen
+        .filter(({ reading }) => !reading)
+        .map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      expect(under.length, "frames with the text there").toBeGreaterThan(0);
       expect(Math.max(...under) - Math.min(...under), "the text under them").toBeLessThanOrEqual(1);
 
       const sketch = await reply.locator('img[alt="A sketch"]').boundingBox();

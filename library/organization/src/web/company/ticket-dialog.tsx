@@ -142,6 +142,8 @@ import {
   useTheme,
   toastApiError,
   failureNode,
+  focusFirstInvalid,
+  inOpenDialog,
 } from "@prismshadow/penguin-web/internal";
 
 import { formatOrgMoney } from "./budget-input";
@@ -363,15 +365,6 @@ function TicketDialog({
     sectionTried && editing === "block" && blockDraft.reason.trim() === ""
       ? S.company.tickets.blockReasonMissing
       : undefined;
-  /** After a check found a problem: the caret goes to the field that now says so. */
-  const focusProblem = () =>
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(
-          '[data-slot="sheet-content"] [aria-invalid="true"], [data-slot="dialog-content"] [aria-invalid="true"]',
-        )
-        ?.focus(),
-    );
   // The sheet's own scope: its close, a section's Cancel and a swap of the ticket ask about the
   // open section, and nothing on the page beneath.
   const scope = `ticket-dialog:${projectId}/${orgId}`;
@@ -453,7 +446,7 @@ function TicketDialog({
     if (detail === null || !sectionDirty) return;
     if (!sectionValid) {
       setSectionTried(true);
-      focusProblem();
+      focusFirstInvalid();
       return;
     }
     const body = pendingUpdate;
@@ -474,7 +467,7 @@ function TicketDialog({
     if (detail === null || busy) return;
     if (blockDraft.reason.trim() === "") {
       setSectionTried(true);
-      focusProblem();
+      focusFirstInvalid();
       return;
     }
     const by = blockDraft.by.trim();
@@ -1525,13 +1518,7 @@ export function MoveTicketConfirm({
               // under its box, and the caret goes there.
               if (needsReason && reason.trim() === "") {
                 setTried(true);
-                requestAnimationFrame(() =>
-                  document
-                    .querySelector<HTMLElement>(
-                      '[data-slot="alert-dialog-content"] textarea, [data-slot="alert-dialog-content"] input',
-                    )
-                    ?.focus(),
-                );
+                requestAnimationFrame(() => inOpenDialog("textarea, input")?.focus());
                 return;
               }
               onConfirm(reason);

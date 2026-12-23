@@ -174,21 +174,24 @@ test("no built-in theme transitions a page change, and a pack that moves pages d
       data: { themeId, initialPasswordBannerDismissed: true },
     });
     await page.goto("/agents");
+    // The account's theme came in on the window's own fade, which is no page's.
     await expect(page.locator("html")).toHaveAttribute("data-theme", themeId);
+    const before = await started();
     const apps = nav(page, "/apps");
     await apps.click();
     await expect(apps).toHaveAttribute("aria-current", "page");
     // The next page is on screen; a transition would have been asked for on the click.
     await expect(page.locator("[data-page-viewport]")).toBeVisible();
-    expect(await started(), themeId).toBe(0);
+    expect(await started(), themeId).toBe(before);
   }
 
-  // The same click under a pack's page motion does start one, so the zeros above are not a
+  // The same click under a pack's page motion does start one, so the counts above are not of a
   // transition that could never start.
   await givePagesMotion(page);
+  const before = await started();
   await nav(page, "/agents").click();
   await expect(page).toHaveURL(/\/agents$/);
-  await expect.poll(started).toBe(1);
+  await expect.poll(started).toBe(before + 1);
 });
 
 test("switching Agent settings tabs and Plugins sub-pages starts no transition", async ({

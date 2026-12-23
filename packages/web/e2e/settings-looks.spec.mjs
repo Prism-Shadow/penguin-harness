@@ -176,58 +176,62 @@ for (const themeId of THEMES) {
 
 for (const width of [1440, 1024, 390, 320]) {
   for (const textSize of ["m", "xl"]) {
-    test(`Appearance: a choice of short words is whole at ${width}, ${textSize}`, async ({
-      page,
-    }) => {
+    test(`Appearance: a choice by pictures is whole at ${width}, ${textSize}`, async ({ page }) => {
       for (const lang of ["zh", "en"]) {
         await open(page, "appearance", { width, textSize, lang });
-        const groups = await page.locator(`${PAGE} [data-slot=segmented]`).evaluateAll((all) =>
-          all.map((well) => {
-            const { box, lines } = window.look;
-            const row = well.closest("[data-slot=item]");
-            const card = getComputedStyle(row);
-            const at = box(well);
-            const label = box(row.querySelector("[data-slot=item-content]"));
-            const edge = box(row).right - parseFloat(card.paddingRight);
-            const items = [...well.querySelectorAll("[data-slot=segmented-item]")];
-            return {
-              name: row.querySelector("[data-slot=item-title]").textContent,
-              // Words broken over two lines, or drawn past their own option or past the well.
-              broken: items.filter((i) => lines(i).length !== 1).map((i) => i.textContent),
-              cut: items
-                .filter((i) => {
-                  const [b, [text]] = [box(i), lines(i)];
-                  return (
-                    text.left < b.left ||
-                    text.right > b.right ||
-                    b.left < at.left ||
-                    b.right > at.right + 0.5
-                  );
-                })
-                .map((i) => i.textContent),
-              // Under its label the control is as wide as the label's column; beside it, it ends
-              // on the card's edge.
-              under: at.top >= label.bottom,
-              start: at.left - label.left,
-              end: at.right - edge,
-              labelWidth: label.width,
-              rows: new Set(items.map((i) => Math.round(box(i).top))).size,
-              // Rows of options are even: the same width each.
-              widths:
-                Math.max(...items.map((i) => box(i).width)) -
-                Math.min(...items.map((i) => box(i).width)),
-            };
-          }),
-        );
-        expect(groups.length).toBeGreaterThanOrEqual(4);
+        const groups = await page
+          .locator(`${PAGE} [role=radiogroup]:has(label)`)
+          .evaluateAll((all) =>
+            all.map((group) => {
+              const { box, lines } = window.look;
+              const card = box(group.closest("[data-slot=inset-group-content]"));
+              const options = [...group.querySelectorAll("label")].map((label) => {
+                const [picture, name] = label.querySelectorAll(":scope > span:not([role=radio])");
+                return { label: box(label), picture: box(picture), name, words: lines(name) };
+              });
+              return {
+                name: document.getElementById(group.getAttribute("aria-labelledby")).textContent,
+                // Letters more than a third of the gap past the option they name, or an option past
+                // its card.
+                cut: options
+                  .filter(
+                    ({ label, words }) =>
+                      words.some((w) => w.left < label.left - 5.5 || w.right > label.right + 5.5) ||
+                      label.left < card.left ||
+                      label.right > card.right,
+                  )
+                  .map(({ name }) => name.textContent),
+                // A word that starts on one line and ends on the next.
+                broken: options.flatMap(({ name }) => {
+                  const texts = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+                  const found = [];
+                  while (texts.nextNode()) {
+                    const text = texts.currentNode;
+                    for (const word of text.data.matchAll(/[A-Za-z']+/g)) {
+                      const range = document.createRange();
+                      range.setStart(text, word.index);
+                      range.setEnd(text, word.index + word[0].length);
+                      if (range.getClientRects().length > 1) found.push(word[0]);
+                    }
+                  }
+                  return found;
+                }),
+                // The pictures of one choice are one size.
+                sizes: new Set(
+                  options.map(({ picture }) =>
+                    [picture.width, picture.height].map(Math.round).join(),
+                  ),
+                ).size,
+                least: Math.min(...options.map(({ picture }) => picture.width)),
+              };
+            }),
+          );
+        expect(groups.length, lang).toBe(5);
         for (const g of groups) {
-          const where = `${lang} ${g.name}`;
-          expect(g.broken, where).toEqual([]);
-          expect(g.cut, where).toEqual([]);
-          expect(Math.abs(g.end), where).toBeLessThan(1);
-          if (g.under) expect(Math.abs(g.start), where).toBeLessThan(1);
-          else expect(g.labelWidth, where).toBeGreaterThan(150);
-          if (g.rows > 1) expect(g.widths, where).toBeLessThan(1);
+          expect(g.cut, `${lang} ${g.name}`).toEqual([]);
+          expect(g.broken, `${lang} ${g.name}`).toEqual([]);
+          expect(g.sizes, `${lang} ${g.name}`).toBe(1);
+          expect(g.least, `${lang} ${g.name}`).toBeGreaterThan(36);
         }
         const sideways = await page.evaluate(
           () => document.scrollingElement.scrollWidth - innerWidth,
@@ -237,30 +241,6 @@ for (const width of [1440, 1024, 390, 320]) {
     });
   }
 }
-
-test("a choice that wrapped goes back to one row when the room is there again", async ({
-  page,
-}) => {
-  await open(page, "appearance", { width: 1440, textSize: "xl" });
-  const rows = () =>
-    page
-      .locator(`${PAGE} [data-slot=segmented]`)
-      .evaluateAll((all) =>
-        all.map(
-          (w) =>
-            new Set(
-              [...w.querySelectorAll("[data-slot=segmented-item]")].map((i) =>
-                Math.round(i.getBoundingClientRect().top),
-              ),
-            ).size,
-        ),
-      );
-  expect(Math.max(...(await rows()))).toBe(1);
-  await page.setViewportSize({ width: 320, height: 1000 });
-  await expect.poll(async () => Math.max(...(await rows()))).toBeGreaterThan(1);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect.poll(async () => Math.max(...(await rows()))).toBe(1);
-});
 
 for (const width of [1440, 390, 320]) {
   test(`About: the update row reads like every other row, and nothing is cut (${width})`, async ({
@@ -396,18 +376,17 @@ test("Theme packs: the same rows as every other card, named for a person", async
     ["en", 1440],
     ["zh", 320],
   ]) {
-    await open(page, "appearance", { lang, width });
+    await open(page, "appearance/theme-packs", { lang, width });
     await expect(page.locator(`${PAGE} [data-pack-id]`).first()).toBeVisible();
     const seen = await page.locator(PAGE).evaluate((root) => {
       const { box } = window.look;
-      const card = root.querySelector("[data-settings-anchor=theme-packs]");
-      const usual = root.querySelector("[data-settings-anchor=color-mode]");
       const name = (row) => box(row.querySelector("[data-slot=item-title]")).left;
-      const rows = [...card.querySelectorAll("[data-slot=item]")];
+      const rows = [...root.querySelectorAll("[data-slot=inset-group] [data-slot=item]")];
       const packs = rows.filter((r) => r.querySelector("[data-pack-id]") !== null);
       const last = rows.at(-1);
       return {
-        names: rows.map((r) => name(r) - name(usual)),
+        // The import row is an ordinary one.
+        names: packs.map((r) => name(r) - name(last)),
         // The colours are centred on the row, as an icon tile is.
         off: packs.map((r) => {
           const [m, t] = [box(r.querySelector("[data-slot=item-media]")), box(r)];
@@ -458,7 +437,7 @@ test("a select ends where the switches and buttons beside it end, and starts wit
   page,
 }) => {
   for (const width of [1440, 390]) {
-    await open(page, "appearance", { width });
+    await open(page, "general", { width });
     const rows = await page
       .locator(`${PAGE} [data-slot=select-trigger][data-variant=plain]`)
       .evaluateAll((all) =>
@@ -636,30 +615,36 @@ for (const [name, scrolled, reducedMotion] of [
   // The sidebar takes a moment to reach its new width, and pushes the page along.
   ["while the page moves", true, "no-preference"],
 ]) {
-  test(`choosing a text size leaves the pointer on the choice (${name})`, async ({ page }) => {
-    await open(page, "appearance", { width: 1440, height: 1000 });
+  test(`choosing a text size leaves the pointer on the slider's knob (${name})`, async ({
+    page,
+  }) => {
+    await open(page, "appearance", { width: 1440, height: 1400 });
     await page.emulateMedia({ reducedMotion });
-    const choice = (name) =>
-      page
-        .locator(`${PAGE} [data-settings-anchor=text-size] [role=radio]`)
-        .filter({ hasText: new RegExp(`^${name}$`) });
-    if (scrolled) {
-      await choice("中").evaluate((el) => el.scrollIntoView({ block: "center" }));
-    }
-    for (const name of ["特大", "特小", "大", "小", "中"]) {
-      const box = await choice(name).boundingBox();
-      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-      await page.mouse.click(x, y);
-      await expect(choice(name)).toHaveAttribute("aria-checked", "true");
+    const row = page.locator(`${PAGE} [data-settings-anchor=text-size]`);
+    const middle = async (part) => {
+      const box = await row.locator(`[data-slot=${part}]`).boundingBox();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width };
+    };
+    if (scrolled) await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    for (const [step, said] of [
+      [4, "特大"],
+      [0, "特小"],
+      [3, "大"],
+      [1, "小"],
+      [2, "中"],
+    ]) {
+      const [knob, track] = [await middle("slider-thumb"), await middle("slider")];
+      // The knob's own travel is a little shorter than the track.
+      const x = track.x + (step / 4 - 0.5) * (track.width - 16);
+      await page.mouse.move(knob.x, knob.y);
+      await page.mouse.down();
+      await page.mouse.move(x, knob.y, { steps: 6 });
+      await page.mouse.up();
+      await expect(row.getByRole("slider")).toHaveAttribute("aria-valuetext", said);
       await page.waitForTimeout(400);
-      const under = await page.evaluate(
-        ([px, py]) => document.elementFromPoint(px, py)?.closest("[role=radio]")?.textContent,
-        [x, y],
-      );
-      expect(under, name).toBe(name);
-      const now = await choice(name).boundingBox();
-      expect(Math.abs(now.x + now.width / 2 - x), `${name}, sideways`).toBeLessThan(2);
-      expect(Math.abs(now.y + now.height / 2 - y), `${name}, up or down`).toBeLessThan(2);
+      const now = await middle("slider-thumb");
+      expect(Math.abs(now.x - x), `${said}, sideways`).toBeLessThan(6);
+      expect(Math.abs(now.y - knob.y), `${said}, up or down`).toBeLessThan(2);
     }
   });
 }

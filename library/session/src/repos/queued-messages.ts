@@ -17,12 +17,12 @@ export class QueuedMessagesRepo implements QueuedMessages {
   @Use() private readonly db!: Db;
 
   add(message: Parameters<QueuedMessages["add"]>[0]): void {
-    const { id, sessionId, sender, recall, sentAt } = message;
+    const { id, sessionId, sender, recall, sentAt, takenAt } = message;
     this.db
       .prepare(
-        "INSERT OR REPLACE INTO queued_messages (id, session_id, sender, recall, sent_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO queued_messages (id, session_id, sender, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .run(id, sessionId, sender, JSON.stringify(recall), sentAt);
+      .run(id, sessionId, sender, JSON.stringify(recall), sentAt, takenAt);
   }
 
   listBySession(sessionId: string): QueuedMessage[] {

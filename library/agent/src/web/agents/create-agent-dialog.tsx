@@ -65,7 +65,12 @@ import {
 import { SquareTerminalIcon } from "lucide-react";
 import { ConfirmDialog, PickerField } from "./kit-parts";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, SEMANTIC_ID_PATTERN, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  SEMANTIC_ID_PATTERN,
+  failureNode,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
 import {
   SkillPickList,
   addSkillNames,
@@ -335,11 +340,7 @@ function CreateAgentForm({
     setSubmitted(true);
     if (!idValid) {
       // The id field marks itself invalid on this render; put the caret in it.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     // A seed plugin with a stdio server runs a command on this server whenever a session of the
