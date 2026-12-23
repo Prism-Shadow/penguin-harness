@@ -123,6 +123,7 @@ describe("the Appearance page", () => {
       [T.colorMode, T.themeLight],
       [T.fontLatin, T.fontFollowTheme],
       [T.fontCjk, T.fontFollowTheme],
+      [T.fontMono, T.fontFollowTheme],
       [T.terminalTheme, T.followAppTheme],
     ] as const) {
       expect(optionName(options(name)[0]!), name).toContain(first);

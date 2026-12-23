@@ -17,8 +17,8 @@
  * main thread, so a cut set from a scroll handler comes a frame late, or many when the page is
  * busy, and the rows print over the head meanwhile.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
-import type { ReactNode, RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 
 import { holdPlace, type HeldPlace } from "./hold-place";
 
@@ -47,11 +47,23 @@ export const GROUP_HEAD_STICKY = `sticky top-8 pointer-coarse:top-11 z-sticky -m
  * middle box moves down with the head, cut at its top, and the inner one moves up by as much, so
  * the contents stay where they scroll to and end at the head's edge. Elsewhere the boxes do nothing.
  */
-export function HeadCut({ of, children }: { of: "rows" | "head"; children: ReactNode }) {
+export function HeadCut({
+  of,
+  rows = 0,
+  children,
+}: {
+  of: "rows" | "head";
+  /** How many rows there are, which is how far the boxes move. */
+  rows?: number;
+  children: ReactNode;
+}) {
+  // Never fewer than there were: rows on their way out are still there.
+  const [most, setMost] = useState(rows);
+  if (rows > most) setMost(rows);
   return (
-    <div data-head-cut={of}>
-      <div>
-        <div>{children}</div>
+    <div data-head-cut={of} style={{ "--rows": Math.max(rows, most) } as CSSProperties}>
+      <div data-moved-by-scroll="">
+        <div data-moved-by-scroll="">{children}</div>
       </div>
     </div>
   );

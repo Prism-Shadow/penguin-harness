@@ -51,6 +51,8 @@ export type SyncedPrefField =
   | "textSize"
   | "fontLatin"
   | "fontCjk"
+  | "fontMono"
+  | "ownFonts"
   | "lang"
   | "currency"
   | "terminalTheme"
@@ -92,7 +94,7 @@ const flag = (field: SyncedPrefField, key: string): SyncedPref => ({
   toCache: (value) => (value === true ? "1" : value === false ? "0" : null),
 });
 
-/** An object cached as its JSON text (the background's display settings). */
+/** An object cached as its JSON text (the background's display settings, the own fonts). */
 const object = (field: SyncedPrefField, key: string): SyncedPref => ({
   field,
   key,
@@ -119,6 +121,8 @@ export const SYNCED_PREFS: readonly SyncedPref[] = [
   token("textSize", THEME_STORAGE_KEYS.textSize),
   token("fontLatin", THEME_STORAGE_KEYS.fontLatin),
   token("fontCjk", THEME_STORAGE_KEYS.fontCjk),
+  token("fontMono", THEME_STORAGE_KEYS.fontMono),
+  object("ownFonts", THEME_STORAGE_KEYS.ownFonts),
   token("lang", LANG_KEY),
   token("currency", CURRENCY_KEY),
   token("terminalTheme", TERMINAL_THEME_KEY),

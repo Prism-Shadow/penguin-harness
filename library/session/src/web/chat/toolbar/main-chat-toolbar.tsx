@@ -83,7 +83,7 @@ const FIND_TITLE =
 // three lines' width and gets one: so no line has room for it beside the title, which a fold draws
 // back out of its place.
 const FIND_SLOT =
-  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] flex-[0_1_300%] pt-(--find-room,0px) pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:py-0 @min-[56rem]/session-toolbar:min-w-80 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
+  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] flex-[0_1_300%] pt-(--find-room,0px) pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:py-0 @min-[56rem]/session-toolbar:min-w-[26rem] pointer-coarse:@min-[56rem]/session-toolbar:min-w-[28rem] @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {

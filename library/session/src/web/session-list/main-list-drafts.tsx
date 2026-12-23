@@ -42,6 +42,7 @@ function DraftsGroup({ scope }: { scope: MainSidebarState }) {
       icon={<LineIcon icon={SquarePenIcon} />}
       label={S.chat.draftGroup}
       foldCue
+      rows={drafts.length}
     >
       {() => (
         <SidebarMenu compact className="relative">

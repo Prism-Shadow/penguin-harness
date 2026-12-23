@@ -15,6 +15,8 @@ export interface OpenPage {
   catalogDock?: boolean;
   /** An explicitly selected resource group can belong to another conversation. */
   resourceHost?: OpenPage["sessionHost"];
+  /** The page it was opened from, where closing it returns to while that one is open. */
+  openedFrom?: string;
   /** Metadata already authorized by the exact machine's Session endpoint. Window-local only. */
   sessionHost?: { session: SessionInfo; machineId: string | null; isolatedDraft: boolean };
 }
@@ -52,10 +54,24 @@ function raised(layout: PageLayout, id: string) {
   };
 }
 
-function withPage(layout: PageLayout, page: OpenPage): OpenPage[] {
-  const before = layout.pages.find((item) => item.id === page.id);
+/**
+ * The page `id` was opened from: App Center or the conversation it was last reached from. Reached
+ * from another app, one that is open keeps the page it had.
+ */
+function opener({ pages, focus }: PageLayout, id: string): string | undefined {
+  const known = pages.find((item) => item.id === id);
+  const at = pages.find((item) => item.id === focus && item.id !== id);
+  const opens = at?.kind === "catalog" || at?.kind === "session";
+  return known && !opens ? known.openedFrom : at?.id;
+}
+
+function withPage(layout: PageLayout, visited: OpenPage): OpenPage[] {
+  const before = layout.pages.find((item) => item.id === visited.id);
+  const openedFrom = opener(layout, visited.id);
+  const page = visited.openedFrom === openedFrom ? visited : { ...visited, openedFrom };
   if (!before) return [...layout.pages, page];
   if (
+    before.openedFrom === page.openedFrom &&
     before.title === page.title &&
     before.path === page.path &&
     before.catalogDock === page.catalogDock &&
@@ -74,6 +90,7 @@ export function visitPage(layout: PageLayout, page: OpenPage): PageLayout {
   return { ...layout, ...raised(layout, page.id), pages, visible: [page.id], focus: page.id };
 }
 
+/** An app gives way to the page it was opened from; a conversation, or without that one, to a neighbor. */
 export function closePage(layout: PageLayout, id: string): PageLayout {
   const index = layout.pages.findIndex((page) => page.id === id);
   if (index < 0) return layout;
@@ -81,8 +98,12 @@ export function closePage(layout: PageLayout, id: string): PageLayout {
   const visible = layout.visible.filter((key) => key !== id);
   if (!visible.length && layout.visible.includes(id)) {
     const candidates = pages.filter((page) => !layout.minimized.includes(page.id));
+    const closed = layout.pages[index]!;
+    const from = closed.kind === "session" ? undefined : closed.openedFrom;
     const neighbor =
-      candidates.find((page) => layout.pages.indexOf(page) > index) ?? candidates.at(-1);
+      candidates.find((page) => page.id === from) ??
+      candidates.find((page) => layout.pages.indexOf(page) > index) ??
+      candidates.at(-1);
     if (neighbor) visible.push(neighbor.id);
   }
   return {

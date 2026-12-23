@@ -41,6 +41,7 @@ import { UsersRepo } from "../src/repos/users.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { UserDraftsRepo } from "../src/repos/user-drafts.js";
 import { BackgroundImagesRepo } from "../src/repos/background-images.js";
+import { UserFontsRepo } from "../src/repos/user-fonts.js";
 import { hashPassword } from "../src/password.js";
 import { makeTempRoot, removeTempRoot } from "./helpers.js";
 import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
@@ -155,6 +156,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const prefsRepo = wire(UiPrefsRepo, { db });
   const draftsRepo = wire(UserDraftsRepo, { db });
   const backgroundImages = wire(BackgroundImagesRepo, { db });
+  const fonts = wire(UserFontsRepo, { db });
   const serverSettingsRepo = wire(ServerSettingsRepo, { db });
   const liveStreams = new LiveStreamRegistry();
   const clock = { now: options.now ?? (() => new Date()) };
@@ -221,6 +223,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       prefsRepo,
       draftsRepo,
       backgroundImages,
+      fonts,
       serverSettingsRepo,
       usersRepo: users,
       validateDraftShortcuts,

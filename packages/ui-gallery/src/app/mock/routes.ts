@@ -66,6 +66,7 @@ import type {
   ModelVisionDetectResponse,
   PluginConfigResponse,
   PrefsResponse,
+  UserFontsResponse,
   BackgroundImagePutResponse,
   BackgroundImageResponse,
   DraftsResponse,
@@ -338,7 +339,12 @@ router
   .get("/api/me/drafts", (): DraftsResponse => ({ drafts: {} }))
   .patch("/api/me/drafts", () => empty())
   .get("/api/me/background-image", (): BackgroundImageResponse => ({ image: null, imageId: null }))
-  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }));
+  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }))
+  // Nor does it hold fonts. A font could not be shown without its file, so adding one is refused.
+  .get("/api/me/fonts", (): UserFontsResponse => ({ fonts: [] }))
+  .post("/api/me/fonts", () => readOnly("add a font"))
+  .get("/api/me/fonts/:id", () => notFound("Font"))
+  .delete("/api/me/fonts/:id", () => empty());
 
 // ---------------------------------------------------------------------------------------------
 // Admin
