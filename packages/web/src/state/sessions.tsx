@@ -85,6 +85,7 @@ import type {
   SessionUnsaved,
 } from "@prismshadow/penguin-server/api";
 import { useStore } from "zustand/react";
+import { useShallow } from "zustand/react/shallow";
 import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
 import { ApiError } from "../api/client";
@@ -93,6 +94,8 @@ import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
 import { useAskBeforeLeaving } from "../lib/use-ask-before-leaving";
+import { keepRows, keepSame } from "../lib/keep-rows";
+import { onceAFrame } from "../lib/once-a-frame";
 import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
@@ -331,7 +334,38 @@ export interface LiveRowFields {
 }
 
 const SessionsContext = createContext<SessionsContextValue | null>(null);
-const SessionsStoreContext = createContext<SessionsStore | null>(null);
+/**
+ * What of the context stands apart from the conversations: what can be done with them, whether
+ * the list is there, and the servers behind it. It stays the same object while rows, titles,
+ * states and totals change.
+ */
+type SessionsBase = Pick<
+  SessionsContextValue,
+  | "loading"
+  | "machineLabels"
+  | "machineIds"
+  | "machinesUnreachable"
+  | "offlineMachineIds"
+  | "disconnectedMachineIds"
+  | "reload"
+  | "loadMoreFor"
+  | "loadGroups"
+  | "loadRestFor"
+  | "releaseRest"
+  | "searchFor"
+  | "endSearch"
+  | "add"
+  | "remove"
+  | "archiveGroup"
+  | "isDeleted"
+  | "replace"
+  | "setStatus"
+  | "setTitle"
+>;
+const SessionsBaseContext = createContext<SessionsBase | null>(null);
+const SessionsStoreContext = createContext<{ store: SessionsStore; shown: SessionsStore } | null>(
+  null,
+);
 
 /**
  * Page-state key of one (Agent, Workspace-group, source) stream of active rows. The scope is
@@ -1486,7 +1520,11 @@ export function createSessionsStore() {
               settled(s) ? { ...s, status: "idle" as const, pendingApprovalCount: 0 } : s,
             );
           set({
-            sessions: [...nextSessions, ...atWork, ...held],
+            sessions: keepRows(
+              get().sessions,
+              [...nextSessions, ...atWork, ...held],
+              (s) => s.sessionId,
+            ),
             // Who could not say whether they hold a Session: the chat page must not take this
             // server's "no such Session" for the answer while one of them is silent or asked.
             // A resting machine being probed again stays silent until it answers: a page that
@@ -2246,7 +2284,9 @@ export function SessionsProvider({
   const agentIdsKey = agents.map((a) => a.agentId).join(",");
 
   const [store] = useState(createSessionsStore);
-  const state = useStore(store);
+  const [{ shown: shownStore, gather }] = useState(() => onceAFrame(store));
+  const state = useStore(shownStore);
+  const stores = useMemo(() => ({ store, shown: shownStore }), [store, shownStore]);
 
   /**
    * The Project's machines, whose Sessions belong in this list too — the ones this server
@@ -2411,12 +2451,12 @@ export function SessionsProvider({
   // User-level event stream (/api/events); see applyUserEvent for what each event does. The
   // connection stays a single one for the whole login session and doesn't reconnect on Project
   // switches, so the handler reads current values through store.getState() rather than closing
-  // over them.
+  // over them. What a message changes is on screen with the next frame (lib/once-a-frame.ts).
   useEffect(() => {
     const conn = openUserEvents({
       onRecord: () => undefined,
       onServerEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        gather(() => applyUserEvent(store, userEvents, ev, () => window.location.reload()));
         // The surfaces that list this server's Sessions apart from the sidebar (the archive
         // page) follow the same channel.
         publishUserEvent(ev);
@@ -2431,7 +2471,7 @@ export function SessionsProvider({
       },
     });
     return () => conn.close();
-  }, [store, userEvents]);
+  }, [store, gather, userEvents]);
 
   // The machines aggregate (GET /api/projects/:projectId/machines/events): one stream for every
   // connected machine, each event routed as that machine's word — the routing the retired HTTP
@@ -2445,15 +2485,17 @@ export function SessionsProvider({
     if (projectId === null || !shown) return;
     const conn = openMachineEvents(projectId, {
       onMachineEvent: (machineId, event) => {
-        applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId);
+        gather(() =>
+          applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId),
+        );
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        gather(() => applyUserEvent(store, userEvents, ev, () => window.location.reload()));
       },
     });
     return () => conn.close();
-  }, [store, projectId, shown, userEvents]);
+  }, [store, gather, projectId, shown, userEvents]);
 
   // What the disk refused of a conversation is on this page and in the server's memory: closing
   // or reloading the page asks first, and in the desktop app so does quitting, which ends both.
@@ -2556,10 +2598,54 @@ export function SessionsProvider({
     );
   }, [machineLabelsJson]);
 
-  const value = useMemo<SessionsContextValue>(() => {
-    // Out of reach: no connection held, or asked this round and silent.
-    const unreachable = [...new Set([...state.offlineMachineIds, ...state.silentMachineIds])];
+  // Out of reach: no connection held, or asked this round and silent.
+  const offlineMachineIds = useKept([
+    ...new Set([...state.offlineMachineIds, ...state.silentMachineIds]),
+  ]);
+  const disconnectedMachineIds = useKept(state.offlineMachineIds);
+  const heldMachineIds = useKept(state.machineIds);
+  // Nothing to list is a list that has loaded, empty: with no Project, or a Project with no
+  // Agents, no read is ever made, so the store's flag would otherwise stay up for good and every
+  // surface waiting on it would show its skeleton forever.
+  const loading = listed.loading && !listedEmpty;
+  const base = useMemo<SessionsBase>(() => {
+    // The store's own functions, the same for as long as it lives.
+    const acts = store.getState();
     return {
+      loading,
+      machineLabels,
+      machineIds: heldMachineIds,
+      machinesUnreachable: offlineMachineIds.length > 0,
+      offlineMachineIds,
+      disconnectedMachineIds,
+      reload: acts.reload,
+      loadMoreFor: acts.loadMoreFor,
+      loadGroups: acts.loadGroups,
+      loadRestFor: acts.loadRestFor,
+      releaseRest: acts.releaseRest,
+      searchFor: acts.searchFor,
+      endSearch: acts.endSearch,
+      add: acts.add,
+      remove: acts.remove,
+      archiveGroup: acts.archiveGroup,
+      isDeleted,
+      replace: acts.replace,
+      setStatus: acts.setStatus,
+      setTitle: acts.setTitle,
+    };
+  }, [
+    store,
+    loading,
+    machineLabels,
+    heldMachineIds,
+    offlineMachineIds,
+    disconnectedMachineIds,
+    isDeleted,
+  ]);
+
+  const value = useMemo<SessionsContextValue>(
+    () => ({
+      ...base,
       sessions: listed.sessions,
       byAgent,
       countsByAgent: listed.countsByAgent,
@@ -2567,67 +2653,80 @@ export function SessionsProvider({
       workspaceLatestByAgent: listed.workspaceLatestByAgent,
       workspaceLatestActiveByAgent: listed.workspaceLatestActiveByAgent,
       liveStatuses: state.liveStatuses,
-      machineLabels,
-      machineIds: state.machineIds,
       isLoadedFor,
       hasMoreFor,
       activityWatermarkFor,
-      // Nothing to list is a list that has loaded, empty: with no Project, or a Project with no
-      // Agents, no read is ever made, so the store's flag would otherwise stay up for good and
-      // every surface waiting on it would show its skeleton forever.
-      loading: listed.loading && !listedEmpty,
-      machinesUnreachable: unreachable.length > 0,
-      offlineMachineIds: unreachable,
-      disconnectedMachineIds: state.offlineMachineIds,
       askingMachineIds: state.askingMachineIds,
       listRound: state.listRound,
-      reload: state.reload,
-      loadMoreFor: state.loadMoreFor,
-      loadGroups: state.loadGroups,
-      loadRestFor: state.loadRestFor,
-      releaseRest: state.releaseRest,
-      searchFor: state.searchFor,
-      endSearch: state.endSearch,
-      add: state.add,
-      remove: state.remove,
-      archiveGroup: state.archiveGroup,
-      isDeleted,
-      replace: state.replace,
-      setStatus: state.setStatus,
-      setTitle: state.setTitle,
-    };
-  }, [
-    state,
-    listed,
-    listedEmpty,
-    byAgent,
-    machineLabels,
-    isLoadedFor,
-    hasMoreFor,
-    activityWatermarkFor,
-    isDeleted,
-  ]);
+    }),
+    [
+      base,
+      listed,
+      state.liveStatuses,
+      state.askingMachineIds,
+      state.listRound,
+      byAgent,
+      isLoadedFor,
+      hasMoreFor,
+      activityWatermarkFor,
+    ],
+  );
 
   return (
-    <SessionsStoreContext.Provider value={store}>
-      <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>
+    <SessionsStoreContext.Provider value={stores}>
+      <SessionsBaseContext.Provider value={base}>
+        <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>
+      </SessionsBaseContext.Provider>
     </SessionsStoreContext.Provider>
   );
+}
+
+/** The value of the render before while this one says the same: a list made anew each time. */
+function useKept<T>(value: T): T {
+  const kept = useRef(value);
+  kept.current = keepSame(kept.current, value);
+  return kept.current;
+}
+
+/** The context without its conversations (SessionsBase), for a page that does not list them. */
+export function useSessionsBase(): SessionsBase {
+  const base = useContext(SessionsBaseContext);
+  if (base === null) throw new Error("useSessionsBase must be used within SessionsProvider");
+  return base;
+}
+
+/**
+ * The conversations `pick` takes out of the list. The caller is drawn again when one of these
+ * changes, comes or goes, and not for the others.
+ */
+export function useSessionRows(
+  pick: (rows: readonly SessionInfo[]) => readonly SessionInfo[],
+): readonly SessionInfo[] {
+  const { currentProject } = useProject();
+  const projectId = currentProject?.projectId ?? null;
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    useShallow((state) => pick(sessionsListFor(state, projectId).sessions)),
+  );
+}
+
+/**
+ * The store itself: to read it from an event handler, or to follow every change of it, also one
+ * that no frame shows because the next came first.
+ */
+export function useSessionsStore(): SessionsStore | null {
+  return useContext(SessionsStoreContext)?.store ?? null;
 }
 
 /**
  * Granular selector for a single Session's title without subscribing to the full SessionsContext.
  * Re-renders the caller only when this specific session's title changes.
  */
-export function useSessionsStore(): SessionsStore | null {
-  return useContext(SessionsStoreContext);
-}
-
 export function useSessionTitle(
   sessionId: string | undefined,
   projectId: string | null,
 ): string | null {
-  const store = useContext(SessionsStoreContext);
+  const store = useContext(SessionsStoreContext)?.shown;
   const title = useStore(
     store ?? FALLBACK_EMPTY_SESSIONS_STORE,
     useCallback(
@@ -2647,7 +2746,7 @@ export function useArchivedWaiting(): number {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   return useStore(
-    useContext(SessionsStoreContext) ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
     useCallback(
       (state: SessionsStoreState) =>
         sessionsListFor(state, projectId).sessions.filter((s) => s.archived && waitsForPerson(s))

@@ -15,17 +15,8 @@
  */
 import { fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
+import { letGo, readGrids, regrid, type Grids, type Place } from "./fold-grid";
 
-/** Where a part stood: its box and, for a part that holds text, where the text begins. */
-interface Place {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  text: number | null;
-  /** A scroller that reached back for a fold now turned back: it is not where it stands. */
-  reached: boolean;
-}
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
   /** What was out of the window. */
@@ -34,14 +25,20 @@ export class Snapshot extends Map<HTMLElement, Place> {
   readonly atEnd: HTMLElement[] = [];
   /** The titles that find their place by the fold's rules, and where their room ended. */
   readonly titles = new Map<HTMLElement, number>();
+  /** The grids of cards, whose cards were turning into others. */
+  grids: Grids = { columns: new Map(), seen: new Map() };
 }
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
 const OWN =
   '[data-top-row] > :first-child, [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
 const TITLES = "[data-fold-title]";
+/** A page's top row. It rests where the stylesheet says, and its rule goes a way of its own (fold-parts.ts). */
+const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
+/** A conversation, beside its right dock. */
+const COLUMN = "[data-session-column]";
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
@@ -76,6 +73,26 @@ function ownText(el: Element): boolean {
   for (let node = el.firstChild; node !== null; node = node.nextSibling)
     if (node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim()) return true;
   return false;
+}
+
+/** Where a box can be cut between two of its lines: how much of its bottom is cut off then, the
+ * least first. */
+function lineEnds(el: HTMLElement): number[] {
+  const { bottom } = el.getBoundingClientRect();
+  // A list in an item is told line by line, not as the one box it is as well.
+  const oneLine = 1.5 * parseFloat(getComputedStyle(el).lineHeight);
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const ends: number[] = [];
+  let end = Infinity;
+  for (const line of [...range.getClientRects()].sort((a, b) => a.top - b.top)) {
+    if (line.width === 0 || line.height > oneLine) continue;
+    if (line.top > end - 0.3 * line.height) {
+      ends.unshift(bottom - (end + line.top) / 2);
+      end = line.bottom;
+    } else end = end === Infinity ? line.bottom : Math.max(end, line.bottom);
+  }
+  return ends;
 }
 
 function placeOf(el: HTMLElement): Place {
@@ -118,11 +135,25 @@ export function snapshot(shell: HTMLElement): Snapshot {
   for (const page of shell.querySelectorAll<HTMLElement>(PAGE))
     if (page.checkVisibility({ visibilityProperty: true })) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
-    if (el.checkVisibility()) places.titles.set(el, el.getBoundingClientRect().right);
+    if (el.checkVisibility()) places.titles.set(el, roomEnd(el));
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
     if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
       if (el.querySelector(HELD) === null) places.atEnd.push(el);
+  places.grids = readGrids(shell);
   return places;
+}
+
+/** Where a title's room ends: at the first of what stands after it on its line. The find bar's place
+ * comes first there; it is empty while the bar is closed, and can be a line of its own. */
+function roomEnd(title: HTMLElement): number {
+  const { top, bottom, right } = title.getBoundingClientRect();
+  const after: number[] = [];
+  for (let next = title.nextElementSibling; next !== null; next = next.nextElementSibling)
+    for (const el of next.children) {
+      const at = el.getBoundingClientRect();
+      if (at.width > 0 && at.top < bottom && at.bottom > top) after.push(at.left);
+    }
+  return after.length > 0 ? Math.min(...after) : right;
 }
 
 /** Whether a box can be laid out on every frame. */
@@ -139,13 +170,21 @@ interface Move {
   el: HTMLElement;
   x: number;
   y: number;
-  /** How high its last lines are, if it has more of them now: what is under it still stands there. */
+  /** How much taller it is now: what is under it still stands there. */
   more?: number;
+  /** The corners of its ground, if that is what is taller. Otherwise its lines are. */
+  round?: string;
 }
 /** How far from their final places the first and the last carried part of a box begin. */
 interface Ends {
   first: { x: number; y: number };
   last: { x: number; y: number };
+}
+/** A box that spans the page and stays, in a page that starts elsewhere now. */
+interface Frame {
+  el: HTMLElement;
+  /** How far left of where the page starts now it did start. */
+  back: number;
 }
 interface Resize {
   el: HTMLElement;
@@ -161,17 +200,27 @@ const painted = (style: CSSStyleDeclaration) =>
 /**
  * What puts everything in `roots` back where it stood in `before`: the parts to move, each on top
  * of its parent's move, the boxes to give their old width (those in `resized` have it already),
- * and the scrollers a moved part would be cut by.
+ * the frames a moved part would be cut by, and the frames one sees by their line or their ground.
+ * The cards of a grid in `grids` are in other cells, though it may be as large as it was.
  */
-function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HTMLElement>) {
+function compare(
+  before: Snapshot,
+  roots: HTMLElement[],
+  resized: ReadonlySet<HTMLElement>,
+  grids: readonly HTMLElement[],
+) {
   const moves: Move[] = [];
   const resizes: Resize[] = [];
-  const cutters: HTMLElement[] = [];
-  const holding = new Set<Element>();
-  const hold = (el: Element) => {
-    for (let at: Element | null = el; at !== null && !holding.has(at); at = at.parentElement)
-      holding.add(at);
+  const cutters: Frame[] = [];
+  const drawn: Frame[] = [];
+  const above = (el: Element, all: Set<Element>) => {
+    for (let at: Element | null = el; at !== null && !all.has(at); at = at.parentElement)
+      all.add(at);
   };
+  const changed = new Set<Element>();
+  for (const grid of grids) above(grid, changed);
+  const holding = new Set<Element>();
+  const hold = (el: Element) => above(el, holding);
   for (const el of before.keys()) if (el.matches(PLACED) && !roots.includes(el)) hold(el);
   for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
   // Where the page starts, as it was and as it is. A box that starts there is the page's frame (its
@@ -203,18 +252,21 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
     const wider = Math.abs(now.width - was.width) >= STILL;
     let dx = was.x - now.x - x;
     let dy = was.y - now.y - y;
-    let inside = wider || resized.has(el) || Math.abs(now.height - was.height) >= STILL;
-    const farSide = Math.abs(now.x + now.width - was.x - was.width);
+    let inside =
+      wider || resized.has(el) || changed.has(el) || Math.abs(now.height - was.height) >= STILL;
+    const farSide = now.x + now.width - was.x - was.width;
     const frame =
       was.text === null &&
       Math.abs(was.x - startWas) < 1 &&
       Math.abs(now.x - startNow) < 1 &&
-      farSide < Math.abs(startNow - startWas) / 2;
+      Math.abs(farSide) < Math.abs(startNow - startWas) / 2;
     const cuts = was.reached || (wider && frame);
     const moved = moves.length;
     let more = 0;
+    let round: string | undefined;
+    let stays = false;
     if (cuts) {
-      [dx, dy, inside] = [0, 0, true];
+      [dx, dy, inside] = [-x, -y, true];
     } else if (holding.has(el) || (now.width === 0 && now.height === 0)) {
       [dx, dy, inside] = [0, 0, true];
     } else if (wider && !resized.has(el)) {
@@ -232,11 +284,18 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
         dx = was.text - now.text - x;
         more = now.height - was.height;
         inside = false;
+      } else if (!live && now.height - was.height >= STILL && painted(style)) {
+        more = now.height - was.height;
+        round = style.borderRadius;
+      } else if (live && clips && !painted(style) && Math.abs(farSide) < 1) {
+        // A scroller that ends where it did (a document beside its list) would cut off what stands
+        // there: it stays as the page's own does.
+        [dx, dy, stays] = [-x, -y, true];
       }
     }
     if (Math.abs(dx) < STILL && Math.abs(dy) < STILL && more < STILL) [dx, dy] = [0, 0];
     else if (was.text === null && tall(el, now)) [dx, dy, inside] = [0, 0, true];
-    else moves.push({ el, x: dx, y: dy, more });
+    else moves.push({ el, x: dx, y: dy, more, round });
     x += dx;
     y += dy;
     let ends = null as Ends | null;
@@ -254,8 +313,14 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
       }
       if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false);
     }
-    if (cuts && moves.length > moved && startWas < startNow)
-      if (getComputedStyle(el).overflowX !== "visible") cutters.push(el);
+    if ((cuts || stays) && !el.matches(ROW)) {
+      const back = stays ? now.x - was.x : startNow - startWas;
+      const style = getComputedStyle(el);
+      const seen = Math.abs(back) >= STILL && painted(style);
+      if (seen) drawn.push({ el, back });
+      if (back > 0 && (seen || (moves.length > moved && style.overflowX !== "visible")))
+        cutters.push({ el, back });
+    }
     return ends ?? { first: { x, y }, last: { x, y } };
   };
   for (const root of roots) {
@@ -263,7 +328,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
       [startWas, startNow] = [before.get(root)!.x, root.getBoundingClientRect().x];
     visit(root, 0, 0, true);
   }
-  return { moves, resizes, cutters };
+  return { moves, resizes, cutters, drawn };
 }
 
 /** A part on its way. */
@@ -291,18 +356,34 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const go = (el: HTMLElement, at: Path["at"], bends?: number[]) =>
     parts.push({ el, path: { at, bends }, running: run(el, { at, bends }, edge) });
   const reaching = new Set<HTMLElement>();
+  const grids: HTMLElement[] = [];
+  const copies: HTMLElement[] = [];
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
   const apply = (roots: HTMLElement[]) => {
     // Not from the row's own observer, which has its turn after this: the page, or a dock beside it,
     // has just taken its width.
     for (const root of roots) fitPromptInputDetails(root);
+    for (const root of roots) {
+      const changed = regrid(root, before, placeOf, before.grids);
+      grids.push(...changed.grids);
+      copies.push(...changed.copies);
+      for (const { el, from, to, begin, end } of changed.fades) {
+        const at = (fold: number) => {
+          const left = (fold - rest) / (now - rest);
+          const done = Math.min(1, Math.max(0, (begin - left) / (begin - end)));
+          return { opacity: from + (to - from) * done };
+        };
+        const bends = [begin, end].map((left) => rest + (now - rest) * left);
+        go(el, at, bends);
+      }
+    }
     const resized = new Set<HTMLElement>();
     // A transcript stays at its end when its box or its lines change, as its scroller sees to a
     // frame later: what is on screen is compared where it will stand.
     const look = () => {
       for (const el of before.atEnd) el.scrollTop = el.scrollHeight;
-      return compare(before, roots, resized);
+      return compare(before, roots, resized, grids);
     };
     let found = look();
     const charts = roots
@@ -347,50 +428,96 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     for (const { el, width } of charts)
       if ([...resized].some((box) => box.contains(el)))
         go(el, () => ({ minWidth: width, maxWidth: width, overflow: "visible" }));
-    const insets = found.cutters.map((el) => getComputedStyle(el).paddingInlineStart);
-    const own = found.moves.map(({ el, more = 0 }) => {
-      const { translate, lineHeight } = getComputedStyle(el);
-      return { translate, lines: Math.max(1, Math.round(more / parseFloat(lineHeight)) || 1) };
+    const boxes = found.cutters.map(({ el }) => {
+      const { paddingInlineStart, marginInlineStart, marginInlineEnd } = getComputedStyle(el);
+      const margins = parseFloat(marginInlineStart) + parseFloat(marginInlineEnd);
+      return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px` };
     });
-    found.moves.forEach(({ el, x, y, more = 0 }, i) => {
-      const { translate, lines } = own[i]!;
+    const own = found.moves.map(({ el, more = 0, round }) => ({
+      translate: getComputedStyle(el).translate,
+      cuts: more >= STILL && round === undefined ? [0, ...lineEnds(el)] : [],
+    }));
+    found.moves.forEach(({ el, x, y, more = 0, round }, i) => {
+      const { translate, cuts } = own[i]!;
       const [ownX = "0px", ownY = "0px"] = translate === "none" ? [] : translate.split(" ");
-      const line = more / lines;
+      // What is taller than before shows as far as what is under it has made room: a ground bit by
+      // bit, its lines each as a whole.
+      const clip = (lacks: number) => {
+        if (round !== undefined) return `inset(0 0 ${lacks}px round ${round})`;
+        const cut = cuts.find((end) => end >= lacks - LINE_IN - AT_ONCE / 2) ?? cuts.at(-1)!;
+        return `inset(-4px -100vw ${cut}px)`;
+      };
       const at = (fold: number) => ({
         translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
-        // Lines it did not have before show once what is under them has made room, each as a whole.
-        ...(more >= STILL && {
-          clipPath: `inset(-4px -100vw ${line * Math.ceil((aside(more, fold) - LINE_IN - AT_ONCE / 2) / line)}px)`,
-        }),
+        ...(more >= STILL && { clipPath: clip(aside(more, fold)) }),
       });
-      const bends: number[] = [];
       // Turned back, the fold can go on past where this one began.
-      if (more >= STILL)
-        for (let cut = LINE_IN; cut < Math.max(aside(more, 0), aside(more, 1)); cut += line)
-          for (const hidden of [cut, cut + AT_ONCE])
-            bends.push(rest + ((now - rest) * hidden) / more);
+      const most = Math.max(aside(more, 0), aside(more, 1));
+      const bends = cuts
+        .filter((cut) => cut + LINE_IN < most)
+        .flatMap((cut) => [cut + LINE_IN, cut + LINE_IN + AT_ONCE])
+        .map((lacks) => rest + ((now - rest) * lacks) / more);
       go(el, at, bends);
     });
-    found.cutters.forEach((el, i) => {
-      el.style.setProperty("--fold-inset", insets[i]!);
+    // The conversation ends where the dock beside it starts, which is on its way as well.
+    for (const root of roots)
+      for (const el of root.querySelectorAll<HTMLElement>(COLUMN)) {
+        const was = before.get(el);
+        if (was === undefined) continue;
+        const off = was.x + was.width - el.getBoundingClientRect().right;
+        if (Math.abs(off) >= STILL)
+          go(el, (fold) => ({
+            clipPath: `inset(-100vh ${(-off * (fold - rest)) / (1 - 2 * rest)}px -100vh -100vw)`,
+          }));
+      }
+    // A frame one sees starts at the card's edge all the way, not over the sidebar nor short of it:
+    // its box starts where the page does beside the rail.
+    for (const { el, back } of found.drawn)
+      go(el, (fold) => ({
+        clipPath: `inset(-100vh -100vw -100vh ${Math.abs(back) * fold}px)`,
+      }));
+    found.cutters.forEach(({ el, back }, i) => {
+      const { inset, margin, over } = boxes[i]!;
+      el.style.setProperty("--fold-inset", inset);
+      // A box that runs over its page's gutter goes on doing so.
+      el.style.setProperty("--fold-margin", margin);
+      el.style.setProperty("--fold-over", over);
+      el.style.setProperty("--fold-back", `${back}px`);
       el.setAttribute("data-fold-reach", "");
       reaching.add(el);
     });
     return found.moves.length + resized.size > 0;
   };
   const roots = [...before.keys()].filter((el) => !before.has(el.parentElement!));
-  // Buttons that say more beside the rail take the title's room at once. It gives it up as it goes:
-  // cut in the first frame, its last words would be back a few frames later.
+  // What stands after a title is laid out where it ends up, and carried there: the title's room
+  // ends with it. Given up at once, its last words would be gone and back a few frames later; taken
+  // at once, they would lie under the buttons on their way.
   const keepTitles = () => {
     const titles = [...before.titles]
-      .map(([el, end]) => ({ el, lost: end - el.getBoundingClientRect().right }))
-      .filter(({ el, lost }) => el.isConnected && lost >= STILL)
+      .map(([el, end]) => ({ el, lost: end - roomEnd(el) }))
+      .filter(({ el, lost }) => el.checkVisibility() && Math.abs(lost) >= STILL)
       .map((title) => ({ ...title, own: getComputedStyle(title.el).marginInlineEnd }));
     for (const { el, lost, own } of titles)
       go(el, (fold) => ({ marginInlineEnd: `calc(${own} - ${aside(lost, fold)}px)` }));
+    // Beside the open sidebar an open find bar can have the title's place. The title is back once
+    // that bar is out of it, which is so for the last 60th of its way.
+    const come = [rest + (now - rest) / 60];
+    for (const root of roots)
+      for (const el of root.querySelectorAll<HTMLElement>(TITLES))
+        if (!before.titles.has(el) && el.checkVisibility())
+          go(el, (fold) => ({ opacity: Math.max(0, 1 - aside(60, fold)) }), come);
   };
+  /** The boxes that place themselves, as long as they have not. */
+  let late = [...before.keys()].filter((el) => el.matches(PLACED));
   const start = () => {
     keepTitles();
+    // One that has its width with the page is carried with it: a turn of its own would do it twice.
+    late = late.filter((el) => {
+      const [was, now] = [before.get(el)!, placeOf(el)];
+      return (["x", "y", "width", "height"] as const).every(
+        (side) => Math.abs(was[side] - now[side]) < STILL,
+      );
+    });
     apply(roots);
   };
   // Where something measures the page: after every other observer's turn in this frame, when it has
@@ -412,7 +539,6 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   if (last !== undefined || holds(MEASURES) !== undefined) settled.observe(roots[0]!);
   else start();
 
-  let late = [...before.keys()].filter((el) => el.matches(PLACED));
   let frames = LATE_FRAMES;
   let waiting = 0;
   const wait = () => {
@@ -435,9 +561,13 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     end() {
       stop();
       for (const { running } of parts) running.cancel();
+      letGo(grids, copies);
       for (const el of reaching) {
         el.removeAttribute("data-fold-reach");
         el.style.removeProperty("--fold-inset");
+        el.style.removeProperty("--fold-margin");
+        el.style.removeProperty("--fold-over");
+        el.style.removeProperty("--fold-back");
       }
     },
   };

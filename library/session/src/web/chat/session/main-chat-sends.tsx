@@ -22,6 +22,7 @@ import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 import { discardUnstartedSession, sessionKey } from "../unstarted-session";
 import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
 import { promptHooksField } from "../prompt-modes";
+import { ifBusy } from "../steer-mode";
 import {
   answerLost,
   before,
@@ -245,7 +246,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
 
   const onSend = useCallback(
     (input: TaskInputPart[], goal: { budget: number } | null, sent: SentDraft) =>
-      postTask(input, sent, goal ? { goal } : promptHooksField(switchesOn)),
+      postTask(
+        input,
+        sent,
+        goal ? { goal } : { ...ifBusy(switchesOn), ...promptHooksField(switchesOn) },
+      ),
     [postTask, turnThinkingLevel, switchesOn],
   );
 

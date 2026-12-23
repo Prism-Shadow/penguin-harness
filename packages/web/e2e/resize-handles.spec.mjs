@@ -4,6 +4,7 @@
  * are one number.
  */
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -15,6 +16,8 @@ const P = "password123";
 async function openChat(page, { width = 1600, files = {} } = {}) {
   await page.setViewportSize({ width, height: 900 });
   await provisionAndLogin(page.request, U, P);
+  // The notice of the first password spans the page over both edges; a panel ends under it.
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const { projectId } = projects[0];
   const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
@@ -239,6 +242,22 @@ test("a dragged edge is the only one lit", async ({ page }) => {
     await drag.release();
     await page.mouse.move(700, 300);
   }
+});
+
+test("either edge lights the same under the pointer", async ({ page }) => {
+  await openChat(page);
+  await openPanel(page, "memory");
+  const lines = [];
+  for (const edge of [sidebarEdge(page), panelEdge(page)]) {
+    await edge.hover();
+    lines.push(
+      await edge.evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true }).map((one) => one.finished));
+        return getComputedStyle(el, "::after").backgroundColor;
+      }),
+    );
+  }
+  expect(lines[0]).toBe(lines[1]);
 });
 
 /** What a panel can hold, and how it comes to stand there. */
@@ -499,10 +518,19 @@ test("a press takes the panel's edge or the scrollbar beside it, never both", as
       await page.mouse.down();
       const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
       const held = async () => (await resizing(page).count()) > 0;
+      const over = await page.evaluate(
+        ([left, top]) =>
+          document
+            .elementsFromPoint(left, top)
+            .slice(0, 3)
+            .map((el) => el.dataset.findRegion ?? el.role ?? el.className)
+            .join(" over "),
+        [x + across, 560],
+      );
       await expect
         .poll(
           async () => (await held()) || (await scrolled()),
-          `${across} px: a press takes one (${size})`,
+          `${across} px from ${x}: a press takes one (${size}, ${over})`,
         )
         .toBe(true);
       // Time for the other to answer as well.

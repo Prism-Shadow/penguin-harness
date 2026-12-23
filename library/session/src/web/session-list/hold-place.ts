@@ -50,6 +50,8 @@ export function leastMove(moves: readonly number[]): number {
 export interface HeldPlace {
   /** Makes up for a change to the list now, before anything measures where the rows went. */
   settle: () => void;
+  /** The same for heights too: before the list is scrolled elsewhere, while its old place is known. */
+  hold: () => void;
   /** The reader's hand is gone from the list: it has nothing to keep in place for a second click. */
   letGo: (isGone: () => boolean) => void;
   stop: () => void;
@@ -257,6 +259,7 @@ export function holdPlace(
       const records = changes.takeRecords();
       if (records.length > 0) changed(records);
     },
+    hold,
     letGo,
     stop: () => {
       clearTimeout(later);

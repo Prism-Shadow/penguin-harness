@@ -756,12 +756,7 @@ export const en: Strings = {
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
       language: "The interface's language; Follow system uses your browser's or system's.",
-      colorMode: "Follow system switches with your system's light or dark appearance.",
-      textSize: "All the interface's text grows or shrinks together.",
       resetShortcuts: "Every shortcut you changed goes back to its default keys.",
-      fontLatin: "The face for Latin letters and digits.",
-      fontCjk: "The face for Chinese text.",
-      terminalTheme: "Follows the app's light or dark mode unless you pin one.",
       proxyAddress: "Like http://127.0.0.1:7890; blank follows the system proxy.",
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
@@ -790,8 +785,8 @@ export const en: Strings = {
       "terminal.close": "End the terminal you are typing in. It asks first.",
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
-      "approval.allow": "Answers the approval whose keys are not dimmed, even while you type.",
-      "approval.deny": "Answers the approval whose keys are not dimmed, even while you type.",
+      "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
+      "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
     },
     pluginOptions: "This plugin’s options.",
@@ -803,7 +798,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether company mode is in their sidebar.",
+      "Once it is open, each person decides under General whether their account menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -821,7 +816,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether company mode is in your sidebar.",
+          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -1138,7 +1133,6 @@ export const en: Strings = {
       replace: "Replace image",
       remove: "Remove",
       loading: "Loading…",
-      preview: "Background preview",
       transparency: "Transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
@@ -1160,13 +1154,25 @@ export const en: Strings = {
       storageError:
         "Could not save the background. Check this browser's local storage space or permissions.",
     },
-    themeInfo:
-      "The app's overall style: layout, lines, type and motion change with it; content and every other setting stay as they are.",
+    preview: {
+      title: "Preview",
+      describe: (look) =>
+        `Preview of a conversation: ${look.theme} theme, ${look.dark ? "dark" : "light"}, accent ${look.accent}, font size ${look.size}`,
+      chats: ["Installation notes", "Release 0.3", "Tidy dependencies"],
+      message: "Use Homebrew for the install steps",
+      reply: "Done, the `npm` step is gone.",
+      comment: "Install",
+    },
+    undoChanges: "Undo changes",
+    undoFailed:
+      "Could not undo the changes. Check this browser's local storage space or permissions.",
     themeNames: { github: "Primer", modern: "Frost", geek: "Console", doodle: "Doodle" },
     themePackFailed: (name: string, shown: string) =>
       `${name}'s stylesheet did not load; showing ${shown}.`,
     themePacks: {
       title: "Theme packs",
+      manage: "Import, export and remove",
+      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
@@ -1211,21 +1217,20 @@ export const en: Strings = {
     themeDark: "Dark",
     followSystem: "System",
     terminalTheme: "Terminal theme",
-    followAppTheme: "App",
+    terminalThemeInfo: "Set apart from the app's light or dark.",
+    followAppTheme: "Same as app",
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
-    fontsInfo:
-      "The face for Latin text and the face for CJK text, each following the theme by default. Code and other monospaced text always keep the theme's monospaced face.",
-    fontLatin: "Latin",
-    fontCjk: "CJK",
+    fontLatin: "Latin font",
+    fontLatinInfo: "Code always keeps the theme's monospaced font.",
+    fontCjk: "Chinese font",
     fontFollowTheme: "Theme's own",
     fontSystem: "System font",
     accent: "Accent",
-    accentInfo:
-      "Each theme offers its own set. After a theme change, a color the new theme does not offer shows as the theme's own until you return.",
+    accentInfo: "Used on buttons, switches, menu highlights and selected text.",
     launcher: "Shortcuts launcher",
     launcherInfo:
       "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
@@ -1256,7 +1261,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Decides only whether company mode is in your sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -1726,7 +1731,7 @@ export const en: Strings = {
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
-        description: "Cards in columns by status, to add, drag and delete",
+        description: "Cards by status, to add, drag and delete",
         prompt:
           "Make a daily to-do board: cards in three columns, To do, Doing and Done, which I can add, drag and delete, with the data kept in the workbench.",
       },
@@ -2015,7 +2020,9 @@ export const en: Strings = {
   },
 
   find: {
-    placeholder: "Find in this area…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "Find here…",
+    placeholderAll: "Find…",
     next: "Next match",
     prev: "Previous match",
     close: "Close",
@@ -3028,7 +3035,7 @@ export const en: Strings = {
       {
         key: "openrouter",
         label: "OpenRouter's popular models",
-        description: "Reads the listing page, adds a group of your own",
+        description: "Reads the listing page into a new group",
         prompt:
           "Add the popular models on https://openrouter.ai/models as a group of my own (ask me for the API key first).",
       },
@@ -3042,14 +3049,14 @@ export const en: Strings = {
       {
         key: "ollama",
         label: "Local Ollama",
-        description: "Adds the models already pulled locally",
+        description: "Adds the models you have pulled",
         prompt:
           "Add the models already available on my local Ollama (http://localhost:11434) as an ollama group.",
       },
       {
         key: "deepseek",
         label: "DeepSeek's official model",
-        description: "Into the deepseek group, set as the default",
+        description: "Added and made the default model",
         prompt:
           "Add DeepSeek's official deepseek-v4-pro to the deepseek group and make it the default model.",
       },
@@ -3581,14 +3588,14 @@ export const en: Strings = {
       {
         key: "audit",
         label: "Find the keys this agent needs",
-        description: "Key names now, values filled in by hand",
+        description: "Key names now, values by hand",
         prompt:
           "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values in the vault myself.",
       },
       {
         key: "rotate",
         label: "Reset an expired token",
-        description: "Clears the value; you paste the new one",
+        description: "Clears it; you paste the new one",
         prompt:
           "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token in the vault myself.",
       },
@@ -3716,7 +3723,7 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
+    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
     useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
@@ -4477,7 +4484,7 @@ export const en: Strings = {
       {
         key: "data-analysis",
         label: "Data analysis",
-        description: "Analyze data and create charts",
+        description: "Analyze data, create charts",
       },
       {
         key: "humanizer",
@@ -6717,7 +6724,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     showWaiting: "Show the subagent's request",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "Subagents",
-    subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
   files: {
@@ -7996,6 +8002,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       file_not_found: "This file no longer exists.",
       not_pending: "This steering message already reached the model and can no longer be recalled.",
       follow_up_started: "This follow-up already started and can no longer be recalled.",
+      subagent_gone: "This subagent’s chat no longer exists and could not be revived.",
+      subagent_busy: "This subagent can’t take a message right now. Send it again in a moment.",
       file_too_large: "The file is too large.",
       too_many_files: "Too many files attached to one message.",
       payload_too_large: "The request is too large.",

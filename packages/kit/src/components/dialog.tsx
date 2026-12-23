@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { useReturnFocus } from "../lib/return-focus"
 import { syncScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -66,6 +67,8 @@ function DialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef, !isCommand)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
+  const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
   return (
     <DialogPortal>
       <DialogOverlay
@@ -80,7 +83,9 @@ function DialogContent(
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
         data-has-footer={hasFooter ? "" : undefined}
-        initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        initialFocus={initialFocus}
+        render={render}
+        finalFocus={finalFocus}
         className={cn(
           "pk-dialog-content fixed left-1/2 z-50 flex w-full flex-col -translate-x-1/2 outline-none",
           placement === "center" && "top-1/2 -translate-y-1/2",

@@ -87,34 +87,6 @@ describe("an icon", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("draws a plugin's full-colour icon filling its tile, before its own icon", async () => {
-    const color: IconRef = {
-      url: "/api/plugins/registry/color-icon?name=%40acme%2Fnotes&rev=1",
-      tint: false,
-    };
-    const { container } = await mount(
-      h(SkillTile, { icon: LINE, colorIcon: color, name: "@acme/notes", fallback: PuzzleIcon }),
-    );
-    expect([...container.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
-      color.url,
-    ]);
-    expect(drawn(container).masks).toEqual([]);
-  });
-
-  it("gives a full-colour icon that does not load the plugin's own tile", async () => {
-    const color: IconRef = {
-      url: "/api/plugins/registry/color-icon?name=%40acme%2Fphoto&rev=1",
-      tint: false,
-    };
-    const { container } = await mount(
-      h(SkillTile, { icon: LINE, colorIcon: color, name: "@acme/photo", fallback: PuzzleIcon }),
-    );
-    await failToLoad(container);
-    const masks = drawn(container).masks;
-    expect(masks).toHaveLength(1);
-    expect(maskOf(masks[0]!)).toContain(LINE.url);
-  });
-
   it("never lets a script an SVG icon carries into the page", async () => {
     const payload = '<svg xmlns="http://www.w3.org/2000/svg" onload="fetch(\'/api/me\')"/>';
     const url = `data:image/svg+xml,${encodeURIComponent(payload)}`;

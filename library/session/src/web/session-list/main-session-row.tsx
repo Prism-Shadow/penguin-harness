@@ -17,14 +17,7 @@
  * `SidebarMenuButton` sets its title while the label is cut). The Agent is not drawn: the row's
  * accessible name says it after the title.
  */
-import {
-  memo,
-  useCallback,
-  useContext,
-  useState,
-  type DragEvent as ReactDragEvent,
-  type Ref,
-} from "react";
+import { memo, useCallback, useContext, useState, type DragEvent as ReactDragEvent } from "react";
 import { AlarmClockIcon, MessageSquareDotIcon, PinIcon, SendIcon } from "kubai-icons-react/line";
 import {
   ContextMenuTrigger,
@@ -149,7 +142,6 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
 const MARKED_ACTION = "md:right-8 pointer-coarse:right-0";
 
 export const SidebarSessionRow = memo(function SidebarSessionRow({
-  ref,
   layoutDependency,
   inPlace = false,
   s,
@@ -169,8 +161,6 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onOpen,
   acts,
 }: {
-  /** The row's element, for the list's MotionList (it lifts a leaving row out of the flow). */
-  ref?: Ref<HTMLElement>;
   /**
    * The list's set of rows (`rowSet`): the MotionList moves the row only when it changes, an
    * insert or a removal. A pure reorder is GlidingRows' (it glides off the main thread).
@@ -253,7 +243,6 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           leaves, and glides when the order changes. */}
       <RowContextMenu getItems={buildMenu} onShownChange={setMenuShown}>
         <MotionItem
-          ref={ref}
           fadeIn={!inPlace}
           // motion's own prop, passed through to the row's motion element.
           {...({ layoutDependency } as object)}

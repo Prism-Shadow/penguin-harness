@@ -11,6 +11,7 @@
  * - once the right dock opens, the ball goes and the column gives the gutter back.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -133,7 +134,7 @@ for (const lang of ["zh", "en"]) {
         .toEqual([]);
     }
 
-    await allow.click();
+    await answer(allow);
     await expect(page.getByText(REPLY, { exact: true })).toBeVisible();
     await expect(page.locator('[data-find-region="conversation"] table')).toBeVisible();
     for (const width of WIDTHS) {

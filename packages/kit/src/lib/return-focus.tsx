@@ -1,0 +1,249 @@
+import * as React from "react"
+import type { Dialog } from "@base-ui/react/dialog"
+
+// Plain comments in this file: a doc comment would go into the kit's declarations, which have a limit.
+
+const IN_MENU = '[role="menu"]'
+const POPUP = `${IN_MENU}, [role="dialog"], [role="alertdialog"]`
+const LEAVING = `${IN_MENU}, [role="dialog"][data-closed], [role="alertdialog"][data-closed]`
+const PORTAL = "[data-base-ui-portal]"
+
+const FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable]'
+const MENU_BUTTON = '[aria-haspopup="menu"]'
+const BUTTON = 'button, [role="button"]'
+const WORKS = /^(Tab|Enter|Arrow|Home|End|Page|F10|ContextMenu)/
+
+// Something that had the focus: itself and what it stands in, nearest first, and its window or menu.
+// `pressed`: a button that the mouse pressed; in a window, a menu's button.
+interface Stand {
+  path: HTMLElement[]
+  popup: Element | null
+  pressed: boolean
+}
+
+let mouse = false
+
+// What had the focus before each window, menu and popover.
+const origins = new WeakMap<Element, () => Stand | null>()
+
+function standOf(at: Element | null | undefined): Stand | null {
+  if (!(at instanceof HTMLElement) || at === document.body) return null
+  const path = [at]
+  const popup = at.closest(POPUP)
+  const pressed = mouse && at.matches(popup ? MENU_BUTTON : BUTTON)
+  // A menu leaves with its entry, and so does what it stands in.
+  if (popup?.matches(IN_MENU)) return { path, popup, pressed }
+  for (let up = at.parentElement; up && up !== document.body && !up.matches(PORTAL); up = up.parentElement)
+    path.push(up)
+  return { path, popup, pressed }
+}
+
+// Whether the person has the mouse in hand: from a press of it, wherever, until a key works a control.
+// A letter works none: it comes from someone who types on, whatever has the focus. In a menu no key
+// says anything: the press that opened it counts.
+function mouseInHand() {
+  return mouse
+}
+
+if (typeof document !== "undefined") {
+  let isMouse = false
+  let isDown = false
+  document.addEventListener(
+    "pointerdown",
+    ({ pointerType }) => {
+      isMouse = pointerType === "mouse"
+      isDown = mouse = true
+    },
+    true
+  )
+  const byKey = ({ target }: Event) => {
+    if (target instanceof HTMLElement && target.tabIndex >= 0 && !target.closest(`${IN_MENU}, ${FIELD}`))
+      isMouse = mouse = false
+  }
+  document.addEventListener("keydown", (event) => WORKS.test(event.key) && byKey(event), true)
+  // A press that no pointer began is Space on a button, or a screen reader's.
+  const press = (event: MouseEvent) => {
+    if (!isDown || event.detail === 0) byKey(event)
+    if (event.type === "click") isDown = false
+  }
+  document.addEventListener("mousedown", press, true)
+  document.addEventListener("click", press, true)
+  // Whoever is writing goes on writing after the menu: its button takes the focus from no field, nor
+  // from the menu that a second press closes.
+  document.addEventListener(
+    "mousedown",
+    (event) => {
+      if (!isMouse || !(event.target as Element).closest?.(MENU_BUTTON)) return
+      if (document.activeElement?.matches(`${FIELD}, ${IN_MENU}, ${IN_MENU} *`)) event.preventDefault()
+    },
+    true
+  )
+}
+
+// A button that the mouse pressed gives the focus up at once: Space would press it again, and in a
+// menu the next letter run an entry. Nothing has the focus then, and Tab goes on from the button.
+function giveFocus({ path: [el], pressed }: Stand) {
+  el!.focus({ preventScroll: true })
+  if (pressed && document.activeElement === el) el!.blur()
+}
+
+// Noted as the focus moves: a menu's entry leaves in the moment it opens a window, and nobody can
+// ask it any more where it stood.
+let last: Stand | null = null
+if (typeof document !== "undefined")
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      const now = standOf(event.target as Element)
+      const popup = now?.popup
+      // The first focus in a popup comes from what opened it. A popover notes nothing of its own.
+      if (popup && popup !== last?.popup && !origins.has(popup)) {
+        const from = openerOf(popup) ?? last
+        origins.set(popup, () => from)
+      }
+      last = now
+    },
+    true
+  )
+
+/** The button that says it opens `popup`: Safari gives a pressed button no focus. */
+const openerOf = (popup: Element) =>
+  popup.id ? standOf(document.querySelector(`[aria-controls="${popup.id}"]`)) : null
+
+/** What has the focus, or had it until it left the page. */
+const present = () => standOf(document.activeElement) ?? (last?.path[0]?.isConnected ? null : last)
+
+/** A place without a key of its own that holds the focus for something that has left it. */
+let resting: HTMLElement | null = null
+
+function focusOn(el: HTMLElement, place: boolean) {
+  if (!el.isConnected || el.closest(LEAVING)) return false
+  const rests = place && !el.hasAttribute("tabindex")
+  if (rests) {
+    el.tabIndex = -1
+    el.style.outline = "none"
+  }
+  el.focus({ preventScroll: true })
+  const has = document.activeElement === el
+  if (rests) {
+    const leave = () => {
+      el.removeAttribute("tabindex")
+      el.style.removeProperty("outline")
+      if (resting === el) resting = null
+    }
+    if (has) el.addEventListener("blur", leave, { once: true })
+    else leave()
+  }
+  if (has && place) resting = el
+  return has
+}
+
+// The key that closed a window or a menu may still be held: its repeats run nothing where the focus
+// goes. The button there would open the same menu again, the message box would send.
+function dropHeldKey() {
+  const heard = (event: KeyboardEvent) => {
+    if (event.type === "keydown" && event.repeat) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
+    window.removeEventListener("keydown", heard, true)
+    window.removeEventListener("keyup", heard, true)
+  }
+  window.addEventListener("keydown", heard, true)
+  window.addEventListener("keyup", heard, true)
+}
+
+// Where a dialog, sheet or drawer leaves the focus: with what had it before, from the moment the
+// window starts to close. Base UI waits until it has faded out, and what a person types until then
+// goes nowhere. It also notes what had the focus once the window is on the page. By then a field
+// with `autoFocus` has it, so it would go back to a field that has left together with the window.
+//
+// What had it may have left as well: a menu's entry, another window's button, a deleted row. Then
+// it goes to what had it before that menu or window, or to the list the row stood in.
+//
+// `initial` is where the window's focus starts. It is there in the step that opens the window; Base UI
+// waits a frame, and a letter typed by then lands in the message box.
+//
+// `render` and `finalFocus` are the popup's.
+function useReturnFocus(
+  popup: React.RefObject<HTMLElement | null>,
+  initial?: Dialog.Popup.Props["initialFocus"]
+) {
+  const before = React.useRef<Stand | null>(null)
+  const giveBack = React.useCallback(() => {
+    // A menu or a question opened from this window is in its portal.
+    const el = popup.current
+    const portal = el?.closest(PORTAL)
+    // After the commit: in it, the next window's field may get the focus.
+    queueMicrotask(() => {
+      // Asked also when a window's trigger is drawn anew while the window stays open.
+      if (el?.isConnected && !el.hasAttribute("data-closed")) return
+      const at = document.activeElement
+      // What has taken the focus since keeps it.
+      if (at?.isConnected && at !== document.body && at !== resting && !portal?.contains(at)) return
+      const tried = new Set<Stand>()
+      let to = before.current
+      while (to && !tried.has(to)) {
+        if (to.path.some((el, i) => focusOn(el, i > 0))) return to.pressed && giveFocus(to)
+        tried.add(to)
+        to = (to.popup && origins.get(to.popup)?.()) ?? null
+      }
+    })
+  }, [popup])
+  return {
+    render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
+      <WindowPopup {...props} open={state.open} {...{ popup, before, giveBack, initial }} />
+    ),
+    // As the popup leaves the page, for what has left since the above.
+    finalFocus: () => {
+      giveBack()
+      return false
+    },
+  }
+}
+
+function WindowPopup({
+  open,
+  popup,
+  before,
+  giveBack,
+  initial,
+  ...props
+}: React.ComponentProps<"div"> & {
+  open: boolean
+  popup: React.RefObject<HTMLElement | null>
+  before: React.RefObject<Stand | null>
+  giveBack: () => void
+  initial: Dialog.Popup.Props["initialFocus"]
+}) {
+  // Runs before React gives a field its `autoFocus`; a layout effect runs after.
+  React.useInsertionEffect(() => {
+    before.current = present()
+  }, [before])
+  React.useLayoutEffect(() => {
+    const el = popup.current
+    if (!el) return
+    before.current ??= openerOf(el)
+    origins.set(el, () => before.current)
+  }, [popup, before])
+  const first = React.useRef(initial)
+  React.useInsertionEffect(() => {
+    first.current = initial
+  })
+  React.useLayoutEffect(() => {
+    const el = popup.current
+    if (!open || !el || el.contains(document.activeElement)) return
+    const { current } = first
+    const to = typeof current === "function" ? current("") : typeof current === "object" ? current?.current : null
+    if (to instanceof HTMLElement) to.focus({ preventScroll: to === el })
+  }, [open, popup])
+  React.useLayoutEffect(() => {
+    if (open) return
+    dropHeldKey()
+    giveBack()
+  }, [open, giveBack])
+  return <div {...props} />
+}
+
+export { dropHeldKey, giveFocus, mouseInHand, origins, standOf, useReturnFocus, type Stand }

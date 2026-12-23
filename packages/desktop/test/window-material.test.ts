@@ -332,7 +332,7 @@ describe("installWindowMaterial: the appearance", () => {
       new URL("../../ui/src/themes/modern/tokens.css", import.meta.url),
       "utf8",
     );
-    const dark = tokens.slice(tokens.indexOf(":root.dark {"));
+    const dark = tokens.slice(tokens.indexOf(".dark {"));
     expect(/--ui-shell-main-bg: (#[0-9a-f]{6});/.exec(tokens)?.[1]).toBe(WINDOW_FILL.light);
     expect(dark).toContain("--ui-shell-main-bg: var(--ui-canvas);");
     expect(/--ui-canvas: (#[0-9a-f]{6});/.exec(dark)?.[1]).toBe(WINDOW_FILL.dark);

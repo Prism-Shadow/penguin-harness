@@ -62,7 +62,7 @@ import {
   useMachines,
   usePageWorkspace,
   useProject,
-  useSessions,
+  useSessionsBase,
 } from "@prismshadow/penguin-web/internal";
 import {
   AgentSelect,
@@ -152,6 +152,7 @@ import {
   isUnderWay,
   landedAt,
   latestMark,
+  markAfterEdit,
   messageKey,
   notePosted,
   passOn,
@@ -259,7 +260,7 @@ export function DraftView({
   const [remoteAgentsFailure, setRemoteAgentsFailure] = useState<ReactNode>(null);
   /** Counts the times a waiting message asked for that list again. */
   const [remoteAgentsAsked, setRemoteAgentsAsked] = useState(0);
-  const { add, remove, machineLabels } = useSessions();
+  const { add, remove, machineLabels } = useSessionsBase();
   // The draft key includes a user dimension (#68 cross-account leakage). RequireAuth
   // guarantees the user is logged in here; on the off chance there's no user (the
   // type allows null), it's better to disable caching entirely than to read/write a
@@ -817,8 +818,9 @@ export function DraftView({
   );
 
   const onTextChange = useCallback(
-    (text: string) => {
+    (text: string, editedAt?: number) => {
       textRef.current = text;
+      markRef.current = markAfterEdit(markRef.current, text, editedAt);
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") idRef.current = randomHex(16);
       const acceptedExample = text === requestedExample.current;

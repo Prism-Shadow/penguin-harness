@@ -5,8 +5,8 @@
  * (a placeholder giving way to the loaded total is not a change anyone watched), and for another
  * conversation (`scope`). Reduced motion shows it at once too (the kit's own rule).
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatedNumber, timingOf } from "@prismshadow/penguin-kit";
+import { useState, type ReactNode } from "react";
+import { AnimatedNumber } from "@prismshadow/penguin-kit";
 
 export function LiveNumber({
   value,
@@ -41,40 +41,17 @@ export function LiveNumber({
 }
 
 /**
- * Room for a figure's longest form (five characters: `999.9k`, `$0.123`; or as many as `figure`,
- * the value it is counting to, has) while it may count, so the figures on the way do not push what
- * stands beside it. The room goes a moment after `counting` ends, when the last count has
- * settled: at once, that count would make the figure jump.
+ * The place of a figure, `ch` digits wide. The caller takes the width from the value alone, never
+ * from whether a run is on: nothing beside it moves when one starts or ends.
  *
- * While it is kept, its size is fixed and contained, so each figure on the way is laid out inside
- * this box alone, not with the whole page (a turn of 60 tools counts about a thousand).
+ * Its size is fixed and contained, so each figure on the way is laid out inside this box alone, not
+ * with the whole page (a turn of 60 tools counts about a thousand).
  */
-export function CountRoom({
-  counting,
-  figure,
-  children,
-}: {
-  counting: boolean;
-  figure: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [kept, setKept] = useState(counting);
-  if (counting && !kept) setKept(true);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (counting || !kept || !el) return;
-    // Twice the spring's length: a count retargeted on the way settles later than one from rest.
-    const wait = 2 * (Number(timingOf(el, "effects-default").duration) || 0);
-    const timer = setTimeout(() => setKept(false), wait);
-    return () => clearTimeout(timer);
-  }, [counting, kept]);
+export function FigureRoom({ ch, children }: { ch: number; children: ReactNode }) {
   return (
     <span
-      ref={ref}
-      className={`inline-block text-start ${kept ? "h-lh align-bottom [contain:size_layout]" : ""}`}
-      // A digit is 1ch, a currency sign a little more.
-      style={kept ? { width: `${Math.max(5, figure.length)}.2ch` } : undefined}
+      className="inline-block h-lh text-start align-bottom [contain:size_layout]"
+      style={{ width: `${ch}ch` }}
     >
       {children}
     </span>

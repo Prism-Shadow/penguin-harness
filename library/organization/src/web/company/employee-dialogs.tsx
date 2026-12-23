@@ -74,7 +74,7 @@ import {
   Textarea,
   toast,
 } from "@prismshadow/penguin-kit";
-import { ChevronDownIcon, PuzzleIcon, TerminalIcon } from "lucide-react";
+import { ChevronDownIcon, TerminalIcon } from "lucide-react";
 import {
   discardUnsaved,
   useFormDraft,
@@ -475,9 +475,7 @@ export function HireDialog({ open, onOpenChangeComplete, ...props }: HireDialogP
       .getPluginLibrary(null)
       .then((res) => {
         if (cancelled) return;
-        setLibrary(
-          res.groups.flatMap((g) => g.plugins.map((p) => ({ ...p, fallbackIcon: PuzzleIcon }))),
-        );
+        setLibrary(res.groups.flatMap((g) => g.plugins));
       })
       .catch(() => {
         if (!cancelled) setLibrary([]);
@@ -568,8 +566,7 @@ function HireForm({
   const idBroken = newId.trim() !== "" && !SEMANTIC_ID_PATTERN.test(newId.trim());
   const budgetBroken = !isBudgetText(budget);
   const problems = {
-    agentId:
-      source === "existing" && agentId === "" ? S.company.chart.agentRequired : undefined,
+    agentId: source === "existing" && agentId === "" ? S.company.chart.agentRequired : undefined,
     newId:
       source !== "new"
         ? undefined

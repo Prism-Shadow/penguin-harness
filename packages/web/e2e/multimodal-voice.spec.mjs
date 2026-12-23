@@ -84,6 +84,14 @@ function toneWav() {
 async function seed(page, asrEndpoint) {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
+  // The page of an earlier test closed on the message it had just sent. The account's draft may
+  // still say that it is on its way, and New chat would go on to that conversation.
+  const { drafts } = await (await page.request.get(`${BASE}/api/me/drafts`)).json();
+  for (const key of Object.keys(drafts)) {
+    const data = { drafts: { [key]: null } };
+    const cleared = await page.request.patch(`${BASE}/api/me/drafts`, { data });
+    expect(cleared.ok(), await cleared.text()).toBeTruthy();
+  }
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = projects[0].projectId;
   const api = `${BASE}/api/projects/${project}`;

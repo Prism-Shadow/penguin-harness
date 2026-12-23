@@ -5,6 +5,7 @@
  * `penguin.steerMode` for the composer's first render (lib/account-sync); configurable from the
  * composer's "+" menu in draft state and active sessions alike.
  */
+import type { TaskCreateRequest } from "@prismshadow/penguin-server/api";
 import { STEER_MODE_KEY, writeCached } from "@prismshadow/penguin-web/internal";
 
 export type SteerMode = "steer" | "followup" | "interrupt";
@@ -19,6 +20,20 @@ export function readSteerMode(storage?: Pick<Storage, "getItem">): SteerMode {
   } catch {
     return "steer";
   }
+}
+
+/**
+ * What becomes of a message sent as to an idle conversation that turns out to be answering: a run
+ * started elsewhere, which this page has not heard of yet. It goes where the mode sends one mid-run,
+ * except that nobody asked to stop a run they did not see: then it waits for its end. So does one
+ * with a switch on (`switches`), since steering would leave out what the switch adds.
+ */
+export function ifBusy(
+  switches: readonly string[],
+): Pick<TaskCreateRequest, "steerIfBusy" | "queueIfBusy"> {
+  return readSteerMode() === "steer" && switches.length === 0
+    ? { steerIfBusy: true }
+    : { queueIfBusy: true };
 }
 
 /** A user's choice: cached here and carried to the account. */

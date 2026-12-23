@@ -29,7 +29,10 @@ export function Truncated({
   const checkOverflow = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const isCut = revealDistancePx(el.scrollWidth, el.clientWidth) > 0;
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const isCut =
+      revealDistancePx(text.getBoundingClientRect().width, el.getBoundingClientRect().width) > 0;
     setCut((prev) => (prev === isCut ? prev : isCut));
   }, []);
 

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -101,11 +102,15 @@ function DrawerSwipeHandle({
 function DrawerContent({
   className,
   children,
+  ref,
   ...props
 }: DrawerPrimitive.Popup.Props) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer()
   const swipeAxis =
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(popupRef, ref)
+  const { render, finalFocus } = useReturnFocus(popupRef, props.initialFocus)
 
   return (
     <DrawerPortal data-slot="drawer-portal">
@@ -118,7 +123,10 @@ function DrawerContent({
         className="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto"
       >
         <DrawerPrimitive.Popup
+          ref={composedRef}
           data-slot="drawer-popup"
+          render={render}
+          finalFocus={finalFocus}
           data-swipe-axis={swipeAxis}
           data-snap-points={hasSnapPoints ? "" : undefined}
           className={cn(

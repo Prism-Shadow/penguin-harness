@@ -5,6 +5,7 @@ import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -56,6 +57,8 @@ function SheetContent(
   const hasBody = hasChildElement(children, (el) => el.type === SheetBody)
   const modalStackRef = useModalStack(overlayRef)
   const composedRef = useComposedRefs(popupRef, ref, modalStackRef)
+  const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
   return (
     <SheetPortal>
       <SheetOverlay ref={overlayRef} />
@@ -65,7 +68,9 @@ function SheetContent(
         data-slot="sheet-content"
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
-        initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        initialFocus={initialFocus}
+        render={render}
+        finalFocus={finalFocus}
         data-side={side}
         className={cn(
           "pk-sheet-content",

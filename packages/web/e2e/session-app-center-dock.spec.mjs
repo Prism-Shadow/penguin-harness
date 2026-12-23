@@ -148,6 +148,16 @@ test.describe("Shortcuts in a short Session", () => {
       await expect(notice).toBeVisible();
       const composer = chat.locator('[data-slot="composer"] textarea').first();
       await composer.fill("Keep this draft");
+      if (startHeight === 300) {
+        // The notice and the draft leave no room for the button. It steps aside, and is back once
+        // the notice is put away.
+        const ball = chat.locator(
+          '[data-slot="floating-ball-trigger"], [data-slot="floating-ball-handle"]',
+        );
+        await expect(ball.filter({ visible: true })).toHaveCount(0);
+        await chat.getByRole("button", { name: "Dismiss", exact: true }).tap();
+        await expect(notice).toHaveCount(0);
+      }
       const shortcuts = await shortcutsButton(chat);
       await shortcuts.tap();
       const list = page.getByTestId("dock-launcher-fan");
@@ -178,7 +188,7 @@ test.describe("Shortcuts in a short Session", () => {
       const box = await last.boundingBox();
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await expect(shortcuts).toBeHidden();
-      await expect(notice).toBeVisible();
+      if (startHeight === 1100) await expect(notice).toBeVisible();
       await expect(composer).toHaveValue("Keep this draft");
     });
   }
@@ -239,10 +249,16 @@ for (const lang of ["en", "zh"]) {
     });
     await actions.focus();
     await page.keyboard.press("Enter");
+    const more = page.getByRole("dialog", { name: lang === "en" ? "More actions" : "更多操作" });
     await expect(
-      page.getByRole("menuitem", { name: lang === "en" ? "New group" : "新建分组", exact: true }),
+      more.getByRole("button", { name: lang === "en" ? "New group" : "新建分组", exact: true }),
     ).toBeVisible();
+    const starts = await more
+      .getByRole("button")
+      .evaluateAll((rows) => rows.map((row) => row.firstElementChild.getBoundingClientRect().left));
+    expect(new Set(starts.map(Math.round)).size, "the menu's rows start at one line").toBe(1);
     await page.keyboard.press("Escape");
+    await expect(more).toHaveCount(0);
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();
     await add.click();
     const rows = page.getByRole("menu").locator('[data-testid^="dock-add-"]');
@@ -256,6 +272,9 @@ for (const lang of ["en", "zh"]) {
     await contributed.click();
     const frame = page.locator('[data-workspace-page^="app:"][data-pane="right"] iframe').first();
     await expect(frame).toBeVisible();
+    // The App's own page, not the empty one its frame begins with.
+    const title = frame.contentFrame().getByRole("heading", { level: 1 });
+    await expect(title.filter({ visible: true }).first()).toBeVisible();
     const appBody = frame.contentFrame().locator("body");
     await appBody.evaluate((body) => {
       body.dataset.resizeCheck = "kept";
@@ -281,6 +300,47 @@ for (const lang of ["en", "zh"]) {
     await expect(chat).toHaveAttribute("data-pane", "left");
   });
 }
+
+test("a page's search and buttons share one line in a panel with room for them, and stay in its header without", async ({
+  page,
+}) => {
+  const { sessionId } = await seed(page, "panelheader", "en");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/chat/" + sessionId);
+  await (await shortcutsButton(page.locator('[data-workspace-page^="chat:"]'))).click();
+  await page.getByTestId("dock-launcher-open-app-center").click();
+  const catalog = page.locator('[data-workspace-page="catalog"]');
+  // On the right the panel is narrow, and "New group" is in the "…" menu.
+  await expect(catalog.getByRole("button", { name: "Create with AI", exact: true })).toBeVisible();
+  await page.getByTestId("dock-move").filter({ visible: true }).click();
+  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
+  // How far below the title's line each control stands.
+  const lines = (at) =>
+    at.locator('[data-slot="page-header"]').evaluate((header) => {
+      const middle = (el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return (top + bottom) / 2;
+      };
+      const title = middle(header.querySelector("h1"));
+      return [...header.querySelectorAll("input, button")]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+        .map((el) => Math.round((middle(el) - title) / 4));
+    });
+  await expect.poll(async () => new Set(await lines(catalog))).toEqual(new Set([0]));
+
+  // Models has the most buttons of all headers with a search.
+  await catalog.locator('li[data-app="system_agent/models"] > button').first().click();
+  const models = page.locator('[data-workspace-page="app:system_agent/models"]');
+  await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
+  await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
+
+  // With less room the search goes on a line of its own, and no button leaves the header for it.
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect.poll(async () => new Set(await lines(models)).size).toBe(3);
+  for (const name of ["Default model settings", "Add group", "Create with AI"]) {
+    await expect(models.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+});
 
 // Two Sessions can keep their own Browser Dock. Opening and revisiting the resource
 // directories should give each directory one global row throughout those switches.

@@ -7,6 +7,8 @@
  *   the rest is in the new Session's composer.
  * - Given the page left while a message is on its way, the message leaves the draft it was written
  *   in, or the draft that one was parked as, and what was written after it stays there.
+ * - Given the box emptied meanwhile and written in anew, or another text pasted over the message in
+ *   one step, that text stays whole, also when it begins with the words that were sent.
  * - Given models still on their way, or a read of them that failed, a message is taken, asks for
  *   them again and goes out with the default model; a Project without a default model says so.
  * - Given models that arrive, Send stays on until the default one is chosen: an Enter in that
@@ -42,6 +44,7 @@ import {
   button,
   click,
   hasButton,
+  pasteOver,
   run,
   settle,
   type,
@@ -122,6 +125,31 @@ describe("what is written while a message is on its way", () => {
     expect(sentTexts(world)).toEqual([MESSAGE]);
     expect(loadDraft(sessionDraftKey(USER, "session-1")).text).toBe("and then the tests");
     expect(loadDraft(DRAFT_KEY).text).toBeUndefined();
+  });
+
+  it.each([
+    ["typed", "stays"],
+    ["typed", "leaves"],
+    ["pasted", "stays"],
+    ["pasted", "leaves"],
+  ])("keeps words that begin the same whole, %s over it, when one %s", async (how, does) => {
+    const next = `${MESSAGE} logs instead`;
+    const world = draftWorld();
+    const router = await typed();
+    world.hold("task");
+    await click(button(S.chat.send));
+    await waitFor(() => world.tasks().length === 1, 40);
+    if (how === "typed") {
+      await type(composer(), "");
+      await type(composer(), next);
+    } else await pasteOver(composer(), next);
+    if (does === "leaves") await act(() => router.navigate("/chat/another"));
+
+    await run(() => world.release());
+    const kept = does === "stays" ? sessionDraftKey(USER, "session-1") : DRAFT_KEY;
+    await waitFor(() => loadDraft(kept).text !== undefined && !loadDraft(DRAFT_KEY).sending, 40);
+    expect(loadDraft(kept).text).toBe(next);
+    expect(sentTexts(world)).toEqual([MESSAGE]);
   });
 
   it.each([

@@ -118,7 +118,7 @@ test("selected conversation text offers Copy and Quote", async ({ page }) => {
   // sent, the menu has closed, and the text is still selected.
   const chip = page.locator('[data-slot="attachment"]').filter({ hasText: "Command finished;" });
   await expect(chip).toBeVisible();
-  await chip.getByText("Command finished;").hover();
+  await chip.locator('[data-slot="attachment-title"]').hover();
   const tooltip = page.locator('[data-slot="tooltip-content"]');
   await expect(tooltip).toHaveText(SENTENCE);
   await composer.hover();

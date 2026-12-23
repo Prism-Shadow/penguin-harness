@@ -79,12 +79,46 @@ export interface DraftRest {
 }
 
 /**
- * `text` without the message sent from it: what was typed after it, else the words that the
- * message did not have. Another device or window can have written before it, and in it.
+ * The messages whose words were changed in their box while they were on their way, by `sentAt`. From
+ * the first change what stands there is the next message, also when it begins with the same words.
  */
-export function textAfterSend(text: string, sent: string): string {
+const rewritten = new Set<string>();
+
+/**
+ * A draft that `sent` is leaving reads `text` now. `editedAt` is where an edit by hand began: words
+ * pasted over the message can begin like it, and only the place tells.
+ */
+export function noteEdit(
+  sent: Pick<SendingMark, "sentAt" | "text">,
+  text: string,
+  editedAt = Infinity,
+): void {
+  if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
+}
+
+/** The mark of a message after such an edit: it names no words once they were changed. */
+export function markAfterEdit(
+  mark: SendingMark | null,
+  text: string,
+  editedAt?: number,
+): SendingMark | null {
+  if (mark === null) return null;
+  noteEdit(mark, text, editedAt);
+  return rewritten.has(mark.sentAt) ? { ...mark, text: "" } : mark;
+}
+
+/**
+ * `text` without the message sent from it: what was typed after it, else the words that the
+ * message did not have, for another device or window can have written before it, and in it. All of
+ * it when the sent part was edited here since: nobody can say then which words are new.
+ */
+export function textAfterSend(
+  text: string,
+  { sentAt, text: sent }: Pick<SendingMark, "sentAt" | "text">,
+): string {
+  if (rewritten.has(sentAt) || sent.trim() === "") return text;
   if (text.startsWith(sent)) return text.slice(sent.length).trimStart();
-  return sent.trim() === "" ? text : joinText(sent, text, "").text.trim();
+  return joinText(sent, text, "").text.trim();
 }
 
 /** What a message took from its draft, as it was sent or as its mark names it. */
@@ -96,7 +130,7 @@ export function sentFromStored(
   { sentAt, text, skills = [], attachments = [] }: Sent,
 ): SentDraft {
   let rest: DraftRest = {
-    text: textAfterSend(draft.text ?? "", text),
+    text: textAfterSend(draft.text ?? "", { sentAt, text }),
     references: [],
     skills: draft.skills?.filter((name) => !skills.includes(name)) ?? [],
   };
@@ -143,7 +177,7 @@ export const sendingMark = (
   at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after" | "already"> = {},
 ): SendingMark => ({
   sentAt,
-  text,
+  text: rewritten.has(sentAt) ? "" : text,
   ...(skills.length > 0 ? { skills: [...skills] } : {}),
   ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
   ...(goal ? { goal } : {}),
@@ -221,7 +255,10 @@ export function whereUnsent(
 const posted = new Map<string, SendingMark>();
 
 /** `mark` with what this page has learned about its message since. */
-export const latestMark = (mark: SendingMark): SendingMark => posted.get(mark.sentAt) ?? mark;
+export function latestMark(mark: SendingMark): SendingMark {
+  const latest = posted.get(mark.sentAt) ?? mark;
+  return rewritten.has(mark.sentAt) ? { ...latest, text: "" } : latest;
+}
 
 /** Tells every page of this window what is known of a message by now. */
 export const noteMark = (mark: SendingMark): void => void posted.set(mark.sentAt, mark);
@@ -261,7 +298,7 @@ export function takeSentFromDraft(
   const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
   const text =
     box === undefined
-      ? textAfterSend(draft.text ?? "", sent.text)
+      ? textAfterSend(draft.text ?? "", sent)
       : joinText(box.held, draft.text ?? "", box.rest).text.trim();
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {

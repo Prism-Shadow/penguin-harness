@@ -408,6 +408,63 @@ test("queued messages come and are taken back while the answer's end stays in vi
   expect(seen.filter(([, shown]) => shown)).toHaveLength(0);
 });
 
+test("after a queued message is sent at once the view goes on with its answer", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const text = await conversation(page);
+  const rows = page.locator("[data-pane] .pk-prompt-input-dock ul li");
+  const toTheEnd = page.getByRole("button", { name: "回到最新消息" });
+  for (let round = 0; round < 3; round += 1) {
+    if (round > 0) {
+      // Up and back to the end by hand: that is over as well.
+      const view = await page.locator("[data-pane] .pk-message-scroller-viewport").boundingBox();
+      await page.mouse.move(view.x + view.width / 2, view.y + 100);
+      await page.mouse.wheel(0, -400);
+      await expect(toTheEnd).toBeVisible();
+      await page.mouse.wheel(0, 4000);
+      await expect(toTheEnd).toHaveCount(0);
+    }
+    await text.fill("slow text test");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+    for (const words of [`first of ${round}`, `second of ${round}`]) {
+      await text.fill(words);
+      await page.keyboard.press("Enter");
+      await expect(rows.filter({ hasText: words })).toBeVisible();
+    }
+    // What the reader did elsewhere before it, without leaving the end, is over as well.
+    if (round === 0) {
+      const toggle = page.getByTestId("dock-toggle-right").first();
+      await toggle.click();
+      await page.waitForTimeout(600);
+      await toggle.click();
+      await page.waitForTimeout(600);
+    } else if (round === 1) {
+      const list = page.getByRole("dialog", { name: "选择模型" });
+      await page
+        .locator('[data-pane] [data-slot="prompt-input-details"] button')
+        .filter({ hasText: MODEL.modelId })
+        .click();
+      await expect(list).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
+    }
+    await rows.first().getByRole("button", { name: "打断" }).click();
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const view = document.querySelector("[data-pane] .pk-message-scroller-viewport");
+          return Math.round(view.scrollHeight - view.clientHeight - view.scrollTop);
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+    await expect(toTheEnd).toHaveCount(0);
+  }
+});
+
 test('in a low window the "/" list scrolls, and the text and Send stay in view', async ({
   page,
 }) => {
@@ -421,6 +478,8 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
   const send = page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true });
   await expect(list).toBeVisible();
+  // The Agent's skills are in it as well, and come after the commands.
+  await expect(list.getByText("/agent-evaluation", { exact: true })).toBeAttached();
   const whole = (await list.boundingBox()).height;
   for (let height = 720; height >= 344; height -= 8) {
     await page.setViewportSize({ width: 844, height });
@@ -488,7 +547,7 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   );
   fs.mkdirSync(folder);
   await page.setViewportSize({ width: 900, height: 720 });
-  await conversation(page, undefined, folder);
+  const text = await conversation(page, undefined, folder);
   const item = page.locator('[data-pane] [data-slot="prompt-input-details"] [data-shorten="5"]');
   expect(await item.locator(".truncate").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
     true,
@@ -505,10 +564,18 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   await page.mouse.move(700, 200);
   await expect(hint).toHaveCount(0);
   await page.setViewportSize({ width: 420, height: 720 });
-  await item.hover();
-  await expect(hint).toBeVisible();
-  await expect(hint).toHaveText(fs.realpathSync(folder));
-  await clearOfTheRow(hint, item, 720, "at 420 px");
+  for (const lines of [1, 5, 12]) {
+    await text.fill(Array.from({ length: lines }, () => "What is being written").join("\n"));
+    await item.hover();
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(fs.realpathSync(folder));
+    await clearOfTheRow(hint, item, 720, `at 420 px, ${lines} lines`);
+    const at = await hint.boundingBox();
+    expect(at.x).toBeGreaterThanOrEqual(8);
+    expect(at.x + at.width).toBeLessThanOrEqual(420 - 8);
+    await page.mouse.move(210, 120);
+    await expect(hint).toHaveCount(0);
+  }
 });
 
 /** The skills list, once it has been read, and the chips over the message that say which are picked. */

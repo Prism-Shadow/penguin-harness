@@ -51,6 +51,7 @@ import {
   useWorkbenchRepair,
   useWorkbenchActions,
   workbenchLoadFailure,
+  TileIcon,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { LoadFailedActions } from "@prismshadow/penguin-web/internal-hub";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
@@ -62,7 +63,6 @@ import * as api from "@prismshadow/penguin-web/internal";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildWorkbenchImportPrompt } from "./workbench-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
-import { WorkbenchMark } from "./workbench-row";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { AppWindowIcon } from "lucide-react";
 
@@ -246,10 +246,9 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
       <PartRow
         key={`workbench:${workbench.id}`}
         leading={
-          <WorkbenchMark
-            workbench={workbench}
-            pluginIcon={source?.icon}
-            pluginColorIcon={source?.colorIcon}
+          <TileIcon
+            shortcut={{ ...workbench, workbenchId: workbench.id, plugin: source?.name }}
+            size={36}
           />
         }
         title={title}
@@ -268,7 +267,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
     const running = options.allEnabled !== false && workbench.enabled !== false;
     return (
       <>
-        {source && <SourceMark title={source.title} onShow={() => onShowPlugin(source.name)} />}
+        {source && <SourceMark source={source} onShow={() => onShowPlugin(source.name)} />}
         {menuButton(title, () =>
           menuItems(workbench, running, source?.title, failedActions(workbench, title)),
         )}

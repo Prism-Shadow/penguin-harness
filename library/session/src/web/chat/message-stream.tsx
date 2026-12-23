@@ -40,6 +40,7 @@ import {
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
   FindRevealContext,
+  READER_JUMP,
   S,
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
@@ -77,6 +78,7 @@ import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import {
   createStreamFollow,
+  fillUpToPixel,
   followToBottom,
   holdPlace,
   placeOf,
@@ -88,6 +90,7 @@ import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Place, StreamFollow } from "./stream-follow";
+import { WayToEndContext } from "./way-to-end";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
@@ -144,6 +147,20 @@ const VirtualScrollContext = createContext<{
 const ANCHOR_RESTORE_TIMEOUT_MS = 800;
 /** How long after a glide's landing the rows around the end may still be measured, on a slow machine. */
 const LANDING_SETTLE_MS = 1000;
+/** How long after a press or a key a move of the view can still be its doing: a click's jump, the glide of Page Up. */
+const HAND_OFF_MS = 300;
+/**
+ * Whether an input can scroll the transcript of `scroller`: one given in its frame, which holds the
+ * scrollbar and the outline too, or a jump said there (`sayReaderJump`). With nothing focused a key
+ * scrolls where the reader pressed last, and Tab goes anywhere. After any other input, a panel's
+ * button or one in the message box, only layout moves the view.
+ */
+function canScroll(event: Event, scroller: Element | null): boolean {
+  const frame = scroller?.closest('[data-slot="message-scroller"]') ?? scroller;
+  if (event.target instanceof Node && frame?.contains(event.target)) return true;
+  if (!(event instanceof KeyboardEvent)) return false;
+  return event.key === "Tab" || (event.target === document.body && SCROLL_KEYS.has(event.key));
+}
 /** How long the groups may go on opening or folding once a search has set them off. */
 const GROUPS_SETTLE_MS = 1000;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
@@ -865,6 +882,11 @@ export const MessageStream = memo(function MessageStream({
     () => followRef.current?.snaps === true && !returningRef.current,
     [],
   );
+  const wayToEnd = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || !followRef.current?.snaps) return 0;
+    return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+  }, []);
   const preparePrependAnchor = useCallback(() => {
     const el = scrollRef.current;
     if (!el || followRef.current?.snaps) return;
@@ -912,6 +934,8 @@ export const MessageStream = memo(function MessageStream({
   const untouched = useRef(savedScrollOnMountRef.current?.following !== false);
   /** The reader has pressed or turned the wheel since the glide began: it does not end that. */
   const grabbed = useRef(false);
+  /** A finger or the mouse is down and may hold the scrollbar, which does not say when it is let go. */
+  const pressed = useRef(false);
   const landedAt = useRef(-Infinity);
   /** A glide has just landed and nobody has acted since: see stream-follow.ts. */
   const settling = () =>
@@ -925,6 +949,8 @@ export const MessageStream = memo(function MessageStream({
     followRef.current = nextFollow;
   }
   const follow = followRef.current;
+  const writingRef = useRef(ctx.taskRunning);
+  writingRef.current = ctx.taskRunning;
   // Back-to-bottom button visibility (a flag beside the follow object, which mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -1224,12 +1250,15 @@ export const MessageStream = memo(function MessageStream({
     ) {
       cancelReturn();
     }
+    const followed = follow.stick;
     follow.scrolled({
       scrollTop: el.scrollTop,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
       clientWidth: el.clientWidth,
     });
+    // The reader is back at the end and has let go: what moves the view from here on is layout.
+    if (!followed && follow.stick && !pressed.current) untouched.current = true;
     // Back at the end before this frame is painted.
     if (settling() && !returningRef.current) followToBottom(el, follow);
     maybeLoadOlder(el);
@@ -1318,17 +1347,52 @@ export const MessageStream = memo(function MessageStream({
       }
     }
     const controller = new AbortController();
-    const onInput = (event: Event) => {
-      untouched.current = false;
-      if (event.type !== "keydown") grabbed.current = true;
+    let handOff: ReturnType<typeof setTimeout> | undefined;
+    let handOffFrame = 0;
+    const cancelHandOff = () => {
+      clearTimeout(handOff);
+      cancelAnimationFrame(handOffFrame);
     };
-    // A keyboard shortcut or a click in the outline can also move the transcript.
-    for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+    // The view still follows, so the reader's last act has moved nothing: what moves it from here
+    // on is layout.
+    const letGo = () => {
+      if (follow.stick && !pressed.current) untouched.current = true;
+    };
+    // A frame reports what has scrolled before it runs its callbacks.
+    const letGoSoon = () => {
+      cancelHandOff();
+      handOff = setTimeout(() => {
+        handOffFrame = requestAnimationFrame(letGo);
+      }, HAND_OFF_MS);
+    };
+    const onInput = (event: Event) => {
+      if (!canScroll(event, scrollRef.current)) {
+        if (event.type === "pointerdown") pressed.current = false;
+        letGo();
+        return;
+      }
+      // The wheel runs on after it has brought the view to its end.
+      if (event instanceof WheelEvent && event.deltaY >= 0 && follow.stick) return;
+      untouched.current = false;
+      pressed.current = event.type === "pointerdown" || event.type === "touchstart";
+      if (event.type !== "keydown") grabbed.current = true;
+      if (pressed.current) cancelHandOff();
+      else letGoSoon();
+    };
+    const onRelease = () => {
+      pressed.current = false;
+      letGoSoon();
+    };
+    for (const type of ["pointerdown", "keydown", "wheel", "touchstart", READER_JUMP]) {
       document.addEventListener(type, onInput, {
         capture: true,
         passive: true,
         signal: controller.signal,
       });
+    }
+    // A drag out of the transcript ends without a pointerup.
+    for (const type of ["pointerup", "touchend", "touchcancel", "dragend"]) {
+      document.addEventListener(type, onRelease, { capture: true, signal: controller.signal });
     }
     if (revealed && wasFollowingOnHideRef.current) {
       const el = scrollRef.current;
@@ -1342,6 +1406,7 @@ export const MessageStream = memo(function MessageStream({
     }
     return () => {
       controller.abort();
+      cancelHandOff();
       wasFollowingOnHideRef.current = follow.stick;
       const el = scrollRef.current;
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
@@ -1510,11 +1575,15 @@ export const MessageStream = memo(function MessageStream({
             clientHeight: viewportHeight,
           });
         } else {
+          if (contentHeight !== null && !writingRef.current) {
+            fillUpToPixel(el.firstElementChild as HTMLElement, contentHeight);
+          }
           followToBottom(el, follow);
         }
       } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {
         // The reader is parked here: a notice above the page moves the header, not the text.
-        held = holdPlace(el, follow, edges, placeRef.current);
+        const frame = Number(document.timeline?.currentTime ?? Number.NaN);
+        held = holdPlace(el, follow, edges, placeRef.current, frame);
         lastTopRef.current = el.scrollTop;
       }
       // A hidden page stands nowhere.
@@ -1785,7 +1854,9 @@ export const MessageStream = memo(function MessageStream({
                 <EnterRefContext.Provider value={enterContextValue}>
                   <VirtualScrollContext.Provider value={virtualScrollValue}>
                     <ReplyTableRule>
-                      <MessageItems items={items} ctx={ctx} />
+                      <WayToEndContext.Provider value={wayToEnd}>
+                        <MessageItems items={items} ctx={ctx} />
+                      </WayToEndContext.Provider>
                     </ReplyTableRule>
                     {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
                   </VirtualScrollContext.Provider>
