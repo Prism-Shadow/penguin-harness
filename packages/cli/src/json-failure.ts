@@ -4,8 +4,10 @@
  * run that failed. The words for a person still go to stderr, and the exit code is 1. An option or
  * a value refused before the command starts prints to stderr only.
  *
- * `status` is `failed`, or `unknown` when the connection was lost after the message was sent: the
- * run may be going on, and `penguin session input <id>` tells once PenguinHarness answers again.
+ * `status` is `failed` until the message is on its way, and when the server refuses the message.
+ * Whatever goes wrong after that says nothing about the run, which may be going on: `unknown`, with
+ * the error's own code, and `penguin session input <id>` tells once PenguinHarness answers again. A
+ * script that took it for `failed` would send the message twice.
  */
 import { ApiError } from "@prismshadow/penguin-server/cli";
 
@@ -15,7 +17,7 @@ export class ConnectionLostError extends Error {}
 /** What a command knows so far; it fills this in as it goes. */
 export interface JsonProgress {
   sessionId?: string;
-  /** The message is on its way, so a lost connection says nothing about its run. */
+  /** The message is on its way, or a run is watched: no error of the command's own tells how it ends. */
   sent?: boolean;
   /** The reply so far. */
   texts?: readonly string[];
@@ -35,10 +37,24 @@ export function resetJsonFailure(): void {
   progress = null;
 }
 
-/** `fetch` rejects with a TypeError when nothing answers at the address. */
+/**
+ * Posts the message. Refused (an answer below 500), it was not taken. A 5xx may come from anything
+ * between here and the run, also after the message arrived: a proxy, or the way to another machine.
+ */
+export async function sendMessage<T>(progress: JsonProgress, post: () => Promise<T>): Promise<T> {
+  progress.sent = true;
+  try {
+    return await post();
+  } catch (err) {
+    if (err instanceof ApiError && err.status < 500) progress.sent = false;
+    throw err;
+  }
+}
+
+/** `fetch` rejects with a TypeError when nothing answers, and when an answer breaks off. */
 const isLost = (err: unknown): boolean =>
   err instanceof ConnectionLostError ||
-  (err instanceof TypeError && err.message === "fetch failed");
+  (err instanceof TypeError && (err.message === "fetch failed" || err.message === "terminated"));
 
 /** The line for stdout, or null when the command prints no JSON. */
 export function jsonFailure(err: unknown): string | null {
@@ -47,7 +63,7 @@ export function jsonFailure(err: unknown): string | null {
   const lost = isLost(err);
   return `${JSON.stringify({
     ...(sessionId !== undefined ? { sessionId } : {}),
-    status: lost && sent === true ? "unknown" : "failed",
+    status: sent === true ? "unknown" : "failed",
     text: texts?.join("\n") ?? "",
     error: {
       code: err instanceof ApiError ? err.code : lost ? "connection_lost" : "command_failed",

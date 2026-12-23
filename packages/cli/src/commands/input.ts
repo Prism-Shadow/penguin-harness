@@ -53,8 +53,8 @@ import {
 
 import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
-import { lastRunEnd } from "../task-outcome.js";
-import { jsonFailure, printsJson, type JsonProgress } from "../json-failure.js";
+import { lastRunEnd, type TaskEnd } from "../task-outcome.js";
+import { jsonFailure, printsJson, sendMessage, type JsonProgress } from "../json-failure.js";
 import {
   answerCommand,
   EXIT_APPROVAL_WAITING,
@@ -89,6 +89,26 @@ export function latestAssistantText(messages: AmspRecord[]): string | null {
 async function countWaiting(client: ServerClient, sessionId: string): Promise<number> {
   const session = await getSessionInfo(client, sessionId).catch(() => null);
   return Math.max(1, session?.pendingApprovalCount ?? 1);
+}
+
+/**
+ * The history of a Session that was idle a moment ago, and how its last run ended; null when it
+ * had none yet, or a new one has just begun. A run without an end has failed only if the Session
+ * is idle after the history was read, and a second reading finds nothing more: PenguinHarness
+ * went away in the middle of it.
+ */
+async function readIdleSession(
+  client: ServerClient,
+  sessionId: string,
+): Promise<{ messages: AmspRecord[]; end: TaskEnd | null }> {
+  const messages = await getSessionMessages(client, sessionId);
+  const last = lastRunEnd(messages);
+  if (last === null || !last.open) return { messages, end: last?.end ?? null };
+  if ((await getSessionInfo(client, sessionId)).status !== "idle") return { messages, end: null };
+  const again = await getSessionMessages(client, sessionId);
+  const now = lastRunEnd(again);
+  const begun = now === null || (now.open && again.length > messages.length);
+  return { messages: again, end: begun ? null : now.end };
 }
 
 /** Registers `input` under the `penguin session` group (see session.ts). */
@@ -136,7 +156,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
       if (opts.message === undefined) {
         const info = await getSessionInfo(client, sessionId);
         let status: "idle" | "running" = info.status === "idle" ? "idle" : "running";
-        // A run is under way: a lost connection does not tell how it ends.
+        // A run is under way: an error of this command's own does not tell how it ends.
         progress.sent = status === "running";
         // Said once, and before the wait, which an open question would make endless.
         let said = false;
@@ -169,9 +189,11 @@ export function registerInputCommand(session: Command, t: Messages): void {
             stream.close();
           }
         }
-        const messages = await getSessionMessages(client, sessionId);
+        const { messages, end } =
+          status === "idle"
+            ? await readIdleSession(client, sessionId)
+            : { messages: await getSessionMessages(client, sessionId), end: null };
         const text = latestAssistantText(messages);
-        const end = status === "idle" ? lastRunEnd(messages) : null;
         const error = end !== null && end.status !== "completed" ? end.error : undefined;
         const approvals =
           status === "running"
@@ -214,13 +236,13 @@ export function registerInputCommand(session: Command, t: Messages): void {
       // starts a Task; running, the run takes it as steering; compacting or between runs, it
       // waits in the queue for the run ahead to end. Choosing between /steer and /tasks on a
       // status read raced the Session changing state, and a compacting one took neither.
-      const post = (): Promise<TaskCreateResponse> => {
-        progress.sent = true;
-        return client.request<TaskCreateResponse>("POST", `/api/sessions/${sessionId}/tasks`, {
-          input: [{ type: "text", text }],
-          steerIfBusy: true,
-        });
-      };
+      const post = (): Promise<TaskCreateResponse> =>
+        sendMessage(progress, () =>
+          client.request<TaskCreateResponse>("POST", `/api/sessions/${sessionId}/tasks`, {
+            input: [{ type: "text", text }],
+            steerIfBusy: true,
+          }),
+        );
 
       if (timeoutMs === 0) {
         // The zero window: deliver and return — no subscription, no rendering. The
