@@ -74,7 +74,7 @@ const manager = async (): Promise<SessionManager> =>
 const records = async (): Promise<Record<string, unknown>[]> =>
   (await t.deps.traceService.readMessages("default_project", "default_agent", parent))
     .filter((record: AmspRecord) => !record.origin?.length)
-    .map((record) => record.payload as Record<string, unknown>);
+    .map((record) => record.payload as object as Record<string, unknown>);
 /** The reports the parent was sent, as its Trace holds them. */
 const reports = async () =>
   (await records())
@@ -199,7 +199,8 @@ it.each(Object.entries(WORK))("%s after the model settings were saved", async (_
   await expectReportedOnce(work);
 });
 
-const ok = async (res: Promise<Response>) => expect((await res).status).toBeLessThan(300);
+const ok = async (res: Response | Promise<Response>) =>
+  expect((await res).status).toBeLessThan(300);
 const SAVES: Record<string, () => Promise<unknown>> = {
   "the hook switch": () =>
     ok(client.put(AGENT + "/config", { config: { hooks: { enabled: false } } })),
