@@ -68,11 +68,12 @@ const allSent = ({ tookBack = [], sentOn = [] }: Pick<DraftCache, "tookBack" | "
 
 /** A Session's draft with what it keeps of `draft`: nothing empty but the text. */
 function kept(draft: DraftCache): DraftCache {
-  const { id, text, handoffAgentId, switchModelRef, skills, steeringSkills } = draft;
+  const { id, text, v, handoffAgentId, switchModelRef, skills, steeringSkills } = draft;
   const { sending, tookBack, sentOn } = draft;
   return {
     ...(id ? { id } : {}),
     text: text ?? "",
+    ...(v ? { v } : {}),
     ...(handoffAgentId ? { handoffAgentId } : {}),
     ...(switchModelRef ? { switchModelRef } : {}),
     ...(skills?.length ? { skills } : {}),
@@ -86,7 +87,11 @@ function kept(draft: DraftCache): DraftCache {
 /** Writes a Session's draft; an empty one leaves no entry behind. */
 function writeDraft(key: string, draft: DraftCache): void {
   const all = kept(draft);
-  if (Object.keys(all).every((name) => name === "id" || (name === "text" && all.text === "")))
+  if (
+    Object.keys(all).every(
+      (name) => name === "id" || name === "v" || (name === "text" && all.text === ""),
+    )
+  )
     clearDraft(key);
   else saveDraft(key, all);
 }
@@ -105,6 +110,7 @@ function markOf({
   sending,
   tookBack: _taken,
   sentOn: _sent,
+  v: _versions,
   ...draft
 }: DraftCache): SendingMark | null {
   if (sending === undefined) return null;
@@ -191,7 +197,7 @@ export function useSessionDraft(sessionId: string | null): {
 
   /** Stores the draft, with what was written elsewhere; `gone`: the stored one was sent there. */
   const store = useCallback(
-    (gone: boolean): DraftCache | null => {
+    (gone: DraftChange["gone"]): DraftCache | null => {
       cancelPending();
       if (!key || box.current === null) return null;
       const mine = kept({
@@ -337,7 +343,7 @@ export function useSessionDraft(sessionId: string | null): {
           sentOnRef.current = [...sentOnRef.current, ...tookBackRef.current];
           tookBackRef.current = [];
         },
-        (draft) => ({ ...sentFromStored(draft, sent).left(), ...allSent(draft) }),
+        (draft) => ({ ...sentFromStored(draft, sent).left(), ...allSent(draft), v: draft.v }),
       );
     },
     [settle],
@@ -454,11 +460,6 @@ export function useSessionDraft(sessionId: string | null): {
       attach: (show) => void (showRef.current = show),
       retry: () => {
         if (box.current?.isBehind) persistNow();
-      },
-      undone: (text) => {
-        if (timer.current !== null) persistNow();
-        textRef.current = text;
-        box.current?.undone(text);
       },
     }),
     [persistNow],

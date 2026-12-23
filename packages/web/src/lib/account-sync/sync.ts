@@ -46,7 +46,13 @@ import {
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { subscribeUserEvents } from "../amsp/user-events";
-import { EMPTIED, emptyCached, noteAccountApplied, subscribeCachedWrites } from "./cache";
+import {
+  emptiedOf,
+  emptyCached,
+  noteAccountApplied,
+  storedVersions,
+  subscribeCachedWrites,
+} from "./cache";
 import { readThemePacks } from "./theme-packs";
 import {
   accountKeyOf,
@@ -59,6 +65,7 @@ import {
   type DraftStart,
 } from "./drafts";
 import { isSending, kindOf } from "./join-drafts";
+import type { Versions } from "./versions";
 import {
   BACKGROUND_IMAGE,
   BACKGROUND_IMAGE_ID_KEY,
@@ -440,7 +447,11 @@ function takeIn(s: SyncState, key: string, theirs: string | null): void {
   // Written down before the words are there: another window can answer them at once.
   accountHolds(s, key, theirs, joined);
   setDraft(cacheKey, joined);
-  tellWatchers(key, cacheKey, { from: "account", before, gone: joined === null });
+  tellWatchers(key, cacheKey, {
+    from: "account",
+    before,
+    gone: joined === null && (storedVersions(before) ?? true),
+  });
 }
 
 /** Writes what the account holds of a draft into the cache; null empties it. */
@@ -460,8 +471,8 @@ export interface DraftChange {
   from: "account" | "window";
   /** What the cache held until then. */
   before: string | null;
-  /** Its words were sent or deleted: nothing of it is left. */
-  gone: boolean;
+  /** Its words were sent or deleted, and nothing of it is left: the versions that went, if known. */
+  gone: Versions | boolean;
 }
 
 const watchers = new Map<string, Set<(change: DraftChange) => void>>();
@@ -501,6 +512,7 @@ function readSoon(s: SyncState, delayMs: number): void {
 }
 
 async function readBehind(s: SyncState): Promise<void> {
+  let isWaiting = false;
   for (const key of behindOnScreen(s)) {
     const cacheKey = cacheKeyOf(key, s.userId);
     if (cacheKey === null) continue;
@@ -523,8 +535,19 @@ async function readBehind(s: SyncState): Promise<void> {
     const value = answer.drafts[key];
     // Neither there nor emptied: dropped with its conversation, or to make room.
     if (value === undefined && answer.emptied?.includes(key) !== true) continue;
-    // A message is on its way out of it; once that is over, the draft changes again.
-    if (isSending(value)) continue;
+    // A message is on its way out of it; once that is over, the draft changes again. Its device
+    // may be gone: then it is taken in with its mark, as a save does (joinWithAccount).
+    if (isSending(value)) {
+      const now = Date.now();
+      const since = s.putOff.get(key)?.since ?? now;
+      if (now - since < SENDING_WAIT_MS) {
+        s.putOff.set(key, { since, until: now });
+        if (!s.behind.has(key)) s.behind.set(key, mark);
+        isWaiting = true;
+        continue;
+      }
+    }
+    s.putOff.delete(key);
     const json = value === undefined ? null : JSON.stringify(value);
     const { drafts, starts } = readJournal(s.userId);
     if (drafts.includes(key)) {
@@ -537,8 +560,13 @@ async function readBehind(s: SyncState): Promise<void> {
     s.marks.set(key, draftMark(json));
     if (before === json) continue;
     setDraft(cacheKey, json);
-    tellWatchers(key, cacheKey, { from: "account", before, gone: json === null });
+    tellWatchers(key, cacheKey, {
+      from: "account",
+      before,
+      gone: json === null && (storedVersions(before) ?? true),
+    });
   }
+  if (isWaiting && s.readTimer === null) readSoon(s, RETRY_MS[0]);
 }
 
 function onUserEvent(event: ServerEvent): void {
@@ -574,7 +602,7 @@ function onOtherWindow({ key: cacheKey, oldValue, newValue }: StorageEvent): voi
   if (state === null || cacheKey === null || !watchers.has(cacheKey)) return;
   const key = accountKeyOf(cacheKey, state.userId);
   if (key === null || newValue === null) return;
-  const gone = newValue === EMPTIED;
+  const gone = emptiedOf(newValue);
   tellWatchers(key, cacheKey, { from: "window", before: oldValue, gone });
 }
 

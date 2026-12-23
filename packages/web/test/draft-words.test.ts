@@ -16,7 +16,9 @@
  *   and not when this browser wrote it itself; what another window has still to save is joined to
  *   it. A server from before `known` works as it did.
  * - A box that can't take words in just now stores what is typed in it beside them, and gets them
- *   later. After an undo of their insertion they stay stored, and out of the box.
+ *   later. The other window may be an old one, which names no versions.
+ * - Given two windows that take in the same words at the same moment, each before it has seen what
+ *   the other stored, no word is lost, whichever write is last, and they stop writing.
  */
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
 import { draftMark } from "@prismshadow/penguin-server/api";
@@ -152,7 +154,7 @@ describe("a draft that another device writes too", () => {
     account.set(KEY, draft("hello"));
     await startAccountSync("ann");
     before = ({ method }) => (method === "PATCH" ? apiError(503, "unavailable") : undefined);
-    type("hellox");
+    type("hello x");
     await flushAccountSync();
     stopAccountSync();
     account.set(KEY, null);
@@ -176,13 +178,37 @@ describe("a draft that another device writes too", () => {
     account.set(KEY, draft("hello"));
     await startAccountSync("ann");
     elsewhere(draft("hello", { sending: { sentAt: "t", text: "hello" } }));
-    type("hellox");
+    type("hello x");
     await flushAccountSync();
-    expect(cached()).toEqual(draft("hellox"));
+    expect(cached()).toEqual(draft("hello x"));
     elsewhere(null);
     await vi.advanceTimersByTimeAsync(10);
     expect(cached()).toEqual(draft("x"));
     expect(account.get(KEY)).toEqual(draft("x"));
+  });
+
+  it("joins while a message of this page waits for a connection, and takes it out alone", async () => {
+    account.set(KEY, draft("hello"));
+    await startAccountSync("ann");
+    const mark = { sentAt: "t", text: "hello" };
+    account.set(KEY, draft("hello there"));
+    syncedStorage.setItem(CACHE, JSON.stringify(draft("hello", { sending: mark })));
+    await flushAccountSync();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(cached()).toEqual(draft("hello there", { sending: mark }));
+    expect(account.get(KEY)).toEqual(cached());
+  });
+
+  it("takes in a draft whose sender is gone after a while", async () => {
+    account.set(KEY, draft("hello"));
+    await startAccountSync("ann");
+    const stop = watchDraft(CACHE, () => {});
+    elsewhere(draft("hello you", { sending: { sentAt: "t", text: "hello" } }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(cached()).toEqual(draft("hello"));
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(cached()?.text).toBe("hello you");
+    stop();
   });
 
   it("puts no word in twice when a save got through and its answer was lost", async () => {
@@ -323,7 +349,7 @@ describe("a draft that another device writes too", () => {
       return true;
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const save = (gone = false) => {
+    const save = (gone: DraftChange["gone"] = false) => {
       clearTimeout(timer);
       slot.save({ text: box }, show, gone);
     };
@@ -430,28 +456,13 @@ describe("a box and its stored draft", () => {
     expect(draft.isBehind).toBe(false);
   });
 
-  it("after an undo keeps the other's words stored and out of the box", () => {
-    const draft = open("mine");
-    stored = JSON.stringify({ text: "mine\ntheirs" });
-    draft.save({ text: "mine" }, show);
-    expect(box).toBe("mine\ntheirs");
-    box = "mine";
-    draft.undone(box);
-    box = "mine too";
-    draft.save({ text: box }, show);
-    expect([box, words()]).toEqual(["mine too", "mine too\ntheirs"]);
-    box = "";
-    draft.save({ text: box }, show);
-    expect([box, words().trim()]).toEqual(["", "theirs"]);
-  });
-
   it.each([
     ["has gone", null],
     ["is going", "null"],
   ])("empties with a message sent in the other window, whose draft %s", (_name, left) => {
     const draft = open("hello");
     stored = left;
-    box = "hellox";
+    box = "hello x";
     draft.save({ text: box }, show, true);
     expect([box, words()]).toEqual(["x", "x"]);
 
@@ -471,5 +482,122 @@ describe("a box and its stored draft", () => {
     box = "a";
     for (const text of ["a", "ab", ""]) blocked.save({ text }, show);
     expect(box).toBe("a");
+  });
+
+  it("keeps its words when an old page, which names no versions, writes over them", () => {
+    const draft = open("hello");
+    box = "hello one";
+    draft.save({ text: box }, show);
+    stored = JSON.stringify({ text: "hello two" });
+    draft.save({ text: box }, show);
+    expect(words().split(/\s+/).toSorted()).toEqual(["hello", "one", "two"]);
+    expect(box).toBe(words());
+    const now = stored;
+    draft.save({ text: box }, show);
+    expect(stored).toBe(now);
+  });
+
+  it("takes a folder with its machine, or neither", () => {
+    let kept: object = { text: "", workspace: "/here" };
+    const slot = {
+      read: () => JSON.stringify(kept),
+      write: (draft: object) => void (kept = draft),
+    };
+    const draft = new BoxDraft<Folder>(slot, { text: "", workspace: "/here" });
+    interface Folder {
+      text?: string;
+      workspace?: string;
+      machineId?: string;
+    }
+    kept = { text: "", workspace: "/there", machineId: "m1" };
+    draft.save({ text: "", workspace: "/mine" }, show);
+    expect(kept).toMatchObject({ workspace: "/mine" });
+    expect(kept).not.toHaveProperty("machineId");
+  });
+});
+
+describe("two windows of a browser", () => {
+  /**
+   * Each window has the store as it last heard of it. Its own write counts there at once, and
+   * reaches the browser, and from there the other one, a moment later.
+   */
+  const together = (seed: number) => {
+    const next = numbers(seed + 1);
+    const start = JSON.stringify({ text: "start" });
+    type Message = { by: number; value: string };
+    const toBrowser: Message[][] = [[], []];
+    const windows = [0, 1].map((me) => {
+      const [view, own] = [{ value: start }, { box: "start", open: 0 }];
+      const write = (draft: object) => {
+        view.value = JSON.stringify(draft);
+        own.open += 1;
+        toBrowser[me]!.push({ by: me, value: view.value });
+      };
+      const slot = new BoxDraft<{ text?: string }>(
+        { read: () => view.value, write },
+        { text: "start" },
+      );
+      const save = () =>
+        void slot.save({ text: own.box }, (text) => {
+          own.box = text;
+          return true;
+        });
+      return { view, own, write, save, heard: [] as Message[] };
+    });
+    const step = (): boolean => {
+      const moves: (() => void)[] = [];
+      for (const sent of toBrowser)
+        if (sent.length > 0)
+          moves.push(() => {
+            const message = sent.shift()!;
+            for (const { heard } of windows) heard.push(message);
+          });
+      for (const [me, { view, own, save, heard }] of windows.entries())
+        if (heard.length > 0)
+          moves.push(() => {
+            const { by, value } = heard.shift()!;
+            if (by === me) own.open -= 1;
+            else {
+              if (own.open === 0) view.value = value;
+              save();
+            }
+          });
+      if (moves.length === 0) return false;
+      moves[Math.floor(next() * moves.length)]!();
+      return true;
+    };
+    const typed: string[] = ["start"];
+    for (let i = 0; i < 12; i += 1) {
+      const both = next() < 0.4;
+      for (const [me, { own, write, save, view }] of windows.entries()) {
+        if (!both && next() < 0.5) continue;
+        if (both && i % 3 === 0) {
+          // The phone's words, which each window takes in from the account.
+          const phone = `phone${i}`;
+          if (!typed.includes(phone)) typed.push(phone);
+          const stored = JSON.parse(view.value) as { text: string; v?: object };
+          write({ text: `${phone} ${stored.text}`, v: { ...stored.v, phone: i } });
+        } else {
+          const word = `${me === 0 ? "ant" : "bee"}${i}`;
+          typed.push(word);
+          own.box += ` ${word}`;
+        }
+        save();
+      }
+      for (let n = next() * 6; n > 1; n -= 1) step();
+    }
+    let steps = 0;
+    while (step() && steps < 2_000) steps += 1;
+    expect(steps).toBeLessThan(2_000);
+    for (const { own } of windows)
+      for (const word of typed) expect(own.box.split(/\s+/)).toContain(word);
+    expect(windows[0]!.own.box).toBe(windows[1]!.own.box);
+    expect(windows[0]!.view.value).toBe(windows[1]!.view.value);
+    return windows[0]!.own.box.split(/\s+/).length - typed.length;
+  };
+  it("lose no word, whichever writes last, and come to rest with the same text", () => {
+    // Not even twice is any of them there, once the windows have heard each other.
+    const twice = Array.from({ length: 400 }, (_, seed) => together(seed));
+    expect(twice.filter((extra) => extra !== 0)).toEqual([]);
   });
 });

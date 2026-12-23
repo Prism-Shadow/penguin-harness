@@ -96,9 +96,10 @@ const valueOf = (json: string | null): unknown => (json === null ? null : JSON.p
 
 /**
  * What the cached draft becomes with the account's words taken in. Undefined while a message is on
- * its way out of either, for it is about to take its words along; `waited` takes in one of the
- * other device's all the same, with its mark: that device may be gone, and the page that shows the
- * draft asks the server what became of it.
+ * its way out of the other one, for it is about to take its words along; `waited` takes them in all
+ * the same, with the mark: that device may be gone, and the page that shows the draft asks the
+ * server what became of it. One on its way from here takes only its own words out of the joined
+ * text once it has gone.
  */
 export function joinWithAccount(
   key: string,
@@ -108,7 +109,7 @@ export function joinWithAccount(
   waited = false,
 ): string | null | undefined {
   const [their, my] = [valueOf(theirs), valueOf(mine)];
-  if (isSending(my) || (isSending(their) && !waited)) return undefined;
+  if (isSending(their) && !waited) return undefined;
   const was = valueOf(start.was);
   // The other device may have begun at a try of this one that got through.
   const arrived = start.tried.map(valueOf).filter((sent) => wordsArrived(was, sent, their));

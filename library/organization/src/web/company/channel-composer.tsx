@@ -435,13 +435,6 @@ export function ChannelComposer({
               const at = e.target.selectionEnd;
               const { inputType } = e.nativeEvent as InputEvent;
               setHighlight(0);
-              if (outside.causeOf(e, text) === "undone") {
-                setDraftState(draftFollowEdit(draft, value, at));
-                setCaret(at);
-                focusAt.current = at;
-                outsideWords?.undone(value);
-                return;
-              }
               // A drag within the box deletes (deleteByDrag) before it inserts, so a clip
               // waits for the insertion its paste or drop announced.
               const pending = incoming.current;

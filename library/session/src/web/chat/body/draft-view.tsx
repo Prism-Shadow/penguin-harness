@@ -72,6 +72,7 @@ import {
   sameModelRef,
 } from "@prismshadow/penguin-web/internal-hub";
 import type {
+  DraftChange,
   MachineLink,
   OutsideWords,
   PermissionPick,
@@ -284,6 +285,7 @@ export function DraftView({
   const [firstId] = useState(() => cached.id ?? randomHex(16));
   // The draft as it is stored, which another device or window may write as well. A parked draft
   // writes back into its own list entry; the active draft into its slot.
+  const goneRef = useRef(false);
   const [box] = useState(() => {
     if (!userId) return null;
     const key = draftKey(userId, projectId);
@@ -295,7 +297,14 @@ export function DraftView({
               const entry = getDraftSession(userId, projectId, draftId);
               return entry && JSON.stringify(entry.draft);
             },
-            write: (draft) => saveDraftSession(userId, projectId, draftId, draft),
+            write: (draft, anew) => {
+              // Sent or deleted elsewhere: what is typed on here, now or later, lists it again.
+              if (anew) goneRef.current = true;
+              saveDraftSession(userId, projectId, draftId, draft, undefined, {
+                anew: goneRef.current,
+              });
+              if (getDraftSession(userId, projectId, draftId) !== null) goneRef.current = false;
+            },
           },
       { ...cached, id: firstId },
     );
@@ -732,7 +741,7 @@ export function DraftView({
   }, []);
 
   const store = useCallback(
-    (gone: boolean) => {
+    (gone: DraftChange["gone"]) => {
       cancelPendingSave();
       if (box === null) return;
       const data: DraftCache = { id: idRef.current, text: textRef.current };
@@ -802,11 +811,6 @@ export function DraftView({
       attach: (show) => void (showRef.current = show),
       retry: () => {
         if (box?.isBehind) persistRef.current();
-      },
-      undone: (text) => {
-        if (saveTimer.current !== null) persistRef.current();
-        textRef.current = text;
-        box?.undone(text);
       },
     }),
     [box],
@@ -920,6 +924,7 @@ export function DraftView({
           passOnDraftUploads(userId, projectId, draftId, sessionId);
         }
       }
+      const held = textRef.current;
       const rest = sent.left();
       // Whatever is written from here on (the unmount flush, an option picked) writes these.
       textRef.current = rest.text;
@@ -928,7 +933,9 @@ export function DraftView({
       // From the draft that holds it by now: the page may have been left and its draft parked, and
       // the new-chat slot may hold what was written since, here or in another window. A sent
       // parked draft disappears from the list.
-      const taken = takeSentFromDraft(userId, projectId, draftId, sent, { all: follows });
+      const taken = takeSentFromDraft(userId, projectId, draftId, sent, {
+        box: { held, rest: rest.text },
+      });
       if (!openRef.current || follows || !taken) return;
       const attached = uploads !== undefined && !uploads.tray.isEmpty;
       if (rest.text !== "" || rest.skills.length > 0 || attached) persistRef.current();
@@ -1033,12 +1040,21 @@ export function DraftView({
    * as it opens, and an Enter meanwhile waits for the same answer.
    */
   const askingRef = useRef<Promise<boolean> | null>(null);
+  const draftAgain = useCallback(() => {
+    markRef.current = null;
+    if (openRef.current) persistRef.current();
+  }, []);
   const arrived = useCallback((): Promise<boolean> => {
     const ask = async (): Promise<boolean> => {
       const mark = markRef.current;
       const landed =
         mark === null ? null : landedAt(await whereArrived(mark, null, () => openRef.current));
-      if (mark === null || landed === null || !userId) return false;
+      if (mark === null || !userId) return false;
+      if (landed === null) {
+        // It did not arrive, and is a draft again.
+        if (openRef.current && markRef.current === mark) draftAgain();
+        return false;
+      }
       const sent = openRef.current ? composerRef.current?.sentBefore(mark) : undefined;
       if (sent === undefined) {
         markRef.current = null;
@@ -1080,10 +1096,6 @@ export function DraftView({
   const [creating, setCreating] = useState(false);
 
   /** The message did not go: its text is a draft again. */
-  const draftAgain = useCallback(() => {
-    markRef.current = null;
-    if (openRef.current) persistRef.current();
-  }, []);
 
   // First message sent: only now is the Session created (Agent / Workspace / Model / approval
   // mode are all locked in together), then the route jumps once sent; returns false on any

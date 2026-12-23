@@ -21,6 +21,7 @@ import {
   api,
   createStreamModel,
   forgetSentFiles,
+  joinText,
   keepFiles,
   pushMessages,
   randomHex,
@@ -36,7 +37,12 @@ import {
   type DraftStorage,
   type SendingMark,
 } from "./draft-cache";
-import { findDraftSession, removeDraftSession, saveDraftSession } from "./draft-sessions";
+import {
+  emptySlot,
+  findDraftSession,
+  removeDraftSession,
+  saveDraftSession,
+} from "./draft-sessions";
 import { ensureSessionUiSnapshot } from "./session-ui-state";
 import { holdTyping } from "./type-ahead";
 import { parseUserMessageBody } from "./user-message-body";
@@ -73,15 +79,12 @@ export interface DraftRest {
 }
 
 /**
- * `text` without the message sent from it: what was written after it, or all of it when the sent
- * part itself has been edited since, for nobody can say then which words are new. What another
- * device or window wrote meanwhile can stand on lines of its own in front of it.
+ * `text` without the message sent from it: what was typed after it, else the words that the
+ * message did not have. Another device or window can have written before it, and in it.
  */
 export function textAfterSend(text: string, sent: string): string {
   if (text.startsWith(sent)) return text.slice(sent.length).trimStart();
-  const at = text.indexOf(`\n${sent}`);
-  if (sent.trim() === "" || at < 0) return text;
-  return text.slice(0, at + 1) + text.slice(at + 1 + sent.length).trimStart();
+  return sent.trim() === "" ? text : joinText(sent, text, "").text.trim();
 }
 
 /** What a message took from its draft, as it was sent or as its mark names it. */
@@ -240,22 +243,26 @@ export function notePosted(
 }
 
 /**
- * Takes a sent message out of the stored draft it was written in (storedSent). What was written
- * after it stays, unless it went along (`all`); an entry with nothing left goes, and the slot
- * keeps its model alone. False when no stored draft holds it.
+ * Takes a sent message out of the stored draft it was written in (storedSent), and only that: the
+ * words of another device or window stay. `box`: what the box it was sent from held as it went, and
+ * what of that stays here, for the rest can have gone along. An entry with nothing left goes, and
+ * the slot keeps its model alone. False when no stored draft holds it.
  */
 export function takeSentFromDraft(
   userId: string,
   projectId: string,
   draftId: string | undefined,
   sent: Sent,
-  { all = false, storage }: { all?: boolean; storage?: DraftStorage } = {},
+  { box, storage }: { box?: { held: string; rest: string }; storage?: DraftStorage } = {},
 ): boolean {
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
   const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
-  const text = all ? "" : textAfterSend(draft.text ?? "", sent.text);
+  const text =
+    box === undefined
+      ? textAfterSend(draft.text ?? "", sent.text)
+      : joinText(box.held, draft.text ?? "", box.rest).text.trim();
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];
@@ -263,7 +270,7 @@ export function takeSentFromDraft(
     if (stored.id === null) saveDraft(key, rest, storage);
     else saveDraftSession(userId, projectId, stored.id, rest, storage);
   } else if (stored.id !== null) removeDraftSession(userId, projectId, stored.id, storage);
-  else if (draft.modelRef) saveDraft(key, { modelRef: draft.modelRef }, storage);
+  else if (draft.modelRef) saveDraft(key, emptySlot(draft), storage);
   else clearDraft(key, storage);
   return true;
 }

@@ -4317,11 +4317,6 @@ export function ChatInput({
                   className="text-base"
                   onChange={(e) => {
                     let value = e.target.value;
-                    const cause = outside.causeOf(e, textRef.current);
-                    if (cause === "taken") {
-                      setText(value);
-                      return;
-                    }
                     let caretNow = e.target.selectionStart ?? value.length;
                     // Typing the separator or pasting a complete command selects the mode and
                     // leaves its body editable. Other slash commands and running-task steering
@@ -4335,8 +4330,7 @@ export function ChatInput({
                       caretNow = Math.max(0, caretNow - prefix[0].length);
                     }
                     setText(value);
-                    if (cause === "undone") outsideWords?.undone(value);
-                    else onTextChange?.(value);
+                    onTextChange?.(value);
                     // Caret state only drives slash matching: skip state updates when no `/` is present.
                     if (value.includes("/")) {
                       setCaret(caretNow);

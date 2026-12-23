@@ -20,10 +20,25 @@ import {
   saveDraft,
   sessionDraftKey,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import {
+  draftSessionsKey,
+  getDraftSession,
+  parkActiveDraft,
+} from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import type { SentDraft } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
+import { S } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import { run, type, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { whereIs } from "@prismshadow/penguin-web/test-helpers/agent-app";
+import {
+  button,
+  click,
+  hasButton,
+  run,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 import {
   PROJECT_ID,
   draftWorld,
@@ -38,17 +53,13 @@ const NEW_CHAT = draftKey(USER, PROJECT_ID);
 /** Another window writes `text`; null sends or empties the draft, undefined deletes it. */
 const elsewhere = (key: string, text: string | null | undefined) =>
   run(() => {
-    const tell = (newValue: string | null) => {
-      const oldValue = localStorage.getItem(key);
-      if (newValue === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, newValue);
+    const oldValue = localStorage.getItem(key);
+    const left = typeof text === "string" ? JSON.stringify({ id: "other", text }) : null;
+    if (left === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, left);
+    // An emptied one goes in two steps, and both are done before anybody hears of them.
+    for (const newValue of text === null ? ["null", null] : [left])
       window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue }));
-    };
-    if (typeof text === "string") tell(JSON.stringify({ id: "other", text }));
-    else {
-      if (text === null) tell("null");
-      tell(null);
-    }
   });
 
 afterEach(async () => {
@@ -72,9 +83,10 @@ describe("a conversation's box", () => {
       if (box.takes) box.text = text;
       return box.takes;
     });
-    const typed = (text: string) => {
+    const typed = (text: string, isStored = true) => {
       box.text = text;
       draft!.onTextChange(text);
+      if (!isStored) return;
       // The words go into the store at once, as when the page is left.
       window.dispatchEvent(new Event("pagehide"));
     };
@@ -112,12 +124,9 @@ describe("a conversation's box", () => {
   it("keeps only what was typed since of a message sent there", async () => {
     saveDraft(KEY, { id: "one", text: "hello" });
     const { box, typed } = await page();
-    typed("hellox");
-    await elsewhere(KEY, "hello");
-    typed("helloxy");
+    typed("hello xy", false);
     await elsewhere(KEY, null);
-    expect(box.text).not.toContain("hello");
-    expect(stored()).toBe(box.text);
+    expect([box.text, stored()]).toEqual(["xy", "xy"]);
   });
 
   it("empties with it, and stays as it is when the conversation was deleted", async () => {
@@ -149,5 +158,50 @@ describe("New chat", () => {
     expect(loadDraft(NEW_CHAT).text).toBe("from the other window, and here");
     await elsewhere(NEW_CHAT, null);
     expect(box().value).toBe("");
+  });
+
+  it("sent in one window, keeps what the other one wrote", async () => {
+    const world = draftWorld();
+    const router = await mountDraft();
+    await waitFor(() => box() !== null);
+    await type(box(), "send this");
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+    world.hold("task");
+    await click(button(S.chat.send));
+    await waitFor(() => world.tasks().length === 1, 40);
+    // The other window has written into the draft that is on its way.
+    const draft = loadDraft(NEW_CHAT);
+    localStorage.setItem(NEW_CHAT, JSON.stringify({ ...draft, text: "send this, keep that" }));
+    await run(() => world.release());
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(loadDraft(NEW_CHAT).text).toContain("keep that");
+    expect(loadDraft(NEW_CHAT).text).not.toContain("send");
+  });
+
+  it("whose message did not arrive is a draft again, without its mark", async () => {
+    draftWorld();
+    const mark = { sentAt: "2026-12-23T10:00:00.000Z", text: "maybe lost" };
+    saveDraft(NEW_CHAT, { id: "one", text: "maybe lost", sending: mark });
+    await mountDraft();
+    await waitFor(() => loadDraft(NEW_CHAT).sending === undefined, 40);
+    expect(loadDraft(NEW_CHAT).text).toBe("maybe lost");
+  });
+
+  it("parked, and sent elsewhere: what is typed on is listed again", async () => {
+    draftWorld();
+    saveDraft(NEW_CHAT, { id: "one", text: "parked" });
+    const id = parkActiveDraft(USER, PROJECT_ID)!;
+    const list = draftSessionsKey(USER, PROJECT_ID);
+    await mountDraft(id);
+    await waitFor(() => box()?.value === "parked");
+    await run(() => {
+      const oldValue = localStorage.getItem(list);
+      localStorage.removeItem(list);
+      window.dispatchEvent(new StorageEvent("storage", { key: list, oldValue, newValue: "null" }));
+    });
+    await waitFor(() => box().value === "");
+    await type(box(), "typed since");
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(() => getDraftSession(USER, PROJECT_ID, id)?.draft.text === "typed since", 40);
   });
 });

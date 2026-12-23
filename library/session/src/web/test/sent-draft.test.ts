@@ -26,7 +26,9 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {
   findDraftSession,
+  getDraftSession,
   parkActiveDraft,
+  saveDraftSession,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import {
   arrivedHere,
@@ -58,7 +60,12 @@ const write = (text: string, sending = false) =>
     storage,
   );
 const parked = () => findDraftSession(USER, PROJECT, () => true, storage);
-const take = (all = false) => takeSentFromDraft(USER, PROJECT, undefined, sent, { all, storage });
+/** The message has gone; `held` is what its box held beside it by then, and went along. */
+const take = (held?: string) =>
+  takeSentFromDraft(USER, PROJECT, undefined, sent, {
+    ...(held === undefined ? {} : { box: { held, rest: "" } }),
+    storage,
+  });
 
 beforeEach(() => {
   USER = `u${(user += 1)}`;
@@ -84,7 +91,7 @@ describe("the draft a message is leaving", () => {
   it("is none once another window has written over it", () => {
     write("fix", true);
     write("fix it from window two");
-    expect(take(true)).toBe(false);
+    expect(take("fix")).toBe(false);
     expect(slot().text).toBe("fix it from window two");
   });
 
@@ -94,8 +101,31 @@ describe("the draft a message is leaving", () => {
     expect(slot()).toEqual({ text: "and more" });
 
     write("fix and more", true);
-    expect(take(true)).toBe(true);
+    expect(take("fix and more")).toBe(true);
     expect(slot()).toEqual({});
+  });
+
+  it("keeps what another window wrote in it, also when the rest goes along", () => {
+    write("other words fix and more", true);
+    expect(take("fix and more")).toBe(true);
+    expect(slot()).toEqual({ text: "other words" });
+
+    write("fix", true);
+    const id = parkActiveDraft(USER, PROJECT, storage)!;
+    const { draft } = getDraftSession(USER, PROJECT, id, storage)!;
+    saveDraftSession(USER, PROJECT, id, { ...draft, text: "fix by the other window" }, storage);
+    expect(take("fix")).toBe(true);
+    expect(parked()?.draft.text).toBe("by the other window");
+  });
+
+  it("is listed again for words that another box holds beyond it", () => {
+    write("fix", true);
+    const id = parkActiveDraft(USER, PROJECT, storage)!;
+    expect(take("fix")).toBe(true);
+    saveDraftSession(USER, PROJECT, id, { text: "typed since" }, storage);
+    expect(parked()).toBeNull();
+    saveDraftSession(USER, PROJECT, id, { text: "typed since" }, storage, { anew: true });
+    expect(parked()).toMatchObject({ id, draft: { text: "typed since" } });
   });
 });
 

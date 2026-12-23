@@ -8,6 +8,7 @@
  */
 import type { DraftKind } from "@prismshadow/penguin-server/api";
 import { hasArrived, joinText, type Place } from "./join-text";
+import { bothVersions, versionsOf } from "./versions";
 
 export type Fields = Record<string, unknown>;
 
@@ -48,8 +49,15 @@ export function joinBox(
   // name any more: what is left here is another draft, and the box names it.
   const id = same(theirs.id, was.id) ? mine.id : theirs.id;
   const joined: Fields = id === undefined ? { text } : { id, text };
+  const v = bothVersions(versionsOf(theirs), versionsOf(mine));
+  if (Object.keys(v).length > 0) joined.v = v;
+  // A path names a folder on its machine only: the two are one value.
+  const folder = (box: Fields) => [box.workspace, box.machineId];
+  const { workspace, machineId } = same(folder(mine), folder(was)) ? theirs : mine;
+  if (workspace !== undefined) joined.workspace = workspace;
+  if (machineId !== undefined) joined.machineId = machineId;
   for (const name of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
-    if (name === "id" || name === "text") continue;
+    if (["id", "text", "v", "workspace", "machineId"].includes(name)) continue;
     // The mark of an untouched prompt from "Create with AI" goes with the first other word.
     if (name === "aiPrefill" && text !== textOf(mine)) continue;
     const value =
@@ -65,7 +73,7 @@ export function joinBox(
 
 /** Whether nothing is left in a box that its draft would keep. */
 const isEmpty = (box: Fields): boolean =>
-  textOf(box) === "" && Object.keys(box).every((name) => name === "id" || name === "text");
+  textOf(box) === "" && Object.keys(box).every((name) => ["id", "text", "v"].includes(name));
 
 interface ParkedEntry extends Fields {
   id: string;

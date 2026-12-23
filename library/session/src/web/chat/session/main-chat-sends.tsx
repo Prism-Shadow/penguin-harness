@@ -61,6 +61,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     alreadySent,
     handedOn,
     sendWaiting,
+    isUnsent,
     isDraftOpen,
     allItems,
     turnThinkingLevel,
@@ -123,6 +124,13 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     withdrawToast(S.chat.answerLost);
     if (open && alreadySent === null && handedOn === null) toastError(S.chat.notArrived);
   }, [unanswered, sendWaiting, alreadySent, handedOn]);
+  /** The last message that did not arrive, should it be sent again. */
+  const lastUnsent = useRef<SendingMark | null>(null);
+  useEffect(() => {
+    if (!isUnsent || unanswered === null) return;
+    lastUnsent.current = unanswered;
+    refuseDraft(unanswered);
+  }, [isUnsent, unanswered, refuseDraft]);
 
   /**
    * Sends to the conversation the message was written in. It leaves the draft once it is accepted:
@@ -140,10 +148,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       const key = messageKeyFor(id, body, sent);
       const last = lastTaken.current?.id === id ? lastTaken.current.mark : null;
       // The first try may have arrived all the same: then it is as old as that one.
+      const tried = unanswered ?? lastUnsent.current;
       const { after, already } =
-        unanswered?.key === key
-          ? unanswered
-          : before(body, itemsRef.current, waitingRef.current, last);
+        tried?.key === key ? tried : before(body, itemsRef.current, waitingRef.current, last);
       const at = { key, body, after, already };
       const sending = startSend(sent, at);
       try {

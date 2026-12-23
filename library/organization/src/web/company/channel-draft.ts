@@ -17,6 +17,7 @@ import {
   BoxDraft,
   useAuth,
   watchDraft,
+  type DraftChange,
   type OutsideWords,
   type ShowText,
 } from "@prismshadow/penguin-web/internal";
@@ -26,6 +27,7 @@ import {
   onPageLeave,
   saveDraft,
   storedDraft,
+  type DraftCache,
   type DraftStorage,
 } from "@prismshadow/penguin-library-session/web";
 
@@ -43,9 +45,14 @@ export function loadChannelDraft(key: string, storage?: DraftStorage): string {
 }
 
 /** Writes the text, or deletes the key when there is nothing left to keep. */
-export function storeChannelDraft(key: string, text: string, storage?: DraftStorage): void {
+export function storeChannelDraft(
+  key: string,
+  text: string,
+  storage?: DraftStorage,
+  v?: DraftCache["v"],
+): void {
   if (text === "") clearDraft(key, storage);
-  else saveDraft(key, { text }, storage);
+  else saveDraft(key, { text, ...(v ? { v } : {}) }, storage);
 }
 
 export function useChannelDraft(
@@ -81,10 +88,10 @@ export function useChannelDraft(
     () =>
       key === null
         ? null
-        : new BoxDraft<{ text?: string }>(
+        : new BoxDraft<Pick<DraftCache, "text" | "v">>(
             {
               read: () => storedDraft(key),
-              write: ({ text = "" }) => storeChannelDraft(key, text),
+              write: ({ text = "", v }) => storeChannelDraft(key, text, undefined, v),
             },
             { text: initial },
           ),
@@ -92,7 +99,7 @@ export function useChannelDraft(
   );
   const showRef = useRef<ShowText | null>(null);
   const store = useCallback(
-    (gone: boolean) => {
+    (gone: DraftChange["gone"]) => {
       cancelPending();
       const show: ShowText = (text, place) => showRef.current?.(text, place) === true;
       const both = box?.save({ text: textRef.current }, show, gone);
@@ -146,11 +153,6 @@ export function useChannelDraft(
       attach: (show) => void (showRef.current = show),
       retry: () => {
         if (box?.isBehind) persistNow();
-      },
-      undone: (text) => {
-        if (timer.current !== null) persistNow();
-        textRef.current = text;
-        box?.undone(text);
       },
     }),
     [box, persistNow],

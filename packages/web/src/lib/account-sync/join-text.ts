@@ -213,6 +213,17 @@ function addedTo(was: string, sent: string): Array<[from: number, to: number]> {
   });
 }
 
+/** The words that `a` and `b` have in common, in order. */
+export function commonWords(a: string, b: string): string {
+  let text = "";
+  let read = 0;
+  for (const { from, to } of editsOf(a, b)) {
+    text = row(text, a.slice(read, from));
+    read = to;
+  }
+  return row(text, a.slice(read));
+}
+
 /**
  * Whether what `sent` had added to `was` stands in `now`, whole and at its place: whether that
  * save got through. The same letters elsewhere, or as a part of longer words, say nothing: words
