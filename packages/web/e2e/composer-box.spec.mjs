@@ -340,6 +340,7 @@ test("each queued message lifts the conversation as softly as the first", async 
 test("a hint of the row stands under it, and a press beside it lands", async ({ page }) => {
   const text = await conversation(page);
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
+  await expect(row).toBeVisible();
   const items = await row.locator(":scope > *").filter({ visible: true }).all();
   expect(items.length).toBeGreaterThan(4);
   const hint = page.locator('[data-slot="tooltip-content"]');
