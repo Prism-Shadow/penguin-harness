@@ -47,6 +47,8 @@ describe("the home of a place", () => {
   it("is the view that answers for its area, and a closer one for some of what lies in it", () => {
     expect(homeOf({ id: "libraries" })).toBe("code");
     expect(homeOf({ id: "libraries/session" })).toBe("code");
+    expect(homeOf({ id: "engine" })).toBe("architecture");
+    expect(homeOf({ id: "engine/core" })).toBe("code");
     expect(homeOf({ id: "entrances/cli" })).toBe("architecture");
     expect(homeOf({ id: "entrances/cli/run" })).toBe("code");
     expect(homeOf({ id: "rules/release/tag" })).toBe("release");

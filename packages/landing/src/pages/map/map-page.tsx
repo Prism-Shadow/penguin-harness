@@ -186,13 +186,29 @@ export function MapPage() {
     lastView.current = view;
   }, [view]);
   useEffect(() => {
-    if (selected === null || !open) return;
-    const box = stage.current?.querySelector<HTMLElement>('.mv [aria-pressed="true"]');
-    if (!box) return;
-    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    // Where the panel lies over the diagram, it takes the side the box is not on.
-    const { left, right } = box.getBoundingClientRect();
-    setSide((left + right) / 2 > window.innerWidth * 0.6 ? "left" : "right");
+    const root = stage.current;
+    if (selected === null || !open || !root) return;
+    const reveal = () => {
+      // A view may draw a box twice, once for a phone: the one that shows.
+      const box = [...root.querySelectorAll<HTMLElement>('.mv [aria-pressed="true"]')].find((one) =>
+        one.checkVisibility(),
+      );
+      if (!box) return;
+      box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      // Where the panel lies over the diagram, it takes the side the box is not on.
+      const { left, right } = box.getBoundingClientRect();
+      setSide((left + right) / 2 > window.innerWidth * 0.6 ? "left" : "right");
+    };
+    // What a view loads later may push the box away again, until the reader moves the page.
+    const observer = new ResizeObserver(reveal);
+    observer.observe(root);
+    const stop = () => observer.disconnect();
+    const moves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const move of moves) window.addEventListener(move, stop, { passive: true });
+    return () => {
+      stop();
+      for (const move of moves) window.removeEventListener(move, stop);
+    };
   }, [selected, open]);
 
   // ---- search ------------------------------------------------------------------------------

@@ -102,6 +102,10 @@ test("an address opens the view that answers it", async ({ page }) => {
   await page.goto("/map/capabilities/");
   await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText("Capabilities");
   await expect(box(page, "libraries/session")).toHaveCSS("opacity", "1");
+  // One far down its view is brought into sight, however late the rest of the view loads.
+  await page.goto("/map/rules/docs/runtime/");
+  await expect(panel(page).getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(diagram(page).locator('[aria-pressed="true"]')).toBeInViewport();
   // A place that has gone leads to the nearest one that has not.
   await page.goto("/map/capabilities/chat/no-such-place/");
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
