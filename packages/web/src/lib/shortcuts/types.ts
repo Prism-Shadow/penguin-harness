@@ -35,6 +35,7 @@ export type CommandId =
   | "find.all"
   | "approval.allow"
   | "approval.deny"
+  | "undo"
   | "sidebar.toggle"
   | "dock.toggleRight"
   | "dock.toggleBottom"
@@ -69,6 +70,13 @@ export interface ShortcutCommand {
   group: ShortcutGroup;
   /** Allows the recovery palette to run over an open dialog or menu. */
   overDialogs?: true;
+  /**
+   * Runs only at times and leaves its key alone at others, so it takes nothing over: what the
+   * browser or the desktop menu does with the same chord goes on working.
+   */
+  sharesKey?: true;
+  /** Has no row on the Keyboard page: nothing in the app answers it yet. */
+  unlisted?: true;
   /**
    * Serialized chords ("Mod+Shift+KeyW"); null = unbound by default. `default` covers every
    * platform without an entry of its own.

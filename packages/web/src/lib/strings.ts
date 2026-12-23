@@ -575,6 +575,7 @@ export const zh = {
       "find.all": "在所有区域查找",
       "approval.allow": "允许等待批准的步骤",
       "approval.deny": "拒绝等待批准的步骤",
+      undo: "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -896,6 +897,7 @@ export const zh = {
       "find.all": "同时在页面的每个区域里查找文字。",
       "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
       "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
+      undo: "出现带“撤销”的提示时可用。",
     } as Partial<Record<string, string>>,
     /** A row's button to a screen outside Settings. */
     open: "打开",
@@ -2011,14 +2013,18 @@ export const zh = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each dot says; the page notice restates the same count in its own
+   * sentences below are what each count stands for; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
     pluginUpdates: (n: number) => `${n} 个插件有更新`,
     presetUpdates: (n: number) => `${n} 个新预置模型可同步`,
     unexpectedErrors: (n: number) => `${n} 条未预期错误`,
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** A count with its word, on an entry with room for one: every one of them an update… */
+    countUpdates: (n: number) => `${n} 个更新`,
+    /** …or some of them only waiting to be looked at (errors, requests). */
+    countWaiting: (n: number) => `${n} 项待处理`,
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("；"),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "有待处理事项",
@@ -5263,8 +5269,14 @@ export const zh = {
     searchSessions: "搜索对话",
     searchSessionsPlaceholder: "搜索对话…",
     searchClear: "清除搜索",
-    /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "已加载的对话中无匹配",
+    /** Zero hits, said only once every server has answered. */
+    searchNoMatches: "没有匹配的对话",
+    /** Under the matches found so far, while the servers are asked for the conversations no page has loaded. */
+    searchAsking: "正在搜索全部对话…",
+    /** A button: this server did not answer the search. */
+    searchFailed: "没能搜索全部对话，重试",
+    /** names = the machines that gave the search no answer. */
+    searchMachinesAway: (names: string) => `${names} 没有回应，只搜索了那里已加载的对话`,
     listSettings: "列表选项",
     groupModeSection: "分组方式",
     sortModeSection: "排序方式",
@@ -5915,9 +5927,7 @@ export const zh = {
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
     memoryShowMore: (n: number) => `显示其余 ${n} 条`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "上一页分组",
-    nextGroupPage: "下一页分组",
+    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `第 ${page} 页，共 ${total} 页`,
     contextUsage: "上下文占用",
     contextUnknown: "上下文占用：压缩后待下次请求回报",
@@ -6289,8 +6299,10 @@ export const zh = {
     moreActions: "更多操作",
     /** The bare "More" of a row that counts nothing (the UI package's MoreRow default). */
     loadMore: "更多",
-    /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
+    /** A list's one reveal row (a sidebar group, time mode's whole list): n = conversations that list still hides; a click shows all of them. */
     expandRestSessions: (n: number) => `展开其余 ${n} 个对话`,
+    /** The same row when a server did not answer for the rest; a click asks again. */
+    expandRestFailed: (n: number) => `其余 ${n} 个对话没能加载，重试`,
     /**
      * Who opened a Session: a person (`user`), or the program behind it — the mark a row of one
      * a program opened carries, as its tooltip and hidden text, and the archive page's source

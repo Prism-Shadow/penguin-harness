@@ -10,12 +10,13 @@ import {
 import { loadGroupOrder } from "./group-order";
 import { useDraftSessions, type DraftSessionEntry } from "../chat";
 
-import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
+import type { useMainSidebarSearch } from "./main-sidebar-search";
 
 /** Consecutive live main statements 58..76, called once in original hook order. */
-export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSearchOpen>) {
+export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSearch>) {
   const {
     user,
+    activeSessionId,
     currentProjectId,
     collapseStoreKey,
     pinStoreKey,
@@ -48,12 +49,21 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
   /** Group header being dragged (its key) and the current group drop hint (target group + which edge). */
   const [dragGroup, setDragGroup] = useState<string | null>(null);
   const [groupDropHint, setGroupDropHint] = useState<{ key: string; after: boolean } | null>(null);
-  /** "More" rows with a fetch in flight, keyed by group key — the row disables and reads "loading" so a page that lands entirely in other groups still visibly did something. */
+  /** Lists with a fetch in flight, by list key (a group's, or time mode's): the reveal row disables and reads "loading". */
   const [pendingLoads, setPendingLoads] = useState<ReadonlySet<string>>(new Set());
-  /** Per-group display cap (keyed by group key; absent = SIDEBAR_PAGE_SIZE). "More" raises it a page at a time. */
-  const [groupCaps, setGroupCaps] = useState<ReadonlyMap<string, number>>(new Map());
-  /** Which PAGE of groups renders (#139: dozens of Agents/Workspaces made the list too tall to scan), 0-based; reset per Project and on a mode switch, and clamped at render to the pages that still exist. */
-  const [groupPage, setGroupPage] = useState(0);
+  /** The lists opened to their end by their reveal row, by list key; the others show their first page (revealPlan). */
+  const [openLists, setOpenLists] = useState<ReadonlySet<string>>(new Set());
+  /** The opened lists whose rest a server did not answer for: their reveal row says so and asks again. */
+  const [unreadLists, setUnreadLists] = useState<ReadonlySet<string>>(new Set());
+  /**
+   * The conversation last opened from outside the list. It keeps its row past its list's first
+   * page while others are opened by a click, so no row moves under the pointer.
+   */
+  const [broughtIn, setBroughtIn] = useState(activeSessionId);
+  /** Whether a row past its list's first page is shown all the same: the open conversation's is. */
+  const keepsRow = (s: SessionInfo) => s.sessionId === activeSessionId || s.sessionId === broughtIn;
+  /** A folder just added, to be scrolled to once it is drawn. */
+  const [shownGroup, setShownGroup] = useState<string | null>(null);
   // Reset the Project's persisted groups before its first commit, not in an effect.
   const [setsFor, setSetsFor] = useState(currentProjectId);
   if (setsFor !== currentProjectId) {
@@ -64,9 +74,9 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     setSessionOrder(loadSessionOrder(currentProjectId, groupMode));
     setGroupOrder(loadGroupOrder(currentProjectId, groupMode));
     setRegisteredWorkspaces(loadWorkspaceRegistry(currentProjectId));
-    setGroupPage(0);
     // The other Project's groups are gone, and so is any meaning their reveal state had.
-    setGroupCaps(new Map());
+    setOpenLists(new Set());
+    setUnreadLists(new Set());
   }
   /** Session pending delete confirmation (null = none). */
   const [deletingSession, setDeletingSession] = useState<SessionInfo | null>(null);
@@ -96,10 +106,14 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     setGroupDropHint,
     pendingLoads,
     setPendingLoads,
-    groupCaps,
-    setGroupCaps,
-    groupPage,
-    setGroupPage,
+    openLists,
+    setOpenLists,
+    unreadLists,
+    setUnreadLists,
+    setBroughtIn,
+    keepsRow,
+    shownGroup,
+    setShownGroup,
     deletingSession,
     setDeletingSession,
     deletingBusy,

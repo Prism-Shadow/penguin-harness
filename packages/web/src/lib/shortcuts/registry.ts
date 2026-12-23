@@ -79,6 +79,18 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     defaults: { default: "Alt+KeyN", mac: "Mod+Ctrl+KeyN" },
   },
   {
+    id: "undo",
+    scope: "global",
+    group: "general",
+    // Answered only while a notice offers to undo something (lib/offer-undo.tsx); at any other time,
+    // and in a field with text in it, the key keeps the meaning it has there. It works in an open
+    // popover, whose rows can be put away too, and declines behind every other layer itself.
+    defaults: { default: "Mod+KeyZ" },
+    overDialogs: true,
+    sharesKey: true,
+    unlisted: true,
+  },
+  {
     id: "sidebar.toggle",
     scope: "global",
     group: "panels",

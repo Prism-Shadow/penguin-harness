@@ -1,4 +1,3 @@
-import { MotionList } from "@prismshadow/penguin-kit";
 import {
   memo,
   useCallback,
@@ -16,16 +15,21 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import type { SidebarActiveSessionStore } from "./active-session-store";
-import { GlidingRows, rowSet } from "./list-motion";
+import { GradualRows, WaitingRow, useDrawn } from "./gradual-rows";
+import { rowSet } from "./list-motion";
 import { SidebarSessionRow } from "./main-session-row";
 import type { useMainSidebarAgentNameById } from "./main-sidebar-agent-name-by-id";
 
-type RowBaseProps = Omit<ComponentProps<typeof SidebarSessionRow>, "active" | "activity">;
+type RowBaseProps = Omit<
+  ComponentProps<typeof SidebarSessionRow>,
+  "active" | "activity" | "inPlace"
+>;
 
 /**
  * Per-row active subscription bridge: clicking a row flips only the two affected rows'
  * `useSyncExternalStore` boolean without re-rendering MainSidebar, groups, MotionList, or
- * sibling rows. Forwards `ref` to `SidebarSessionRow` for MotionList popLayout exits.
+ * sibling rows. Forwards `ref` to `SidebarSessionRow` for MotionList popLayout exits. In a long
+ * list that just opened it keeps its place until its turn to be drawn comes (gradual-rows.tsx).
  */
 const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
   ref,
@@ -46,7 +50,18 @@ const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
   // Busy / settled / read / never-ran, decided in one place (session-activity.ts) so
   // the whole transition sequence is testable without a DOM.
   const activity = sessionRowActivity(s, sessionSeen, active ? s.sessionId : null);
-  return <SidebarSessionRow ref={ref} s={s} active={active} activity={activity} {...rest} />;
+  const { drawn, waited } = useDrawn();
+  if (!drawn) return <WaitingRow ref={ref as Ref<HTMLLIElement>} />;
+  return (
+    <SidebarSessionRow
+      ref={ref}
+      s={s}
+      active={active}
+      activity={activity}
+      inPlace={waited}
+      {...rest}
+    />
+  );
 });
 
 interface DragRowScope {
@@ -202,59 +217,55 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
       }
     }
     return (
-      // Rows fade in where they land, fade out as they leave, and glide when the order changes (a
-      // conversation that just ran rises to the top): GlidingRows moves them on a pure reorder,
-      // the MotionList on an insert or a removal. A search filters instantly: no motion on what
-      // the person is typing.
-      <GlidingRows order={scope.searching ? [] : order}>
-        <MotionList animate={!scope.searching}>
-          {rows.map((s) => {
-            // Manual-sort drag wiring (never while searching — a filtered view is not the real
-            // order). A drop stays within its own scope AND its own pin partition: dragging can
-            // reorder but never pin or unpin.
-            const samePartition =
-              dragging !== null &&
-              dragging.id !== s.sessionId &&
-              pinnedSessions.has(dragging.id) === pinnedSessions.has(s.sessionId);
-            const dropEdge =
-              samePartition && dropHint?.id === s.sessionId
-                ? dropHint.after
-                  ? ("below" as const)
-                  : ("above" as const)
-                : null;
-            return (
-              <LiveSidebarSessionRow
-                key={s.sessionId}
-                layoutDependency={layoutDependency}
-                {...(scope.onNavigate ? { onNavigate: scope.onNavigate } : {})}
-                activeSessionStore={activeSessionStore}
-                sessionSeen={sessionSeen}
-                s={s}
-                background={sessionBackgroundTasks(s)}
-                pinned={pinnedSessions.has(s.sessionId)}
-                {...(withAgentHint ? { agentHint: agentNameById.get(s.agentId) ?? s.agentId } : {})}
-                {...(dragCtx !== undefined
-                  ? {
-                      draggable: true,
-                      onDragStart: handleDragStart,
-                      onDragEnd: handleDragEnd,
-                      onDragOver: handleDragOver,
-                      onDragLeave: handleDragLeave,
-                      onDrop: handleDrop,
-                      dropEdge,
-                    }
-                  : {})}
-                onOpen={openSession}
-                onTogglePin={handleTogglePin}
-                onRename={handleRename}
-                onMessaging={handleMessaging}
-                onDelete={handleDelete}
-                onArchive={handleArchive}
-              />
-            );
-          })}
-        </MotionList>
-      </GlidingRows>
+      // A search filters instantly: no motion on what the person is typing.
+      <GradualRows order={order} instant={scope.searching}>
+        {rows.map((s) => {
+          // Manual-sort drag wiring (never while searching — a filtered view is not the real
+          // order). A drop stays within its own scope AND its own pin partition: dragging can
+          // reorder but never pin or unpin.
+          const samePartition =
+            dragging !== null &&
+            dragging.id !== s.sessionId &&
+            pinnedSessions.has(dragging.id) === pinnedSessions.has(s.sessionId);
+          const dropEdge =
+            samePartition && dropHint?.id === s.sessionId
+              ? dropHint.after
+                ? ("below" as const)
+                : ("above" as const)
+              : null;
+          return (
+            <LiveSidebarSessionRow
+              key={s.sessionId}
+              layoutDependency={layoutDependency}
+              {...(scope.onNavigate ? { onNavigate: scope.onNavigate } : {})}
+              activeSessionStore={activeSessionStore}
+              sessionSeen={sessionSeen}
+              s={s}
+              background={sessionBackgroundTasks(s)}
+              pinned={pinnedSessions.has(s.sessionId)}
+              gone={scope.gone.has(s.sessionId)}
+              {...(withAgentHint ? { agentHint: agentNameById.get(s.agentId) ?? s.agentId } : {})}
+              {...(dragCtx !== undefined
+                ? {
+                    draggable: true,
+                    onDragStart: handleDragStart,
+                    onDragEnd: handleDragEnd,
+                    onDragOver: handleDragOver,
+                    onDragLeave: handleDragLeave,
+                    onDrop: handleDrop,
+                    dropEdge,
+                  }
+                : {})}
+              onOpen={openSession}
+              onTogglePin={handleTogglePin}
+              onRename={handleRename}
+              onMessaging={handleMessaging}
+              onDelete={handleDelete}
+              onArchive={handleArchive}
+            />
+          );
+        })}
+      </GradualRows>
     );
   };
   return { ...scope, renderRows };

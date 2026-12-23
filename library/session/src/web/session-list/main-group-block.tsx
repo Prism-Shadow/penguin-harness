@@ -14,7 +14,7 @@
  * so the rows on screen always say which group they belong to. It doubles as the drag handle when
  * the caller makes it draggable (a manual group order), so the row costs no width.
  */
-import type { DragEvent as ReactDragEvent, ReactNode, Ref } from "react";
+import { Fragment, type DragEvent as ReactDragEvent, type ReactNode, type Ref } from "react";
 import { ChevronDownIcon, PinIcon } from "kubai-icons-react/line";
 import {
   Collapsible,
@@ -54,8 +54,19 @@ function GroupRows({ children }: { children: () => ReactNode }) {
   return children();
 }
 
+/** A path that breaks after its separators, and inside a name only when the name alone is too long. */
+function PathText({ path }: { path: string }) {
+  return path.split(/(?<=[/\\])/).map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      <wbr />
+    </Fragment>
+  ));
+}
+
 export function GroupBlock({
   ref,
+  groupKey,
   open,
   onToggle,
   icon,
@@ -70,6 +81,8 @@ export function GroupBlock({
 }: {
   /** The group's root, for a caller that fades the whole group in and out. */
   ref?: Ref<HTMLDivElement>;
+  /** The group's key, for the list to find it by (a folder just added is scrolled to). */
+  groupKey?: string;
   open: boolean;
   onToggle: () => void;
   /** The leading visual: an avatar, or a line icon. */
@@ -114,7 +127,7 @@ export function GroupBlock({
           "flex w-5 shrink-0 items-center justify-center text-muted-foreground transition-opacity",
           // It gives way to the "more" button, where the group has one.
           menu !== undefined &&
-            "md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:opacity-0",
+            "md:group-has-[:focus-visible]/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:opacity-0",
         )}
       >
         {pinned || !foldCue ? (
@@ -134,7 +147,14 @@ export function GroupBlock({
   );
   const draggable = header?.draggable === true;
   return (
-    <Collapsible ref={ref} open={open} onOpenChange={() => onToggle()}>
+    <Collapsible
+      ref={ref}
+      data-group-key={groupKey}
+      open={open}
+      onOpenChange={() => onToggle()}
+      // Clear of the list's heading, which sticks over the top of the scroller.
+      className="scroll-mt-8"
+    >
       <SidebarGroup data-session-group="" className="relative p-0 pt-0.5">
         {dropEdge !== null && (
           <span
@@ -160,10 +180,9 @@ export function GroupBlock({
                     <TooltipTrigger render={<CollapsibleTrigger render={button} />}>
                       {content}
                     </TooltipTrigger>
-                    {/* Below the row, over the first conversation: to its right it would cover the
-                        row's own "more" button, which shows on the same hover. */}
-                    <TooltipContent side="bottom" align="start" className="max-w-80 break-all">
-                      {title}
+                    {/* Beside the sidebar, so it covers no row of the list. */}
+                    <TooltipContent side="right" className="max-w-96 wrap-anywhere">
+                      <PathText path={title} />
                     </TooltipContent>
                   </Tooltip>
                 ) : (

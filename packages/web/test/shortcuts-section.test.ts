@@ -54,7 +54,8 @@ describe("ShortcutsSection", () => {
       const html = render();
       // A marked command's last word shares an unbreakable span with its mark, so read the text.
       const text = html.replace(/<[^>]*>/g, "").replace(/\u00A0/g, " ");
-      for (const cmd of SHORTCUT_COMMANDS) expect(text).toContain(dict.shortcuts.commands[cmd.id]);
+      for (const cmd of SHORTCUT_COMMANDS)
+        expect(text.includes(dict.shortcuts.commands[cmd.id]), cmd.id).toBe(!cmd.unlisted);
       for (const group of ["general", "panels", "terminal", "editor"] as const) {
         expect(count(html, `>${dict.shortcuts.groups[group]}<`)).toBe(1);
       }
@@ -124,6 +125,16 @@ describe("ShortcutsSection", () => {
     // A desktop menu shortcut is relevant on this host, while browser-only claims are not.
     expect(count(desktop, S.shortcuts.desktopMenuReserved)).toBe(1);
     expect(count(desktop, S.shortcuts.browserCommon)).toBe(0);
+  });
+
+  it("says nothing of the kind of a command that leaves its key alone when it has nothing to do", () => {
+    const undo = SHORTCUT_COMMANDS.find((cmd) => cmd.id === "undo")!;
+    expect(browserCommon(defaultChord(undo, "linux")!, "linux")).toBe(true);
+    const shared = SHORTCUT_COMMANDS.filter((cmd) => {
+      const chord = defaultChord(cmd, "linux");
+      return chord !== null && browserCommon(chord, "linux");
+    });
+    expect(count(render(), S.shortcuts.browserCommon)).toBe(shared.length - 1);
   });
 
   it("shows a binding's note as soon as the binding lands", () => {

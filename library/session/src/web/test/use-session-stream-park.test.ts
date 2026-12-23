@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  assistantText,
-  userText,
-} from "@prismshadow/amsp";
+import { assistantText, userText } from "@prismshadow/amsp";
 import type {
   GoalServerEvent,
   PendingFollowUpInfo,
@@ -43,7 +40,11 @@ interface LiveCall {
 
 const mocks = vi.hoisted(() => ({
   liveCalls: [] as LiveCall[],
-  historyCalls: [] as Array<{ sessionId: string; query: HistoryStreamQuery; handlers: HistoryStreamHandlers }>,
+  historyCalls: [] as Array<{
+    sessionId: string;
+    query: HistoryStreamQuery;
+    handlers: HistoryStreamHandlers;
+  }>,
   goalResponse: { goal: null as unknown },
 }));
 
@@ -156,7 +157,12 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.liveCalls).toHaveLength(1);
 
     const subagents: SubagentRuntimeInfo[] = [
-      { sessionId: "child-1", name: "worker", status: "running", origin: ["child-1"] } as unknown as SubagentRuntimeInfo,
+      {
+        sessionId: "child-1",
+        name: "worker",
+        status: "running",
+        origin: ["child-1"],
+      } as unknown as SubagentRuntimeInfo,
     ];
     const pendingFollowUps: PendingFollowUpInfo[] = [
       { id: "fu-1", content: "follow up" } as unknown as PendingFollowUpInfo,
@@ -277,7 +283,14 @@ describe("useSessionStream parked controller lifecycle", () => {
       status?: SessionStatus;
       lastActiveAt?: number | null;
     }) {
-      const state = useSessionStream(sessionId, status, () => {}, "src-s1-run", false, lastActiveAt);
+      const state = useSessionStream(
+        sessionId,
+        status,
+        () => {},
+        "src-s1-run",
+        false,
+        lastActiveAt,
+      );
       if (firstRenderLoading === null) {
         firstRenderLoading = state.loading;
         firstRenderParkedReady = state.parkedReady;
@@ -307,10 +320,7 @@ describe("useSessionStream parked controller lifecycle", () => {
     const returnedSteering: PendingSteeringInfo[] = [
       { id: "st-away", content: "steer while away" } as unknown as PendingSteeringInfo,
     ];
-    mocks.liveCalls[0]!.handlers.onRecord(
-      assistantText("Live answer streamed while away"),
-      "1-11",
-    );
+    mocks.liveCalls[0]!.handlers.onRecord(assistantText("Live answer streamed while away"), "1-11");
     mocks.liveCalls[0]!.handlers.onServerEvent(
       {
         type: "task_state",
@@ -679,6 +689,7 @@ describe("useSessionStream parked controller lifecycle", () => {
         byAgent: new Map(),
         currentProjectId: "p1",
         groupMode: "agent",
+        mineRef: { current: new Set() },
         pinnedSessions: new Set(),
         setPinnedSessions: vi.fn(),
         sessionOrder: {},

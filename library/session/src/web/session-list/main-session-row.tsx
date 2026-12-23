@@ -12,9 +12,10 @@
  * the row moves when it shows. On a phone, where the button always shows and keeps its own gutter,
  * the mark stands just before it, and a row with no mark keeps no box for one.
  *
- * The title starts one icon in, under its folder's name. A cut title ends in an ellipsis and says
- * itself whole on hover (the kit's `SidebarMenuButton` sets its title while the label is cut). The
- * Agent is not drawn: the row's accessible name says it after the title.
+ * The title starts one icon in, under its folder's name, and is heavier while the row has an unread
+ * reply. A cut title ends in an ellipsis and says itself whole on hover (the kit's
+ * `SidebarMenuButton` sets its title while the label is cut). The Agent is not drawn: the row's
+ * accessible name says it after the title.
  */
 import {
   memo,
@@ -28,6 +29,7 @@ import {
   ActivityIcon,
   AlarmClockIcon,
   ChevronsDownUpIcon,
+  CircleCheckIcon,
   ExternalLinkIcon,
   HourglassIcon,
   PinIcon,
@@ -50,7 +52,6 @@ import {
 import { withEntries, MainRowExtensions } from "./index";
 import {
   CONTEXT_MENU_ACTIONS,
-  GlyphPath,
   LineIcon,
   RegistryIcon,
   RowActionsMenu,
@@ -94,7 +95,7 @@ export function glyphLabel(glyph: RowGlyph): string {
   }
 }
 
-/** The mark's drawing: a spinner for live work, a dot for an unread reply, else a line icon. */
+/** The mark's drawing: a spinner for live work, else a line icon, each kind its own shape. */
 function GlyphMark({ glyph }: { glyph: RowGlyph }) {
   switch (glyph.kind) {
     case "approvals":
@@ -113,7 +114,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "compacting":
       return <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />;
     case "unread":
-      return <span aria-hidden className="size-2 rounded-full bg-info" />;
+      return <LineIcon icon={CircleCheckIcon} box={14} className="text-info" />;
     case "scheduled":
       return <LineIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />;
     case "background":
@@ -123,11 +124,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "pinned":
       return <LineIcon icon={PinIcon} box={14} className="text-muted-foreground" />;
     case "source":
-      return (
-        <span className="flex text-muted-foreground">
-          <GlyphPath d={glyph.glyph} size={14} />
-        </span>
-      );
+      return <LineIcon icon={glyph.icon} box={14} className="text-muted-foreground" />;
   }
 }
 
@@ -186,11 +183,13 @@ const MARKED_ACTION = "md:right-8";
 export const SidebarSessionRow = memo(function SidebarSessionRow({
   ref,
   layoutDependency,
+  inPlace = false,
   s,
   active,
   activity,
   background,
   pinned,
+  gone = false,
   agentHint,
   draggable = false,
   dropEdge = null,
@@ -214,6 +213,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
    * insert or a removal. A pure reorder is GlidingRows' (it glides off the main thread).
    */
   layoutDependency?: string;
+  /** The row takes a place its list already showed (gradual-rows.tsx): it is there without a fade. */
+  inPlace?: boolean;
   s: SessionInfo;
   active: boolean;
   /** Busy / settled-read / settled-unread / never-ran, already resolved by sessionRowActivity. */
@@ -222,6 +223,11 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   background: number;
   /** Row is pinned (bubbled to its group's top; the pin is its mark when it has nothing else to say). */
   pinned: boolean;
+  /**
+   * The conversation was archived or deleted elsewhere, and the row only keeps its place until the
+   * reader's hand is off the list (held-list.ts): dimmed, and nothing in it can be pressed.
+   */
+  gone?: boolean;
   /** Agent display name, where the group does not name it (workspace and time modes): the row's accessible name says it after the title. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
@@ -348,17 +354,19 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
       >
         <MotionItem
           ref={ref}
+          fadeIn={!inPlace}
           // motion's own prop, passed through to the row's motion element.
           {...({ layoutDependency } as object)}
           render={
             <SidebarMenuItem
               data-menu-open={menuShown || actionsMenuOpen || undefined}
+              {...(gone ? { inert: true, "data-gone": true } : {})}
               {...(draggable
                 ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
                 : {})}
             />
           }
-          className={cn(draggable && "cursor-grab")}
+          className={cn(draggable && "cursor-grab", gone && "opacity-50")}
         >
           {/* The drop line: the edge a dragged row would land on. */}
           {dropEdge !== null && (
@@ -389,7 +397,16 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           >
             {/* One icon in, so the title starts under its folder's name. */}
             <span aria-hidden className="shrink-0" style={ICON_BOX} />
-            <span data-row-part="title" className="min-w-0 flex-1 truncate">
+            <span
+              data-row-part="title"
+              className={cn(
+                "min-w-0 flex-1 truncate",
+                // By ink as well as weight: a theme's font may stop at medium (MiSans does).
+                activity === "completedUnread"
+                  ? "font-semibold"
+                  : !active && "text-sidebar-foreground/80",
+              )}
+            >
               {title}
             </span>
             {/* The "more" button's box, kept on a row with a mark (MARKED_ACTION). */}

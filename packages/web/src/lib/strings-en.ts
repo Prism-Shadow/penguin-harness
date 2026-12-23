@@ -491,6 +491,7 @@ export const en: Strings = {
       "find.all": "Find in all areas",
       "approval.allow": "Allow the waiting step",
       "approval.deny": "Deny the waiting step",
+      undo: "Undo the last action",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
@@ -769,6 +770,7 @@ export const en: Strings = {
       "find.all": "Find text in every area of the page at once.",
       "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
       "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
+      undo: "Works while a notice with Undo is showing.",
     } as Partial<Record<string, string>>,
     open: "Open",
     chatCard: "Chats",
@@ -1869,7 +1871,7 @@ export const en: Strings = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each dot says; the page notice restates the same count in its own
+   * sentences below are what each count stands for; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
@@ -1877,7 +1879,11 @@ export const en: Strings = {
     presetUpdates: (n: number) =>
       n === 1 ? "1 new preset model to add" : `${n} new preset models to add`,
     unexpectedErrors: (n: number) => (n === 1 ? "1 unexpected error" : `${n} unexpected errors`),
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** A count with its word, on an entry with room for one: every one of them an update… */
+    countUpdates: (n: number) => (n === 1 ? "1 update" : `${n} updates`),
+    /** …or some of them only waiting to be looked at (errors, requests). */
+    countWaiting: (n: number) => `${n} waiting`,
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("; "),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "Something needs attention",
@@ -5012,7 +5018,11 @@ export const en: Strings = {
     searchSessionsPlaceholder: "Search chats…",
     searchClear: "Clear search",
     /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "No matches among loaded chats",
+    searchNoMatches: "No matching chats",
+    searchAsking: "Searching all chats…",
+    searchFailed: "Couldn’t search all chats. Retry",
+    searchMachinesAway: (names: string) =>
+      `No answer from ${names}, so only its loaded chats were searched`,
     listSettings: "List options",
     groupModeSection: "Group by",
     sortModeSection: "Sort by",
@@ -5615,9 +5625,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "Manage in agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "Previous groups",
-    nextGroupPage: "Next groups",
+    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
     contextUnknown: "Context usage: unknown until the next request reports it",
@@ -5939,6 +5947,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     loadMore: "More",
     /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
     expandRestSessions: (n: number) => `Show ${n} more ${n === 1 ? "chat" : "chats"}`,
+    expandRestFailed: (n: number) => `Couldn’t load ${n} more ${n === 1 ? "chat" : "chats"}. Retry`,
     sessionSource: {
       user: "User",
       api: "API",

@@ -18,7 +18,7 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
-import { UpdateDot } from "./account-avatar";
+import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon } from "./nav-icon";
 import { projectDisplayName } from "../../state/project";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
@@ -105,12 +105,10 @@ export function createMainSidebarNavigation(
   /**
    * One page entry: the column's nav row, bound to its route and its badge trail. In development
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
-   * page two clicks down) and the App Center, whose one dot covers the system apps' trails
+   * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. The row's own label is visible, so the hint only adds what
-   * the dot means (marked extra, so it shows over the visible label), and the accessible name
-   * keeps the label as its prefix. The dot hangs at the row's right edge, vertically centred on
-   * the row.
+   * whose hint joins their sentences. The row ends with the count and its word, and the hint
+   * says what they are. The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -147,7 +145,7 @@ export function createMainSidebarNavigation(
         isActive={active}
         render={<Link to={to} aria-current={active ? "page" : undefined} />}
         onClick={handleNavClick}
-        {...(note !== null ? { "aria-label": `${label} · ${note}` } : {})}
+        {...(note !== null ? { "aria-label": `${label} · ${note.text}` } : {})}
       />
     );
     const content = (
@@ -162,7 +160,7 @@ export function createMainSidebarNavigation(
           // The sentence is not on screen beside the label: the hint shows it.
           <Tooltip>
             <TooltipTrigger render={button}>{content}</TooltipTrigger>
-            <TooltipContent side="right">{note}</TooltipContent>
+            <TooltipContent side="right">{note.text}</TooltipContent>
           </Tooltip>
         ) : (
           <SidebarMenuButton
@@ -175,8 +173,8 @@ export function createMainSidebarNavigation(
           </SidebarMenuButton>
         )}
         {note !== null && (
-          <SidebarMenuBadge>
-            <UpdateDot />
+          <SidebarMenuBadge aria-hidden data-nav-count>
+            {noteLabel(note)}
           </SidebarMenuBadge>
         )}
         {children !== undefined && children.length > 0 && (
@@ -228,7 +226,7 @@ export function createMainSidebarNavigation(
     user,
     label: footerLabel,
     accountName,
-    note: accountNote,
+    note: accountNote?.text ?? null,
     marks: accountMarks.length > 0 ? accountMarks : undefined,
   };
   return {

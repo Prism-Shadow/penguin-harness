@@ -93,14 +93,14 @@ function rowHint(
     // A default that shares a menu's key does so on purpose: the menu was made for it.
     const own = defaultChord(cmd, platform, "desktop");
     if (own !== null && chordEquals(own, chord)) return null;
-    return desktopReserved(chord, platform) === "menu"
+    return desktopReserved(chord, platform) === "menu" && !cmd.sharesKey
       ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
       : null;
   }
   if (browserReserved(chord, platform)) {
     return { text: S.shortcuts.browserReserved, tone: "attention", mark: "reserved" };
   }
-  return browserCommon(chord, platform)
+  return browserCommon(chord, platform) && !cmd.sharesKey
     ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
     : null;
 }
@@ -237,7 +237,7 @@ export function KeyboardPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const groups = SHORTCUT_GROUPS.map((group) => ({
     group,
-    commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group),
+    commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group && !cmd.unlisted),
   })).filter(({ commands }) => commands.length > 0);
   // Said once, above the list, while some row carries the mark it explains.
   const sharedWithBrowser =

@@ -71,8 +71,8 @@ import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
 import { WindowNav, WindowNavHole } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
+import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
-import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The pinned sidebar's width until the reader drags its edge. */
@@ -464,8 +464,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 App info entry). */}
             {!fullScreen && (
               <PhoneTopBar
-                label={column.menuNote !== null ? `${menuName} · ${column.menuNote}` : menuName}
-                dot={column.menuNote !== null}
+                label={
+                  column.menuNote !== null ? `${menuName} · ${column.menuNote.text}` : menuName
+                }
+                waiting={column.menuNote?.count ?? 0}
               />
             )}
 
@@ -788,12 +790,13 @@ function useFoldedOnceClosed(collapsed: boolean): boolean {
  * initial-password banner between them the bar stays a bar, since the page's header is no
  * longer at the top. The trigger stays first in the reading and tab order either way.
  */
-function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
+function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
   return (
     <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
       <SidebarTrigger aria-label={label} className="relative">
         <ControlIcon icon={PanelLeftOpenIcon} />
-        {dot && <UpdateDot className="absolute end-1 top-1" />}
+        {/* Higher than on a rail entry: this button is smaller, and the count would cover its icon. */}
+        {waiting > 0 && <CornerCount count={waiting} className="-top-2 anim-fade" />}
       </SidebarTrigger>
       {/* The name fades out as a page's own header takes the bar's place, and back in when it
           goes (`display` waits for the fade: allow-discrete). */}

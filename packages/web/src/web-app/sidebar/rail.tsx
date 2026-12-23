@@ -29,7 +29,9 @@ import { requestSettings } from "../../lib/settings-request";
 
 import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
-import { AccountAvatar, UpdateDot } from "./account-avatar";
+import { AccountAvatar } from "./account-avatar";
+import { CornerCount } from "../../components/ui/corner-mark";
+import type { NavNote } from "../../lib/nav-note";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
 import { HelpMenu } from "./account-footer";
@@ -113,7 +115,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
     to: string | null;
     label: string;
     icon: string;
-    note: string | null;
+    note: NavNote | null;
     childPaths?: readonly string[];
   }> =
     currentMode >= 0
@@ -149,17 +151,15 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
    * the account, when there is one.
    */
   const accountName = user?.displayName ?? user?.userId;
+  const accountNote = notes.get("account") ?? null;
   const avatarName =
-    (notes.get("account") ?? null) !== null
-      ? `${accountName ?? ""} · ${notes.get("account") ?? null}`
+    accountNote !== null
+      ? `${accountName ?? ""} · ${accountNote.text}`
       : (accountName ?? S.auth.admin);
   // What the avatar opens: the account and its Projects, or (company mode, whose menu has no
   // Project rows) the account alone.
   const avatarSays = inCompany ? S.nav.account : S.nav.userSettings;
-  const avatarTooltip =
-    (notes.get("account") ?? null) !== null
-      ? `${avatarSays} · ${notes.get("account") ?? null}`
-      : avatarSays;
+  const avatarTooltip = accountNote !== null ? `${avatarSays} · ${accountNote.text}` : avatarSays;
 
   return (
     <>
@@ -226,13 +226,12 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                 </SidebarMenuItem>
               )}
               {/* 3 onward. Page entries. Two sit on badge trails — Agents (an outdated kernel) and
-                the App Center, whose one dot covers the system apps' trails (Plugins, Models and
-                the Cost Center) and whose name joins their sentences. The dot is decorative: this
-                rail's icons have no visible label, so the name and the hint carry both the entry
-                and what is waiting. An entry with nowhere to go keeps its place, muted, with
-                nothing to click or tab to. */}
+                the App Center, whose one count covers the system apps' trails (Plugins, Models and
+                the Cost Center) and whose name joins their sentences. This rail's icons have no
+                visible label, so the name and the hint carry both the entry and what is waiting. An
+                entry with nowhere to go keeps its place, muted, with nothing to click or tab to. */}
               {pages.map((item) => {
-                const label = item.note !== null ? `${item.label} · ${item.note}` : item.label;
+                const label = item.note !== null ? `${item.label} · ${item.note.text}` : item.label;
                 const active =
                   item.to !== null &&
                   ([item.to, ...(item.childPaths ?? [])].some((to) =>
@@ -253,10 +252,10 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                             ),
                           }
                         : {})}
-                      className={`relative ${RAIL_ITEM}`}
+                      className={`relative overflow-visible ${RAIL_ITEM}`}
                     >
                       <DestinationIcon name={item.icon} />
-                      {item.note !== null && <UpdateDot className="absolute end-1 top-1" />}
+                      {item.note !== null && <CornerCount count={item.note.count} />}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
