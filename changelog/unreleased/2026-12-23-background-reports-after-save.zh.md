@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`, `platform`, `session`
-- **PR:** PRURL
+- **PR:** [#2423](https://github.com/Prism-Shadow/penguin-harness/pull/2423)
 
 [English](2026-12-23-background-reports-after-save.md)
 
