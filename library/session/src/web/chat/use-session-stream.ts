@@ -102,7 +102,7 @@ export interface SessionStreamState {
    * reloads, since the mirror rides the subscription snapshot.
    */
   pendingSteering: readonly PendingSteeringInfo[];
-  /** This page took a pending steering message back (recalled or interrupted): it leaves the transcript now. */
+  /** This page took a pending steering message back into its box: it leaves the transcript now. */
   forgetSteering: (steerId: string) => void;
   /** Steering a finished run never delivered (from task_state events): the composer takes each back into its draft, so an interrupt never eats the typed message. */
   returnedSteering: PendingSteeringInfo[];

@@ -270,7 +270,7 @@ export interface StreamController {
   readonly pendingSteering: readonly PendingSteeringInfo[];
   /** The follow-ups that wait for the run to end, and the one a run has just taken (pending-follow-ups.ts). */
   readonly pendingFollowUps: readonly WaitingFollowUp[];
-  /** This page took a queued steering message back (recalled or interrupted): its row leaves now. */
+  /** This page took a queued steering message back into its box: its row leaves now. */
   forgetSteering: (steerId: string) => void;
   /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks or HISTORY_AUTO_LOAD_BYTES. */
   load: () => Promise<void>;
