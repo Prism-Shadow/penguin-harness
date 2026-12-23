@@ -81,6 +81,7 @@ import {
   requestBegin,
   requestEnd,
   sessionMeta,
+  taskBegin,
   thinkingMessage,
   tokenUsage,
   toolCall,
@@ -145,7 +146,6 @@ interface Harness {
   stream: FakeHistoryStream;
   states: SessionStatus[];
   returnedSteering: PendingSteeringInfo[][];
-  pendingFollowUps: PendingFollowUpInfo[][];
   errors: Array<string | null>;
   loadings: boolean[];
   transfers: HistoryTransfer[];
@@ -177,7 +177,6 @@ function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
   const stream = new FakeHistoryStream();
   const states: SessionStatus[] = [];
   const returnedSteering: PendingSteeringInfo[][] = [];
-  const pendingFollowUps: PendingFollowUpInfo[][] = [];
   const errors: Array<string | null> = [];
   const causes: unknown[] = [];
   const loadings: boolean[] = [];
@@ -189,7 +188,6 @@ function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
     onTransfer: (t) => transfers.push(t),
     onTaskState: (s) => states.push(s),
     onReturnedSteering: (items) => returnedSteering.push(items),
-    onPendingFollowUps: (items) => pendingFollowUps.push(items),
     onLoading: (l) => loadings.push(l),
     onError: (e, cause) => {
       errors.push(e);
@@ -205,7 +203,6 @@ function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
     stream,
     states,
     returnedSteering,
-    pendingFollowUps,
     errors,
     causes,
     loadings,
@@ -398,6 +395,125 @@ describe("a queued steering message gives way to its delivery in one update", ()
   });
 });
 
+/**
+ * A follow-up waits in the composer's queue until the run ends and the next one takes it; its row
+ * then gives way to its message in the transcript (pending-follow-ups.ts):
+ * - Given a reload while it waits, its row is there before the history is.
+ * - Given the next run taking it, the message is on screen exactly once after every event, also
+ *   while that run connects its tools and says so; until its record, its row says it is starting.
+ * - Given an older server, which sends the record first, the same.
+ * - Given another one behind it, that one stays, and one added meanwhile joins it.
+ * - Given it taken back, or a run that ends before it recorded anything, its row leaves at once.
+ * - Given a steer that interrupts the run, it changes from one queue to the other in one update.
+ */
+describe("a queued follow-up gives way to its message in one update", () => {
+  const waiting = (id: string, text: string): PendingFollowUpInfo => ({
+    id,
+    text,
+    images: 0,
+    files: 0,
+  });
+  const state = (now: SessionStatus, ...queue: PendingFollowUpInfo[]): ServerEvent => ({
+    type: "task_state",
+    state: now,
+    ...(queue.length > 0 ? { queued: queue.length, pendingFollowUps: queue } : {}),
+  });
+  /** Every copy of `text` on screen: a queued row (`starting` once a run has it), or the message. */
+  const copies = (h: Harness, text: string): string[] => [
+    ...h.controller.pendingFollowUps
+      .filter((p) => p.text === text)
+      .map((p) => (p.starting === true ? "starting" : "waiting")),
+    ...h.controller.model.items
+      .filter((i) => i.kind === "user_text" && i.text === text)
+      .map(() => "message"),
+  ];
+  const later = <M extends AmspRecord>(msg: M) => at(msg, "2026-07-05T00:01:00.000Z");
+  /** A conversation at rest between two runs, `queue` waiting. */
+  async function between(...queue: PendingFollowUpInfo[]): Promise<Harness> {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer(state("running", ...queue));
+    h.resolveLoad(HISTORY_TASK);
+    await p;
+    h.controller.handleServer(state("idle", ...queue));
+    return h;
+  }
+
+  it("is there before the history is", () => {
+    const h = createHarness();
+    void h.controller.load();
+    h.controller.handleServer(state("running", waiting("a", "next up")));
+    expect(copies(h, "next up")).toEqual(["waiting"]);
+    h.controller.handleServer(state("running"));
+    expect(copies(h, "next up")).toEqual([]);
+  });
+
+  it("is on screen exactly once while the next run starts with it", async () => {
+    const h = await between(waiting("a", "next up"));
+    expect(copies(h, "next up")).toEqual(["waiting"]);
+    h.controller.handleServer(state("running"));
+    expect(copies(h, "next up")).toEqual(["starting"]);
+    h.controller.handleServer(state("running"));
+    h.controller.handleRecord(later(taskBegin()));
+    expect(copies(h, "next up")).toEqual(["starting"]);
+    h.controller.handleRecord(later(userText("next up")));
+    expect(copies(h, "next up")).toEqual(["message"]);
+    // Drawn at once where its row stood, with no entrance; another message has one.
+    h.controller.handleRecord(later(userText("something else")));
+    expect(h.controller.model.items.filter((i) => i.kind === "user_text").slice(-2)).toMatchObject([
+      { text: "next up", replacesPending: true },
+      { text: "something else" },
+    ]);
+    expect(h.controller.model.items.at(-1)).not.toHaveProperty("replacesPending");
+  });
+
+  it("hands over the same way when the record comes before the state", async () => {
+    const h = await between(waiting("a", "next up"), waiting("b", "and then"));
+    h.controller.handleRecord(later(userText("next up")));
+    expect(copies(h, "next up")).toEqual(["message"]);
+    h.controller.handleServer(state("running", waiting("b", "and then")));
+    expect(copies(h, "next up")).toEqual(["message"]);
+    expect(copies(h, "and then")).toEqual(["waiting"]);
+  });
+
+  it("leaves the ones behind it waiting, and takes one more meanwhile", async () => {
+    const h = await between(waiting("a", "next up"), waiting("b", "and then"));
+    h.controller.handleServer(state("running", waiting("b", "and then")));
+    h.controller.handleServer(state("running", waiting("b", "and then"), waiting("c", "last")));
+    expect(h.controller.pendingFollowUps.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    h.controller.handleRecord(later(userText("next up")));
+    expect(h.controller.pendingFollowUps.map((p) => p.id)).toEqual(["b", "c"]);
+  });
+
+  it("leaves at once when it was taken back, or when its run ends with nothing recorded", async () => {
+    const back = await between(waiting("a", "next up"));
+    back.controller.handleServer(state("idle"));
+    expect(copies(back, "next up")).toEqual([]);
+
+    const ended = await between(waiting("a", "next up"));
+    ended.controller.handleServer(state("running"));
+    ended.controller.handleServer(state("idle"));
+    expect(copies(ended, "next up")).toEqual([]);
+
+    const running = await between();
+    running.controller.handleServer(state("running", waiting("a", "next up")));
+    running.controller.handleServer(state("running"));
+    expect(copies(running, "next up")).toEqual([]);
+  });
+
+  it("takes over the row of a steer that interrupts the run", async () => {
+    const h = await between();
+    const steer = waiting("st-1", "stop here");
+    h.controller.handleServer({
+      ...state("running"),
+      pendingSteering: [steer],
+    } as ServerEvent);
+    h.controller.handleServer(state("running", { ...steer, interrupt: true }));
+    expect(h.controller.pendingSteering).toEqual([]);
+    expect(copies(h, "stop here")).toEqual(["waiting"]);
+  });
+});
+
 describe("in-stream task_state is the authoritative running state (history-closing decision)", () => {
   it("subscription snapshot idle: history closes, producing the last Task's stats row", async () => {
     const h = createHarness();
@@ -459,26 +575,14 @@ describe("in-stream task_state is the authoritative running state (history-closi
     expect(h.returnedSteering).toEqual([[{ id: "st-1", text: "wait", images: 0, files: 1 }], []]);
   });
 
-  it("reports the queued follow-up list from task_state, and its absence as empty", async () => {
+  it("closes the current Task before an auto-started queued follow-up begins", async () => {
     const h = createHarness();
-    void h.controller.load();
+    const p = h.controller.load();
     h.controller.handleServer({
       type: "task_state",
       state: "running",
       queued: 1,
-      pendingFollowUps: [{ id: "fu-1", text: "next up", images: 1, files: 0 }],
     });
-    h.controller.handleServer({ type: "task_state", state: "running" });
-    expect(h.pendingFollowUps).toEqual([
-      [{ id: "fu-1", text: "next up", images: 1, files: 0 }],
-      [],
-    ]);
-  });
-
-  it("closes the current Task before an auto-started queued follow-up begins", async () => {
-    const h = createHarness();
-    const p = h.controller.load();
-    h.controller.handleServer({ type: "task_state", state: "running", queued: 1 });
     h.resolveLoad(HISTORY_TASK);
     await p;
 

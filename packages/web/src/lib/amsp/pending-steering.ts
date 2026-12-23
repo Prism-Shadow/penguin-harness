@@ -15,17 +15,23 @@
  * A server that sent the record first is met the same way: a delivery with nothing held takes
  * the head off the shown list itself, and the mirror that follows matches it. A head that left
  * for another reason (a recall in another tab) leaves at the next record, or the next
- * `task_state`; one this page took back itself leaves at once (`forget`).
+ * `task_state`; one this page took back itself leaves at once (`forget`), and so does one that
+ * interrupts the run, whose row is then the follow-ups' (pending-follow-ups.ts).
  */
-import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
+import type { PendingFollowUpInfo, PendingSteeringInfo } from "@prismshadow/penguin-server/api";
 
 export interface PendingSteering {
   /** What the queued tray shows now, oldest first. */
   readonly shown: readonly PendingSteeringInfo[];
   /**
-   * A `task_state`'s mirror (`running`: the run is still going). True when what is shown changed.
+   * A `task_state`'s mirror (`running`: the run is still going) and the follow-ups it came with.
+   * True when what is shown changed.
    */
-  mirror: (next: readonly PendingSteeringInfo[], running: boolean) => boolean;
+  mirror: (
+    next: readonly PendingSteeringInfo[],
+    running: boolean,
+    followUps?: readonly PendingFollowUpInfo[],
+  ) => boolean;
   /**
    * A main-session record went by; `delivered` when it is a `[user_steering]` text. True when a
    * queued row gave way to that delivery.
@@ -64,8 +70,9 @@ export function createPendingSteering(): PendingSteering {
     get shown() {
       return shown;
     },
-    mirror(next, running) {
-      if (running && held === null && lostHead(shown, next)) {
+    mirror(next, running, followUps = []) {
+      const waitsOn = followUps.some((p) => p.id === shown[0]?.id);
+      if (running && held === null && lostHead(shown, next) && !waitsOn) {
         held = next;
         return false;
       }

@@ -183,6 +183,7 @@ import type {
   PermissionPick,
   TrayFile,
   TrayImage,
+  WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
 import { useDictation } from "./voice/dictation";
@@ -809,7 +810,7 @@ export function ChatInput({
    * with a recall button — instead of the bare count; empty on old servers (the count hint
    * stays as the fallback).
    */
-  pendingFollowUps?: PendingFollowUpInfo[];
+  pendingFollowUps?: readonly WaitingFollowUp[];
   /** Recall a queued follow-up (#287): same contract as onRecallSteering, for the follow-up queue. */
   onRecallFollowUp?: (followUpId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -2602,7 +2603,7 @@ export function ChatInput({
                   ? S.chat.interruptQueuedItem(queuedSummary(p))
                   : S.chat.followUpQueuedItem(queuedSummary(p))
               }
-              disabled={recallingId !== null || busy}
+              disabled={recallingId !== null || busy || p.starting === true}
               {...(onRecallFollowUp
                 ? { onRecall: () => void recallQueued(p.id, onRecallFollowUp) }
                 : {})}

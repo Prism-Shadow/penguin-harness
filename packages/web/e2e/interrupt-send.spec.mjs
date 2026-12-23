@@ -4,7 +4,8 @@
  * Two ways in: the Interrupt on a queued steering message's row, and the Interrupt mid-run send
  * mode. Either way the message is delivered as the next Task's input — not handed back to the
  * composer the way a plain Stop hands back undelivered steering — and the conversation goes
- * on from the cut turn.
+ * on from the cut turn. On the way from the queue into the conversation it is on screen in
+ * every painted frame.
  *
  * The LLM is mock-llm.mjs's "slow stream test": a ~8s exec_command keeps the Task busy. Cut
  * there, the turn's tool call is already committed, so the next request carries its (aborted)
@@ -58,6 +59,35 @@ async function startSlowRun(page, sessionId) {
   return ta;
 }
 
+/** Looks at every painted frame from here on; the function returned counts the ones without `text` on screen. */
+async function watchFrames(page, text) {
+  await page.evaluate((words) => {
+    const shows = (el) => {
+      let opacity = 1;
+      for (let at = el; at !== null; at = at.parentElement)
+        opacity *= Number(getComputedStyle(at).opacity);
+      return opacity > 0.05 && el.getBoundingClientRect().height > 1;
+    };
+    const seen = { frames: 0, without: 0 };
+    window.framesWithout = seen;
+    const look = () => {
+      const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let there = false;
+      while (!there && texts.nextNode())
+        there = texts.currentNode.data.includes(words) && shows(texts.currentNode.parentElement);
+      seen.frames += 1;
+      if (!there) seen.without += 1;
+      requestAnimationFrame(look);
+    };
+    look();
+  }, text);
+  return async () => {
+    const seen = await page.evaluate(() => window.framesWithout);
+    expect(seen.frames).toBeGreaterThan(1);
+    return seen.without;
+  };
+}
+
 test("the Interrupt on a queued steering message sends it right after the turn it cut", async ({
   page,
 }) => {
@@ -71,11 +101,13 @@ test("the Interrupt on a queued steering message sends it right after the turn i
   // Queued in the tray on the composer's top edge.
   await expect(page.getByRole("list", { name: "排队中的插话" }).getByText(text)).toBeVisible();
 
+  const framesWithout = await watchFrames(page, text);
   await page.getByRole("button", { name: "打断", exact: true }).click();
 
   // Delivered as the next message, and the conversation goes on from the cut turn.
   await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
+  expect(await framesWithout()).toBe(0);
   await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
   // Not handed back the way a plain Stop hands back undelivered steering.
   await expect(ta).toHaveValue("");
