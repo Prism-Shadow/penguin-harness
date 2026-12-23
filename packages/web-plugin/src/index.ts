@@ -23,6 +23,7 @@ export {
   isOpenPageDrag,
   isTabShown,
   navigate,
+  offerPanel,
   openPanel,
   requestSettings,
   retryDownload,

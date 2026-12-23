@@ -9,7 +9,8 @@
  * Which switches are on is the composer's state for one conversation, kept in this browser: a
  * draft carries it in its cache (`DraftCache.promptHooks`), a Session under a key of its own, since
  * a Session's draft is discarded on every send and a switch stays on until it is turned off. A
- * switch the Agent no longer offers is neither shown nor sent.
+ * switch the Agent no longer offers is neither shown nor sent; until it is known what the Agent
+ * offers, every switch turned on is sent (`modesOn`).
  *
  * A composer mode the Agent lacks is offered too: listed greyed with an install, which goes
  * through the same path as goal mode's (hook-plugin-install.ts). Existing Agents get no sweep
@@ -23,13 +24,8 @@ import type {
   PluginItem,
   PluginLibraryResponse,
 } from "@prismshadow/penguin-library-plugin/types";
-import {
-  api,
-  localizedText,
-  toastApiError,
-  useFreshRead,
-  useLocale,
-} from "@prismshadow/penguin-web/internal";
+import { localizedText, toastApiError, useLocale } from "@prismshadow/penguin-web/internal";
+import { useInstalledOn, usePluginLibrary } from "@prismshadow/penguin-web/internal-hub";
 
 import { hookPluginInstall } from "./hook-plugin-install";
 
@@ -53,6 +49,8 @@ export interface PromptModeOffer extends PromptMode {
 export interface PromptModes {
   modes: PromptMode[];
   offers: PromptModeOffer[];
+  /** The Agent has answered, nothing changed since, and no question about it is under way. */
+  settled: boolean;
   /**
    * Installs an offered mode on the Agent. Resolves true once its switch is offered on the same
    * Agent; false when the install was refused (the reason is toasted) or the composer has moved
@@ -112,43 +110,30 @@ export function promptModeOffers(
   return composerModePlugins(library).filter((plugin) => !installed.has(plugin.name));
 }
 
-/** One Agent's read: its switches' sources and the modes it could install. */
-interface ModeRead {
-  modes: ModeSource[];
-  offers: ModeSource[];
-}
-
-/** The last answer per Agent in this page load, so a remount starts from it. */
-const reads = new Map<string, ModeRead>();
-
-/** The modes installed in this mount since the read landed, per Agent key. */
+/** The modes installed, or being installed, in this mount, per Agent key. */
 interface Installed {
   key: string;
   names: readonly string[];
 }
 
 /**
- * The switches the Agent offers and the modes it lacks, read from the server that holds it
- * (`machineId`, null = this one) on mount and whenever the Agent changes; none without an Agent,
- * or until the reads land. An install moves its mode from the offers to the switches at once.
+ * The switches the Agent offers and the modes it lacks, from the server that holds it
+ * (`machineId`, null = this one): none without an Agent, or until that server said what the Agent
+ * has installed and what its library offers. Every conversation of the Agent shares the first
+ * answer and every one on that server the second (`useInstalledOn`, `usePluginLibrary`); an
+ * install brings the Agent's lists back, so its mode moves from the offers to the switches at
+ * once. `ask` false asks nothing yet, while a conversation's messages are on their way.
  */
 export function usePromptModes(
   projectId: string | null,
   agentId: string | null,
   machineId: string | null,
+  ask = true,
 ): PromptModes {
   const key = projectId && agentId ? [projectId, machineId ?? "", agentId].join("\0") : "";
-  const { value } = useFreshRead(reads, key, async (): Promise<ModeRead> => {
-    if (!projectId || !agentId) return { modes: [], offers: [] };
-    const [library, installs] = await Promise.all([
-      api.getPluginLibrary(machineId),
-      api.getAgentPlugins(projectId, agentId, machineId),
-    ]);
-    return {
-      modes: promptModeSources(library, installs),
-      offers: promptModeOffers(library, installs),
-    };
-  });
+  const installs = useInstalledOn(projectId, agentId, machineId, ask);
+  const onAgent = installs.fresh ? installs.value : null;
+  const library = usePluginLibrary(machineId, ask && key !== "").value;
   const [installed, setInstalled] = useState<Installed>({ key, names: [] });
   const [installing, setInstalling] = useState<Installed>({ key, names: [] });
   /** The Agent the composer is on now, for an install that answers after it moved on. */
@@ -169,15 +154,6 @@ export function usePromptModes(
       setInstalling(add);
       try {
         if (!(await hookPluginInstall(projectId, agentId, machineId, name).install())) return false;
-        // A remount starts from the installed state; its own read confirms it.
-        const cached = reads.get(at);
-        const source = cached?.offers.find((plugin) => plugin.name === name);
-        if (cached && source) {
-          reads.set(at, {
-            modes: [...cached.modes, source],
-            offers: cached.offers.filter((plugin) => plugin.name !== name),
-          });
-        }
         setInstalled(add);
         return current.current === at;
       } catch (err) {
@@ -190,15 +166,17 @@ export function usePromptModes(
     [key, projectId, agentId, machineId],
   );
 
-  return useMemo(() => {
-    const added = installed.key === key ? installed.names : [];
+  const settled = onAgent !== null && library !== null && !installs.stale && !installs.reading;
+  const offering = useMemo(() => {
     const busy = installing.key === key ? installing.names : [];
-    const offers = value?.offers ?? [];
-    // Library order holds across the move: the offers keep theirs, and a just-installed mode
-    // goes after the switches the read found.
+    // A mode installed while this menu is up goes after the switches it already showed, so none
+    // of them moves; the next mount lists them all in library order.
+    const added = [...(installed.key === key ? installed.names : []), ...busy];
+    const known = key !== "" && library !== null && onAgent !== null;
+    const sources = known ? promptModeSources(library, onAgent) : [];
     const modes = [
-      ...(value?.modes ?? []),
-      ...offers.filter((plugin) => added.includes(plugin.name)),
+      ...sources.filter((plugin) => !added.includes(plugin.name)),
+      ...sources.filter((plugin) => added.includes(plugin.name)),
     ];
     const view = (plugin: ModeSource): PromptMode => ({
       name: plugin.name,
@@ -215,17 +193,31 @@ export function usePromptModes(
     });
     return {
       modes: modes.map(view),
-      offers: offers
-        .filter((plugin) => !added.includes(plugin.name))
-        .map((plugin) => ({ ...view(plugin), installing: busy.includes(plugin.name) })),
+      offers: (known ? promptModeOffers(library, onAgent) : []).map((plugin) => ({
+        ...view(plugin),
+        installing: busy.includes(plugin.name),
+      })),
       install,
     };
-  }, [value, installed, installing, key, locale, install]);
+  }, [library, onAgent, installed, installing, key, locale, install]);
+  return useMemo(() => ({ ...offering, settled }), [offering, settled]);
 }
 
 /** The names among `names` that `modes` offers. */
 export function offered(names: readonly string[], modes: readonly PromptMode[]): string[] {
   return names.filter((name) => modes.some((mode) => mode.name === name));
+}
+
+/**
+ * The switches on, of the `names` turned on: those the Agent offers. While that is not settled, all
+ * of them: a message sent early must not go without one, and the server refuses a message that
+ * names one the Agent lacks.
+ */
+export function modesOn(
+  names: readonly string[],
+  { modes, settled }: Pick<PromptModes, "modes" | "settled">,
+): string[] {
+  return settled ? offered(names, modes) : [...names];
 }
 
 /** The `promptHooks` part of a Task request: the switches on, or nothing when none is. */
@@ -262,11 +254,11 @@ export function saveSessionPromptModes(userId: string, sessionId: string, names:
   }
 }
 
-/** One Session's switches: those the Agent offers, as stored for the Session, and its offers. */
+/** One Session's switches: the ones turned on, as stored for the Session, and what the Agent offers. */
 export function useSessionSwitches(
   userId: string | null,
   sessionId: string | null,
-  { modes, offers, install }: PromptModes,
+  { modes, offers, settled, install }: PromptModes,
 ): ComposerSwitches {
   const key = userId && sessionId ? `${userId}\0${sessionId}` : "";
   const read = () => ({
@@ -289,7 +281,7 @@ export function useSessionSwitches(
     },
     [key, userId, sessionId],
   );
-  const on = useMemo(() => offered(names, modes), [names, modes]);
+  const on = useMemo(() => modesOn(names, { modes, settled }), [names, modes, settled]);
   return useMemo(
     () => ({ modes, on, onChange, offers, install }),
     [modes, on, onChange, offers, install],

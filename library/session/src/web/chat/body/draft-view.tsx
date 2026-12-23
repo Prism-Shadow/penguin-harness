@@ -99,7 +99,7 @@ import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
-  offered,
+  modesOn,
   promptHooksField,
   saveSessionPromptModes,
   usePromptModes,
@@ -613,7 +613,7 @@ export function DraftView({
   const switches = useMemo<ComposerSwitches>(
     () => ({
       modes: promptModes.modes,
-      on: offered(promptHooks, promptModes.modes),
+      on: modesOn(promptHooks, promptModes),
       onChange: setPromptHooks,
       offers: promptModes.offers,
       install: promptModes.install,
@@ -667,11 +667,11 @@ export function DraftView({
   // Skills installed on the selected Agent, on the picked folder's machine (candidates for the
   // input area's skills dropdown). `skillsLoaded` gates the example task, so its `[use_skills]`
   // pinning does not depend on network timing.
-  const { skills: agentSkills, loaded: skillsLoaded } = useAgentSkills(
-    projectId,
-    resolvedAgentId,
-    workspaceMachine,
-  );
+  const {
+    skills: agentSkills,
+    loaded: skillsLoaded,
+    answer: skillsAnswer,
+  } = useAgentSkills(projectId, resolvedAgentId, workspaceMachine);
 
   // —— Auto-cache ——
   // Options (Agent / Workspace / approval mode / Model) are discrete clicks: written
@@ -1400,6 +1400,7 @@ export function DraftView({
         machineId={workspaceMachine}
         {...(agentId ? { currentAgentId: agentId } : {})}
         skills={agentSkills}
+        skillsAnswer={skillsAnswer}
         {...(cached.skills && cached.skills.length > 0 ? { initialSkills: cached.skills } : {})}
         {...(cached.goal === true ? { initialGoal: true } : {})}
         goalPlugin={goalPlugin}
