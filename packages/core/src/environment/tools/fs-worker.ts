@@ -175,7 +175,12 @@ readline.createInterface({ input: process.stdin, terminal: false }).on("line", (
     (err) => out({ id: req.id, ok: false, error: { code: err && err.code, message: err && err.message ? err.message : String(err), size: err && err.size } }),
   ).then(() => running.delete(req.id));
 });
-process.stdin.on("end", () => process.exit(0));
+process.stdin.on("end", () => {
+  // The harness is gone. An ordinary exit waits for file work that may never end; a signal does
+  // not, but the first process of a sandbox cannot send itself one.
+  process.kill(process.pid, "SIGKILL");
+  process.exit(0);
+});
 `;
 
 /** The argv the helper is spawned as, before the confiner rewrites it. */
