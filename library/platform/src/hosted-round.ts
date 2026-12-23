@@ -40,7 +40,7 @@ export class HostedRound {
   constructor(
     readonly what: SentRound,
     channel: RoundChannel,
-    private readonly queued: () => boolean,
+    readonly queued: () => boolean,
   ) {
     this.records = new RunCollector({ sessionId: what.sessionId });
     this.ended = new Promise((resolve) => (this.resolve = resolve));
@@ -53,14 +53,17 @@ export class HostedRound {
     if (!running) this.idle();
   }
 
-  /** The sender stops what runs there: when that is this round, it sees the end itself. */
+  /**
+   * The sender stops what runs there: when that is this round, it sees the end itself. A prompt
+   * the Session has not taken yet (it still loads) is not stopped by that, and runs.
+   */
   stopping(): void {
-    if (!this.queued()) this.close(null);
+    if (this.isSent && !this.queued()) this.close(null);
   }
 
-  /** Its prompt left the queue and never runs: a person took it back, or the Session is gone. */
-  takenBack(): void {
-    this.close({ status: "stopped", detail: "", text: "" });
+  /** A person took the prompt back out of the queue, or deleted the Session that ran it. */
+  cutShort(): void {
+    this.close({ status: "stopped", detail: "", text: this.answer });
   }
 
   drop(): void {
