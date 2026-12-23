@@ -13,6 +13,7 @@
  * drops prior scopes (disposing any stashed AttachmentTrays cleanly), and standalone tests that
  * mount components outside a provider receive `null` scope and never leak state across tests.
  */
+import type { SavedLine } from "./reading-line";
 import { createContext, createElement, useContext, useMemo, type Key, type ReactNode } from "react";
 import type {
   AttachmentTray,
@@ -43,6 +44,11 @@ export interface SessionScrollUiState {
   anchorBlockKey: string | null;
   /** Offset (px) of the anchor block's top relative to the scroll viewport's top edge. */
   anchorOffsetPx: number;
+  /**
+   * The line in that block the reader was at, and whether the find bar had its groups open. The
+   * offset holds only while they stand the same way.
+   */
+  line?: SavedLine & { found: boolean };
 }
 
 export interface SessionGroupDisclosure {
@@ -304,7 +310,11 @@ export function readGroupDisclosure(
 export function writeGroupDisclosure(
   ctx: SessionUiContextValue | null,
   key: string | undefined,
-  value: { mode: ActivityDisplayMode; open: boolean | null; disclosures: ReadonlyMap<Key, boolean> },
+  value: {
+    mode: ActivityDisplayMode;
+    open: boolean | null;
+    disclosures: ReadonlyMap<Key, boolean>;
+  },
 ): void {
   if (!ctx || !key) return;
   const snap = ensureSessionUiSnapshot(ctx.scopeKey, ctx.sessionId);
