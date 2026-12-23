@@ -422,6 +422,9 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
     expect(at[0].y, `the list, ${height} px high`).toBeGreaterThanOrEqual(0);
     expect(at[0].height, `the list, ${height} px high`).toBeGreaterThanOrEqual(72);
   }
+  // The conversation has no room left for the round button beside it: none of it shows, not a slice.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toBeHidden();
   // Down to the last command by keys, in view inside the list.
   await page.keyboard.press("ArrowUp");
   const lit = list.locator('[data-slot="command-item"][data-selected="true"]');
