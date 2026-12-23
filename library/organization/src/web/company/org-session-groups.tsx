@@ -305,7 +305,7 @@ function DeskRow({
       ) : (
         // Right-click / press-and-hold open the row's menu.
         <RowContextMenu getItems={() => deskMenu(run)}>
-          <ContextMenuTrigger render={withHint(button)} />
+          {withHint(<ContextMenuTrigger render={button} />)}
         </RowContextMenu>
       )}
       <OpenOnly>
