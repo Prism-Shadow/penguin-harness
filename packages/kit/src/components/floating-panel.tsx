@@ -156,10 +156,10 @@ function FloatingPanelResizeGrip({
             const dy = (e.clientY - y) * (growsUp ? -1 : 1)
             resize(from.width + dx, from.height + dy)
           },
-          (undo) => {
+          (how) => {
             end.current = null
             popup.removeAttribute("data-resizing")
-            if (undo) Object.assign(popup.style, { width, height })
+            if (how === "undo") Object.assign(popup.style, { width, height })
           }
         )
       }}

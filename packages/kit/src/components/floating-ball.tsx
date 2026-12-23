@@ -76,7 +76,7 @@ function FloatingBall({
   const ballRef = React.useRef<HTMLDivElement>(null)
   const handleRef = React.useRef<HTMLButtonElement>(null)
   const [drag, setDrag] = React.useState<{ x: number; y: number } | null>(null)
-  const [width, setWidth] = React.useState(0)
+  const [room, setRoom] = React.useState(false)
 
   const commit = React.useCallback(
     (next: FloatingBallValue) => {
@@ -87,19 +87,17 @@ function FloatingBall({
   )
 
   // Only whether there is room for the ball is measured. Where it rests is in the area's own units,
-  // so that it stands there in the frame that gives the area another size.
+  // so that it stands there in the frame that gives the area another size, and nothing renders.
   React.useLayoutEffect(() => {
     const area = areaRef.current
-    if (!area || typeof ResizeObserver === "undefined") return
+    if (hideBelow == null || !area || typeof ResizeObserver === "undefined") return
+    const measure = (width: number) => setRoom(Math.round(width) >= hideBelow)
     const hasNativeRO = String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) setWidth(area.clientWidth)
-    const observer = new ResizeObserver((entries) => {
-      const rect = entries?.[0]?.contentRect
-      setWidth(rect ? Math.round(rect.width) : area.clientWidth)
-    })
+    if (!hasNativeRO) measure(area.clientWidth)
+    const observer = new ResizeObserver((entries) => measure(entries?.[0]?.contentRect?.width ?? area.clientWidth))
     observer.observe(area)
     return () => observer.disconnect()
-  }, [])
+  }, [hideBelow])
 
   // It travels only to another place it is given (a drop, a tuck). When its area changes size it is
   // at its place in the same frame, so a page that is still being laid out never sets it sliding.
@@ -123,7 +121,7 @@ function FloatingBall({
   }, [moving, place])
 
   // Without a limit it needs no width: it is there in the first frame.
-  const shown = hideBelow == null || width >= hideBelow
+  const shown = hideBelow == null || room
   // Whole inside the area at every width: the usual inset where it fits, else centred between the
   // minimum insets, never past an edge. In a translate, 100% is the ball's own box.
   const inset = `clamp(${MIN_INSET}px, (100cqw - 100%) / 2, ${INSET}px)`

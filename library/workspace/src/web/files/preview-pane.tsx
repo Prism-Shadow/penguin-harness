@@ -121,17 +121,19 @@ function TruncatedNote({ note, source }: { note: string | undefined; source: boo
   );
 }
 
+/**
+ * A previewed picture's frame: as large as the picture and never wider than the pane. One that
+ * cannot be shown has no size to give, so the frame that says so has its own.
+ */
+export const PREVIEW_IMAGE =
+  "inline-block max-w-full align-top data-[state=error]:h-40 data-[state=error]:w-64";
+
 /** An image, fitted to the pane; a click opens it in the lightbox. */
 function ZoomableImage({ src, alt }: { src: string; alt: string }) {
   return (
     <ImageLightbox>
       <ImageLightboxTrigger render={<Button variant="ghost" className="h-auto max-w-full p-0" />}>
-        <Image
-          src={src}
-          alt={alt}
-          variant="outline"
-          className="inline-block max-w-full align-top"
-        />
+        <Image src={src} alt={alt} variant="outline" className={PREVIEW_IMAGE} />
       </ImageLightboxTrigger>
       <ImageLightboxContent src={src} alt={alt} />
     </ImageLightbox>

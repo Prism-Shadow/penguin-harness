@@ -12,7 +12,15 @@
  * - In the narrowest panel and the largest text the file's icon buttons take a line together, in the
  *   preview and in the source: none stands alone.
  * - What is being read in the open file stays at its top edge while the window gets narrower, past
- *   the width where the panel moves to the bottom and is mounted anew, and wide again.
+ *   the width where the panel moves to the bottom, and wide again.
+ * - The same holds when the window crosses that width eight times in a row, however fast.
+ * - While the panel's edge is dragged, all of a long file can be copied, dragged out, found and
+ *   printed, though most of it is not laid out then.
+ * - A scroll by a pixel or two at a time that begins just after a drag goes all the way, and a
+ *   jump to a word found in the file ends at that word.
+ * - A file that stands at its end stands there again after a rest at a wider width and the way back.
+ * - The panel is the same one there: the file is on screen in every frame, nothing is read again,
+ *   and the keyboard stays in the field it was in.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -25,8 +33,15 @@ const README = `# Guide\n\n${["Install", "Configure", "Run", "Extend"]
   .map((name) => `## ${name}\n\n${"A paragraph of the guide. ".repeat(40)}\n`)
   .join("\n")}`;
 
+/** A long text in which each word is another one. */
+const LONG = Array.from(
+  { length: 60 },
+  (_, i) =>
+    `${i % 9 === 0 ? `## Part ${i}\n\n` : ""}${Array.from({ length: 60 }, (_, k) => `p${i}w${k}`).join(" ")}`,
+).join("\n\n");
+
 /** Opens a new conversation whose Workspace holds `guide.md`, with that file in the Files panel. */
-async function openGuide(page) {
+async function openGuide(page, guide = README) {
   await page.setViewportSize({ width: 1600, height: 900 });
   await provisionAndLogin(page.request, U, P);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -54,7 +69,7 @@ async function openGuide(page) {
   const { sessionId } = (await created.json()).session;
   const up = await page.request.put(
     `${BASE}/api/sessions/${sessionId}/files/content?path=guide.md`,
-    { data: { dataBase64: Buffer.from(README).toString("base64") } },
+    { data: { dataBase64: Buffer.from(guide).toString("base64") } },
   );
   expect(up.ok(), "upload guide.md").toBeTruthy();
   await page.goto(`${BASE}/chat/${sessionId}`);
@@ -245,6 +260,335 @@ test("the open file stays at what is being read as the window gets narrow and wi
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect.poll(async () => Math.abs((await read()) - start), "wide again").toBeLessThan(3);
 });
+
+test("the open file keeps its place when the window crosses that width again and again", async ({
+  page,
+}) => {
+  await openGuide(page, LONG);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await settled(panel(page));
+  const text = page.locator('[data-testid="dock"] [data-slot="document-reader-body"]:visible');
+  const offset = () => text.evaluate((box) => box.scrollTop);
+  // Slower than a frame and faster than the sidebar slides away and back.
+  for (const gap of [400, 150, 25]) {
+    await text.evaluate((box) => (box.scrollTop = 1500));
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 8; i += 1) {
+      await page.setViewportSize({ width: i % 2 ? 1100 : 1010, height: 900 });
+      await page.waitForTimeout(gap);
+    }
+    await expect
+      .poll(async () => Math.abs((await offset()) - 1500), `${gap} ms apart`)
+      .toBeLessThan(3);
+  }
+});
+
+test("the panel moves to the bottom of a narrow window and back as it is", async ({ page }) => {
+  await openGuide(page);
+  const text = page.locator('[data-testid="dock"] [data-slot="document-reader-body"]:visible');
+  await text.evaluate((el) => el.setAttribute("data-same", ""));
+  await reader(page).click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.type("para");
+  const asked = [];
+  page.on("request", (request) => {
+    if (/\/files(\/|\?|$)/.test(new URL(request.url()).pathname)) asked.push(request.url());
+  });
+  /** Resizes the window, and returns in how many of the frames painted since no file is shown. */
+  const empty = async (width) => {
+    await page.evaluate(() => {
+      const shown = () =>
+        [...document.querySelectorAll('[data-slot="document-reader-body"]')].some(
+          (el) => el.clientWidth > 0 && el.textContent.length > 100,
+        );
+      window.empty = 0;
+      const frame = () => {
+        if (!shown()) window.empty += 1;
+        window.sampling = requestAnimationFrame(frame);
+      };
+      window.sampling = requestAnimationFrame(frame);
+    });
+    await page.setViewportSize({ width, height: 900 });
+    const position = width < 1024 ? "bottom" : "right";
+    await expect(page.locator(`[data-testid="dock"][data-position="${position}"]`)).toBeVisible();
+    await page.waitForTimeout(600);
+    return page.evaluate(() => {
+      cancelAnimationFrame(window.sampling);
+      return window.empty;
+    });
+  };
+  expect(await empty(1010)).toBe(0);
+  await expect(text).toHaveAttribute("data-same", "");
+  await page.keyboard.type("gr");
+  expect(await empty(1100)).toBe(0);
+  await expect(text).toHaveAttribute("data-same", "");
+  await page.keyboard.type("aph");
+  const find = panel(page).locator('[data-slot="find-bar"] input');
+  await expect(find).toHaveValue("paragraph");
+  await expect(find).toBeFocused();
+  expect(asked).toEqual([]);
+});
+
+test("the whole of a long file can be taken along while the panel's edge is dragged", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openGuide(page, LONG);
+  const text = reader(page);
+  /** The words of the file, without the marks of its headings. */
+  const file = LONG.replaceAll("## ", "").split(/\s+/);
+  const words = (value) => value.trim().split(/\s+/);
+  const out = () =>
+    text.evaluate(
+      (box) =>
+        [...box.querySelectorAll("*")].filter((el) => el.style.contentVisibility === "hidden")
+          .length,
+    );
+  const select = () =>
+    text.evaluate((box) => getSelection().selectAllChildren(box.querySelector("h2").parentElement));
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+
+  /** Holds the edge, most of the text being left out; returns how to let go. */
+  const hold = async () => {
+    // A key has all of it laid out until the width has rested.
+    await page.waitForTimeout(500);
+    const stop = await sway(page);
+    await expect.poll(out).toBeGreaterThan(10);
+    return stop;
+  };
+
+  // Selected while the edge is held, and copied with the key.
+  let stop = await hold();
+  await select();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(words(await clipboard())).toEqual(file);
+  // Selected and copied in one go, as a menu of the app's or the system's does it.
+  await stop();
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  stop = await hold();
+  await text.evaluate((box) => {
+    getSelection().selectAllChildren(box.querySelector("h2").parentElement);
+    document.execCommand("copy");
+  });
+  expect(words(await clipboard())).toEqual(file);
+  // It stays whole at each step that follows. The text of the selection is what a right click and
+  // a drag out of the window are given.
+  for (let i = 0; i < 5; i += 1) {
+    await page.waitForTimeout(100);
+    expect(words(await page.evaluate(() => String(getSelection())))).toEqual(file);
+  }
+  await stop();
+  await text.evaluate((box) =>
+    box.addEventListener("dragstart", (event) => {
+      window.dragged = event.dataTransfer.getData("text/plain");
+      event.preventDefault();
+    }),
+  );
+  const line = await text.locator("p").first().boundingBox();
+  await page.mouse.move(line.x + 40, line.y + 10);
+  await page.mouse.down();
+  // macOS drags text only after a short hold.
+  await page.waitForTimeout(300);
+  await page.mouse.move(line.x + 90, line.y + 40, { steps: 5 });
+  await page.mouse.up();
+  expect(words(await page.evaluate(() => window.dragged))).toEqual(file);
+
+  // A word far below is found while the edge is held.
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await text.click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ControlOrMeta+f");
+  const find = panel(page).locator('[data-slot="find-bar"]');
+  await expect(find.locator("input")).toBeFocused();
+  stop = await hold();
+  await page.keyboard.type("p58w7");
+  await expect(find).toContainText(/1\s*\/\s*1/);
+  await expect.poll(() => fromTop(text, "p58w7")).toBeGreaterThan(0);
+  await expect.poll(() => fromTop(text, "p58w7")).toBeLessThan(900);
+  await stop();
+  // And a page is printed whole.
+  await text.evaluate((box) => (box.scrollTop = 0));
+  stop = await hold();
+  const printed = await text.evaluate((box) => {
+    window.dispatchEvent(new Event("beforeprint"));
+    return [...box.querySelectorAll("*")].every((el) => el.style.contentVisibility !== "hidden");
+  });
+  expect(printed).toBe(true);
+  await stop();
+});
+
+test("a slow scroll just after the panel's edge is let go goes as far as it was turned", async ({
+  page,
+}) => {
+  await openGuide(page, LONG);
+  const text = reader(page);
+  // Narrower first: the panel may be as wide as it gets.
+  for (const [dx, top] of [
+    [160, 1500],
+    [-160, 3000],
+  ]) {
+    await text.evaluate((el, to) => (el.scrollTop = to), top);
+    await page.waitForTimeout(400);
+    // As the text far from the view comes back, 2 px in each of 30 frames. Where a paragraph in
+    // view stands is noted in every frame from the moment the edge is let go.
+    await text.evaluate((el) => {
+      const blocks = [...el.querySelectorAll("p, h2")];
+      const inView = blocks.find(
+        (block) => block.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 200,
+      );
+      const out = () => blocks.filter((block) => block.style.contentVisibility === "hidden").length;
+      window.stood = new Promise((done) => {
+        const frames = [];
+        let first = 0;
+        let left = 30;
+        const frame = () => {
+          frames.push(inView.getBoundingClientRect().top);
+          const now = out();
+          if (now < first && left > 0) {
+            left -= 1;
+            el.scrollTop += 2;
+          } else if (left === 0 && now === 0) {
+            left -= 1;
+            setTimeout(() => done(frames), 300);
+          }
+          if (left >= -1) requestAnimationFrame(frame);
+        };
+        addEventListener("pointerup", () => ((first = out()), frame()), { once: true });
+      });
+    });
+    await dragAtOnce(page, dx);
+    const stood = await page.evaluate(() => window.stood);
+    expect(Math.abs(stood[0] - stood.at(-1) - 60), `${dx} px`).toBeLessThan(1);
+    const back = stood.slice(1).map((y, i) => y - stood[i]);
+    expect(Math.max(...back), `${dx} px, a step back`).toBeLessThan(0.5);
+  }
+});
+
+test("a jump just after the panel's edge is let go arrives where it goes", async ({ page }) => {
+  await openGuide(page, LONG);
+  const text = reader(page);
+  await text.click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.type("p52w7");
+  const find = panel(page).locator('[data-slot="find-bar"]');
+  await expect(find).toContainText(/1\s*\/\s*1/);
+  for (const dx of [160, -160]) {
+    // Enter goes to the word again, as the text far from the view comes back.
+    await text.evaluate((el) => (el.scrollTop = 1500));
+    await page.waitForTimeout(400);
+    await find.locator("input").evaluate((input) => {
+      const out = () =>
+        [...document.querySelectorAll('[data-testid="dock"] p')].filter(
+          (block) => block.style.contentVisibility === "hidden",
+        ).length;
+      window.jumped = new Promise((done) =>
+        addEventListener(
+          "pointerup",
+          () => {
+            const first = out();
+            const frame = () => {
+              if (first > 0 && out() === first) return requestAnimationFrame(frame);
+              input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+              done(first);
+            };
+            frame();
+          },
+          { once: true },
+        ),
+      );
+    });
+    await dragAtOnce(page, dx);
+    expect(await page.evaluate(() => window.jumped), "blocks left out").toBeGreaterThan(10);
+    await page.waitForTimeout(1200);
+    const landed = await fromTop(text, "p52w7");
+    await find.locator("input").press("Enter");
+    await page.waitForTimeout(300);
+    expect(Math.abs(landed - (await fromTop(text, "p52w7"))), `${dx} px`).toBeLessThan(2);
+    expect(landed).toBeGreaterThan(100);
+    expect(landed).toBeLessThan(800);
+  }
+});
+
+test("the end of the open file is still its end after a rest at a wider width", async ({
+  page,
+}) => {
+  await openGuide(page, LONG);
+  const text = reader(page);
+  await text.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(400);
+  const place = () =>
+    text.evaluate((el) => ({
+      top: el.scrollTop,
+      left: el.scrollHeight - el.clientHeight - el.scrollTop,
+    }));
+  const before = await place();
+  expect(before.top).toBeGreaterThan(1000);
+  const drag = await press(page, panelEdge(page));
+  // Wider, until the text far from the view is laid out again; narrower; and where it began.
+  for (const dx of [-80, 20, 0]) {
+    await drag.by(dx, 16);
+    await page.waitForTimeout(1000);
+  }
+  await drag.release();
+  await page.waitForTimeout(1000);
+  const after = await place();
+  expect(Math.abs(after.top - before.top), "the end moved").toBeLessThan(2);
+  expect(Math.abs(after.left), "short of the end").toBeLessThan(2);
+});
+
+/** How far `word` stands from the top of `text`, in px. */
+function fromTop(text, word) {
+  return text.evaluate((box, word) => {
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (!walk.nextNode()?.data.includes(word));
+    const range = document.createRange();
+    const at = walk.currentNode.data.indexOf(word);
+    range.setStart(walk.currentNode, at);
+    range.setEnd(walk.currentNode, at + word.length);
+    return range.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, word);
+}
+
+/**
+ * Drags the panel's edge by `dx` px in 16 frames and lets go. The page moves the pointer itself: a
+ * move sent to it may come so late on a busy machine that the width has rested before the next.
+ */
+async function dragAtOnce(page, dx) {
+  const drag = await press(page, panelEdge(page));
+  await panelEdge(page).evaluate(async (edge, dx) => {
+    const { left, top, width, height } = edge.getBoundingClientRect();
+    const send = (type, by) =>
+      edge.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          clientX: left + width / 2 + by,
+          clientY: top + height / 2,
+        }),
+      );
+    for (let i = 1; i <= 16; i += 1) {
+      send("pointermove", (dx * i) / 16);
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    }
+    send("pointerup", dx);
+  }, dx);
+  await drag.release();
+}
+
+/** Drags the panel's edge to and fro, a few px each frame, until it is told to stop: then back. */
+async function sway(page) {
+  const drag = await press(page, panelEdge(page));
+  let on = true;
+  const moving = (async () => {
+    for (let i = 0; on; i += 1) await drag.by(-40 - 30 * Math.sin(i / 4), 1);
+  })();
+  return async () => {
+    on = false;
+    await moving;
+    await drag.by(0, 1);
+    await drag.release();
+  };
+}
 
 /** Drags the panel's edge to one column, does `narrow`, drags back to two and does `wide`. */
 async function throughOneColumn(page, narrow, wide) {
