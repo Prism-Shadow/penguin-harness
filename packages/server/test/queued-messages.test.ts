@@ -110,21 +110,33 @@ describe("messages no run has recorded, across the end of the server", () => {
     });
     return { app, api: apiClient(app.app, (await loginAdmin(app.app)).cookie) };
   };
+  /** The Session's stream as a page that opens it now has it: its states, one after the other. */
+  const watch = async (client = api) => {
+    const reader = (await client.get(`/api/sessions/${sid}/stream`)).body!.getReader();
+    const decoder = new TextDecoder();
+    let seen = "";
+    return {
+      next: async (): Promise<Snapshot> => {
+        for (;;) {
+          const line = /^data:.*"task_state".*\n/m.exec(seen);
+          if (line !== null) {
+            seen = seen.slice(line.index + line[0].length);
+            return JSON.parse(line[0].slice("data:".length)) as Snapshot;
+          }
+          const { value, done } = await reader.read();
+          if (done) throw new Error(`the stream ended without a state: ${seen}`);
+          seen += decoder.decode(value, { stream: true });
+        }
+      },
+      close: () => reader.cancel(),
+    };
+  };
   /** The first event of the Session's stream: what a page that opens it is told. */
   const snapshot = async (client = api): Promise<Snapshot> => {
-    const res = await client.get(`/api/sessions/${sid}/stream`);
-    const reader = res.body!.getReader();
-    let seen = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      seen += new TextDecoder().decode(value);
-      const line = seen.split("\n").find((l) => l.startsWith("data:") && l.includes("task_state"));
-      if (line !== undefined && seen.includes(`${line}\n`)) {
-        await reader.cancel();
-        return JSON.parse(line.slice("data:".length)) as Snapshot;
-      }
-      if (done) throw new Error(`the stream ended without a snapshot: ${seen}`);
-    }
+    const stream = await watch(client);
+    const first = await stream.next();
+    await stream.close();
+    return first;
   };
   const send = async (text: string, more: Record<string, unknown> = {}) => {
     const res = await api.post(`/api/sessions/${sid}/tasks`, {
@@ -426,12 +438,24 @@ describe("messages no run has recorded, across the end of the server", () => {
     const words = async (client: typeof api, id: string) =>
       ((await (await client.get(one(id))).json()) as { text?: string }).text;
 
-    // Her steering, and somebody else stops the run.
+    // Her steering, and somebody else stops the run. What becomes of it is told to her page alone.
     const steered = await anna.post(`/api/sessions/${sid}/steer`, { text: "anna steers" });
     expect(steered.status).toBe(202);
+    const pages = [await watch(anna), await watch(api)];
     expect((await api.post(`/api/sessions/${sid}/abort`, {})).status).toBeLessThan(300);
-    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
-    const [stopped] = (await snapshot()).returnedSteering!;
+    const [toAnna, toTheOther] = await Promise.all(
+      pages.map(async (page) => {
+        for (;;) {
+          const state = await page.next();
+          if (state.state === "idle") return state;
+        }
+      }),
+    );
+    await Promise.all(pages.map((page) => page.close()));
+    const [stopped] = toAnna!.returnedSteering!;
+    expect(stopped!.text).toBe("anna steers");
+    expect(toTheOther).toMatchObject({ state: "idle" });
+    expect(toTheOther).not.toHaveProperty("returnedSteering");
     expect((await api.get(one(stopped!.id))).status).toBe(409);
     expect((await api.delete(one(stopped!.id))).status).toBe(409);
     expect(await words(anna, stopped!.id)).toBe("anna steers");
@@ -449,7 +473,9 @@ describe("messages no run has recorded, across the end of the server", () => {
     await restart();
     anna = apiClient(t.app, (await loginUser(t.app, "anna", "password-123")).cookie);
 
-    const [, hers, his] = (await snapshot()).returnedSteering!;
+    const [his, ...notHis] = (await snapshot()).returnedSteering!;
+    const [, hers] = (await snapshot(anna)).returnedSteering!;
+    expect(notHis).toEqual([]);
     expect([hers!.text, his!.text]).toEqual(["anna asks", "the admin asks"]);
     expect((await api.get(one(hers!.id))).status).toBe(409);
     expect((await api.delete(one(hers!.id))).status).toBe(409);
