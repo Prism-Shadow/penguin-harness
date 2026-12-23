@@ -38,9 +38,14 @@ function ways({ open, rail, stop, gap, foot }: Lengths): [selector: string, path
   const titleBends = [(stop - rail) / (open - rail)];
   /** The foot's icons stand beside the account's name, and folded in a column above its picture. An
    * icon is not dimmed in one place before it is whole in the other: the column comes before the
-   * edge reaches the first of the row, which stays as it is until it is covered. */
-  const whole = 1 - (gap * 1.5) / (open - rail);
-  const column = (fold: number) => Math.min(1, (1 - fold) / (1 - whole));
+   * edge reaches the first of the row, which stays as it is until it is covered. The lists' rows
+   * have left its place by the time it does. */
+  const [clear, whole] = [0.75, 1.5].map((gaps) => 1 - (gap * gaps) / (open - rail)) as [
+    number,
+    number,
+  ];
+  const room = (fold: number) => foot * Math.min(1, (1 - fold) / (1 - clear));
+  const column = (fold: number) => Math.min(1, Math.max(0, (clear - fold) / (clear - whole)));
   return [
     [".pk-sidebar-container", { at: (fold) => ({ width: `${edge(fold)}px` }) }],
     // What only one state shows is gone, or there, a little after the edge has passed over it.
@@ -52,23 +57,17 @@ function ways({ open, rail, stop, gap, foot }: Lengths): [selector: string, path
       '.pk-sidebar-container [data-only="rail"]:not(.sidebar-foot-rail)',
       { at: (fold) => ({ opacity: Math.max(0, 1 - fold * 1.8) }), bends: [1 / 1.8] },
     ],
-    [".sidebar-foot-rail", { at: (fold) => ({ opacity: column(fold) }), bends: [whole] }],
+    [".sidebar-foot-rail", { at: (fold) => ({ opacity: column(fold) }), bends: [clear, whole] }],
+    [".main-lists", { at: (fold) => ({ marginBlockEnd: `${room(fold)}px` }), bends: [clear] }],
     // The lists are cut where a row's end is, not at the card's edge, and the current row keeps its
-    // round end. Where the foot's column stands they make room for it.
+    // round end.
     [
       '.pk-sidebar-content[data-only="open"]',
       {
         at: (fold) => ({
-          clipPath: `inset(0 ${open - edge(fold) + Math.min(gap, (1 - fold) * 40 * gap)}px ${foot * column(fold)}px 0)`,
+          clipPath: `inset(0 ${open - edge(fold) + Math.min(gap, (1 - fold) * 40 * gap)}px 0 0)`,
         }),
-        bends: [1 - 1 / 40, whole],
-      },
-    ],
-    [
-      ".main-lists[data-fold-rows]",
-      {
-        at: (fold) => ({ clipPath: `inset(0 0 ${foot * column(fold)}px 0)` }),
-        bends: [whole],
+        bends: [1 - 1 / 40],
       },
     ],
     [

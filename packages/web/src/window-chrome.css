@@ -655,7 +655,7 @@
   .ui-shell {
     --rail-foot: calc(var(--spacing) * 19.5);
   }
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .main-lists[data-fold-rows] {
+  .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
     margin-block-end: var(--rail-foot);
   }
   .sidebar-foot-rail {
