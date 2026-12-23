@@ -9,6 +9,12 @@
  * remembered) or unknown (nothing yet, or a failed read with nothing to fall back on). An unknown
  * Agent counts neither as having a plugin nor as lacking it (plugin-status.ts `libraryUsage`).
  *
+ * A conversation's composer takes the Agent's Skills and modes from the same answer
+ * (`useInstalledOn`), so any number of conversations of one Agent ask once between them. A change
+ * made through a server marks the Agent stale here, whoever made it and in whichever window (the
+ * `agent_installs_changed` event); a file edited by hand raises no event, and shows with the read
+ * a reader makes when it opens.
+ *
  * One read per Agent: a second reader joins the first; a change to the list of Agents reads only
  * the Agents it adds; an Agent on a machine that cannot be asked is not read until it can, and is
  * read again when it can. A write that brings the Agent's lists back is taken as its answer.
@@ -25,9 +31,11 @@ import {
   rememberAgentInstalls,
   createReadStore,
   readKey,
+  subscribeUserEvents,
+  useRead,
   useReads,
 } from "@prismshadow/penguin-web/internal";
-import type { ReadStore } from "@prismshadow/penguin-web/internal";
+import type { ReadState, ReadStore } from "@prismshadow/penguin-web/internal";
 import type { AgentInstalls, InstalledMap } from "./plugin-status";
 
 /** The part of a key that says which kind of read it is (see `readKey`). */
@@ -79,6 +87,43 @@ export const agentInstalls: ReadStore<AgentPluginsInstallResponse> =
 /** Asks the Agent's server for its installed lists. */
 const readInstalls = (projectId: string, machineId: string | null, agentId: string) => () =>
   api.getAgentPlugins(projectId, agentId, machineId);
+
+subscribeUserEvents((event) => {
+  const machineId = event.type === "machine_event" ? event.machineId : null;
+  const news = event.type === "machine_event" ? event.event : event;
+  if (news.type === "agent_installs_changed") {
+    const key = installsKey(news.projectId, machineId, news.agentId);
+    if (agentInstalls.keys().includes(key)) agentInstalls.invalidate(key);
+  } else if (news.type === "resync_required") {
+    // Events were missed: whatever that server answered may have changed since.
+    for (const key of agentInstalls.keys()) {
+      if (keyParts(key)?.machineId === machineId) agentInstalls.invalidate(key);
+    }
+  }
+});
+
+/**
+ * What one Agent has installed, for a reader about that Agent alone (a composer); nothing without
+ * an Agent. It is asked for when the reader opens, unless answered within the last two seconds,
+ * and again whenever it changed; the last answer stands meanwhile. `ask` false asks nothing yet
+ * and returns what is known.
+ */
+export function useInstalledOn(
+  projectId: string | null,
+  agentId: string | null,
+  machineId: string | null,
+  ask = true,
+): ReadState<AgentPluginsInstallResponse> {
+  const named = !!projectId && !!agentId;
+  return useRead(
+    agentInstalls,
+    named ? installsKey(projectId, machineId, agentId) : null,
+    named
+      ? readInstalls(projectId, machineId, agentId)
+      : () => Promise.reject(new Error("no Agent")),
+    { enabled: ask },
+  );
+}
 
 /** Reads one Agent's lists again after a write that did not bring them back (an uninstall, Set up). */
 export function rereadInstalls(projectId: string, machineId: string | null, agentId: string): void {

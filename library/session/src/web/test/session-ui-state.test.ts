@@ -1185,4 +1185,51 @@ describe("ChatInput draft state persists across unmount + remount", () => {
       "Unsent draft during id heal",
     );
   });
+
+  it("hands its words, quotations and files over to another conversation, and keeps none", async () => {
+    stubAuth();
+    const control = createRef<ComposerControl>();
+    const QUOTE = { kind: "excerpt", excerpt: "said before", text: "> said before" } as const;
+    const onSkillsChange = vi.fn();
+    const view = await mount(
+      renderComposer("s-folder-gone", { controlRef: control, onSkillsChange }),
+    );
+    await waitFor(() => document.querySelector("textarea") !== null);
+    await act(async () => {
+      control.current!.restoreMessage({
+        text: "Carry on elsewhere",
+        images: [],
+        files: [{ fileName: "plan.txt", dataUrl: "data:text/plain;base64,Ym9keQ==" }],
+        skills: [],
+      });
+      control.current!.addReference(QUOTE);
+    });
+    expect(document.body.textContent).toContain(QUOTE.excerpt);
+    let given: ReturnType<ComposerControl["handOver"]> | null = null;
+    await act(async () => {
+      given = control.current!.handOver();
+    });
+    // The page may stay mounted behind the next one: nothing of it stands in the box any more.
+    expect(document.querySelector("textarea")!.value).toBe("");
+    expect(document.body.textContent).not.toContain("plan.txt");
+    expect(document.body.textContent).not.toContain(QUOTE.excerpt);
+    expect(onSkillsChange).toHaveBeenLastCalledWith([], []);
+    await view.unmount();
+    const { text, references, tray } = given!;
+    expect(text).toBe("Carry on elsewhere");
+    // Its files outlive the composer that staged them.
+    expect(tray!.getSnapshot().files.map((file) => file.name)).toEqual(["plan.txt"]);
+    const left = readSessionUiSnapshot(SCOPE, "s-folder-gone")?.composer;
+    expect(left?.text).toBeUndefined();
+    expect(left?.tray).toBeUndefined();
+    await mount(
+      renderComposer("s-other", {
+        variant: undefined,
+        draftUploads: { tray: tray!, references },
+      }),
+    );
+    await waitFor(() => document.body.textContent!.includes("plan.txt"));
+    expect(document.body.textContent).toContain(QUOTE.excerpt);
+    tray!.dispose();
+  });
 });

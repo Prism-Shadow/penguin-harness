@@ -20,6 +20,13 @@ import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
 import { cjk } from "./zh-spacing";
 
+/**
+ * A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. What isn't a
+ * number reads as seconds: a countdown asks with `NaN` for the place of its seconds.
+ */
+const waitOf = (s: number): string =>
+  s >= 7200 ? `${Math.ceil(s / 3600)} 小时` : s >= 120 ? `${Math.ceil(s / 60)} 分钟` : `${s} 秒`;
+
 export const zh = {
   appName: "PenguinHarness",
 
@@ -733,6 +740,8 @@ export const zh = {
     resize: "调整面板大小",
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
     rightDock: "右侧栏",
+    /** Appended to it where this conversation has it open but the window has no room for it. */
+    rightDockKept: "此对话已打开，窗口较窄，暂时收起",
     bottomDock: "下侧栏",
     /** A session-bound panel's body on the draft page, where no Session exists yet. */
     draftEmpty: "发送第一条消息后可用",
@@ -1648,6 +1657,7 @@ export const zh = {
     /** The full page's way out to the app's window (the one it was opened from, or a new one). */
     exitToWindow: "退出全屏（回到应用窗口）",
     exitFullPageButton: "退出全屏",
+    exitBallShow: "显示退出按钮",
     retryHistory: "重试",
     exitHint: (palette: string | null): string =>
       palette === null ? "打开命令面板可退出全屏。" : `按 ${palette} 打开命令面板可退出全屏。`,
@@ -2335,8 +2345,8 @@ export const zh = {
     logoutConfirmTitle: "登出？",
     logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
     admin: "管理员",
-    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); `{command}` is drawn in code type. */
-    forgotAdminNote: "忘记管理员密码？停止服务后执行 {command}。",
+    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
+    forgotAdminNote: "忘记管理员密码？停止服务后执行：",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "首次登录说明",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -5545,6 +5555,8 @@ export const zh = {
     replyTable: "表格",
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
     announceReplyDone: "回复已完成",
+    /** Spoken instead when it was stopped or cut off before its end. */
+    announceReplyCut: "回复中断了",
     announceApproval: (tool: string): string => `${tool} 等待审批`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "正在加载更早的对话…",
@@ -5653,8 +5665,9 @@ export const zh = {
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
-     * localized whole (its message only restates the cap in English). A legacy Trace without a
-     * code renders its English `reason` prose as-is.
+     * localized whole (its message only restates the cap in English). A code this build does not
+     * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
+     * there is none. A legacy Trace without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "已停止：已达到单次任务最大轮数";
@@ -5665,39 +5678,41 @@ export const zh = {
             ? "在等待重试时停止"
             : item?.errorCode === "compaction_interrupted"
               ? "在压缩过程中停止"
-              : (item?.errorCode ?? item?.reason ?? "");
-      const text = cause ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}` : "";
+              : item?.errorCode === "server_shutdown"
+                ? "PenguinHarness 关闭或重启了"
+                : item?.errorCode === undefined
+                  ? (item?.reason ?? "")
+                  : "";
+      // A code this build does not know drops out; its free-text detail still shows.
+      const text = cause
+        ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}`
+        : (item?.errorMessage ?? "");
       return `已中断${text ? `：${text}` : ""}`;
     },
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
      * 「[已中断]：…」: a bracketed label, where it stands, and why in parentheses. `n` is the attempt
-     * the line is about — the next one while it waits, the one sent after — of the turn's `m` at
-     * most (the engine counts the first request as attempt 1).
+     * the line is about: the next one while it waits, the one sent after (the engine counts the
+     * first request as attempt 1). How many it makes at most is not said: the ladder ends earlier
+     * than the turn's ceiling when nothing is received at all.
      */
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `${seconds} 秒后发起第 ${n}/${m} 次请求`,
-      /** The wait is over (or there was none) and the request is going out. */
-      sending: (n: number, m: number) => `正在发起第 ${n}/${m} 次请求`,
-      /** The request went out; the line now only records it. */
-      sent: (n: number, m: number) => `已发起第 ${n}/${m} 次请求`,
-      /** The line while it waits, or while the attempt goes out. */
-      retrying: (sentence: string, why: string) => `${sentence}。上次失败：${why}`,
-      /** The line once the attempt went out: it stays as the record of a ladder that recovered. */
-      retried: (sentence: string, why: string) => `${sentence}。上次失败：${why}`,
+      /**
+       * The line while the ladder goes on: `what` happened (`failure.what`) and the attempt it is
+       * at. The two differ only at their end, so nothing before it moves between them. `asks`:
+       * the wait the provider asks for (`failure.asksToWait`), or nothing.
+       */
+      waiting: (what: string, seconds: number, n: number, asks: string) =>
+        `${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
+      trying: (what: string, n: number) => `${what}。第 ${n} 次尝试正在进行。`,
+      /** The line once something has followed it: the record of a ladder that recovered. */
+      retried: (what: string, n: number) => `${what}。已重新发送，这是第 ${n} 次尝试。`,
       /** The line's title, over its sentence: where the ladder stands, in a word or two. */
       titleRetrying: "正在重试",
       titleRetried: "已重试",
-      titleFailed: "请求失败",
       /**
-       * The ladder ended the run — it gave up, or a stop came during a wait — said as the line a
-       * run ended on is, beside 「[已中断]」 and 「[错误]」: how many attempts failed, and why.
-       */
-      failed: (attempts: number, why: string) =>
-        attempts > 1 ? `${attempts} 次请求均失败：${why}` : why,
-      /**
-       * Why, in short: the cause in words, and the HTTP status when the provider's message names
-       * one. The provider's own words are the failure details' (「[详情]」), never the line's.
+       * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
+       * words, and the HTTP status when the provider's message names one.
        */
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause}（HTTP ${status}）`,
@@ -5731,20 +5746,115 @@ export const zh = {
                               : kind === "denied"
                                 ? "Provider 不为该账号或模型提供服务：余额不足、没有权限或模型不存在"
                                 : null,
-      /** A retry whose cause has no words (an unknown code). */
-      unknownCause: "原因未知",
       /** Skips the remaining backoff wait. */
       retryNow: "立即重试",
       /** The ordinary session abort. */
       stop: "放弃重试",
     },
     /**
-     * Run-ending LLM failure line (request_end status fatal): why in short when it is known; the
-     * provider's own words are in the failure details.
+     * What a failed model request means to the person: what happened (`what`, one sentence without
+     * its stop; `p` is the provider, `m` the model), what to do about it (`todo`), and the button
+     * that does it (`fix`). The kinds are failure-help.ts's.
      */
-    llmErrorTitle: "模型请求失败",
-    /** The sentence under the title when neither the code nor the provider's message says why. */
-    llmErrorUnknown: "模型服务没有说明原因，完整记录在详情里。",
+    failure: {
+      /** The provider and the model where the records name neither. */
+      provider: "模型服务",
+      model: "这个模型",
+      what: {
+        key: (p: string, _m: string) => `${p} 不接受这个 API key`,
+        credit: (p: string, _m: string) => `${p} 的账户余额不足`,
+        quota: (p: string, _m: string) => `${p} 的账户额度已用完`,
+        model: (p: string, m: string) => `${p} 没有 ${m} 这个模型`,
+        permission: (_p: string, m: string) => `这个 API key 无权使用 ${m}`,
+        turnedAway: (p: string, _m: string) => `${p} 不接受从这里发出的请求`,
+        busy: (p: string, _m: string) => `发给 ${p} 的请求太多了`,
+        slow: (p: string, _m: string) => `${p} 迟迟没有回应`,
+        down: (p: string, _m: string) => `${p} 暂时出了问题`,
+        offline: (p: string, _m: string) => `连不上 ${p}`,
+        notRunning: (p: string, _m: string) => `到 ${p} 的连接被拒绝了`,
+        certificate: (p: string, _m: string) => `到 ${p} 的连接不可信`,
+        webPage: (p: string, _m: string) => `回应的是一个网页，不是 ${p}`,
+        proxy: (p: string, _m: string) => `通往 ${p} 的代理需要密码`,
+        tooLong: (_p: string, m: string) => `内容太长，${m} 一次读不完`,
+        fastMode: (_p: string, m: string) => `${m} 不支持快速模式`,
+        image: (_p: string, m: string) => `${m} 读不了你发的图片`,
+        cutOff: (_p: string, _m: string) => "回答太长，被截断了",
+        garbled: (p: string, _m: string) => `${p} 发来的回答不完整`,
+        refused: (p: string, _m: string) => `${p} 拒绝了这次请求`,
+        ours: (_p: string, _m: string) => "PenguinHarness 没能发出这次请求",
+        unknown: (_p: string, _m: string) => "这次请求失败了",
+      },
+      /** `what.model` where the records don't name the model. */
+      noSuchModel: (p: string) => `${p} 没有这个模型`,
+      /** `what.refused` with the code it was refused with. */
+      withStatus: (what: string, status: number) => `${what}（HTTP ${status}）`,
+      todo: {
+        key: "换一个可用的 key，再重试。",
+        credit: "请为账户充值，或换一个模型。",
+        quota: "请查看账户的套餐和付款，或换一个模型。",
+        model: "换一个模型就能继续。",
+        permission: "换一个模型，或换一个有权限的 key。",
+        turnedAway: "它表示不向这个国家或地区提供服务。请换一家的模型。",
+        busy: "稍等片刻再重试。",
+        slow: "重试一次，还不行就换一个模型。",
+        down: "通常很快会恢复。过几分钟再重试，或换一个模型。",
+        offline: "请检查网络连接，再重试。",
+        notRunning: "确认模型的服务或你的代理正在运行，再重试。",
+        certificate: "对方的证书没有通过验证。检查这台电脑的日期，以及代理或安全软件，再重试。",
+        webPage: "请检查网络和代理，再重试。",
+        proxy: "在代理地址里填上用户名和密码，再重试。",
+        tooLong: "换一个能读更长内容的模型，或新开对话并把消息改短。",
+        fastMode: "在模型设置里关闭快速模式，再重试。",
+        image: "换一个能读图片的模型。",
+        cutOff: "可以重试，或让它回答得短一些。",
+        garbled: "重试通常就好。",
+        refused: "换一个模型也许可以。",
+        ours: "这是 PenguinHarness 的问题，请报告给我们。",
+        unknown: "重试一次，还不行就换一个模型。",
+      },
+      /** Instead of `todo` where a person typed the address themselves. */
+      ownTodo: {
+        webPage: "请检查模型设置里的地址，再重试。",
+        refused: "请检查模型设置里的地址，或换一个模型。",
+        garbled: "重试一次。如果还是这样，请检查模型设置里的地址。",
+        offline: "请检查网络连接和模型设置里的地址，再重试。",
+        notRunning: "确认模型的服务正在运行，地址也没有填错。",
+        certificate: "它的证书没有通过验证。请检查模型设置里的地址，以及这台电脑的日期。",
+      },
+      /** Instead of `todo` where the settings that would help belong to somebody else. */
+      lockedTodo: {
+        key: "只有 Project 所有者可以更换 key。换一个模型就能继续。",
+        account: "换一个模型就能继续，也可以告诉 Project 所有者。",
+        settings: "只有 Project 所有者可以修改模型设置。换一个模型就能继续。",
+        network: "请检查网络，或请管理员检查代理，再重试。",
+        proxy: "请管理员在代理地址里填上用户名和密码，再重试。",
+      },
+      /** Instead of `todo` where nobody can say for certain what happened: the provider's sentence. */
+      itSays: (words: string) => `对方的原话：“${words}”`,
+      /** Instead of `todo`, once another model has been chosen. */
+      switched: (m: string) => `已换成 ${m}，重试就能继续。`,
+      fix: {
+        key: "更换 key",
+        model: "换个模型",
+        settings: "模型设置",
+        network: "代理设置",
+        again: "重试",
+        report: "报告问题",
+      },
+      fixAccount: (p: string) => `打开 ${p}`,
+      /** Both sentences on one line, in the failure's details. */
+      said: (what: string, todo: string) => `${what}。${todo}`,
+      /**
+       * A provider that says when to come back: during the wait, and with `thenRetry` in place of
+       * `todo` once nothing waits for it any more.
+       */
+      asksToWait: (s: number) => `它要求等 ${waitOf(s)}。`,
+      thenRetry: "到时再重试。",
+      /** Before `todo`, once a ladder of retries gave up. */
+      tried: (n: number) => (n > 1 ? `已尝试 ${n} 次。` : ""),
+      /** Instead of `todo`, once a Retry has sent the request again. */
+      sentAgain: "已重新发送。",
+    },
     /**
      * The details of a failed or retrying model request: 「[详情]」 on its line opens a dialog
      * with a report to copy or to file as a GitHub issue.
@@ -5752,8 +5862,7 @@ export const zh = {
     failureReport: {
       open: "详情",
       title: "请求失败详情",
-      lead: "这类失败多数来自模型服务或网络。如果问题出在 PenguinHarness，请到 GitHub 提交 issue。",
-      check: "报告已去掉密钥一类的内容，发送前仍请检查有没有不想公开的信息。",
+      check: "下面是完整记录。密钥一类的内容已去掉，转给别人之前仍请检查有没有不想公开的信息。",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "重试",
@@ -5865,7 +5974,11 @@ export const zh = {
     sessionRefusedHint: "对话仍在那台机器上，但它拒绝了本服务端的读取。",
     /** The routed conversation does not exist (a stale link, or deleted elsewhere): said in place, never swapped for another conversation. */
     sessionNotFound: "会话不存在或已被删除",
-    sessionNotFoundHint: "这个链接指向的会话已经不在了，或者你没有访问它的权限。",
+    sessionNotFoundHint: "它已经不在了，或者你没有访问它的权限。",
+    /** The open conversation has gone: what its page says, over what was typed in it and not sent. */
+    sessionDeleted: "这个对话已被删除",
+    typedBefore: "你写好但没有发送的内容",
+    newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
     historyLoadFailed: "历史消息加载失败",
     /**
@@ -5919,6 +6032,15 @@ export const zh = {
         (drafted ? "连上之前不能发送消息，已输入的内容会保留。" : "连上之前不能发送消息。"),
       /** Over the dock's panels: they stay as they were underneath, and resume once it is back. */
       dockNote: "连上后面板自动恢复。",
+    },
+    /** Above the composer while the disk refuses the conversation's Trace, by the reason. */
+    unsaved: {
+      disk_full:
+        "这段对话有一部分没有保存：运行 PenguinHarness 的电脑磁盘已满。请保持 PenguinHarness 运行，腾出空间后会自动保存。",
+      no_permission:
+        "这段对话有一部分没有保存：PenguinHarness 没有写入数据文件夹的权限。请保持它运行，恢复权限后会自动保存。",
+      other:
+        "这段对话有一部分没有保存：PenguinHarness 无法写入数据文件夹。请保持它运行，原因见它的日志。",
     },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
@@ -6101,6 +6223,23 @@ export const zh = {
     modelSwitchTargetTitle: (model: string) =>
       `发送后用 ${model} 新开一个会话延续本对话，本会话保持不变`,
     modelSwitchRemove: "移除换模型目标",
+    /**
+     * The line over the message box while the conversation's folder can't be used, around the
+     * folder's name. A conversation keeps its folder for good, so the way on is a new one elsewhere.
+     */
+    folderGone: {
+      before: {
+        missing: "这个对话所在的文件夹“",
+        locked: "没有权限读取这个对话所在的文件夹“",
+        unplugged: "这个对话所在的文件夹“",
+      },
+      after: {
+        missing: "”已不存在。",
+        locked: "”。",
+        unplugged: "”在一个没有连接的磁盘上。",
+      },
+      move: "在其他文件夹新建对话",
+    },
     /** Why Send is disabled with a model switch staged: the fork branches off a Trace this Session is still writing. */
     modelSwitchBusyHint: "本轮结束后才能换模型开新会话：新会话要从当前会话的记录接续",
     modelSwitchFrom: (prevModel?: string) =>
@@ -6175,6 +6314,8 @@ export const zh = {
     compactionHandoverTrace: (tracePath: string): string => `Trace 文件：${tracePath}`,
     /** The degraded reason's first line for a switch whose current model could not be reached: it sent no compaction request. */
     compactionHandoverUnasked: "原模型不可用，没有请求摘要",
+    /** The line in the place of a part the disk refused: it goes once that is saved, and stays in a fork made before. */
+    partMissing: "这里缺少一部分对话，因为它没有保存。",
     /** The marker between two contexts on different models (an in-session model switch), naming both by model id. */
     modelChanged: (from: string, to: string): string => `模型已切换 · ${from} → ${to}`,
     /** The same marker when the switch handed the history over by Trace path instead of a summary; the compaction row above it holds the hand-over (`compactionHandover`). */
@@ -6231,6 +6372,8 @@ export const zh = {
     toolParamContent: "内容",
     toolParamChange: "修改",
     workRunning: "运行中",
+    /** The row under a message the model has not answered yet; its time follows after a few seconds. */
+    awaitingAnswer: "等待回答",
     /** A group of thinking alone names what it is doing, then what it did; the run's state is the title bar's. */
     workThinking: "思考中",
     workThought: "思考",
@@ -7434,7 +7577,7 @@ export const zh = {
       untitledSession: "未命名会话",
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
-      temporary: (n: number): string => `临时（${n}）`,
+      temporary: "临时",
       /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
       temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",
@@ -8089,8 +8232,23 @@ export const zh = {
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
   },
+  /** The banner while the page cannot reach the server it came from. */
+  serverAway: {
+    title: "连不上 PenguinHarness",
+    /** While the page itself asked for the restart (an update being installed). */
+    restarting: "PenguinHarness 正在重启",
+    /** Behind the title's "?": the notice lies over the page, so it is one line high. */
+    trying: "它已关闭，或者连接断了。页面会自动重试。",
+    /** Once it has lasted: what the person can do. */
+    long: "如果一直连不上，请在运行它的电脑上重新启动它。",
+    longDesktop: "如果一直连不上，请退出后重新打开。",
+    tryNow: "立即重试",
+    tryingNow: "正在重试…",
+  },
   errors: {
-    networkError: "网络错误，请检查连接",
+    networkError: "没有连上 PenguinHarness，请再试一次",
+    /** The connection stands and the request went unanswered until it was given up on. */
+    noAnswer: "没有等到回应，请稍后再试",
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
@@ -8110,6 +8268,14 @@ export const zh = {
     modelCredentialMissing: (modelId: string) =>
       `模型 ${modelId} 还没有可用的 API key，请先在「模型」页为它配置`,
     noDefaultModel: "该 Project 还没有默认模型，请先在模型库的「默认模型设置」中设置",
+    /** The same two on a toast, which brings the press that sets it (toast-api-error.ts). */
+    enterModelKey: {
+      text: (modelId: string) => `模型 ${modelId} 还没有 API key`,
+      label: "填写 key",
+    },
+    /** To a member who asks for either: who can change it, and what is left to do. */
+    modelsOwnerOnly: "只有 Project 所有者可以更换 key 或修改模型设置。换一个模型就能继续。",
+    chooseDefaultModel: { text: "这个 Project 还没有默认模型", label: "选择模型" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
       invalid_credentials: "用户名或密码错误。",
@@ -8140,6 +8306,7 @@ export const zh = {
       machine_answered: "机器给出的应答无法使用，请重试。",
       trace_changed: "读取期间这个对话的 Trace 一再变化，请重试。",
       internal: "服务器内部错误，请稍后重试。",
+      disk_full: "运行 PenguinHarness 的电脑磁盘已满，请腾出空间后重试。",
       agent_not_found: "该 Agent 已不存在。",
       job_running: "这台机器上有任务在执行，请等它完成。",
       password_refused:
@@ -8189,7 +8356,9 @@ export const zh = {
       not_a_dir: "该路径不是目录。",
       path_not_found: "该路径不存在。",
       reveal_failed: "无法打开文件夹。",
-      workspace_missing: "该 Session 的 Workspace 已不存在。",
+      workspace_missing: "这个对话所在的文件夹已不存在。",
+      workspace_locked: "没有权限读取这个对话所在的文件夹。",
+      workspace_unplugged: "这个对话所在的文件夹在一个没有连接的磁盘上。",
       workspace_not_found: "该 Workspace 不存在或不是目录。",
       session_not_found: "该 Session 已不存在，或你没有访问权限。",
       session_forbidden: "你没有访问该 Session 的权限。",

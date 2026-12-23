@@ -136,18 +136,14 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
   const { api } = await seed(page);
   await bind(page, api, "s2t", null);
   await page.goto(`${BASE}/models`);
-  await page.getByPlaceholder(/Search models/).fill("DeepSeek ASR");
-  const card = page
-    .locator('[data-slot="card"]')
-    .filter({ has: page.locator('[data-slot="name"]').filter({ hasText: "DeepSeek ASR" }) })
-    .last();
+  await page.getByRole("searchbox").first().fill("DeepSeek ASR");
+  const card = page.locator(`[data-model="${ASR.provider}/${ASR.modelId}"]`);
   await expect(card.getByText("In use", { exact: true })).toHaveCount(0);
-  await card.locator('[data-slot="name"]').click();
-  const dialog = page.getByRole("dialog").last();
+  await card.getByRole("button", { name: "DeepSeek ASR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
   await dialog.getByRole("button", { name: "Use model", exact: true }).click();
   await page
-    .getByRole("dialog")
-    .last()
+    .getByRole("alertdialog", { name: "Use model", exact: true })
     .getByRole("button", { name: "Confirm", exact: true })
     .click();
   await expect
@@ -157,17 +153,15 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
     })
     .toEqual(ASR);
   await page.keyboard.press("Escape");
-  await expect(card.getByText("In use", { exact: true })).toHaveAttribute(
-    "data-tooltip",
-    /Speech recognition/,
-  );
+  await card.getByText("In use", { exact: true }).hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText(/Speech recognition/);
 
   await page.goto(`${BASE}/models?projectSettings=multimodal`);
   const settings = page.getByRole("dialog");
-  await expect(settings.getByText("Image understanding")).toBeVisible();
-  await expect(settings.getByRole("button", { name: /^Speech recognition/ })).toContainText(
-    "DeepSeek ASR",
-  );
+  await expect(settings.getByText("Image understanding", { exact: true })).toBeVisible();
+  await expect(
+    settings.getByRole("button", { name: "DeepSeek ASR, Speech recognition", exact: true }),
+  ).toBeVisible();
 });
 
 for (const recorder of ["PCM", "MediaRecorder"]) {
@@ -361,7 +355,7 @@ test("cancellation ignores a late transcript and a real recognition failure stay
       const response = await reply();
       expect(response.ok(), await response.text()).toBe(true);
       const run = await response.json();
-      expect(run).toMatchObject({ status: "completed", usage: { prompt_tokens: 1 } });
+      expect(run).toMatchObject({ status: "completed", usage: { prompt_tokens: { audio: 1 } } });
       expect(run.text ?? "").toBe(text);
       await expect(
         page.getByText("No speech was recognized.", { exact: true }).last(),

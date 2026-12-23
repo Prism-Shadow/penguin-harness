@@ -169,8 +169,8 @@ test("New chat opened again while its message is on its way goes on with it", as
   await page.keyboard.type(" one");
   await page.keyboard.press("Enter");
   history.resolve();
-  await expect(sentMessages(page)).toHaveText("newer");
-  await expect(box).toHaveValue("plus one");
+  await expect(sentMessages(page)).toHaveText(["newer", "plus one"]);
+  await expect(box).toHaveValue("");
   await expect(box).toBeFocused();
   // The conversation at the start, and this one.
   expect(frames.calls.filter(isCreate)).toHaveLength(2);

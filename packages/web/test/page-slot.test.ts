@@ -13,11 +13,14 @@
  *   and no keyboard (page-asked.ts); the page beside it that stays goes on.
  * - A slot dropped in a change of page leaves no copy. One dropped beside a page that stays (an
  *   app closed in its dock) is put back to fade out where it stood.
+ * - A press on the edge between two pages, to size them, leaves the one at work as it is; a press in
+ *   the other makes that the one.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layer } from "@prismshadow/penguin-ui";
+import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { askForPages } from "../src/lib/page-asked";
 import { usePageArrival } from "../src/lib/page-focus";
 import type { OpenPage } from "../src/lib/page-layout";
@@ -51,6 +54,7 @@ const pages = [a, b, agents, app];
 let host: HTMLDivElement;
 let root: Root;
 
+const worksIn = vi.fn();
 /** The page area showing `current` (with `dock` docked beside it), a slot for each of `mounted`. */
 function show(
   current: OpenPage,
@@ -60,7 +64,7 @@ function show(
   const workspace = {
     layout: { pages, visible: [current.id, ...(dock ? [dock.id] : [])], focus: current.id },
     current,
-    focus() {},
+    focus: worksIn,
   } as unknown as Workspace;
   act(() =>
     root.render(
@@ -148,9 +152,11 @@ describe("PageSlot", () => {
     ask([b.id, app.id]);
     expect(arrivals[a.id]).toBe(before);
     expect(document.activeElement).toBe(document.body);
-    // The search panel closes, and gives the keyboard back to where it was.
+    // The search panel closes, and gives the keyboard back to where it was: from there it goes to
+    // the box that holds what is typed for the other one.
     act(() => words.focus());
-    expect(document.activeElement).toBe(document.body);
+    const { nextMessage } = (document.activeElement as HTMLElement).dataset;
+    expect(b.id).toBe(`chat:${nextMessage}`);
     let pressed = 0;
     words.addEventListener("click", () => (pressed += 1));
     act(() => words.click());
@@ -167,6 +173,7 @@ describe("PageSlot", () => {
     expect(arrivals[a.id]).toBe(before + 1);
     ask(null);
     expect(arrivals[a.id]).toBe(before + 1);
+    endTyping(() => true);
   });
 
   it("hides the page that left once the arriving one has faded in", () => {
@@ -236,5 +243,19 @@ describe("PageSlot", () => {
     show(a, [a]);
     await act(async () => {});
     expect(slot(app)!.style.position).toBe("fixed");
+  });
+
+  it("keeps the page at work when the edge between two is pressed", () => {
+    show(a, [a, app], { dock: app });
+    const edge = document.createElement("div");
+    edge.setAttribute("role", "separator");
+    edge.tabIndex = 0;
+    slot(app)!.append(edge);
+    worksIn.mockClear();
+    edge.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    edge.focus();
+    expect(worksIn).not.toHaveBeenCalled();
+    slot(app)!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(worksIn).toHaveBeenCalledWith(app);
   });
 });

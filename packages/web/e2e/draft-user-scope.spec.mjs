@@ -70,7 +70,8 @@ test("switching accounts: B does not restore A's draft; both drafts coexist", as
   await page.getByLabel("用户名").fill(UB);
   // exact: without it, a substring match would also hit the "show password" toggle button (aria-label) next to the password field.
   await page.getByLabel("密码", { exact: true }).fill(P);
-  await page.locator('button[type="submit"]').click();
+  // By name: while the page that was left fades out, its message box still has a submit button.
+  await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForURL(/\/chat/);
   await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
 

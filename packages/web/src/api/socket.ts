@@ -32,6 +32,9 @@
  * refuses them, and its streams wait in silence. A connection that drops and a handshake that
  * never opens are the same thing to this client: both are retried on the one doubling
  * backoff, for as long as the tab is open.
+ *
+ * It also says how long the server has been out of reach (`awaySince`, `onAway`), which the
+ * shell shows for as long as it lasts (lib/server-reach.ts).
  */
 import type { AmspRecord } from "@prismshadow/amsp";
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
@@ -40,6 +43,11 @@ import type { StreamConnection, StreamHandlers } from "./sse";
 /** Reconnect backoff, the ssh reconnect's shape: doubling from the floor to the ceiling. */
 const RECONNECT_MIN_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
+/**
+ * The ceiling while the page is on screen and says that the server is out of reach: it goes
+ * back to normal within seconds of the server's return, not up to half a minute later.
+ */
+const WATCHED_RECONNECT_MAX_MS = 5_000;
 const backoffMs = (fails: number): number =>
   Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** fails);
 /** A stream the server ended (or answered without streaming) is re-issued after this. */
@@ -67,6 +75,14 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
  * HTTP (api/client.ts), from `SocketTimeoutError.socketLive`.
  */
 export const ANSWER_TIMEOUT_MS = 20_000;
+/**
+ * While the page would say that the server is out of reach, a call unanswered for this long over
+ * a socket that carried nothing since is checked: whoever pressed a button is not left without a
+ * word until the answer's deadline.
+ */
+export const SILENT_CALL_MS = 3_000;
+/** What the check asks for: made over HTTP only, so the server's socket turns it down by itself, at once. */
+const SILENCE_CHECK_PATH = "/api/auth";
 /** A stream the server has not opened after this is issued again, with the same warning. */
 const STREAM_OPEN_TIMEOUT_MS = 20_000;
 
@@ -234,6 +250,11 @@ export class ApiSocket {
   #lastFrameAt = 0;
   /** Frames received on the current socket, heartbeats included (a call's timeout compares it). */
   #framesSeen = 0;
+  /** When the server went out of reach (performance.now()); null while it answers. See awaySince(). */
+  #awaySince: number | null = null;
+  readonly #awayListeners = new Set<() => void>();
+  /** The check of a socket that went silent with a call unanswered (#checkSilence); null when none is on. */
+  #silenceCheck: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * `urlFor` spells the socket's address for a user; `whoAmI` finds out who is signed in
@@ -271,6 +292,8 @@ export class ApiSocket {
    * last event id — the reply to a message sent the moment the page returns included.
    */
   #onResume(): void {
+    // Out of reach and between two attempts: a page somebody is looking at again asks now.
+    this.retryNow();
     if (this.#resumeCheck !== null || this.#state !== "open") return;
     this.#resumeCheck = setTimeout(() => {
       this.#resumeCheck = null;
@@ -300,6 +323,87 @@ export class ApiSocket {
       ],
       streams: [...this.#streams.values()].map((s) => s.path),
     };
+  }
+
+  /**
+   * Since when the server has been out of reach (performance.now()): the socket dropped, the server could
+   * not be asked for one, or an open socket went silent with a call unanswered (#checkSilence) or
+   * for two beats (a server that hangs, or a line that died, drops nothing); the next frame ends
+   * that one. Null while it answers. A
+   * socket this client closed itself (an identity change, a link it replaces) says nothing about
+   * the server until the next attempt fails too.
+   */
+  awaySince(): number | null {
+    return this.#awaySince;
+  }
+
+  /**
+   * Told whenever `awaySince` changes. While somebody listens, the reconnect goes on even with
+   * nothing left to carry: the page is telling the person that the server is away, and only an
+   * attempt can say that it is back.
+   */
+  onAway(listener: () => void): () => void {
+    this.#awayListeners.add(listener);
+    return () => this.#awayListeners.delete(listener);
+  }
+
+  #setAway(away: boolean, since = performance.now()): void {
+    if (away === (this.#awaySince !== null)) return;
+    this.#awaySince = away ? since : null;
+    for (const listener of [...this.#awayListeners]) listener();
+  }
+
+  /**
+   * Finds out whether a call goes unanswered because its endpoint is slow or because nothing
+   * comes over the socket any more: after a silence it asks for something the server answers by
+   * itself, and only when that stays out too is the server out of reach, since the call went out.
+   */
+  #checkSilence(): void {
+    const ws = this.#ws;
+    if (ws === null || this.#silenceCheck !== null) return;
+    if (this.#awayListeners.size === 0 || this.#awaySince !== null) return;
+    const asked = performance.now();
+    const frames = this.#framesSeen;
+    this.#silenceCheck = setTimeout(() => {
+      this.#silenceCheck = null;
+      if (this.#ws !== ws || this.#state !== "open" || this.#calls.size === 0) return;
+      if (this.#framesSeen !== frames) return this.#checkSilence();
+      const check = { id: this.#next++, call: { method: "GET", path: SILENCE_CHECK_PATH } };
+      try {
+        ws.send(JSON.stringify(check));
+      } catch {
+        return;
+      }
+      this.#silenceCheck = setTimeout(() => {
+        this.#silenceCheck = null;
+        if (this.#ws !== ws || this.#state !== "open") return;
+        if (this.#framesSeen === frames) this.#setAway(true, asked);
+        else if (this.#calls.size > 0) this.#checkSilence();
+      }, SILENT_CALL_MS);
+    }, SILENT_CALL_MS);
+  }
+
+  /**
+   * Makes the attempt a backoff has booked for later now, or replaces a socket that is open and
+   * silent (see awaySince). Otherwise nothing is done.
+   */
+  retryNow(): void {
+    if (this.#state === "open" && this.#awaySince !== null) {
+      this.#closeOnPurpose(undefined, true);
+      return;
+    }
+    if (this.#state !== "closed" || this.#reconnect === null) return;
+    this.#reconnect = this.#clearTimer(this.#reconnect);
+    this.#attemptReconnect();
+  }
+
+  /** Nothing waits for a socket and nobody watches for the server's return. */
+  #idle(): boolean {
+    return (
+      this.#waiting.size === 0 &&
+      this.#queued.length === 0 &&
+      (this.#awaySince === null || this.#awayListeners.size === 0)
+    );
   }
 
   /** This page has no socket: calls use HTTP, and streams wait for one that never comes. */
@@ -393,6 +497,7 @@ export class ApiSocket {
           // the answer is about the page as it was, so it is asked again.
           if (asked !== this.#identity || generation !== this.#generation) continue;
           this.#identity = null; // could not tell (the server is unreachable): ask again next time
+          this.#setAway(true);
           return this.#noSocket();
         }
         if (asked !== this.#identity || generation !== this.#generation) continue;
@@ -403,7 +508,10 @@ export class ApiSocket {
           this.#identityMoved();
         }
         this.#identityUser = userId;
-        if (userId === null) return this.#noSocket();
+        if (userId === null) {
+          this.#setAway(false); // it answered: nobody is signed in
+          return this.#noSocket();
+        }
         this.#open(this.urlFor(userId), userId);
         break; // one attempt made; its outcome is read below
       }
@@ -453,6 +561,7 @@ export class ApiSocket {
       console.warn(
         `[api-socket] no frame for ${2 * HEARTBEAT_MS} ms: closing the silent socket to reconnect`,
       );
+      this.#setAway(true);
       this.#closeOnPurpose(undefined, true);
     }, 2 * HEARTBEAT_MS);
   }
@@ -551,6 +660,8 @@ export class ApiSocket {
       // cancel aborts the call's Request there (socket/serve.ts), which the machine proxy
       // answers by dropping its forward.
       this.#cancel(id);
+      // Before the call is refused: whoever reports that failure asks about this.
+      if (!live && this.#state === "open") this.#setAway(true);
       entry.reject(new SocketTimeoutError(live));
     }, ANSWER_TIMEOUT_MS);
     this.#calls.set(id, {
@@ -560,6 +671,7 @@ export class ApiSocket {
       reject: entry.reject,
       deadline,
     });
+    this.#checkSilence();
     try {
       this.#ws.send(text);
     } catch {
@@ -663,8 +775,7 @@ export class ApiSocket {
     // them left it has nothing to carry, and left to fire it would settle an identity and open
     // a socket for a page that has gone (an unmounted app, a closed workbench); the next ask
     // opens one. A call still queued behind the handshake is work, so it keeps the ladder.
-    if (this.#waiting.size === 0 && this.#queued.length === 0)
-      this.#reconnect = this.#clearTimer(this.#reconnect);
+    if (this.#idle()) this.#reconnect = this.#clearTimer(this.#reconnect);
   }
 
   /** Opens the socket; streams and calls queue behind the handshake. Only from ready(). */
@@ -705,6 +816,7 @@ export class ApiSocket {
       this.#handshakeDeadline = this.#clearTimer(this.#handshakeDeadline);
       this.#state = "open";
       this.#attempts = 0;
+      this.#setAway(false);
       this.#lastFrameAt = performance.now();
       this.#armWatchdog();
       this.#settleReady(true);
@@ -715,6 +827,7 @@ export class ApiSocket {
       if (this.#ws !== ws) return;
       this.#lastFrameAt = performance.now();
       this.#framesSeen += 1;
+      this.#setAway(false);
       this.#armWatchdog();
       this.#frame(e.data);
     };
@@ -741,6 +854,7 @@ export class ApiSocket {
       if (upgradeRequired) this.#hostUpgradeRequired = true;
       if (this.#watchdog !== null) clearTimeout(this.#watchdog);
       this.#watchdog = null;
+      this.#silenceCheck = this.#clearTimer(this.#silenceCheck);
       if (!opened && !onPurpose && !upgradeRequired) {
         // A handshake that never opened: forgetting the identity makes the next attempt probe
         // the server over HTTP first, so a server that is down does not read as a server
@@ -751,6 +865,8 @@ export class ApiSocket {
       // A revoked session needs the same probe: the next handshake uses the current cookie.
       const revoked = event?.code === 1008 && generation === this.#generation;
       if ((!opened && !onPurpose && !upgradeRequired) || revoked) this.#identity = null;
+      // Before the calls are refused: whoever reports one of those failures asks about this.
+      if (!onPurpose && !upgradeRequired && !revoked) this.#setAway(true);
       this.#settleReady(false);
       // Calls queued after an identity change do not belong to this closing socket.
       this.#dropped(
@@ -1003,7 +1119,7 @@ export class ApiSocket {
     }
     this.#streams.clear();
 
-    if (this.#waiting.size === 0 && this.#queued.length === 0) return; // nothing to carry: reopen lazily on the next ask
+    if (this.#idle()) return; // nothing to carry: reopen lazily on the next ask
     // Every drop — a connection that was up and went away, a handshake that never opened, a
     // server that could not be reached — comes back on the one ladder. It never stops.
     this.#scheduleReconnect();
@@ -1021,15 +1137,24 @@ export class ApiSocket {
    */
   #scheduleReconnect(): void {
     if (this.#reconnect !== null) return;
-    const delayMs = this.#backoff();
+    const watched =
+      this.#awaySince !== null &&
+      this.#awayListeners.size > 0 &&
+      typeof document !== "undefined" &&
+      document.visibilityState === "visible";
+    const delayMs = Math.min(this.#backoff(), watched ? WATCHED_RECONNECT_MAX_MS : Infinity);
     this.#reconnect = setTimeout(() => {
       this.#reconnect = null;
-      void this.ready().then((open) => {
-        if (open || this.#state !== "closed") return;
-        if (this.#waiting.size === 0 && this.#queued.length === 0) return;
-        this.#scheduleReconnect();
-      });
+      this.#attemptReconnect();
     }, delayMs);
+  }
+
+  #attemptReconnect(): void {
+    void this.ready().then((open) => {
+      if (open || this.#state !== "closed") return;
+      if (this.#idle()) return;
+      this.#scheduleReconnect();
+    });
   }
 
   /** A stream's own re-issue delay: the reconnect's doubling shape, counted per stream. */

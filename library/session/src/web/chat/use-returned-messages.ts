@@ -55,7 +55,12 @@ function tabName(): string {
   return tab;
 }
 
-export function useReturnedMessages(sessionId: string | null, draft: Draft): ReturnedMessages {
+export function useReturnedMessages(
+  sessionId: string | null,
+  draft: Draft,
+  /** Told of each message that needs no other keeping here: the box has it, or it is another person's. */
+  onSettled?: (id: string) => void,
+): ReturnedMessages {
   const { tookBack, takeBack, confirmTaken } = draft;
   /** Those whose fault has been shown: it is not shown again with each attempt. */
   const told = useRef(new Set<string>());
@@ -70,17 +75,26 @@ export function useReturnedMessages(sessionId: string | null, draft: Draft): Ret
         });
       } catch (e) {
         if (has(e, 409) && (e as ApiError).code === "being_taken") return "later";
+        if (has(e, 409)) onSettled?.(id);
         if (has(e, 409) || has(e, 404)) return null;
         if (!told.current.has(id)) toastApiError(e);
         told.current.add(id);
         return "later";
       }
     },
-    [sessionId],
+    [sessionId, onSettled],
+  );
+  const putInDraft = useCallback(
+    (id: string, text: string) => {
+      takeBack(id, text);
+      onSettled?.(id);
+    },
+    [takeBack, onSettled],
   );
   const letGo = useCallback(
     async (id: string) => {
       if (sessionId === null) return true;
+      onSettled?.(id);
       try {
         await api.dropReturned(sessionId, id);
       } catch (e) {
@@ -89,11 +103,11 @@ export function useReturnedMessages(sessionId: string | null, draft: Draft): Ret
       confirmTaken(id);
       return true;
     },
-    [sessionId, confirmTaken],
+    [sessionId, confirmTaken, onSettled],
   );
   return useMemo(
-    () => ({ read, isInDraft: tookBack, putInDraft: takeBack, letGo }),
-    [read, tookBack, takeBack, letGo],
+    () => ({ read, isInDraft: tookBack, putInDraft, letGo }),
+    [read, tookBack, putInDraft, letGo],
   );
 }
 

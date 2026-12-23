@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
@@ -12,8 +12,11 @@ import { buildOutline } from "../outline-model";
 import { useDeletedMemories, useMemoryListing } from "../use-memory-listing";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useReturnedMessages } from "../use-returned-messages";
+import { useLeftFiles } from "../left-files";
 import { useSessionDraft } from "../use-session-draft";
+import { sessionDraftKey } from "../draft-cache";
 import type { SendingMark } from "../draft-cache";
+import { keepLeftWords, leftWordsOf } from "../../lib/leaving-session";
 import {
   arrivedHere,
   followSend,
@@ -87,12 +90,17 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     refuse: refuseDraft,
     loseAnswer: loseDraftAnswer,
     keyFor: messageKeyFor,
-    unanswered,
+    unanswered: lostMessage,
     isOpen: isDraftOpen,
+    typed,
+    keep,
     ...takingBack
-  } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
-  /** How the composer takes back what no run delivered. */
-  const returned = useReturnedMessages(selected?.sessionId ?? null, takingBack);
+    // A conversation that has gone keeps its draft: its page offers what was typed in it.
+  } = useSessionDraft(
+    scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? scope.goneSessionId),
+  );
+  // The page of a conversation that has gone stays, wherever a message of it may have arrived.
+  const unanswered = selected ? lostMessage : null;
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
   // of the live tail model's items. Keyed on the prefix's identity as well as the stream
@@ -139,6 +147,39 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     () => [...pendingSteering, ...pendingFollowUps, ...returnedSteering],
     [pendingSteering, pendingFollowUps, returnedSteering],
   );
+  /** What waits here is on the server alone and goes with the conversation: its words stay. */
+  const queued = useRef<{ sessionId: string; items: { id: string; text: string }[] } | null>(null);
+  /** Of these, the ones that came back into the box, which has their words, or aren't this person's. */
+  const recalled = useRef(new Set<string>());
+  const noteRecalled = useCallback((id: string) => void recalled.current.add(id), []);
+  /** How the composer takes back what no run delivered. */
+  const returned = useReturnedMessages(selected?.sessionId ?? null, takingBack, noteRecalled);
+  useEffect(() => {
+    if (hereId === null) return;
+    const items = [...returnedSteering, ...pendingSteering, ...pendingFollowUps];
+    queued.current = { sessionId: hereId, items };
+  }, [hereId, returnedSteering, pendingSteering, pendingFollowUps]);
+  const goneKey =
+    scope.user && scope.goneSessionId
+      ? sessionDraftKey(scope.user.userId, scope.goneSessionId)
+      : null;
+  /** What a conversation that has gone leaves unsent: the messages in its queue, then the box. */
+  const typedText = useCallback(() => {
+    const items = queued.current?.sessionId === scope.goneSessionId ? queued.current.items : [];
+    const waiting = items.filter(({ id }) => !recalled.current.has(id)).map(({ text }) => text);
+    const box = typed() || (goneKey === null ? "" : leftWordsOf(goneKey));
+    return [...waiting, box].filter((words) => words.trim() !== "").join("\n\n");
+  }, [scope.goneSessionId, goneKey, typed]);
+  const keepTyped = useCallback(
+    (text: string) => {
+      queued.current = null;
+      // Stored with the draft again, they are the window's to remember no longer.
+      if (goneKey !== null) keepLeftWords(goneKey, "");
+      keep(text);
+    },
+    [goneKey, keep],
+  );
+  const leftFiles = useLeftFiles(scope.goneSessionId);
   /** Its words are to be seen here: the server is asked again, whatever it said before. */
   const seenHere = useMemo(
     () => unanswered !== null && arrivedHere(unanswered, allItems, waitingHere),
@@ -280,6 +321,10 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onDraftPendingModelChange,
     onDraftSkillsChange,
     discardSessionDraft,
+    typedText,
+    keepTyped,
+    leftFiles,
+    noteRecalled,
     markDraftSending,
     refuseDraft,
     loseDraftAnswer,

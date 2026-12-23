@@ -8,16 +8,19 @@
  *   row re-renders.
  * - External route changes (e.g. Back/Forward) update active rows cleanly, and aborted navigations
  *   clear stale pending highlights via `clearPendingIfToken`.
+ * - What is typed right after the click is held for the clicked conversation (type-ahead.ts).
  */
 import { act, createElement as h, memo, useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { setNativeBrowserForTest } from "@prismshadow/penguin-web/internal";
 import { createSidebarActiveSessionStore } from "@prismshadow/penguin-library-session/web/session-list/active-session-store";
+import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { useMainSidebarOpenSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-open-session";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(async () => {
+  endTyping(() => true);
   setNativeBrowserForTest(null);
   vi.useRealTimers();
   await unmountAll();
@@ -150,6 +153,9 @@ describe("S2: useMainSidebarOpenSession pending highlight lifetime", () => {
     await act(async () => {
       latest!.openSession(makeSession("s2"));
     });
+    // The keyboard is the conversation's from the click on, though nothing has navigated yet.
+    expect(goCalls).toEqual([]);
+    expect((document.activeElement as HTMLElement).dataset.nextMessage).toBe("s2");
     expect(
       document.querySelector("[data-active-session]")?.getAttribute("data-active-session"),
     ).toBe("s2");
