@@ -110,7 +110,7 @@ function DrawerContent({
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(popupRef, ref)
-  const { render, finalFocus } = useReturnFocus(popupRef)
+  const { render, finalFocus } = useReturnFocus(popupRef, props.initialFocus)
 
   return (
     <DrawerPortal data-slot="drawer-portal">

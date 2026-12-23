@@ -150,6 +150,19 @@ test("what is typed after a row's … button presses nothing without a field", a
   expect(await typesOn(page, " a d")).toEqual([]);
 });
 
+test("the first letter typed as Rename is pressed is the new name's", async ({ page }) => {
+  const [id] = await open(page, "focusfirst");
+  const message = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await message.fill("Hello ");
+  await row(page, id).hover();
+  await more(page, id).click();
+  await entry(page, "Rename").hover();
+  // One after the other without a pause: a frame lies between the press and the first letter at most.
+  await Promise.all([page.mouse.down(), page.mouse.up(), page.keyboard.type("Lamps")]);
+  await expect(page.getByRole("dialog").getByRole("textbox")).toHaveValue("Lamps");
+  await expect(message).toHaveValue("Hello ");
+});
+
 test("Enter held down as it saves a name does not open the menu again", async ({ page }) => {
   const [id] = await open(page, "focusheld");
   await more(page, id).focus();

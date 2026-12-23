@@ -1,4 +1,5 @@
 import * as React from "react"
+import type { Dialog } from "@base-ui/react/dialog"
 
 // Plain comments in this file: a doc comment would go into the kit's declarations, which have a limit.
 
@@ -155,8 +156,14 @@ function dropHeldKey() {
 // What had it may have left as well: a menu's entry, another window's button, a deleted row. Then
 // it goes to what had it before that menu or window, or to the list the row stood in.
 //
+// `initial` is where the window's focus starts. It is there in the step that opens the window; Base UI
+// waits a frame, and a letter typed by then lands in the message box.
+//
 // `render` and `finalFocus` are the popup's.
-function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
+function useReturnFocus(
+  popup: React.RefObject<HTMLElement | null>,
+  initial?: Dialog.Popup.Props["initialFocus"]
+) {
   const before = React.useRef<Stand | null>(null)
   const giveBack = React.useCallback(() => {
     // A menu or a question opened from this window is in its portal.
@@ -180,7 +187,7 @@ function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
   }, [popup])
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
-      <WindowPopup {...props} open={state.open} popup={popup} before={before} giveBack={giveBack} />
+      <WindowPopup {...props} open={state.open} {...{ popup, before, giveBack, initial }} />
     ),
     // As the popup leaves the page, for what has left since the above.
     finalFocus: () => {
@@ -195,12 +202,14 @@ function WindowPopup({
   popup,
   before,
   giveBack,
+  initial,
   ...props
 }: React.ComponentProps<"div"> & {
   open: boolean
   popup: React.RefObject<HTMLElement | null>
   before: React.RefObject<Stand | null>
   giveBack: () => void
+  initial: Dialog.Popup.Props["initialFocus"]
 }) {
   // Runs before React gives a field its `autoFocus`; a layout effect runs after.
   React.useInsertionEffect(() => {
@@ -212,6 +221,17 @@ function WindowPopup({
     before.current ??= openerOf(el)
     origins.set(el, () => before.current)
   }, [popup, before])
+  const first = React.useRef(initial)
+  React.useInsertionEffect(() => {
+    first.current = initial
+  })
+  React.useLayoutEffect(() => {
+    const el = popup.current
+    if (!open || !el || el.contains(document.activeElement)) return
+    const { current } = first
+    const to = typeof current === "function" ? current("") : typeof current === "object" ? current?.current : null
+    if (to instanceof HTMLElement) to.focus({ preventScroll: to === el })
+  }, [open, popup])
   React.useLayoutEffect(() => {
     if (open) return
     dropHeldKey()

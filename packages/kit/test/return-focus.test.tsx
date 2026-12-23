@@ -435,6 +435,8 @@ describe("the focus after a menu's button was pressed", () => {
   let own: React.ComponentProps<typeof DropdownMenuContent>["finalFocus"]
   /** The window is on the page only while it is open, and leaves without a motion. */
   let brief = false
+  /** Whether the window's field asks for the focus itself. */
+  let byItself = true
   function Page() {
     const [open, set] = React.useState(false)
     setOpen = set
@@ -452,7 +454,7 @@ describe("the focus after a menu's button was pressed", () => {
           <Dialog open={open} onOpenChange={set}>
             <DialogContent>
               <DialogTitle>Rename</DialogTitle>
-              <input id="field" autoFocus />
+              <input id="field" autoFocus={byItself} />
             </DialogContent>
           </Dialog>
         )}
@@ -462,6 +464,7 @@ describe("the focus after a menu's button was pressed", () => {
   beforeEach(async () => {
     own = undefined
     brief = false
+    byItself = true
     await React.act(async () => root.render(<Page />))
     // Whoever used the keyboard before.
     await focus("older")
@@ -537,6 +540,24 @@ describe("the focus after a menu's button was pressed", () => {
     await focus("older")
     await type("Tab")
     expect(mouseInHand()).toBe(false)
+  })
+
+  it("starts in the window's field in the step that opens it from a menu", async () => {
+    // jsdom measures nothing, and a window starts on what can be seen.
+    const rects = Element.prototype.getClientRects
+    Element.prototype.getClientRects = () => [{}] as never
+    byItself = false
+    await React.act(async () => root.render(<Page />))
+    await focus("message")
+    await mouse(by("more"))
+    await settle()
+    const told: string[] = []
+    const note = (event: FocusEvent) => void told.push((event.target as Element).id)
+    document.addEventListener("focusin", note)
+    await React.act(async () => entry().click())
+    document.removeEventListener("focusin", note)
+    Element.prototype.getClientRects = rects
+    expect(told).toEqual(["field"])
   })
 
   it("counts the key that opens the menu, not the mouse before it", async () => {

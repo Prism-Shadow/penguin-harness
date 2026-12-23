@@ -10,6 +10,6 @@ After opening a "…" menu with the mouse and closing it, or a window opened fro
 
 The same holds for every menu, such as List options and "+" in the message box, and for a window whose button was pressed with the mouse, such as New group in the App Center.
 
-Words typed right after New chat in a "…" menu keep their first letter.
+Words typed right after New chat or Rename in a "…" menu keep their first letter.
 
 With the mouse, deleting or archiving a conversation or removing an app no longer moves the focus to the item beside it, where Space would have opened that one.
