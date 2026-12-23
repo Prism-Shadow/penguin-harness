@@ -81,9 +81,9 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
 // Marked as the canvas surface, so the shell's wallpaper rules clear it with the page under it.
 // On a phone it is the one top bar: `data-phone-bar` lets the shell lay its sidebar trigger over
 // the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
-// and the start padding is the trigger's room, under the same condition.
+// and the start padding is the trigger's room, under the same condition, wider beside a count.
 const BAR =
-  "group/session-toolbar @container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:ps-11 data-find-open:relative data-find-open:z-handle data-find-open:h-auto data-find-open:flex-wrap data-find-open:gap-y-0";
+  "group/session-toolbar @container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:ps-11 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:[--trigger-room:--spacing(7)] max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:ps-19 max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:[--trigger-room:--spacing(15)] data-find-open:relative data-find-open:z-handle data-find-open:h-auto data-find-open:flex-wrap data-find-open:gap-y-0";
 
 // An open find bar (`data-find-open`, find-slot.tsx) stands in this bar, and nothing in the bar
 // moves for it. The first line keeps the bar's height; the find takes a second one under it, the
@@ -93,9 +93,10 @@ const FIND_TITLE =
   "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:contents";
 const FIND_TITLE_TEXT =
   "group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:sr-only";
-// On a phone that line starts at the bar's own edge: the sidebar's trigger is on the first alone.
+// On a phone that line starts at the bar's own edge: the sidebar's trigger, and the count beside
+// it, are on the first alone (`--trigger-room`).
 const FIND_SLOT =
-  "max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[48rem]/session-toolbar:-ms-7 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[48rem]/session-toolbar:w-[calc(100%+--spacing(7))] hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 w-full pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:w-auto @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:pb-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
+  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] w-[calc(100%+var(--trigger-room,0px))] pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:w-auto @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:pb-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {

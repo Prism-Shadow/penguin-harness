@@ -3,7 +3,8 @@
  * screen leaves it for a new chat instead — the stub the chat page shows in place of the
  * conversation. An archived conversation shows only its title and its time — the transcript is
  * not read until it is unarchived — so the stub says what it is (the title, when it was last
- * active, who opened it, in the archive page's words) and offers the two ways on: Unarchive,
+ * active, who opened it, in the archive page's words; work that still goes on in it, first of all
+ * an approval it waits for) and offers the two ways on: Unarchive,
  * which loads the conversation in place and returns it to the sidebar, and delete, which asks
  * first.
  */
@@ -30,8 +31,10 @@ import {
   api,
   formatDateTime,
   programSource,
+  sessionWork,
   showDeletionLeftovers,
   toastApiError,
+  WorkMark,
 } from "@prismshadow/penguin-web/internal";
 
 import { PaneState } from "./body/transcript-parts";
@@ -89,6 +92,7 @@ export function ArchivedSessionStub({
   const title = session.title ?? S.chat.defaultSessionTitle;
   // Who opened it, in the archive page's words: the program, or a person (「用户」).
   const source = programSource(session) ?? "user";
+  const work = sessionWork(session)?.kind;
 
   const unarchive = async () => {
     setBusy(true);
@@ -127,6 +131,12 @@ export function ArchivedSessionStub({
               <span>{formatDateTime(session.lastActiveAt)}</span>
               <Badge variant="secondary">{S.chat.sessionSource[source]}</Badge>
             </span>
+            {work !== undefined && (
+              <span className="flex items-center gap-1.5 text-foreground">
+                <WorkMark kind={work} />
+                {work === "approvals" ? S.chat.archivedStub.waiting : S.chat.archivedStub.running}
+              </span>
+            )}
             <span>{S.chat.archivedStub.note}</span>
           </span>
         }

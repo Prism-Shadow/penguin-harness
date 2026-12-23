@@ -4,6 +4,8 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "../lib/utils"
+import { holdFocus, useMenuFocus } from "../lib/menu-focus"
+import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
 
@@ -16,8 +18,17 @@ function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
   return <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
-function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
-  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+function DropdownMenuTrigger({ onMouseDown, ...props }: MenuPrimitive.Trigger.Props) {
+  return (
+    <MenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      onMouseDown={(event) => {
+        holdFocus(event)
+        onMouseDown?.(event)
+      }}
+      {...props}
+    />
+  )
 }
 
 function DropdownMenuContent({
@@ -27,6 +38,7 @@ function DropdownMenuContent({
   side = "bottom",
   sideOffset = 4,
   collisionPadding,
+  fromKey = false,
   className,
   children,
   ...props
@@ -34,10 +46,14 @@ function DropdownMenuContent({
   Pick<
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "anchor" | "side" | "sideOffset" | "collisionPadding"
-  >) {
+  > & {
+    /** A key opened it through `open`: it stands on its first entry, as from its own button. */
+    fromKey?: boolean
+  }) {
   // A menu given its own anchor keeps it; otherwise inside a PopupAnchorProvider on a phone it
   // takes the provider's footprint (popover.tsx).
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
+  const focus = useMenuFocus(anchor === undefined, () => fromKey)
   const footprint = anchor === undefined ? position : undefined
   return (
     <MenuPrimitive.Portal>
@@ -50,6 +66,8 @@ function DropdownMenuContent({
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          {...focus}
+          onKeyDownCapture={runMenuHotkey}
           data-anchor-footprint={footprint?.footprint}
           className={cn(
             "pk-dropdown-menu-content pk-menu-target z-50 max-h-(--available-height) w-max max-w-(--available-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none data-closed:overflow-hidden",
@@ -91,11 +109,19 @@ function DropdownMenuItem({
   className,
   inset,
   variant = "default",
+  hotkey,
+  children,
   ...props
 }: Omit<MenuPrimitive.Item.Props, "onSelect"> & {
   onSelect?: MenuSelectHandler
   inset?: boolean
   variant?: "default" | "destructive"
+  /**
+   * The key that runs this entry while the menu is open, shown at its end: a letter (`"r"`), or
+   * `"backspace"` for removing. The same letter stands for the same verb in every menu. An app-wide
+   * shortcut (⌘N) is not one of these: show it with `DropdownMenuShortcut`.
+   */
+  hotkey?: string
 }) {
   return (
     <MenuPrimitive.Item
@@ -107,8 +133,12 @@ function DropdownMenuItem({
         className
       )}
       onClick={selectToClick(onSelect, onClick)}
+      {...hotkeyProps(hotkey)}
       {...props}
-    />
+    >
+      {children}
+      {hotkey && <MenuHotkey hotkey={hotkey} className="pk-dropdown-menu-shortcut" />}
+    </MenuPrimitive.Item>
   )
 }
 

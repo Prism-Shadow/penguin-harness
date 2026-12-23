@@ -70,6 +70,7 @@ const COMMANDS = [
   "find.all",
   "approval.allow",
   "approval.deny",
+  "undo",
   "sidebar.toggle",
   "dock.toggleRight",
   "dock.toggleBottom",

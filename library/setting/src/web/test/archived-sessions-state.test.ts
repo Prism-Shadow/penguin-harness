@@ -59,6 +59,7 @@ import {
   wholeGroupChosen,
   type ArchiveFilters,
 } from "@prismshadow/penguin-library-setting/web/archived-sessions-state";
+import { sessionWork } from "@prismshadow/penguin-web/internal";
 import { pageCountOf } from "@prismshadow/penguin-library-setting/web/archived-sessions-paging";
 import {
   apiError,
@@ -665,6 +666,14 @@ describe("the archive page", () => {
     expect(held().map((s) => [s.sessionId, s.status])).toEqual([
       ["a-00", "idle"],
       ["a-01", "running"],
+    ]);
+    // Archiving stops nothing: what the work asks for shows here too.
+    const { noteEvent } = store.getState();
+    noteEvent({ type: "session_approvals", sessionId: "a-01", count: 2 });
+    noteEvent({ type: "session_background", sessionId: "a-00", processes: 1, subagents: 0 });
+    expect(held().map((s) => sessionWork(s))).toEqual([
+      { kind: "background", count: 1 },
+      { kind: "approvals", count: 2 },
     ]);
     state("idle");
     expect(held().map((s) => s.status)).toEqual(["idle", "idle"]);
