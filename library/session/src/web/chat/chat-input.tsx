@@ -653,8 +653,8 @@ export interface ComposerControl {
    */
   restoreMessage: (message: RestoredMessage) => boolean;
   /**
-   * Hand what is in the box to another conversation: its words, its Skills and its staged images
-   * and files, whose tray now belongs to the caller. The box is left empty.
+   * Hand what is in the box to another conversation: its words, its quotations, its Skills and its
+   * staged images and files, whose tray now belongs to the caller. The box is left empty.
    */
   handOver: () => HandedOver;
 }
@@ -662,6 +662,7 @@ export interface ComposerControl {
 /** What a composer gives away (ComposerControl.handOver); the tray is null with nothing staged. */
 export interface HandedOver {
   text: string;
+  references: ComposerReference[];
   skills: string[];
   tray: AttachmentTray | null;
 }
@@ -1076,11 +1077,16 @@ export function ChatInput({
     files: attachments,
   } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
-   * Quotations staged from the Files panel. Held here rather than in the draft cache, exactly
-   * like attachments: what they quote is a file on disk that may have moved on by the time a
-   * stale draft is reopened, so they belong to this composer's life and not to the text's.
+   * Quotations staged from the Files panel. Held here, or with the draft's files, rather than in
+   * the draft cache: what they quote is a file on disk that may have moved on by the time a stale
+   * draft is reopened, so they belong to this page's life and not to the text's.
    */
-  const [references, setReferences] = useState<ComposerReference[]>([]);
+  const [references, setReferences] = useState<ComposerReference[]>(() => [
+    ...(draftUploads?.references ?? []),
+  ]);
+  useEffect(() => {
+    if (draftUploads) draftUploads.references = references;
+  }, [draftUploads, references]);
   const [busy, setBusy] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
@@ -1555,6 +1561,7 @@ export function ChatInput({
   const handOver = useCallback((): HandedOver => {
     const given = {
       text: textRef.current,
+      references,
       skills: selectedSkills,
       tray: tray.isEmpty ? null : tray,
     };
@@ -1563,10 +1570,12 @@ export function ChatInput({
       setTray(new AttachmentTray());
     }
     setSelectedSkills([]);
+    onSkillsChange?.([], []);
+    setReferences([]);
     setText("");
     onTextChange?.("");
     return given;
-  }, [selectedSkills, tray, onTextChange]);
+  }, [selectedSkills, references, tray, onTextChange, onSkillsChange]);
   useImperativeHandle(
     controlRef,
     () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage, handOver }),

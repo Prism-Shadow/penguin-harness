@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   S,
+  AttachmentTray,
   adoptDraftUploads,
   api,
   bucketCostUsd,
@@ -72,15 +73,15 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     (workspace: string, machineId: string | null) => {
       const composer = composerRef.current;
       if (!user || !projectId || !selected || composer === null) return;
-      prepareNewChatDraft(user.userId, projectId);
-      const { text, skills, tray } = composer.handOver();
+      prepareNewChatDraft(user.userId, projectId, undefined, { files: true });
+      const { text, references, skills, tray } = composer.handOver();
       const key = draftKey(user.userId, projectId);
       saveDraft(key, {
         ...loadDraft(key),
         ...(text !== "" ? { text } : {}),
         ...(skills.length > 0 ? { skills } : {}),
       });
-      if (tray !== null) adoptDraftUploads(user.userId, projectId, tray);
+      adoptDraftUploads(user.userId, projectId, { tray: tray ?? new AttachmentTray(), references });
       navigate(`/chat/${DRAFT_SESSION_ID}`, {
         state: {
           projectId,

@@ -223,14 +223,18 @@ describe("the line over the message box", () => {
   });
 });
 
-it("hands the words and files in the box over to another conversation, and keeps none", async () => {
+it("hands what is in the box over to another conversation, and keeps none", async () => {
   const control = createRef<ComposerControl>();
   const typed: string[] = [];
+  const picked: string[][] = [];
+  const QUOTE = { kind: "excerpt", excerpt: "said before", text: "> said before" } as const;
   const composer = h(ChatInput, {
     status: "idle",
     sessionId: "s-1",
     agents: [],
-    skills: [],
+    skills: [{ name: "review", description: "Reviews" }],
+    initialSkills: ["review"],
+    onSkillsChange: (names: string[]) => picked.push(names),
     approvalMode: "always-ask",
     approvalModes: ["always-ask"],
     modelRef: { provider: "p", modelId: "m" },
@@ -253,9 +257,11 @@ it("hands the words and files in the box over to another conversation, and keeps
       text: "Carry on elsewhere",
       images: [],
       files: [{ fileName: "plan.txt", dataUrl: "data:text/plain;base64,Ym9keQ==" }],
-      skills: [],
+      skills: ["review"],
     });
+    control.current!.addReference(QUOTE);
   });
+  expect(document.body.textContent).toContain(QUOTE.excerpt);
   let given: ReturnType<ComposerControl["handOver"]> | null = null;
   await act(async () => {
     given = control.current!.handOver();
@@ -263,10 +269,15 @@ it("hands the words and files in the box over to another conversation, and keeps
   // The page may stay mounted behind the next one: nothing of it stands in the box any more.
   expect(document.querySelector("textarea")!.value).toBe("");
   expect(document.body.textContent).not.toContain("plan.txt");
+  expect(document.body.textContent).not.toContain(QUOTE.excerpt);
   await view.unmount();
-  const { text, tray } = given!;
+  const { text, references, skills, tray } = given!;
   expect(text).toBe("Carry on elsewhere");
   expect(tray!.getSnapshot().files.map((file) => file.name)).toEqual(["plan.txt"]);
+  expect(references).toEqual([QUOTE]);
+  expect(skills).toEqual(["review"]);
+  // The stored draft of this conversation keeps none of it either.
   expect(typed.at(-1)).toBe("");
+  expect(picked.at(-1)).toEqual([]);
   tray!.dispose();
 });

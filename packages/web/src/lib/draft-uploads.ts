@@ -1,4 +1,5 @@
 import { AttachmentTray } from "./attachment-tray/tray";
+import type { ComposerReference } from "./workspace-tree";
 
 /**
  * Files and pasted images stay in this window: each draft keeps its composer's tray, uploads in
@@ -6,6 +7,8 @@ import { AttachmentTray } from "./attachment-tray/tray";
  */
 export interface DraftUploads {
   tray: AttachmentTray;
+  /** What the message quotes, until the page is loaded again. */
+  references?: readonly ComposerReference[];
 }
 
 const uploads = new Map<string, DraftUploads>();
@@ -33,10 +36,10 @@ export function forgetDraftUploads(user: string, project: string, id?: string): 
   uploads.delete(key);
 }
 
-/** Makes `tray` the new-chat draft's own: a conversation that cannot go on hands its files over. */
-export function adoptDraftUploads(user: string, project: string, tray: AttachmentTray): void {
+/** Makes them the new-chat draft's own: a conversation that cannot go on hands them over. */
+export function adoptDraftUploads(user: string, project: string, given: DraftUploads): void {
   forgetDraftUploads(user, project);
-  uploads.set(uploadKey(user, project), { tray });
+  uploads.set(uploadKey(user, project), given);
 }
 
 export function parkDraftUploads(user: string, project: string, id: string): void {
