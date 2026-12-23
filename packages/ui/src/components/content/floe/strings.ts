@@ -56,7 +56,16 @@ export interface FloeStrings {
       notConfirmed: (version?: string) => string;
       /** The result is better and the reader has it, but the Agent did not change. */
       better: (harder: boolean, version?: string) => string;
+      /** The better result is there; what becomes of the version is decided after it. */
+      confirmed: string;
+      /** Where an earlier report has the result: only what became of the version. */
+      upgraded: (from?: number, to?: number) => string;
+      stays: (version?: string) => string;
     };
+    /** What the run does after it handed over the result: true during it, after it and without it. */
+    next: string;
+    /** The run ended before the lesson was checked. */
+    notChecked: string;
     /** Under that: what became of the lesson, with the reason where the check is one. */
     notSaved: (check?: FloeEvolutionCheck["kind"]) => string;
     /** The scores are about a harder task than the reader's own, and why. */
@@ -180,7 +189,16 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         notConfirmed: (v) => `The gain was not confirmed, so ${staysEn(v)}`,
         better: (harder, v) =>
           `${harder ? "The harder task went better" : "You have a better result"}; ${staysEn(v)}`,
+        confirmed: "The gain is confirmed",
+        upgraded: (from, to) =>
+          from === undefined
+            ? "The Agent was upgraded"
+            : `The Agent moved up from v${from} to v${to}`,
+        stays: (v) => staysEn(v).replace("the", "The"),
       },
+      next: "The next step is to check whether this also helps on other tasks. Whether the Agent is upgraded is decided after that.",
+      notChecked:
+        "The check of what worked here was not finished, so it was not saved as a lesson.",
       notSaved: (check) =>
         check === undefined
           ? "What worked here was not saved as a lesson."
@@ -289,7 +307,13 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         notConfirmed: (v) => `提高没有得到确认，${staysZh(v)}`,
         better: (harder, v) =>
           `${harder ? "更难的那道题做得更好了" : "你拿到的结果更好了"}，${staysZh(v)}`,
+        confirmed: "提高已得到确认",
+        upgraded: (from, to) =>
+          from === undefined ? "智能体已升级" : `智能体已从 v${from} 升级到 v${to}`,
+        stays: staysZh,
       },
+      next: "下一步是检验这次的做法对其他任务是否也有帮助，之后才决定智能体要不要升级。",
+      notChecked: "对这次做法的检验没有做完，所以没有保存为经验。",
       notSaved: (check) =>
         check === undefined
           ? "这次有效的做法没有保存为经验。"

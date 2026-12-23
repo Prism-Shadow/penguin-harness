@@ -5,7 +5,8 @@
  * - Figures that follow each other stand side by side as one row of columns.
  * - Buttons and badges that follow each other share a line.
  * - Buttons right after an `Evolution` belong to its report ("the standard missed", "undo this
- *   upgrade"): they are drawn in the card's own foot, never loose under it.
+ *   upgrade"): they are drawn in the card's own foot, never loose under it. A `Details` between
+ *   the two ("how this was checked") is the report's as well, and opens inside the card.
  * - On the page (outside any plate), figures, progress bars and controls written without a card
  *   gather on one plate until prose or a block of its own interrupts them: a slider and the
  *   figure it drives read as one tool.
@@ -16,7 +17,7 @@
 import type { FloeElement, FloeName, FloeNode } from "@prismshadow/floe";
 
 export type FlowGroup =
-  | { kind: "node"; key: string; node: FloeNode; actions?: readonly FloeElement[] }
+  | { kind: "node"; key: string; node: FloeNode; belongs?: readonly FloeElement[] }
   | { kind: "stats" | "inline" | "loose"; key: string; nodes: readonly FloeElement[] };
 
 const INLINE: ReadonlySet<FloeName> = new Set(["Button", "Badge"]);
@@ -60,12 +61,12 @@ export function flowGroups(nodes: readonly FloeNode[], onPage: boolean): FlowGro
     const last = groups[groups.length - 1];
     if (
       node.kind === "element" &&
-      node.name === "Button" &&
+      (node.name === "Button" || node.name === "Details") &&
       last?.kind === "node" &&
       last.node.kind === "element" &&
       last.node.name === "Evolution"
     ) {
-      groups[groups.length - 1] = { ...last, actions: [...(last.actions ?? []), node] };
+      groups[groups.length - 1] = { ...last, belongs: [...(last.belongs ?? []), node] };
       continue;
     }
     if (node.kind === "element" && last !== undefined && last.kind !== "node") {

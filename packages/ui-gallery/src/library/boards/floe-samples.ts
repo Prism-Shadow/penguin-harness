@@ -49,7 +49,7 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
   const lesson = `lesson={{ kind: "skill", name: "noncompete-settlement", summary: ${js(t.lesson)} }}`;
   /** A run in rounds: its totals, which one is in use, and why others are not. */
   const rounds = (
-    run: { outcome: string; from: number; to: number; best: number },
+    run: { phase?: string; outcome?: string; from: number; to: number; best: number },
     rows: readonly (readonly (number | null)[])[],
     refused: readonly number[],
     more: string,
@@ -62,12 +62,16 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
       const reason = refused.includes(i) ? t.roundRefused : t.roundLost(score, before);
       return [{ version: t.round(i), reason }];
     });
-    return `<Evolution phase="done" outcome="${run.outcome}" agent={{ from: ${run.from}, to: ${run.to} }}
+    return `<Evolution phase="${run.phase ?? "done"}"${run.outcome ? ` outcome="${run.outcome}"` : ""} agent={{ from: ${run.from}, to: ${run.to} }}
   versions={${js(totals.map((_, i) => t.round(i)))}} best=${js(t.round(run.best))} rejected={${js(rejected)}}
   scores={${scores(rows)}}
   ${causes} ${more} />`;
   };
   const better = `better={${js(t.better)}}`;
+  /** The second report of a run that handed over its result first. */
+  const versionOnly = (outcome: string, to: number): string =>
+    `<Evolution phase="done" outcome="${outcome}" agent={{ from: 1, to: ${to} }}
+  versions={${js([0, 1, 2, 3].map((i) => t.round(i)))}} best=${js(t.round(3))}`;
   return [
     {
       id: "rounds",
@@ -85,6 +89,42 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
       )}
 
 ${reportButtons(t, true)}`,
+    },
+    {
+      id: "handover",
+      caption: t.handover,
+      reply: `${rounds(
+        { phase: "verify", from: 1, to: 1, best: 3 },
+        [
+          [48, 61, 55, 89],
+          [15, 25, 20, 40],
+          [25, 28, 25, 32],
+          [8, 8, 10, 17],
+        ],
+        [],
+        better,
+      )}`,
+    },
+    {
+      id: "handover-upgraded",
+      caption: t.handoverUpgraded,
+      reply: `${versionOnly("improved", 2)} ${check(65, 88)} ${lesson} />
+
+${reportButtons(t, true)}`,
+    },
+    {
+      id: "handover-stays",
+      caption: t.handoverStays,
+      reply: `${versionOnly("rolled_back", 1)} ${check(80, 64)} />
+
+${reportButtons(t, false)}`,
+    },
+    {
+      id: "handover-cut",
+      caption: t.handoverCut,
+      reply: `${versionOnly("rolled_back", 1)} />
+
+${reportButtons(t, false)}`,
     },
     {
       id: "rounds-better-only",

@@ -76,7 +76,7 @@ function Group({ group }: { group: FlowGroup }) {
     return group.node.kind === "markdown" ? (
       <PageProse node={group.node} />
     ) : (
-      <ElementNode node={group.node} {...(group.actions ? { actions: group.actions } : {})} />
+      <ElementNode node={group.node} {...(group.belongs ? { belongs: group.belongs } : {})} />
     );
   }
   const items = group.nodes.map((node) => <ElementNode key={node.id} node={node} />);
@@ -91,11 +91,11 @@ function Group({ group }: { group: FlowGroup }) {
 
 const ElementNode = memo(function ElementNode({
   node,
-  actions,
+  belongs,
 }: {
   node: FloeElement;
-  /** An Evolution's buttons, drawn in its foot. */
-  actions?: readonly FloeElement[];
+  /** What follows an Evolution and is part of its card: a Details, the buttons in its foot. */
+  belongs?: readonly FloeElement[];
 }) {
   const Markdown = useFloeMarkdown();
   const { scope } = useFloeScope();
@@ -119,7 +119,7 @@ const ElementNode = memo(function ElementNode({
       </div>
     );
   }
-  return draw(node, resolved.props, actions);
+  return draw(node, resolved.props, belongs);
 });
 
 /** A block and the props of its own name, so each case below is typed by its name. */
@@ -128,7 +128,7 @@ type Drawn = { [Name in FloeName]: { name: Name; props: FloePropsMap[Name] } }[F
 function draw(
   node: FloeElement,
   resolved: FloePropsMap[FloeName],
-  actions: readonly FloeElement[] | undefined,
+  belongs: readonly FloeElement[] | undefined,
 ) {
   const block = { name: node.name, props: resolved } as Drawn;
   const busy = node.open;
@@ -233,7 +233,7 @@ function draw(
     case "Button":
       return <FloeButton {...block.props} />;
     case "Evolution":
-      return <Report {...block.props} busy={busy} buttons={actions ?? []} />;
+      return <Report {...block.props} busy={busy} belongs={belongs ?? []} />;
     case "State":
       return null;
   }
@@ -241,12 +241,14 @@ function draw(
 
 /** A report and its buttons, the undo among them closed once the conversation shows it was done. */
 function Report({
-  buttons,
+  belongs,
   ...props
-}: FloePropsMap["Evolution"] & { busy: boolean; buttons: readonly FloeElement[] }) {
+}: FloePropsMap["Evolution"] & { busy: boolean; belongs: readonly FloeElement[] }) {
   const { scope } = useFloeScope();
   const { lang } = useFloeHost();
-  const shown = buttons.flatMap((node) => {
+  const more = belongs.filter(({ name }) => name === "Details");
+  const shown = belongs.flatMap((node) => {
+    if (node.name !== "Button") return [];
     const { props: button, hidden } = resolveProps(node, scope, lang);
     return hidden || button === null
       ? []
@@ -260,6 +262,7 @@ function Report({
     <EvolutionCard
       {...props}
       undone={undone}
+      {...(more.length > 0 ? { more: <FloeFlow nodes={more} /> } : {})}
       {...(shown.length > 0
         ? {
             // The first is the one asked for, the ones after it are quieter.

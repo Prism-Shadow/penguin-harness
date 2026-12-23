@@ -232,6 +232,55 @@ describe("a self-evolution report in rounds", () => {
     expect(text.indexOf("one half")).toBeLessThan(text.indexOf("Score by round"));
   });
 
+  it("hands over the better result first, with nothing about the version and nothing still running", async () => {
+    await reply(
+      `<Evolution phase="verify" agent={{ from: 4, to: 4 }} versions={["First", "Round 1"]} best="Round 1" ${better} scores={[{ name: "Total", values: [60, 88], max: 100, total: true }]} />`,
+    );
+    const text = page().textContent!;
+    expect(text).toContain("The gain is confirmed");
+    expect(text).toContain("two thirds");
+    expect(text).toContain("Score by round");
+    expect(text).toContain("The next step is to check whether this also helps on other tasks");
+    expect(text).not.toMatch(/v4|Running|Upgraded|Unchanged/);
+    expect(page().querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it("then tells only what became of the version", async () => {
+    const after = (rest: string) =>
+      reply(
+        `<Evolution phase="done" versions={["First", "Round 1"]} best="Round 1" ${rest} />\n\n<Button label="Undo this upgrade" send="Undo this upgrade (v4 to v5)" anytime />`,
+      );
+    await after(
+      `outcome="improved" agent={{ from: 4, to: 5 }} check={{ name: "Another firm", from: 64, to: 87 }} lesson={{ kind: "skill", name: "settlement", summary: "Look the rule up first." }}`,
+    );
+    let text = page().textContent!;
+    expect(text).toContain("The Agent moved up from v4 to v5");
+    // In the open: there is little else to read.
+    for (const said of ["settlement", "Another firm", "Higher"]) expect(text).toContain(said);
+    expect(text).not.toMatch(/Score|Details/);
+    expect(button("Undo this upgrade")).toBeDefined();
+    await unmountAll();
+
+    await after(`outcome="rolled_back" agent={{ from: 4, to: 4 }} check={{ from: 87, to: 64 }}`);
+    text = page().textContent!;
+    expect(text).toContain("The Agent stays on v4");
+    expect(text).toContain("did not help on another task");
+    expect(text).toContain("Unchanged");
+    await unmountAll();
+
+    await after(`outcome="rolled_back" agent={{ from: 4, to: 4 }}`);
+    expect(page().textContent).toContain("was not finished");
+  });
+
+  it("opens how the run was checked inside the card, before its buttons", async () => {
+    await reply(
+      `${rounds(`outcome="improved" agent={{ from: 4, to: 5 }}`)}\n\n<Details title={{ en: "How this was checked", zh: "这是怎么核对的" }}>\n\n- Two fresh judges.\n\n</Details>\n\n<Button label="Add to the standard" send="The standard missed: " />`,
+    );
+    const card = page().querySelector('[data-floe="Evolution"]')!;
+    expect(card.textContent).toContain("How this was checked");
+    expect(card.contains(button("Add to the standard")!)).toBe(true);
+  });
+
   it("keeps the first result, the one in use and the change where all rounds have no room", async () => {
     const values = [4, 98, 65, 67, 85, 89, 96];
     const names = values.map((_, i) => (i === 0 ? "First" : `Round ${i}`));
