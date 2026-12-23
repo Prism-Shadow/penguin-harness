@@ -182,7 +182,13 @@ function StepRow({
   if (!later && !drawn) setDrawn(true);
   const place = useRef<HTMLDivElement>(null);
   useEffect(
-    () => (waits ? queue.later(() => setDrawn(true), () => place.current) : undefined),
+    () =>
+      waits
+        ? queue.later(
+            () => setDrawn(true),
+            () => place.current,
+          )
+        : undefined,
     [waits],
   );
   return (
@@ -346,7 +352,12 @@ export function ActivityGroup({
       const line = rootRef.current?.getBoundingClientRect();
       const room = line ? Math.max(0, window.innerHeight - line.bottom) : Infinity;
       setBelow([Math.ceil(room / STEP_PITCH) + 2, rows?.length ?? 0]);
-      queue.rest(tokenMs("--duration-spring-spatial-default"));
+      const opening = tokenMs("--duration-spring-spatial-default");
+      queue.rest(opening);
+      const view = rootRef.current?.closest("[data-slot=message-scroller-viewport]");
+      if (view && view.scrollHeight - view.scrollTop - view.clientHeight <= 1) {
+        queue.follow(view, opening);
+      }
     }
     setView((prior) => {
       const next = { ...prior, open: !shown };
