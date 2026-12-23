@@ -732,11 +732,16 @@ test("the focus on a conversation waits on the rail and comes back", async ({ pa
   await provisionAndLogin(page.request, "fold_focus_list", P);
   await prepare(page, {});
   const id = await project(page);
-  const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
-    data: { provider: "custom", modelId: "claude-4-8" },
-  });
-  expect([200, 201], await made.text()).toContain(made.status());
-  const { session } = await made.json();
+  const make = async () => {
+    const made = await page.request.post(
+      `${BASE}/api/projects/${id}/agents/default_agent/sessions`,
+      { data: { provider: "custom", modelId: "claude-4-8" } },
+    );
+    expect([200, 201], await made.text()).toContain(made.status());
+    return (await made.json()).session;
+  };
+  await make();
+  const session = await make();
   await page.goto(`${BASE}/agents`);
   const row = page.locator(
     `[data-slot="sidebar-container"] button[data-session-id="${session.sessionId}"]`,
@@ -754,7 +759,8 @@ test("the focus on a conversation waits on the rail and comes back", async ({ pa
   await fold("expanded");
   await expect(row).toBeFocused();
 
-  // Deleted while the sidebar is folded: the focus still goes to what one sees.
+  // Deleted while the sidebar is folded, with the other one left: the focus still goes to what one
+  // sees.
   await fold("collapsed");
   const deleted = await page.request.delete(`${BASE}/api/sessions/${session.sessionId}`);
   await expect(deleted).toBeOK();
