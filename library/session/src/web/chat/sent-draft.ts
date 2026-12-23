@@ -73,11 +73,44 @@ export interface DraftRest {
 }
 
 /**
+ * The messages whose words were changed in their box while they were on their way, by `sentAt`. From
+ * the first change what stands there is the next message, also when it begins with the same words.
+ */
+const rewritten = new Set<string>();
+
+/**
+ * A draft that `sent` is leaving reads `text` now. `editedAt` is where an edit by hand began: words
+ * pasted over the message can begin like it, and only the place tells.
+ */
+export function noteEdit(
+  sent: Pick<SendingMark, "sentAt" | "text">,
+  text: string,
+  editedAt = Infinity,
+): void {
+  if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
+}
+
+/** The mark of a message after such an edit: it names no words once they were changed. */
+export function markAfterEdit(
+  mark: SendingMark | null,
+  text: string,
+  editedAt?: number,
+): SendingMark | null {
+  if (mark === null) return null;
+  noteEdit(mark, text, editedAt);
+  return rewritten.has(mark.sentAt) ? { ...mark, text: "" } : mark;
+}
+
+/**
  * `text` without the message sent from it: what was written after it, or all of it when the sent
  * part itself has been edited since, for nobody can say then which words are new.
  */
-export function textAfterSend(text: string, sent: string): string {
-  return text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
+export function textAfterSend(
+  text: string,
+  { sentAt, text: sent }: Pick<SendingMark, "sentAt" | "text">,
+): string {
+  if (rewritten.has(sentAt) || !text.startsWith(sent)) return text;
+  return text.slice(sent.length).trimStart();
 }
 
 /** What a message took from its draft, as it was sent or as its mark names it. */
@@ -89,7 +122,7 @@ export function sentFromStored(
   { sentAt, text, skills = [], attachments = [] }: Sent,
 ): SentDraft {
   let rest: DraftRest = {
-    text: textAfterSend(draft.text ?? "", text),
+    text: textAfterSend(draft.text ?? "", { sentAt, text }),
     references: [],
     skills: draft.skills?.filter((name) => !skills.includes(name)) ?? [],
   };
@@ -136,7 +169,7 @@ export const sendingMark = (
   at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after" | "already"> = {},
 ): SendingMark => ({
   sentAt,
-  text,
+  text: rewritten.has(sentAt) ? "" : text,
   ...(skills.length > 0 ? { skills: [...skills] } : {}),
   ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
   ...(goal ? { goal } : {}),
@@ -214,7 +247,10 @@ export function whereUnsent(
 const posted = new Map<string, SendingMark>();
 
 /** `mark` with what this page has learned about its message since. */
-export const latestMark = (mark: SendingMark): SendingMark => posted.get(mark.sentAt) ?? mark;
+export function latestMark(mark: SendingMark): SendingMark {
+  const latest = posted.get(mark.sentAt) ?? mark;
+  return rewritten.has(mark.sentAt) ? { ...latest, text: "" } : latest;
+}
 
 /** Tells every page of this window what is known of a message by now. */
 export const noteMark = (mark: SendingMark): void => void posted.set(mark.sentAt, mark);
@@ -251,7 +287,7 @@ export function takeSentFromDraft(
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
   const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
-  const text = all ? "" : textAfterSend(draft.text ?? "", sent.text);
+  const text = all ? "" : textAfterSend(draft.text ?? "", sent);
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];

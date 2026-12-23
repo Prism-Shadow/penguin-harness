@@ -1,10 +1,8 @@
-import { AgentAvatar } from "@prismshadow/penguin-kit";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { employmentsOf } from "@prismshadow/penguin-web/internal-hub";
 
-import { GroupBlock } from "./main-group-block";
+import { Folder } from "./main-folder";
 import { ListWaiting } from "./list-parts";
-import { agentMenu } from "./menus";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
 export function renderMainGroupByAgent(scope: MainSidebarState) {
@@ -19,14 +17,12 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
     pinnedGroups,
     orderedAgents,
     agentGroupSequence,
-    toggleGroup,
-    togglePin,
     searching,
     filterRows,
     groupDragProps,
-    go,
-    newChat,
-    renderGroupBody,
+    groupBody,
+    rowsFrom,
+    folderActs,
   } = scope;
   return groupMode === "agent" ? (
     loading && agents.length === 0 ? (
@@ -38,54 +34,34 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
         const groupRows = filterRows(byAgent.get(agent.agentId) ?? []);
         if (searching && groupRows.length === 0) return null;
         const collapsed = !searching && collapsedGroups.has(agent.agentId);
-        const pinned = pinnedGroups.has(agent.agentId);
-        const drag = groupDragProps(agent.agentId, agentGroupSequence);
+        const { header, dropEdge } = groupDragProps(agent.agentId, agentGroupSequence);
         /** An organization's employee says so in its header's tooltip. */
         const employments = employmentsOf(agent);
-        const employeeNote = employments.length === 0 ? null : S.agent.employeeMark(employments);
-        const name = agentDisplayName(agent);
         return (
-          <GroupBlock
+          <Folder
             key={agent.agentId}
-            groupKey={agent.agentId}
-            open={!collapsed}
-            onToggle={() => toggleGroup(agent.agentId)}
-            icon={
-              // As wide as the rows' icon slot (ICON_BOX), whatever the text size.
-              <AgentAvatar
-                id={agent.agentId}
-                src={avatarSrc(agent.agentId)}
-                size={16}
-                className="size-[1rem]!"
-              />
-            }
-            label={name}
-            foldCue
-            pinned={pinned}
-            {...(employeeNote === null ? {} : { title: employeeNote })}
-            header={drag.header}
-            dropEdge={drag.dropEdge}
-            menu={() =>
-              agentMenu({
-                pinned,
-                // New chat: enters the draft with this group's Agent (every option lives on the
-                // draft card).
-                onNewChat: () => newChat({ agentId: agent.agentId }),
-                onTogglePin: () => togglePin(agent.agentId),
-                onSettings: () => go(`/agents/${agent.agentId}`),
-              })
-            }
-          >
-            {() =>
-              renderGroupBody(
-                agent.agentId,
-                groupRows,
-                false,
-                countsByAgent.get(agent.agentId)?.active,
-                [agent.agentId],
-              )
-            }
-          </GroupBlock>
+            from={rowsFrom}
+            acts={folderActs}
+            shown={{
+              key: agent.agentId,
+              open: !collapsed,
+              label: agentDisplayName(agent),
+              title: employments.length === 0 ? null : S.agent.employeeMark(employments),
+              agent: { agentId: agent.agentId, src: avatarSrc(agent.agentId) },
+              pinned: pinnedGroups.has(agent.agentId),
+              draggable: header.draggable === true,
+              dropEdge,
+              body: collapsed
+                ? null
+                : groupBody(
+                    agent.agentId,
+                    groupRows,
+                    false,
+                    countsByAgent.get(agent.agentId)?.active,
+                    [agent.agentId],
+                  ),
+            }}
+          />
         );
       })
     )

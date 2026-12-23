@@ -7,15 +7,18 @@ import { cn } from "../lib/utils"
 import { holdFocus, useMenuFocus } from "../lib/menu-focus"
 import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
+import { closesWithPage, portalOfPage } from "../lib/page-overlays"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
 
+const MenuRoot = closesWithPage(MenuPrimitive.Root)
+const PagePortal = portalOfPage(MenuPrimitive.Portal)
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  return <MenuRoot data-slot="dropdown-menu" {...props} />
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
-  return <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
+  return <PagePortal data-slot="dropdown-menu-portal" {...props} />
 }
 
 function DropdownMenuTrigger({ onMouseDown, ...props }: MenuPrimitive.Trigger.Props) {
@@ -57,7 +60,7 @@ function DropdownMenuContent({
   const focus = useMenuFocus(anchor === undefined, () => fromKey, finalFocus)
   const footprint = anchor === undefined ? position : undefined
   return (
-    <MenuPrimitive.Portal>
+    <PagePortal>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         {...(footprint ? footprint.placement : { align, alignOffset, side })}
@@ -79,7 +82,7 @@ function DropdownMenuContent({
           <PopupAnchorReset>{children}</PopupAnchorReset>
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
-    </MenuPrimitive.Portal>
+    </PagePortal>
   )
 }
 

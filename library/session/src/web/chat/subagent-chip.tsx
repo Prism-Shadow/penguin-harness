@@ -22,7 +22,7 @@ import {
   machineForSession,
   useAgentAvatarSrc,
   useProject,
-  useSessions,
+  useSessionRows,
 } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
@@ -47,7 +47,7 @@ export function SessionSubagentChip({
   agentId?: string | null;
 }) {
   const { agents } = useProject();
-  const { sessions } = useSessions();
+  const sessions = useSessionRows((rows) => rows.filter((s) => s.sessionId === sessionId));
   const avatarSrc = useAgentAvatarSrc();
   const resolvedAgentId = model?.meta?.agentId ?? agentId;
   const label =

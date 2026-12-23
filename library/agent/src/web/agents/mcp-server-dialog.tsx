@@ -60,6 +60,7 @@ import {
   toastApiError,
   toastFailure,
   toldFailure,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import {
   emptyMcpForm,
@@ -267,13 +268,6 @@ export function McpServerDialog({
   /** A field's error, once Save or a test was pressed. */
   const errorOf = (field: McpFormField): string | undefined =>
     revealAll ? errorText(errors[field], field) : undefined;
-  /** Puts the caret in the first field that marks itself invalid on the next render. */
-  const focusFirstInvalid = () =>
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-        ?.focus(),
-    );
 
   const patch = (next: Partial<McpServerFormState>) => {
     form.patch(next);
