@@ -447,7 +447,7 @@ function ContextPanel({
 
   return (
     <div ref={rootRef} style={{ minHeight: height }}>
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <Hint text={S.chat.contextEstimateHint}>
           <span className="flex items-baseline gap-1.5">
             <span className="text-muted-foreground">{S.chat.contextUsage}</span>
@@ -456,7 +456,7 @@ function ContextPanel({
             </span>
           </span>
         </Hint>
-        <span className="text-muted-foreground tabular-nums">
+        <span className="whitespace-nowrap text-muted-foreground tabular-nums">
           {unmeasured ? "—" : humanizeTokens(now)} / {humanizeTokens(basis)}
         </span>
       </div>
@@ -535,12 +535,13 @@ function ContextPanel({
                   // Lit from the bar too: hovering a piece lights its row.
                   className={cn(
                     ROW,
-                    "h-auto min-h-0 w-[calc(100%+--spacing(3))] justify-start text-xs font-normal",
+                    "h-auto min-h-0 w-[calc(100%+--spacing(3))] justify-start text-xs font-normal whitespace-normal",
                     lit === r.key && "bg-muted",
                   )}
                 >
                   <span aria-hidden className={cn("size-3 shrink-0 rounded-xs", r.fill)} />
-                  <span className="min-w-0 flex-1 truncate text-start">{r.label}</span>
+                  {/* Wraps where a narrow window and large text leave no room; never cut. */}
+                  <span className="min-w-0 flex-1 text-start">{r.label}</span>
                   <ShareFigures share={r.share} />
                 </Toggle>
               </li>
@@ -842,7 +843,7 @@ function ShareFigures({ share }: { share: ContextShare | null }) {
   return (
     <>
       <span className="shrink-0 font-medium">{share ? humanizeTokens(share.tokens) : ""}</span>
-      <span className="w-12 shrink-0 text-right text-muted-foreground">
+      <span className="w-10 shrink-0 text-right text-muted-foreground">
         {share ? formatShare(share) : ""}
       </span>
     </>
