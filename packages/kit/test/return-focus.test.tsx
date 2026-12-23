@@ -655,6 +655,9 @@ describe("the focus after a menu's button was pressed", () => {
       <>
         <textarea id="message" />
         <button id="older">Older</button>
+        <button id="window" aria-haspopup="dialog" onClick={() => set(true)}>
+          Rename
+        </button>
         <DropdownMenu>
           <DropdownMenuTrigger id="more">More</DropdownMenuTrigger>
           <DropdownMenuContent finalFocus={own}>
@@ -716,6 +719,20 @@ describe("the focus after a menu's button was pressed", () => {
       await settle()
       expect(document.activeElement).toBe(expected())
     })
+  })
+
+  it.each([
+    ["the mouse, out of a field", "message", mouse, "message"],
+    ["the mouse", "older", mouse, null],
+    ["a key", "older", keyboard, "window"],
+  ] as const)("holds for a button that opens a window itself, by %s", async (_how, from, open, expected) => {
+    await focus(from)
+    await open(by("window"))
+    await settle()
+    expect(document.activeElement).toBe(by("field"))
+    await type("Escape")
+    await settle()
+    expect(document.activeElement).toBe(expected ? by(expected) : document.body)
   })
 
   // As the list's options have it: a place for one of its entries, none for the others.

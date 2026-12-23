@@ -11,6 +11,8 @@ const PORTAL = "[data-base-ui-portal]"
 const FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable]'
 const MENU_BUTTON = '[aria-haspopup="menu"]'
 const BUTTON = 'button, [role="button"]'
+// What opens a menu or a window. Not a field with a list of its own: a press puts the caret there.
+const OPENS = `${MENU_BUTTON}, button[aria-haspopup="dialog"]`
 const WORKS = /^(Tab|Enter|Arrow|Home|End|Page|F10|ContextMenu)/
 
 // Something that had the focus: itself and what it stands in, nearest first, and its window or menu.
@@ -71,12 +73,12 @@ if (typeof document !== "undefined") {
   }
   document.addEventListener("mousedown", press, true)
   document.addEventListener("click", press, true)
-  // Whoever is writing goes on writing after the menu: its button takes the focus from no field, nor
+  // Whoever is writing goes on writing after the menu or window: its button takes the focus from no field, nor
   // from the menu that a second press closes.
   document.addEventListener(
     "mousedown",
     (event) => {
-      if (!isMouse || !(event.target as Element).closest?.(MENU_BUTTON)) return
+      if (!isMouse || !(event.target as Element).closest?.(OPENS)) return
       if (document.activeElement?.matches(`${FIELD}, ${IN_MENU}, ${IN_MENU} *`)) event.preventDefault()
     },
     true

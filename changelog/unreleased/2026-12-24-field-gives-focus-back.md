@@ -12,3 +12,4 @@ Some fields open in the page itself and take the place of their button: the name
 
 - After renaming a file with the keyboard, the file's row under its new name has the focus.
 - When you open **Search** in the sidebar with the mouse and close it with Escape, the space bar no longer opens it again. The same goes for popovers, such as the "…" at the top of the App Center, Models and Plugins.
+- When you open **New workspace** or the folder of a chat with the mouse while you write a message, you can go on writing once the window has closed.
