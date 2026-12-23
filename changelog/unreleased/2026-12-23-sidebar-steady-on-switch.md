@@ -10,7 +10,7 @@ In a narrower window there is no room for the sidebar, the conversation and its 
 
 ## Details
 
-- Panels that open by themselves, such as Agents while a subagent is working, no longer fold the sidebar either. They wait behind the same dot.
+- Panels that open by themselves, such as Agents while a subagent is working, no longer fold the sidebar either. They wait behind the same icon.
 - Once the window is wide enough for both, the panel is there again.
 - If you unfold the sidebar beside an open panel, both are open again when you come back to that conversation.
 - If the sidebar had folded to make room for a panel, it comes back together with the next page that has no panel. The list is still scrolled to where you left it, and nothing on the page moves.

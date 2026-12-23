@@ -83,11 +83,7 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {pending ? (
-          <CornerStatus status="pending" />
-        ) : (
-          keptBack && <CornerIcon icon={EyeOffIcon} />
-        )}
+        {pending ? <CornerStatus status="pending" /> : keptBack && <CornerIcon icon={EyeOffIcon} />}
       </TooltipTrigger>
       <TooltipContent>{`${tooltip}${notes}`}</TooltipContent>
     </Tooltip>
