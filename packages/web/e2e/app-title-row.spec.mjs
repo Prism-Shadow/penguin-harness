@@ -150,7 +150,7 @@ test("Cmd+S saves the deck with the focus on the row and after a menu's entry", 
   await file.click();
   await menu.filter({ visible: true }).getByRole("menuitem").nth(2).click();
   await expect(menu.filter({ visible: true })).toHaveCount(0);
-  await expect(page.locator("iframe:focus")).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => document.activeElement.localName)).toBe("iframe");
   await page.keyboard.press("Meta+s");
   expect(await missed(), "after an entry picked by mouse").toBe(0);
   // In the list of decks there is nothing to save.
