@@ -10,7 +10,7 @@ What you had typed on one device could vanish when you typed a letter into the s
 
 ## Details
 
-- A message box now keeps what was written in the same draft on another device or in another window, and shows it. The other device's words come first, yours after them on a line of their own.
+- A message box now keeps what was written in the same draft on another device or in another window, and shows it. Where both wrote at the same place, the words that were saved first come first, and the others follow on a line of their own.
 - This holds in conversations, New chat, draft conversations in the sidebar and channels, also when a device was offline in between.
 - A message you sent or a draft you emptied stays gone everywhere. If you typed something after it on another device, only that is left.
 - The box never changes while an input method is composing. The caret and the selection stay where they are, and one undo takes the words out of this box again without deleting them on the other device.
