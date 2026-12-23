@@ -2,16 +2,19 @@
   /* MARK: Scroll edges */
   /* The scroll-fade and scroll-hint utilities (base.css), applied once for every recipe that uses
      them: an @apply in each recipe repeated the whole utility, its focus and @supports branches
-     included, per recipe. First in the file, so a recipe's own rules still override it. */
-  .pk-code-block-content[data-wrap],
-  :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-sidebar-content, .pk-floating-panel-body) {
-    @apply scroll-fade-y;
-  }
-
+     included, per recipe. First in the file, so a recipe's own rules still override it.
+     Every selector of a list weighs one class (put a condition in :where): the utility's nested
+     rules compile to :is(<the whole list>):focus-visible, which weighs as much as the heaviest
+     selector, for all of them. A wrapped code block takes both lists, and the later one counts. */
   .pk-code-block-content,
   .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
   :is(.pk-table-container, .pk-page-frame-bleed, .pk-dock-tab-list) {
     @apply scroll-fade-x;
+  }
+
+  .pk-code-block-content:where([data-wrap]),
+  :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-sidebar-content, .pk-floating-panel-body) {
+    @apply scroll-fade-y;
   }
 
   :is(.pk-alert-dialog-content, .pk-combobox-list, .pk-command-list, .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dialog-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content, .pk-sheet-content, .pk-model-selector-list) {

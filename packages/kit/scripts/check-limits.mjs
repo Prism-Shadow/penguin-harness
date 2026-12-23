@@ -42,7 +42,7 @@ budget(
   js.reduce((sum, f) => sum + size(f.contents), 0),
   256 * 1024,
 );
-// 71 KiB: 71,691 bytes are in use, the new message box included, since the fallbacks no supported
+// 71 KiB: 71,694 bytes are in use, the new message box included, since the fallbacks no supported
 // browser reads, the second copies and the unused utilities went (75,331 before); about 1 KiB is
 // room. Before raising it, look for what nobody uses any more or what stands there twice; then
 // raise it only with the same kind of accounting.
