@@ -186,7 +186,7 @@ export function useComposedRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
 }
 
 /** Combines refs into one callback ref. */
-export function composeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
+function composeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
   return (node: T | null) => {
     for (const ref of refs) {
       if (typeof ref === "function") ref(node)
