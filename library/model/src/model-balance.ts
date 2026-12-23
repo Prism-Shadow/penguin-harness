@@ -234,7 +234,6 @@ export class ModelBalances {
     return call;
   }
 
-  /** One vendor call, settled into an answer: never throws, never relays the vendor's text. */
   /** The vendor's balance endpoint at each origin of its own. Only Penguin Go has more than one. */
   private endpoints(published: ModelProviderBalance): string[] {
     if (published.format !== "penguin-go") return [published.url];
@@ -244,6 +243,7 @@ export class ModelBalances {
       .map((own) => new URL(pathname, own).href);
   }
 
+  /** One vendor call, settled into an answer: never throws, never relays the vendor's text. */
   private async ask(
     provider: string,
     label: string,
