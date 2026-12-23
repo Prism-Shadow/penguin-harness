@@ -411,7 +411,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     for (const { el, width } of charts)
       if ([...resized].some((box) => box.contains(el)))
         go(el, () => ({ minWidth: width, maxWidth: width, overflow: "visible" }));
-    const insets = found.cutters.map(({ el }) => getComputedStyle(el).paddingInlineStart);
+    const boxes = found.cutters.map(({ el }) => {
+      const { paddingInlineStart, marginInlineStart, marginInlineEnd } = getComputedStyle(el);
+      const margins = parseFloat(marginInlineStart) + parseFloat(marginInlineEnd);
+      return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px` };
+    });
     const own = found.moves.map(({ el, more = 0, round }) => ({
       translate: getComputedStyle(el).translate,
       cuts: more >= STILL && round === undefined ? [0, ...lineEnds(el)] : [],
@@ -456,7 +460,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         clipPath: `inset(-100vh -100vw -100vh ${Math.abs(back) * fold}px)`,
       }));
     found.cutters.forEach(({ el, back }, i) => {
-      el.style.setProperty("--fold-inset", insets[i]!);
+      const { inset, margin, over } = boxes[i]!;
+      el.style.setProperty("--fold-inset", inset);
+      // A box that runs over its page's gutter goes on doing so.
+      el.style.setProperty("--fold-margin", margin);
+      el.style.setProperty("--fold-over", over);
       el.style.setProperty("--fold-back", `${back}px`);
       el.setAttribute("data-fold-reach", "");
       reaching.add(el);
@@ -525,6 +533,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       for (const el of reaching) {
         el.removeAttribute("data-fold-reach");
         el.style.removeProperty("--fold-inset");
+        el.style.removeProperty("--fold-margin");
+        el.style.removeProperty("--fold-over");
         el.style.removeProperty("--fold-back");
       }
     },
