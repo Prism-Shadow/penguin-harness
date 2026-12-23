@@ -18,11 +18,27 @@ async function openImage(page, name, dataBase64, theme = null) {
   // null being the default (account-prefs.mjs).
   await setAccountPrefs(page.request, { themeId: theme });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  // A Session needs a model to be created with; nothing here asks it anything.
+  const models = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: process.env.MOCK_URL,
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  expect(models.ok(), await models.text()).toBeTruthy();
   const created = await page.request.post(
     `${BASE}/api/projects/${projects[0].projectId}/agents/default_agent/sessions`,
     { data: {} },
   );
-  expect(created.ok()).toBeTruthy();
+  expect(created.ok(), await created.text()).toBeTruthy();
   const { session } = await created.json();
   const uploaded = await page.request.put(
     `${BASE}/api/sessions/${session.sessionId}/files/content?path=${name}`,

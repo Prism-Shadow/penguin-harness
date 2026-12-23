@@ -17,6 +17,7 @@
  * admins. A regular member reads 0 either way, which would make this assertion vacuous.
  */
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { login, ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -33,6 +34,8 @@ async function errorRecordCount(page, projectId) {
 
 test("fork from reply: button order + confirm gate + clean fork deletion", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  // The admin's language is whatever an earlier spec left there.
+  await setAccountPrefs(page.request, { lang: "zh" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -99,7 +102,9 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   // Copy stays a plain unconfirmed click: no dialog appears and the text lands on the clipboard.
   await copyBtn.click();
   await expect(page.getByRole("button", { name: "分叉", exact: true })).toHaveCount(0);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Command finished");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("Command finished");
 
   // Fork asks first: the click opens the confirm dialog and fires NO fork request by itself.
   await page.getByText("Command finished; the result looks as expected.").first().hover();
@@ -125,7 +130,9 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   const forkId = decodeURIComponent(page.url().split("/chat/")[1]);
   expect(forkId).not.toBe(sourceId);
   // The fork carries the copied transcript.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  await expect(
+    page.getByText("Command finished; the result looks as expected.").filter({ visible: true }),
+  ).toHaveCount(1);
 
   // Let the fork page settle (its per-session fetches all done) so the baseline below counts a
   // quiet system, and any record that appears afterwards is attributable to the delete.
@@ -136,7 +143,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   const sidebar = page.getByRole("complementary");
   const forkRow = sidebar.locator("li", { hasText: "(1)" }).first();
   await forkRow.hover();
-  await forkRow.getByRole("button", { name: "对话选项" }).click();
+  await forkRow.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("button", { name: "删除对话" }).click();
   const tDelete = Date.now();
   await page.getByRole("button", { name: "删除", exact: true }).click();

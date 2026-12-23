@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { recordVersionsWithGitCli } from "./workbench-history.mjs";
 import { zip } from "./workbench-zip.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -57,6 +58,7 @@ let projectId;
 let sessionId;
 
 test.beforeAll(async ({ browser }) => {
+  await recordVersionsWithGitCli();
   const seed = await browser.newPage();
   await provisionAndLogin(seed.request, U, P);
   projectId = (await (await seed.request.get(`${BASE}/api/projects`)).json()).projects[0].projectId;
@@ -312,6 +314,10 @@ test("opening a workbench in a second window leaves the first window's Apps list
 test("a running workbench's versions, portable download and scoped removal live in its Agent's settings", async ({
   page,
 }) => {
+  // A browser without the save dialog, so the archive lands as an ordinary browser download.
+  await page.addInitScript(() => {
+    window.showSaveFilePicker = undefined;
+  });
   await openChat(page);
   await launchFromChat(page);
   const window = appWindow(page);
@@ -341,6 +347,8 @@ test("a running workbench's versions, portable download and scoped removal live 
   ]);
   const body = await readFile(await download.path());
   expect(download.suggestedFilename()).toMatch(/window-demo.*\.zip$/);
+  // The Downloads window stands in the corner until it is put away, over the menus below it.
+  await page.getByRole("button", { name: "关闭下载面板" }).click();
   const agent = "download_review";
   const agentRoot = `${BASE}/api/projects/${projectId}/agents`;
   const created = await page.request.post(agentRoot, {

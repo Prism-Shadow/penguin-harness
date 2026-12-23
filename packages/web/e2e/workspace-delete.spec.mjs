@@ -21,16 +21,13 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provisionAndLogin } from "./auth.mjs";
+import { openWorkspaceMenu, workspaceGroup } from "./sidebar-groups.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const U = `wsdeleteuser${process.pid}`;
 const P = "password123";
-
-/** One group's block in the sidebar, located by its label. */
-const groupBlock = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label });
 
 test("a Workspace formed by its conversations is renamed, deleted, and comes back when one is unarchived", async ({
   page,
@@ -82,14 +79,8 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   await expect(sidebar.getByText("wsdel-alpha", { exact: true })).toBeVisible();
   await expect(sidebar.getByText("wsdel-beta", { exact: true })).toBeVisible();
 
-  const openMenu = async (label) => {
-    const block = groupBlock(sidebar, label);
-    await block.hover();
-    await block.getByRole("button", { name: "工作区选项" }).click();
-  };
-
   // A group formed by its conversations offers both, and the rename survives a reload.
-  await openMenu("wsdel-alpha");
+  await openWorkspaceMenu(sidebar, "wsdel-alpha");
   await expect(page.getByRole("menuitem", { name: "删除工作区" })).toBeVisible();
   await page.getByRole("menuitem", { name: "重命名工作区" }).click();
   const rename = page.getByRole("dialog").filter({ hasText: "重命名工作区" });
@@ -101,7 +92,7 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   await expect(sidebar.getByText("wsdel-alpha", { exact: true })).toHaveCount(0);
 
   // The delete names all eleven, the ten on screen and the one behind "show more".
-  await openMenu("Alpha project");
+  await openWorkspaceMenu(sidebar, "Alpha project");
   await page.getByRole("menuitem", { name: "删除工作区" }).click();
   const confirm = page.getByRole("dialog").filter({ hasText: "其中的 11 个对话将被归档" });
   await expect(confirm).toBeVisible();
@@ -129,6 +120,6 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
   await expect(sidebar.getByText("wsdel-alpha", { exact: true })).toBeVisible();
-  await expect(groupBlock(sidebar, "wsdel-alpha").locator("li")).toHaveCount(1);
+  await expect(workspaceGroup(sidebar, "wsdel-alpha").locator("li")).toHaveCount(1);
   await expect(sidebar.getByText("Alpha 11")).toBeVisible();
 });

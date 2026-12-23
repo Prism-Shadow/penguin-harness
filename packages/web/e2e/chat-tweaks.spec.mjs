@@ -97,7 +97,8 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await expect(page.getByText(sessionId, { exact: true }).first()).toBeVisible();
   const copyBtn = page.getByRole("button", { name: "复制 Session ID" });
   await copyBtn.click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sessionId);
+  // The browser writes the clipboard a moment after the press.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(sessionId);
   // Feedback at the button: the tooltip, the accessible name (aria-label) and the icon-only
   // content all stay — no transient text anywhere.
   await expect(copyBtn).toHaveAttribute("data-tooltip", "复制 Session ID");

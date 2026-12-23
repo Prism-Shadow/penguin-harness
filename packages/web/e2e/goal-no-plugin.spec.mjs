@@ -10,20 +10,18 @@
  *   conversation.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const OBJECTIVE = "Write hello.txt containing hello";
-/** How long the sidebar's list answers are held in the first half: past the refusal and the delete. */
-const LIST_DELAY_MS = 1500;
 
 test.setTimeout(60_000);
 test.use({ actionTimeout: 10_000 });
 
-const isListFetch = (req) => new URL(req.url()).pathname.endsWith("/sessions/batch");
-const isCreate = (req) =>
-  req.method() === "POST" && /\/agents\/[^/]+\/sessions$/.test(new URL(req.url()).pathname);
+const isListFetch = (call) => call.path.endsWith("/sessions/batch");
+const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
 
 /** Engages goal mode from the composer's "+" menu. */
 async function engageGoal(page) {
@@ -57,47 +55,48 @@ test("goal mode without its plugin leaves no row behind, and installs from the c
   );
   expect(stripped.status()).toBe(204);
 
-  let creates = 0;
-  let listFetchesInFlight = 0;
-  page.on("request", (req) => {
-    if (isCreate(req)) creates += 1;
-    if (isListFetch(req)) listFetchesInFlight += 1;
-  });
-  const settled = (req) => {
-    if (isListFetch(req)) listFetchesInFlight -= 1;
-  };
-  page.on("requestfinished", settled);
-  page.on("requestfailed", settled);
+  const socket = await watchSocket(page);
+  const creates = () => socket.calls.filter(isCreate).length;
 
   // —— The server's refusal: the check is unreadable, so the goal goes out and is refused.
-  await page.route("**/api/projects/*/agents/*/plugins", (route) => route.abort());
-  await page.route("**/api/projects/*/sessions/batch", async (route) => {
-    // Read from the server now, answered late: the reload the new Session's announcement starts
-    // reads it while it exists and lands after it was deleted.
-    const res = await route.fetch();
-    const body = await res.body();
-    await new Promise((resolve) => setTimeout(resolve, LIST_DELAY_MS));
-    await route.fulfill({ status: res.status(), headers: res.headers(), body });
+  const readable = socket.answer("GET", `/api/projects/${projectId}/agents/default_agent/plugins`, {
+    status: 500,
+    body: { error: { code: "internal", message: "unreadable" } },
   });
   await page.goto("/chat/new");
   const input = page.getByPlaceholder(/输入消息/);
   await expect(input).toBeVisible();
   await engageGoal(page);
   await input.fill(OBJECTIVE);
-  const refused = page.waitForResponse(
-    (res) => res.request().method() === "POST" && res.url().endsWith("/tasks"),
-  );
-  const deleted = page.waitForResponse((res) => res.request().method() === "DELETE");
+  // The list the new Session's announcement reloads is read while the Session exists, and
+  // reaches the page only after it was deleted. The list read after the delete, which would put
+  // things right by itself, is held longer.
+  const refused = socket.nextAnswer((c) => c.method === "POST" && c.path.endsWith("/tasks"));
+  const deleting = socket.nextCall((c) => c.method === "DELETE");
+  const deleted = socket.nextAnswer((c) => c.method === "DELETE");
+  const stale = Promise.withResolvers();
+  const fresh = Promise.withResolvers();
+  const held = [];
+  socket.delayAnswers((call, answer) => {
+    if (!isListFetch(call) || creates() === 0) return undefined;
+    const list = JSON.stringify(answer.body);
+    held.push(list);
+    return list.includes("session-") ? stale.promise : fresh.promise;
+  });
   await input.press("Enter");
-  expect((await refused).status()).toBe(409);
-  expect((await deleted).status()).toBe(204);
-  await expect.poll(() => listFetchesInFlight).toBe(0);
+  expect((await refused).status).toBe(409);
+  expect((await deleted).status).toBe(204);
+  const gone = (await deleting).path.split("/").pop();
+  expect(
+    held.some((list) => list.includes(gone)),
+    "a list naming the deleted Session is still on its way",
+  ).toBe(true);
   const sidebar = page.locator("aside");
   await expect(sidebar.getByText("新对话", { exact: true })).toHaveCount(0);
   await expect(sidebar.getByText("临时工作区", { exact: true })).toHaveCount(0);
   await expect(input).toHaveValue(OBJECTIVE);
-  expect(creates).toBe(1);
-  await page.unrouteAll({ behavior: "wait" });
+  expect(creates()).toBe(1);
+  readable();
 
   // —— The composer's check: engaged again, the plugin is found missing before anything is sent.
   await page.getByRole("button", { name: "退出目标模式" }).click();
@@ -107,14 +106,24 @@ test("goal mode without its plugin leaves no row behind, and installs from the c
   const send = page.getByRole("button", { name: "发送", exact: true });
   await expect(send).toBeDisabled();
   await input.press("Enter");
-  expect(creates).toBe(1);
+  expect(creates()).toBe(1);
+
+  // Now the held list lands, and brings no row back.
+  stale.resolve();
+  await stale.promise; // passed on to the page
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  );
+  await expect(sidebar.getByText("新对话", { exact: true })).toHaveCount(0);
+  await expect(sidebar.getByText("临时工作区", { exact: true })).toHaveCount(0);
+  fresh.resolve();
 
   await page.getByRole("button", { name: "安装到此 Agent" }).click();
   await expect(notice).toHaveCount(0);
   await expect(send).toBeEnabled();
   await send.click();
   await expect(page).toHaveURL(/\/chat\/session-/);
-  expect(creates).toBe(2);
+  expect(creates()).toBe(2);
   // The goal now loops against the mock model: stop it so it does not outlive the test.
   const sessionId = new URL(page.url()).pathname.split("/").pop();
   await page.request.post(`${BASE}/api/sessions/${sessionId}/abort`);

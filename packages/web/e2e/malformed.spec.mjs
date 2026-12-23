@@ -41,11 +41,14 @@ test("a malformed tool_call settles unpaired; the retry line shows and the retry
   const sessionId = sess.session.sessionId;
 
   await page.goto(`${BASE}/chat/${sessionId}`);
+  // Everything that says something is still running: the header, the work group, a tool row.
+  const running = page.locator("main").getByRole("status", { name: "运行中" });
   await page.getByPlaceholder(/输入消息/).fill("bad stream test");
   await page.getByRole("button", { name: "发送" }).click();
 
   // The retried exec_command finishes → final answer, proving the retry and the following
   // tool call complete normally.
+  await expect(running.first()).toBeVisible();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 20000,
   });
@@ -82,6 +85,6 @@ test("a malformed tool_call settles unpaired; the retry line shows and the retry
     group.locator('[role="img"][aria-label="aborted"]'),
     "the broken tool card is settled as aborted",
   ).toHaveCount(1);
-  // A running spinner has role=status; none should remain after the turn ends.
-  await expect(page.locator('[role="status"]:not([data-retry-phase])')).toHaveCount(0);
+  // Nothing still says it is running after the turn ends.
+  await expect(running).toHaveCount(0);
 });

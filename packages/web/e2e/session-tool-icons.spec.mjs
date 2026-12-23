@@ -7,6 +7,12 @@ const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
 const line = (root) => root.locator("svg.ui-glyph > [data-set=line]");
 // An app's icon, by its app id: a session tool's is its dock kind on every surface.
 const mark = (root, kind) => root.locator('[data-app-id="' + kind + '"]');
+/** A drawing's shapes and paints; the ids its gradients get are its own on every surface. */
+const drawing = async (root) => {
+  const html = await root.locator("svg").innerHTML();
+  const ids = [...new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]))];
+  return ids.reduce((text, id, i) => text.replaceAll(id, `paint-${i}`), html);
+};
 
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],
@@ -41,7 +47,7 @@ for (const [name, width, themeId, themeMode] of [
       for (const kind of catalogKinds) {
         const tile = mark(catalog, kind);
         await expect(tile).toBeVisible();
-        marks.set(kind, await tile.locator("svg").innerHTML());
+        marks.set(kind, await drawing(tile));
       }
       const filesTile = catalog.locator('li[data-app="system_agent/session-tools-workspace"]');
       await expect(filesTile).toHaveCount(0);
@@ -81,7 +87,7 @@ for (const [name, width, themeId, themeMode] of [
           await page.getByTestId("dock-launcher-open-app-center").click();
           for (const kind of catalogKinds) {
             await expect(mark(catalog, kind)).toBeVisible();
-            expect(await mark(catalog, kind).locator("svg").innerHTML()).toBe(marks.get(kind));
+            expect(await drawing(mark(catalog, kind))).toBe(marks.get(kind));
           }
           await expect(filesTile).toHaveCount(0);
           const closeCatalog = page.getByRole("button", {
@@ -97,9 +103,12 @@ for (const [name, width, themeId, themeMode] of [
           }
           await page.keyboard.press("Escape");
           await closeCatalog.click();
-          await shortcuts.click();
         }
-        const terminal = page.getByTestId("dock-launcher-open-terminal");
+        // The dock whose last tab closed stays open on its start page, which offers the same tools.
+        const terminal = page
+          .getByTestId(id === ids[0] ? "dock-pick-terminal" : "dock-launcher-open-terminal")
+          .filter({ visible: true });
+        expect(await line(terminal).innerHTML()).toBe(shortcutsByKind.get("terminal"));
         if (name === "phone") await terminal.tap();
         else await terminal.click();
         const tab = page.locator(
@@ -120,9 +129,9 @@ for (const [name, width, themeId, themeMode] of [
         page.getByRole("searchbox", { name: "Search Sessions with open terminals" }),
       ).toBeVisible();
       if (name === "phone") await drawer.click();
-      const terminalMark = mark(running, "terminal");
-      await expect(terminalMark).toBeVisible();
-      expect(await terminalMark.locator("svg").innerHTML()).toBe(marks.get("terminal"));
+      // The Apps row is the terminal's by its app id; at row size the app draws a simpler artwork
+      // of its own, so its shapes are not the tile's.
+      await expect(mark(running, "terminal")).toBeVisible();
     });
   });
 }

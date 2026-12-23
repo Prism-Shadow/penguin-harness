@@ -1,8 +1,9 @@
 /**
- * A Session stream that dies silently mid-run: the page must catch up without a reload.
+ * A connection that dies silently mid-run: the page must catch up without a reload.
  *
- * The browser reaches the server through a TCP relay. Mid-reply the relay swallows the open
- * Session stream's bytes and closes nothing, as a half-open connection or a stuck proxy does.
+ * The browser reaches the server through a TCP relay. Mid-reply the relay swallows what the
+ * server sends on the page's API socket, which carries the Session's stream, and closes nothing,
+ * as a half-open connection or a stuck proxy does.
  * The run finishes on the server; then the page's clock jumps past the liveness window, and
  * the page must reconnect from the last event it saw and show the whole reply exactly once.
  * The mock LLM's "slow text test" streams 40 chunks, one every 200 ms.
@@ -43,17 +44,17 @@ async function createSession(page) {
   return (await res.json()).session.sessionId;
 }
 
-/** A TCP relay in front of the server; `silenceSessionStreams()` mutes the open Session streams. */
+/** A TCP relay in front of the server; `silenceApiSocket()` mutes the page's open API sockets. */
 async function startRelay() {
   const target = new URL(BASE);
   const pairs = new Set();
   const server = net.createServer((client) => {
     const upstream = net.connect(Number(target.port), "127.0.0.1");
-    const pair = { client, upstream, sessionStream: false, silent: false };
+    const pair = { client, upstream, apiSocket: false, silent: false };
     pairs.add(pair);
     client.on("data", (chunk) => {
-      if (/^GET \/api\/sessions\/[^/\s]+\/stream[?\s]/m.test(chunk.toString("latin1"))) {
-        pair.sessionStream = true;
+      if (/^GET \/api\/socket[?\s]/m.test(chunk.toString("latin1"))) {
+        pair.apiSocket = true;
       }
       upstream.write(chunk);
     });
@@ -73,10 +74,10 @@ async function startRelay() {
   await new Promise((resolve) => server.listen(0, resolve));
   return {
     url: `http://localhost:${server.address().port}`,
-    silenceSessionStreams() {
-      const streams = [...pairs].filter((pair) => pair.sessionStream);
-      for (const pair of streams) pair.silent = true;
-      return streams.length;
+    silenceApiSocket() {
+      const sockets = [...pairs].filter((pair) => pair.apiSocket);
+      for (const pair of sockets) pair.silent = true;
+      return sockets.length;
     },
     close() {
       for (const pair of pairs) {
@@ -110,7 +111,7 @@ test("a Session stream that goes silent mid-run catches up on its own, without a
     const reply = page.locator(".md-body", { hasText: /chunk-1\s/ }).first();
     await expect(reply).toContainText("chunk-3 ");
 
-    expect(relay.silenceSessionStreams(), "a Session stream was open").toBeGreaterThan(0);
+    expect(relay.silenceApiSocket(), "the page has an open API socket").toBeGreaterThan(0);
 
     // The run finishes on the server while the page hears nothing.
     await expect
