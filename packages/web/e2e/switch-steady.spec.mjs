@@ -998,6 +998,27 @@ test("the find bar comes and goes without moving what the reader is reading", as
     .map((key) => from[key].bottom - to[key].bottom);
   expect(went.length, "rows on screen before and after").toBeGreaterThan(0);
   for (const by of went) expect(Math.abs(by - 12), `scrolled by 12, went ${by}`).toBeLessThan(3);
+
+  // The same with nothing typed, as a slowly dragged scrollbar does it: a change of the window's
+  // height long after it leaves the text where the reader took it.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    const scroller = document.querySelector("[data-pane] [data-find-region=conversation]");
+    for (let step = 0; step < 80; step += 1) {
+      scroller.scrollTop += 1;
+      await new Promise((next) => requestAnimationFrame(next));
+    }
+  });
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width, height: height - 30 });
+  const [was, ...then] = await frames(page);
+  const first = Object.keys(was.rows)[0];
+  for (const { rows } of then)
+    expect(Math.abs(rows[first].bottom - was.rows[first].bottom), first).toBeLessThanOrEqual(2);
 });
 
 test("find opens and folds groups around the line the reader is at", async ({ page }) => {

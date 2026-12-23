@@ -799,12 +799,17 @@ export const MessageStream = memo(function MessageStream({
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts), around the line
   // the reader is at.
-  const heldLineRef = useRef<(ReadingLine & { until: number; edges: Edges }) | null>(null);
+  // `put`: the position the view was given to hold it.
+  const heldLineRef = useRef<(ReadingLine & { until: number; edges: Edges; put: number }) | null>(
+    null,
+  );
   const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
     const el = scrollRef.current;
     const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
     heldLineRef.current =
-      el === null || line === null ? null : { ...line, until: Infinity, edges: seenEdges(el) };
+      el === null || line === null
+        ? null
+        : { ...line, until: Infinity, edges: seenEdges(el), put: el.scrollTop };
   });
   const revealedForFind = revealed !== null;
   const revealedForFindRef = useRef(revealedForFind);
@@ -1262,14 +1267,13 @@ export const MessageStream = memo(function MessageStream({
     if (pendingRestoreAnchorRef.current !== null) {
       dropPendingAnchorRestore(false);
     }
-    const prevTop = lastTopRef.current;
     // Moved by the reader, or to a hit: the line the groups open and fold around is let go. Not when
     // the view is where it was put to hold that line: the groups have gone on folding since. Their
     // last step is a little over a pixel, and the browser may answer it by itself.
     const line = heldLineRef.current;
-    const isMoved = prevTop === null || Math.abs(el.scrollTop - prevTop) > 1;
-    if (line !== null && isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2)
-      heldLineRef.current = null;
+    const isMoved = line !== null && Math.abs(el.scrollTop - line.put) > 1;
+    if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) heldLineRef.current = null;
+    const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
     // Scrollbar-drag / keyboard scroll upward during the return cancels it (wheel/touch cancel in their own handlers).
@@ -1588,6 +1592,7 @@ export const MessageStream = memo(function MessageStream({
         }
         // Also where the browser itself has taken the view along with the text.
         lastTopRef.current = el.scrollTop;
+        line.put = el.scrollTop;
         if (now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
@@ -1653,7 +1658,7 @@ export const MessageStream = memo(function MessageStream({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       dropPendingAnchorRestore(false);
-      // A slow scroll goes by a pixel at a time, which `onScroll` can't tell from the groups' fold.
+      // While the groups fold, a slow scroll would be taken back pixel by pixel.
       if (e.deltaY !== 0) heldLineRef.current = null;
       follow.wheel(e.deltaY);
       if (e.deltaY < 0) cancelReturn(); // user takes over: the glide stops within a frame
