@@ -235,7 +235,7 @@ describe("a self-evolution report in rounds", () => {
   it("names the harder task, and never calls its score the reader's", async () => {
     await reply(rounds(`outcome="improved" task="A clerk in Suzhou" ${better}`));
     const text = page().textContent!;
-    expect(text).toContain("harder task: “A clerk in Suzhou”");
+    expect(text).toContain("harder task: A clerk in Suzhou");
     expect(text).toContain("Score by round on the harder task");
     expect(text).not.toContain("in your result");
   });
@@ -281,7 +281,7 @@ describe("what a self-evolution report says about its scores", () => {
       await reply(run(outcome));
       expect(page().textContent).not.toMatch(/blind|without knowing/i);
       await openDetails();
-      expect(page().textContent).toContain("without knowing which version");
+      expect(page().textContent).toContain("without knowing which answer");
       await unmountAll();
     }
     await reply(run("kept"));

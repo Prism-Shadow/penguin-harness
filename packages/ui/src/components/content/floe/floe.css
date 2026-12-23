@@ -383,11 +383,15 @@
 }
 /* What is better, one thing a row: its name, how it was, how it is now. */
 .floe-gains {
+  display: grid;
+  gap: calc(var(--ui-space-unit) * 2);
   border-top: 1px solid var(--ui-line-muted);
   padding-top: calc(var(--ui-space-unit) * 3);
 }
 .md-body .floe-gains ul,
 .floe-gains ul {
+  display: grid;
+  gap: calc(var(--ui-space-unit) * 2.5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -397,7 +401,7 @@
   display: grid;
   grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr) minmax(0, 1.2fr);
   gap: calc(var(--ui-space-unit) * 0.5) calc(var(--ui-space-unit) * 4);
-  margin: calc(var(--ui-space-unit) * 2) 0 0;
+  margin: 0;
 }
 .floe-gain-what {
   font-weight: var(--ui-weight-strong);
@@ -412,7 +416,6 @@
   .md-body .floe-gains li,
   .floe-gains li {
     grid-template-columns: minmax(0, 1fr);
-    margin-top: calc(var(--ui-space-unit) * 3);
   }
 }
 .floe-stages {

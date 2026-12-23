@@ -56,7 +56,7 @@ function sentenceOf(
     if (view.reason === "check") return t.result.checkWorse(check?.kind ?? "sibling", version);
     return (view.reason === "not_higher" ? t.result.notHigher : t.result.notConfirmed)(version);
   }
-  if (view.state === "improved") return t.result.improved(version);
+  if (view.state === "improved") return t.result.improved(task !== undefined, version);
   // Full marks say what this review found, not that the answer is beyond question.
   const { total } = view;
   if (view.state === "kept" && total?.from !== undefined && total.from >= total.max) {

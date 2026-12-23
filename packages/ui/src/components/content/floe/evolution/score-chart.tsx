@@ -246,7 +246,7 @@ export function ScoreChart({
           </ChartFrame>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span className="inline-flex shrink-0 items-center gap-1.5">
           <ScoreMark look={lead.look} bold={lead.score.total} />
           {versions.length > 2 ? t.evolution.bestOf(lead.name) : lead.name}

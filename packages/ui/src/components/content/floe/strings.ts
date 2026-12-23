@@ -48,7 +48,7 @@ export interface FloeStrings {
     doing: { baseline: string; review: string; optimize: string; verify: string };
     /** The outcome in one sentence: what this run measured, and the version in use now. */
     result: {
-      improved: (version?: string) => string;
+      improved: (harder: boolean, version?: string) => string;
       kept: string;
       noPointsLost: string;
       notHigher: (version?: string) => string;
@@ -167,10 +167,8 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         verify: "Redoing the task with the lesson, then scoring both versions",
       },
       result: {
-        improved: (v) =>
-          v === undefined
-            ? "It scored higher this time, and the new version is saved"
-            : `It scored higher this time and moved up to ${v}`,
+        improved: (harder, v) =>
+          `It scored higher ${harder ? "on a harder task" : "this time"}${v === undefined ? ", and the new version is saved" : ` and moved up to ${v}`}`,
         kept: "Nothing was changed",
         noPointsLost: "No points lost in this review, so nothing was changed",
         notHigher: (v) => `It did not score higher this time, so ${staysEn(v)}`,
@@ -185,7 +183,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
           ? "What worked here was not saved as a lesson."
           : `What worked here did not help ${check === "retest" ? "when tested again" : "on another task"}, so it was not saved as a lesson.`,
       harder: (title) =>
-        `Your own result had next to nothing left to improve, so the Agent was tried on a harder task: “${title}”.`,
+        `Your own result had next to nothing left to improve, so the Agent was tried on a harder task: ${title}.`,
       score: "Score",
       scoreHarder: "Score on the harder task",
       gains: "What is better in your result",
@@ -276,8 +274,8 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         verify: "正在带着新经验重做，并给两个版本打分",
       },
       result: {
-        improved: (v) =>
-          v === undefined ? "这次考得更好，新版本已保存" : `这次考得更好，已升级到 ${v}`,
+        improved: (harder, v) =>
+          `${harder ? "更难的题考得更好" : "这次考得更好"}，${v === undefined ? "新版本已保存" : `已升级到 ${v}`}`,
         kept: "未作改动",
         noPointsLost: "这次评审没有丢分，未作改动",
         notHigher: (v) => `这次没有考得更好，${staysZh(v)}`,
@@ -306,7 +304,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       chart: (rounds) => (rounds ? "各轮得分" : "各版本得分"),
       axis: (rounds, harder) =>
         `${harder ? "更难那道题的" : ""}${rounds ? "各轮得分" : "各版本得分"}，占满分的 %`,
-      bestOf: (score) => `${score}（到该轮为止最好的）`,
+      bestOf: (score) => `迄今最高${score}`,
       compare: "对照",
       compareNone: "无",
       criterion: "指标",
