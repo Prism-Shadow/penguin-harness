@@ -72,8 +72,15 @@ function partsOfPage(STILL) {
   };
   const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
   const press = () => document.querySelector('[data-slot="window-nav"] button').click();
+  /** What an element says, without the copy of another card that lies on it. */
+  const saysOf = (el) => {
+    if (el.querySelector("[data-fold-copy]") === null) return el.textContent;
+    const own = el.cloneNode(true);
+    for (const copy of own.querySelectorAll("[data-fold-copy]")) copy.remove();
+    return own.textContent;
+  };
   const nameOf = (el) =>
-    `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent ?? "").trim().slice(0, 24)}"`;
+    `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? saysOf(el) ?? "").trim().slice(0, 24)}"`;
   /** Whether the title of the conversation on screen ends in "…". */
   const cutShort = () =>
     [...document.querySelectorAll("[data-fold-title] h1, [data-fold-title] h1 *")].some(
