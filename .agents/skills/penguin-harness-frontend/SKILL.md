@@ -91,7 +91,8 @@ before any request. The helpers decide, so a call site never does:
 - **A thing has one menu.** A right-click on it and its "…" open the same entries from one definition:
   `ThingMenu` and `ThingMenuButton` in `packages/web/src/components/ui/thing-menu.tsx`. Words, no icons.
 - **Every entry has its letter** from `MENU_KEY` in `packages/web/src/lib/menu-keys.ts`; a verb has the
-  same letter in every menu. The order and the letters are in `packages/kit/DESIGN.md`, Menus.
+  same letter in every menu, unless `packages/kit/DESIGN.md`, Menus, says otherwise. The order and the
+  letters are there.
 - An entry that can't be used now stays, dimmed, and says why where its key would stand.
 - **What can come back is done at once and offers Undo** (`offerUndo` in
   `packages/web/src/lib/offer-undo.tsx`). Only what can't come back asks first, and the question counts
@@ -196,6 +197,7 @@ before any request. The helpers decide, so a call site never does:
 ```sh
 node scripts/check-ui-rules.mjs          # 22 rules; each problem says what to write instead
 node scripts/check-ui-rules.mjs --fix    # px font sizes to rem, the one change it makes itself
+pnpm exec oxlint --config packages/kit/oxlint.consumers.json <the folders you changed>  # the kit's public entry only
 pnpm --filter @prismshadow/penguin-web typecheck
 pnpm --filter @prismshadow/penguin-web exec vitest run <the test files for what you changed>
 ```
