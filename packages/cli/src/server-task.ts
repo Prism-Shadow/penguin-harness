@@ -236,7 +236,8 @@ export interface WatchTaskOptions {
   renderer?: StreamRenderer;
   /**
    * Prints each question's call before it is asked, and the decision after it: the renderer, when
-   * omitted. A `--json` run renders nothing and still has to show what it asks about.
+   * omitted. A `--json` run renders nothing and still has to show what it asks about, and output
+   * that goes to a file is seen by nobody. The renderer holds still while this one asks.
    */
   asker?: StreamRenderer;
   /**
@@ -389,6 +390,7 @@ export async function watchTask(
       let shown = false;
       const show = (): void => {
         shown = true;
+        if (asker !== renderer) renderer?.setInputHold(true);
         asker?.beginUserPrompt(tc, ev.outside);
       };
       try {
@@ -401,8 +403,7 @@ export async function watchTask(
         if (question.closed !== null) {
           swapped = true;
           if (!shown) return;
-          // The cursor stands behind the question; without a renderer (--json) that is on stderr.
-          (renderer === undefined ? process.stderr : process.stdout).write("\n");
+          asker?.leaveQuestion();
           if (question.closed === "stopped") say(t.approveStopped());
           else if (question.closed !== "over") {
             say(t.approveElsewhere());
@@ -423,6 +424,7 @@ export async function watchTask(
         else say(refused);
       } finally {
         if (shown) asker?.endUserPrompt();
+        if (shown && asker !== renderer) renderer?.setInputHold(false);
       }
     };
     promptChain = promptChain.then(run, run);

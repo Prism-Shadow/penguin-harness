@@ -917,16 +917,19 @@ describe("penguin schedule ls", () => {
 });
 
 describe("an approval nobody here can give", () => {
-  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
+  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. `isTTY`: at one. */
   async function runPiped(argv: string[], piped = "", isTTY = false): Promise<number> {
     const stdin = Object.assign(new PassThrough(), { isTTY, setRawMode: () => {} });
     stdin.write(piped);
     const realStdin = process.stdin;
     Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
+    const outputIsTTY = process.stdout.isTTY;
+    process.stdout.isTTY = isTTY;
     try {
       return await cli(argv);
     } finally {
       Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
+      process.stdout.isTTY = outputIsTTY;
     }
   }
   const run = ["run", "-m", "clean up"];

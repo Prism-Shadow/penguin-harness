@@ -74,7 +74,7 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
-import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
+import { leaveBehind, modeAsks, placeToAsk, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -275,8 +275,6 @@ export function registerRunCommand(run: Command, t: Messages): void {
       }
 
       const out = process.stdout;
-      // Under --json, stdout holds the object alone.
-      const asking = { t, output: json ? process.stderr : out };
       if (!json) {
         out.write(
           `${t.header(
@@ -296,8 +294,15 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const renderer = json ? undefined : new StreamRenderer(out, t);
       // At the terminal; or --approve chose a mode that asks, and the answers are on the input. A
       // rule that asks in one that never does was nobody's choice here: no answer waits there.
-      const asks = hasTerminal() || (opts.approve !== undefined && modeAsks(mode));
-      const asker = renderer ?? (asks ? new StreamRenderer(asking.output, t) : undefined);
+      // Under --json, stdout holds the object alone.
+      const asking = placeToAsk(
+        json ? process.stderr : out,
+        opts.approve !== undefined && modeAsks(mode),
+      );
+      const asker =
+        asking === null || (renderer !== undefined && asking.stream === out)
+          ? renderer
+          : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
       let interrupted = false;
       const onSigint = () => {
@@ -326,7 +331,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           ...(renderer ? { renderer } : {}),
           ...(asker ? { asker } : {}),
           approvalPrompt: (toolCall, { rule, ...asked }) => {
-            if (asks) return promptApproval({ ...asking, ...asked });
+            if (asking !== null) return promptApproval({ t, output: asking.stream, ...asked });
             const tool = toolCall.payload.name;
             asked.show();
             return unasked.stop(
@@ -386,6 +391,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
+        asking?.release();
       }
       if (!json) out.write("\n");
     });
