@@ -672,13 +672,11 @@ A gradient carries the data's shape, a state transition, or — deliberately, an
 emphasis a surface carries; it is never atmosphere, a glow or a wash behind content (owner,
 2026-10-11: "UI 里面使用渐变一定要保持克制"). A surface that must stand apart does it with a flat
 token fill and its rule — Frost's navigation column is frosted glass over one flat field, with no
-wash. The six that stay, each with its job:
+wash. The five that stay, each with its job:
 
 - the running step's label sweep (`ui-activity`, Frost): the one signal that a step is in progress;
 - the streaming reply's veil (`ui-stream`, Frost): the newest lines are the faintest;
 - a chart area's fade towards its baseline (`ui-chart`, a mask): the data's shape;
-- the context bar's hatch past the compaction threshold (`.context-hatch`): room the model has that
-  compaction fires before;
 - the sweep across the brand name in the models page's TokenDance banner (`.banner-shimmer`): a
   deliberate emphasis on the sponsor's name, the one emphasis the banner carries (owner,
   2026-10-12: "这个是着重的"). An emphasis is allowed only like this: asked for, one word, one

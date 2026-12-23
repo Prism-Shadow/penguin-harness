@@ -5647,7 +5647,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextPartToolRequests: "Tool requests",
     contextPartToolResults: "Tool results",
     contextTopTools: "Top 5 tools",
-    contextWindowIs: (n: string): string => `Max context ${n}`,
+    contextFree: "Free space",
+    contextNoToolTraffic: "No tool calls in this context",
+    contextEstimateHint: "The model service reports the total; the parts are estimated by length",
     contextTopToolsHint:
       "Ranked by the context each tool's calls and results occupy (definitions count under “Tool definitions”)",
     contextTopFiles: "Top 5 files",
@@ -5661,11 +5663,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Just compacted — the next request reports the usage, and the composition with it",
     contextBreakdownEmpty: "Nothing in the current context to break down yet",
     contextBreakdownFailed: "Could not read the context composition",
-    contextThresholdCutter: "Compaction threshold",
-    contextThresholdHover: (n: string): string => `Compaction threshold ${n} (drag to adjust)`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold:
-      "Room past the compaction threshold: compaction fires first, so this part is not usable yet",
+    contextThreshold: "Compaction threshold",
+    contextThresholdOff: "Off",
+    contextThresholdMax: "Model maximum",
+    contextThresholdOther: "Other…",
+    contextWindow: "Max context",
     contextThresholdTitle: "Change the compaction threshold",
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
