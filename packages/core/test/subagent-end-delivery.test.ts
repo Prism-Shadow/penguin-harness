@@ -18,7 +18,9 @@
  *   (specs/05-ARCHITECTURE.md, `input_subagent`).
  * - Given that the parent Session ends, nothing is reported.
  *
- * The parent learns of a person's stop once, however it stands to the round: the second half.
+ * A round that ends in the instant such a call returns is still reported once, with its answer.
+ *
+ * The parent learns of a person's stop once, however it stands to the round: the last part.
  *
  * What a poll that sees the end does to the report is background-execution.test.ts's; what a
  * restart recovers is packages/server/test/subagent-restart-recovery.test.ts's.
@@ -70,6 +72,8 @@ class Rounds {
   private readonly ends = new Map<string, (end: RoundEnd) => void>();
   /** Whether a round that is told to stop goes on until the test ends it as `stopped`. */
   slowToStop = false;
+  /** Whether a child says something before it gets to its answer. */
+  speakFirst = false;
   private spawned = 0;
 
   readonly runner: SubagentRunner = {
@@ -84,10 +88,12 @@ class Rounds {
   private handle(sessionId: string): SubagentHandle {
     const ends = this.ends;
     const stopsAtOnce = () => !this.slowToStop;
+    const speaksFirst = () => this.speakFirst;
     return {
       sessionId,
       steer: () => true,
       async *run({ signal }): AsyncGenerator<AmspRecord, RunCutoff | null> {
+        if (speaksFirst()) yield { ...assistantText("so far"), origin: [sessionId] };
         const end = await new Promise<RoundEnd>((resolve) => {
           ends.set(sessionId, resolve);
           signal?.addEventListener("abort", () => stopsAtOnce() && resolve("stopped"), {
@@ -350,6 +356,52 @@ describe.each(ways)("a round %s", (_way, leaveAlone) => {
     await parent.session.dispose();
     expect(parent.signals()).toBe(signaled);
     expect(parent.session.hasPendingBackgroundNotices()).toBe(false);
+  });
+});
+
+/** The model's calls that end with the parent told that the report will come. */
+const HANDED_OVER = {
+  "the user moves the wait on it to the background": { args: {}, yields: "so far" },
+  "the model sends it a message": { args: { prompt: "hurry" }, yields: "steering message queued" },
+};
+
+describe.each(Object.entries(HANDED_OVER))("a round that ends as %s", (_way, { args, yields }) => {
+  const rounds = {
+    "launched in the background": async () => {
+      await parent.call("run_subagent", { prompt: "work", run_in_background: true }).output;
+      return parent.child().sessionId;
+    },
+    "started by a person": () => withPersonsRound(parent),
+  };
+  it.each(
+    Object.entries(rounds).flatMap(([name, start]) =>
+      ends.map((end) => [name, end, start] as const),
+    ),
+  )("is reported once: %s, %s", async (_name, end, start) => {
+    parent.rounds.speakFirst = true;
+    const id = await start();
+    const toolCallId = "handed_over";
+    const records = parent.environment.executeTool({
+      toolCall: toolCall({
+        name: "input_subagent",
+        arguments: JSON.stringify({ subagent_id: id, ...args }),
+        toolCallId,
+      }),
+      approve: async () => "allow",
+    });
+    void turn().then(() => parent.environment.detachToolCall(toolCallId));
+    let ended = false;
+    for await (const record of records) {
+      const { type, output } = record.payload as { type: string; output?: string };
+      if (ended || type !== "partial_tool_call_output" || !output?.includes(yields)) continue;
+      // The call is at its yield while the round comes to its end.
+      ended = true;
+      parent.end(id, end);
+      await turn();
+    }
+    await turn();
+    expect(ended).toBe(true);
+    expect(parent.takeReports()).toMatchObject([REPORT[end]]);
   });
 });
 
