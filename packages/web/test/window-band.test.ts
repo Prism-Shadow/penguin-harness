@@ -25,10 +25,11 @@
  * - Given the bridge on macOS, the shell is told where the top row's line is, for the traffic
  *   lights, whatever page is on screen; an older shell without that call is not called.
  * - Given the bridge on macOS and the page zoomed, the row leaves the traffic lights, which keep
- *   their size, as many of the window's points as at the page's own size, and follows each new
- *   zoom; an older shell, which says no zoom, gets the room of the page's own size; and the
- *   sidebar cannot be narrower than its floor plus what the lights take more, so back and forward
- *   stay on it. Windows, whose controls the page draws, leaves none.
+ *   their size, as many of the window's points as at the page's own size, and zoomed in more, by
+ *   what the first button's focus ring grows with the page; it follows each new zoom; an older
+ *   shell, which says no zoom, gets the room of the page's own size; and the sidebar cannot be
+ *   narrower than its floor plus what the lights take more, so back and forward stay on it.
+ *   Windows, whose controls the page draws, leaves none.
  * - Given no bridge, the top row holds the toggle alone (the browser has its own back and forward),
  *   and nothing drags the window.
  * - Given no Navigation API to ask, back and forward stay available.
@@ -224,14 +225,15 @@ describe("the app window's top row", () => {
     expect(inBand(en.nav.back)).not.toBeNull();
   });
 
-  it("leaves the traffic lights the same room in the window at every zoom", async () => {
+  it("clears the traffic lights and the first button's focus ring at every zoom", async () => {
     const shell = fakeZoom(1);
     fakeBridge("darwin", shell.bridge);
     await mount(h(WindowChrome));
     expect(lightsRoom()).toBe(80);
     for (const zoom of [0.25, 0.5, 1 / 1.2, 1.2, 1.728, 5]) {
       await shell.zoomTo(zoom);
-      expect(lightsRoom() * zoom).toBeCloseTo(80, 6);
+      // The lights end at 76 of the window's points; the ring takes 4 of the page's pixels.
+      expect(lightsRoom() * zoom).toBeCloseTo(76 + Math.max(4, 4 * zoom), 6);
     }
     await unmountAll();
     expect(lightsRoom()).toBeNaN();

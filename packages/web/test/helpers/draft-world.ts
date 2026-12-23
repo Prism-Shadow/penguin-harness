@@ -386,6 +386,7 @@ function Draft() {
     onModelsNeeded: () => {
       modelAsks += 1;
     },
+    ownsDocks: true,
   });
 }
 

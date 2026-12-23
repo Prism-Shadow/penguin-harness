@@ -70,6 +70,9 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   const hostsAppPanel =
     !!workspace?.current &&
     sessionAppPair(workspace.layout)?.session.id === (slot?.id ?? "chat:" + routeSessionId);
+  // The docks on screen are this page's: it has the focus, or a page in its own dock has it, as
+  // after a reload with that page in front.
+  const ownsDocks = paneFocused || hostsAppPanel;
   // The docks' arrangement lives in the dock store (features/dock) — tabs, active tab,
   // sizes, all global and persisted. This page re-renders on any dock change and owns only
   // the stream-driven JUMP COMMANDS the panel bodies consume: each is a fresh object per
@@ -466,14 +469,14 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   );
   // Before the paint: what the docks offer depends on it, and the first frame shows it.
   useLayoutEffect(() => {
-    if (draft || !paneFocused) return;
+    if (draft || !ownsDocks) return;
     setDockConversation({
       projectId: dockSession?.projectId,
       sessionId: dockSession?.sessionId ?? null,
       workspace: dockSession?.workspace ?? null,
       machineId: dockSession?.machineId ?? null,
     });
-  }, [draft, dockSession, paneFocused]);
+  }, [draft, dockSession, ownsDocks]);
 
   // Currently effective model (session state, the model reference comes from the Session DTO): model selection in draft state is handled internally by DraftView.
   const activeModelRef = selected
@@ -487,6 +490,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     ...scope,
     paneFocused,
     hostsAppPanel,
+    ownsDocks,
     dockSession,
     scopedHost,
     routeSessionId,

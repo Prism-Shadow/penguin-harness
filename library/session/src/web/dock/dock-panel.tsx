@@ -56,6 +56,7 @@ import {
   VolumeXIcon,
 } from "lucide-react";
 import {
+  ContextMenuTrigger,
   DockActions,
   DockClose,
   DockContent,
@@ -79,9 +80,11 @@ import {
   AppCrashBoundary,
   DockPanelTitle,
   ListIconButton,
+  RowContextMenu,
   S,
   ScopedPanelSession,
   SessionAppDockBody,
+  TAB_MENU_MARK,
   confirmClose,
   dockPageId,
   pageSessionId,
@@ -105,6 +108,7 @@ import { CoveredPane, useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
+import { dockTabMenu } from "./dock-tab-menu";
 import { usePointerDrag } from "./gesture";
 import { fade, useSwapFade } from "./dock-motion";
 
@@ -117,6 +121,7 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps, CSSProperties } from "react";
+import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import { flushSync } from "react-dom";
 import {
   DOCK_MIN_HEIGHT_PX,
@@ -654,6 +659,24 @@ export function DockPanel({
     const tab = tabs.find((t) => tabKey(t) === key);
     if (tab) closeTab(tab);
   };
+  /** What a right-click on a tab offers: the header's own moves on that tab, and closing. */
+  const tabMenu = (key: string): RowActionItem[] =>
+    dockTabMenu({
+      fullscreen,
+      onFullscreen: () => {
+        if (!fullscreen) selectTab(key);
+        toggleFullscreen();
+      },
+      ...(!merged && !fullscreen ? { moveTo: other, onMove: () => moveTab(key, other) } : {}),
+      onClose: () => closeByKey(key),
+      ...(tabs.length > 1
+        ? {
+            onCloseOthers: () => {
+              for (const tab of tabs) if (tabKey(tab) !== key) closeTab(tab);
+            },
+          }
+        : {}),
+    });
 
   // An open dock with no tabs shows its start page: the "+" menu's choices as destination cards,
   // in its order (the terminal only with a Session to own its shells, the built-in browser only
@@ -815,49 +838,58 @@ export function DockPanel({
       {...stripDragProps}
     >
       {stripTabs.map((tab) => (
-        <KitDockTab
-          key={tab.key}
-          value={tab.key}
-          data-testid="dock-tab"
-          data-tab-id={tab.key}
-          onClose={() => closeByKey(tab.key)}
-          closeLabel={`${S.dock.closeTab}: ${tab.label}`}
-          // A tap in a strip that is not dragged (the merged one) and the keyboard's press land here.
-          {...(tab.badge
-            ? {
-                onClick: tab.badge.onShow,
-                "aria-description": sessionWorkLabel({ kind: "approvals", count: tab.badge.count }),
-              }
-            : {})}
-          className={cn(coarsePointer && "h-8")}
-        >
-          {/* The mark of what waits stands over the icon's place, which the icon keeps: no tab moves
-              as it comes and goes. */}
-          <span aria-hidden className="relative flex shrink-0 [&_svg]:size-3.5">
-            <span className={cn("flex", tab.badge && "invisible")}>
-              <tab.icon />
+        <RowContextMenu key={tab.key} getItems={() => tabMenu(tab.key)}>
+          <ContextMenuTrigger
+            render={
+              <KitDockTab
+                value={tab.key}
+                data-slot="dock-tab-trigger"
+                data-testid="dock-tab"
+                data-tab-id={tab.key}
+                onClose={() => closeByKey(tab.key)}
+                closeLabel={`${S.dock.closeTab}: ${tab.label}`}
+                // A tap in a strip that is not dragged (the merged one) and the keyboard's press land here.
+                {...(tab.badge
+                  ? {
+                      onClick: tab.badge.onShow,
+                      "aria-description": sessionWorkLabel({
+                        kind: "approvals",
+                        count: tab.badge.count,
+                      }),
+                    }
+                  : {})}
+                className={cn(TAB_MENU_MARK, coarsePointer && "h-8")}
+              />
+            }
+          >
+            {/* The mark of what waits stands over the icon's place, which the icon keeps: no tab
+                moves as it comes and goes. */}
+            <span aria-hidden className="relative flex shrink-0 [&_svg]:size-3.5">
+              <span className={cn("flex", tab.badge && "invisible")}>
+                <tab.icon />
+              </span>
+              {tab.badge && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        data-slot="waiting"
+                        className="absolute inset-0 flex items-center justify-center"
+                      />
+                    }
+                  >
+                    <WorkMark kind="approvals" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {sessionWorkLabel({ kind: "approvals", count: tab.badge.count })}
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </span>
-            {tab.badge && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <span
-                      data-slot="waiting"
-                      className="absolute inset-0 flex items-center justify-center"
-                    />
-                  }
-                >
-                  <WorkMark kind="approvals" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  {sessionWorkLabel({ kind: "approvals", count: tab.badge.count })}
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </span>
-          <span className="min-w-0 truncate">{tab.label}</span>
-          {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
-        </KitDockTab>
+            <span className="min-w-0 truncate">{tab.label}</span>
+            {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
+          </ContextMenuTrigger>
+        </RowContextMenu>
       ))}
     </DockTabList>
   );
