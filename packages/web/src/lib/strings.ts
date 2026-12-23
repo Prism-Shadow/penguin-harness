@@ -3639,6 +3639,8 @@ export const zh = {
     oauthCodeRequired: "请粘贴授权页面上显示的授权码。",
     oauthTimedOut: "没有等到授权结果。可以改为手动填写授权码，或重新开始。",
     oauthRetry: "重新开始",
+    /** The key has arrived and only its saving failed: this saves it again. */
+    oauthSaveAgain: "重试",
     oauthErrors: {
       invalid_request: "授权请求被拒绝，请重新开始。",
       code_rejected: "该授权已失效：可能已过期或被用过，请重新开始。",

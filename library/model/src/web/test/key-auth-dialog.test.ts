@@ -9,6 +9,7 @@
  * - Given it waits for the person, when the button is pressed again, then the same address opens and no
  *   second request is made.
  * - Given the server refuses to save a key again since it is saved, then the dialog reports it as saved.
+ * - Given the key arrived and only its saving failed, then the button says Try again: it saves once more.
  * - Given the authorization is gone by then, then the button starts a new one.
  * - Given any refusal the server names, the dialog says it in our words, in both languages.
  * - Given the dialog is closed while it starts, the flow the server opened is cancelled and its tab
@@ -114,7 +115,7 @@ describe("the sign-in of a group whose key the server fetches", () => {
     await answer();
     await settle();
     endpoints.status.mockResolvedValue({ status: "completed", applied: 1 } as never);
-    await click(button(en.models.oauthRetry));
+    await click(button(en.models.oauthSaveAgain));
     await settle();
     expect(document.body.textContent).toContain("Applied");
     expect(document.body.textContent).not.toContain("Raw");
@@ -132,7 +133,7 @@ describe("the sign-in of a group whose key the server fetches", () => {
     );
     await answer();
     await settle();
-    await click(button(en.models.oauthRetry));
+    await click(button(en.models.oauthSaveAgain));
     await settle();
     expect(document.body.textContent).toContain(en.errors.byCode.platform_auth_flow_not_found);
     await click(button(en.models.oauthRetry));

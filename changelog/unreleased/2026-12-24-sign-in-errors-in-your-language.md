@@ -13,3 +13,4 @@ When you connected TokenDance, Penguin Go or ModelScope and something went wrong
 - If you closed the authorization page of Penguin Go or ModelScope, or your browser blocked it, you can open it again while the dialog waits.
 - If the authorization runs out before the key is saved, "Start again" now gets a new one instead of failing the same way.
 - If the key was saved but the answer got lost, the dialog now says that it is saved.
+- If the key arrived but couldn't be saved, the button now says "Try again", since you don't have to authorize again.
