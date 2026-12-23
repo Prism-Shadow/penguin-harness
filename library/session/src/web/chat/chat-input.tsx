@@ -418,7 +418,8 @@ function AgentMenuList({
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        // An input method's own Escape puts back what it was composing, and the list stays.
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
           e.preventDefault();
           e.stopPropagation();
           onDismiss();
