@@ -17,8 +17,9 @@
  * - Content it stands over sideways is marked `data-corner-over`, so a page can leave room at its
  *   end and the last line is never stuck behind the panel. Sideways only: the room itself moves the
  *   content up and down, and must not undo the mark.
- * - There is no corner while an app's window is in front, a dock is full screen, or company mode is
- *   shown, whose pages register no composer.
+ * - There is no corner while an app's window is in front, a dock is full screen, something of the
+ *   page's own is open over it (`data-corner-keep="clear"`: the launcher's shortcuts), or company
+ *   mode is shown, whose pages register no composer.
  */
 import { useEffect, useState } from "react";
 import type { RefObject } from "react";
@@ -138,7 +139,7 @@ function wholeHeight(panel: HTMLElement): number {
   return panel.offsetHeight + (body === null ? 0 : body.scrollHeight - body.clientHeight);
 }
 
-const kept = (main: HTMLElement, how: "always" | "content"): HTMLElement[] =>
+const kept = (main: HTMLElement, how: "always" | "content" | "clear"): HTMLElement[] =>
   [...main.querySelectorAll<HTMLElement>(`[data-corner-keep="${how}"]`)].filter(onScreen);
 const boxesOf = (elements: readonly HTMLElement[]) =>
   elements.map((element) => element.getBoundingClientRect());
@@ -146,6 +147,7 @@ const boxesOf = (elements: readonly HTMLElement[]) =>
 function measure(panel: HTMLElement | null, minHeightRem: number | undefined): PageCorner | null {
   const main = viewport();
   if (main === null || main.querySelector("[data-fullscreen]") !== null) return null;
+  if (kept(main, "clear").length > 0) return null;
   const named = [...areas].filter(onScreen).at(-1);
   const area = named ?? main;
   const obstacles = {

@@ -4,13 +4,14 @@
  *
  * - Given a panel standing in the messages' column, the column is told, so that its last message
  *   can end above the panel; once the panel is gone, it is not.
+ * - Given something of the page's open over it, the panel has no corner until that is closed.
  * - Given a panel beside the column, or one that is hidden, the column is told nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, useRef } from "react";
 import { MemoryRouter } from "react-router";
 import { usePageCorner } from "../src/lib/page-corner";
-import { mount, unmountAll } from "./helpers/dom";
+import { mount, run, unmountAll } from "./helpers/dom";
 
 const at =
   (left: number, top: number, width: number, height: number) => (el: HTMLElement | null) => {
@@ -23,8 +24,10 @@ const at =
 
 function Panel({ hidden }: { hidden: boolean }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  usePageCorner(ref);
+  const corner = usePageCorner(ref);
   return h("div", {
+    id: "panel",
+    "data-placed": corner !== null,
     ref: (el: HTMLDivElement | null) => {
       ref.current = el;
       at(0, 0, 80, 36)(el);
@@ -33,7 +36,7 @@ function Panel({ hidden }: { hidden: boolean }) {
   });
 }
 
-function page(panel: { hidden: boolean } | null, columnWidth = 390) {
+function page(panel: { hidden: boolean } | null, columnWidth = 390, menu = false) {
   return h(
     MemoryRouter,
     null,
@@ -41,10 +44,13 @@ function page(panel: { hidden: boolean } | null, columnWidth = 390) {
       "div",
       { "data-page-viewport": "", ref: at(0, 0, 390, 844) },
       h("div", { id: "messages", "data-corner-keep": "content", ref: at(0, 60, columnWidth, 700) }),
+      menu ? h("div", { "data-corner-keep": "clear", ref: at(330, 300, 56, 56) }) : null,
     ),
     panel === null ? null : h(Panel, panel),
   );
 }
+/** The corner is measured again a moment after the page changes. */
+const settled = () => run(() => new Promise<void>((done) => setTimeout(done, 250)));
 const told = () => document.getElementById("messages")!.hasAttribute("data-corner-over");
 
 beforeEach(() => {
@@ -62,6 +68,18 @@ describe("the content a corner panel stands over", () => {
     expect(told()).toBe(true);
     await rerender(page(null));
     expect(told()).toBe(false);
+  });
+
+  it("has no panel over it while something of the page's is open", async () => {
+    const placed = () => document.getElementById("panel")!.dataset.placed;
+    const { rerender } = await mount(page({ hidden: false }));
+    expect(placed()).toBe("true");
+    await rerender(page({ hidden: false }, 390, true));
+    await settled();
+    expect(placed()).toBe("false");
+    await rerender(page({ hidden: false }));
+    await settled();
+    expect(placed()).toBe("true");
   });
 
   it("is told nothing by a panel beside it, or a hidden one", async () => {
