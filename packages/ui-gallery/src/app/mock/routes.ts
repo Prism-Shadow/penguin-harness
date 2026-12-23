@@ -75,6 +75,7 @@ import type {
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
+  SentMessageResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -1693,6 +1694,11 @@ router
         : {}),
     };
   })
+  // The demo answers every message at once, so none is ever asked after: it has kept no keys.
+  .get("/api/sessions/:sessionId/sent/:messageKey", ({ store, params }): SentMessageResponse => {
+    if (!store.session(params.sessionId!)) notFound("Session");
+    return { keptMs: 0 };
+  })
   .post("/api/sessions/:sessionId/tasks", ({ store, params, body }): unknown => {
     const sessionId = params.sessionId!;
     const row = store.session(sessionId);
@@ -1837,6 +1843,8 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
+  // Each message to the demo is answered at once, so nobody has to ask what became of one.
+  .get("/api/sessions/:sessionId/sent/:messageKey", () => ({ keptMs: 0 }))
   // No demo run hands a message back, so there is none to read.
   .get("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "This message is no longer waiting for the composer."),

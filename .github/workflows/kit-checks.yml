@@ -10,15 +10,14 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   verify:
     if: github.repository == 'mizorewww/penguin-harness'
     name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ matrix.suite }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
+        id: setup
         with:
           build: ${{ matrix.build && '@prismshadow/penguin-server...,./plugins/**' || '' }}
           # It downloads while the build runs.
@@ -89,9 +89,17 @@ jobs:
           pnpm --filter @prismshadow/penguin-web typecheck
           pnpm --filter @prismshadow/penguin-ui-gallery typecheck
 
+      # A failure above does not hide one in the next two steps.
       - name: Test UI compatibility
-        if: matrix.suite == 'Types and app'
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.suite == 'Types and app' }}
         run: pnpm --filter @prismshadow/penguin-ui test
+
+      # The other suites that read the UI's sources, themes or components: a minute in all.
+      - name: Test what else a UI change can break
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.suite == 'Types and app' }}
+        run: |
+          pnpm --no-bail --filter @prismshadow/penguin-ui-gallery --filter @prismshadow/penguin-desktop --filter @prismshadow/penguin-docs --filter @prismshadow/penguin-landing --filter @prismshadow/penguin-theme-pack --filter @penguinharness/task-manager test
+          pnpm --filter @prismshadow/penguin-server exec vitest run test/themes.test.ts
 
       # Its last step refuses CSS it cannot place; only the production build takes it. The run
       # makes it once, here, where the browser specs below use it.
@@ -115,18 +123,13 @@ jobs:
         if: matrix.suite == 'Gallery'
         run: pnpm --filter @prismshadow/penguin-ui-gallery build
 
-      - name: Test interactions, themes and Gallery snapshots
+      - name: Test interactions and themes
         if: matrix.suite == 'Gallery'
         env:
           GALLERY_SERVE: build
-        # A trace costs a picture a third of its time, so only the repeat of a failed one records
-        # it. A picture that passes on the repeat is named in the run's summary.
-        run: |
-          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2
-          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=4 --max-failures=10 --retries=1 --trace=on-first-retry --reporter=list,./e2e/repeated-reporter.mjs
+        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2
 
-      # Also those of a picture that passed on the repeat.
-      - name: Preserve failed comparisons and traces
+      - name: Preserve failures and traces
         if: ${{ !cancelled() && matrix.suite == 'Gallery' }}
         uses: actions/upload-artifact@v4
         with:
@@ -143,5 +146,84 @@ jobs:
           path: |
             packages/web/test-results/
             packages/web/e2e-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Draws every page of the demo app and compares it with the set of the commit before. On the line
+  # it also keeps its own set, for the branches that join that commit.
+  pictures:
+    if: github.repository == 'mizorewww/penguin-harness'
+    name: Pictures
+    # Named, since another system draws text a little differently.
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-Pictures
+      # A set that is being drawn on the line is finished.
+      cancel-in-progress: ${{ github.ref_name != 'ui-rewrite' && github.ref_name != 'kit/next' }}
+    permissions:
+      contents: read
+      # To read the other set, which another run has kept.
+      actions: read
+    env:
+      PENGUIN_BUILD_JS_ONLY: "1"
+      GALLERY_SERVE: build
+      GALLERY_SET: ${{ github.workspace }}/packages/ui-gallery/test-results/set
+      LINE: ${{ github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          build: "@prismshadow/penguin-server...,./plugins/**"
+          # It downloads while the build runs.
+          alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium
+      - run: pnpm --filter @prismshadow/penguin-ui-gallery build
+
+      - name: Draw every page
+        id: draw
+        # A trace costs a picture a third of its time, so only the repeat of a failed one records
+        # it. A page drawn only on the repeat is named in the run's summary.
+        # One page for each deliberate fault; every page when the comparison itself is not the
+        # line's.
+        run: |
+          GALLERY_FAULTS=all
+          for line in kit/next ui-rewrite; do
+            if git fetch --quiet --depth=1 origin "$line" && git diff --quiet FETCH_HEAD -- packages/ui-gallery/e2e/kit-snapshots.spec.mjs packages/ui-gallery/scripts/{compare-pictures,picture-breaks,still-picture}.mjs; then GALLERY_FAULTS=; fi
+          done
+          export GALLERY_FAULTS
+          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=4 --max-failures=10 --retries=1 --trace=on-first-retry --reporter=list,./e2e/repeated-reporter.mjs --output=test-results/pictures
+
+      - name: Compare them with those of the commit before
+        id: compare
+        if: ${{ !cancelled() && steps.draw.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node packages/ui-gallery/scripts/check-pictures.mjs "$GALLERY_SET" packages/ui-gallery/test-results/gallery-changed.html
+
+      # Not after a red comparison: the next push would be compared with the fault and pass.
+      - name: Keep the line's set
+        if: ${{ !cancelled() && steps.draw.outcome == 'success' && steps.compare.outcome == 'success' && env.LINE == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-set
+          path: ${{ env.GALLERY_SET }}
+          retention-days: 14
+      - name: Keep the pages that changed, before and after
+        id: changed
+        if: ${{ !cancelled() && hashFiles('packages/ui-gallery/test-results/gallery-changed.html') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: packages/ui-gallery/test-results/gallery-changed.html
+          # Not zipped, GitHub opens it in the browser.
+          archive: false
+          retention-days: 7
+      - name: Link them in the summary
+        if: ${{ !cancelled() && steps.changed.outcome == 'success' }}
+        run: echo "[Before and after](${{ steps.changed.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the traces of pages that could not be drawn
+        if: ${{ !cancelled() && steps.draw.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-traces
+          path: packages/ui-gallery/test-results/pictures
           if-no-files-found: ignore
           retention-days: 7

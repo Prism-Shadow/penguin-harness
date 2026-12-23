@@ -263,6 +263,8 @@ export abstract class AgentState {
   abstract readonly deletingAgents: Set<string>;
   abstract readonly deletingSessions: Set<string>;
   abstract readonly agentGenerations: Map<string, number>;
+  /** Changes to kept messages' rows that are still to be written, by message id. */
+  abstract readonly owedRows: Map<string, OwedRow>;
   /** The live fragment log. */
   abstract readonly liveTail: LiveTail;
   /** The generation working on this state right now; every generation points it at itself when it takes the state over. */
@@ -316,7 +318,8 @@ export interface QueuedMessage {
   /** The timestamp of the message's own record: a Task's input keeps it in the Trace. */
   sentAt: string;
   /**
-   * When a run was given the message; null while it waits. A row left behind with a time set
+   * When a run was given the message; null while it waits. Steering has "steering" until it is
+   * delivered, and its record's time from then on. A row left behind with a value set
    * belongs to a run the process did not outlive: whether the message counts as sent is the
    * Trace's to say (SessionManager.settleQueued).
    */
@@ -337,12 +340,16 @@ export abstract class QueuedMessages {
     sender: string | null;
     recall: RecallStore;
     sentAt: string;
+    takenAt: string | null;
   }): void;
   /** Oldest first. */
   abstract listBySession(sessionId: string): QueuedMessage[];
   abstract setTaken(id: string, takenAt: string | null): void;
   abstract remove(id: string): void;
 }
+
+/** What the row of a kept message should be: gone, or given to a run at that time (null: waiting). */
+export type OwedRow = "gone" | { takenAt: string | null };
 
 /** One queued follow-up task (`queueIfBusy`): the task input, held until the session is idle. */
 export interface QueuedFollowUp {
