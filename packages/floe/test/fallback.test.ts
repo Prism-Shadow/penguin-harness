@@ -151,7 +151,7 @@ describe("a run that did not improve", () => {
 describe("a run in rounds", () => {
   const run = (rest: string, lang: "en" | "zh" = "en"): string =>
     toFallback(
-      `<Evolution phase="done" agent={{from: 4, to: 4}} versions={["First", "Round 1", "Round 2"]} ${rest} />`,
+      `<Evolution ${rest} ${/phase=/.test(rest) ? "" : 'phase="done"'} ${/agent=/.test(rest) ? "" : "agent={{from: 4, to: 4}}"} versions={["First", "Round 1", "Round 2"]} />`,
       { lang },
     );
   const total = (...values: number[]): string =>
@@ -167,6 +167,30 @@ describe("a run in rounds", () => {
     expect(text).toContain("- Floor: two thirds → one half");
     // The change is that of the result in use, not of the last round.
     expect(text).toContain("| **Total** | 60 / 100 | 88 / 100 | 70 / 100 | +28 |");
+  });
+
+  it("hands over a better result without a word on the version, and without calling itself running", () => {
+    const text = run(
+      `phase="verify" best="Round 1" rejected={["Round 2"]} ${total(60, 88, 70)}
+  better={[{what: "Floor", before: "two thirds", after: "one half"}]}`,
+    );
+    expect(text).toContain("**The gain is confirmed (60 → 88 / 100). The next step is to check");
+    expect(text).toContain("- Floor: two thirds → one half");
+    expect(text).toContain("The judges scored without knowing");
+    expect(text).not.toMatch(/running|v4/);
+  });
+
+  it("then says only what became of the version, and why", () => {
+    const after = (rest: string): string => run(`best="Round 2" ${rest}`).split("\n")[0]!;
+    expect(after('outcome="improved" agent={{from: 4, to: 5}} check={{from: 64, to: 87}}')).toBe(
+      "**The Agent moved up from v4 to v5.**",
+    );
+    expect(after('outcome="rolled_back" check={{from: 87, to: 64}}')).toBe(
+      "**The Agent stays on v4. What worked here did not help on another task, so it was not saved.**",
+    );
+    expect(after('outcome="rolled_back"')).toBe(
+      "**The Agent stays on v4. The check of what worked here was not finished, so it was not saved.**",
+    );
   });
 
   it("gives one score where the first result stands", () => {

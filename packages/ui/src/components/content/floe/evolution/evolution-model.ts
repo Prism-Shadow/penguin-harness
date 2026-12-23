@@ -6,7 +6,7 @@
  * reasons in themselves; anything else that kept a version out (two judges who did not agree,
  * say) is only "not confirmed". A value the report does not give stays unknown, never zero.
  */
-import { betterOnly, evolutionVersions } from "@prismshadow/floe";
+import { betterOnly, evolutionPart, evolutionVersions, whyNotSaved } from "@prismshadow/floe";
 import type {
   FloeEvolutionCheck,
   FloeEvolutionProps,
@@ -15,7 +15,8 @@ import type {
   FloeLang,
 } from "@prismshadow/floe";
 
-export type EvolutionState = "running" | "improved" | "kept" | "rolled_back";
+/** `result`: the better result is with the reader, and the version is still to be decided. */
+export type EvolutionState = "running" | "result" | "improved" | "kept" | "rolled_back";
 export type EvolutionReason = "not_higher" | "check" | "not_confirmed";
 export type EvolutionStage = "baseline" | "review" | "optimize" | "verify";
 
@@ -40,6 +41,10 @@ export interface EvolutionView {
   reason?: EvolutionReason;
   /** The reader has a better result although the Agent stayed as it was. */
   betterOnly: boolean;
+  /** Why the lesson of that result was not kept, where the report shows it. */
+  notSaved?: "worse" | "unfinished";
+  /** An earlier report of the same run has the result; this one tells only of the version. */
+  versionOnly: boolean;
   /** The entries are rounds the run named itself, not versions of the Agent. */
   rounds: boolean;
   /** The total before and after: after is the result in use, or an older run's last attempt. */
@@ -91,7 +96,14 @@ export function checkHeld(check: FloeEvolutionCheck | undefined): boolean | unde
 }
 
 export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): EvolutionView {
-  const state: EvolutionState = props.phase === "done" ? (props.outcome ?? "running") : "running";
+  const part = evolutionPart(props);
+  const state: EvolutionState =
+    part === "result"
+      ? "result"
+      : props.phase === "done"
+        ? (props.outcome ?? "running")
+        : "running";
+  const notSaved = whyNotSaved(props);
   const total = totalScore(props.scores);
   const versions = evolutionVersions(props, lang);
   // A report that does not name its best result: the last attempt decided a run that was rolled
@@ -119,6 +131,8 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
     shownIndex,
     inUse: props.best ?? (state === "rolled_back" ? 0 : shownIndex),
     betterOnly: betterOnly(props),
+    versionOnly: part === "version",
+    ...(notSaved !== undefined ? { notSaved } : {}),
     rounds: versions.some(({ round }) => round !== undefined),
     versions,
     ...(line ? { total: line } : {}),
@@ -135,7 +149,7 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
       testPossible: criteria.length === 0 || criteria.some((score) => !score.judged),
     };
   }
-  if (props.phase !== "done") view.stage = props.phase;
+  if (state === "running" && props.phase !== "done") view.stage = props.phase;
   if (state === "rolled_back") {
     // Where the first result stays in use, the rounds after it say whether any scored higher.
     const reached =

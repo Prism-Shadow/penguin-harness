@@ -386,7 +386,13 @@ export interface FloeEvolutionVersion {
   reason?: string;
 }
 
-/** A run of Self-Evolution Mode. A value that is not known is absent, never zero. */
+/**
+ * A run of Self-Evolution Mode. A value that is not known is absent, never zero.
+ *
+ * A run that confirmed a gain speaks twice: `verify` with `best`, the scores and what is better,
+ * as soon as the reader can have the result; later `done` without scores, for what became of the
+ * version (`evolutionPart`). A run may also end with one report that holds everything.
+ */
 export interface FloeEvolutionProps {
   phase: FloeEvolutionPhase;
   /** Only when `phase` is `done`. */
