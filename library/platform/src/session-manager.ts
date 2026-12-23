@@ -3112,7 +3112,11 @@ export class SessionManager {
     for (const entry of this.entries.values()) {
       const background = backgroundTaskCounts(entry.session);
       if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
-      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      // Only a person's are kept for the composer (keepQueued). What switches add to one stands
+      // behind the person's own record, so the first record tells whose it is.
+      work.messages += [...entry.followUps, ...entry.pendingSteering].filter((m) =>
+        isHumanInput(m.input.slice(0, 1)),
+      ).length;
       work.commands += background.processes;
     }
     return work;

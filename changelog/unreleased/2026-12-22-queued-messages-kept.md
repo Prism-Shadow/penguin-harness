@@ -15,4 +15,5 @@ A message is on disk before the server says it has it. When the server stops bef
 - A message that a run was given just before the stop is looked up in the Trace. It comes back only when the Trace does not hold it, so it is never sent twice.
 - Several messages that come back at once now keep their order in the composer. They used to be reversed.
 - `GET /api/sessions/:id/sent/:messageKey` also finds such a message after a restart, so a page that never got the answer doesn't offer it a second time.
+- The desktop app's question before it quits says that waiting messages will be back in their message boxes. It counts a person's messages only.
 - Inputs the server sends for itself, such as a schedule's, are not kept. `penguin` in the terminal does not show returned messages; they wait for the Web App.
