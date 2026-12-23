@@ -21,7 +21,6 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect } from "@playwright/test";
-import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -190,11 +189,16 @@ test.describe("search palette", () => {
 
   test("a late answer joins below the lit row, which Enter opens", async ({ page }) => {
     // The file's name starts with the word, so it would come first; its answer is held back.
-    const isSearch = (call) => /\/search\?workspace=/.test(call.path);
+    // It is a plain request, which the next keystroke can end.
     let land;
     const held = new Promise((done) => (land = done));
-    const socket = await watchSocket(page);
-    socket.answerLate(isSearch, () => held);
+    let searches = 0;
+    await page.route(/\/search\?workspace=/, async (route) => {
+      searches += 1;
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    });
     await page.reload();
     await expect(page.getByText("Plan the spring regatta").first()).toBeVisible();
     await openPalette(page);
@@ -202,7 +206,7 @@ test.describe("search palette", () => {
     const lit = row(page, "Chart the northern harbour");
     await expect(lit).toHaveAttribute("aria-selected", "true");
     const { y } = await lit.boundingBox();
-    await expect.poll(() => socket.calls.filter(isSearch).length).toBeGreaterThan(0);
+    await expect.poll(() => searches).toBeGreaterThan(0);
     await expect(row(page, "harbour-map.ts")).toHaveCount(0);
     land();
     await expect(row(page, "harbour-map.ts")).toBeVisible();
