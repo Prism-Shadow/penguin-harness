@@ -424,6 +424,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Left / Right | Move the focused compaction threshold marker by 1,000 Tokens (10,000 with Shift) |
 | Ctrl+Alt+S | Open **Search chats** in the sidebar |
 | Ctrl+Alt+N | Start a new chat |
+| Ctrl+, | Open **Settings** (on a Mac, in the desktop app) |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
 | Ctrl+Shift+F | Find in every area on screen |
 | Ctrl+Alt+1 | Show or hide the sidebar |
@@ -434,7 +435,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+` | Close the focused terminal, after confirmation |
 | Ctrl+S | Save in the Files panel's editor or the handbook |
 
-On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts).
+On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
 
 ## Limits
 

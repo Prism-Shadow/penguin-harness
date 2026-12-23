@@ -466,6 +466,7 @@ export const en: Strings = {
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
       "editor.save": "Save",
+      "settings.open": "Open Settings",
     },
     groups: {
       general: "General",

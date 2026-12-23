@@ -8,22 +8,28 @@
  * that ratio's share of the column, clamped between the dock's own minimum and a ceiling. The
  * ceiling keeps the conversation row whole: the composer at its full height, measured, so the dock
  * gives way as the composer grows with its text, attachments or queued messages, and a strip of
- * messages above it tall enough for the floating controls that ride that strip. When the column
- * is too short for all three, the strip gives way first, then the dock's own minimum; the composer
- * never does. The explicit fullscreen control can cover it.
+ * messages above it tall enough to read. When the column is too short for all three, the dock
+ * gives way first, down to its row of tabs; then the strip; the composer never does. On a touch
+ * screen the dock keeps its own minimum, a few rows a finger can hit, and the strip gives way: a
+ * phone's panel is what the user has just opened. The explicit fullscreen control can cover it.
  */
-import { LAUNCHER_BODY_MIN_HEIGHT } from "./launcher-geometry";
 
 /** The share of the chat page column the stored height ratio may reach. */
 export const DOCK_RATIO_MAX = 0.85;
-/** The bottom dock's own minimum height (px), kept until the composer needs the room. */
+/** The bottom dock's own minimum height (px), kept until the conversation needs the room. */
 export const DOCK_MIN_HEIGHT_PX = 140;
 /**
- * The least height the message list keeps above the composer while the bottom dock is docked
- * (px). The floating controls riding the list stay inside it: the launcher ball with its caption,
- * the tallest of them, and the back-to-bottom button over the list's bottom edge.
+ * The dock's row of tabs with its two edges, at the largest text size (px): what is left of a dock
+ * that has given way. Its tabs, its full screen and its close stay in reach.
  */
-export const CONVERSATION_MIN_HEIGHT_PX = LAUNCHER_BODY_MIN_HEIGHT;
+export const DOCK_BAR_HEIGHT_PX = 46;
+/**
+ * The least height the message list keeps above the composer while the bottom dock is docked
+ * (px): some five lines clear of the fade at both ends. The floating controls riding the list fit
+ * inside it with room to spare (LAUNCHER_BODY_MIN_HEIGHT, the launcher ball with its caption, is
+ * the tallest of them).
+ */
+export const CONVERSATION_MIN_HEIGHT_PX = 180;
 
 /** The measurements the bottom dock's height is decided from (px). */
 export interface BottomDockSpace {
@@ -36,16 +42,20 @@ export interface BottomDockSpace {
   area: number;
   /** The composer's height: the part of the row the docked dock never covers. */
   composer: number;
+  /** Whether a finger is what points here (`pointer: coarse`). */
+  touch: boolean;
 }
 
 /**
  * The tallest the bottom dock is drawn while docked (px): what the area leaves once the composer
- * and the message strip have their room, never less than the dock's minimum while the composer
- * leaves that much, and never more than the ratio's ceiling. The boundary drag stops here.
+ * and the message strip have their room, never less than the dock's row of tabs (its minimum, for
+ * a finger) while the composer leaves that much, and never more than the ratio's ceiling. The
+ * boundary drag stops here.
  */
-export function bottomDockMaxHeight({ host, area, composer }: BottomDockSpace): number {
+export function bottomDockMaxHeight({ host, area, composer, touch }: BottomDockSpace): number {
   const room = Math.max(0, area - composer);
-  const ceiling = Math.max(room - CONVERSATION_MIN_HEIGHT_PX, Math.min(DOCK_MIN_HEIGHT_PX, room));
+  const least = Math.min(touch ? DOCK_MIN_HEIGHT_PX : DOCK_BAR_HEIGHT_PX, room);
+  const ceiling = Math.max(room - CONVERSATION_MIN_HEIGHT_PX, least);
   return Math.floor(Math.min(DOCK_RATIO_MAX * host, ceiling));
 }
 
