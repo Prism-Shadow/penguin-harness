@@ -31,12 +31,13 @@ vi.mock("node:fs/promises", async (original) => {
   return { ...fs, default: fs };
 });
 
-/** The command lines of the processes that were started, in order. */
+/** What the commands echo, in the order they were started. Windows also starts a taskkill for each. */
 const started = vi.hoisted(() => [] as string[]);
 vi.mock("node:child_process", async (original) => {
   const real = await original<typeof import("node:child_process")>();
   const spawn = (...args: Parameters<typeof real.spawn>): ReturnType<typeof real.spawn> => {
-    started.push(args[1].join(" "));
+    const command = /echo (\w+)/.exec(args[1].join(" "));
+    if (command) started.push(command[1]!);
     return real.spawn(...args);
   };
   return { ...real, spawn };
@@ -135,8 +136,7 @@ describe("a command in a directory whose disk does not answer", () => {
     await run(session(tmp), { cmd: "echo elsewhere" });
     diskIsBack();
     await Promise.all(turn);
-    const order = started.map((line) => /echo (\w+)/.exec(line)?.[1]);
-    expect(order).toEqual(["elsewhere", "first", "second"]);
+    expect(started).toEqual(["elsewhere", "first", "second"]);
   });
 
   it("does not start once the call was stopped meanwhile", async () => {
