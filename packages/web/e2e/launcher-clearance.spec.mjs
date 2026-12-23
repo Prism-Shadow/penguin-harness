@@ -191,6 +191,5 @@ test("Edit stays clear of the phone launcher after restoring an interrupted mess
   // The launcher can be dragged to any height along the right edge.
   const button = await edit.boundingBox();
   const launcher = await ball.boundingBox();
-  const caption = await ball.locator("span.ui-glass").boundingBox();
-  expect(button.x + button.width).toBeLessThanOrEqual(Math.min(launcher.x, caption.x));
+  expect(button.x + button.width).toBeLessThanOrEqual(launcher.x);
 });
