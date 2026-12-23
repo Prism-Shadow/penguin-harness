@@ -18,11 +18,14 @@
 - 组内各模型的 key 不相同时，什么都不移动，各自保留自己的 key。
 - 已有 key 的分组、base URL 指向其他主机的模型，以及 **Custom** 的所有模型保持原样。
 - 组内没有 key 的模型正在使用服务器环境变量里的另一把 key、不带 key 也能调用（如未设 key 的 vLLM 服务器），或其请求发往与带 key 模型不同的主机时，该分组同样保持原样。
-- 文件里的注释、未知字段和顺序不变。写入是原子的；中断的启动会在下次完成移动，重复执行不再改变任何内容。无法这样编辑的文件保持原样。
+- 0.2.15 之前的文件没有 `[providers]` 表，遵循同样的规则。加载这样的文件时，仍会移动组内模型共用的 base URL 与协议，但不再移动 key：key 等到服务器启动时再处理。
+- 文件里的注释、未知字段和顺序不变。写入是原子的；中断的启动会在下次完成移动，重复执行不再改变任何内容。服务器启动期间保存的改动会保留。无法这样编辑的文件保持原样。
 
 ### 你需要做什么
 
 无需任何操作。要让某个模型重新使用自己的 key，在模型配置里填写它并选择**仅此模型**。
+
+服务器首次以本版本启动之前，用 `penguin config model add --api-key-scope model` 存下的 key，若符合上述规则，会在那次启动时移到分组。之后再存一次即可留在该模型上。
 
 ### 退回早期版本
 
@@ -30,4 +33,4 @@
 
 ### 保留期限
 
-保留到 1.0。准备 1.0 的人删除 `library/project/src/provider-key-migration.ts` 及其子路径导出与测试、`ProjectConfigService.migrateStoredConfigs` 中的对应一项，以及 server `services/project-service.ts` 中的 `PROVIDER_KEYS_MIGRATION` 一行。core 的 `state/provider-keys.ts` 保留：**恢复默认**使用它。
+保留到 1.0。准备 1.0 的人删除 `library/project/src/provider-key-migration.ts` 及其子路径导出与测试、`ProjectConfigService.migrateStoredConfigs` 中的对应一项，以及 server `services/project-service.ts` 中的 `PROVIDER_KEYS_MIGRATION` 一行。`library/project/src/provider-keys.ts` 保留：**恢复默认**使用它。

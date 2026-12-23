@@ -18,11 +18,14 @@ Earlier versions stored a key typed on a model on that model alone. [New keys go
 - When the models of a group hold different keys, nothing moves: each keeps its own.
 - A group that already has a key, a model whose base URL is on another host, and every model of **Custom** keep what they have.
 - A group also stays as it is when a model without a key uses a different key from the server's environment, works without one (such as an open vLLM server), or sends its requests to another host than the models with one.
-- Comments, unknown fields and the order of the file stay. The write is atomic; a start that is cut short finishes the move next time, and a second run changes nothing. A file that cannot be edited this way is left as it is.
+- Files from before 0.2.15, which have no `[providers]` table, follow the same rules. Loading such a file still moves the base URL and the protocol that all models of a group share, but no longer their key: that waits for the server's start.
+- Comments, unknown fields and the order of the file stay. The write is atomic; a start that is cut short finishes the move next time, and a second run changes nothing. A change saved to the file while the server starts is kept. A file that cannot be edited this way is left as it is.
 
 ### What you need to do
 
 Nothing. To give a model its own key again, type it in the model's settings and choose **This model only**.
+
+A key stored with `penguin config model add --api-key-scope model` before the server's first start on this version is moved to the group at that start, if the rules above allow it. Store it again afterwards to keep it on the model.
 
 ### Going back to an earlier version
 
@@ -30,4 +33,4 @@ Nothing. To give a model its own key again, type it in the model's settings and 
 
 ### Lifetime
 
-Kept until 1.0. Whoever prepares 1.0 removes `library/project/src/provider-key-migration.ts` with its subpath export and its test, its entry in `ProjectConfigService.migrateStoredConfigs`, and the `PROVIDER_KEYS_MIGRATION` line in the server's `services/project-service.ts`. Core's `state/provider-keys.ts` stays: **Restore defaults** uses it.
+Kept until 1.0. Whoever prepares 1.0 removes `library/project/src/provider-key-migration.ts` with its subpath export and its test, its entry in `ProjectConfigService.migrateStoredConfigs`, and the `PROVIDER_KEYS_MIGRATION` line in the server's `services/project-service.ts`. `library/project/src/provider-keys.ts` stays: **Restore defaults** uses it.
