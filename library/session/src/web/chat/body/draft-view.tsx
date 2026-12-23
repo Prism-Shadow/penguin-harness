@@ -1347,6 +1347,7 @@ export function DraftView({
   );
   const contextWindow = modelInfo?.contextWindow;
   const vision = modelInfo?.vision !== false;
+  const audio = modelInfo?.audio === true;
 
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and a notice over the box says so, with the way to the Default model settings dialog for
@@ -1495,6 +1496,7 @@ export function DraftView({
         {...(contextWindow !== undefined ? { contextWindow } : {})}
         contextNow={0}
         vision={vision}
+        audio={audio}
         approvalMode={shownMode}
         {...(shownMode === null && (target.failed || here.failed)
           ? { onReadPermission: defaultsFailed ? retryDefaults : reloadTarget }

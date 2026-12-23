@@ -25,7 +25,7 @@ import type { AttachmentTray, TraySnapshot } from "@prismshadow/penguin-web/inte
 
 import { PaneState } from "./body/transcript-parts";
 
-const NO_FILES: TraySnapshot = { images: [], files: [] };
+const NO_FILES: TraySnapshot = { images: [], audio: [], files: [] };
 const never = () => () => {};
 
 export function GoneConversation({

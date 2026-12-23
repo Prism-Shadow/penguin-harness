@@ -65,8 +65,11 @@ import {
 import {
   S,
   TEXT_ONLY_BOX,
+  currentPlatform,
+  isSendShortcut,
   refusePastedFiles,
   useOutsideWords,
+  useSendShortcut,
   type OutsideWords,
 } from "@prismshadow/penguin-web/internal";
 
@@ -151,6 +154,7 @@ export function ChannelComposer({
   /** The `start:query` token Escape dismissed the panel for; typing on changes the token and reopens it. */
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const sendShortcut = useSendShortcut();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   /** The composer's text frame: what the mention list is anchored to. */
@@ -333,14 +337,13 @@ export function ChannelComposer({
         setHighlight((h) => (h - 1 + suggestions.length) % suggestions.length);
         return;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
         e.preventDefault();
         if (active) pick(active);
         return;
       }
     }
-    // Enter otherwise sends through the PromptInput's own submit (Shift+Enter breaks the
-    // line, an IME's accepting Enter does neither).
+    // The Enter that sends (`sends`, below) does so through the PromptInput's own submit.
   };
 
   // A copy or a cut of text that holds mentions writes the clipboard itself: the browser keeps
@@ -492,6 +495,7 @@ export function ChannelComposer({
             onDrop={(e) => expectClip("insertFromDrop", e.dataTransfer)}
             onScroll={syncLayer}
             onKeyDown={onKeyDown}
+            sends={(e) => isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform())}
             onBlur={() => {
               if (panelOpen) setDismissed(tokenKey);
             }}

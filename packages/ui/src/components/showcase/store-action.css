@@ -1,0 +1,53 @@
+/* Keep the button and its glyph still. Sweep the fill down for Install and to the right
+   for Open and progress. The overlay controls opacity independently of the theme ink. */
+button[data-plugin-action] {
+  --_sweep: 2.5rem 0;
+  position: relative;
+  transition: none;
+  scale: none;
+}
+
+button[data-plugin-action="install"] {
+  --_sweep: 0 2.5rem;
+}
+
+/* Open also carries its label in the detail. Sweep across the full word. */
+button[data-plugin-action="open"]:has(> span) {
+  --_sweep: 6rem 0;
+}
+
+/* Leave room for the focus ring when the Agent chooser pushes Install below the fold. */
+button[data-plugin-action="install"][data-guide-install] {
+  scroll-margin-block: calc(2 * var(--ui-space-unit));
+}
+
+button[data-plugin-action]:enabled {
+  opacity: 1;
+}
+
+button[data-plugin-action]:enabled::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.16;
+  box-shadow: inset 0 0 currentColor;
+}
+
+button[data-plugin-action]:enabled:is(:hover, :focus-visible, :active)::before {
+  box-shadow: inset var(--_sweep) currentColor;
+}
+
+button[data-plugin-action]:enabled:active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) button[data-plugin-action]:enabled {
+    transition: background-color var(--ui-dur-fast) var(--ui-ease-out);
+  }
+  :root:not([data-motion="reduced"]) button[data-plugin-action]:enabled:not(:active)::before {
+    transition: box-shadow var(--ui-dur-base) var(--ui-ease-in-out);
+  }
+}

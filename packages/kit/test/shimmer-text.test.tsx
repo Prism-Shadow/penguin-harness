@@ -7,15 +7,17 @@
  *   running line finds it.
  * - Given a line cut while it runs, the pointer over it finds the whole text as its title: the text
  *   layer is what is cut then, and the band around it runs past both ends of the line.
+ * - Given a running group's head in a narrow row, its clock stays on the line beside a short title:
+ *   the room is reckoned from the words, not from the band.
  */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Attachment, AttachmentTitle } from "../src/components/attachment"
 import { MarkerContent } from "../src/components/marker"
 import { PlanStepTitle, PlanTitle } from "../src/components/plan"
 import { ToolTitle } from "../src/components/tool"
-import { TraceLine, TraceTitle } from "../src/components/trace"
+import { TraceCollapsible, TraceCollapsibleTrigger, TraceLine, TraceMeta, TraceTitle } from "../src/components/trace"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -95,4 +97,42 @@ it("gives a line cut while it runs its whole text as the title, and no other", a
   size(text, 100, 240)
   await pointAt()
   expect(title.title).toBe("Running every test of the workspace")
+})
+
+it("keeps a running group's clock beside a short title in a narrow row", () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList)
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(60)
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300)
+  // A range that holds the band is as wide as the band.
+  Range.prototype.getBoundingClientRect = function () {
+    const held = this.startContainer as Element
+    return { width: held.querySelector("[data-shimmer]") ? 400 : 60 } as DOMRect
+  }
+  try {
+    render(
+      <TraceCollapsible variant="group">
+        <TraceCollapsibleTrigger>
+          <TraceLine status="running">
+            <TraceTitle>Thinking</TraceTitle>
+            <TraceMeta>6s</TraceMeta>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+      </TraceCollapsible>
+    )
+    const line = host.querySelector("[data-slot=trace-line]")!
+    expect(line.hasAttribute("data-has-meta")).toBe(true)
+    expect(line.hasAttribute("data-meta-wrap")).toBe(false)
+  } finally {
+    delete (Range.prototype as Partial<Range>).getBoundingClientRect
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
 })
