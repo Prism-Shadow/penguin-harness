@@ -473,6 +473,8 @@ export * from "./lib/shortcuts/store";
 export * from "./lib/usage-controls";
 export * from "./state/background";
 export * from "./state/theme-entries";
+export * from "./lib/own-theme";
+export { readBaseLook, readablePaint } from "./lib/own-theme-paint";
 export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";

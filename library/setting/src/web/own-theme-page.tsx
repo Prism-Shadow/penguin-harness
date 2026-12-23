@@ -1,0 +1,487 @@
+/**
+ * Settings → Appearance → Customize: a theme of the reader's own. It starts from the theme the
+ * page wears and changes a few values of it: four colours in light and in dark, the fonts, the
+ * corners and the spacing. The page wears it while it is edited, in the mode being edited, and
+ * goes back to what it wore when the reader leaves without saving. Every row that differs from the
+ * base has its own way back.
+ */
+import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import { useNavigate } from "react-router";
+import {
+  Button,
+  ColorPicker,
+  ColorPickerContent,
+  ColorPickerTrigger,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldError,
+  FieldLabel,
+  Input,
+  Segmented,
+  SegmentedItem,
+  Slider,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess, useUnsavedChanges } from "@prismshadow/penguin-ui";
+import {
+  OWN_FONT_KINDS,
+  type OwnFont,
+  type OwnFontKind,
+  type OwnFonts,
+} from "@prismshadow/penguin-ui/boot";
+import {
+  CONTRAST_WANTED,
+  OWN_RADIUS_MAX,
+  OWN_THEMES_MAX,
+  OWN_THEME_COLORS,
+  S,
+  changesOf,
+  checkColors,
+  isOwnThemeName,
+  readBaseLook,
+  readable,
+  settingsPath,
+  ownThemeValues,
+  shownColors,
+  unreadableIn,
+  themeName,
+  themesWithoutFonts,
+  useLocale,
+  useTheme,
+  type ModeName,
+  type OwnTheme,
+  type OwnThemeColor,
+  type OwnThemeSpacing,
+} from "@prismshadow/penguin-web/internal";
+import {
+  BracesIcon,
+  ContrastIcon,
+  DropletIcon,
+  SidebarIcon,
+  RulerIcon,
+  SquareIcon,
+  TypeIcon,
+  TypeSquareIcon,
+} from "kubai-icons-react/line";
+import { Undo2Icon } from "lucide-react";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import { AppearancePreview } from "./appearance-preview";
+import { FontDialog } from "./font-dialog";
+import { IconAction, SettingsCard, SettingsRow, type RowIcon } from "./settings-kit";
+import { SettingsActions } from "./settings-trail";
+import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
+
+const NO_STAGE = { current: null };
+
+const COLOR_ICONS: Readonly<Record<OwnThemeColor, RowIcon>> = {
+  accent: DropletIcon,
+  main: ContrastIcon,
+  sidebar: SidebarIcon,
+  text: TypeIcon,
+};
+const FONT_ICONS: Readonly<Record<OwnFontKind, RowIcon>> = {
+  latin: TypeIcon,
+  cjk: TypeSquareIcon,
+  mono: BracesIcon,
+};
+
+/** Eight letters and digits; the server takes another one for each theme. */
+export const newThemeId = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => (n % 36).toString(36)).join("");
+
+/** `theme` without one of its keys. */
+function without<Key extends "radius" | "spacing" | "fonts">(theme: OwnTheme, key: Key): OwnTheme {
+  const { [key]: _gone, ...rest } = theme;
+  return rest as OwnTheme;
+}
+
+function Reset({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <IconAction label={S.settings.customize.reset(name)} onClick={onClick}>
+      <Undo2Icon />
+    </IconAction>
+  );
+}
+
+export function OwnThemePage() {
+  const theme = useTheme();
+  const { appliedTheme, dark, ownTheme, ownThemes, editTheme } = theme;
+  const baseLook = useMemo(() => readBaseLook(document, appliedTheme.id), [appliedTheme]);
+  const words = S.settings.customize;
+  const { locale } = useLocale();
+  const navigate = useNavigate();
+  const [start] = useState<OwnTheme>(
+    () => ownTheme ?? { id: newThemeId(), name: "", base: theme.themeId, light: {}, dark: {} },
+  );
+  const [draft, setDraft] = useState(start);
+  const [mode, setMode] = useState<ModeName>(dark ? "dark" : "light");
+  const [naming, setNaming] = useState<true | null>(null);
+  const [bringing, setBringing] = useState<OwnFontKind | null>(null);
+  const [before, setBefore] = useState<OwnTheme | null>(null);
+
+  useEffect(() => editTheme(draft, mode, baseLook), [editTheme, draft, mode, baseLook]);
+  useEffect(() => () => editTheme(null), [editTheme]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(start);
+  useUnsavedChanges(dirty, { scope: SETTINGS_SCOPE });
+
+  const base = baseLook?.[mode];
+  const shown = useMemo(
+    () => (base === undefined ? null : shownColors(draft, mode, base)),
+    [draft, mode, base],
+  );
+  const unread = useMemo(
+    () =>
+      baseLook !== null && unreadableIn(draft, baseLook).includes(mode)
+        ? ownThemeValues(draft, mode, baseLook)
+        : null,
+    [draft, mode, baseLook],
+  );
+  const checks = shown === null ? null : checkColors(shown);
+  const change = (next: OwnTheme) => {
+    setBefore(null);
+    setDraft(next);
+  };
+  const paint = (key: OwnThemeColor, color: string | undefined) => {
+    const { [key]: _was, ...rest } = draft[mode];
+    change({ ...draft, [mode]: color === undefined ? rest : { ...rest, [key]: color } });
+  };
+  const adjust = (key: OwnThemeColor) => {
+    if (shown === null) return;
+    const grounds = key === "text" ? [shown.main, shown.sidebar] : [shown.main];
+    paint(key, readable(shown[key], grounds, CONTRAST_WANTED));
+  };
+  /** Under the two that have to be read, what is wrong with them and the way to mend it. */
+  const warning = (key: OwnThemeColor) => {
+    if (checks === null || (key !== "text" && key !== "accent")) return undefined;
+    const ratio = checks[key];
+    if (ratio >= CONTRAST_WANTED) return undefined;
+    return (
+      <>
+        {key === "text" ? words.textFaint(ratio, checks.onSidebar) : words.accentFaint(ratio)}{" "}
+        <Button
+          variant="link"
+          size="xs"
+          className="h-auto p-0 align-baseline"
+          onClick={() => adjust(key)}
+        >
+          {words.adjust}
+        </Button>
+      </>
+    );
+  };
+
+  function save(name: string) {
+    const saved = { ...draft, name };
+    const known = ownThemes.some(({ id }) => id === saved.id);
+    try {
+      theme.setOwnThemes(
+        known ? ownThemes.map((t) => (t.id === saved.id ? saved : t)) : [...ownThemes, saved],
+      );
+      theme.setOwnTheme(saved.id);
+    } catch {
+      return false;
+    }
+    setNaming(null);
+    toastSuccess(words.saved(name));
+    void navigate(settingsPath({ category: "appearance" }));
+    return true;
+  }
+
+  const setFonts = (fonts: OwnFonts) =>
+    change(Object.keys(fonts).length === 0 ? without(draft, "fonts") : { ...draft, fonts });
+  const useFont = (kind: OwnFontKind, font: OwnFont | undefined) => {
+    const { [kind]: _was, ...rest } = draft.fonts ?? {};
+    setFonts(font === undefined ? rest : { ...rest, [kind]: font });
+  };
+  const faces = theme.theme.fonts;
+  const themeFont = (kind: OwnFontKind) => faces[kind === "latin" ? "sans" : kind];
+  /** A font chosen for every theme covers this one's. */
+  const covered: Readonly<Record<OwnFontKind, (() => void) | null>> = {
+    latin: theme.fontLatin === "theme" ? null : () => theme.setFontLatin("theme"),
+    cjk: theme.fontCjk === "theme" ? null : () => theme.setFontCjk("theme"),
+    mono: theme.fontMono === "theme" ? null : () => theme.setFontMono("theme"),
+  };
+  const fontName = {
+    latin: S.settings.fontLatin,
+    cjk: S.settings.fontCjk,
+    mono: S.settings.fontMono,
+  };
+  const baseName = themeName(theme.theme, locale);
+  const full = start.name === "" && ownThemes.length >= OWN_THEMES_MAX;
+
+  return (
+    <>
+      <SettingsActions>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={before === null ? words.resetAll : words.bringBack}
+            disabled={before === null && changesOf(draft) === 0}
+            focusableWhenDisabled
+            onClick={() => {
+              if (before !== null) {
+                setDraft(before);
+                return setBefore(null);
+              }
+              setBefore(draft);
+              setDraft({ id: draft.id, name: draft.name, base: draft.base, light: {}, dark: {} });
+            }}
+          >
+            <Undo2Icon />
+            {/* On a phone the way back up needs the room. */}
+            <span className="max-md:hidden">
+              {before === null ? words.resetAll : words.bringBack}
+            </span>
+          </Button>
+          <Button
+            size="sm"
+            disabled={!dirty || full}
+            onClick={() => (start.name === "" ? setNaming(true) : save(start.name))}
+          >
+            {S.common.save}
+          </Button>
+        </div>
+      </SettingsActions>
+      {/* Colours nobody could read show here alone; the page keeps the base's. */}
+      <div className="contents" {...(unread !== null ? { style: unread as CSSProperties } : {})}>
+        <AppearancePreview label={words.preview(baseName)} stage={NO_STAGE} />
+      </div>
+      {full && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {words.full(OWN_THEMES_MAX)}
+        </p>
+      )}
+      <SettingsCard
+        title={words.colors}
+        description={words.basedOn(baseName)}
+        footnote={shown?.matched === true ? words.matched : undefined}
+      >
+        <SettingsRow label={words.editing} labelId="customize-mode">
+          <Segmented
+            aria-labelledby="customize-mode"
+            value={mode}
+            onValueChange={(next) => setMode(next === "dark" ? "dark" : "light")}
+          >
+            <SegmentedItem value="light">{S.settings.themeLight}</SegmentedItem>
+            <SegmentedItem value="dark">{S.settings.themeDark}</SegmentedItem>
+          </Segmented>
+        </SettingsRow>
+        {OWN_THEME_COLORS.map((key) => (
+          <SettingsRow
+            key={key}
+            icon={COLOR_ICONS[key]}
+            label={words.color[key]}
+            description={words.colorInfo[key]}
+            error={warning(key)}
+          >
+            {(describedBy) => (
+              <div className="flex items-center gap-1">
+                {draft[mode][key] !== undefined && (
+                  <Reset name={words.color[key]} onClick={() => paint(key, undefined)} />
+                )}
+                <ColorPicker
+                  value={shown?.[key] ?? "#000000"}
+                  disabled={shown === null}
+                  onValueChange={(hex) => paint(key, hex)}
+                >
+                  <ColorPickerTrigger
+                    aria-label={words.color[key]}
+                    {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                  />
+                  <ColorPickerContent align="end" />
+                </ColorPicker>
+              </div>
+            )}
+          </SettingsRow>
+        ))}
+      </SettingsCard>
+      <SettingsCard title={S.settings.fonts}>
+        {OWN_FONT_KINDS.map((kind) => {
+          const own = draft.fonts?.[kind];
+          const uncover = covered[kind];
+          return (
+            <SettingsRow
+              key={kind}
+              icon={FONT_ICONS[kind]}
+              label={fontName[kind]}
+              description={own?.name ?? words.themeFont(themeFont(kind))}
+              status={
+                uncover === null ? undefined : (
+                  <>
+                    {words.covered}{" "}
+                    <Button
+                      variant="link"
+                      size="xs"
+                      className="h-auto p-0 align-baseline"
+                      onClick={uncover}
+                    >
+                      {words.uncover}
+                    </Button>
+                  </>
+                )
+              }
+            >
+              <div className="flex items-center gap-1">
+                {own !== undefined && (
+                  <Reset name={fontName[kind]} onClick={() => useFont(kind, undefined)} />
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-haspopup="dialog"
+                  aria-label={words.changeFont(fontName[kind])}
+                  onClick={() => setBringing(kind)}
+                >
+                  {words.change}
+                </Button>
+              </div>
+            </SettingsRow>
+          );
+        })}
+      </SettingsCard>
+      <SettingsCard title={words.shape}>
+        <SettingsRow icon={SquareIcon} label={words.radius} labelId="customize-radius">
+          <div className="flex w-64 max-w-full min-w-0 items-center gap-3 @max-md:w-full">
+            {draft.radius !== undefined && (
+              <Reset name={words.radius} onClick={() => change(without(draft, "radius"))} />
+            )}
+            <Slider
+              className="min-w-0 flex-1"
+              min={0}
+              max={OWN_RADIUS_MAX}
+              step={1}
+              value={[draft.radius ?? Math.min(OWN_RADIUS_MAX, Math.round(baseLook?.radius ?? 0))]}
+              aria-label={words.radius}
+              onValueChange={(value) => {
+                const at = Array.isArray(value) ? value[0] : value;
+                if (typeof at === "number") change({ ...draft, radius: at });
+              }}
+            />
+            <span className="w-12 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
+              {draft.radius === undefined ? words.asTheme : `${draft.radius} px`}
+            </span>
+          </div>
+        </SettingsRow>
+        <SettingsRow
+          icon={RulerIcon}
+          label={words.spacing}
+          labelId="customize-spacing"
+          description={words.spacingInfo}
+        >
+          <Segmented
+            aria-labelledby="customize-spacing"
+            value={draft.spacing ?? "standard"}
+            onValueChange={(next) =>
+              change(
+                next === "standard"
+                  ? without(draft, "spacing")
+                  : { ...draft, spacing: next as OwnThemeSpacing },
+              )
+            }
+          >
+            <SegmentedItem value="compact">{words.compact}</SegmentedItem>
+            <SegmentedItem value="standard">{words.standard}</SegmentedItem>
+            <SegmentedItem value="roomy">{words.roomy}</SegmentedItem>
+          </Segmented>
+        </SettingsRow>
+      </SettingsCard>
+      <DialogPresence when={naming}>
+        {(_, presence) => (
+          <NameDialog
+            {...presence}
+            taken={ownThemes.map(({ name }) => name)}
+            onClose={() => setNaming(null)}
+            onSave={save}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={bringing}>
+        {(kind, presence) => (
+          <FontDialog
+            {...presence}
+            kind={kind}
+            themeFont={themeFont(kind)}
+            ownFonts={draft.fonts ?? {}}
+            onClose={() => setBringing(null)}
+            onUse={(font) => {
+              setBringing(null);
+              useFont(kind, font);
+            }}
+            onDeleted={(files) => {
+              setDraft((now) => themesWithoutFonts([now], files)[0]!);
+              theme.setOwnThemes(themesWithoutFonts(ownThemes, files));
+            }}
+          />
+        )}
+      </DialogPresence>
+    </>
+  );
+}
+
+function NameDialog({
+  taken,
+  open,
+  onOpenChangeComplete,
+  onClose,
+  onSave,
+}: {
+  taken: readonly string[];
+  open: boolean;
+  onOpenChangeComplete: (open: boolean) => void;
+  onClose: () => void;
+  /** False: the browser could not keep it. */
+  onSave: (name: string) => boolean;
+}) {
+  const id = useId();
+  const words = S.settings.customize;
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      onOpenChangeComplete={onOpenChangeComplete}
+    >
+      <DialogContent className="sm:max-w-sm">
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const wanted = name.trim();
+            if (!isOwnThemeName(wanted)) return setError(words.nameNeeded);
+            if (taken.includes(wanted)) return setError(words.nameTaken);
+            if (!onSave(wanted)) setError(words.saveFailed);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{words.nameTitle}</DialogTitle>
+          </DialogHeader>
+          <Field data-invalid={error !== null || undefined}>
+            <FieldLabel htmlFor={id}>{words.name}</FieldLabel>
+            <Input
+              id={id}
+              autoFocus
+              value={name}
+              maxLength={40}
+              aria-invalid={error !== null || undefined}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError(null);
+              }}
+            />
+            {error !== null && <FieldError>{error}</FieldError>}
+          </Field>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{S.common.cancel}</DialogClose>
+            <Button type="submit">{S.common.save}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -97,6 +97,7 @@ import { ModePicture, TerminalPicture, WindowPicture } from "./theme-pictures";
 
 /** The theme packs' own page, under this one's address. */
 export const THEME_PACKS_PAGE = "theme-packs";
+export const CUSTOMIZE_PAGE = "customize";
 
 /** The list before this browser has read it. One identity, so the rows keep still. */
 const NO_PACKS: NonNullable<ReturnType<typeof useThemePackList>["value"]> = [];

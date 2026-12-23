@@ -153,6 +153,14 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     desktopDefault: "Mod+Comma",
   },
   {
+    id: "appearance.reset",
+    scope: "global",
+    group: "general",
+    // For a page whose colours or fonts can't be read, so it has to work without reading it.
+    defaults: { default: "Alt+Shift+Digit0" },
+    overDialogs: true,
+  },
+  {
     id: "editor.save",
     scope: "editor",
     group: "editor",

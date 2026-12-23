@@ -47,6 +47,7 @@ const BASE: BaseLook = {
     attention: "#dcb450",
   },
   spacing: 0.28,
+  radius: 12,
   pill: true,
 };
 const theme = (more: Partial<OwnTheme> = {}): OwnTheme => ({

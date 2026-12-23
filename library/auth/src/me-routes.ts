@@ -46,7 +46,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
-import type { BackgroundSettingsDto, OwnFontsDto } from "./account-settings.js";
+import type { BackgroundSettingsDto, OwnFontsDto, OwnThemeDto } from "./account-settings.js";
 import { validateAccountSettings } from "./account-settings.js";
 
 /** The cap this package enforces for a background image, in characters of the data URL (the server's api/types.ts re-exports it). */
@@ -154,6 +154,10 @@ export interface UiPrefs {
   fontMono?: string | null;
   /** The user's own fonts, which show where the choice of that kind is "own". */
   ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */

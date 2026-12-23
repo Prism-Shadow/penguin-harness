@@ -118,6 +118,18 @@ export function readOwnThemes(raw: unknown): OwnTheme[] {
     });
 }
 
+/** The themes with these files of the account gone: what used one shows its base's font. */
+export const themesWithoutFonts = (
+  themes: readonly OwnTheme[],
+  files: readonly string[],
+): OwnTheme[] =>
+  themes.map(({ fonts, ...theme }) => {
+    const kept = Object.entries(fonts ?? {}).filter(
+      ([, font]) => font.file === undefined || !files.includes(font.file),
+    );
+    return kept.length === 0 ? theme : { ...theme, fonts: Object.fromEntries(kept) as OwnFonts };
+  });
+
 /** How many things the theme changes. */
 export const changesOf = ({ light, dark, radius, spacing, fonts }: OwnTheme): number =>
   Object.keys(light).length +
@@ -229,6 +241,8 @@ export interface BaseColors extends Record<OwnThemeColor, string> {
 export type BaseLook = Record<ModeName, BaseColors> & {
   /** rem */
   spacing: number;
+  /** px: a card's corner. */
+  radius: number;
   /** Buttons are round-ended in it. */
   pill: boolean;
 };

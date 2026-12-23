@@ -45,16 +45,19 @@ import {
 import type { ReactNode } from "react";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
 import {
+  INITIAL_THEME_ID,
   DEFAULT_ACTIVITY_DISPLAY_MODE,
   type ActivityDisplayMode,
   type ThemeId,
 } from "@prismshadow/penguin-ui";
 import {
   applyThemeAttributes,
+  applyThemePaint,
+  OWN_FONT_KINDS,
   readOwnFonts,
   THEME_STORAGE_KEYS,
 } from "@prismshadow/penguin-ui/boot";
-import type { AccentChoice, FontMono, OwnFonts } from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice, FontMono, OwnFonts, ThemePaint } from "@prismshadow/penguin-ui/boot";
 import {
   ACTIVITY_DISPLAY_MODE_KEY,
   activityDisplayModeValue,
@@ -74,6 +77,9 @@ import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
 import { windowBridge } from "../lib/window-bridge";
 import type { FontCjk, FontLatin, TextSize } from "./theme-prefs";
+import { onCommand } from "../lib/shortcuts/dispatcher";
+import { readOwnThemes, type BaseLook, type ModeName, type OwnTheme } from "../lib/own-theme";
+import { readablePaint, readBaseLook } from "../lib/own-theme-paint";
 
 export type { FontCjk, FontLatin, FontMono, TextSize, ThemeEntry, ThemeId, ThemeTarget };
 export type ThemeMode = "light" | "dark" | "system";
@@ -97,6 +103,9 @@ const FONT_LATIN_KEY = THEME_STORAGE_KEYS.fontLatin;
 const FONT_CJK_KEY = THEME_STORAGE_KEYS.fontCjk;
 const FONT_MONO_KEY = THEME_STORAGE_KEYS.fontMono;
 const OWN_FONTS_KEY = THEME_STORAGE_KEYS.ownFonts;
+const OWN_THEMES_KEY = THEME_STORAGE_KEYS.ownThemes;
+const OWN_THEME_KEY = THEME_STORAGE_KEYS.ownTheme;
+const OWN_THEME_PAINT_KEY = THEME_STORAGE_KEYS.ownThemePaint;
 const ACCENT_KEY = THEME_STORAGE_KEYS.accent;
 
 interface ThemeContextValue {
@@ -136,6 +145,20 @@ interface ThemeContextValue {
   /** The reader's own fonts, by the text they are for; each shows while its kind's choice is "own". */
   ownFonts: OwnFonts;
   setOwnFonts: (fonts: OwnFonts) => void;
+  /** What the page writes in: the reader's own fonts, and where none is chosen their theme's. */
+  shownFonts: OwnFonts;
+  /** The reader's own themes, and the one that shows (`themeId` is its base then). */
+  ownThemes: readonly OwnTheme[];
+  setOwnThemes: (themes: readonly OwnTheme[]) => void;
+  ownTheme: OwnTheme | null;
+  setOwnTheme: (id: string | null) => void;
+  /**
+   * Shows one being edited, in the mode it is edited in, in place of the chosen one; `null` ends
+   * it. Its values go straight to the page, so a colour can follow the hand.
+   */
+  editTheme: (draft: OwnTheme | null, mode?: ModeName, look?: BaseLook | null) => void;
+  /** The values the reader's theme sets, for a page that is drawn from the root's. */
+  themePaint: ThemePaint | null;
   /** The stored choice, which may name a preset the active theme does not list (see effectiveAccent). */
   accent: Accent;
   setAccent: (accent: Accent) => void;
@@ -152,6 +175,23 @@ interface ThemeContextValue {
   setToolAliases: (on: boolean) => void;
   /** Resolved terminal appearance ("app" already resolved against the app's own). */
   terminalDark: boolean;
+}
+
+function initialOwnThemes(): readonly OwnTheme[] {
+  try {
+    return readOwnThemes(JSON.parse(localStorage.getItem(OWN_THEMES_KEY) ?? "null"));
+  } catch {
+    return [];
+  }
+}
+
+function initialPaint(): ThemePaint | null {
+  try {
+    const paint = JSON.parse(localStorage.getItem(OWN_THEME_PAINT_KEY) ?? "null") as ThemePaint;
+    return localStorage.getItem(OWN_THEME_KEY) === null ? null : paint;
+  } catch {
+    return null;
+  }
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -209,6 +249,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [fontMono, setFontMonoState] = useState<FontMono>(initial.fontMono);
   const [ownFonts, setOwnFontsState] = useState(() => readOwnFonts(localStorage));
   const [accent, setAccentState] = useState<Accent>(initial.accent);
+  const [ownThemes, setOwnThemesState] = useState(initialOwnThemes);
+  const [ownThemeId, setOwnThemeIdState] = useState(() => localStorage.getItem(OWN_THEME_KEY));
+  /** The mode a theme is being edited in, and the fonts it has by now. */
+  const [editing, setEditing] = useState<{ mode: ModeName; fonts?: OwnFonts } | null>(null);
+  const [themePaint, setThemePaint] = useState(initialPaint);
   const [currency, setCurrencyState] = useState<Currency>(initialCurrency);
   const [terminalMode, setTerminalModeState] = useState<TerminalThemeMode>(initialTerminalMode);
   const [activityDisplayMode, setActivityDisplayModeState] = useState(initialActivityDisplayMode);
@@ -227,6 +272,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setFontCjkState(next.fontCjk);
         setFontMonoState(next.fontMono);
         setOwnFontsState(readOwnFonts(localStorage));
+        setOwnThemesState(initialOwnThemes());
+        setOwnThemeIdState(localStorage.getItem(OWN_THEME_KEY));
         setAccentState(next.accent);
         setCurrencyState(initialCurrency());
         setTerminalModeState(initialTerminalMode());
@@ -246,12 +293,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [packs]);
   const theme = useMemo(() => shownTheme(themeId, packs), [themeId, packs]);
 
+  const darkNow = useRef(false);
   const [appliedTheme, setAppliedTheme] = useState<ThemeTarget>(() => targetOf(theme));
   const [themePackFailed, setThemePackFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [switcher] = useState(() =>
     createThemeSwitcher(document, {
       applied: (target) => {
+        if (settle.current(target)) paintNow.current(darkNow.current);
         setAppliedTheme(target);
         setThemePackFailed(null);
       },
@@ -259,17 +308,86 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }),
   );
 
-  const dark = mode === "system" ? sysDark : mode === "dark";
+  const dark =
+    editing !== null ? editing.mode === "dark" : mode === "system" ? sysDark : mode === "dark";
+  // For what is painted before the effect below has run.
+  if (document.documentElement.classList.contains("dark") === dark) darkNow.current = dark;
   const terminalDark = terminalMode === "app" ? dark : terminalMode === "dark";
+
+  const ownTheme = useMemo(
+    () => ownThemes.find((known) => known.id === ownThemeId) ?? null,
+    [ownThemes, ownThemeId],
+  );
+  // The values of the reader's own theme, as they are on the root; an accent chosen for every
+  // theme goes before the theme's own.
+  const values = useRef<ThemePaint | null>(themePaint);
+  const paintNow = useRef((_dark: boolean) => {});
+  paintNow.current = (inDark) => {
+    const all = Object.entries(values.current?.[inDark ? "dark" : "light"] ?? {});
+    const kept = all.filter(([name]) => accent === "neutral" || !name.startsWith("--ui-accent"));
+    applyThemePaint(document.documentElement, Object.fromEntries(kept));
+  };
+  /** Works them out for the theme now on the root; true when they are others than before. */
+  const settle = useRef((_shown: ThemeTarget): boolean => false);
+  settle.current = (shown) => {
+    const wears = ownTheme?.base === shown.id ? ownTheme : null;
+    const look = wears === null ? null : readBaseLook(document, shown.id);
+    const next = wears === null || look === null ? null : readablePaint(wears, look);
+    if (next === null) localStorage.removeItem(OWN_THEME_PAINT_KEY);
+    else localStorage.setItem(OWN_THEME_PAINT_KEY, JSON.stringify(next));
+    if (JSON.stringify(next) === JSON.stringify(values.current)) return false;
+    values.current = next;
+    setThemePaint(next);
+    return true;
+  };
+  // Another theme settles them as it lands (the switcher's `applied`), in its own cross-fade.
+  const landing = theme.id !== appliedTheme.id && themePackFailed !== theme.id;
+  const isEditing = editing !== null;
+  useEffect(() => {
+    if (isEditing || landing || !settle.current(appliedTheme)) return;
+    crossFadeTheme(document, () => {
+      paintNow.current(darkNow.current);
+      syncThemeColorAfterPaint(document);
+    });
+  }, [ownTheme, appliedTheme, landing, isEditing]);
+  const editTheme = useCallback(
+    (draft: OwnTheme | null, mode: ModeName = "light", look: BaseLook | null = null) => {
+      if (draft === null) return setEditing(null);
+      values.current = look === null ? null : readablePaint(draft, look);
+      paintNow.current(darkNow.current);
+      setEditing((now) =>
+        now !== null && now.mode === mode && now.fonts === draft.fonts
+          ? now
+          : { mode, ...(draft.fonts ? { fonts: draft.fonts } : {}) },
+      );
+    },
+    [],
+  );
+  useEffect(() => paintNow.current(darkNow.current), [accent]);
+  const themeFonts = editing === null ? ownTheme?.fonts : editing.fonts;
+  const shownFonts = useMemo(() => {
+    const chosen = { latin: fontLatin, cjk: fontCjk, mono: fontMono };
+    const shown: OwnFonts = {};
+    for (const kind of OWN_FONT_KINDS) {
+      const font =
+        chosen[kind] === "own"
+          ? ownFonts[kind]
+          : chosen[kind] === "theme"
+            ? themeFonts?.[kind]
+            : undefined;
+      if (font !== undefined) shown[kind] = font;
+    }
+    return shown;
+  }, [fontLatin, fontCjk, fontMono, ownFonts, themeFonts]);
 
   // One cross-fade of the whole window (lib/theme-cross-fade.ts). It begins a frame later, and
   // takes the mode as it is by then. The theme colour is asked for inside it for the same reason.
-  const darkNow = useRef(dark);
   useEffect(() => {
     darkNow.current = dark;
     if (document.documentElement.classList.contains("dark") === dark) return;
     crossFadeTheme(document, () => {
       applyThemeAttributes(document.documentElement, { dark: darkNow.current });
+      paintNow.current(darkNow.current);
       syncThemeColorAfterPaint(document);
     });
   }, [dark]);
@@ -286,9 +404,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // "theme" removes the attribute: the theme's own face applies.
-    syncOwnFonts(document, ownFonts);
-    applyThemeAttributes(document.documentElement, { fontLatin, fontCjk, fontMono });
-  }, [fontLatin, fontCjk, fontMono, ownFonts]);
+    syncOwnFonts(document, { ...ownFonts, ...shownFonts });
+    applyThemeAttributes(document.documentElement, {
+      fontLatin: shownFonts.latin ? "own" : fontLatin,
+      fontCjk: shownFonts.cjk ? "own" : fontCjk,
+      fontMono: shownFonts.mono ? "own" : fontMono,
+    });
+  }, [fontLatin, fontCjk, fontMono, ownFonts, shownFonts]);
 
   useEffect(() => {
     // neutral leaves the theme's own accent (follows light/dark) and sets no data-accent.
@@ -364,10 +486,37 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setOwnFontsState(next);
   }, []);
 
+  const setOwnThemes = useCallback((next: readonly OwnTheme[]) => {
+    writeCached(OWN_THEMES_KEY, JSON.stringify(next));
+    setOwnThemesState(next);
+  }, []);
+
+  const setOwnTheme = useCallback((next: string | null) => {
+    writeCached(OWN_THEME_KEY, next);
+    setOwnThemeIdState(next);
+  }, []);
+
   const setAccent = useCallback((next: Accent) => {
     writeCached(ACCENT_KEY, next);
     setAccentState(next);
   }, []);
+
+  // The way back when a look of one's own can't be read: nothing of it is deleted.
+  useEffect(
+    () =>
+      onCommand("appearance.reset", () => {
+        setOwnTheme(null);
+        setThemeId(INITIAL_THEME_ID);
+        setAccent("neutral");
+        setFontLatin("theme");
+        setFontCjk("theme");
+        setFontMono("theme");
+        setEditing(null);
+      }),
+    // Every one of them keeps its identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   const setCurrency = useCallback((next: Currency) => {
     writeCached(CURRENCY_KEY, next);
@@ -411,6 +560,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setFontMono,
         ownFonts,
         setOwnFonts,
+        shownFonts,
+        ownThemes,
+        setOwnThemes,
+        ownTheme,
+        setOwnTheme,
+        editTheme,
+        themePaint,
         accent,
         setAccent,
         currency,

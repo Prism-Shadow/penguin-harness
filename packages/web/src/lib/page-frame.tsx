@@ -36,8 +36,17 @@ export interface PageFrameProps extends FrameLocation {
 }
 
 export function PageFrame({ src, title, projectId, appKey, ...location }: PageFrameProps) {
-  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk, fontMono, ownFonts } =
-    useTheme();
+  const {
+    dark,
+    appliedTheme,
+    accent,
+    textSize,
+    fontLatin,
+    fontCjk,
+    fontMono,
+    ownFonts,
+    themePaint,
+  } = useTheme();
   const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -65,6 +74,7 @@ export function PageFrame({ src, title, projectId, appKey, ...location }: PageFr
     fontCjk,
     fontMono,
     ownFonts,
+    themePaint,
     lang,
     projectId,
   ]);
