@@ -3,9 +3,9 @@ import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { AlertDialog, AlertDialogContent, AlertDialogTitle } from "../src/components/alert-dialog"
-import { Dialog, DialogContent, DialogTitle } from "../src/components/dialog"
-import { Drawer, DrawerContent, DrawerTitle } from "../src/components/drawer"
+import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogTrigger } from "../src/components/alert-dialog"
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../src/components/dialog"
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "../src/components/drawer"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "../src/components/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
-import { Sheet, SheetContent, SheetTitle } from "../src/components/sheet"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../src/components/sheet"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -26,6 +26,13 @@ const KINDS = {
   drawer: [Drawer, DrawerContent, DrawerTitle],
   "alert dialog": [AlertDialog, AlertDialogContent, AlertDialogTitle],
 } as unknown as Record<string, [React.ElementType, React.ElementType, React.ElementType]>
+
+const TRIGGERS: Record<string, React.ElementType> = {
+  dialog: DialogTrigger,
+  sheet: SheetTrigger,
+  drawer: DrawerTrigger,
+  "alert dialog": AlertDialogTrigger,
+}
 
 let root: Root
 let setOpen: (open: boolean) => void
@@ -48,7 +55,7 @@ const fade = (ms: number) => {
 }
 const settle = () => React.act(async () => void (await new Promise((done) => setTimeout(done, 30))))
 
-describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Content, Title]) => {
+describe.each(Object.entries(KINDS))("the focus after a %s", (name, [Root, Content, Title]) => {
   // Opened by the page itself, without a trigger: a card, a menu's entry, a key.
   function Page({ field }: { field: boolean }) {
     const [open, set] = React.useState(false)
@@ -345,6 +352,33 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Cont
     await focus("next")
     expect(by("list").hasAttribute("tabindex")).toBe(false)
     expect(by("list").getAttribute("style") ?? "").toBe("")
+  })
+
+  it("keeps the focus in an open window whose trigger is drawn anew", async () => {
+    const Trigger = TRIGGERS[name]!
+    let redraw: () => void
+    function Page() {
+      const [key, setKey] = React.useState(0)
+      redraw = () => setKey(1)
+      return (
+        <Root>
+          <Trigger key={key} id="card">
+            Edit
+          </Trigger>
+          <Content>
+            <Title>Edit</Title>
+            <input id="field" autoFocus />
+          </Content>
+        </Root>
+      )
+    }
+    await React.act(async () => root.render(<Page />))
+    await focus("card")
+    await React.act(async () => by("card").click())
+    await settle()
+    await React.act(async () => redraw())
+    await settle()
+    expect(document.activeElement).toBe(by("field"))
   })
 
   it("has the focus back while the window still fades, and a held key runs nothing there", async () => {

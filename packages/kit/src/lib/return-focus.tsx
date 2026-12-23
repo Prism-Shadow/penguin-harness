@@ -109,9 +109,12 @@ function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
   const before = React.useRef<Stand | null>(null)
   const giveBack = React.useCallback(() => {
     // A menu or a question opened from this window is in its portal.
-    const portal = popup.current?.closest(PORTAL)
+    const el = popup.current
+    const portal = el?.closest(PORTAL)
     // After the commit: in it, the next window's field may get the focus.
     queueMicrotask(() => {
+      // Asked also when a window's trigger is drawn anew while the window stays open.
+      if (el?.isConnected && !el.hasAttribute("data-closed")) return
       const at = document.activeElement
       // What has taken the focus since keeps it.
       if (at?.isConnected && at !== document.body && at !== resting && !portal?.contains(at)) return
