@@ -1,5 +1,5 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
-import { Button, Skeleton } from "@prismshadow/penguin-kit";
+import { Button } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
@@ -16,7 +16,7 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
-import { HistoryLoading } from "../history-loading";
+import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
 import {
@@ -122,6 +122,13 @@ const MainChatStream = memo(function MainChatStream({
     />
   );
 });
+
+/** Whether the page still reads the conversation it opens: its record, or then its messages. */
+export function awaitsHistory(scope: MainChatView): boolean {
+  if (scope.draft) return false;
+  if (!scope.selected) return scope.sessionsLoading || scope.routeSessionPending;
+  return !scope.stream.error && (scope.stream.loading || !scope.repliesReady);
+}
 
 export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   const {
@@ -391,9 +398,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       )}
                     </PaneState>
                   ) : sessionsLoading || routeSessionPending ? (
-                    <div className="space-y-3 p-6">
-                      <Skeleton className="h-5 w-1/2" />
-                    </div>
+                    <HistoryBars />
                   ) : (
                     <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
                       <Button onClick={newChat}>{S.nav.newChat}</Button>
