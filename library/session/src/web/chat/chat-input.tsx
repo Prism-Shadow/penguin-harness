@@ -465,18 +465,31 @@ function SlashList({
   onActiveChange: (index: number) => void;
   onRun: (index: number) => void;
 }) {
+  const lit = items[active]?.command ?? "";
+  const listRef = useRef<HTMLDivElement>(null);
+  const pointedRef = useRef("");
+  // The list follows the keys, and stays where it is under a pointer.
+  useLayoutEffect(() => {
+    if (lit === pointedRef.current) return;
+    pointedRef.current = "";
+    const rows = listRef.current?.querySelectorAll('[data-slot="command-item"]');
+    rows?.[active]?.scrollIntoView?.({ block: "nearest" });
+  }, [lit, active]);
   return (
     <Command
       shouldFilter={false}
-      value={items[active]?.command ?? ""}
+      value={lit}
       onValueChange={(value) => {
         const i = items.findIndex((item) => item.command === value);
-        if (i >= 0) onActiveChange(i);
+        if (i < 0) return;
+        pointedRef.current = value;
+        onActiveChange(i);
       }}
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
     >
-      <CommandList aria-label={S.chat.slashHint} className="max-h-64">
+      {/* The room at its foot keeps the lit row clear of the fade there. */}
+      <CommandList ref={listRef} aria-label={S.chat.slashHint} className="max-h-64 scroll-pb-6">
         {items.map((item, i) => (
           <CommandItem
             key={item.command}
@@ -487,7 +500,6 @@ function SlashList({
             aria-busy={item.busy || undefined}
             // An entry acts and is never checked: the words take the check mark's room.
             className="[&>.pk-command-item-indicator]:hidden"
-            ref={i === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
             {item.failed && <TriangleAlertIcon aria-hidden="true" />}

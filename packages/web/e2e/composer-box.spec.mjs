@@ -433,10 +433,15 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
   // The conversation has no room left for the round button beside it: none of it shows, not a slice.
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toBeHidden();
-  // Down to the last command by keys, in view inside the list.
+  // The list follows the keys: round to the last command, and on down from the first.
   await page.keyboard.press("ArrowUp");
   const lit = list.locator('[data-slot="command-item"][data-selected="true"]');
   await expect(lit).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 8; i += 1) {
+    await expect(lit, `${i} down`).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("ArrowDown");
+  }
   await page.setViewportSize({ width: 844, height: 720 });
   await expect
     .poll(async () => Math.round((await list.boundingBox()).height))
