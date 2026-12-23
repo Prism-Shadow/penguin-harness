@@ -119,7 +119,7 @@ describe("a dialog of a page", () => {
 
     await run(() => router.navigate("/chat/slow"));
     expect(seen()).toEqual(["chat:here"]);
-    expect(field.closest<HTMLElement>("[data-overlays]")!.inert).toBe(true);
+    expect(field.closest("[data-overlays]")!.hasAttribute("inert")).toBe(true);
     expect(document.activeElement).not.toBe(field);
     expect(kitLayerOpen()).toBe(false);
 

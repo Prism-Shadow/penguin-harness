@@ -194,7 +194,7 @@ describe("a page's overlays", () => {
       await move("left")
       // Still drawn, as the page is; the keyboard and every press are the next page's.
       expect(layer()!.style.display).toBe("")
-      expect(layer()!.inert).toBe(true)
+      expect(layer()!.hasAttribute("inert")).toBe(true)
       expect(document.activeElement).toBe(document.body)
 
       const next = document.body.appendChild(document.createElement("input"))
@@ -212,7 +212,7 @@ describe("a page's overlays", () => {
       act(() => next.blur())
       await move("here")
       expect(layer()!.style.display).toBe("")
-      expect(layer()!.inert).toBe(false)
+      expect(layer()!.hasAttribute("inert")).toBe(false)
       expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
       expect(document.activeElement).toBe(field)
       expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Blue harbour, east", 5, 7])
@@ -318,6 +318,27 @@ describe("a page's overlays", () => {
       expect(popup("dialog-content")?.hasAttribute("data-open") ?? false).toBe(false)
       expect(document.activeElement).toBe(document.body)
     })
+  })
+
+  it("a window of no page gives the focus to nothing on a page that was left", async () => {
+    const Ask = ({ open }: { open: boolean }) => (
+      <PageOverlaysProvider value={null}>
+        <AlertDialog open={open}><AlertDialogContent><AlertDialogTitle>Discard?</AlertDialogTitle></AlertDialogContent></AlertDialog>
+      </PageOverlaysProvider>
+    )
+    const all = (asks: boolean, open = true) => (
+      <><button id="opener">Rename</button>{open ? STAYS.dialog![1](() => {}) : null}<Ask open={asks} /></>
+    )
+    await draw(all(false, false))
+    act(() => document.getElementById("opener")!.focus())
+    await draw(all(false))
+    expect(popup("dialog-content")!.contains(document.activeElement)).toBe(true)
+    await draw(all(true))
+    expect(popup("alert-dialog-content")!.contains(document.activeElement)).toBe(true)
+    await move("away")
+    await draw(all(false))
+    expect(document.activeElement).toBe(document.body)
+    expect(host.getAttributeNames()).toEqual([])
   })
 
   it("a page closed with its dialog open leaves nothing behind", async () => {

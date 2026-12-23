@@ -105,6 +105,7 @@ function dropHeldKey() {
 //
 // A window that goes with its page (page-overlays.tsx) gives the focus to nothing: the page that comes
 // has it. Back with its page, it remembers what had the focus before it, and gives it back as it closes.
+// One of no page, such as the question about unsaved words, gives nothing back to a page that was left.
 //
 // `render` and `finalFocus` are the popup's.
 function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
@@ -125,6 +126,8 @@ function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
       const tried = new Set<Stand>()
       let to = before.current
       while (to && !tried.has(to)) {
+        // What had it is on a page that was left: the page on screen has it now.
+        if (to.path[0]?.closest("[inert]")) return
         if (to.path.some((el, i) => focusOn(el, i > 0))) return
         tried.add(to)
         to = (to.popup && origins.get(to.popup)?.()) ?? null

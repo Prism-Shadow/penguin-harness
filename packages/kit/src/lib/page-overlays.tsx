@@ -128,7 +128,7 @@ export class PageOverlays {
 
   #mark(layer: HTMLElement): void {
     layer.dataset.overlays = this.place
-    layer.inert = this.place !== "here"
+    layer.toggleAttribute("inert", this.place !== "here")
     layer.style.display = this.place === "away" ? "none" : ""
   }
 }
