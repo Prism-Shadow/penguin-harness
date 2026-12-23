@@ -5,6 +5,7 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { useReturnFocus } from "../lib/return-focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -62,6 +63,7 @@ function AlertDialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
+  const { finalFocus, note } = useReturnFocus(popupRef)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay ref={overlayRef} />
@@ -74,6 +76,7 @@ function AlertDialogContent(
           if (popup && (target === true || target.closest('[data-slot$="-footer"]'))) return popup
           return target
         }}
+        finalFocus={finalFocus}
         data-slot="alert-dialog-content"
         data-size={size}
         data-has-media={hasMedia ? "" : undefined}
@@ -85,6 +88,7 @@ function AlertDialogContent(
         {...props}
       >
         {children}
+        {note}
       </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   )
