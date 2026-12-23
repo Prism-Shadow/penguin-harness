@@ -52,8 +52,17 @@ function PasswordInput({
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultVisible)
   const shown = visible ?? inner
-  const toggle = () => {
+  // A browser puts the caret at the start when a field changes its type.
+  const caret = React.useRef<{ input: HTMLInputElement; start: number | null; end: number | null }>(null)
+  React.useLayoutEffect(() => {
+    const at = caret.current
+    caret.current = null
+    if (at) at.input.setSelectionRange(at.start, at.end)
+  }, [shown])
+  const toggle = (event: React.MouseEvent<HTMLElement>) => {
     const next = !shown
+    const input = event.currentTarget.closest("[data-slot=password-input]")?.querySelector("input")
+    if (input && input === input.ownerDocument.activeElement) caret.current = { input, start: input.selectionStart, end: input.selectionEnd }
     if (visible === undefined) setInner(next)
     onVisibleChange?.(next)
   }
