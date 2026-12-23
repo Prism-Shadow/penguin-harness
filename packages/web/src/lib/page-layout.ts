@@ -54,11 +54,15 @@ function raised(layout: PageLayout, id: string) {
   };
 }
 
-/** The page `id` was opened from: App Center each time it is opened there, else the first one. */
+/**
+ * The page `id` was opened from: App Center or the conversation it was last reached from. Reached
+ * from another app, one that is open keeps the page it had.
+ */
 function opener({ pages, focus }: PageLayout, id: string): string | undefined {
   const known = pages.find((item) => item.id === id);
   const at = pages.find((item) => item.id === focus && item.id !== id);
-  return known && at?.kind !== "catalog" ? known.openedFrom : at?.id;
+  const opens = at?.kind === "catalog" || at?.kind === "session";
+  return known && !opens ? known.openedFrom : at?.id;
 }
 
 function withPage(layout: PageLayout, visited: OpenPage): OpenPage[] {

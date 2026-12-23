@@ -48,8 +48,10 @@ describe("the open pages in a browser window", () => {
     expect(closePage(visits(apps, x, apps, models), models.id).focus).toBe(apps.id);
     expect(closePage(visits(apps, models, apps, x), x.id).focus).toBe(apps.id);
     expect(closePage(visits(a, x, b, y), y.id).focus).toBe(b.id);
-    // Seen again from elsewhere it keeps its opener; opened again in App Center it has that one.
-    expect(closePage(visits(apps, models, b, models), models.id).focus).toBe(apps.id);
+    // Reached again from a conversation or App Center it returns there; from another app it keeps
+    // the page it had.
+    expect(closePage(visits(apps, models, b, models), models.id).focus).toBe(b.id);
+    expect(closePage(visits(apps, models, b, x, models), models.id).focus).toBe(apps.id);
     expect(closePage(visits(b, models, apps, models), models.id).focus).toBe(apps.id);
   });
   it("closing an app whose opener is closed, too, shows a neighbor", () => {
