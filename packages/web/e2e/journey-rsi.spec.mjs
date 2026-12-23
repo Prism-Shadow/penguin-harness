@@ -26,11 +26,8 @@ test("an Agent is scored on a Benchmark and its optimized version scores higher"
     await page.goto("/apps");
     await page.locator('li[data-app="default_agent/benchmark"] > button').click();
     const app = page.frameLocator("iframe[src*='/workbenches/benchmark/ui/']:visible");
-    const openBenchmark = async () => {
-      await app.getByText("Example Benchmark", { exact: true }).click();
-      await expect(app.getByRole("button", { name: "Back to list" })).toBeVisible();
-    };
-    await openBenchmark();
+    await app.getByText("Example Benchmark", { exact: true }).click();
+    await expect(app.getByRole("button", { name: "Back to list" })).toBeVisible();
     /** The evaluations of the model under test; the Benchmark also ships sample ones. */
     const scored = app.getByRole("row").filter({ hasText: "claude-4-8" });
     const start = async (verb) => {
@@ -46,25 +43,13 @@ test("an Agent is scored on a Benchmark and its optimized version scores higher"
       await expect(form).toHaveCount(0);
     };
 
-    /**
-     * Opens the Benchmark again until it lists `count` scores. The pinned rsi-workbench 0.2.1 can
-     * miss a finished run on an open page; https://github.com/Prism-Shadow/penguin-harness-rsi-platform/pull/13
-     * fixes that. Once the pin in packages/server/package.json has it, wait for `scored` alone.
-     */
-    const scores = (count) =>
-      expect(async () => {
-        await app.getByRole("button", { name: "Back to list" }).click();
-        await openBenchmark();
-        await expect(scored).toHaveCount(count, { timeout: 2_000 });
-      }).toPass({ timeout: 90_000 });
-
     await start("Evaluate");
-    await scores(1);
+    await expect(scored).toHaveCount(1, { timeout: 30_000 });
     await expect(scored).toContainText("v1");
     await expect(scored).toContainText("50");
 
     await start("Optimize");
-    await scores(2);
+    await expect(scored).toHaveCount(2, { timeout: 30_000 });
     await expect(scored.filter({ hasText: "v2" })).toContainText("85");
     await app
       .getByRole("listitem")
