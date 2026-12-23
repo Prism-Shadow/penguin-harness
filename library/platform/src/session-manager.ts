@@ -795,6 +795,11 @@ export class SessionManager {
   >();
   /** Each Project's model config as last seen (see noticeModelConfigEdit). */
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
+  /**
+   * Messages this process has the word on: it took them, or has looked them up in the Trace. What
+   * becomes of them from here on is on their rows ({@link settleTaken}).
+   */
+  private readonly settled = new Set<string>();
   /** Which page is taking a returned message, and until when no other one may ({@link returnedMessage}). */
   private readonly takers = new Map<string, { page: string; until: number }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
@@ -1043,7 +1048,11 @@ export class SessionManager {
 
   private async settleTaken(sessionId: string): Promise<void> {
     this.writeOwed();
-    const kept = this.queuedRows(sessionId);
+    // One left waiting by an earlier process is looked up as well: that one may have ended before
+    // it could write that a run had been given the message.
+    const kept = this.queuedRows(sessionId).filter(
+      (m) => m.takenAt !== null || !this.settled.has(m.id),
+    );
     const row = kept.length > 0 ? this.deps.sessions.findById(sessionId) : null;
     if (row === null) return;
     // Back to the time the oldest of them was sent: a run stopped before its first request has its
@@ -1074,6 +1083,7 @@ export class SessionManager {
     for (const message of kept) {
       if (!open.includes(message)) this.updateQueued(message.id, "gone");
       else if (message.takenAt !== null) this.updateQueued(message.id, { takenAt: null });
+      this.settled.add(message.id);
     }
   }
 
@@ -1111,6 +1121,9 @@ export class SessionManager {
       recall,
       sentAt: own?.timestamp ?? new Date().toISOString(),
     });
+    this.settled.add(id);
+    // The row is new: what was still to be done to one of the same message is not for it.
+    this.owedRows.delete(id);
   }
 
   /** Marks a waiting message as given to the entry's run, from `at` on, until the run has recorded it. */
@@ -1143,8 +1156,10 @@ export class SessionManager {
     if (queued === undefined || this.owedRows.size === 0) return;
     try {
       for (const [id, row] of this.owedRows) {
-        if (row === "gone") queued.remove(id);
-        else queued.setTaken(id, row.takenAt);
+        if (row === "gone") {
+          queued.remove(id);
+          this.settled.delete(id);
+        } else queued.setTaken(id, row.takenAt);
         this.owedRows.delete(id);
       }
     } catch (err) {

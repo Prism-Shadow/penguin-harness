@@ -23,6 +23,8 @@
  * - Given a disk with no room left while messages are delivered or taken back, none of them comes
  *   back; their rows go as soon as there is room. A Task's input does not come back either when the
  *   server ends before there is room.
+ * - Given a message that nobody takes back, the Trace is asked about it once, not each time somebody
+ *   opens the conversation.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
  *   slow to connect), and a server that dies, it comes back, and so does the one queued behind it.
  * - Given several runs stopped before their first request, one after the other, and a server that
@@ -38,6 +40,7 @@ import os from "node:os";
 import path from "node:path";
 import { userText } from "@prismshadow/penguin-core";
 import type { MessagesResponse, SessionCreateResponse } from "../src/api/types.js";
+import { TraceService } from "../src/services/trace-service.js";
 import {
   apiClient,
   createTestApp,
@@ -103,7 +106,8 @@ describe("messages no run has recorded, across the end of the server", () => {
     also.push(async () => {
       await app.deps.manager.shutdown();
       await app.cleanup();
-      await rm(root, { recursive: true, force: true });
+      // Something of the stopped server can still write its last file.
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
     return { app, api: apiClient(app.app, (await loginAdmin(app.app)).cookie) };
   };
@@ -440,6 +444,15 @@ describe("messages no run has recorded, across the end of the server", () => {
 
     expect(await transcript(next.api)).toEqual(["the first question", "a recorded input"]);
     expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "never begun" }]);
+  });
+
+  it("the Trace is asked once about a message that nobody takes back", async () => {
+    await send("still waiting", { queueIfBusy: true });
+    await restart();
+    const read = vi.spyOn(TraceService.prototype, "readMessagesPage");
+    for (let i = 0; i < 3; i += 1)
+      expect((await snapshot()).returnedSteering).toMatchObject([{ text: "still waiting" }]);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   /** A Session of an Agent whose MCP server never answers: its run waits before the first request. */
