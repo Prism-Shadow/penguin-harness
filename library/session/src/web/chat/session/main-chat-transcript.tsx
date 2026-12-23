@@ -93,6 +93,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     unanswered: lostMessage,
     isOpen: isDraftOpen,
     typed,
+    boxText,
+    outside: outsideWords,
     keep,
     ...takingBack
     // A conversation that has gone keeps its draft: its page offers what was typed in it.
@@ -316,6 +318,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     offlineHistory,
     stream,
     sessionDraft,
+    boxText,
+    outsideWords,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,

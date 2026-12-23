@@ -20,6 +20,7 @@
  * draft, the list follows the account (lib/account-sync): writes go through the synced storage,
  * and the in-memory copy is dropped whenever the account's drafts are written into the cache.
  */
+import { useEffect } from "react";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import {
@@ -29,6 +30,7 @@ import {
   randomHex,
   subscribeAccountApplied,
   syncedStorage,
+  watchDraft,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -149,9 +151,10 @@ export function useDraftSessions(
   userId: string | null,
   projectId: string | null,
 ): DraftSessionEntry[] {
-  return useStore(draftsStore, () =>
-    userId && projectId ? readEntries(draftSessionsKey(userId, projectId)) : EMPTY,
-  );
+  const key = userId && projectId ? draftSessionsKey(userId, projectId) : null;
+  // Another device or window parked, sent or deleted one: the list is read again for that.
+  useEffect(() => (key === null ? undefined : watchDraft(key, () => {})), [key]);
+  return useStore(draftsStore, () => (key === null ? EMPTY : readEntries(key)));
 }
 
 const randomDraftId = (): string => `draft-${randomHex(8)}`;

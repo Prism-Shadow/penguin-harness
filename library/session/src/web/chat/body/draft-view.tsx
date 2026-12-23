@@ -38,6 +38,8 @@
  * always survive.
  */
 import {
+  BoxDraft,
+  watchDraft,
   S,
   UNCONFINED,
   api,
@@ -69,7 +71,12 @@ import {
   effectiveThinkingLevel,
   sameModelRef,
 } from "@prismshadow/penguin-web/internal-hub";
-import type { MachineLink, PermissionPick } from "@prismshadow/penguin-web/internal";
+import type {
+  MachineLink,
+  OutsideWords,
+  PermissionPick,
+  ShowText,
+} from "@prismshadow/penguin-web/internal";
 
 import { handOverSession } from "../session-handover";
 import {
@@ -110,9 +117,21 @@ import { APPROVAL_MODES } from "../approval-mode";
 
 import { adoptDockScope, currentDockScope, setDockConversation } from "../../dock";
 import { StartDashboard } from "../start-dashboard";
-import { clearDraft, draftKey, loadDraft, saveDraft, type DraftCache } from "../draft-cache";
+import {
+  clearDraft,
+  draftKey,
+  loadDraft,
+  saveDraft,
+  storedDraft,
+  type DraftCache,
+} from "../draft-cache";
 
-import { DRAFT_FLUSH_EVENT, getDraftSession, saveDraftSession } from "../draft-sessions";
+import {
+  DRAFT_FLUSH_EVENT,
+  draftSessionsKey,
+  getDraftSession,
+  saveDraftSession,
+} from "../draft-sessions";
 import {
   CHAT_DEFAULTS_CHANGED_EVENT,
   chatDefaultsChangedDetail,
@@ -262,6 +281,27 @@ export function DraftView({
     return loadDraft(draftKey(userId, projectId));
   });
 
+  const [firstId] = useState(() => cached.id ?? randomHex(16));
+  // The draft as it is stored, which another device or window may write as well. A parked draft
+  // writes back into its own list entry; the active draft into its slot.
+  const [box] = useState(() => {
+    if (!userId) return null;
+    const key = draftKey(userId, projectId);
+    return new BoxDraft<DraftCache>(
+      draftId === undefined
+        ? { read: () => storedDraft(key), write: (draft) => saveDraft(key, draft) }
+        : {
+            read: () => {
+              const entry = getDraftSession(userId, projectId, draftId);
+              return entry && JSON.stringify(entry.draft);
+            },
+            write: (draft) => saveDraftSession(userId, projectId, draftId, draft),
+          },
+      { ...cached, id: firstId },
+    );
+  });
+  const showRef = useRef<ShowText | null>(null);
+
   // A parked id that no longer exists (deleted in the sidebar, stale bookmark): fall
   // back to the plain new-chat draft instead of editing into a void.
   useEffect(() => {
@@ -354,8 +394,7 @@ export function DraftView({
   /** The message on its way out of this draft: written with it until it is answered. */
   const markRef = useRef(cached.sending ?? null);
   /** Names this draft until it is sent, in every window that shows it (DraftCache.id). */
-  const idRef = useRef("");
-  idRef.current ||= cached.id ?? randomHex(16);
+  const idRef = useRef(firstId);
 
   // —— Project new-chat defaults ([default_chat]) ——
   // Read on every mount. They prefill the seams below with the precedence
@@ -692,43 +731,52 @@ export function DraftView({
     }
   }, []);
 
-  const persistNow = useCallback(() => {
-    cancelPendingSave();
-    if (!userId) return;
-    const data: DraftCache = { id: idRef.current, text: textRef.current };
-    // Not known yet, it is not written either: the next visit would take the "" for a choice.
-    if (workspaceKnown) data.workspace = workspace;
-    // Only a pick is kept: a default written here would come back as a choice next visit.
-    if (approvalPick !== null) data.approvalMode = approvalPick;
-    if (Object.keys(sandboxPick).length > 0) data.sandbox = sandboxPick;
-    // Saved with the path: a draft restored without its machine would create the Session
-    // here, against a path that only exists somewhere else.
-    if (workspaceKnown && workspaceMachine !== null) data.machineId = workspaceMachine;
-    if (agentId) data.agentId = agentId;
-    if (modelRef) data.modelRef = modelRef;
-    if (promptHooks.length > 0) data.promptHooks = promptHooks;
-    if (skillsRef.current.length > 0) data.skills = skillsRef.current;
-    // Carried through every write, so a reload finds the prefill still marked as composed
-    // rather than resuming it as if it had been typed here.
-    if (aiPrefillRef.current) data.aiPrefill = true;
-    if (markRef.current) data.sending = latestMark(markRef.current);
-    // A parked draft writes back into its own list entry; the active draft into its slot.
-    if (draftId !== undefined) saveDraftSession(userId, projectId, draftId, data);
-    else saveDraft(draftKey(userId, projectId), data);
-  }, [
-    cancelPendingSave,
-    userId,
-    projectId,
-    draftId,
-    agentId,
-    workspace,
-    workspaceKnown,
-    workspaceMachine,
-    approvalPick,
-    sandboxPick,
-    modelRef,
-    promptHooks,
-  ]);
+  const store = useCallback(
+    (gone: boolean) => {
+      cancelPendingSave();
+      if (box === null) return;
+      const data: DraftCache = { id: idRef.current, text: textRef.current };
+      // Not known yet, it is not written either: the next visit would take the "" for a choice.
+      if (workspaceKnown) data.workspace = workspace;
+      // Only a pick is kept: a default written here would come back as a choice next visit.
+      if (approvalPick !== null) data.approvalMode = approvalPick;
+      if (Object.keys(sandboxPick).length > 0) data.sandbox = sandboxPick;
+      // Saved with the path: a draft restored without its machine would create the Session
+      // here, against a path that only exists somewhere else.
+      if (workspaceKnown && workspaceMachine !== null) data.machineId = workspaceMachine;
+      if (agentId) data.agentId = agentId;
+      if (modelRef) data.modelRef = modelRef;
+      if (promptHooks.length > 0) data.promptHooks = promptHooks;
+      if (skillsRef.current.length > 0) data.skills = skillsRef.current;
+      // Carried through every write, so a reload finds the prefill still marked as composed
+      // rather than resuming it as if it had been typed here.
+      if (aiPrefillRef.current) data.aiPrefill = true;
+      if (markRef.current) data.sending = latestMark(markRef.current);
+      const both = box.save(data, (text, place) => showRef.current?.(text, place) === true, gone);
+      if (both === null) return;
+      const { id = idRef.current, text = "" } = both;
+      idRef.current = id;
+      if (text === textRef.current) return;
+      // Words from elsewhere came in, and are the user's own like any typed here.
+      textRef.current = text;
+      aiPrefillRef.current = false;
+      setExampleText((previous) => (text === previous ? text : null));
+    },
+    [
+      cancelPendingSave,
+      box,
+      agentId,
+      workspace,
+      workspaceKnown,
+      workspaceMachine,
+      approvalPick,
+      sandboxPick,
+      modelRef,
+      promptHooks,
+    ],
+  );
+
+  const persistNow = useCallback(() => store(false), [store]);
 
   // The timer and unmount cleanup read persistNow via a ref to always get the **latest version**: a stale closure would write back outdated options.
   const persistRef = useRef(persistNow);
@@ -737,6 +785,32 @@ export function DraftView({
     // Write immediately on option change (also writes once on mount, idempotently).
     persistNow();
   }, [persistNow]);
+
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  // Another device or window changed this draft.
+  useEffect(() => {
+    if (!userId) return undefined;
+    if (draftId === undefined)
+      return watchDraft(draftKey(userId, projectId), ({ gone }) => storeRef.current(gone));
+    return watchDraft(draftSessionsKey(userId, projectId), () =>
+      storeRef.current(getDraftSession(userId, projectId, draftId) === null),
+    );
+  }, [userId, projectId, draftId]);
+  const outsideWords = useMemo<OutsideWords>(
+    () => ({
+      attach: (show) => void (showRef.current = show),
+      retry: () => {
+        if (box?.isBehind) persistRef.current();
+      },
+      undone: (text) => {
+        if (saveTimer.current !== null) persistRef.current();
+        textRef.current = text;
+        box?.undone(text);
+      },
+    }),
+    [box],
+  );
 
   const onTextChange = useCallback(
     (text: string) => {
@@ -1430,6 +1504,7 @@ export function DraftView({
         onSkillsChange={onSkillsChange}
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
+        outsideWords={outsideWords}
         details={details}
         detailsRead={detailsRead}
       />

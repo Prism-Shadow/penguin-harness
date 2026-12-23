@@ -74,10 +74,14 @@ export interface DraftRest {
 
 /**
  * `text` without the message sent from it: what was written after it, or all of it when the sent
- * part itself has been edited since, for nobody can say then which words are new.
+ * part itself has been edited since, for nobody can say then which words are new. What another
+ * device or window wrote meanwhile can stand on lines of its own in front of it.
  */
 export function textAfterSend(text: string, sent: string): string {
-  return text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
+  if (text.startsWith(sent)) return text.slice(sent.length).trimStart();
+  const at = text.indexOf(`\n${sent}`);
+  if (sent.trim() === "" || at < 0) return text;
+  return text.slice(0, at + 1) + text.slice(at + 1 + sent.length).trimStart();
 }
 
 /** What a message took from its draft, as it was sent or as its mark names it. */

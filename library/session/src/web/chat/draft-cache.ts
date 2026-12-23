@@ -247,6 +247,15 @@ export function loadDraft(key: string, storage: DraftStorage = syncedStorage): D
   }
 }
 
+/** A stored draft's own text, as `BoxDraft` compares it; null when there is none. */
+export function storedDraft(key: string): string | null {
+  try {
+    return syncedStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function saveDraft(
   key: string,
   draft: DraftCache,
