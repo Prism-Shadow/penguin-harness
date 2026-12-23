@@ -36,6 +36,19 @@ const shortcut = {
   path: "/app/default_project/default_agent/desk",
 };
 
+/** The same app as its Agent's list tells of it. */
+const desk = {
+  id: shortcut.workbenchId,
+  name: shortcut.title,
+  version: "1",
+  revision: "0123456789ab",
+  uiRev: null,
+  tabs: [],
+  loadedAt: "2026-01-01T00:00:00.000Z",
+  error: null,
+  hints: [],
+};
+
 /** Opens the App Center's remote folder, where the machines' apps are, unless it is open. */
 async function openRemoteFolder(page) {
   const folder = page.locator('li[data-folder="~remote"] > button');
@@ -95,8 +108,8 @@ test("a slow, offline or returning machine only affects its own App Center tiles
       return ok({ shortcuts: [shortcut], layout: null });
     });
     frame.answer("GET", remote(agents), ok(agentList));
-    // The app's own page asks for it alone (`?id=`).
-    frame.answer("GET", workbenchesOf(machineId), ok({ workbenches: [] }));
+    // The app's own page asks for it alone (`?id=`), and closes when it is no more.
+    frame.answer("GET", workbenchesOf(machineId), ok({ workbenches: [desk] }));
   }
   const tile = (id) => page.locator('[data-app="' + id + 'default_agent/desk"] button').first();
   await page.goto("/apps");
