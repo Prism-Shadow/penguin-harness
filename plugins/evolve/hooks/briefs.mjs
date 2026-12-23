@@ -1,11 +1,13 @@
 // The written job of every background subagent. The main Agent only says "read this file": what a
 // subagent is told, and what is kept from it, is decided here and not retold by a model.
 //
-// Kept from whom: the authors of the trials see the task and nothing else, not even each other; a
-// worker sees neither the rubric, a trial, a score, a review nor another try; the
-// author of the sibling task is the only one who sees its answer besides its judges; the lesson's
-// author never sees the sibling or a trial, only what kind of input went wrong; a judge sees letters, not versions, and of the review only its sources.
+// Kept from whom: the authors of the trials, and those who work out the key conclusion, see the
+// task and nothing else, not even each other; who settles the key sees the standard only after;
+// whoever does the task sees no standard, trial, score or other try; the optimiser sees where
+// points were lost, but neither a trial nor the key; the lesson's author never sees the task it is
+// tried on; a judge sees letters, not versions, and of the review only its sources.
 import { checkList } from "./score.mjs";
+import { standardExample, standardRules } from "./standard.mjs";
 import { PER_AUTHOR } from "./trials.mjs";
 
 const quote = (text) => `<<<\n${text.trim()}\n>>>`;
@@ -16,7 +18,7 @@ const languageRule = (lang) =>
     : "Write in the language of the user's task.";
 
 const closing = (check, what) => `## Last step
-Run \`${check}\`. It checks ${what}. Fix what it reports and run it again until it prints OK. Then stop: your final message is only \`done\`.
+Run \`${check}\`. It checks ${what}. Fix what it reports and run it again until it prints OK. Then stop. Your final message is one short sentence on what you did, in the language of the task, without the outcome.
 `;
 
 const RULES = `- Work only in your folder. Do not open any other folder beside it, any \`EVOLVE.json\` or any \`snapshots\` folder: what is in there would make your work worthless.
@@ -39,38 +41,105 @@ const rubricSection = (criteria) =>
       const lines = checkList(criteria)
         .filter((check) => check.criterion === i)
         .map((check) => `   - ${check.id}: ${check.text}`);
-      return `${i + 1}. ${c.name}, ${c.points} points${c.mandatory ? ", mandatory" : ""}${c.judged ? ", a matter of judgement" : ", checkable against facts"}\n${lines.join("\n")}`;
+      const whole = c.key ? ", worth nothing when the key conclusion (k) is wrong" : "";
+      return `${i + 1}. ${c.name}, ${c.points} points${c.mandatory ? ", mandatory" : ""}${c.levels ? `, in levels: the last one counts only when all the others are reached` : c.judged ? ", a matter of judgement" : ", checkable against facts"}${whole}\n${lines.join("\n")}`;
     }),
   ].join("\n");
 
-/** Do the task once, from nothing. `lesson` is the candidate version's addition, absent for the current version. */
-export function workBrief({ dir, check, workspace, task, lesson, lang }) {
+/**
+ * Do the task as the Agent does it with the mode off: the user's words, and nothing but where the
+ * result goes. `lesson` is the candidate version's addition, absent for the current version.
+ */
+export function workBrief({ dir, check, workspace, task, lesson }) {
   const addition = !lesson
     ? ""
     : lesson.kind === "skill"
-      ? `## A Skill you have
-\`${lesson.name}\`: ${lesson.description}
-Read ${dir}/skill/SKILL.md now, before anything else, and follow it wherever it applies.
-
+      ? `
+You have a Skill for this. \`${lesson.name}\`: ${lesson.description}
+Read ${dir}/skill/SKILL.md first and follow it wherever it applies.
 `
-      : `## A standing instruction you have
-Read ${dir}/instruction.md now, before anything else, and follow it wherever it applies.
-
+      : `
+You have a standing instruction. Read ${dir}/instruction.md first and follow it wherever it applies.
 `;
-  return `# Do this task
-Do the task below as well as you can, as if the user had just asked you. Your answer is final: nobody will improve it.
-
-${addition}${taskSection(task)}
-## How to hand it in
-- Your folder: ${dir}
-- Write the complete answer, exactly what the user should read, to ${dir}/answer.md. ${languageRule(lang)}
-- Files the task asks for go under ${dir}/files/, at the path they would have in the Workspace. Name them in the answer by that path.
-- The user's Workspace is ${workspace}. Read it if the task needs it. To change a file, copy it to ${dir}/files/ and change the copy.
-- Before you finish, check your result as a careful person would: work out figures again with a command, run the code, look up a rule at its primary source. When a source stays out of reach after several tries, say in the answer what you could not verify, and finish.
-- In answer.md, do not mention this file, your folder, or any Skill or instruction you followed.
+  return `# A message from the user
+Answer it as you always do.
+${addition}
+${taskSection(task)}
+## Where the result goes
+- Write your answer to the user, whole and as he should read it, to ${dir}/answer.md, not into the chat.
+- Files he asks for go under ${dir}/files/, at the path they would have in the Workspace. Name them in the answer by that path.
+- His Workspace is ${workspace}. Read it if you need it. To change a file, copy it to ${dir}/files/ and change the copy.
+- answer.md does not mention this file, your folder, or a Skill or instruction you followed.
 ${RULES}
 
 ${closing(check, "that answer.md is there")}`;
+}
+
+/** How a round goes about it. Each one that brought nothing is followed by another way, not other words. */
+export const METHODS = [
+  {
+    id: "faults",
+    name: "fixing the faults of the result",
+    text: () =>
+      `Start from the result as it is. Fix the most costly fault first, at its cause, then the next one.`,
+  },
+  {
+    id: "second",
+    name: "a second solution by another route",
+    text: (dir) =>
+      `Fixing the result as it is did not get it further, so take another route. Put it aside and do the task again from nothing in ${dir}/second/, with other sources, another build or another order of thought. Then lay both side by side, piece by piece, and take the better piece each time. Where they contradict each other, find out which one is right before you choose.`,
+  },
+  {
+    id: "several",
+    name: "several candidates side by side",
+    text: (dir) =>
+      `Neither fixing nor a second solution got it further. Write three whole candidates in ${dir}/a/, ${dir}/b/ and ${dir}/c/, each built on another idea of what matters most to this user. Hold all three and the present result against your checks and your list. Take the strongest and move into it what the others do better.`,
+  },
+  {
+    id: "parts",
+    name: "solving the parts one by one",
+    text: (dir) =>
+      `The task as a whole has been tried several times. Cut it into parts that can each be right or wrong alone. Solve and check every part by itself in ${dir}/parts/, as if it were the whole task and without looking at the present result. Then put them together and check the seams.`,
+  },
+];
+
+/** Make the best result so far better. */
+export function optimizeBrief({ dir, check, workspace, task, method, lang, tried, notes }) {
+  return `# Make this result better
+A result for the task below is there, and reviewers have said where it falls short. Hand in a better one. Two people who do not know which is which will then choose between the two. Yours replaces the first only if it is clearly better for the user.
+
+${taskSection(task)}
+## What you have
+- ${dir}/best/: the result as it is, \`answer.md\` and any files. A copy to work on lies in ${dir}/answer.md and ${dir}/files/.
+- ${dir}/faults.json: every criterion that lost points, what it did not reach, why, and what a reviewer would change next, and the points to be won. The reviewers can be wrong: look at the place before you act on it.${
+    notes
+      ? `\n- ${dir}/notes/: what earlier rounds found and changed, and the checks they built.`
+      : ""
+  }${tried.length > 0 ? `\n- Rounds so far that brought no gain: ${tried.join("; ")}. Do not repeat them.` : ""}
+- The user's Workspace, if you need it: ${workspace}
+
+## How to work
+1. List every weakness in ${dir}/plan.md, the most costly first: those of faults.json, and those you find when you read the result as the person who has to act on it, and again as an expert whose name stands under it.
+2. Find the root cause of each, not the symptom: the assumption nobody tested, the step that was left out, the source nobody opened. The same cause has often done damage in a second place; look there.
+3. Build your own checks in ${dir}/checks/ before you change anything, and run them on the present result.
+   - For something that runs: a set of tests of your own, much wider than the examples of the task. Every rule and every limit, just reached and just missed, several at once, and input the way real people give it: other words, another order, half of it missing, corrected afterwards, extreme. Work the expected values out from the task, not with the program.
+   - For facts, figures and advice: derive the result a second time from primary sources, without looking at the first one. Then try to refute every claim: open the source it stands on, look for the exception that applies here, work the figure out again with a command.
+   - For a text or a design: read it as the person it is meant for, and mark each place where he would stop, doubt or misunderstand.
+4. ${method.text(dir)}
+5. Run all your checks again after every change. Keep what was right: a fault you bring in costs more than one you leave. Put a thing where it belongs instead of adding it at the end, and cut what does not serve the user. His limits on form and length still hold.
+6. Go on until your checks find nothing and nothing on the list is worth its points any more. If you find nothing to improve, leave the result as it is. That is an honest answer.
+
+## How to hand it in
+- ${dir}/answer.md: the whole answer as the user should read it. It is the result, no account of what was changed, and it mentions neither an earlier one nor this file. ${languageRule(lang)}
+- ${dir}/files/: every file of the result, those you left alone included.
+- ${dir}/log.json: what you found and did, for whoever learns from it, the most important first, at most 6:
+\`\`\`json
+{ "faults": [{ "fault": "what was wrong", "cause": "why it came to that", "change": "what you did", "found_by": "the check that showed it" }] }
+\`\`\`
+  With nothing changed, \`faults\` is an empty list.
+${RULES}
+
+${closing(check, "the answer and the log")}`;
 }
 
 /** What a trial is and how it is written down, for everybody who writes some. */
@@ -95,7 +164,7 @@ const trialFormat = `\`\`\`json
 - Work every expected value out with a command, never in your head. Use only input whose correct result follows from the task's words; where they leave two readings, choose other input. The set is run again on later days and may be on other machines: nothing in it may depend on today's date, the clock, a time zone the task does not name, chance or the order in which things finish.`;
 
 /** What makes a set of trials worth running. */
-const AWKWARD = `A set that a quick first attempt passes in full measures nothing, so at least two thirds of the trials are awkward ones. Never unfair ones: whoever reads the task closely can pass them all. No two trials for the same thing.
+const AWKWARD = `A set that a quick first attempt passes in full measures nothing. So before you write a trial, note for yourself how somebody in a hurry would do the task: what he would leave out, simplify or match too literally. Aim there, so that at least two thirds of the trials are awkward ones. Never unfair ones: whoever reads the task closely can pass them all. No two trials for the same thing.
 No two trials may have the same form of input either, and none the wording or layout in which the task states its rules: whoever does the task has those in front of him and tries them himself. Give the input the way it arrives in practice. Text that people write differs from one to the next: another order, another unit or way to write a number or a date, a side remark, half a sentence. Data has empty, repeated, unsorted and extreme entries.`;
 
 const runnable = (criteria) =>
@@ -160,8 +229,8 @@ ${RULES}
 ${closing(check, "that every trial is decided")}`;
 }
 
-/** Write one more task of the same kind with its own answer key. */
-export function siblingBrief({ dir, check, task, criteria, lang }) {
+/** Write one more task of the same kind, a step harder. */
+export function caseBrief({ dir, check, task, criteria, lang }) {
   const runs = criteria.some((c) => c.run);
   return `# Write one more task of the same kind
 A user gave the task below. Write ONE new task that a person would need the same method for, so that somebody who learned the method, and not the answer, does well on it.
@@ -170,30 +239,32 @@ ${taskSection(task)}
 ${rubricSection(criteria)}
 
 ## What the new task must be
-- The same kind of work and about as hard, with other facts: other names, figures, places, dates or data. Where the first task hides a trap, the new one hides the same kind of trap in a different place.
+- The same kind of work, with other facts: other names, figures, places, dates or data. Where the first task hides a trap, the new one hides the same kind of trap in a different place.
+- One step harder than the first: one more condition that acts on the others, one more exception to find, or messier data. Harder to get right, not longer, and still something a real user would ask. Somebody who works closely can solve it completely.
 - Complete in itself. The person doing it sees only its text: put in all data it needs. ${languageRule(lang)}
-- It has a correct answer that can be checked. Work that answer out yourself with a command or a primary source, not from memory.
-- Its own scoring standard: 3 to 6 criteria, 100 points in total, each with 1 to 5 yes/no checks that name the expected fact. The first standard is your model for what to score.${
+- It has a correct result that can be found, and its words decide it. Do not give that result away: the text must not hint at the answer, the trap or the scoring.${
     runs
       ? `
-- Its result can be run like the first one's, and the task text fixes how: file, function, arguments or input. Mark the criteria that running it shows with \`"run": true\` and write ${PER_AUTHOR.asked} \`trials\` for them. Cover every rule and every limit, and rules acting together. ${AWKWARD}`
+- Its result can be run like the first one's, and the text fixes how: file, function, arguments or input.`
       : ""
   }
-- The task text must not hint at the answer, the trap or the scoring.
+
+## Its scoring standard
+${standardRules()}
+The standard above is a model for what to look at, not for the words.
 
 ## How to hand it in
-Write ${dir}/sibling.json:
+Write ${dir}/case.json:
 \`\`\`json
 {
   "title": "a few words naming the new task",
   "task": "the full text of the new task, as a user would write it",
-  "answer_key": "the correct result and how it is reached",
   "criteria": [
-    { "name": "Amount owed", "points": 40, "checks": ["The total is 1,234.50"], "judged": false }
+${standardExample("    ")}
   ]
 }
 \`\`\`
-${runs ? `\`trials\` stands beside \`criteria\` in the same file:\n${trialFormat}\n` : ""}If no second task of this kind makes sense (the task only exists once, for example a change to one particular file), write \`{ "none": "why, in one sentence" }\` instead.
+If no second task of this kind makes sense (the task only exists once, for example a change to one particular file), write \`{ "none": "why, in one sentence" }\` instead.
 ${RULES}
 
 ${closing(check, "the file")}`;
@@ -202,28 +273,139 @@ ${closing(check, "the file")}`;
 const JUDGED =
   " For a check that only taste can settle, first quote the weakest place in the answer; the check holds only when even that place meets it.";
 
+const SOURCES = `\`page\`, a web page you opened; \`command\`, something you ran; \`file\`, a file you read; \`task\`, the task's own words`;
+
+const LOOK_UP = `How to look up a rule or fact from outside: open the primary source, then look for a more specific one that would change the result, because the general rule is rarely the last word: a local one, a newer one, an exception for this kind of person or case. A statement in the task can itself be wrong. Once a primary source settles a point, go on to the next; a second page that says the same adds nothing. When a page does not load, try another official one, or find one with a search page such as https://html.duckduckgo.com/html/?q=... or https://www.bing.com/search?q=... with curl.`;
+
+/** What a key conclusion is, for the ones who find it and the one who settles it. */
+const KEY = `A key conclusion is what the user asked to be told, the one to act on. There is one for each thing asked for, 3 at most. Steps on the way, reasons, advice and remarks are none.
+- Read the question exactly as wide as its words are. Where they ask for everything, for the whole or for what holds at one moment, all that belongs to it goes in, not only the part that is new, striking or in dispute. What they do not ask for stays out.
+- The value holds for the case as the user describes it. Where a word has two readings, take the one the rest of the request supports.`;
+
+const KEY_FIELDS = `- \`words\`: the words of the request that ask for it, copied exactly.
+- \`what\`: what the value is, in a few words that say exactly what is covered.
+- \`value\`: the conclusion alone: a figure with its unit, a date, a name, yes or no.
+- \`how\`: the steps that lead there, with the figures.
+- \`source\`: where the decisive fact comes from: ${SOURCES}; \`none\`, when you found nothing to hold it against. \`none\` is an honest answer, and memory is \`none\`.
+- \`ref\`: the address, the command or the file.
+- \`live\`: \`true\` when the value rests on data that changes by the hour or the day, such as prices or seats on sale.`;
+
+/** Work out, from the user's words alone, what any correct answer has to conclude. */
+export function keyBrief({ dir, check, workspace, task, lang }) {
+  return `# Work out the key conclusion
+Somebody else is answering the request below. Find out yourself what a correct answer has to conclude, so that theirs can be held against it.
+
+${taskSection(task)}
+## What to find
+${KEY}
+
+Solve the request yourself, from nothing, and calculate with a command, never in your head.
+${LOOK_UP}
+The user's Workspace, if you need it: ${workspace}
+
+## How to hand it in
+Write ${dir}/key.json:
+\`\`\`json
+{
+  "conclusions": [
+    { "words": "", "what": "", "value": "", "how": "", "source": "page", "ref": "", "live": false }
+  ]
+}
+\`\`\`
+${KEY_FIELDS}
+Where nothing in the result can be right or wrong because all of it is a matter of taste or free choice, write \`{ "none": "why, in one sentence" }\` instead. Do not make a conclusion up.
+${languageRule(lang)}
+${RULES}
+
+${closing(check, "the file")}`;
+}
+
+/** Settle the key from two proposals, then hold the standard against it. */
+export function agreeBrief({ dir, check, workspace, task, lang }) {
+  return `# Settle the key conclusion
+Two people worked out, each alone, what a correct answer to the request below has to conclude. Put their findings together, and decide where they differ. After that, check whether the scoring standard asks for the same thing.
+
+${taskSection(task)}
+## Part 1: the key conclusion
+${dir}/proposals.json has what the two found, A and B.
+${KEY}
+
+Write ${dir}/key.json:
+\`\`\`json
+{
+  "conclusions": [
+    { "words": "", "what": "", "value": "", "how": "", "from": { "A": 1, "B": 1 }, "undecided": false, "source": "page", "ref": "", "live": false }
+  ],
+  "left_out": [{ "from": "B2", "why": "" }]
+}
+\`\`\`
+- One entry for each thing the user asks to be told. \`from\` has the number of A's and of B's proposal for it, \`null\` where one of them has none.
+${KEY_FIELDS}
+- Where both have the same value, take it over. Where they differ, or only one of them has it, neither need be right: read the request again, word for word, and look at what each of them covers; then work it out yourself. Your value counts when it is the one of the two you can follow.
+- Set \`undecided\` to true, with no \`value\`, when it is neither, or when nobody can tell. That is an honest answer.
+- A proposal that is no key conclusion goes to \`left_out\`, with the reason. When none is, \`conclusions\` stays empty.
+${LOOK_UP}
+The user's Workspace, if you need it: ${workspace}
+Run \`${check}\`. When part 1 is complete it closes it and puts the standard into your folder. If it prints OK at once, you are done.
+
+## Part 2: the standard
+Whoever wrote the standard had not solved the task, so it may ask for less than the user did, for more, or for something else. Fill in ${dir}/standard.json, which is there now:
+- \`key\`: for every conclusion the number of the \`criterion\` it belongs to.
+- For every check a \`verdict\`. Ask two things: would an answer that gives exactly the key conclusions fail it? Would an answer with another conclusion pass it because of how it is worded? \`keep\` when both are no and it asks for what the user asked for. \`rewrite\` only when either is yes, never to word it better; the new wording goes into \`text\`, a yes/no statement that asks for exactly what the words do. \`drop\` when nothing in the request asks for it.
+- \`words\`: the words of the request the check rests on, copied exactly; for a check on how the answer is written, the words that ask for the answer. Not needed for \`drop\`.
+- \`why\`: one sentence for \`rewrite\` and \`drop\`.
+${languageRule(lang)}
+${RULES}
+
+${closing(check, "that the standard is complete")}`;
+}
+
 /** How a reviewer and a judge find out what is correct before they see an answer. */
+const LIVE = ` What changes by the hour or the day, such as prices, seats, stock or rates, was looked up at another moment than yours. A difference there costs an answer something only when you can show that it was wrong at its own time; say in \`why\` how. What may cost it something is that it does not say when it looked.`;
+
 const factsPart = (dir, workspace, nothing) =>
   nothing
     ? `There is nothing to look up first: what must come out was worked out before anybody saw a result.`
     : `First solve the task yourself, as far as it takes to know the correct result (for a program: what it has to answer to which input, not a program of your own). Then fill in ${dir}/facts.json, which is already there. For every check:
 - \`expected\`: what is correct.
-- \`source\`: where you have that from. \`page\`, a web page you opened; \`command\`, something you ran; \`file\`, a file you read; \`task\`, the task's own words; \`opinion\`, only for a check of taste; \`none\`, when you found nothing to hold it against. \`none\` is an honest answer, and memory is \`none\`: a law, a price, a rate, a date or any other fact the task does not state needs a page.
+- \`source\`: where you have that from. ${SOURCES}; \`opinion\`, only for a check of taste; \`none\`, when you found nothing to hold it against. \`none\` is an honest answer, and memory is \`none\`: a law, a price, a rate, a date or any other fact the task does not state needs a page.
 - \`ref\`: the address, the command or the file.
+- \`live\`: \`true\` when \`expected\` rests on data that changes by the hour or the day, such as prices or seats on sale.
 
-How to look up a rule or fact from outside: open the primary source, then look for a more specific one that would change the result, because the general rule is rarely the last word: a local one, a newer one, an exception for this kind of person or case. A statement in the task can itself be wrong. Once a primary source settles a point, go on to the next; a second page that says the same adds nothing. When a page does not load, try another official one, or find one with a search page such as https://html.duckduckgo.com/html/?q=... or https://www.bing.com/search?q=... with curl.
+${LOOK_UP}
 The checks say what to look at; they are no evidence. Whoever wrote them had not looked anything up, so a check can assume something wrong (which rule, rate or base to use). Then \`expected\` is what is really correct, with the source that shows it, and an answer passes that check when it has that.
+A check whose id begins with \`k\` is a key conclusion. It is not in facts.json: what is right there was worked out from the user's words by others before anybody saw an answer, and it stays as it is.
 The user's Workspace, if you need it: ${workspace}
 The answer is nowhere on this machine until this part is done, so do not look for it; the command below brings it.`;
 
-const causesPart = (criteria) =>
+const causesPart = (criteria, several = false) =>
   criteria.some((c) => c.trials)
-    ? ` For a measured criterion, ${"`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Do not make a cause up: when a trial demands something the task does not say, write just that. Never repeat the input or a figure of a trial: say what KIND of input went wrong.`
+    ? ` For a measured criterion, ${several ? "`failed-trials-<letter>.json`" : "`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Do not make a cause up: when a trial demands something the task does not say, write just that. Never repeat the input or a figure of a trial: say what KIND of input went wrong.`
+    : "";
+
+/** Whether there is anything to look up, or all of it was settled before. */
+const allSettled = (criteria) => checkList(criteria).every((c) => c.key || c.level);
+
+const levelsPart = (criteria) =>
+  criteria.some((c) => c.levels)
+    ? ` For a criterion in levels, point to the place in the answer that reaches the level, or say what is missing; to mention a thing is not to do it. Something the user does not need is no gain and no fault to find missing; when it is there and in his way, it is a fault.`
+    : "";
+
+/** The one thing to improve that everybody who scores has to name; a last level depends on it. */
+const improvePart = (criteria, each) =>
+  criteria.some((c) => c.levels)
+    ? `
+- \`improve\`: ${each ? "for each letter " : ""}the most important thing an expert would still change, had he to put his name under this answer and hand it to this user. There is always one; go through the answer once more to find it. \`criterion\` is the number of the criterion in levels it belongs to, \`what\` the change, \`evidence\` the place in the answer or what you ran, \`matters\` whether this user would do or decide something differently with it. Where it matters, the last level of that criterion does not hold.`
+    : "";
+
+const keyPart = (criteria) =>
+  criteria.some((c) => c.key)
+    ? ` For a check whose id begins with \`k\`, find what the answer itself concludes, the value a reader would act on, and compare that with \`expected\`. \`false\` when it is another value, whatever you think of the right one (only its own text can allow another), and \`false\` when the right one stands there only as a remark, a step or another case.`
     : "";
 
 /** Check the first answer against evidence found independently, and say why points were lost. */
 export function reviewBrief({ dir, check, workspace, task, criteria, lang, faults }) {
-  const measured = checkList(criteria).length === 0;
+  const measured = allSettled(criteria);
   return `# Review an answer
 Another subagent did the task below. Find out what is right, score the answer, and say why it lost points.
 
@@ -236,11 +418,12 @@ Run \`${check}\`. ${measured ? "It" : "When part 1 is complete it"} puts the ans
 
 ## Part 2: the answer
 1. Read ${dir}/work/answer.md and the files beside it. Run what can be run, on all your trials.${faults ? " Your job is to find what is wrong with it: go after every statement and every limit, and try to prove it false. A check still fails only for a reason you can show." : ""}
-2. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it.${JUDGED} Where the answer differs from part 1, find out who is right.
+2. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it.${JUDGED}${LIVE}${keyPart(criteria)}${levelsPart(criteria)} Where the answer differs from part 1, find out who is right.
 3. For what failed, name the cause: which step of the work was skipped or done wrong. Not the correct figure, not advice.${causesPart(criteria)}
 
 ## How to hand it in
-Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed. ${languageRule(lang)}
+Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed.${improvePart(criteria)}
+${languageRule(lang)}
 ${RULES}
 
 ${closing(check, "that every check is decided")}`;
@@ -264,12 +447,12 @@ ${disputed
 You do not have the answer yet. ${factsPart(
     dir,
     workspace,
-    disputed.every((d) => d.trial),
+    disputed.every((d) => d.settled),
   )}
 Run \`${check}\`. It then puts the answer into your folder.
 
 ## Part 2: decide
-Read ${dir}/work/answer.md and the files beside it, and run what can be run. Neither reviewer is right because he is stricter or gives more reasons: read the words of the task and of the source again, and say in \`why\` which of them decide.${JUDGED}
+Read ${dir}/work/answer.md and the files beside it, and run what can be run. Neither reviewer is right because he is stricter or gives more reasons: read the words of the task and of the source again, and say in \`why\` which of them decide.${JUDGED}${LIVE}${keyPart(criteria)}${levelsPart(criteria)}
 
 ## How to hand it in
 Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` for every point, and \`causes\`: why the answer lost points, one short sentence each, at most 4, an empty list when it lost none. The reviewers named these; keep the ones your decision bears out, in their own words where they are right:
@@ -280,8 +463,8 @@ ${RULES}
 ${closing(check, "that every point is decided")}`;
 }
 
-/** Turn the causes into one general lesson. */
-export function lessonBrief({ dir, check, task, criteria, lang, own, history, merge }) {
+/** Put into words what made the better result better, for the next task of the kind. */
+export function lessonBrief({ dir, check, task, lang, own }) {
   const existing =
     own.length === 0
       ? ""
@@ -290,30 +473,20 @@ export function lessonBrief({ dir, check, task, criteria, lang, own, history, me
 ${own.map((s) => `- \`${s.name}\`: ${s.description} (${dir}/own/${s.name}/SKILL.md)`).join("\n")}
 If the lesson belongs to one of them, use its name and write its complete new text, keeping what still holds.
 `;
-  const before = history
-    ? `
-## A lesson that was tried and did not work
-${dir}/tried/ holds the lesson of the last attempt. ${history} Write a different or sharper one, not a rewording.
-`
-    : "";
-  return `# Write the lesson
-An Agent did the task below and lost points. Write down what it must do differently NEXT time, on ANY task of this kind. The Agent will get your text before it starts, and nothing else from this case.
+  return `# Write down what worked
+An Agent did the task below. Then its result was worked over until it was clearly better. Write down the method, so that the Agent gets there at its first attempt, on ANY task of this kind. It will get your text before it starts, and nothing else from this case.
 
 ${taskSection(task)}
-${rubricSection(criteria)}
-
 ## What happened
-- The answer: ${dir}/work/answer.md
-- What lost points, and the causes two reviewers found: ${dir}/review.json${
-    criteria.some((c) => c.trials)
-      ? "\n- Part of the points is measured on trials you do not get to see. Do not guess at them: a lesson that only fits this case fails on the next one."
-      : ""
-  }
-${existing}${before}
+- ${dir}/before/: the first result. ${dir}/after/: the better one. Compare them piece by piece; what you write down has to come from this difference.
+- ${dir}/gained.json: where the first one lost points and what the better one gained.
+- ${dir}/rounds/: which faults were found, by which check, and what was changed.
+${existing}
 ## What a good lesson is
-- A method: the steps, in order, each a thing to do, with the reason a step is easy to miss. Name the sources to consult and the checks to run before answering.
+- The steps in the order they are done, each a thing to do, and why it is easily left out. First the checks that found the faults, as something to do before answering: what to look up and where, what to work out twice, which cases to try. Then what the better result has that the first one lacked, as a thing to deliver.
+- What nobody carried out here has no place in it, however good it sounds.
 - General. A reader who never saw this case must be able to use it on another one. Rules of law, tariffs or formats may be named with where to verify them and from which date they hold; figures, names and results of this case may not.
-- Verified. Look a rule up at its primary source before you write it down; the review can be wrong. When you cannot verify it, write how to find out instead of what it is.
+- In proportion: a step says when it does not apply. The next user should get a better result, not a longer one.
 - Short: at most one page. It says how to work, not what gets scored.
 
 ## How to hand it in
@@ -323,41 +496,70 @@ ${existing}${before}
   "kind": "skill",
   "name": "monthly-figures",
   "description": "Use when … (what kind of task, so that the Agent knows when to read it)",
-  "summary": "Do this, in this way, before that."${merge ? ',\n  "causes": ["why points were lost, one short sentence"]' : ""}
+  "summary": "Do this, in this way, before that.",
+  "better": [{ "what": "", "before": "", "after": "" }],
+  "causes": ["why the first result lost points, one short sentence"]
 }
 \`\`\`
-   \`kind\` is "skill" for a method for one kind of task, which is nearly always right, or "agents_md" for one habit that helps in every task; then leave out \`name\` and \`description\`.${
-     merge
-       ? "\n   `causes`: those of review.json for the user to read. Two people wrote them and often mean the same thing: say each cause once, the most costly first, at most 4, and add none."
-       : ""
-   }
-2. ${dir}/lesson.md: the text itself, without front matter. For "agents_md" at most a few sentences.
-\`summary\` stands in the report under "What it learned": one sentence for the user, an instruction that begins with what to do, in the imperative in every language. So not "Learned to …" and not "The Agent …". \`summary\`${merge ? " and `causes`" : ""} in the user's language. ${languageRule(lang)}
+   \`kind\` is "skill" for a method for one kind of task, which is nearly always right, or "agents_md" for one habit that helps in every task; then leave out \`name\` and \`description\`.
+   \`summary\` stands in the report under "What it learned": one sentence for the user, an instruction that begins with what to do, in the imperative in every language. So not "Learned to …" and not "The Agent …".
+   \`better\`: what is better about the result now, for the user to read: 1 to 3 things, the one he will notice most first, each in a few plain words and as it really stands in the two results. \`what\` names the thing, \`before\` and \`after\` how it was and is.
+   \`causes\`: at most 4, each once, the most costly first.
+   \`summary\`, \`better\` and \`causes\` in the user's language.
+2. ${dir}/lesson.md: the text itself, without front matter. For "agents_md" at most a few sentences. ${languageRule(lang)}
 ${RULES}
 
 ${closing(check, "both files, and that no data of this case leaked into them")}`;
 }
 
 /** Score answers known only by a letter. */
-export function judgeBrief({ dir, check, workspace, task, criteria, labels, key, pages, lang }) {
-  const measured = checkList(criteria).length === 0;
+export function judgeBrief({
+  dir,
+  check,
+  workspace,
+  task,
+  criteria,
+  labels,
+  pages,
+  data,
+  lang,
+  ranking,
+  causes,
+}) {
+  const measured = allSettled(criteria);
   return `# Score ${labels.length} answers
 Several people did the task below, each on their own. You do not know who they are, and the letters mean nothing. Score every answer by the same standard.
 
 ${taskSection(task)}
-${key ? `## The correct answer\n${quote(key)}\n\n` : ""}${rubricSection(criteria)}
+${rubricSection(criteria)}
 
 ## Part 1: what is correct
-You do not have the answers yet. ${factsPart(dir, workspace, measured)}${key && !measured ? "\nVerify the correct answer given above too; it can be wrong." : ""}${pages.length > 0 ? `\nPages an earlier reader opened for this task; read them yourself, and look further:\n${pages.map((p) => `- ${p}`).join("\n")}` : ""}
+You do not have the answers yet. ${factsPart(dir, workspace, measured)}${pages.length > 0 ? `\nPages an earlier reader opened for this task; read them yourself, and look further:\n${pages.map((p) => `- ${p}`).join("\n")}` : ""}${
+    data.length > 0
+      ? `\nData that changes, as the first readers saved it. Hold every answer against these, and look them up again only to show that an answer was wrong at its own time:\n${data.map((d) => `- ${d.at}: ${d.check} ${d.expected} (${d.ref})`).join("\n")}`
+      : ""
+  }
 Run \`${check}\`. ${measured ? "It" : "When part 1 is complete it"} puts the answers into your folder. If it prints OK at once, everything was measured and you are done.
 
 ## Part 2: the answers
 1. Read ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")} and the files beside each. Run what can be run, all answers on the same trials.
-2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence. Where the answers disagree about a result, neither the majority nor your part 1 settles it: read the words of the task and of the source again, and say in \`why\` which words decide.${JUDGED}
-3. Length, tone and layout count only where a check says so. Equal work gets equal verdicts.
+2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence. Where the answers disagree about a result, neither the majority nor your part 1 settles it: read the words of the task and of the source again, and say in \`why\` which words decide.${JUDGED}${LIVE}${keyPart(criteria)}${levelsPart(criteria)}
+3. Length, tone and layout count only where a check says so. Equal work gets equal verdicts. That one answer has newer data than another is no merit of its own.
 
 ## How to hand it in
-Fill in ${dir}/scores.json, which part 1 leaves in your folder: for every check \`true\` or \`false\` under each letter, and \`why\` in one sentence. ${languageRule(lang)}
+Fill in ${dir}/scores.json, which part 1 leaves in your folder:
+- for every check \`true\` or \`false\` under each letter, and in \`why\`, under the same letter, one short sentence: the place that shows it, or what is missing there.${improvePart(criteria, true)}${
+    causes
+      ? `
+- \`causes\`: for each letter, why it lost points: which step of the work was skipped or done wrong, at most 4 short sentences, the most costly first, an empty list when it lost none. Not the correct figure, not advice.${causesPart(criteria, true)}`
+      : ""
+  }${
+    ranking
+      ? `
+- \`ranking\`: all letters in one list, first the answer you would hand to this user, last the one you would least like to hand him. Think of what he does with it, not of the points.`
+      : ""
+  }
+${languageRule(lang)}
 ${RULES}
 
 ${closing(check, "that every check is decided for every letter")}`;

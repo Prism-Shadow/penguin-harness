@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { parseLoose } from "./json.mjs";
 
 /** Reads a file as text; null when it is not there. Any other failure is thrown. */
 export function readText(file) {
@@ -18,12 +19,8 @@ export function readText(file) {
 export function readJson(file) {
   const raw = readText(file);
   if (raw === null) return null;
-  try {
-    const value = JSON.parse(raw);
-    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
-  } catch {
-    return undefined;
-  }
+  const value = parseLoose(raw);
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
 }
 
 /** Writes a file so that a reader, or a crash, sees the old content or the new one. */

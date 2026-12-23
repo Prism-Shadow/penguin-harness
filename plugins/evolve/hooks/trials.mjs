@@ -9,9 +9,9 @@ import path from "node:path";
 import { randomId } from "./files.mjs";
 
 /** How many trials one author writes. */
-export const PER_AUTHOR = { least: 8, asked: 10, most: 14 };
-/** The fewest agreed trials that say anything; below that the reviewers judge as they do elsewhere. */
-export const LEAST_OF_SET = { main: 8, sibling: 5 };
+export const PER_AUTHOR = { least: 12, asked: 16, most: 24 };
+/** The fewest agreed trials that say anything, half of them each; below that the judges judge as they do elsewhere. */
+export const LEAST_AGREED = 12;
 const TIMEOUT_MS = 10_000;
 const AT_ONCE = 4;
 const LONGEST_OUTPUT = 20_000;
@@ -197,6 +197,13 @@ export function numbered(trials) {
     .map((t, i) => ({ id: `t${i + 1}`, ...t }));
 }
 
+/** Two halves of a set that ask for the same: the trials of every criterion go to them in turn. */
+export function split(trials) {
+  const halves = [[], []];
+  [...trials].sort((a, b) => a.criterion - b.criterion).forEach((t, i) => halves[i % 2].push(t));
+  return halves;
+}
+
 /** The criteria with the ids of their trials; one that ends up with none is judged by its checks. */
 export const withTrials = (criteria, trials) =>
   criteria.map((c, i) => {
@@ -284,6 +291,13 @@ export async function runTrials(files, trials, scratch) {
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
   fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
   return results;
+}
+
+/** Whether a text names a figure of a right conclusion that its reader could not have from the task. */
+export function tells(text, values, taskText) {
+  const known = new Set(numbersIn(taskText));
+  const own = new Set(values.flatMap(numbersIn).filter((n) => n >= 10 && !known.has(n)));
+  return numbersIn(text).some((n) => own.has(n));
 }
 
 /**

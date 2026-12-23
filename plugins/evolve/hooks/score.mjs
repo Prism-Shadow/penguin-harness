@@ -4,6 +4,12 @@
 export const MIN_CRITERIA = 3;
 export const MAX_CRITERIA = 6;
 export const MAX_CHECKS = 5;
+/** How many statements the author of a standard gives a criterion with levels; one more is the script's. */
+export const LEVELS = 3;
+/** With no more points than this left to win, a result is taken for as good as it gets. */
+export const LITTLE = 5;
+/** How many criteria with levels a standard has. Fewer would hang too many points on one reading. */
+export const WITH_LEVELS = 3;
 export const FULL = 100;
 /** A name is a row of the report's chart, not the rule itself. */
 const LONGEST_NAME = 48;
@@ -26,9 +32,13 @@ export function figures(text) {
  * `given`, when there is one, is all the user has said: a check that names a figure which is not
  * in there names a result its author worked out before anybody had looked into the task, and
  * every later step would be measured against that guess.
- * `{ name, points, checks: [yes/no statement…], mandatory?, judged?, run? }`: `judged` marks a
- * criterion that is the judge's opinion and cannot be checked against a fact, `run` one that shows
- * when the result is run, and is worth the share of trials passed (trials.mjs).
+ * A criterion is `{ name, points, checks: [yes/no statement…], mandatory?, judged?, run?, given? }`
+ * or `{ name, points, levels: [statement…] }`. `judged` marks one that is the judge's opinion and
+ * cannot be checked against a fact, `run` one that shows when the result is run, and is worth the
+ * share of trials passed (trials.mjs), `given` one the user asked for. Levels build on one another
+ * and are worth the share reached.
+ * The points an author gives are only their weights: what must be right is worth half of all, and
+ * the criteria with levels share the other half evenly. Only the user's own rules keep theirs.
  */
 export function readCriteria(value, given) {
   const errors = [];
@@ -49,6 +59,16 @@ export function readCriteria(value, given) {
     if (!Number.isInteger(e.points) || e.points <= 0) {
       errors.push(`${at}.points must be a whole number above 0`);
     }
+    if (Array.isArray(e.levels) && e.levels.length > 0) {
+      if (e.levels.length !== LEVELS || !e.levels.every(isText))
+        errors.push(`${at}.levels needs exactly ${LEVELS} statements`);
+      return {
+        name: isText(e.name) ? e.name.trim() : "",
+        points: e.points,
+        checks: [],
+        levels: e.levels.map((c) => String(c).trim()),
+      };
+    }
     const checks = Array.isArray(e.checks) ? e.checks : [];
     if (checks.length < 1 || checks.length > MAX_CHECKS || !checks.every(isText)) {
       errors.push(`${at}.checks needs 1 to ${MAX_CHECKS} yes/no statements`);
@@ -59,17 +79,36 @@ export function readCriteria(value, given) {
       checks: checks.map((c) => String(c).trim()),
       ...(e.mandatory === true ? { mandatory: true } : {}),
       ...(e.judged === true ? { judged: true } : e.run === true ? { run: true } : {}),
+      ...(e.given === true ? { given: true } : {}),
     };
   });
   if (given !== undefined) {
     const known = figures(given);
     criteria.forEach((c, i) => {
-      const own = c.checks.flatMap((text) => [...figures(text)].filter((f) => !known.has(f)));
-      if (own.length === 0) return;
+      const guessed = [...c.checks, ...(c.levels ?? [])].flatMap((text) =>
+        [...figures(text)].filter((f) => !known.has(f)),
+      );
+      if (guessed.length === 0) return;
       errors.push(
-        `criteria[${i}].checks name ${own.join(", ")}, which the user never said: that is your own guess at the result. Name WHAT must be right ("the total payable is correct"), not its value`,
+        `criteria[${i}].checks name ${guessed.join(", ")}, which the user never said: that is your own guess at the result. Name WHAT must be right ("the total payable is correct"), not its value`,
       );
     });
+  }
+  const levels = criteria.filter((c) => c.levels);
+  const own = criteria.some((c) => c.given);
+  if (!own && (levels.length !== WITH_LEVELS || levels.length === criteria.length))
+    errors.push(
+      `a standard needs ${WITH_LEVELS} criteria with \`levels\`, and 1 to ${MAX_CRITERIA - WITH_LEVELS} with \`checks\` beside them; found ${levels.length} and ${criteria.length - levels.length}`,
+    );
+  if (errors.length === 0 && !own) {
+    share(
+      levels.map((c) => Object.assign(c, { points: 1 })),
+      FULL / 2,
+    );
+    share(
+      criteria.filter((c) => !c.levels),
+      FULL / 2,
+    );
   }
   const names = new Set(criteria.map((c) => c.name));
   if (names.size !== criteria.length) errors.push("every criterion needs a name of its own");
@@ -78,30 +117,77 @@ export function readCriteria(value, given) {
   return errors.length > 0 ? { errors } : { criteria };
 }
 
+/** Gives criteria whole points that add up to `sum`, in proportion to the ones they have. */
+function share(criteria, sum) {
+  const all = criteria.reduce((n, c) => n + c.points, 0);
+  let given = 0;
+  let weight = 0;
+  for (const c of criteria) {
+    weight += c.points;
+    c.points = Math.round((sum * weight) / all) - given;
+    given += c.points;
+  }
+}
+
 /**
  * The checks somebody has to decide, each under a short id: criterion 2, check 1 is `2a`. A
- * criterion with trials has none: it is measured.
+ * criterion with trials has none: it is measured. A key conclusion (key.mjs) comes first in its
+ * criterion, with `key` set: what is right there is settled, only whether the answer says it is not.
  */
 export const checkList = (criteria) =>
   criteria.flatMap((c, i) =>
     c.trials
       ? []
-      : c.checks.map((text, k) => ({ id: `${i + 1}${"abcde"[k]}`, criterion: i, text })),
+      : [
+          ...(c.key ?? []).map((k) => ({ ...k, criterion: i, key: true })),
+          ...[...c.checks, ...(c.levels ?? [])].map((text, k) => ({
+            id: `${i + 1}${"abcde"[k]}`,
+            criterion: i,
+            text,
+            ...(c.levels ? { level: k + 1 } : {}),
+          })),
+        ],
   );
+
+/** The key conclusions of a criterion that somebody could settle. */
+const settledKey = (c) => (c.key ?? []).filter((k) => !k.open);
+const keyHolds = (c, verdicts) => settledKey(c).every((k) => verdicts[k.id] === true);
+
+const TOP = {
+  en: "An expert who had to answer for this part would change nothing in it that matters to this user.",
+  zh: "业内专家若要为这一部分负责，也找不到对这位用户有意义的改动。",
+};
+
+/** The standard with the last level of every criterion, which is the same for all of them. */
+export const withTop = (criteria, lang) =>
+  criteria.map((c) => (c.levels ? { ...c, levels: [...c.levels, TOP[lang]] } : c));
 
 const round = (n) => Math.round(n * 10) / 10;
 
 /**
  * A sheet of verdicts (`{ "1a": true, … }`) as points per criterion and their total. A check in
- * `open` earns nothing whatever its verdict: nobody could hold it against anything.
+ * `open` earns nothing whatever its verdict: nobody could hold it against anything. A criterion
+ * with a wrong key conclusion earns nothing at all, however good the rest of it is. `key` says
+ * whether every key conclusion is right, where there is one.
  */
 export function score(criteria, verdicts, open = []) {
   const points = criteria.map((c, i) => {
-    const ids = c.trials ?? c.checks.map((_, k) => `${i + 1}${"abcde"[k]}`);
-    const passed = ids.filter((id) => verdicts[id] === true && !open.includes(id)).length;
+    if (!keyHolds(c, verdicts)) return 0;
+    const unsure = [...open, ...(c.key ?? []).filter((k) => k.open).map((k) => k.id)];
+    const ids = c.trials ?? checkList(criteria).flatMap((k) => (k.criterion === i ? [k.id] : []));
+    const good = ids.map((id) => verdicts[id] === true && !unsure.includes(id));
+    // The last level says that nothing is left to improve, so it stands on all the others.
+    if (c.levels && good.slice(0, -1).includes(false)) good[good.length - 1] = false;
+    const passed = good.filter(Boolean).length;
     return round((c.points * passed) / ids.length);
   });
-  return { points, total: round(points.reduce((n, p) => n + p, 0)) };
+  return {
+    points,
+    total: round(points.reduce((n, p) => n + p, 0)),
+    ...(criteria.some((c) => settledKey(c).length > 0)
+      ? { key: criteria.every((c) => keyHolds(c, verdicts)) }
+      : {}),
+  };
 }
 
 /** How many of a criterion's trials its points stand for. */
@@ -112,62 +198,41 @@ export function mean(scores) {
   const points = scores[0].points.map((_, i) =>
     round(scores.reduce((n, s) => n + s.points[i], 0) / scores.length),
   );
-  return { points, total: round(points.reduce((n, p) => n + p, 0)) };
+  const known = scores.filter((s) => s.key !== undefined);
+  return {
+    points,
+    total: round(points.reduce((n, p) => n + p, 0)),
+    ...(known.length > 0 ? { key: known.every((s) => s.key) } : {}),
+  };
 }
 
-const best = (scores) => scores.reduce((a, b) => (b.total > a.total ? b : a));
-const worst = (scores) => scores.reduce((a, b) => (b.total < a.total ? b : a));
+/** What must be right: what the user said must hold, and everything with a key conclusion. */
+const musts = (criteria) =>
+  criteria.flatMap((c, i) => (c.mandatory || settledKey(c).length > 0 ? [i] : []));
 
 /**
- * The verdict on one candidate. `task` holds one entry per judge, `{ old: [score…], new: [score…] }`,
- * one score per try; `check` the same for the check task, `[{ old: score, new: score }…]`, or null
- * when the task has no sibling and the tries themselves are the check.
- *
- * Better means: both judges put the new version's WEAKER try strictly above the old version's
- * BETTER one, no mandatory criterion lost points, and neither judge put the new version lower on
- * the check. With two tries each, a lesson that changes nothing wins the first part at most one
- * time in six.
+ * Whether one judge finds `fresh` better than `old`: more points, the key conclusion right, and
+ * nothing lost on what must hold, which then is in `lost`.
  */
-export function decide(criteria, task, check) {
-  const failed = [];
-  const higher = task.map((judge) => worst(judge.new).total > best(judge.old).total);
-  if (!higher.every(Boolean)) failed.push(higher.some(Boolean) ? "judges_disagree" : "not_higher");
-  const lost = criteria
-    .filter(
-      (c, i) =>
-        c.mandatory &&
-        task.some(
-          (judge) =>
-            Math.min(...judge.new.map((s) => s.points[i])) <
-            Math.max(...judge.old.map((s) => s.points[i])),
-        ),
-    )
-    .map((c) => c.name);
-  if (lost.length > 0) failed.push("mandatory_lost");
-  if (check?.some((judge) => judge.new.total < judge.old.total)) failed.push("worse_on_check");
-  return { improved: failed.length === 0, failed, lost };
+export function gained(criteria, old, fresh) {
+  const lost = musts(criteria)
+    .filter((i) => fresh.points[i] < old.points[i])
+    .map((i) => criteria[i].name);
+  return {
+    better: fresh.total > old.total && fresh.key !== false && lost.length === 0,
+    lost,
+  };
 }
 
 /**
- * Which try the user gets, by its step. `tries` maps a step to `{ attempt, total, passed? }`:
- * attempt 0 is the version the Agent was on, `passed` the trials passed. A measured result is the
- * one that passed the most; on a tie the old version's, then that of `adopted`, the attempt that
- * became the new version. A judged one is the adopted attempt's, or else the old version's.
+ * Whether a lesson does no harm on the other task. `judges` holds one entry per judge,
+ * `{ without: [score…], with: [score…] }`, one score per try. It does when the tries with it are
+ * worth less on average, or when they miss the key conclusion more often.
  */
-export function pickResult(tries, adopted) {
-  const all = Object.entries(tries).map(([step, t]) => ({ step, ...t }));
-  const measured = all.every((t) => t.passed !== undefined);
-  const open = measured ? all : all.filter((t) => t.attempt === (adopted ?? 0));
-  return open.reduce((a, b) =>
-    ((b.passed ?? 0) - (a.passed ?? 0) ||
-      Number(b.attempt === 0) - Number(a.attempt === 0) ||
-      Number(b.attempt === adopted) - Number(a.attempt === adopted) ||
-      b.total - a.total) > 0
-      ? b
-      : a,
-  ).step;
+export function harmless(judges) {
+  const average = (key) => mean(judges.map((j) => mean(j[key]))).total;
+  const missed = (key) =>
+    judges.reduce((n, j) => n + j[key].filter((s) => s.key === false).length, 0);
+  const [from, to] = [average("without"), average("with")];
+  return { harmless: to >= from && missed("with") <= missed("without"), from, to };
 }
-
-/** The two tries of one version as the report shows them: the old one's better, the new one's weaker. */
-export const shownOld = best;
-export const shownNew = worst;

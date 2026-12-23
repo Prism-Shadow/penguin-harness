@@ -163,14 +163,15 @@ export const userTexts = (records) =>
     .filter((p) => p.type === "text" && p.role === "user" && !p.sender)
     .map((p) => p.text || "");
 
-/** The assistant's visible text in `records`. */
-export const saidIn = (records) =>
+/** The assistant's messages in `records`. */
+const messagesIn = (records) =>
   records
     .filter((r) => own(r) && r.type === "model_msg")
     .map((r) => r.payload || {})
     .filter((p) => p.type === "text" && p.role === "assistant")
-    .map((p) => p.text || "")
-    .join("\n");
+    .map((p) => p.text || "");
+export const saidIn = (records) => messagesIn(records).join("\n");
+export const lastSaid = (records) => (messagesIn(records).at(-1) ?? "").trim();
 
 const NO_TOKENS = { requests: 0, cache_read: 0, cache_write: 0, output: 0 };
 

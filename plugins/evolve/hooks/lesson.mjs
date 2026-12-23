@@ -6,6 +6,8 @@ import { readText } from "./files.mjs";
 const NAME = /^[a-z][a-z0-9-]{2,48}$/;
 /** How many causes a report names. */
 const MAX_CAUSES = 4;
+/** How many differences to the first result it names. */
+const MAX_BETTER = 3;
 const LIMITS = { skill: [120, 7000], agents_md: [30, 900] };
 
 /** Figures of the case that a general method has no business naming: 4 digits or more, years left out. */
@@ -26,13 +28,12 @@ export function caseFigures(text) {
 const squash = (text) => text.toLowerCase().replace(/[\s\p{P}]+/gu, "");
 
 /**
- * Reads an author's folder: `lesson.json` (`{ kind, name?, description?, summary }`) and
+ * Reads an author's folder: `lesson.json` (`{ kind, name?, description?, summary, better, causes }`) and
  * `lesson.md`. Returns `{ lesson }` or `{ errors }` written for the author to act on.
  * `taskText` is the user's task, `checks` the rubric's statements, `taken(name)` whether a Skill
- * of that name belongs to someone else, `causes` how many the reviewers named, when the author is
- * to say each of them once.
+ * of that name belongs to someone else.
  */
-export function readLesson(meta, bodyFile, { taskText, checks, taken, causes = 0 }) {
+export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
   const errors = [];
   if (!meta) return { errors: ["lesson.json is missing or is not a JSON object"] };
   if (meta.kind !== "skill" && meta.kind !== "agents_md") {
@@ -72,12 +73,16 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken, causes = 0
   const merged = (Array.isArray(meta.causes) ? meta.causes : [])
     .filter((c) => typeof c === "string" && c.trim())
     .map((c) => c.trim());
-  const most = Math.min(causes, MAX_CAUSES);
-  if (causes > 0 && (merged.length === 0 || merged.length > most)) {
+  if (merged.length === 0 || merged.length > MAX_CAUSES)
+    errors.push(`lesson.json: \`causes\` needs 1 to ${MAX_CAUSES} short sentences`);
+  const isText = (v) => typeof v === "string" && v.trim() !== "";
+  const better = (Array.isArray(meta.better) ? meta.better : []).filter(
+    (b) => isText(b?.what) && isText(b.before) && isText(b.after),
+  );
+  if (better.length === 0 || better.length > MAX_BETTER)
     errors.push(
-      `lesson.json: \`causes\` needs those of review.json, each once: 1 to ${most} short sentences`,
+      `lesson.json: \`better\` needs 1 to ${MAX_BETTER} entries, each with \`what\`, \`before\` and \`after\``,
     );
-  }
   const all = `${description}\n${text}`;
   const figures = [...caseFigures(all)].filter((f) => caseFigures(taskText).has(f));
   if (figures.length > 0) {
@@ -98,7 +103,12 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken, causes = 0
       ...(meta.kind === "skill" ? { name: meta.name, description } : {}),
       summary,
       text,
-      ...(causes > 0 ? { causes: merged } : {}),
+      causes: merged,
+      better: better.map(({ what, before, after }) => ({
+        what: what.trim(),
+        before: before.trim(),
+        after: after.trim(),
+      })),
     },
   };
 }

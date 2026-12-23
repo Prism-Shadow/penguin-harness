@@ -2,7 +2,7 @@
  * A stage for the mode's scripts: an Agent directory on disk, the main Agent's Trace, and a cast
  * that plays the background subagents. The scripts run as the harness runs them, as Node
  * subprocesses with JSON on stdin, and what the stop hook answers is played as the harness plays
- * it. The main Agent is a model that does its part and is free to talk beside the point.
+ * it. The main Agent is a model that starts what it is told to and says things in its own words.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,52 +12,111 @@ import path from "node:path";
 
 const HOOKS = path.resolve(import.meta.dirname, "../hooks");
 
-/** Five yes/no checks worth 20 points each; an answer of quality 3 passes the first three. */
+/**
+ * What must be right, 50 points, then three parts in levels, 50 points. An answer of quality 6
+ * passes the first six statements. 4 of them are worth 50 points, 8 are 67, 12 are 83, 16 are 100.
+ */
 export const criteria = [
-  { name: "Amount", points: 40, checks: ["the amount is right", "the fee is right"] },
-  { name: "Dates", points: 40, checks: ["the dates are right", "the deadline is right"] },
-  { name: "Tone", points: 20, checks: ["the tone is friendly"], judged: true },
+  { name: "Amount", points: 30, checks: ["the amount is right", "the fee is right"], judged: true },
+  {
+    name: "Dates",
+    points: 20,
+    checks: ["the dates are right", "the limit is right"],
+    judged: true,
+  },
+  { name: "Proof", points: 17, levels: ["shows the sum", "names the rule", "names the paragraph"] },
+  { name: "Next step", points: 16, levels: ["says what to do", "says by when", "says what else"] },
+  { name: "Risk", points: 17, levels: ["says one", "says how likely", "says how to avoid it"] },
 ];
-const CHECK_IDS = ["1a", "1b", "2a", "2b", "3a"];
+/** The same with facts, so that a key conclusion is worked out. */
+export const factual = criteria.map(({ judged: _, ...c }: Record<string, unknown>) => c);
+const IDS = [
+  "1a",
+  "1b",
+  "2a",
+  "2b",
+  "3a",
+  "3b",
+  "3c",
+  "3d",
+  "4a",
+  "4b",
+  "4c",
+  "4d",
+  "5a",
+  "5b",
+  "5c",
+  "5d",
+];
 
 export interface Job {
   dir: string;
-  kind: "work" | "trials" | "solve" | "sibling" | "review" | "lesson" | "judge";
+  kind:
+    | "work"
+    | "trials"
+    | "solve"
+    | "key"
+    | "agree"
+    | "case"
+    | "review"
+    | "optimize"
+    | "lesson"
+    | "judge";
   /** What the subagent was told. */
   brief: string;
   /** The lesson a worker was given; null for the current version. */
   lesson: string | null;
-  /** Whether a worker or judge has the check task instead of the user's. */
-  onSibling: boolean;
+  /** The number of the task it works on: 0 for the user's own. */
+  task: number;
 }
 
-/** How good the answers are: quality 0 to 5, per version and try. */
+/** How good the answers are: quality 0 to 16, see `criteria`. */
 export interface Script {
-  old: number[];
-  /** What the second reviewer sees in the first answer; the same as the first one when absent. */
+  /** The first result; 8 when absent. */
+  first?: number;
+  /** What the second reviewer sees in it; the same as the first one when absent. */
   secondReview?: number;
-  /** What the third one finds in the points those two disagree on; as the second when absent. */
+  /** What the third one finds on the facts those two disagree on; as the second when absent. */
   settles?: number;
+  /** What each round makes of the best result so far; null hands it back unchanged. */
+  rounds?: (number | null)[];
+  /** What the two judges who confirm a gain see differently in an improved result. */
+  confirms?: [number, number];
+  /** Tries of the current version at the other tasks, by task: 8 when absent. */
+  without?: number[];
+  /** Tries with the lesson: 12 when absent. */
+  with?: number;
+  /** Whether the task has no second of its kind. */
+  alone?: boolean;
   /** The trials each of the two authors writes; the first one's come first. */
   trials?: Trial[][];
   /** What somebody else works out for an input; null when the words do not decide it. */
   solve?: (stdin: string[], proposed: string[] | undefined) => string | null;
+  /** What the two find for the key conclusion, nothing when it is a matter of taste; `null` never comes back. */
+  key?: (Finding[] | null)[];
+  /** The same for the next task of the kind. */
+  checkKey?: (Finding[] | null)[];
+  /** What the third one settles on where they differ; null when he cannot. */
+  settlesKey?: string | null;
+  /** What he does to a check of the standard. */
+  corrects?: Record<string, { verdict: string; text?: string }>;
+  /** What the answers conclude, by who wrote them (`work` or `optimize`) and how many came before. */
+  concludes?: (kind: string, nth: number) => string;
   /** Where a reviewer or a judge says it has its facts from. */
   source?: { source: string; ref: string };
-  /** Per attempt, the two tries. */
-  fresh?: number[][];
-  oldCheck?: number;
-  freshCheck?: number[];
-  /** What the second judge sees differently: added to the quality of an answer with a lesson. */
-  secondJudge?: number;
-  /** The same on the check task. */
-  secondJudgeOnCheck?: number;
-  lesson?: (attempt: number) => { meta: Record<string, unknown>; text: string };
-  sibling?: Record<string, unknown>;
-  /** Files a version's answer comes with. */
-  files?: (lesson: string | null) => Record<string, string>;
+  lesson?: { meta: Record<string, unknown>; text: string };
+  /** Files an answer comes with, by who wrote it and how many came before. */
+  files?: (kind: string, nth: number) => Record<string, string>;
   /** Runs before the default behaviour; returning true replaces it. */
   act?: (job: Job, stage: Stage) => boolean | void;
+}
+
+export interface Finding {
+  words: string;
+  what: string;
+  value: string;
+  source?: string;
+  ref?: string;
 }
 
 export interface Trial {
@@ -78,6 +137,8 @@ export const skillLesson = (name = "refund-dates", text = LESSON) => ({
     name,
     description: "Use when a refund or a deadline depends on dates.",
     summary: "Work out dates with a command.",
+    causes: ["The dates were worked out in the head."],
+    better: [{ what: "The sum", before: "missing", after: "worked out step by step" }],
   },
   text,
 });
@@ -94,7 +155,18 @@ export class Stage {
   readonly state = path.join(this.agentDir, "agent_state");
   readonly snapshots = path.join(this.agentDir, "snapshots");
   readonly workspace = path.join(this.root, "workspace");
-  private counts = { review: 0, work: 0, fresh: 0, judge: 0, authors: 0, sub: 0 };
+  /** How many have reviewed the first result, by task. */
+  private reviews: Record<number, number> = {};
+  private counts = {
+    rounds: 0,
+    cases: 0,
+    confirms: 0,
+    authors: 0,
+    key: 0,
+    checkKey: 0,
+    written: 0,
+    sub: 0,
+  };
 
   constructor() {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
@@ -153,7 +225,8 @@ export class Stage {
     const { kind } = JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8"));
     const lesson =
       read(path.join(dir, "skill", "SKILL.md")) ?? read(path.join(dir, "instruction.md"));
-    const job: Job = { dir, kind, brief, lesson, onSibling: brief.includes("Another customer") };
+    const task = Number(/Another customer, number (\d)/.exec(brief)?.[1] ?? 0);
+    const job: Job = { dir, kind, brief, lesson, task };
     if (kind === "review" || kind === "judge") this.factsFirst(dir, script.source);
     if (script.act?.(job, this) !== true) this.byDefault(job, script);
   }
@@ -169,25 +242,26 @@ export class Stage {
     this.check(dir);
   }
 
-  private byDefault({ dir, kind, brief, lesson, onSibling }: Job, script: Script) {
-    const quality = (q: number) => `quality ${q}${lesson === null ? "" : " fresh"}`;
+  /** An answer of some quality, with what else the script gives it. */
+  private handIn(dir: string, kind: string, quality: number, script: Script) {
+    const nth = this.counts.written++;
+    const conclusion = script.concludes ? ` It is ${script.concludes(kind, nth)}.` : "";
+    const by = kind === "optimize" ? " improved" : "";
+    write(path.join(dir, "answer.md"), `The answer, quality ${quality}${by}.${conclusion}\n`);
+    for (const [name, text] of Object.entries(script.files?.(kind, nth) ?? {}))
+      write(path.join(dir, "files", name), text);
+  }
+
+  private byDefault({ dir, kind, lesson, task }: Job, script: Script) {
     if (kind === "work") {
-      let q: number;
-      if (onSibling) {
-        q =
-          lesson === null
-            ? (script.oldCheck ?? 3)
-            : (script.freshCheck?.[Math.ceil(this.counts.fresh / 2) - 1] ?? 3);
-      } else if (lesson === null)
-        q = script.old[Math.min(this.counts.work++, script.old.length - 1)]!;
-      else {
-        const at = this.counts.fresh++;
-        q = script.fresh![Math.floor(at / 2)]![at % 2]!;
-      }
-      write(path.join(dir, "answer.md"), `The answer, ${quality(q)}.\n`);
-      for (const [name, text] of Object.entries(script.files?.(lesson) ?? {})) {
-        write(path.join(dir, "files", name), text);
-      }
+      const without = task === 0 ? script.first : script.without?.[task - 1];
+      this.handIn(dir, kind, lesson === null ? (without ?? 8) : (script.with ?? 12), script);
+    } else if (kind === "optimize") {
+      const rounds = script.rounds ?? [12];
+      const quality = rounds[Math.min(this.counts.rounds++, rounds.length - 1)]!;
+      if (quality !== null) this.handIn(dir, kind, quality, script);
+      const faults = [{ fault: "the sum was missing", change: "worked it out" }];
+      write(path.join(dir, "log.json"), JSON.stringify({ faults }));
     } else if (kind === "trials") {
       const trials = script.trials![this.counts.authors++ % 2]!;
       write(path.join(dir, "trials.json"), JSON.stringify({ trials }));
@@ -204,43 +278,65 @@ export class Stage {
         else row.expect[0].value = value;
       }
       write(file, JSON.stringify(sheet));
-    } else if (kind === "sibling") {
-      const value = script.sibling ?? {
-        title: "Another refund",
-        task: "Another customer sends back a chair. What do we refund?",
-        answer_key: "40",
+    } else if (kind === "key") {
+      const found = (task > 0 ? script.checkKey : script.key) ?? [];
+      const mine = found[this.counts[task > 0 ? "checkKey" : "key"]++ % 2];
+      if (mine === null) return;
+      const row = (f: Finding) => ({ how: "worked out", source: "task", ref: "", ...f });
+      const value = mine ? { conclusions: mine.map(row) } : { none: "a matter of taste" };
+      write(path.join(dir, "key.json"), JSON.stringify(value));
+    } else if (kind === "agree") {
+      this.settleKey(dir, script);
+    } else if (kind === "case") {
+      const n = ++this.counts.cases;
+      const value = {
+        title: `Another refund ${n}`,
+        task: `Another customer, number ${n}, sends back a chair. What do we refund?`,
         criteria,
       };
-      write(path.join(dir, "sibling.json"), JSON.stringify(value));
+      write(
+        path.join(dir, "case.json"),
+        JSON.stringify(script.alone ? { none: "one of a kind" } : value),
+      );
     } else if (kind === "review") {
-      const nth = this.counts.review++;
+      const nth = (this.reviews[task] = (this.reviews[task] ?? -1) + 1);
       const seen = this.qualityOf(path.join(dir, "work"));
-      const second = script.secondReview ?? seen;
+      const second = task > 0 ? seen : (script.secondReview ?? seen);
       const q = [seen, second, script.settles ?? second][nth]!;
       const file = path.join(dir, "review.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       for (const [id, row] of Object.entries<any>(sheet.checks))
-        Object.assign(row, { pass: CHECK_IDS.indexOf(id) < q, why: "seen" });
+        Object.assign(row, { pass: this.holds(dir, "work", id, row, q), why: "seen" });
       const missed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "[]").length > 0;
-      sheet.causes = q < 5 || missed ? ["The dates were worked out in the head."] : [];
+      const lost = Object.values<any>(sheet.checks).some((row) => !row.pass);
+      sheet.causes = lost || missed ? ["The dates were worked out in the head."] : [];
+      if (sheet.improve) Object.assign(sheet.improve, this.improve(q));
       write(file, JSON.stringify(sheet));
     } else if (kind === "lesson") {
-      const attempt = brief.includes("did not work") ? 2 : 1;
-      const { meta, text } = script.lesson?.(attempt) ?? skillLesson(`refund-dates-${attempt}`);
+      const { meta, text } = script.lesson ?? skillLesson();
       write(path.join(dir, "lesson.json"), JSON.stringify(meta));
       write(path.join(dir, "lesson.md"), text);
     } else {
-      const second = this.counts.judge++ % 2 === 1;
       const file = path.join(dir, "scores.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       const letters = fs.readdirSync(dir).filter((name) => /^[A-H]$/.test(name));
+      const bias = sheet.ranking ? (script.confirms?.[this.counts.confirms++ % 2] ?? 0) : 0;
+      const quality = Object.fromEntries(
+        letters.map((letter) => {
+          const improved = read(path.join(dir, letter, "answer.md"))!.includes("improved");
+          return [letter, this.qualityOf(path.join(dir, letter)) + (improved ? bias : 0)];
+        }),
+      );
       for (const letter of letters) {
-        const text = read(path.join(dir, letter, "answer.md"))!;
-        const other = (onSibling ? script.secondJudgeOnCheck : script.secondJudge) ?? 0;
-        const bias = second && text.includes("fresh") ? other : 0;
-        const q = this.qualityOf(path.join(dir, letter)) + bias;
         for (const [id, row] of Object.entries<any>(sheet.checks))
-          row[letter] = CHECK_IDS.indexOf(id) < q;
+          row[letter] = this.holds(dir, letter, id, row, quality[letter]!);
+        if (sheet.improve) sheet.improve[letter] = this.improve(quality[letter]!);
+        if (sheet.causes) sheet.causes[letter] = ["The dates were worked out in the head."];
+      }
+      if (sheet.ranking) {
+        const worth = (letter: string) =>
+          Object.values<any>(sheet.checks).filter((row) => row[letter] === true).length;
+        sheet.ranking = letters.sort((a, b) => worth(b) - worth(a));
       }
       for (const row of Object.values<any>(sheet.checks)) row.why = "compared";
       write(file, JSON.stringify(sheet));
@@ -248,8 +344,49 @@ export class Stage {
     this.check(dir);
   }
 
+  /** What an expert would still change: something that matters until the last level is reached. */
+  private improve(quality: number) {
+    const criterion = quality < 8 ? 3 : quality < 12 ? 4 : 5;
+    const matters = quality < 16;
+    return { criterion, what: "say more", evidence: "the last line", matters };
+  }
+
+  /** Whether a check holds: a key conclusion by what the answer concludes, the others by its quality. */
+  private holds(dir: string, name: string, id: string, row: { expected: string }, q: number) {
+    if (!id.startsWith("k")) return IDS.indexOf(id) < q;
+    return read(path.join(dir, name, "answer.md"))!.includes(`It is ${row.expected}.`);
+  }
+
+  /** The third one puts two findings together, then holds the standard against them. */
+  private settleKey(dir: string, script: Script) {
+    const { A, B } = JSON.parse(read(path.join(dir, "proposals.json"))!);
+    const longer: Finding[] = A.length >= B.length ? A : B;
+    const conclusions = longer.map((f, i) => {
+      const differ = A[i]?.value !== B[i]?.value;
+      const value = differ ? script.settlesKey : f.value;
+      return {
+        ...f,
+        value: value ?? "",
+        undecided: value === null || value === undefined,
+        from: { A: A[i] ? i + 1 : null, B: B[i] ? i + 1 : null },
+      };
+    });
+    write(path.join(dir, "key.json"), JSON.stringify({ conclusions, left_out: [] }));
+    this.check(dir);
+    const file = path.join(dir, "standard.json");
+    const sheet = JSON.parse(read(file)!);
+    for (const row of sheet.key) row.criterion = 1;
+    for (const [id, row] of Object.entries<any>(sheet.checks))
+      Object.assign(
+        row,
+        { verdict: "keep", words: "What do we refund", why: "" },
+        script.corrects?.[id] && { ...script.corrects[id], why: "It asked for less." },
+      );
+    write(file, JSON.stringify(sheet));
+  }
+
   private qualityOf(dir: string) {
-    return Number(/quality (\d)/.exec(read(path.join(dir, "answer.md"))!)![1]);
+    return Number(/quality (\d+)/.exec(read(path.join(dir, "answer.md"))!)![1]);
   }
 
   /** The command a brief ends with. */
@@ -260,7 +397,11 @@ export class Stage {
 
   /** A new run counts its tries from the start. */
   restart() {
-    Object.assign(this.counts, { review: 0, work: 0, fresh: 0, judge: 0, authors: 0 });
+    const { sub } = this.counts;
+    for (const name of Object.keys(this.counts) as (keyof typeof this.counts)[])
+      this.counts[name] = 0;
+    this.counts.sub = sub;
+    this.reviews = {};
   }
 
   nextId() {
@@ -273,7 +414,6 @@ interface Answer {
   decision?: string;
   input?: string;
   output?: Record<string, unknown>;
-  reply?: { calls?: { name: string; arguments: Record<string, unknown> }[]; text?: string };
   hold_notices?: string[];
   until?: string[];
 }
@@ -292,18 +432,21 @@ export class Chat {
   /** The host's record of the finished run. */
   event: Record<string, unknown> | null = null;
   /** Runs for every subagent started, with its Session. */
-  onStart: ((session: string) => void) | null = null;
+  onStart: ((session: string, prompt: string) => void) | null = null;
   /** How often the main Agent was asked for a message. */
   asked = 0;
-  /** What it says when it is asked. */
-  words: (chat: Chat) => string = () => "Still at work.";
+  /** What it says when it is given something to tell; the fixed text of a report by default. */
+  words: (input: string) => string = (input) =>
+    /^-{10}\n([^]*)\n-{10}$/m.exec(input)?.[1] ?? (/^Tell the user/m.test(input) ? "News." : "");
   /** Which of the subagents at work ends next; the one that started first by default. */
   next: (ids: string[]) => number = () => 0;
   /** Whether all the subagents at work end at once, their notices in the same turn. */
   burst = false;
+  /** Whether it never starts what it is asked to. */
+  deaf = false;
   /** What the harness answers instead of starting a subagent. */
   refusal = "";
-  /** Whether the user stops the next reply of the script before its text. */
+  /** Whether the user stops the next turn that starts subagents. */
   cut = false;
   /** What the stop hook asked the harness to keep back, and the subagents whose notices wait. */
   private hold: { hold_notices: string[]; until: string[] } | null = null;
@@ -393,7 +536,7 @@ export class Chat {
 
   private startSubagent(prompt: string) {
     if (this.refusal) return this.toolCall("run_subagent", prompt, this.refusal);
-    const dir = /Read (\S+)\/BRIEF\.md/.exec(prompt)![1]!;
+    const dir = /((?:[A-Za-z]:)?\/[^\s：]*)\/BRIEF\.md/.exec(prompt)![1]!;
     const n = this.stage.nextId();
     const [id, session] = [`sub-${n}`, `${this.id}-child-${n}`];
     this.toolCall(
@@ -402,7 +545,7 @@ export class Chat {
       `[subagent started in background with subagent_id ${id}; Session ID: ${session}]`,
     );
     this.childTrace(session, `cat ${dir}/BRIEF.md`);
-    this.onStart?.(session);
+    this.onStart?.(session, prompt);
     this.working.set(id, { dir, session });
   }
 
@@ -428,6 +571,20 @@ export class Chat {
     });
   }
 
+  /** The last message of the subagent that works in a folder. */
+  childSays(dir: string, text: string) {
+    const { session } = [...this.working.values()].find((w) => w.dir === dir)!;
+    const file = path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
+    this.record(file, { type: "model_msg", payload: { type: "text", role: "assistant", text } });
+  }
+
+  /** The main Agent has the last run go on, as the message with its button asks. */
+  goOn() {
+    this.stage.restart();
+    this.launch(this.run("more"));
+    return this.endTurn("");
+  }
+
   /** The main Agent writes the standard and begins the run; returns what the command prints. */
   begin(setup: object = { context: "", criteria }) {
     write(path.join(this.scratchpad, "evolve", this.offer, "setup.json"), JSON.stringify(setup));
@@ -436,20 +593,43 @@ export class Chat {
 
   /** The turn that begins a run, to its end. */
   start(setup?: object, words = "On it.") {
-    this.begin(setup);
+    this.launch(this.begin(setup));
     return this.endTurn(words);
   }
 
   private say(text: string) {
+    if (!text) return;
     this.said.push(text);
     this.message({ type: "text", role: "assistant", text });
   }
 
-  /** The main Agent's request: it says what it likes. */
-  private ask() {
+  /** The descriptions of the subagents started so far, as the user reads them. */
+  readonly started: string[] = [];
+
+  /** The main Agent starts what a text of the mode asks for. */
+  private launch(text: string) {
+    if (this.deaf) return;
+    for (const [line] of text.matchAll(/^\{"description".*\}$/gm)) {
+      const call = JSON.parse(line);
+      this.started.push(call.description);
+      this.startSubagent(call.prompt);
+    }
+  }
+
+  /** The main Agent's request; false when the user stopped it. */
+  private ask(input: string) {
     this.asked += 1;
-    this.say(this.words(this));
+    const calls = input.includes('{"description"');
+    this.launch(input);
+    if (calls && this.cut) {
+      this.cut = false;
+      this.event_({ type: "abort" });
+      return false;
+    }
+    const words = this.words(input);
+    if (words) this.say(words);
     this.event_({ type: "request_end", status: "completed" });
+    return true;
   }
 
   private consult(notices = false): Answer | null {
@@ -459,31 +639,15 @@ export class Chat {
     return answer;
   }
 
-  /** Plays a reply of the script as the assistant's; false when the user stopped it. */
-  private playReply({ calls = [], text }: NonNullable<Answer["reply"]>) {
-    for (const call of calls) this.startSubagent(String(call.arguments.prompt));
-    if (this.cut) {
-      this.cut = false;
-      this.event_({ type: "abort" });
-      return false;
-    }
-    if (text) this.say(text);
-    this.event_({ type: "request_end", status: "completed" });
-    return true;
-  }
-
   /** The harness puts a finished Task to the stop hook, and goes on for as long as that answers. */
   private afterTask(goesOn: boolean) {
     const first = this.consult();
     let answer = first;
-    for (let turn = 0; turn < 6; turn += 1) {
-      if (!goesOn || (!answer?.reply && answer?.decision !== "continue")) return first;
-      if (answer.reply) goesOn = this.playReply(answer.reply);
-      else {
-        this.event_({ type: "task_begin" });
-        this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
-        this.ask();
-      }
+    for (let turn = 0; turn < 8; turn += 1) {
+      if (!goesOn || answer?.decision !== "continue") return first;
+      this.event_({ type: "task_begin" });
+      this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+      goesOn = this.ask(answer.input!);
       answer = this.consult();
     }
     throw new Error("the stop hook never let go");
@@ -502,8 +666,8 @@ export class Chat {
   }
 
   /**
-   * Reports subagents as over, in a turn of its own. The stop hook answers it when it had asked to
-   * wait for them, else the main Agent does.
+   * Reports subagents as over, in a turn of its own. Where the stop hook had asked to wait for
+   * them it is consulted first, and its input goes to the main Agent behind the notices.
    */
   deliver(ids: string[], status = "completed") {
     const kept = ids.every((id) =>
@@ -520,13 +684,9 @@ export class Chat {
       });
     }
     const answer = kept ? this.consult(true) : null;
-    let goesOn = true;
-    if (answer?.reply) goesOn = this.playReply(answer.reply);
-    else {
-      if (answer?.decision === "continue")
-        this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
-      this.ask();
-    }
+    if (answer?.decision === "continue")
+      this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+    const goesOn = this.ask(answer?.input ?? "");
     return this.afterTask(goesOn);
   }
 
@@ -549,7 +709,7 @@ export class Chat {
 
   /** Plays the run to its end. */
   play(script: Script) {
-    for (let i = 0; i < 80; i += 1) if (!this.step(script)) return;
+    for (let i = 0; i < 160; i += 1) if (!this.step(script)) return;
     throw new Error("the run never ended");
   }
 

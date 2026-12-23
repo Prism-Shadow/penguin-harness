@@ -3,6 +3,7 @@
 // Session's folder baked in. The Agent begins a run with it and leaves the rest to the stop hook.
 //
 //   evolve.mjs run <scratchpad> begin <run>
+//   evolve.mjs run <scratchpad> more      has a run that ended without a gain go on
 //   evolve.mjs run <scratchpad> status|stop
 //   evolve.mjs run <scratchpad> undo <run>
 //   evolve.mjs check <job folder>        a subagent's last step
@@ -12,18 +13,19 @@ import path from "node:path";
 import { undo, upgradeInUse } from "./agent-state.mjs";
 import { readJson } from "./files.mjs";
 import { checkJob } from "./jobs.mjs";
-import { note } from "./news.mjs";
 import { endText, phaseOf } from "./report.mjs";
 import {
   advance,
   atWork,
   beginRun,
+  goOn,
   loadOffer,
   loadRun,
   RunError,
   saveRun,
   stopRun,
 } from "./run.mjs";
+import { turnOf } from "./turns.mjs";
 
 function undoText(agentDir, run) {
   if (!run) {
@@ -45,9 +47,6 @@ function undoText(agentDir, run) {
   } Tell the user this in one or two sentences.`;
 }
 
-const BEGUN =
-  "The standard is frozen, and from here on the run goes on without you. The user is shown the standard, the progress and the result as they come, word for word, by the script; the subagents are started by it, too. So start nothing, wait for nothing and announce nothing. End your turn now with one short sentence that you are on it, without the standard and without what happens next.";
-
 /** Tells the main Agent how a run ended; the stop hook then need not. */
 function explain(run) {
   run.explained = true;
@@ -66,13 +65,20 @@ function runCommand(scratchpad, command, id) {
     beginRun(run, readJson(path.join(scratchpad, "evolve", run.run, "setup.json")));
     advance(run);
     if (run.status !== "running") return explain(run);
-    note(run);
+    const { text } = turnOf(run);
     saveRun(run);
-    return BEGUN;
+    return text;
+  }
+  if (command === "more") {
+    goOn(run);
+    advance(run);
+    const turn = turnOf(run);
+    saveRun(run);
+    return `The run goes on where it stopped. Tell the user so in one sentence.\n${turn.text}`;
   }
   if (command === "status") {
     if (run.status === "running")
-      return `${phaseOf(run).text} ${atWork(run).length} subagent(s) at work.`;
+      return `${phaseOf(run)} ${atWork(run).length} subagent(s) at work.`;
     return run.status === "done" ? `The last run is over: ${run.outcome}.` : endText(run);
   }
   if (command === "stop") {
@@ -80,7 +86,7 @@ function runCommand(scratchpad, command, id) {
     return explain(run);
   }
   if (run.status === "running")
-    return "Nothing is left for you to do: the run goes on by itself, and its steps and result are shown to the user without you.";
+    return "Nothing is due now. You are called when there is something to do.";
   throw new RunError(`unknown command "${command}"`);
 }
 
@@ -96,7 +102,7 @@ async function main([mode, target, command, id]) {
   if (mode === "run" && target)
     return { text: runCommand(target, command ?? "status", id), code: 0 };
   return {
-    text: "usage: evolve.mjs run <scratchpad> begin <run>|status|stop|undo <run>",
+    text: "usage: evolve.mjs run <scratchpad> begin <run>|more|status|stop|undo <run>",
     code: 2,
   };
 }
