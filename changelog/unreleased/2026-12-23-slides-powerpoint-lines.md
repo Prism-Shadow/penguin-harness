@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `plugins`
+- **PR:** [#2463](https://github.com/Prism-Shadow/penguin-harness/pull/2463)
 
 [中文版](2026-12-23-slides-powerpoint-lines.zh.md)
 
