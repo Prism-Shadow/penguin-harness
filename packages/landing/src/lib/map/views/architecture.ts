@@ -100,9 +100,14 @@ export const SYSTEM: readonly { id: string; title: Text; library: string }[] = [
 
 /** The plugins that come with it stand here as one box: each has its own place in Ecosystem. */
 export const CORE_PLUGINS = "extensions/plugins";
-export const PLUGINS: Text = { zh: "内置插件", en: "Built-in plugins" };
+const DELIVERY = "extensions/delivery";
+/** Names short enough for a box, where the atlas has a longer one. */
+export const EXTENSION_TITLES: Readonly<Record<string, Text>> = {
+  [CORE_PLUGINS]: { zh: "内置插件", en: "Built-in plugins" },
+  [DELIVERY]: { zh: "怎样装上", en: "Installing" },
+};
 
-/** The plugins, then what one may carry. */
+/** The plugins, what one may carry, and how one gets here. */
 export const EXTENSIONS = [
   CORE_PLUGINS,
   "extensions/anatomy/skills",
@@ -110,6 +115,7 @@ export const EXTENSIONS = [
   "extensions/anatomy/mcp-servers",
   "extensions/anatomy/workbenches",
   "extensions/anatomy/server-modules",
+  DELIVERY,
 ] as const;
 
 /** Lines no import shows. */
@@ -143,7 +149,7 @@ function near(id: string, nodes: NodeIndex, index: AtlasIndex | null): Iterable<
   if (node?.kind === "scenario")
     for (const one of own)
       if (nodes.get(one)?.kind === "capability") add(threadOf(one, nodes, edges));
-  if (id === CORE_PLUGINS)
+  if (id === CORE_PLUGINS || id === DELIVERY)
     for (const one of childrenOf(nodes, id)) add(threadOf(one, nodes, edges));
   for (const [a, b] of BEHIND) {
     if (a === id) found.add(b);
