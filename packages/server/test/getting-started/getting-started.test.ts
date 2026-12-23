@@ -37,6 +37,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir, snapshotsDir } from "@prismshadow/penguin-core";
+import type { PluginLibraryResponse } from "../../src/api/types.js";
 import type { GuideResponse, GuideStep, GuideStepId } from "./plugin.js";
 import { apiClient, createTestApp, loginUser, provisionUser, restartTestApp } from "../helpers.js";
 import type { TestApp } from "../helpers.js";
@@ -85,7 +86,10 @@ const COUNTER = {
   "workbenches/counter/ui/index.html": "<p>0</p>\n",
 };
 
-/** `evolve`: the self-evolution plugin as the guide knows it, a hook package with an example. */
+/**
+ * `evolve`: the self-evolution plugin as the guide knows it, a hook package with an example. It
+ * stands in while the build ships none; a shipped one is what the library reads, and it wins.
+ */
 const EVOLVE = {
   "package.json": JSON.stringify({ name: "@acme/evolve", version: "1.0.0" }),
   "ifaces.json": contentTable("@acme/evolve", {
@@ -165,6 +169,10 @@ async function writeApp(projectId: string, id: string): Promise<void> {
   await fs.writeFile(path.join(dir, "index.ts"), "export default { modules: {} };\n");
 }
 
+/** The steps in view but self-evolution's, which is there only while the library has that plugin. */
+const besidesEvolve = (guide: GuideResponse) =>
+  guide.steps.map((s) => s.id).filter((id) => id !== "evolve");
+
 const install = (user: Account, plugin: string) =>
   ok(
     user.api.post(`/api/projects/${user.projectId}/agents/${AGENT}/plugins`, { names: [plugin] }),
@@ -193,13 +201,7 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     const user = await account();
     const guide = await user.guide();
     expect(guide.view).toBe("open");
-    expect(guide.steps.map((s) => s.id)).toEqual([
-      "model",
-      "message",
-      "app",
-      "customise",
-      "messaging",
-    ]);
+    expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
     expect(doneIn(guide)).toEqual([]);
   });
 
@@ -301,7 +303,7 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
       const guide = await user.guide();
       expect(guide.view).toBe(view);
       expect(guide.steps.length > 0).toBe(view === "open" || view === "folded");
-      expect((await user.guide(undefined, true)).steps).toHaveLength(5);
+      expect(besidesEvolve(await user.guide(undefined, true))).toHaveLength(5);
     }
     expect((await other.guide()).view).toBe("open");
   });
@@ -319,7 +321,7 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
       owner.api.post(`/api/projects/${owner.projectId}/members`, { userId: member.id }),
       201,
     );
-    expect((await member.guide(owner.projectId)).steps.map((s) => s.id)).toEqual([
+    expect(besidesEvolve(await member.guide(owner.projectId))).toEqual([
       "message",
       "app",
       "customise",
@@ -343,18 +345,30 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
   // Last: each of these changes what the whole App knows.
   it("offers self-evolution once the library has it, and says how the last run ended", async () => {
     const user = await account();
-    expect(stepOf(await user.guide(), "evolve")).toBeUndefined();
-    await writePrefixPackage(t.root, "@acme/evolve", EVOLVE);
+    const inLibrary = async () => {
+      const { groups } = (await (
+        await user.api.get("/api/plugins")
+      ).json()) as PluginLibraryResponse;
+      return groups.flatMap((g) => g.plugins).find((p) => p.name === "evolve");
+    };
+    if ((await inLibrary()) === undefined) {
+      expect(stepOf(await user.guide(), "evolve")).toBeUndefined();
+      await writePrefixPackage(t.root, "@acme/evolve", EVOLVE);
+    } else {
+      const agent = `/api/projects/${user.projectId}/agents/${AGENT}`;
+      await ok(user.api.delete(`${agent}/plugins/evolve`));
+    }
     expect(stepOf(await user.guide(), "evolve")).toEqual({
       id: "evolve",
       state: "todo",
       target: { plugin: "evolve" },
     });
     await install(user, "evolve");
+    const example = (await inLibrary())!.quickStart!;
     expect(stepOf(await user.guide(), "evolve")?.target).toEqual({
       agentId: AGENT,
       composerModes: ["evolve"],
-      prompt: { text: "Build the page, then learn from it.", textZh: "先做页面，再学。" },
+      prompt: { text: example.prompt, textZh: example.promptZh },
     });
 
     // The run holds its Agent while it is at work; one whose Session is idle left its lock behind.
