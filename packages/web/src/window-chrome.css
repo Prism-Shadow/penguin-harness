@@ -101,6 +101,16 @@
   }
 }
 
+/* From the window's top to the line the row's buttons stand on: the traffic lights are placed on it
+   by its height (`WindowChrome`), which changes with everything that moves the line. */
+.window-row-line {
+  position: fixed;
+  inset-block-start: 0;
+  width: 0;
+  height: calc(var(--window-top-gap) + var(--pane-header-height) / 2);
+  visibility: hidden;
+}
+
 .ui-shell {
   /* The row: the window edge's gap, then one pane header, the line every header stands on. */
   --shell-gap: calc(var(--spacing) * 2);
@@ -114,11 +124,11 @@
 :root[data-window-controls] .ui-shell {
   --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 23);
 }
-/* The traffic lights' room: their 16px inset (title-bar.ts), their 52px span and a 12px gap. Not
-   the Window Controls Overlay's measure, which keeps the lights' default place after the shell
-   moves them. */
+/* The traffic lights' room, which `WindowChrome` sets and which follows the page's zoom, since the
+   lights do not. Not the Window Controls Overlay's measure, which keeps the lights' default place
+   after the shell moves them. */
 :root[data-window-platform="mac"] .ui-shell {
-  --shell-nav-start: 80px;
+  --shell-nav-start: var(--window-lights-room);
 }
 /* Over a wallpaper the image is the window: the page runs to its edges. */
 .ui-shell[data-variant="flat"] {
@@ -718,27 +728,27 @@
     --card-gap: 0px;
     --shell-gap: 0px;
   }
-  :root[data-window-controls] .ui-shell > .shell-nav {
-    display: block;
-    visibility: hidden;
+  /* The bar's buttons stand centred above its hairline. */
+  .window-row-line {
+    height: calc((var(--pane-header-height) - 1px) / 2);
   }
   :root[data-window-controls] .ui-shell .pk-app-shell-header {
     padding-inline-end: calc(var(--window-controls-width) + var(--spacing) * 2);
   }
   /* The drawer's button after the traffic lights, and a chat's title after the button. */
   :root[data-window-platform="mac"] .ui-shell .pk-app-shell-header {
-    padding-inline-start: 76px;
+    padding-inline-start: var(--window-lights-room);
   }
   :root[data-window-platform="mac"]
     [data-slot="sidebar-inset"][data-has-phone-bar]:not([data-has-banner])
     [data-top-row] {
-    padding-inline-start: calc(76px + var(--spacing) * 9);
+    padding-inline-start: calc(var(--window-lights-room) + var(--spacing) * 9);
   }
   /* The button is wider beside a count (app-layout.tsx, PhoneTopBar). */
   :root[data-window-platform="mac"]
     [data-slot="sidebar-inset"][data-has-phone-bar][data-phone-count]:not([data-has-banner])
     [data-top-row] {
-    padding-inline-start: calc(76px + var(--spacing) * 17);
+    padding-inline-start: calc(var(--window-lights-room) + var(--spacing) * 17);
   }
   /* The sheet covers the row, so its column starts below the traffic lights. */
   :root[data-window-controls] [data-slot="sidebar"][data-mobile="true"] {

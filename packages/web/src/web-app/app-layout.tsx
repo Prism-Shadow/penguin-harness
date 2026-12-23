@@ -1,4 +1,4 @@
-import { backgroundStyle, useBackground } from "../state/background";
+import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/background";
 /**
  * The app's layout route, the kit's app-shell block bound to the app's state:
  *
@@ -84,7 +84,7 @@ import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard } from "./shell-fold";
-import { WindowNav } from "./window-chrome";
+import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
@@ -95,7 +95,9 @@ const DEFAULT_SIDEBAR_WIDTH = "20rem";
 /**
  * The narrowest the reader can drag it: a session row's title floor, two marks and its state
  * still fit (the list drops a marked row's time below 17rem, main-session-row.tsx). A width kept
- * from before this floor is drawn at it.
+ * from before this floor is drawn at it. In macOS's window the row over it also holds the traffic
+ * lights, the fold control, back and forward side by side; zoomed out, the page's pixels shrink
+ * and the lights do not, so the floor grows by what they take more (`useSidebarMinWidth`).
  */
 const SIDEBAR_MIN_WIDTH = 232;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -137,17 +139,20 @@ function rootFontPx(): number {
   return px;
 }
 
+function useSidebarMinWidth(): number {
+  return SIDEBAR_MIN_WIDTH + Math.ceil(useTrafficLightsGrowth());
+}
+
 /** The expanded column's width in px: the dragged width, else the app's own (20rem). */
-function expandedSidebarPx(dragged: number | null): number {
-  if (dragged !== null) return Math.max(SIDEBAR_MIN_WIDTH, dragged);
-  return 20 * rootFontPx();
+function expandedSidebarPx(dragged: number | null, min: number): number {
+  return Math.max(min, dragged ?? 20 * rootFontPx());
 }
 
 /** Whether the open right dock would crowd the chat beside the expanded column (`crowded`: did). */
-function dockCrowdsChat(dragged: number | null, crowded = false): boolean {
+function dockCrowdsChat(dragged: number | null, min: number, crowded = false): boolean {
   return (
     pinnedSidebarOnScreen() &&
-    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged), crowded)
+    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min), crowded)
   );
 }
 
@@ -169,7 +174,7 @@ interface Crowding {
  * object until the answer flips, so the shell re-renders only then. What the window's width alone
  * flips has to last: a window being dragged passes through many.
  */
-function useDockCrowdsChat(dragged: number | null): Crowding {
+function useDockCrowdsChat(dragged: number | null, min: number): Crowding {
   const last = useRef({
     crowds: false,
     held: false,
@@ -177,13 +182,13 @@ function useDockCrowdsChat(dragged: number | null): Crowding {
     instant: dock.instantVersion(),
   });
   /** What the answer was read from, and whether the width that flips it has lasted. */
-  const from = useRef({ version: -1, dragged, lasted: false });
+  const from = useRef({ version: -1, dragged, min, lasted: false });
   const subscribe = useCallback(
     (onChange: () => void) => {
       let timer = 0;
       const resized = () => {
         const { crowds } = last.current;
-        if (dockCrowdsChat(dragged, crowds) === crowds) {
+        if (dockCrowdsChat(dragged, min, crowds) === crowds) {
           window.clearTimeout(timer);
           timer = 0;
         } else
@@ -201,15 +206,15 @@ function useDockCrowdsChat(dragged: number | null): Crowding {
         window.removeEventListener("resize", resized);
       };
     },
-    [dragged],
+    [dragged, min],
   );
   return useSyncExternalStore(subscribe, () => {
     const version = dock.dockVersion();
-    const { lasted } = from.current;
-    if (!lasted && version === from.current.version && dragged === from.current.dragged)
+    const was = from.current;
+    if (!was.lasted && version === was.version && dragged === was.dragged && min === was.min)
       return last.current;
-    from.current = { version, dragged, lasted: false };
-    const crowds = dockCrowdsChat(dragged, last.current.crowds);
+    from.current = { version, dragged, min, lasted: false };
+    const crowds = dockCrowdsChat(dragged, min, last.current.crowds);
     const held = dock.areBothHeld();
     const instant = dock.instantVersion();
     if (crowds !== last.current.crowds || held !== last.current.held)
@@ -324,6 +329,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
+  const sidebarMin = useSidebarMinWidth();
   // The command palette's way back to a closed download window (the window itself floats in the
   // app's corner column, web-app/corner-stack.tsx).
   useDownloadsPalette();
@@ -381,18 +387,22 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       fullScreen={fullScreen}
       wallpaper={background.image !== null}
       sidebarWidth={sidebarWidth.width}
+      sidebarMin={sidebarMin}
       inDefaultMode={inDefaultMode}
     >
       {/* The keyboard's first stop: past the title bar and the sidebar to the page
             (p4-r1-a11y-005). The target is PageArea's <main>. */}
       <AppShellSkipLink target={PAGE_MAIN_ID} />
       {background.image !== null && (
-        <div
-          aria-hidden="true"
-          data-wallpaper-layer
-          className="pointer-events-none absolute inset-0"
-          style={backgroundStyle(background.image, background.settings)}
-        />
+        <>
+          <style>{pinnedHeadsRule(background.image, background.settings)}</style>
+          <div
+            aria-hidden="true"
+            data-wallpaper-layer
+            className="pointer-events-none absolute inset-0"
+            style={backgroundStyle(background.image, background.settings)}
+          />
+        </>
       )}
       {!fullScreen && <WindowNav />}
       <AppShellBody>
@@ -404,7 +414,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                   it out would restyle the whole column on the press. A double click drops the kept
                   width, so the column follows the app's own again. */}
             <SidebarResizeHandle
-              min={SIDEBAR_MIN_WIDTH}
+              min={sidebarMin}
               max={SIDEBAR_MAX_WIDTH}
               onValueCommitted={sidebarWidth.onChange}
               onReset={() => sidebarWidth.onChange(null)}
@@ -520,6 +530,7 @@ function FoldingShell({
   fullScreen,
   wallpaper,
   sidebarWidth,
+  sidebarMin,
   inDefaultMode,
   children,
 }: {
@@ -528,6 +539,8 @@ function FoldingShell({
   wallpaper: boolean;
   /** The width the reader dragged the sidebar to, or null for the app's own. */
   sidebarWidth: number | null;
+  /** The narrowest it is drawn, in px. */
+  sidebarMin: number;
   /** The sidebar's default mode is current: its New chat and session search are on screen. */
   inDefaultMode: boolean;
   children: ReactNode;
@@ -541,7 +554,7 @@ function FoldingShell({
   // never persisted, so the stored preference stays the reader's own. A reader who unfolds the
   // column beside the dock holds both open in that conversation (`held`) until the dock closes:
   // back there the column stands as it is, and does not step.
-  const crowding = useDockCrowdsChat(sidebarWidth);
+  const crowding = useDockCrowdsChat(sidebarWidth, sidebarMin);
   const dockCrowds = crowding.crowds;
   useEffect(() => {
     if (!dockCrowds) dock.holdBoth(false);
@@ -566,9 +579,9 @@ function FoldingShell({
   // its conversation or opens by itself, and needs the room, is kept back (`keepDockBack`). The
   // first page after loading comes as it was left, since no column was on screen yet.
   const askRoom = () => {
-    const crowds = dockCrowdsChat(sidebarWidth);
+    const crowds = dockCrowdsChat(sidebarWidth, sidebarMin);
     // Brought back with the same margin, or the next pixel would fold the column for it.
-    const fits = pinnedSidebarOnScreen() && !dockCrowdsChat(sidebarWidth, true);
+    const fits = pinnedSidebarOnScreen() && !dockCrowdsChat(sidebarWidth, sidebarMin, true);
     return { folds: crowds && !shownCollapsed && !dock.areBothHeld(), fits };
   };
   const room = useRef(askRoom);
@@ -628,8 +641,8 @@ function FoldingShell({
         {
           "--sidebar-width":
             sidebarWidth === null
-              ? DEFAULT_SIDEBAR_WIDTH
-              : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth)}px`,
+              ? `max(${DEFAULT_SIDEBAR_WIDTH}, ${sidebarMin}px)`
+              : `${Math.max(sidebarMin, sidebarWidth)}px`,
           "--sidebar-width-icon": "calc(var(--spacing) * 10.5)",
         } as CSSProperties
       }

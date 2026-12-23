@@ -1537,9 +1537,7 @@ export const en: Strings = {
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
-    search: "Search apps",
     sort: "Sort apps",
-    noMatches: "No matching apps",
     order: { default: "Page order", name: "Name", recent: "Recently used" },
     title: "Apps",
     manage: "Manage apps",

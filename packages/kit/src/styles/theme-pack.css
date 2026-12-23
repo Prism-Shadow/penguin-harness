@@ -64,7 +64,7 @@
   --sidebar-foreground: var(--ui-fg);
   --sidebar-primary: var(--ui-accent);
   --sidebar-primary-foreground: var(--ui-accent-fg);
-  --sidebar-accent: var(--ui-accent-muted);
+  --sidebar-muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
   --sidebar-accent-foreground: var(--ui-fg);
   --sidebar-border: var(--ui-line);
 
@@ -166,6 +166,11 @@
     --card: color-mix(in srgb, var(--ui-surface) 82%, transparent);
     --muted: color-mix(in srgb, var(--ui-surface-muted) 82%, transparent);
     --muted-foreground: color-mix(in srgb, var(--ui-fg-muted) 40%, var(--ui-fg));
+
+    /* A waiting conversation's mark is this tone halfway to the ink (web's WorkMark). */
+    &[data-slot="sidebar-container"] {
+      --warning: color-mix(in srgb, var(--ui-tone-attention-emphasis) 50%, var(--ui-fg));
+    }
 
     /* A group's label is the ink at 70% elsewhere, too thin here. */
     & .pk-sidebar-group-label {

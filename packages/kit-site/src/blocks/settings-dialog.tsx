@@ -161,7 +161,7 @@ export default function SettingsDialog() {
           <DialogTitle className="sr-only">{t.title}</DialogTitle>
           <nav
             aria-label={t.nav}
-            className="bg-surface flex shrink-0 gap-1 overflow-x-auto border-b p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
+            className="bg-sidebar flex shrink-0 gap-1 overflow-x-auto border-b p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
           >
             {pages.map((g) => (
               <div key={g.group} className="flex shrink-0 gap-1 md:flex-col md:gap-px">
@@ -177,7 +177,7 @@ export default function SettingsDialog() {
                       "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                       p.id === page
                         ? "bg-sidebar-accent text-foreground font-medium"
-                        : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
+                        : "text-muted-foreground hover:bg-sidebar-accent/30 hover:text-foreground"
                     )}
                   >
                     <NavIcon icon={p.icon} color={p.color} />
