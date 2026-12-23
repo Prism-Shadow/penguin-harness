@@ -432,7 +432,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
         <PopoverContent
           align="end"
           aria-label={t.moreActions}
-          className="pk-page-header-menu"
+          className="pk-page-header-menu w-auto [&_[data-slot=button]]:justify-start"
           onClick={(event) => {
             const pressed = (event.target as Element).closest("button, a")
             if (pressed && event.currentTarget.contains(pressed) && !pressed.matches(STAYS_OPEN)) {
