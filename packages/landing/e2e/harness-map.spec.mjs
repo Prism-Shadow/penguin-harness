@@ -61,6 +61,17 @@ test("the parts of a capability say where they are in the code", async ({ page }
   await expect(card.locator("code").first()).toHaveText(/\.ts/);
 });
 
+test("cards in a crowded place still say what they are, not only their names", async ({ page }) => {
+  for (const [id, one, width, height] of [
+    ["repositories", "repositories/penguin-harness", 1440, 900],
+    ["engine/packages", "engine/core", 1024, 768],
+    ["extensions/plugins", "extensions/plugins/goal", 1024, 768],
+  ]) {
+    await open(page, `/map/${id}/`, { width, height });
+    await expect(place(page, one).locator(".map-line")).toBeVisible();
+  }
+});
+
 test("libraries stand in bands, each with its sentence", async ({ page }) => {
   await open(page, "/map/libraries/");
   await expect(page.locator(".map-band")).toHaveCount(3);

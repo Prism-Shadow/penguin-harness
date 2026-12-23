@@ -8,6 +8,8 @@ import { clamp } from "./geometry";
 import type { Size } from "./geometry";
 
 const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]/;
+const WORDS =
+  /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]\s*|[^\s\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]+\s*/g;
 
 /** Letters by width, in ems, as in Noto Sans: the widest of the typefaces the site may get. */
 const LETTERS: readonly [RegExp, number][] = [
@@ -26,10 +28,18 @@ export function textWidth(text: string, size: number): number {
   return ems * size;
 }
 
-/** How many lines `text` takes in `width` px; words do not share a line perfectly. */
+/** How many lines `text` takes in `width` px, broken between words, or anywhere in Chinese. */
 export function lineCount(text: string, width: number, size: number): number {
-  const length = textWidth(text, size);
-  return length <= width ? 1 : Math.ceil((length * 1.08) / width);
+  let lines = 1;
+  let x = 0;
+  for (const word of text.match(WORDS) ?? []) {
+    if (x > 0 && x + textWidth(word.trimEnd(), size) > width) {
+      lines++;
+      x = 0;
+    }
+    x += textWidth(word, size);
+  }
+  return lines;
 }
 
 /** A name is set bold, which takes a little more. */

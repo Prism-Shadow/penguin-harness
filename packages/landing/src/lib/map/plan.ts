@@ -33,7 +33,7 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 
 export const PLANS: Record<PlanName, Plan> = {
   wide: {
-    size: { w: 1392, h: 660 },
+    size: { w: 1392, h: 663 },
     regions: {
       scenarios: rect(0, 0, 792, 110),
       entrances: rect(792, 0, 600, 110),
@@ -41,8 +41,8 @@ export const PLANS: Record<PlanName, Plan> = {
       libraries: rect(0, 378, 340, 164),
       engine: rect(340, 378, 526, 164),
       extensions: rect(866, 378, 526, 164),
-      rules: rect(0, 542, 696, 118),
-      repositories: rect(696, 542, 696, 118),
+      rules: rect(0, 542, 696, 121),
+      repositories: rect(696, 542, 696, 121),
     },
     capabilities: {
       head: 60,
