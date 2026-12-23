@@ -4,7 +4,7 @@
  * surfaces that seed it (an Agent card, a plugin's quick start, "Create with AI", the Project's
  * chat defaults), the draft storage an organization channel's composer shares, the Skill text
  * helpers, the transcript's follow-the-bottom scroller, which conversations are still in memory,
- * the box that holds what is typed for a conversation on its way and the short Session id.
+ * the keyboard for the conversation whose row was pressed and the short Session id.
  */
 export { findForkPosition } from "./fork-position";
 
@@ -32,7 +32,7 @@ export {
 } from "@prismshadow/penguin-web/internal";
 export { createStreamFollow, stickToBottom } from "./stream-follow";
 export { isConversationKept } from "./use-session-stream";
-export { holdWords } from "./type-ahead";
+export { typeInto } from "./type-ahead";
 
 export { shortSessionId } from "./agent-topology";
 

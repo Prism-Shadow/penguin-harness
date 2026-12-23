@@ -119,7 +119,7 @@ const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.tit
  * A pattern page's agent notes: src/content/patterns/agent/<slug>.md (and .zh.md). The page for
  * people shows the pattern, at most five rules and its do and don't; the complete rule list, the
  * states keyed to AG-UI events, the copy table and the references live here, and are appended to
- * the page's Markdown variant and to the skill's references/patterns.md.
+ * the page's Markdown variant and to the skill's references/patterns/<slug>.md.
  */
 function agentNotes(dir, slug) {
   const read = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : null)
@@ -416,12 +416,12 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
       const src = exampleSource(name)
       return src ? hold(fence("tsx", src, `title="${name}.tsx"`)) : ""
     })
-    // A pattern page's collapsed code: the demo's source.
-    text = text.replace(/<PatternCode\b([\s\S]*?)\/>/g, (_, attrs) => {
+    // A pattern page's collapsed code: the demo's source, or nothing, and then no heading for it.
+    text = text.replace(/(^## .*\n+)?<PatternCode\b([\s\S]*?)\/>/gm, (_, heading = "", attrs) => {
       const name = attr(attrs, "example")
       if (examples === "omit" || !name) return ""
       const src = exampleSource(name)
-      return src ? hold(fence("tsx", src, `title="${name}.tsx"`)) : ""
+      return src ? heading + hold(fence("tsx", src, `title="${name}.tsx"`)) : heading
     })
     text = text.replace(/<KitStringsTable\s*\/>/g, () => {
       if (!kitStrings) return ""
@@ -446,8 +446,9 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
     })
     text = text.replace(/<Steps\b[^>]*>|<\/Steps>/g, "")
     text = text.replace(/<Step>([\s\S]*?)<\/Step>/g, (_, s) => `**${++step}. ${s.trim()}**`)
-    // Any other JSX element outside code: keep its text, drop the tags.
-    text = text.replace(/<\/?[A-Z][\w.]*\b[^>]*?\/?>/g, "")
+    // Any other JSX element outside code: keep its text, drop the tags. A tag in a code span is what
+    // the sentence is about, so it stays.
+    text = text.replace(/(`+)(?!`)(?:(?!\n\n)[\s\S])*?[^`]\1(?!`)|<\/?[A-Z][\w.]*\b[^>]*?\/?>/g, (found, code) => (code ? found : ""))
     // A line-break hint in a table cell (<wbr />, where 、 meets a /path) is for the browser only.
     text = text.replace(/<wbr\s*\/?>/g, "")
     // [ \t], not \s: under /m a trailing \s* would also eat the blank line after the heading.
@@ -545,13 +546,17 @@ export function chartsMarkdown({ origin = "" } = {}) {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
 }
 
-/** `/blocks.md`: every block under src/blocks, with what it is and its source. */
-export function blocksMarkdown() {
-  const blocks = tsxFiles("src/blocks").map((b) => ({
+/** Every block under src/blocks: its name, source, category and what it is. */
+export const loadBlocks = () =>
+  tsxFiles("src/blocks").map((b) => ({
     ...b,
     description: b.src.match(/description:\s*\{\s*en:\s*"([^"]*)"/)?.[1] ?? "",
     category: b.src.match(/category:\s*"([^"]*)"/)?.[1] ?? "",
   }))
+
+/** `/blocks.md`: every block, with what it is and its source. */
+export function blocksMarkdown() {
+  const blocks = loadBlocks()
   const out = [
     "# Blocks",
     "",
@@ -690,8 +695,8 @@ export async function agentFiles({ origin = "" } = {}) {
     files.set("skills.md", skill.replace(/\]\((?!#|[a-z][a-z0-9+.-]*:|\/)([^)\s]+)\)/gi, "](skills/$1)"))
     const refs = path.join(skillDir, "references")
     if (fs.existsSync(refs))
-      for (const f of fs.readdirSync(refs).filter((f) => f.endsWith(".md")))
-        files.set(`skills/references/${f}`, fs.readFileSync(path.join(refs, f), "utf8"))
+      for (const f of fs.readdirSync(refs, { recursive: true }).filter((f) => f.endsWith(".md")))
+        files.set(`skills/references/${f.split(path.sep).join("/")}`, fs.readFileSync(path.join(refs, f), "utf8"))
   }
   return files
 }

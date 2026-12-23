@@ -26,6 +26,8 @@ import { findForkPosition } from "../fork-position";
 import { prepareNewChatDraft, prepareNewChatWithText } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
+import { waitingCalls, waitingSubagents, type SubagentQuestions } from "../../lib/waiting-subagents";
+import { useLastingSubagents } from "../use-lasting-subagents";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 
 import { openPanel } from "../../dock";
@@ -346,10 +348,23 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     ],
   );
 
-  // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";
-  // main-session keys start with a space): surfaces an amber dot on the toolbar button so a
-  // nested approval stays discoverable while the panel is closed.
-  const anySubagentPending = [...stream.pendingApprovals.keys()].some((k) => !k.startsWith(" "));
+  // Calls of subagents that wait for an answer: what the toolbar, the panel's tab and the launcher
+  // say, and the way to the first of them. Null while none waits. The table of approvals is changed
+  // in place, so it is read anew on every render.
+  const waiting = useLastingSubagents(
+    waitingSubagents(stream.pendingApprovals.keys()),
+    (id) => stream.subagents.some((subagent) => subagent.sessionId === id && subagent.running),
+  );
+  const calls = waitingCalls(waiting);
+  const first = waiting[0]?.origin.join("/") ?? "";
+  const subagentQuestions = useMemo<SubagentQuestions | null>(() => {
+    if (first === "") return null;
+    const origin = first.split("/");
+    return {
+      count: calls,
+      onShow: () => onOpenSubagent(origin[origin.length - 1]!, origin.slice(0, -1)),
+    };
+  }, [calls, first, onOpenSubagent]);
   return {
     ...scope,
     newChat,
@@ -359,7 +374,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     pricingOf,
     modelPricing,
     ctx,
-    anySubagentPending,
+    subagentQuestions,
     failureShown,
     setFailureShown,
     modelAsked,

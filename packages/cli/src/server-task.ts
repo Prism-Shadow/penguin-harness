@@ -33,6 +33,7 @@ import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-ser
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
+import { ConnectionLostError } from "./json-failure.js";
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
@@ -197,11 +198,15 @@ export class SessionStream {
   }
 
   private async backoff(err?: unknown): Promise<void> {
+    // Answered and refused (no such Session, a token that does not count): asking again gets the
+    // same answer, and nothing was lost.
+    if (err instanceof ApiError && err.status < 500) throw err;
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      const refused = err instanceof ApiError && err.status < 500;
-      if (this.outage === null || refused) throw new Error(this.t.client.streamLost(detail));
+      if (this.outage === null) {
+        throw new ConnectionLostError(this.t.client.streamLost(detail));
+      }
       if (!this.told) {
         this.told = true;
         this.outage.lost(detail);
@@ -225,7 +230,9 @@ export class SessionStream {
   async waitReady(): Promise<"idle" | "running" | "compacting"> {
     for (;;) {
       const frame = await this.next();
-      if (frame === null) throw new Error(this.t.client.streamLost("closed before ready"));
+      if (frame === null) {
+        throw new ConnectionLostError(this.t.client.streamLost("closed before ready"));
+      }
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && ev.state !== undefined) {

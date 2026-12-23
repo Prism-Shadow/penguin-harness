@@ -181,8 +181,10 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   await search.fill("Working terminal");
   await expect(old).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
+  // Changed words read the list anew: until it is there, the old row fades out, inert, and takes no key.
   const match = page
     .getByRole("region", { name: "Terminal", exact: true })
+    .locator("li:not([inert])")
     .getByRole("button", { name: /Working terminal/ });
   await expect(match).toContainText("1 open terminal");
   await match.press("Enter");

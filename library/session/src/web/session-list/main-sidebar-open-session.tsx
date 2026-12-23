@@ -10,7 +10,7 @@ import {
   createSidebarActiveSessionStore,
   type SidebarActiveSessionStore,
 } from "./active-session-store";
-import { holdWords } from "../chat";
+import { typeInto } from "../chat";
 import type { useMainSidebarApplyRegistryChange } from "./main-sidebar-apply-registry-change";
 
 /** Consecutive live main statements 132..133, called once in original hook order. */
@@ -90,7 +90,7 @@ export function useMainSidebarOpenSession(
       }
       clickedRowRef.current = latestRef.current.searching ? null : s.sessionId;
       // The address changes a frame or two later, and what is typed until then is meant for it.
-      holdWords(s.sessionId);
+      typeInto(s.sessionId);
       const token = activeSessionStore.setPending(s.sessionId);
       pendingTokenRef.current = token;
       sessionDeferredRef.current!.schedule(() => {

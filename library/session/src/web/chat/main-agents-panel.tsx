@@ -20,7 +20,7 @@ function draftPlaceholder(id: PanelId) {
     </Empty>
   );
 }
-function AgentsPanelBody() {
+function AgentsPanelBody({ active }: { active: boolean }) {
   const {
     selected,
     panelModel,
@@ -59,6 +59,7 @@ function AgentsPanelBody() {
       onChangePermission={onChangePermission}
       modeSaving={modeSaving}
       parentThinkingLevel={parentThinkingLevel}
+      onScreen={active}
     />
   );
 }

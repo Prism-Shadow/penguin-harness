@@ -29,6 +29,11 @@ export const MENU_KEY = {
   /** Tries a server or a model out. */
   test: "t",
   move: "m",
+  /** One place on, towards the start or the end: where nothing is written, as in a mail list. */
+  before: "k",
+  after: "j",
+  /** Out of the group it is in. */
+  takeOut: "u",
   fork: "f",
   /** Copies what the thing is known by: its text, its path, its ID. */
   copy: "c",
@@ -57,6 +62,10 @@ export const MENU_KEY = {
   reload: "r",
   mute: "m",
   close: "x",
+  /** What went wrong with it. */
+  error: "e",
+  /** The order as it came. */
+  defaults: "d",
   closeOthers: "o",
   /** A user's password. */
   resetPassword: "p",

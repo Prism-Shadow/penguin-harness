@@ -55,14 +55,20 @@ describe("createAgentConfigRefresher", () => {
     expect(applied).toEqual([64_000]);
   });
 
-  it("a failed read applies nothing and does not block the next focus", async () => {
+  it("a failed read applies nothing, is told, and does not block the next focus", async () => {
     const { read, pending } = manualReads<string>();
     const applied: string[] = [];
-    const r = createAgentConfigRefresher(read, (v) => applied.push(v));
+    let failed = 0;
+    const r = createAgentConfigRefresher(
+      read,
+      (v) => applied.push(v),
+      () => failed++,
+    );
     r.refresh();
     pending[0]!.reject(new Error("offline"));
     await settle();
     expect(applied).toEqual([]);
+    expect(failed).toBe(1);
     r.refresh();
     expect(pending).toHaveLength(2);
   });
