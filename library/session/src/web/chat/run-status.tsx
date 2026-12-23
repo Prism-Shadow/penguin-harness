@@ -15,7 +15,7 @@
 import { useRef } from "react";
 import { HourglassIcon } from "lucide-react";
 import { Spinner } from "@prismshadow/penguin-kit";
-import { S, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
+import { S, sessionActivityLabel, useLastingWait } from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
 import { Presence, useSwapFade } from "./presence";
@@ -31,15 +31,16 @@ export function RunStatus({
   // It fades in when a run starts and out when it ends (DESIGN.md §Motion, presence), holding
   // its last state while it leaves.
   const running = activity === "running";
+  const waits = useLastingWait(waiting, running);
   return (
     <Presence
       show={running}
       height={false}
       inline
-      data-state={waiting ? "waiting" : "running"}
+      data-state={waits ? "waiting" : "running"}
       className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
-      {running && <RunParts waiting={waiting} />}
+      {running && <RunParts waiting={waits} />}
     </Presence>
   );
 }
