@@ -426,8 +426,8 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
       const more = 2 * rem + gap
       const menu = all.some((action) => action.rank === "more")
       const need = () => row.reduce((sum, action) => sum + widthOf(action) + gap, menu ? more - gap : -gap)
-      // Widths come in parts of a pixel.
-      let room = width - beside - 1
+      // Widths come in parts of a pixel, and on a page an action without room for all of it wraps.
+      let room = width - beside - (inBar ? 0 : 1)
       const wrapped = !inBar && need() > room
       if (wrapped) {
         row = row.filter((action) => order(action) !== 2)
@@ -480,12 +480,14 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     }
     const resize = new ResizeObserver((entries) => {
       const at = entries.find((entry) => entry.target === header)
-      changed(at ? at.contentRect.width : header.clientWidth, !at)
+      // A button may say less in the same frame, as a switch does that knows the page's width.
+      const own = entries.some((entry) => entry !== at)
+      changed(at ? at.contentRect.width : header.clientWidth, own)
     })
     observer.current = resize
     resize.observe(header)
     for (const el of watched) resize.observe(el)
-    fits.set(header, () => changed(header.clientWidth, false))
+    fits.set(header, () => changed(header.clientWidth, true))
     document.fonts?.addEventListener("loadingdone", anew)
     return () => {
       resize.disconnect()

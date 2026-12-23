@@ -229,9 +229,12 @@ class Sizes {
   observe = (el: Element) => void this.targets.add(el)
   unobserve = (el: Element) => void this.targets.delete(el)
   disconnect = () => void this.targets.clear()
-  static changed(target: Element, width: number) {
-    for (const { targets, report } of Sizes.all)
-      if (targets.has(target)) report([{ target, contentRect: { width } }])
+  /** All of one frame come in one report. */
+  static changed(...boxes: [Element, number][]) {
+    for (const { targets, report } of Sizes.all) {
+      const entries = boxes.filter(([target]) => targets.has(target))
+      if (entries.length) report(entries.map(([target, width]) => ({ target, contentRect: { width } })))
+    }
   }
 }
 
@@ -298,7 +301,7 @@ describe("PageHeaderActions in the page", () => {
   }
   const turned = (width: number) => {
     header = width
-    act(() => Sizes.changed(document.querySelector("header")!, width))
+    act(() => Sizes.changed([document.querySelector("header")!, width]))
   }
   const ALL = ["Sort", "Import", "Archive", "Create"]
 
@@ -356,8 +359,17 @@ describe("PageHeaderActions in the page", () => {
     at(410)
     expect(shown()).toEqual(ALL)
     word = 120
-    act(() => Sizes.changed(actions().querySelector("button")!, 120))
+    act(() => Sizes.changed([actions().querySelector("button")!, 120]))
     expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
+  })
+
+  it("measures again when a button says less in the frame the header gets narrower", () => {
+    at(510)
+    header = 342
+    word = 85
+    const button = actions().querySelector("button")!
+    act(() => Sizes.changed([document.querySelector("header")!, 342], [button, 85]))
+    expect(shown()).toEqual(ALL)
   })
 
   it("measures again when the words of a button in the menu change", () => {

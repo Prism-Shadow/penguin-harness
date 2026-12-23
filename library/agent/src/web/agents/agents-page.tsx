@@ -987,7 +987,7 @@ export function AgentsPage() {
                 if (next !== null) chooseGroupBy(next as AgentGroupBy);
               }}
             >
-              <SelectTrigger size="sm" aria-label={S.agent.groupByLabel} className="w-40 shrink-0">
+              <SelectTrigger size="sm" aria-label={S.agent.groupByLabel} className="w-36 shrink-0">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
