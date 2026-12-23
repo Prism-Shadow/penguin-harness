@@ -47,7 +47,8 @@ Every neutral is achromatic (chroma 0). The planes (chrome, sheet, recessed, rai
 | `ring` / `info` | glacier, hue 248 | lighter | Focus and information. The focus ring is the one cool color always on screen, because it has to be found |
 | `success` / `warning` / `destructive` | hues 162 / 52 / 25 | lighter | Status only, never decoration |
 | `brand` / `brand-ink` | emperor gold `oklch(0.815 0.155 82)` / `oklch(0.56 0.12 70)` | gold | The logo, and at most one primary call to action per view. Never a rule, stripe, marker, outline or chart series |
-| `chart-1`…`chart-5` | one glacier ramp, hue 248: L 0.55, 0.8, 0.68, 0.45, 0.9 (C 0.15…0.04) | L 0.75, 0.5, 0.62, 0.86, 0.4 | Chart series, in one cool hue as ui.shadcn.com draws its charts in one blue. Neighbouring series alternate strong and pale: `chart-1` and `chart-2` are at least 0.25 apart in L and 2.5:1 against each other, so two stacked series never read as one; `chart-1` is the strong step (at least 4.5:1 on the canvas) so a single series also reads as a line. Never the brand gold, success, warning or destructive. `chart-1` shares `info`’s hue. A chart that must tell five or more series apart by hue passes its own colors |
+| `chart-1`…`chart-5` | one glacier ramp, hue 248: L 0.55, 0.8, 0.68, 0.45, 0.9 (C 0.15…0.04) | L 0.75, 0.5, 0.62, 0.86, 0.4 | How much: one measure, or two series of it, in one cool hue as ui.shadcn.com draws its charts in one blue. Never a legend of kinds, which takes `kind-1`…`kind-7`. The steps alternate strong and pale: `chart-1` and `chart-2` are at least 0.25 apart in L and 2.5:1 against each other, so two stacked series never read as one; `chart-1` is the strong step (at least 4.5:1 on the canvas) so a single series also reads as a line. Never the brand gold, success, warning or destructive. `chart-1` shares `info`’s hue |
+| `kind-1`…`kind-7` | seven hues in a fixed order: blue 261, orange 41, teal 189, violet 303, olive 101, pink 340, green 141 | the same names, their own steps | Which kind: the parts of a whole and the entities a legend names. Each reaches 3:1 on the canvas, the card and the overlay of every built-in theme pack. Any two of the first six can stand side by side, for color-blind readers too; the seventh only after the sixth. A kind keeps its color when others are missing or change size. The rest, and what is free, is grey. More than seven kinds: fold the tail into the rest, never start again at `kind-1` |
 | `code` / `code-foreground` / `code-highlight` / `code-number` | = `surface` / foreground / `oklch(0.94 0 0)` / muted | = `surface` / foreground / `oklch(0.269 0 0)` / muted | A code block's well, its text, a highlighted line, line numbers |
 | Syntax `code-keyword` `code-string` `code-comment` `code-tag` `code-constant` `code-inserted` `code-deleted` `code-warning` | ink, glacier 248, muted, teal 200, violet 292, green 162, destructive, orange 60 | the same roles, lighter (`code-string` is `info`, `code-inserted` `success`) | Syntax colors. Each is at least 4.5:1 on `code` and on `code-highlight`; red appears only on a diff's deleted lines |
 | `overlay` | black at 30% | black at 30% | Modal scrim: Fluent's Smoke, a dim with no blur |
@@ -215,7 +216,7 @@ A pack may not change, and the bridge never maps:
 
 - **The focus ring** (`ring`, `sidebar-ring`): glacier under every pack. A pack's accent is also its primary fill, so a ring in that colour disappears on a checked switch or a primary button.
 - **The modal scrim** (`overlay`): black at 30%, no blur (a search overlay's blur is the kit's, not a pack's).
-- **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue.
+- **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue. **The colors for kinds** (`kind-1`…`kind-7`): a pack’s own accents would flatten them.
 - **What a status hue means**, or where status colour may appear.
 
 Two rules follow for the kit itself:
@@ -452,6 +453,7 @@ Budgets: a card or section description and a lead, one sentence and 90 character
 - All-caps labels, middle-dot meta chains with three or more parts, "→" appended to buttons.
 - Colored dots that mean nothing.
 - An initial, a first character or a monogram used as an icon or an avatar.
+- A ramp used for kinds: a legend or a stacked bar whose parts are strengths of one hue.
 - A focus ring in the primary colour, a scrim that hides the page behind a dialog, a chart series in another hue because a theme pack said so.
 - A scroll hint that shows as a band, a bar or a slab.
 - A description under every card, a hint that restates its label, a tooltip that repeats visible text, a page subtitle that says what the page is.
