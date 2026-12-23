@@ -262,6 +262,8 @@ for (const lang of ["en", "zh"]) {
     await contributed.click();
     const frame = page.locator('[data-workspace-page^="app:"][data-pane="right"] iframe').first();
     await expect(frame).toBeVisible();
+    // The App's own page, not the empty one its frame begins with.
+    await expect(frame.contentFrame().getByRole("heading", { level: 1 })).toBeVisible();
     const appBody = frame.contentFrame().locator("body");
     await appBody.evaluate((body) => {
       body.dataset.resizeCheck = "kept";
