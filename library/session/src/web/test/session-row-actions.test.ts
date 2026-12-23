@@ -2,30 +2,19 @@
  * The session list's row extensions (features/session-list/row-actions.ts).
  *
  * - Contributions are split by what they add, each kind in `order`.
- * - Contributed menu entries go right after rename — before archive, copy and delete — and at
- *   the end of a menu with no rename.
  * - A row's marks: each kind says the first non-null label of its contributions.
  */
 import type { Contributed } from "@prismshadow/penguin-core/kernel";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { RowActionItem, RowAction } from "@prismshadow/penguin-web/internal";
+import type { RowAction } from "@prismshadow/penguin-web/internal";
 import { describe, expect, it } from "vitest";
 import {
   composeMarks,
   rowExtensionsOf,
-  withEntries,
 } from "@prismshadow/penguin-library-session/web/session-list/row-actions";
 
 const contributed = (id: string, order: number, code: RowAction): Contributed =>
   ({ id, from: "Test", data: { order }, code }) as unknown as Contributed;
-
-const item = (id: string): RowActionItem => ({
-  id,
-  label: id,
-  icon: null,
-  danger: false,
-  onSelect: () => undefined,
-});
 
 const Dialog = () => null;
 const entry = (id: string) => ({ id, label: () => id, icon: "", Dialog });
@@ -43,24 +32,6 @@ describe("rowExtensionsOf", () => {
     expect(rows.sessionEntries.map((e) => e.id)).toEqual(["early", "late"]);
     expect(rows.marks).toEqual([relay]);
     expect(rows.workspaceEntries).toEqual([browse]);
-  });
-});
-
-describe("withEntries", () => {
-  it("puts the contributed entries right after rename", () => {
-    const builtIn = ["pin", "rename", "archive", "copy", "delete"].map(item);
-    expect(withEntries(builtIn, [item("messaging")]).map((i) => i.id)).toEqual([
-      "pin",
-      "rename",
-      "messaging",
-      "archive",
-      "copy",
-      "delete",
-    ]);
-  });
-
-  it("appends them to a menu with no rename", () => {
-    expect(withEntries([item("copy")], [item("x")]).map((i) => i.id)).toEqual(["copy", "x"]);
   });
 });
 

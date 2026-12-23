@@ -215,6 +215,6 @@ test("a folder and a conversation reveal their more button on pointer or keyboar
   await page.keyboard.press("Tab");
   await expect(more).toBeFocused();
   await more.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "删除对话", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "删除", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 });

@@ -19,6 +19,7 @@ import {
 } from "@prismshadow/penguin-library-setting/desktop-routes";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type { Terminals } from "@prismshadow/penguin-library-terminal/manager";
 import type { Desktop } from "../../hmr/capabilities.js";
 
 export {
@@ -43,11 +44,19 @@ export {
 export class DesktopRoutes {
   @Use() private readonly desktop!: Desktop;
   @Use() private readonly sessions!: SessionActivity;
+  @Use() private readonly terminals!: Terminals;
   @Bind("DesktopRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = desktopRoutes({
       desktop: this.desktop.current() as DesktopService | null,
-      work: () => this.sessions.workInProgress(),
+      work: async () => {
+        const jobs = await this.terminals.runningJobs();
+        return {
+          ...this.sessions.workInProgress(),
+          terminals: jobs.length,
+          programs: jobs.flat(),
+        };
+      },
     });
   }
 }

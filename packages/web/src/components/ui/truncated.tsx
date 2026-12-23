@@ -34,7 +34,7 @@ export function Truncated({
   const line = (
     <span
       ref={ref}
-      className={cn("truncate", className)}
+      className={cn("block truncate", className)}
       onPointerEnter={checkOverflow}
       onFocus={checkOverflow}
     >

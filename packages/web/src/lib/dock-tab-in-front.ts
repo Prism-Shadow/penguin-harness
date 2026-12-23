@@ -91,7 +91,7 @@ function closeTabInFront(): boolean {
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
-  onCommand("dock.closeTab", closeTabInFront);
+  onCommand("dock.closeTab", closeTabInFront, hasDockTabInFront);
   document.addEventListener("focusin", (event) => keyboardIn(event.target), true);
   document.addEventListener("pointerdown", (event) => keyboardIn(event.target), true);
   // A page inside a frame or a guest keeps its events to itself: the window only loses the focus

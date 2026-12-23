@@ -25,7 +25,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  StatusDot,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -326,7 +326,12 @@ export function renderMainSessionDetails(scope: MainChatView) {
             <ul className="mt-1 space-y-1.5">
               {processes.map((p) => (
                 <li key={p.processId} className="flex items-center gap-2">
-                  <StatusDot status={p.running ? "running" : "stopped"} />
+                  {/* An exited row says so in words at its end; a running one only here. */}
+                  <StatusIcon
+                    status={p.running ? "running" : "stopped"}
+                    {...(p.running ? { "aria-label": S.chat.statusRunning } : {})}
+                    className="size-3.5"
+                  />
                   <span className="min-w-0 flex-1">
                     <Truncated text={p.cmd} className="font-mono text-xs" codeTooltip />
                     <span className="block truncate text-xs text-muted-foreground">
