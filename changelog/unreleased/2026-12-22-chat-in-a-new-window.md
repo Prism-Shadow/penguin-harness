@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `desktop`
+- **PR:** [#2358](https://github.com/Prism-Shadow/penguin-harness/pull/2358)
 
 [中文版](2026-12-22-chat-in-a-new-window.zh.md)
 
@@ -11,5 +12,5 @@
 ## Details
 
 - Choosing it again for the same chat brings its window forward.
-- A new chat and the sidebar's pages (Agents, App Center, Machines, Plugins) can open in a window of their own as well.
+- A ⌘-click on one of the sidebar's pages (Agents, App Center, Machines, Plugins) opens it in a window of its own as well; on Windows and Linux it is a Ctrl-click.
 - Only these addresses open such a window, and only when a window of the app asks for it. A page shown in a preview window cannot, and links to other sites still open in the browser.

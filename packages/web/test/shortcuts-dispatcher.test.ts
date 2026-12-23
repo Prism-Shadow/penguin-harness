@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   handleShortcutKeydown,
+  canRunCommand,
   hasCommandHandler,
   onCommand,
   runCommand,
@@ -64,6 +65,24 @@ describe("command handlers", () => {
     expect(hasCommandHandler("terminal.toggle")).toBe(true);
     expect(runCommand("terminal.toggle")).toBe(true);
     expect(order).toEqual(["second", "first"]);
+  });
+
+  it("passes over a handler whose condition fails, and says beforehand whether one would run", () => {
+    let there = false;
+    const order: string[] = [];
+    unregisters.push(
+      onCommand(
+        "terminal.toggle",
+        () => void order.push("ran"),
+        () => there,
+      ),
+    );
+    expect(canRunCommand("terminal.toggle")).toBe(false);
+    expect(runCommand("terminal.toggle")).toBe(false);
+    there = true;
+    expect(canRunCommand("terminal.toggle")).toBe(true);
+    expect(runCommand("terminal.toggle")).toBe(true);
+    expect(order).toEqual(["ran"]);
   });
 
   it("reports an unhandled command, and forgets an unregistered handler", () => {

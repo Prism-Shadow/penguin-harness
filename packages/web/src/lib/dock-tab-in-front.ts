@@ -11,9 +11,11 @@
  * the tab in front there. The tab closes by its own Delete key, the kit's way to close a tab from
  * the keyboard, so whatever its × asks first is asked here too.
  *
- * The built-in browser's pages are drawn over the panel from a layer outside it, because a page
- * reloads when it moves in the document: `data-dock-layer` on the layer names the slot it covers,
- * the element with the same `data-dock-slot`.
+ * Some of what a panel shows is drawn over it from outside, because a page reloads when it moves in
+ * the document. It names the place in the panel that it covers, and the keyboard in it is in that
+ * panel: `data-dock-layer` on the built-in browser's pages names the element with the same
+ * `data-dock-slot`, and App Center's or an app's page is named by the `aria-owns` of its anchor
+ * (session-app-dock.tsx).
  */
 import { onCommand } from "./shortcuts/dispatcher";
 
@@ -26,12 +28,15 @@ let panel: Element | null = null;
 let told = false;
 const listeners = new Set<() => void>();
 
-function panelOf(element: Element): Element | null {
-  const layer = element.closest("[data-dock-layer]")?.getAttribute("data-dock-layer") ?? null;
-  if (layer === null) return element.closest("[data-slot=dock]");
-  const slots = document.querySelectorAll(`[data-dock-slot="${CSS.escape(layer)}"]`);
-  const shown = [...slots].find((slot) => slot.closest(AWAY) === null);
-  return shown?.closest("[data-slot=dock]") ?? null;
+function panelOf(element: Element | undefined): Element | null {
+  const near = element?.closest("[data-slot=dock], [data-dock-layer], [data-workspace-page]");
+  if (!near || near.matches("[data-slot=dock]")) return near ?? null;
+  const layer = near.getAttribute("data-dock-layer");
+  const covered =
+    layer === null
+      ? `[aria-owns="${CSS.escape(near.id)}"]`
+      : `[data-dock-slot="${CSS.escape(layer)}"]`;
+  return panelOf([...document.querySelectorAll(covered)].find((el) => el.closest(AWAY) === null));
 }
 
 /** The trigger of the tab in front that can be closed, or null when there is none. */
@@ -82,6 +87,14 @@ function keyboardIn(target: EventTarget | null): void {
   checkDockTabInFront();
 }
 
+/**
+ * After a press on empty ground the browser gives the focus to whatever around it can take it, at
+ * last to the page that holds the panel too. The press has said where the person is.
+ */
+function focusIn(target: EventTarget | null): void {
+  if (panel === null || !(target instanceof Element && target.contains(panel))) keyboardIn(target);
+}
+
 function closeTabInFront(): boolean {
   const tab = tabInFront();
   tab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
@@ -91,11 +104,11 @@ function closeTabInFront(): boolean {
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
-  onCommand("dock.closeTab", closeTabInFront);
-  document.addEventListener("focusin", (event) => keyboardIn(event.target), true);
+  onCommand("dock.closeTab", closeTabInFront, hasDockTabInFront);
+  document.addEventListener("focusin", (event) => focusIn(event.target), true);
   document.addEventListener("pointerdown", (event) => keyboardIn(event.target), true);
   // A page inside a frame or a guest keeps its events to itself: the window only loses the focus
   // to it, and names the frame.
-  window.addEventListener("blur", () => setTimeout(() => keyboardIn(document.activeElement), 0));
+  window.addEventListener("blur", () => setTimeout(() => focusIn(document.activeElement), 0));
   window.addEventListener("focus", checkDockTabInFront);
 }
