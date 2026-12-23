@@ -146,8 +146,7 @@ export const SETTLE_MS = 700;
 
 /**
  * Reads away for `ms` what was typed before the question: nothing reads the terminal while the run
- * goes on, so it keeps those keys, and a `y` meant for the shell would answer a question nobody had
- * seen. True when Ctrl-C was among them (raw mode delivers it as a key), which denies.
+ * goes on, so it keeps those keys, and they are no answer. True when Ctrl-C was among them (raw mode delivers it as a key), which denies.
  */
 function dropTypeAhead(
   terminal: ReadStream,
