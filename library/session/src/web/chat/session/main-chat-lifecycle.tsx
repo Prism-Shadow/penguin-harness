@@ -158,9 +158,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // conversation entered, so the caches refreshing while the reader stays (the roster, the
   // title) do not write again, and an entry the reader dismissed is not written back. Leaving
   // and coming back is a new visit, and lists it again, the way opening it from its ticket
-  // does. Whether the session is a desk is the sidebar's draw-time call (org-session-groups
-  // filters the rows by the live roster on every render), and this is the list's one writer —
-  // the dialog that opens a session from a ticket only navigates.
+  // does; reloading the page is not (openTempSession tells the two apart). Whether the session
+  // is a desk is the sidebar's draw-time call (org-session-groups filters the rows by the live
+  // roster on every render), and this is the list's one writer — the dialog that opens a session
+  // from a ticket only navigates.
   const routedVisitRef = useRef<string | null>(null);
   useEffect(() => {
     const visit =
