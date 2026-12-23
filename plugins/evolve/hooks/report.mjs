@@ -34,42 +34,55 @@ const TEXT = {
       "Two fresh judges did not both find the improved result better, so the search goes on in another way.",
     confirmed: ({ from, to }) =>
       `Two fresh judges confirmed the gain: ${from} → ${to} points. What worked is now being written down and tried on another task.`,
-    readers: (judged) =>
-      judged ? "a judge who compared it with an improved one" : "two reviewers",
     title: "Total",
     label: (n) => (n === 0 ? "First" : `Round ${n}`),
     improved: (r) =>
-      `**${r.own ? `Your result went from ${r.from} to ${r.to} of ${FULL} points` : r.elsewhere}, and the Agent from version ${r.agent.from} to version ${r.agent.to}.**`,
-    elsewhere: (r) =>
-      `Your own result was already good: ${r.readers} gave it ${r.first} of ${FULL} points. On a harder task of the same kind, “${r.title}”, the Agent went from ${r.from} to ${r.to} of ${FULL} points`,
+      r.own
+        ? `**Your result went from ${r.from} to ${r.to} of ${FULL} points, and the Agent from version ${r.agent.from} to version ${r.agent.to}.**`
+        : `**Your own result was already good (${r.first} of ${FULL} points); on a harder task of the same kind the Agent went from ${r.from} to ${r.to} points, and from version ${r.agent.from} to version ${r.agent.to}.**`,
     better: (r) =>
-      `**${r.own ? `Your result went from ${r.from} to ${r.to} of ${FULL} points` : r.elsewhere}. The Agent stays at version ${r.agent.from}: ${r.why}.**`,
-    harm: (c) =>
-      `tried on another task of this kind, what worked here did not help there (${c.from} → ${c.to})`,
+      r.own
+        ? `**Your result went from ${r.from} to ${r.to} of ${FULL} points; the Agent stays at version ${r.agent.from}, because ${r.why}.**`
+        : `**Your own result was already good (${r.first} of ${FULL} points); the Agent stays at version ${r.agent.from}, because ${r.why}.**`,
+    harm: (c) => `what worked here did not help on another task of this kind (${c.from} → ${c.to})`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
     kept: (r) =>
-      `**Your result was already good: ${r.readers} gave it ${r.first} of ${FULL} points${r.harder > 0 ? `, and on ${r.harder} harder ${r.harder === 1 ? "task" : "tasks"} of the same kind the Agent lost next to nothing either` : ""}. The Agent stays at version ${r.agent.from}.**`,
+      `**Your result was already good (${r.first} of ${FULL} points)${r.harder > 0 ? `, and so were the Agent's on ${r.harder} harder ${r.harder === 1 ? "task" : "tasks"} of the same kind` : ""}; the Agent stays at version ${r.agent.from}.**`,
     rolled_back: (r) =>
-      `**No gain could be confirmed ${r.minutes ? `within ${r.minutes} minutes` : "in this run"}, so the Agent stays at version ${r.agent.from}.** ${r.best > r.from ? `The best of ${r.rounds} rounds scored ${r.best} against ${r.from}, but two fresh judges did not both find it better.${r.kept ? "" : " It is the one above."}` : `None of ${r.rounds} rounds scored higher than the first result.`} You can have it go on, or say what the standard missed.`,
-    change: (b) => `- **${b.what}:** ${b.before} → ${b.after}`,
+      `**No gain could be confirmed ${r.minutes ? `within ${r.minutes} minutes` : "in this run"}, so the Agent stays at version ${r.agent.from}.**`,
+    /** What the task comes to, in the user's own terms; `right` is whether the result says so, too. */
+    comesTo: ({ says, right }) =>
+      right
+        ? says
+        : `**Do not rely on the result above:** worked out separately, it comes to this: ${says}`,
+    unsettled: () =>
+      "**The main point could not be settled from your message alone, so check it yourself.**",
+    details: "How this was checked",
+    rounds: (r) =>
+      r.best > r.from
+        ? `The best of ${r.rounds} rounds scored ${r.best} against ${r.from}, but two fresh judges did not both find it better.${r.kept ? "" : " It is the result above."}`
+        : `None of ${r.rounds} rounds scored higher than the first result.`,
+    onHarder: (title) => `The scores in the card are for the harder task “${title}”.`,
     key: (r) =>
-      `The key conclusion was worked out from ${r.own ? "your words" : "the words of the task"} alone, before anybody opened a result, by two subagents${r.third ? " and a third who settled where they differed" : " who agreed"}: ${r.key.map((k) => `${k.what}: ${k.value}`).join("; ")}.${r.right ? "" : " **The result above says something else there, so do not rely on it.**"}`,
+      `Whether the main point is right: two subagents worked it out ${r.own ? "from your message alone" : "from that task alone"} before anybody had seen an answer${r.third ? "; where they differed, a third decided" : ", and came to the same"}.`,
     open: (names) =>
-      `This could not be settled from the words of the task and earned no points: ${names.join("; ")}.`,
+      `This could not be settled from the message alone, so it earned no points: ${names.join("; ")}.`,
     changed: (names) =>
-      `Before anything was scored the standard was corrected, because it did not ask for exactly what the task asks for: ${names.join(", ")}.`,
+      `Before the first score, the wording of the scoring was corrected where it asked for something slightly different from what was asked for: ${names.join(", ")}.`,
     measured: (names) =>
-      `Measured by running the result, on trials no round was chosen by: ${names.join(", ")}.`,
-    others: (some) => `The ${some ? "other " : ""}points are the judges' opinion.`,
-    lessonSkill: (l) => `What worked is saved as the Skill \`${l.name}\`.`,
-    lessonAgents: () => "What worked is saved in AGENTS.md.",
+      `The result was run with test inputs kept back until the end. These points are the share of them it got right: ${names.join(", ")}.`,
+    others: (some) =>
+      `${some ? "All other points" : "The points"} are the opinion of judges who did not know which version they were reading.`,
     effect: (r) =>
-      `New conversations use version ${r.agent.to} from now on; this one does after its context is next compacted.`,
+      `New conversations use version ${r.agent.to} from now on; this one does after its older part has been compacted.`,
     left: (files) => `Not overwritten, because you changed them meanwhile: ${files.join(", ")}.`,
-    lost: ({ from, to }) => `Scored ${to}, against ${from} before it`,
+    lost: ({ from, to }) =>
+      to < from
+        ? `Scored ${to}, against ${from} before it`
+        : "The judge of that round did not find it better than the one before it",
     notConfirmed: () => "Two fresh judges did not both find it better",
     asked: (list) =>
-      `Two fresh judges at a time looked into a gain ${list.length} ${list.length === 1 ? "time" : "times"} in this run: ${list.map((a) => `${a.name} ${a.passed ? "was confirmed" : "was not confirmed"} (${a.from} → ${a.to})`).join(", ")}.`,
+      `Two fresh judges at a time looked into a gain ${list.length} ${list.length === 1 ? "time" : "times"} in this run, each pair with scores of its own: ${list.map((a) => `${a.name} ${a.passed ? "was confirmed" : "was not confirmed"} (${a.from} → ${a.to})`).join(", ")}.${list.at(-1).passed ? ` The gain was confirmed at the ${ordinal(list.length)} check.` : ""}`,
     of: (name, title) => `${name} of “${title}”`,
     ofOwn: (name) => `${name} of your own task`,
     unchanged: () => "Handed back what was there already",
@@ -79,6 +92,8 @@ const TEXT = {
     on: "Keep looking for an improvement",
     undo: "Undo this upgrade",
     which: (r) => ` (v${r.agent.from} → v${r.agent.to}, ${r.run})`,
+    point: (k) => `${k.what}: ${k.value}`,
+    stop: ".",
     join: " ",
     list: "; ",
   },
@@ -107,38 +122,47 @@ const TEXT = {
     refuted: () => "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
     confirmed: ({ from, to }) =>
       `两名新评委确认了提高：${from} 分 → ${to} 分。正在把有效的做法写成经验，并拿另一道题检验。`,
-    readers: (judged) => (judged ? "把它与改进稿对比过的评委" : "两位复核者"),
     title: "总分",
     label: (n) => (n === 0 ? "初版" : `第 ${n} 轮`),
+    // The full stop stands outside: `。**` with a letter behind it does not close the bold.
     improved: (r) =>
-      `**${r.own ? `你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）` : r.elsewhere}，智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。**`,
-    elsewhere: (r) =>
-      `你自己的这份结果本来就很好，${r.readers}给了 ${r.first} 分（满分 ${FULL}）。在更难的同类题「${r.title}」上，智能体从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）`,
+      r.own
+        ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}），智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}**。`
+        : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；在更难的同类题上，智能体从 ${r.from} 分提高到 ${r.to} 分，从版本 ${r.agent.from} 升级到版本 ${r.agent.to}**。`,
     better: (r) =>
-      `**${r.own ? `你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）` : r.elsewhere}。智能体保持版本 ${r.agent.from}：${r.why}。**`,
+      r.own
+        ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`
+        : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`,
     harm: (c) => `这次有效的做法放到另一道同类题上没有帮助（${c.from} → ${c.to}）`,
-    conflict: () => "相关文件在运行期间被改动过，没有覆盖任何内容",
+    conflict: () => "它的文件在运行期间被改动过，没有覆盖任何内容",
     kept: (r) =>
-      `**你的结果本来就很好，${r.readers}给了 ${r.first} 分（满分 ${FULL}）${r.harder > 0 ? `，在 ${r.harder} 道更难的同类题上智能体也几乎没有失分` : ""}。智能体保持版本 ${r.agent.from}。**`,
+      `**你的结果本来就很好（${r.first} 分，满分 ${FULL}）${r.harder > 0 ? `，智能体在 ${r.harder} 道更难的同类题上也做得一样好` : ""}；智能体保持版本 ${r.agent.from}**。`,
     rolled_back: (r) =>
-      `**${r.minutes ? `${r.minutes} 分钟内` : "这次运行"}没有能确认的提高，智能体保持版本 ${r.agent.from}。**${r.best > r.from ? `${r.rounds} 轮里最好的一版得 ${r.best} 分，初版 ${r.from} 分，但两名新评委没有一致认为它更好${r.kept ? "" : "，上面给出的就是这一版"}。` : `${r.rounds} 轮里没有哪一版得分高于初版。`}你可以让它继续，或者说说评分标准漏了什么。`,
-    change: (b) => `- **${b.what}**：${b.before} → ${b.after}`,
+      `**${r.minutes ? `${r.minutes} 分钟内` : "这次运行"}没有能确认的提高，智能体保持版本 ${r.agent.from}**。`,
+    comesTo: ({ says, right }) =>
+      right ? says : `**请不要采用上面的结果：** 另外独立算出来的是：${says}`,
+    unsettled: () => "**只凭你的消息无法确定最关键的结论，请自己核对一下。**",
+    details: "这是怎么核对的",
+    rounds: (r) =>
+      r.best > r.from
+        ? `${r.rounds} 轮里最好的一版得 ${r.best} 分，初版 ${r.from} 分，但两名新评委没有一致认为它更好。${r.kept ? "" : "上面给出的就是这一版。"}`
+        : `${r.rounds} 轮里没有哪一版得分高于初版。`,
+    onHarder: (title) => `卡片里的得分是在更难的同类题「${title}」上得到的。`,
     key: (r) =>
-      `关键结论在任何人打开结果之前，只凭${r.own ? "你的原话" : "题目原文"}由两个子智能体各自算出${r.third ? "，不同之处由第三个裁定" : "，两者一致"}：${r.key.map((k) => `${k.what}：${k.value}`).join("；")}。${r.right ? "" : "**上面的结果在这一点上给出的是另一个结论，请不要采用。**"}`,
-    open: (names) => `以下结论凭题目原文无法确定，没有计分：${names.join("；")}。`,
+      `最关键的结论对不对：在任何人看到答案之前，两个子智能体只看${r.own ? "你的消息" : "那道题"}各算了一遍，${r.third ? "不同的地方由第三个裁定" : "结果一致"}。`,
+    open: (names) => `以下几点只凭消息无法确定，所以没有给分：${names.join("；")}。`,
     changed: (names) =>
-      `评分标准在打分之前作过更正，因为它问的与题目不完全一致：${names.join("、")}。`,
+      `第一次打分之前，改正了评分标准里与你所问略有出入的说法：${names.join("、")}。`,
     measured: (names) =>
-      `以下标准靠实际运行来衡量，用的测试没有参与过任何一轮的挑选：${names.join("、")}。`,
-    others: (some) => `${some ? "其余" : ""}得分是评委的判断。`,
-    lessonSkill: (l) => `有效的做法已保存为 Skill \`${l.name}\`。`,
-    lessonAgents: () => "有效的做法已保存到 AGENTS.md。",
-    effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；本对话在下一次压缩上下文之后使用。`,
+      `结果用留到最后才拿出来的测试实际运行过，以下得分就是答对的比例：${names.join("、")}。`,
+    others: (some) => `${some ? "其余的" : ""}得分是评委的看法，他们不知道自己读的是哪一版。`,
+    effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；这个对话要等较早的内容压缩之后才会使用。`,
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
-    lost: ({ from, to }) => `得 ${to} 分，此前最好的是 ${from} 分`,
+    lost: ({ from, to }) =>
+      to < from ? `得 ${to} 分，此前最好的是 ${from} 分` : "那一轮的评委没有认为它比此前最好的更好",
     notConfirmed: () => "两名新评委没有一致认为它更好",
     asked: (list) =>
-      `这次运行共 ${list.length} 次请两名新评委确认提高：${list.map((a) => `${a.name}${a.passed ? "得到确认" : "没有得到确认"}（${a.from} → ${a.to}）`).join("，")}。`,
+      `这次运行共 ${list.length} 次请两名新评委确认提高，每次的分数由当次的评委给出：${list.map((a) => `${a.name}${a.passed ? "得到确认" : "没有得到确认"}（${a.from} → ${a.to}）`).join("，")}。${list.at(-1).passed ? `提高是在第 ${list.length} 次确认时得到确认的。` : ""}`,
     of: (name, title) => `「${title}」的${name}`,
     ofOwn: (name) => `你自己的任务的${name}`,
     unchanged: () => "交回的就是已有的一版",
@@ -148,10 +172,15 @@ const TEXT = {
     on: "继续找可以提高的地方",
     undo: "撤销这次升级",
     which: (r) => `（v${r.agent.from} → v${r.agent.to}，${r.run}）`,
+    point: (k) => `${k.what}：${k.value}`,
+    stop: "。",
     join: "",
     list: "；",
   },
 };
+
+/** 1st, 2nd, 3rd, 4th; a run has far fewer than 21 checks. */
+const ordinal = (n) => `${n}${["th", "st", "nd", "rd"][n] ?? "th"}`;
 
 const RUN_ID = /\d{8}-\d{6}-[0-9a-f]{8}/;
 
@@ -200,7 +229,10 @@ export function standardText(run) {
 /** Where the user can open the first result's files while the run goes on; the Workspace gets the final ones. */
 export const firstFiles = (run) => path.join(runDir(run), "first");
 
-/** What there is to tell the user by now, in order, each piece under an id of its own. */
+/**
+ * What there is to tell the user by now, in order, each piece under an id of its own. Only a new
+ * score is worth a message of its own (`wakes`); the rest goes along with the next one.
+ */
 export function newsOf(run) {
   const t = TEXT[run.language];
   const news = [{ id: "started", text: t.started }];
@@ -227,10 +259,11 @@ export function newsOf(run) {
       if (r.refuted && c.limit) continue;
       if (r.refuted) news.push({ id: `${id}-refuted`, text: t.refuted() });
       else if (r.helped)
-        news.push({ id, text: t.helped({ n: r.n, from: r.from_total, to: r.total }) });
+        news.push({ id, wakes: true, text: t.helped({ n: r.n, from: r.from_total, to: r.total }) });
       else
         news.push({
           id,
+          wakes: true,
           text: t.noGain({
             n: r.n,
             best: c.best.score.total,
@@ -301,7 +334,9 @@ export function evolutionOf(run) {
   const { criteria } = measureOf(c, Boolean(c.confirmed));
   const values = (of) => points.map((p) => of(p.score));
   const measured = criteria.flatMap((k, i) => (k.trials ? [{ k, i }] : []));
-  const rejected = points.flatMap(({ n, round: r }) =>
+  // The figures of a reason are the chart's, not those of the round's own judge.
+  const shown = Object.fromEntries(points.map((p) => [p.step, p.score.total]));
+  const rejected = points.flatMap(({ n, step, round: r }) =>
     !r || (r.helped && !r.refuted)
       ? []
       : [
@@ -311,7 +346,7 @@ export function evolutionOf(run) {
               ? t.unchanged()
               : r.refuted
                 ? t.notConfirmed()
-                : t.lost({ from: r.from_total, to: r.total }),
+                : t.lost({ from: shown[r.from], to: shown[step] }),
           },
         ],
   );
@@ -351,6 +386,7 @@ export function evolutionOf(run) {
           kind: run.check.kind,
         }
       : undefined,
+    better: c.gain ? run.better : undefined,
     causes: (c.causes ?? c.first.causes).slice(0, 4),
     lesson: run.outcome === "improved" ? run.adopted.lesson : undefined,
     untested: run.untested_edits > 0 ? run.untested_edits : undefined,
@@ -364,33 +400,53 @@ export function evolutionBlock(run) {
   return ["<Evolution", ...props, "/>"].join("\n");
 }
 
+/** A button is labelled in the reader's own language; what it sends is in the run's. */
 const button = (label, send, more = "") =>
-  `<Button label=${JSON.stringify(label)} send=${JSON.stringify(send)}${more} />`;
+  `<Button label={${JSON.stringify({ en: TEXT.en[label], zh: TEXT.zh[label] })}} send=${JSON.stringify(send)}${more} />`;
 
-/** What the points of a finished run rest on: what was run, what was settled beforehand, what is opinion. */
-function basisOf(run, c, t) {
+/** The one or two sentences above the card: what came of the run, and what the task comes to. */
+function above(run, c, t) {
+  const own = run.cases[0];
+  const settled = (own.key?.conclusions ?? []).filter((k) => !k.open);
+  const right = pointsOf(own).find((p) => p.step === handed(run, own)).score.key !== false;
+  const says = own.key?.says ?? settled.map((k) => t.point(k)).join(t.list);
+  const main =
+    settled.length > 0
+      ? t.comesTo({ says: /[.!?。！？]$/.test(says) ? says : `${says}${t.stop}`, right })
+      : own.key?.conclusions?.length > 0
+        ? t.unsettled()
+        : "";
+  return [headline(run, c, t), main].filter(Boolean).join(t.join);
+}
+
+/** Where the points come from and what the run went through, for whoever wants to know. */
+function detailsOf(run, c, t) {
   const { conclusions = [], changed = [] } = c.key ?? {};
   const settled = conclusions.filter((k) => !k.open);
   const open = conclusions.filter((k) => k.open).map((k) => k.what);
   const { criteria } = measureOf(c, Boolean(c.confirmed));
   const ran = criteria.filter((k) => k.trials).map((k) => k.name);
   const own = c === run.cases[0];
-  const result = pointsOf(c).find((p) => p.step === handed(run, c)).score;
+  const asked = askedOf(run, c);
+  const points = pointsOf(c);
   return [
-    ran.length > 0 && t.measured(ran),
-    settled.length > 0 &&
-      t.key({
-        own,
-        key: settled,
-        third: settled.some((k) => k.by === "third"),
-        right: !own || result.key !== false,
-      }),
+    !own && t.onHarder(c.title),
+    settled.length > 0 && t.key({ own, third: settled.some((k) => k.by === "third") }),
     open.length > 0 && t.open(open),
     changed.length > 0 && t.changed(changed),
+    ran.length > 0 && t.measured(ran),
     ran.length < criteria.length && t.others(ran.length + settled.length > 0),
-  ]
-    .filter(Boolean)
-    .join(t.join);
+    run.outcome === "rolled_back" &&
+      !c.gain &&
+      t.rounds({
+        rounds: points.length - 1,
+        from: points[0].score.total,
+        best: Math.max(...points.map((p) => p.score.total)),
+        kept: handed(run, c) === c.base,
+      }),
+    asked.length > 0 && t.asked(asked),
+    run.outcome === "improved" && t.effect(run),
+  ].filter(Boolean);
 }
 
 /** Every time a gain was to be confirmed, also the times it was refused; empty when it was one yes. */
@@ -412,50 +468,41 @@ function askedOf(run, c) {
 }
 
 function headline(run, c, t) {
-  const points = pointsOf(c);
-  const from = points[0].score.total;
-  const best = Math.max(...points.map((p) => p.score.total));
-  const own = c === run.cases[0];
-  const facts = { agent: run.agent, own, title: c.title, from, to: c.gain?.to.total, best };
-  const first = run.cases[0];
-  facts.readers = t.readers(first.full);
-  facts.first = (first.full ? first.best : first.first).score.total;
-  facts.elsewhere = t.elsewhere(facts);
+  const [first] = run.cases;
+  const facts = {
+    agent: run.agent,
+    own: c === first,
+    first: (first.full ? first.best : first.first).score.total,
+    from: pointsOf(c)[0].score.total,
+    to: c.gain?.to.total,
+  };
   if (run.outcome === "improved") return t.improved(facts);
   if (c.gain) return t.better({ ...facts, why: run.conflict ? t.conflict() : t.harm(run.check) });
   if (run.outcome === "kept")
     return t.kept({ ...facts, harder: run.cases.filter((k, i) => i > 0 && k.first).length });
-  return t.rolled_back({
-    ...facts,
-    kept: handed(run, c) === c.base,
-    rounds: points.length - 1,
-    minutes: run.duration_s > run.limit.minutes * 60 ? run.limit.minutes : 0,
-  });
+  return t.rolled_back({ ...facts, minutes: c.late ? Math.ceil(run.duration_s / 60) : 0 });
 }
 
-/** The finished report: what changed for the user first, then the card and the buttons. */
+/**
+ * The finished report: what the user has from it in two sentences, the card, and behind a fold how
+ * it was checked. Whoever reads it knows nothing of baselines, keys and rounds.
+ */
 export function reportText(run) {
   const t = TEXT[run.language];
   const c = caseIn(run);
-  const lines = [headline(run, c, t)];
-  if (c.gain && run.better) lines.push(run.better.map(t.change).join("\n"));
-  lines.push(basisOf(run, c, t));
-  const asked = askedOf(run, c);
-  if (asked.length > 0) lines.push(t.asked(asked));
-  if (run.outcome === "improved") {
-    const { lesson } = run.adopted;
-    lines.push(
-      `${lesson.kind === "skill" ? t.lessonSkill(lesson) : t.lessonAgents()}${t.join}${t.effect(run)}`,
-    );
-  }
-  if (run.delivered?.left.length > 0) lines.push(t.left(run.delivered.left));
-  const buttons = [
-    ...(run.outcome === "rolled_back" && !c.gain ? [button(t.onLabel, t.on)] : []),
-    button(t.missedLabel, t.missed),
+  const { left = [] } = run.delivered ?? {};
+  const title = JSON.stringify({ en: TEXT.en.details, zh: TEXT.zh.details });
+  const details = detailsOf(run, c, t).map((line) => `- ${line}`);
+  return [
+    above(run, c, t),
+    evolutionBlock(run),
+    ...(left.length > 0 ? [t.left(left)] : []),
+    [`<Details title={${title}}>`, "", ...details, "", "</Details>"].join("\n"),
+    ...(run.outcome === "rolled_back" && !c.gain ? [button("onLabel", t.on)] : []),
+    button("missedLabel", t.missed),
     // `anytime`: it names its run, so it stays right when the conversation has moved on.
-    ...(run.outcome === "improved" ? [button(t.undo, t.undo + t.which(run), " anytime")] : []),
-  ];
-  return [lines.join("\n\n"), evolutionBlock(run), ...buttons].join("\n\n");
+    ...(run.outcome === "improved" ? [button("undo", t.undo + t.which(run), " anytime")] : []),
+  ].join("\n\n");
 }
 
 const answerOf = (run, step) => readText(path.join(frozenDir(run, step), "answer.md")).trim();

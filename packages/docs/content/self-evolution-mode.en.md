@@ -5,7 +5,7 @@ description: Give an agent a real task and get a better result than its first on
 
 With Self-Evolution Mode on, the agent does not stop at its first result. Background subagents score that result, improve it round by round, and hand you the better one once two judges who had no part in the work confirm the gain. What made it better is then written down as a lesson and tried on another task of the same kind. If it does no harm there, the agent keeps it and goes up one version.
 
-A run takes much longer than a normal answer and costs many times as much: about 30 subagents work on it, usually for 15 to 30 minutes. After an hour it starts no new round. You can keep talking in the same conversation while it works.
+A run takes much longer than a normal answer and costs many times as much: 15 to 25 subagents work on it, usually for 15 to 30 minutes. It aims to be done within an hour: no new round starts when the time left would not do for the round and everything that follows it. You can keep talking in the same conversation while it works.
 
 - To start a run, see [Run a task](#run-a-task).
 - To see what happens and in which order, see [What a run does](#what-a-run-does).
@@ -29,7 +29,7 @@ The agent decides whether the message is a task. A greeting or a question about 
 1. **Standard.** The agent writes 4 to 6 criteria worth 100 points before anyone has seen a result. Half of the points are for what has to be right, the other half for what an expert would hand over on top of that. The standard is then frozen and shown to you. It never names the result it expects: a figure you did not give yourself is refused.
 2. **First result.** A subagent does the task the way the agent does it with the mode off. You see this result as soon as it is there, usually after a few minutes. Meanwhile, two others who see only your words work out the conclusion any correct result must reach, or write trials for it. A third settles what they disagree on.
 3. **Score.** Two reviewers score the first result and name the causes of lost points. A result that is right but was done quickly usually ends up between 50 and 80 points. A result with the wrong conclusion loses that whole criterion.
-4. **Rounds.** A subagent improves the best result so far, starting with the most expensive cause, and a judge scores it. A round that brings nothing is followed by another way of working. No subagent that improves a result is told the conclusion or the trials. Judges take points off for what you could do without, so a longer answer is not a better one. A fact that comes in needs a source, or the answer says that it is open. A run has a gain confirmed three times at most, never twice for the same result, and the report lists every time when one was refused.
+4. **Rounds.** A subagent improves the best result so far, starting with the most expensive cause, and a judge scores it. A round that brings nothing is followed by another way of working. No subagent that improves a result is told the conclusion or the trials. Judges take points off for what you could do without, so a longer answer is not a better one. A fact that comes in, such as a rule, a date or a name, needs a source, or the answer says that it is open. A run has a gain confirmed three times at most, never twice for the same result, and the report lists every time when one was refused.
 5. **Confirmation.** Two fresh judges compare the first result with all the rounds without knowing which is which. The gain counts only when both score the improved result higher and would rather hand it over.
 6. **Lesson.** The difference between the two results becomes one general method, saved as a Skill or a paragraph in `AGENTS.md`. New subagents try it on another task of the same kind, twice with the lesson and twice without. The agent keeps the lesson only when the results with it are no worse.
 
@@ -43,17 +43,17 @@ A program, a function or a query is measured, not judged. Two subagents who see 
 
 ## The report
 
-The better result comes first, then what changed, at most three points as before → after, then the scores.
+The better result comes first. Two sentences follow: the gain with the version, and what your question comes to, in your own terms. Then comes a card with the scores and what changed: at most three points, each before → after.
 
-| Result | Meaning |
-| --- | --- |
-| Improved | You get the better result, and the agent went from version N to N+1. The lesson is saved, and the previous version is kept as a snapshot. |
+| Result      | Meaning                                                                                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Improved    | You get the better result, and the agent went from version N to N+1. The lesson is saved, and the previous version is kept as a snapshot.                                                                                              |
 | Rolled back | The agent stays at its version. Either no gain was confirmed, and you get the best result there is; or the result is better but the lesson did not help on the other task, and you still get the better result. The report says which. |
-| Kept | Neither your task nor harder ones of the same kind left anything to improve. Nothing was changed. |
+| Kept        | Neither your task nor harder ones of the same kind left anything to improve. Nothing was changed.                                                                                                                                      |
 
-The card shows the points per criterion for the first result and for every round, including those that brought nothing. The text says where the points come from: which were measured by running the result, and which are the judges' opinion. When the conclusion could not be settled from your words, the report says that too; check it yourself.
+The card shows the points per criterion for the first result and for every round, including those that brought nothing. **How this was checked** below the card says where the points come from: which were measured by running the result, and which are the judges' opinion. When the main point could not be settled from your words, or the result does not have it right, a sentence above the card says so.
 
-- **Keep improving** appears when no gain was confirmed. The run goes on from the best result, with the same standard.
+- **Keep improving** appears when no gain was confirmed. The run goes on from the best result, with the same standard and up to three more confirmations. The report then says at which check in all the gain was confirmed.
 - **Add to the standard** starts the next message for you: say what was missing, and the task is judged again with your rule as a mandatory criterion.
 
 A new version applies to new conversations at once, and to the current one after its context is next compacted.

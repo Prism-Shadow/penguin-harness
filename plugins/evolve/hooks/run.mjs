@@ -25,24 +25,15 @@ import {
   versionOf,
   writeRecord,
 } from "./agent-state.mjs";
+import { LIMIT, roundFits, spentTokens, usage } from "./budget.mjs";
 import { caseOf, frozenSets, ownCase, untouched } from "./cases.mjs";
+import { follow, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { evolutionOf, firstFiles, reportText } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import { collect, doneJob, frozenDir, frozenWork, hashOf, runDir, RunError } from "./steps.mjs";
-import {
-  addTokens,
-  doneNotices,
-  lastWrite,
-  modelOf,
-  readSession,
-  refusedStarts,
-  saidIn,
-  startedSubagents,
-  tokensOf,
-  userTexts,
-} from "./trace.mjs";
+import { lastWrite, readSession, saidIn, userTexts } from "./trace.mjs";
 import {
   candidateFile,
   lessonOf,
@@ -55,11 +46,6 @@ import {
 
 export { RunError };
 
-/**
- * When a run stops looking for a gain: real time and the Tokens of its subagents, whichever is
- * reached first. What is under way then is finished, and the user can have it go on.
- */
-export const LIMIT = { minutes: 60, tokens: 1_500_000 };
 /** How many harder tasks a run climbs to when the current version has nothing to lose on them. */
 const MOST_CASES = 4;
 
@@ -210,6 +196,7 @@ export function goOn(run) {
     "corrected",
     "fault",
     "passed_on",
+    "due",
   ])
     delete run[key];
   run.status = "running";
@@ -228,90 +215,23 @@ const lastSign = (agentDir) => (holder) => {
   );
 };
 
-// ---------------------------------------------------------------- following the subagents
-
-/** What the main Session's Trace says about the jobs: which subagent got which, which ended. */
-export function observe(run, records) {
-  const started = startedSubagents(records);
-  const refused = refusedStarts(records);
-  const notices = doneNotices(records);
-  for (const job of run.jobs) {
-    if (job.state === "issued") {
-      const found = started.findLast((s) => s.prompt.includes(job.id));
-      if (found)
-        Object.assign(job, {
-          state: "started",
-          session: found.session,
-          subagent: found.id,
-          ended: found.ended,
-        });
-      else job.refused = refused.find((r) => r.prompt.includes(job.id))?.why;
-    }
-    if (job.subagent && !job.ended) {
-      const notice = notices.findLast((n) => n.id === job.subagent);
-      if (notice) job.ended = true;
-      if (notice?.status === "stopped" && job.state === "started") job.stopped = true;
-    }
-  }
-}
-
-/** The run's subagents whose end has not been reported yet, those it no longer waits for included. */
-export const atWork = (run) => (run.jobs ?? []).filter((j) => j.subagent && !j.ended);
-
-/** The steps on one case in the order they are done; those of a line can go on side by side. */
-const WAVES = [
-  /^(trials|key)-/,
-  /^solve-[12]/,
-  /^(agree|solve-3)/,
-  /^(base|without)/,
-  /^(review|settle)/,
-  /^(round|score|confirm|lesson)/,
-];
-
-/**
- * The jobs the next step cannot do without, out of the `open` ones: the first line of work on the
- * case in hand, else on any other. Everything else takes its own next step at the same time.
- */
-function firstNeeded(run, open) {
-  const at = run.cases[run.at ?? 0]?.at;
-  const [mine, others] = [[], []];
-  for (const j of open) {
-    const [, prefix, step] = /^((?:case-\d+-|kept-|again-)*)(.*)$/.exec(j.step);
-    (prefix === at && step !== `case-${run.at}` ? mine : others).push({ j, step });
-  }
-  for (const list of [mine, others]) {
-    const wave = WAVES.map((w) => list.filter(({ step }) => w.test(step))).find(
-      (l) => l.length > 0,
-    );
-    if (wave) return wave.map(({ j }) => j);
-  }
-  return open;
-}
-
-/**
- * What the next step waits for, as the harness's `hold_notices` answer: the notice of a finished
- * subagent opens a turn, and there should be one only when it has a step to take. So the notices
- * are kept back until the ones named in `until` are all there. Keeping them back is also what has
- * the harness put them to the stop hook and not to the main Agent.
- */
-export function holdOf(run) {
-  const all = atWork(run);
-  if (all.length === 0) return {};
-  const awaited = all.filter((j) => run.status === "running" && j.state === "started");
-  const open = awaited.length > 0 ? awaited : all;
-  const ahead = run.status === "running" ? firstNeeded(run, open) : open;
-  const ids = (jobs) => jobs.map((j) => j.subagent);
-  // The user reads the first result as soon as it is there, whatever else is under way.
-  const first = run.status === "running" ? open.filter((j) => j.step === "base") : [];
-  const rest = all.filter((j) => !first.includes(j));
-  const holds = [
-    { notices: ids(first), until: ids(first) },
-    { notices: ids(rest), until: ids(ahead) },
-  ];
-  return { hold_notices: holds.filter((h) => h.notices.length > 0) };
-}
-
 // ---------------------------------------------------------------- the order of things
+
+/** Whether this process may end a run and write into the Agent: the main Agent's own may. */
+let ending = true;
+
+/**
+ * Takes the run as far as it goes: what the Traces say, the next steps, and whether the main Agent
+ * is needed. A subagent that waits calls it too, with `mayEnd` off; the run is then `ready` where it
+ * is over, and the hook ends it.
+ */
+export function tick(run, { mayEnd = true } = {}) {
+  observe(run, readSession(run.agent_dir, run.session));
+  follow(run);
+  ending = mayEnd;
+  advance(run);
+  rest(run);
+}
 
 /** Moves the run as far as the finished jobs allow and issues what is due next. */
 export function advance(run) {
@@ -321,8 +241,10 @@ export function advance(run) {
     return fail(run, "the scoring standard was changed after it was frozen");
   if (!untouched(run))
     return fail(run, "what the results are held against was changed after it was frozen");
-  if (run.jobs.some((j) => j.stopped)) return stopRun(run, "the user stopped one of its subagents");
-  const refused = run.jobs.find((j) => j.state === "issued" && j.refused);
+  if (run.crew?.some((w) => w.stopped))
+    return stopRun(run, "the user stopped one of its subagents");
+  if (nobodyWaits(run)) return fail(run, "its subagents did not wait for their part");
+  const refused = run.crew?.find((w) => w.state === "called" && w.refused);
   if (refused) return fail(run, `a subagent could not be started (${refused.refused})`);
   try {
     collect(run);
@@ -355,7 +277,7 @@ function step(run) {
     if (!c) return;
     if (c.none) return finish(run, "kept");
     run.phase = "optimize";
-    if (!improve(run, c, atLimit)) return;
+    if (!improve(run, c, (r) => !roundFits(r))) return;
   } while (c.full);
   if (!c.gain) return finish(run, "rolled_back");
   upgrade(run, c);
@@ -382,14 +304,6 @@ function climb(run) {
   }
   return { none: true };
 }
-
-/** Whether the run has used up what it may spend on finding a gain. */
-const atLimit = (run) => {
-  const used = usage(run);
-  return used.duration_s > run.limit.minutes * 60 || spentTokens(used) > run.limit.tokens;
-};
-/** The Tokens that make up nearly all of the price: what was read from the cache is left out. */
-const spentTokens = ({ tokens: { subagents } }) => subagents.cache_write + subagents.output;
 
 /** From a confirmed gain to the new version, if the lesson does no harm on another task. */
 function upgrade(run, c) {
@@ -441,6 +355,11 @@ function upgrade(run, c) {
 
 /** Ends a run with an outcome: the record beside the snapshots, the files for the user, the Agent given back. */
 function finish(run, outcome, write) {
+  if (!ending) {
+    run.ready = true;
+    return;
+  }
+  delete run.ready;
   run.outcome = outcome;
   run.agent = { from: run.baseline_version, to: run.baseline_version };
   const record = () => ({
@@ -540,26 +459,6 @@ function deliver(run) {
     }
   }
   return { answer: path.join(frozenDir(run, run.best), "answer.md"), files: written, left };
-}
-
-/** Real time and Tokens of a run so far: its subagents, and the main Session's share since it began. */
-export function usage(run) {
-  const since = run.started_at;
-  const main = readSession(run.agent_dir, run.session);
-  let workers = tokensOf([]);
-  for (const job of run.jobs.filter((j) => j.session)) {
-    workers = addTokens(workers, tokensOf(readSession(run.agent_dir, job.session)));
-  }
-  const model = modelOf(main);
-  return {
-    duration_s: Math.round(
-      (Date.parse(run.finished_at ?? new Date().toISOString()) - Date.parse(since)) / 1000 -
-        (run.idle_s ?? 0),
-    ),
-    subagents: run.jobs.filter((j) => j.session).length,
-    tokens: { subagents: workers, main: tokensOf(main, since) },
-    ...(model ? { model } : {}),
-  };
 }
 
 function close(run, status, reason) {

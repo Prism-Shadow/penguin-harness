@@ -1,0 +1,369 @@
+// Who does the jobs. Only the main Agent can start subagents, and every time it does it says
+// something, so it starts a whole crew at once: enough to get to the next thing worth telling the
+// user. A subagent whose job is not due yet runs `next`, which waits without a request and hands it
+// the job; one that is done may be handed another, as long as nothing it has seen can sway it.
+import fs from "node:fs";
+import path from "node:path";
+import { needsKey } from "./cases.mjs";
+import { randomId, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
+import { THEN } from "./jobs.mjs";
+import { newsOf } from "./report.mjs";
+import { doneJob, givenUp } from "./steps.mjs";
+import {
+  doneNotices,
+  nothingRuns,
+  refusedStarts,
+  startedSubagents,
+  turnEndedAt,
+} from "./trace.mjs";
+
+/** How many subagents the harness lets one conversation have at work. */
+const MOST_AT_ONCE = 8;
+/** One that waits and has given no sign for so long waits no more: its process died with the server. */
+const LOST_MS = 120_000;
+
+const folder = (run, id) => path.join(run.scratchpad, "evolve", "crew", id);
+const crewOf = (run) => run.crew ?? [];
+const jobOf = (run, w) => run.jobs.find((j) => j.id === w.job);
+const busy = (run, w) => Boolean(w.job) && !jobOf(run, w).ended;
+/** Those who can still do something; `over` is set as soon as one's own Trace shows its end. */
+const alive = (run) => crewOf(run).filter((w) => !w.over);
+
+/** The subagents whose end the main Session has not been told yet. */
+export const atWork = (run) => crewOf(run).filter((w) => w.subagent && !w.told);
+/** Whether nobody the next message waits for is still at work. */
+export const allHome = (run) => !atWork(run).some((w) => w.main && !w.over);
+
+// ---------------------------------------------------------------- who can do what
+
+/** Whether a job is the step somebody was started for; `*with-1` is that step on any task. */
+const fits = (step, name) =>
+  name.startsWith("*")
+    ? step === name.slice(1) || step.endsWith(`-${name.slice(1)}`)
+    : step === name;
+
+/** Whether a step is behind the run or cannot come any more. */
+function past(run, name) {
+  if (name.startsWith("*")) {
+    const step = run.tried_on && `${run.tried_on.at}${name.slice(1)}`;
+    return Boolean(run.check || (step && (doneJob(run, step) || givenUp(run, step))));
+  }
+  if (doneJob(run, name) || givenUp(run, name)) return true;
+  const author = /^case-(\d+)$/.exec(name);
+  if (author) return run.cases[Number(author[1])] !== undefined;
+  const [, , k = 0, step] = /^(case-(\d+)-)?(.*)$/.exec(name);
+  const c = run.cases[Number(k)];
+  if (!c) return false;
+  if (c.none) return true;
+  const [kind, n] = step.split("-");
+  const over = Boolean(c.gain || c.limit || c.full);
+  const scored = () => over || Boolean(c.rounds?.find((r) => r.n === Number(n))?.scored);
+  if (kind === "trials" || kind === "solve") return Boolean(c.tested);
+  if (kind === "key" || kind === "agree") return Boolean(c.standard);
+  if (kind === "review" || kind === "settle") return Boolean(c.first);
+  if (kind === "round" || kind === "score") return scored();
+  if (kind === "confirm") return over || (c.confirmations?.length ?? 0) >= Number(n);
+  return false;
+}
+
+/**
+ * What a subagent does next out of the turns it was started for. Each turn is a list of steps, and
+ * it does the first of them that comes. A turn that cannot come any more is dropped.
+ * `{ job, left }`, `{ left }` while it has to wait, or null when nothing is left for it.
+ */
+function turnFor(run, w) {
+  const left = w.turns.filter((turn) => turn.some((name) => !past(run, name)));
+  if (left.length === 0) return null;
+  for (const turn of left) {
+    const job = run.jobs.find(
+      (j) => j.state === "issued" && !j.worker && turn.some((name) => fits(j.step, name)),
+    );
+    if (job) return { job, left: left.filter((t) => t !== turn) };
+  }
+  return { left };
+}
+
+function give(run, w, { job, left }) {
+  Object.assign(w, { job: job.id, turns: left, given_at: new Date().toISOString() });
+  job.worker = w.id;
+  if (left.length > 0) writeJson(path.join(job.dir, THEN), { next: w.next });
+  if (w.state === "started") begun(w, job);
+}
+const begun = (w, job) =>
+  Object.assign(job, {
+    state: "started",
+    session: w.session,
+    subagent: w.subagent,
+    started_at: new Date().toISOString(),
+  });
+
+// ---------------------------------------------------------------- the crew for the next stretch
+
+/**
+ * Who it takes to get to the next thing worth telling, the most needed first: `main` for those the
+ * next message waits for, `side` for those who prepare the task a lesson will be tried on. Whoever
+ * judges a result has not worked on it; whoever tries a task has seen neither it nor a good answer
+ * to one like it; whoever improves a result or writes the lesson has seen no key conclusion, no
+ * trial and nothing of the task the lesson is tried on.
+ */
+function wanted(run) {
+  const k = run.at ?? 0;
+  const c = run.cases[k];
+  const p = k === 0 ? "" : `case-${k}-`;
+  const alone = run.cases[k + 1]?.none;
+  const q = alone ? `${p}again-` : `case-${k + 1}-`;
+  const { criteria } = c?.criteria ? c : run.cases[0];
+  const [runs, facts] = [criteria.some((x) => x.run), needsKey(criteria)];
+  const steps = (...names) => names.map((name) => [name]);
+  const worksOut = (at, n) =>
+    steps(...(facts ? [`${at}key-${n}`] : []), ...(runs ? [`${at}solve-${n}`] : []));
+  const settles = (at) =>
+    steps(...(runs ? [`${at}solve-3`] : []), ...(facts ? [`${at}agree`] : []));
+  const author = steps(`case-${k + 1}`);
+  const [main, side] = [[], []];
+
+  if (!c?.first) {
+    if (k === 0) main.push(steps("base"));
+    else main.push(steps(`case-${k}`), steps(`${p}without-1`), steps(`${p}without-2`));
+    if (runs)
+      main.push(steps(`${p}trials-1`, `${q}trials-1`), steps(`${p}trials-2`, `${q}trials-2`));
+    for (const n of [1, 2])
+      main.push([...worksOut(p, n), [`${p}review-${n}`], ...(runs ? worksOut(q, n) : [])]);
+    main.push([...settles(p), [`${p}settle`], ...settles(q)]);
+    main.push(author, steps(`${p}round-1`));
+    // Who works out the next task knows no result of this one, so he can judge the first round.
+    if (facts && !runs) main.push([...worksOut(q, 1), [`${p}score-1-1`]]);
+    else main.push(steps(`${p}score-1-1`));
+  } else {
+    const last = c.rounds?.at(-1);
+    const n = last && !last.scored ? last.n : (last?.n ?? 0) + 1;
+    const m = (c.confirmations?.length ?? 0) + 1;
+    const confirming = run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
+    if (c.gain) main.push(steps(`${p}lesson`), steps("*with-1"));
+    else if (confirming)
+      // What the two say decides what comes: the lesson and its trial, or one more round.
+      main.push(
+        steps(`${p}confirm-${m}-1`, "*try-1"),
+        steps(`${p}confirm-${m}-2`, "*try-2"),
+        // Not one of the two: they know the key conclusion and the trials.
+        [[`${p}lesson`, `${p}round-${n}`]],
+        [["*with-1", `${p}score-${n}-1`]],
+      );
+    else main.push(steps(`${p}round-${n}`), steps(`${p}score-${n}-1`));
+    if (c.gain || confirming) main.push(steps("*with-2"), steps("*try-1"), steps("*try-2"));
+  }
+  // A job nobody above would do: one that has to be done over.
+  const known = [...main, ...side].flat(2);
+  const left = run.jobs.filter(
+    (j) => j.state === "issued" && !j.worker && !known.some((name) => fits(j.step, name)),
+  );
+  if (!alone) {
+    if (c?.first) side.push(author);
+    if (runs) side.push(steps(`${q}trials-1`), steps(`${q}trials-2`));
+    for (const n of [1, 2]) side.push(worksOut(q, n));
+    side.push(settles(q));
+  }
+  side.push(steps(`${q}without-1`), steps(`${q}without-2`));
+  const last =
+    Boolean(c?.gain) || run.jobs.some((j) => /confirm-\d+-1$/.test(j.step) && !j.done_at);
+  return [
+    ...[...main, ...left.map((j) => steps(j.step))].map((turns) => ({ turns, main: true })),
+    // The trial of the lesson needs them, and the message after a confirmed gain is the last.
+    ...side.map((turns) => ({ turns, main: last })),
+  ];
+}
+
+/** Whether somebody at work will do a step. */
+const taken = (run, name) =>
+  alive(run).some(
+    (w) =>
+      (!w.dismissed && w.turns.flat().includes(name)) ||
+      (busy(run, w) && fits(jobOf(run, w).step, name)),
+  );
+
+/** Has whoever is missing started, as far as the harness has room, and hands out what is there. */
+export function hire(run) {
+  run.crew ??= [];
+  const list = wanted(run);
+  if (list.every((x) => x.main)) for (const w of alive(run)) w.main = true;
+  for (const { turns, main } of list) {
+    const there = alive(run).filter((w) => w.state === "called" || busy(run, w) || turnFor(run, w));
+    if (there.length >= MOST_AT_ONCE) break;
+    const open = turns
+      .map((turn) => turn.filter((name) => !past(run, name) && !taken(run, name)))
+      .filter((turn) => turn.length > 0);
+    if (open.length === 0) continue;
+    const id = randomId();
+    const next = writeLauncher(folder(run, id), "next", ["next", run.scratchpad, id]);
+    const w = { id, turns: open, main, state: "called", next, asked: 0 };
+    run.crew.push(w);
+    const turn = turnFor(run, w);
+    if (turn?.job) give(run, w, turn);
+    else writeText(path.join(folder(run, id), "BRIEF.md"), waitBrief(next));
+    w.brief = visiblePath(path.join(w.job ? jobOf(run, w).dir : folder(run, id), "BRIEF.md"));
+    w.for = (w.job ? jobOf(run, w).step : open[0][0]).replace("*", "");
+  }
+}
+
+const waitBrief = (next) => `# Your part comes later
+Several people work on a task, each on a part of it. Yours begins when those before you are done.
+
+1. Run \`${next}\` once, with \`run_in_background\` set to true. It waits for your part.
+2. End your turn at once, with the one word "Waiting". Do not ask the command how far it is, do not run it a second time, and do not look into any folder.
+3. When your part is there the command ends, and its output reaches you as a message. It names the file that says what to do; everything you need to know is in there. If it says that nothing is left to do, end your turn with one short sentence.
+`;
+
+// ---------------------------------------------------------------- following it
+
+const NO_ROOM = /too many background subagents/;
+function putOff(run, w) {
+  const job = jobOf(run, w);
+  if (job) delete job.worker;
+  Object.assign(w, { over: true, told: true, state: "put off", job: undefined });
+}
+
+/** What the main Session's Trace says: who was started, who was refused, whose end was reported. */
+export function observe(run, records) {
+  const started = startedSubagents(records);
+  const refused = refusedStarts(records);
+  const notices = doneNotices(records);
+  for (const w of crewOf(run)) {
+    if (w.state === "called") {
+      const found = started.findLast((s) => s.prompt.includes(w.brief));
+      if (found) {
+        Object.assign(w, { state: "started", session: found.session, subagent: found.id });
+        if (w.job) begun(w, jobOf(run, w));
+        if (found.ended) ended(run, w);
+      } else w.refused = refused.find((r) => r.prompt.includes(w.brief))?.why;
+      // The user has subagents of his own at work: this one has to wait for the next turn.
+      if (NO_ROOM.test(w.refused) && crewOf(run).some((x) => x.subagent && !x.over)) putOff(run, w);
+    }
+    const notice = !w.told && w.subagent && notices.findLast((n) => n.id === w.subagent);
+    if (!notice) continue;
+    if (notice.status === "stopped") w.stopped = true;
+    ended(run, w);
+  }
+}
+function ended(run, w) {
+  Object.assign(w, { over: true, told: true });
+  if (w.job) jobOf(run, w).ended = true;
+}
+
+/**
+ * What the subagents' own Traces say, long before the main Session hears of their ends: whose turn
+ * ended with its result handed in has done its job, and who has nothing running is gone.
+ */
+export function follow(run) {
+  for (const w of alive(run)) {
+    if (w.state !== "started") continue;
+    // Silent for so long that the step was given to somebody else.
+    if (w.job && jobOf(run, w).state === "void" && busy(run, w)) {
+      ended(run, w);
+      continue;
+    }
+    const at = turnEndedAt(run.agent_dir, w.session);
+    if (at === 0 || at <= (Date.parse(w.given_at) || 0)) continue;
+    const gone = nothingRuns(run.agent_dir, w.session);
+    const job = jobOf(run, w);
+    const beat = fs.statSync(beatFile(run, w.id), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    const lost = !busy(run, w) && Date.now() - Math.max(at, beat) > LOST_MS;
+    if (job && (gone || fs.existsSync(path.join(job.dir, "passed.json")))) job.ended = true;
+    if (gone || lost) w.over = true;
+    if (gone && !w.given_at && !w.dismissed && turnFor(run, w)) run.quits = (run.quits ?? 0) + 1;
+    // Nobody will ever be told of its end, so nothing may wait for that.
+    if (lost) w.told = true;
+  }
+}
+const beatFile = (run, id) => path.join(folder(run, id), "beat");
+/** One that waits shows that it is still there. */
+export const beat = (run, id) => writeText(beatFile(run, id), "");
+
+/** What would let the run go a step further, read cheaply by everybody who waits. */
+export const signs = (run) =>
+  alive(run)
+    .map((w) => {
+      const passed = w.job && fs.existsSync(path.join(jobOf(run, w).dir, "passed.json"));
+      return [w.id, w.state, w.job, passed, w.session && turnEndedAt(run.agent_dir, w.session)];
+    })
+    .join("|");
+
+/** How many may go home one after the other instead of waiting; then this model does not wait. */
+const MOST_QUIT = 6;
+export const nobodyWaits = (run) => run.quits >= MOST_QUIT;
+
+/** Whether a job has to be done over that nobody at work was started for. */
+export const lostWork = (run) =>
+  run.jobs.some(
+    (j) =>
+      j.state === "issued" &&
+      !j.worker &&
+      run.jobs.some((k) => k !== j && k.step === j.step) &&
+      !alive(run).some((w) => !w.dismissed && w.turns.flat().some((name) => fits(j.step, name))),
+  );
+
+/**
+ * Sends those who wait home when it is the main Agent's turn: the run is over, there is a new score
+ * to tell, or there is a job that nobody who is left can do.
+ */
+export function rest(run) {
+  if (run.status !== "running" || run.due) return;
+  const going = alive(run).some(
+    (w) => w.state === "called" || busy(run, w) || (!w.dismissed && Boolean(turnFor(run, w)?.job)),
+  );
+  const news = newsOf(run).some((n) => n.wakes && !run.told?.includes(n.id));
+  if (going && !news && !run.ready && !lostWork(run)) return;
+  run.due = true;
+  for (const w of alive(run)) if (w.main || run.ready) w.dismissed = true;
+}
+
+/** One that asks for more has handed in what it had. */
+export function handedIn(run, id) {
+  const w = crewOf(run).find((x) => x.id === id);
+  const job = w && jobOf(run, w);
+  if (job?.state === "started" && fs.existsSync(path.join(job.dir, "passed.json")))
+    job.ended = true;
+}
+
+/** Whether one that waits has nothing to do yet and nothing to be told. */
+export function stillWaits(run, id) {
+  const w = crewOf(run).find((x) => x.id === id);
+  if (!w || run.status !== "running" || w.dismissed || w.over) return false;
+  const turn = turnFor(run, w);
+  return Boolean(turn) && !turn.job;
+}
+
+/** What one that asks is told: its next job, that nothing is left, or null while it has to wait. */
+export function nextFor(run, id) {
+  const w = crewOf(run).find((x) => x.id === id);
+  const free = w && run.status === "running" && !w.dismissed && !w.over;
+  const turn = free ? turnFor(run, w) : null;
+  if (!turn) {
+    if (w) Object.assign(w, { turns: [] });
+    return "Nothing is left to do. End your turn with one short sentence.";
+  }
+  // Its Session is known once the main Agent's turn is in the Trace.
+  if (!turn.job || w.state !== "started") return null;
+  give(run, w, turn);
+  run.quits = 0;
+  return `Your part has come. What to do is written here: ${visiblePath(path.join(turn.job.dir, "BRIEF.md"))}\nRead it and do it. What you did before has nothing to do with it.`;
+}
+
+/**
+ * What the next turn waits for, as the harness's `hold_notices` answer. The first result opens a
+ * turn as soon as it is there; every other end is kept back until those the next message waits for
+ * are all home. Being kept back is also what puts the notices to the hook before the model.
+ */
+export function holdOf(run) {
+  const all = atWork(run);
+  const running = run.status === "running";
+  const first = running ? all.filter((w) => w.for === "base") : [];
+  const others = all.filter((w) => !first.includes(w));
+  const awaited = others.filter((w) => w.main);
+  const until = running && awaited.length > 0 ? awaited : others;
+  const ids = (list) => list.map((w) => w.subagent);
+  const holds = [
+    { notices: ids(first), until: ids(first) },
+    { notices: ids(others), until: ids(until) },
+  ].filter((h) => h.notices.length > 0);
+  return holds.length > 0 ? { hold_notices: holds } : {};
+}

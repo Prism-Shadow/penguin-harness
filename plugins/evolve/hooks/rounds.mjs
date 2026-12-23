@@ -109,8 +109,8 @@ export function improve(run, c, atLimit) {
     // A judge has read the first result beside another and found next to nothing to improve in it.
     if (c.best.step === c.base && FULL - c.best.score.total <= LITTLE) return (c.full = true);
     // One round is worth its time however late it is.
-    const over =
-      c.last || (c.rounds.length > 0 && atLimit(run)) || c.rounds.length >= (c.most ??= MAX_ROUNDS);
+    c.late ||= c.rounds.length > 0 && atLimit(run);
+    const over = c.last || c.late || c.rounds.length >= (c.most ??= MAX_ROUNDS);
     if (over) c.last = true;
     if (worthConfirming(run, c)) {
       const state = confirm(run, c);
@@ -134,6 +134,7 @@ export function searchOn(run, c) {
   moreConfirmations(run);
   c.limit = false;
   c.last = false;
+  c.late = false;
   c.most += MAX_ROUNDS;
 }
 
@@ -141,28 +142,34 @@ function wantRound(run, c, round) {
   const method = METHODS.find((m) => m.id === round.method);
   const helped = c.rounds.filter((r) => r.helped);
   const first_length = lengthOf(answerOf(run, c.base));
-  return want(run, round.step, "optimize", { first_length }, (dir, check, real) => {
-    const best = frozenWork(run, round.from);
-    copyWork(best, path.join(real, "best"));
-    copyWork(best, real);
-    writeJson(path.join(real, "faults.json"), faultsOf(c));
-    for (const r of helped) {
-      const file = path.join(real, "notes", `round-${r.n}.json`);
-      writeJson(file, resultOf(run, r.step));
-    }
-    const tried = c.rounds
-      .filter((r) => r.scored && !r.helped)
-      .map((r) => METHODS.find((m) => m.id === r.method).name);
-    return optimizeBrief({
-      dir,
-      check,
-      method,
-      tried: [...new Set(tried)],
-      notes: helped.length > 0,
-      length: { first: first_length, most: roomFor(first_length) },
-      ...taskOf(run, c),
-    });
-  });
+  return want(
+    run,
+    round.step,
+    "optimize",
+    { first_length, task_text: textOf(c) },
+    (dir, check, real) => {
+      const best = frozenWork(run, round.from);
+      copyWork(best, path.join(real, "best"));
+      copyWork(best, real);
+      writeJson(path.join(real, "faults.json"), faultsOf(c));
+      for (const r of helped) {
+        const file = path.join(real, "notes", `round-${r.n}.json`);
+        writeJson(file, resultOf(run, r.step));
+      }
+      const tried = c.rounds
+        .filter((r) => r.scored && !r.helped)
+        .map((r) => METHODS.find((m) => m.id === r.method).name);
+      return optimizeBrief({
+        dir,
+        check,
+        method,
+        tried: [...new Set(tried)],
+        notes: helped.length > 0,
+        length: { first: first_length, most: roomFor(first_length) },
+        ...taskOf(run, c),
+      });
+    },
+  );
 }
 
 /** What the best result so far lost points for, the most costly criterion first. */

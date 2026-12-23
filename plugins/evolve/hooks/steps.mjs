@@ -33,6 +33,12 @@ export const doneJob = (run, step) => {
   return job?.state === "done" ? job : null;
 };
 
+/** Whether a step came to nothing as often as it is tried. */
+export const givenUp = (run, step) => {
+  const tries = run.jobs.filter((j) => j.step === step);
+  return tries.length >= MAX_TRIES && tries.at(-1).state === "void";
+};
+
 /** Whether a step still has a job on its way. */
 export const pending = (run, step) => ["issued", "started"].includes(activeJob(run, step)?.state);
 
@@ -61,7 +67,12 @@ export function need(run, step, ...rest) {
  */
 function trespassed(run, job) {
   if (!job.session) return false;
-  const ids = new Set(run.jobs.map((j) => j.id));
+  // What the same subagent did before this job was his own, too.
+  const ids = new Set(
+    run.jobs
+      .filter((j) => j.id !== job.id && !(job.worker && j.worker === job.worker))
+      .map((j) => j.id),
+  );
   return toolCalls(readSession(run.agent_dir, job.session)).some(({ args }) => {
     const text = args.replace(/\\+/g, "/");
     if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
@@ -72,7 +83,7 @@ function trespassed(run, job) {
     const deep = /\b(find|grep|rg|tar|cp|cat|xargs)\b|\s-\w*[rR]/.test(text);
     return [...text.matchAll(/evolve\/jobs(?:\/+([\w*?.[\]-]*)|(?=["'\s;]))/g)].some(
       // A mistyped id is no job's folder, and nothing can be read there.
-      ([, id]) => (id ? /\W/.test(id) || (id !== job.id && ids.has(id)) : deep),
+      ([, id]) => (id ? /\W/.test(id) || ids.has(id) : deep),
     );
   });
 }

@@ -103,6 +103,8 @@ export interface Script {
   checkKey?: (Finding[] | null)[];
   /** What the third one settles on where they differ; null when he cannot. */
   settlesKey?: string | null;
+  /** The sentence he writes for the user. */
+  says?: string;
   /** What he does to a check of the standard. */
   corrects?: Record<string, { verdict: string; text?: string }>;
   /** What the answers conclude, by who wrote them (`work` or `optimize`) and how many came before. */
@@ -114,6 +116,8 @@ export interface Script {
   files?: (kind: string, nth: number) => Record<string, string>;
   /** Judges who first set the verdict on this check against their own reason; what they are told then. */
   slips?: { check: string; told: string[] };
+  /** Runs when a subagent opens its folder, before it has written anything. */
+  opens?: (dir: string, kind: Job["kind"]) => void;
   /** Runs before the default behaviour; returning true replaces it. */
   act?: (job: Job, stage: Stage) => boolean | void;
 }
@@ -134,6 +138,8 @@ export interface Trial {
   statement?: string;
   because: string;
 }
+
+const DEADLOCK = "every subagent waits, and nobody will ever call the main Agent";
 
 const LESSON =
   "First list every date in the message. Then work out the difference with a command, never in your head, and compare each with the limit before you write the answer.";
@@ -174,6 +180,9 @@ export class Stage {
     written: 0,
     sub: 0,
   };
+
+  /** What a check command said last. */
+  lastCheck = "";
 
   constructor() {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
@@ -228,12 +237,14 @@ export class Stage {
 
   /** Plays one subagent: reads its folder, writes its result, runs its own check command. */
   perform(dir: string, script: Script) {
+    this.lastCheck = "";
     const brief = fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8");
     const { kind } = JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8"));
     const lesson =
       read(path.join(dir, "skill", "SKILL.md")) ?? read(path.join(dir, "instruction.md"));
     const task = Number(/Another customer, number (\d)/.exec(brief)?.[1] ?? 0);
     const job: Job = { dir, kind, brief, lesson, task };
+    script.opens?.(dir, kind);
     if (kind === "review" || kind === "judge") this.factsFirst(dir, script.source);
     if (script.act?.(job, this) !== true) this.byDefault(job, script);
   }
@@ -305,7 +316,10 @@ export class Stage {
       const value = {
         title: `Another refund ${n}`,
         task: `Another customer, number ${n}, sends back a chair. What do we refund?`,
-        criteria,
+        // Like the task before it: what running the result shows is marked.
+        criteria: JSON.parse(read(path.join(dir, "job.json"))!).runs
+          ? [{ ...factual[0]!, run: true }, ...criteria.slice(1)]
+          : criteria,
       };
       write(
         path.join(dir, "case.json"),
@@ -428,9 +442,17 @@ export class Stage {
         from: { A: A[i] ? i + 1 : null, B: B[i] ? i + 1 : null },
       };
     });
-    write(path.join(dir, "key.json"), JSON.stringify({ conclusions, left_out: [] }));
-    this.check(dir);
+    write(
+      path.join(dir, "key.json"),
+      JSON.stringify({
+        conclusions,
+        left_out: [],
+        says: script.says ?? `They get ${conclusions.map((c) => c.value).join(" and ")} back.`,
+      }),
+    );
     const file = path.join(dir, "standard.json");
+    // A sentence that does not say what was settled is asked for once more.
+    for (let tries = 0; tries < 2 && !fs.existsSync(file); tries++) this.check(dir);
     const sheet = JSON.parse(read(file)!);
     for (const row of sheet.key) row.criterion = 1;
     for (const [id, row] of Object.entries<any>(sheet.checks))
@@ -454,6 +476,7 @@ export class Stage {
   /** The command a brief ends with. */
   check(dir: string) {
     const res = spawnSync(path.join(dir, "check"), [], { encoding: "utf8" });
+    this.lastCheck = res.stdout;
     return { ok: res.status === 0, text: res.stdout };
   }
 
@@ -485,6 +508,13 @@ interface Hold {
 }
 const heldBy = (hold: Hold) => [...hold.notices, ...hold.until];
 
+/** A subagent: the folder of its job, or none and the command it waits with. */
+interface Worker {
+  dir: string;
+  session: string;
+  waits: string | null;
+}
+
 /** One conversation: its Trace, the harness that keeps it, and the main Agent. */
 export class Chat {
   readonly scratchpad: string;
@@ -493,7 +523,7 @@ export class Chat {
   private offer = "";
   private callId = 0;
   /** Subagents at work, by id. */
-  readonly working = new Map<string, { dir: string; session: string }>();
+  readonly working = new Map<string, Worker>();
   /** What the user got to read, one entry per message. */
   readonly said: string[] = [];
   /** The host's record of the finished run. */
@@ -513,6 +543,10 @@ export class Chat {
   burst = false;
   /** Whether it never starts what it is asked to. */
   deaf = false;
+  /** Whether subagents whose part comes later go home at once instead of waiting for it. */
+  impatient = false;
+  /** How many subagents the harness lets this conversation have at work. */
+  room = Infinity;
   /** What the harness answers instead of starting a subagent. */
   refusal = "";
   /** Whether the user stops the next turn that starts subagents. */
@@ -556,7 +590,8 @@ export class Chat {
 
   /** What a subagent at work is there for. */
   kindOf(id: string): string {
-    const { dir } = this.working.get(id)!;
+    const { dir, waits } = this.working.get(id)!;
+    if (waits) return "waiting";
     return JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8")).kind;
   }
 
@@ -610,7 +645,9 @@ export class Chat {
   }
 
   private startSubagent(prompt: string) {
-    if (this.refusal) return this.toolCall("run_subagent", prompt, this.refusal);
+    const full = this.working.size - this.settled.length >= this.room;
+    const no = full ? "[run_subagent error: too many background subagents]" : this.refusal;
+    if (no) return this.toolCall("run_subagent", prompt, no);
     const dir = /((?:[A-Za-z]:)?\/[^\s：]*)\/BRIEF\.md/.exec(prompt)![1]!;
     const n = this.stage.nextId();
     const [id, session] = [`sub-${n}`, `${this.id}-child-${n}`];
@@ -621,12 +658,82 @@ export class Chat {
     );
     this.childTrace(session, `cat ${dir}/BRIEF.md`);
     this.onStart?.(session, prompt);
-    this.working.set(id, { dir, session });
+    const waits = /^1\. Run `(\S+)`/m.exec(fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8"));
+    const worker = {
+      dir,
+      session,
+      waits: waits && !read(path.join(dir, "job.json")) ? waits[1]! : null,
+    };
+    this.working.set(id, worker);
+    if (worker.waits && this.impatient) {
+      this.childEnds(session);
+      this.settled.push(id);
+    } else if (worker.waits) this.childWaits(worker);
+  }
+
+  private childFile(session: string) {
+    return path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
+  }
+  /** A subagent's turn is over, as its own Trace tells. */
+  childEnds(session: string) {
+    this.record(this.childFile(session), { type: "event_msg", payload: { type: "task_end" } });
+  }
+  /** The subagent runs the command it waits with in the background and ends its turn. */
+  private childWaits({ session, waits }: Worker) {
+    this.childTrace(
+      session,
+      waits!,
+      `[command running in background with process_id cmd-${++this.callId}; its completion will arrive as a user message]`,
+    );
+    this.childEnds(session);
+  }
+
+  /** One subagent does what it can: its job, or a look at whether the next one is there. */
+  private act(id: string, script: Script): boolean {
+    const worker = this.working.get(id)!;
+    if (worker.waits) {
+      const { stdout } = spawnSync(worker.waits, ["--now"], { encoding: "utf8" });
+      if (stdout.startsWith("Not yet")) return false;
+      this.record(this.childFile(worker.session), {
+        type: "model_msg",
+        payload: {
+          type: "text",
+          role: "user",
+          sender: "harness",
+          text: `[background_task_done]\nkind: command\nid: cmd-${this.waitingOn(worker.session)}\nstatus: completed\n[/background_task_done]`,
+        },
+      });
+      worker.waits = null;
+      const dir = /written here: (.*)\/BRIEF\.md/.exec(stdout)?.[1];
+      if (!dir) {
+        this.childEnds(worker.session);
+        this.settled.push(id);
+        return true;
+      }
+      worker.dir = dir;
+      this.childTrace(worker.session, `cat ${dir}/BRIEF.md`);
+    }
+    this.stage.perform(worker.dir, script);
+    const then = this.stage.lastCheck.includes("one more for you")
+      ? JSON.parse(read(path.join(worker.dir, "then.json"))!).next
+      : null;
+    if (then) {
+      worker.waits = then;
+      this.childWaits(worker);
+    } else {
+      this.childEnds(worker.session);
+      this.settled.push(id);
+    }
+    return true;
+  }
+  /** The number of the command a subagent waits with. */
+  private waitingOn(session: string) {
+    return [...read(this.childFile(session))!.matchAll(/process_id cmd-(\d+)/g)].at(-1)![1];
   }
 
   /** What a subagent ran, as its own Trace tells. */
   childTrace(session: string, command: string, output = "") {
-    const file = path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
+    const file = this.childFile(session);
     this.record(file, {
       type: "model_msg",
       payload: {
@@ -649,8 +756,10 @@ export class Chat {
   /** The last message of the subagent that works in a folder. */
   childSays(dir: string, text: string) {
     const { session } = [...this.working.values()].find((w) => w.dir === dir)!;
-    const file = path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
-    this.record(file, { type: "model_msg", payload: { type: "text", role: "assistant", text } });
+    this.record(this.childFile(session), {
+      type: "model_msg",
+      payload: { type: "text", role: "assistant", text },
+    });
   }
 
   /** The main Agent has the last run go on, as the message with its button asks. */
@@ -736,6 +845,19 @@ export class Chat {
     return this.afterTask(end === "completed");
   }
 
+  /** The server went down an hour ago: whoever waited then is gone, and nobody was told. */
+  loseThoseWhoWait() {
+    const before = new Date(Date.now() - 3600_000);
+    for (const [id, { session, waits }] of this.working) {
+      if (!waits) continue;
+      const file = this.childFile(session);
+      const old = `"timestamp":"${before.toISOString()}"`;
+      fs.writeFileSync(file, read(file)!.replace(/"timestamp":"[^"]*"/g, old));
+      this.working.delete(id);
+    }
+    this.restartHarness();
+  }
+
   /** The harness forgets what it kept in memory: which notices wait for one another. */
   restartHarness() {
     this.holds = [];
@@ -768,9 +890,12 @@ export class Chat {
   step(script: Script): boolean {
     const ended = [...this.working.keys()].filter((id) => !this.settled.includes(id));
     if (ended.length === 0) return false;
-    for (const id of this.burst ? ended : [ended[this.next(ended) % ended.length]!]) {
-      this.stage.perform(this.working.get(id)!.dir, script);
-      this.settled.push(id);
+    if (this.burst) {
+      if (ended.filter((id) => this.act(id, script)).length === 0) throw new Error(DEADLOCK);
+    } else {
+      const from = this.next(ended) % ended.length;
+      const order = [...ended.slice(from), ...ended.slice(0, from)];
+      if (!order.some((id) => this.act(id, script))) throw new Error(DEADLOCK);
     }
     const standing = this.holds.filter((h) => h.until.some((id) => !this.settled.includes(id)));
     const free = this.settled.filter((id) => !standing.some((h) => heldBy(h).includes(id)));

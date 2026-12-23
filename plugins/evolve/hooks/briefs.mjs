@@ -128,7 +128,7 @@ ${taskSection(task)}
    - For a text or a design: read it as the person it is meant for, and mark each place where he would stop, doubt or misunderstand.
 4. ${method.text(dir)}
 5. Run all your checks again after every change. Keep what was right: a fault you bring in costs more than one you leave. His limits on form and length still hold.
-   A fact that comes in (a rule, a tax, a price, a deadline, what is customary) is held to the bar of those already there: open the page it stands on, and name that source beside it in the answer. Memory is no source, however sure you are. Where sources disagree or you find none, leave it out, or, when he needs it, say in the answer that it is open and who can tell him.
+   A fact that comes in (a rule, a tax, a price, a deadline, what is customary, a date, the name of a person, an office or a document) is held to the bar of those already there: open the page it stands on, and name that source beside it in the answer. Memory is no source, however sure you are. Where sources disagree or you find none, leave it out, or, when he needs it, say in the answer that it is open and who can tell him.
 6. Make it fit a reader who has two minutes and then acts on it. Work what you gained into the place where it belongs: a better sentence, a line in the calculation, the source beside the figure. A section hung on at the end is nearly always the wrong place. For all that comes in, take out what he can do without. Never that by which he can check the main figure: from his own figures to the conclusion, one line per step, together in one place, so that he can follow it with a pencil. A case that did not happen, another figure that might have come out or a warning that fits everything does not come in at all, and nothing makes the main conclusion look less certain than it is. The first result has ${length.first} characters; above ${length.most} the check asks what each passage is good for.
 7. Go on until your checks find nothing and nothing on the list is worth its points any more. If you find nothing to improve, leave the result as it is. That is an honest answer.
 
@@ -141,7 +141,7 @@ ${taskSection(task)}
   "added": [{ "claim": "its first words, copied exactly from answer.md", "source": "page", "ref": "the address you opened" }] }
 \`\`\`
   With nothing changed, \`faults\` is an empty list.
-  \`added\`: every fact that stands in your answer, but neither in the task nor in the first result. \`source\` is ${SOURCES}, or \`open\` when the answer itself says that it is not settled. An empty list when nothing came in.
+  \`added\`: every fact that stands in your answer, but neither in the task nor in the first result. \`source\` is ${SOURCES}, or \`open\` when the answer itself says that it is not settled. A date nobody gave needs a row as well: \`task\` when it follows from the task by counting; without a source it does not come in, not even as an example. An empty list when nothing came in.
 ${RULES}
 
 ${closing(check, "the answer and the log")}`;
@@ -341,7 +341,8 @@ Write ${dir}/key.json:
   "conclusions": [
     { "words": "", "what": "", "value": "", "how": "", "from": { "A": 1, "B": 1 }, "undecided": false, "source": "page", "ref": "", "live": false }
   ],
-  "left_out": [{ "from": "B2", "why": "" }]
+  "left_out": [{ "from": "B2", "why": "" }],
+  "says": ""
 }
 \`\`\`
 - One entry for each thing the user asks to be told. \`from\` has the number of A's and of B's proposal for it, \`null\` where one of them has none.
@@ -349,6 +350,7 @@ ${KEY_FIELDS}
 - Where both have the same value, take it over. Where they differ, or only one of them has it, neither need be right: read the request again, word for word, and look at what each of them covers; then work it out yourself. Your value counts when it is the one of the two you can follow.
 - Set \`undecided\` to true, with no \`value\`, when it is neither, or when nobody can tell. That is an honest answer.
 - A proposal that is no key conclusion goes to \`left_out\`, with the reason. When none is, \`conclusions\` stays empty.
+- \`says\`: what it all comes to in one short sentence to the user, as you would say it across the table, with every settled value and his own words for the things, such as "The fence needs 84 posts and costs 1,260 in all." Not a word on how it was found.
 ${LOOK_UP}
 The user's Workspace, if you need it: ${workspace}
 Run \`${check}\`. When part 1 is complete it closes it and puts the standard into your folder. If it prints OK at once, you are done.
@@ -409,7 +411,7 @@ const sparePart = (criteria, each) =>
 const claimsPart = (criteria, dir, each) =>
   criteria.some((c) => c.levels)
     ? `
-- \`unsupported\`: ${each ? `${dir}/differences.json has for each letter the statements that do not stand in every answer. Go through all of them; \`never_opened\` there names claims whose author cites a page he never opened. For each letter list` : "a list of"} the facts (a rule, a tax, a price, a deadline, what is customary) that are given as certain and that you cannot hold against a source: \`{ "criterion": 0, "part": "its first words", "wrong": false, "why": "one sentence" }\`. Look up the ones he would act on. \`wrong\` is \`true\` when a source says otherwise. \`criterion\` as for \`spare\`. What the task states, what follows from it by arithmetic and what the answer itself calls open are none. Such a claim costs more than its absence: he acts on it.`
+- \`unsupported\`: ${each ? `${dir}/differences.json has for each letter the statements that do not stand in every answer. Go through all of them; \`never_opened\` there names claims whose author cites a page he never opened. For each letter list` : "a list of"} the facts (a rule, a tax, a price, a deadline, what is customary, a date, the name of a person, an office or a document) that are given as certain and that you cannot hold against a source: \`{ "criterion": 0, "part": "its first words", "wrong": false, "why": "one sentence" }\`. Look up the ones he would act on. \`wrong\` is \`true\` when a source says otherwise. \`criterion\` as for \`spare\`. What the task states, what follows from it by arithmetic and what the answer itself calls open are none. Such a claim costs more than its absence: he acts on it.`
     : "";
 const stepsPart = (criteria, each) =>
   criteria.some((c) => c.levels) && asksForFigure(criteria)

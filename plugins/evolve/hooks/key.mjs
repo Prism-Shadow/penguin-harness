@@ -123,6 +123,35 @@ export function readAgreed(value, proposals, given, sourceOf) {
   return errors.length > 0 ? { errors } : { conclusions };
 }
 
+/** The longest sentence that still stands well under a report's first one. */
+const LONGEST_SAYS = 160;
+
+/** The numbers of a text as they are meant: 1.2 万 is 12000 and nothing else. */
+const numbers = (text) =>
+  [...String(text).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(万|亿|k\b)?/gi)].map(
+    ([, n, unit]) =>
+      Number(n.replaceAll(",", "")) * ({ 万: 1e4, 亿: 1e8, k: 1e3 }[unit?.toLowerCase()] ?? 1),
+  );
+
+/**
+ * What the conclusions come to in one sentence for the user, `{ says }`; `{ wrong }` when it does
+ * not carry the values that were settled or names a figure of its own.
+ */
+export function readSays(says, conclusions, given) {
+  const values = conclusions.filter((c) => !c.open).map((c) => numbers(c.value));
+  const text = isText(says) ? says.trim().replace(/\s+/g, " ") : "";
+  if (text === "" || text.length > LONGEST_SAYS)
+    return { wrong: `\`says\` needs one sentence of at most ${LONGEST_SAYS} characters` };
+  const told = numbers(text);
+  if (values.some((v) => v.length > 0 && !v.some((n) => told.includes(n))))
+    return { wrong: "`says` leaves out the value of a conclusion" };
+  const known = new Set([...numbers(given), ...values.flat()]);
+  const own = told.filter((n) => n >= 10 && !known.has(n));
+  return own.length > 0
+    ? { wrong: `\`says\` names ${own.join(", ")}, which is no value of a conclusion` }
+    : { says: text };
+}
+
 /** The sheet on which the standard is held against the key. */
 export const standardSheet = (criteria, conclusions, checks) => ({
   key: conclusions.map(({ what, value, open }) => ({

@@ -15,7 +15,9 @@ import path from "node:path";
 import { holdsAgent, recover } from "./agent-state.mjs";
 import { readInput } from "./files.mjs";
 import { endText } from "./report.mjs";
-import { advance, atWork, holdOf, loadRun, observe, saveRun, stopRun } from "./run.mjs";
+import { atWork, holdOf, observe } from "./crew.mjs";
+import { enter } from "./lock.mjs";
+import { loadRun, saveRun, stopRun, tick } from "./run.mjs";
 import { endOf, lastTask, readSession, readTrace, saidIn, toolCalls } from "./trace.mjs";
 import { faultIn, lastTurn, turnOf } from "./turns.mjs";
 
@@ -27,6 +29,8 @@ const agentState = current.find((r) => r?.type === "session_meta" && !r.origin?.
   ?.agent_state;
 if (typeof agentState !== "string") process.exit(0);
 const scratchpad = path.join(path.dirname(agentState), "scratchpad", String(input.session_id));
+if (!loadRun(scratchpad)) process.exit(0);
+enter(scratchpad);
 const run = loadRun(scratchpad);
 if (!run || run.status === "offered" || (run.reported && atWork(run).length === 0)) process.exit(0);
 
@@ -67,7 +71,7 @@ if (run.reported) answer();
 const end = before ? "completed" : endOf(task);
 if (run.status === "running" && end === "aborted") {
   // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
-  const onRun = toolCalls(task).some((c) => /[\\/]evolve[\\/]+(evolve|jobs)\b/.test(c.args));
+  const onRun = toolCalls(task).some((c) => /[\\/]evolve[\\/]+(evolve|jobs|crew)\b/.test(c.args));
   if (!onRun) answer();
   stopRun(run, "the user stopped it");
   conclude();
@@ -77,7 +81,7 @@ if (end === "failed") answer();
 if (run.status === "running") {
   if (holdsAgent(run.agent_dir, run.run)) {
     recover(run.agent_dir);
-    advance(run);
+    tick(run);
   } else stopRun(run, "it was idle for so long that another conversation took over the Agent");
 }
 if (run.status === "running") {

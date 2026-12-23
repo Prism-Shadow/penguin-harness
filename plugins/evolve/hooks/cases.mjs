@@ -65,7 +65,8 @@ function author(run, k) {
 }
 
 /** Whether a standard needs a key conclusion: for every fact that running the result does not show. */
-const needsKey = (criteria) => criteria.some((c) => !c.trials && !c.run && !c.judged && !c.levels);
+export const needsKey = (criteria) =>
+  criteria.some((c) => !c.trials && !c.run && !c.judged && !c.levels);
 
 /** Settles and freezes the standard of a case; true once it is there. */
 function settle(run, c) {
@@ -160,6 +161,7 @@ function keyed(run, c, criteria, early = false) {
       state: conclusions.some((k) => !k.open) ? "agreed" : "open",
       conclusions: conclusions.map(({ what, value, by, open }) => ({ what, value, by, open })),
       changed: next.changed,
+      ...(agreed.says ? { says: agreed.says } : {}),
     },
   };
 }
@@ -222,18 +224,20 @@ function tested(run, c) {
 
 /**
  * What a set of judges scores by: `{ criteria, trials }`. The ones that confirm a gain get the
- * trials that nobody has chosen a round by.
+ * trials that nobody has chosen a round by. A task done again (`sets_at`) has the trials it had.
  */
 export function measureOf(c, confirming = false) {
   const measured = c.standard.some((k) => k.trials);
   if (!measured) return { criteria: c.standard };
-  if (!confirming) return { criteria: c.standard, trials: `${c.at}trials` };
+  const at = c.sets_at ?? c.at;
+  if (!confirming) return { criteria: c.standard, trials: `${at}trials` };
   const plain = c.standard.map(({ trials, ...k }) => k);
-  return { criteria: withTrials(plain, c.held), trials: `${c.at}held` };
+  return { criteria: withTrials(plain, c.held), trials: `${at}held` };
 }
 
 export const textOf = (c) => `${c.task.request}\n${c.task.context ?? ""}`;
 /** The key conclusions nobody but the judges may read out. */
 export const secretsOf = (c) => (c.key?.conclusions ?? []).map((k) => k.value ?? "").join("\n");
 /** The trials the rounds of a case are chosen by. */
-export const setOf = (run, c) => readJson(trialsFile(runDir(run), `${c.at}trials`))?.trials ?? [];
+export const setOf = (run, c) =>
+  readJson(trialsFile(runDir(run), `${c.sets_at ?? c.at}trials`))?.trials ?? [];

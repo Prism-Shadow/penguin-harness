@@ -66,6 +66,49 @@ export function lastWrite(agentDir, sessionId) {
   return latest;
 }
 
+/** The last records of a Session, without reading all of a long Trace. */
+function tailOf(agentDir, sessionId, bytes = 8192) {
+  const file = traceFiles(agentDir, sessionId).at(-1);
+  if (!file) return [];
+  try {
+    const fd = fs.openSync(file, "r");
+    try {
+      const { size } = fs.fstatSync(fd);
+      const from = Math.max(0, size - bytes);
+      const buffer = Buffer.alloc(size - from);
+      fs.readSync(fd, buffer, 0, buffer.length, from);
+      const lines = buffer.toString("utf8").split("\n");
+      return lines.flatMap((line) => {
+        try {
+          return [JSON.parse(line)];
+        } catch {
+          return [];
+        }
+      });
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return [];
+  }
+}
+
+/** When a Session's turn ended, in ms; 0 while one is under way, or before the first. */
+export function turnEndedAt(agentDir, sessionId) {
+  const last = tailOf(agentDir, sessionId).findLast(own);
+  return last?.payload?.type === "task_end" ? Date.parse(last.timestamp) : 0;
+}
+
+/** Whether nothing a Session started in the background is still to report: its last turn was the last. */
+export function nothingRuns(agentDir, sessionId) {
+  const records = readSession(agentDir, sessionId);
+  const over = new Set(doneNotices(records).map((n) => n.id));
+  return toolCalls(records).every(({ output }) => {
+    const id = /^\[command running in background with process_id ([\w-]+)/m.exec(output)?.[1];
+    return !id || over.has(id);
+  });
+}
+
 const own = (record) => record && !(record.origin && record.origin.length);
 
 /** The records of the Task that just ended: all there is when it began in an earlier file. */

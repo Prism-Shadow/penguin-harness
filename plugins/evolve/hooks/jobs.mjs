@@ -15,9 +15,9 @@ import {
   writeText,
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
-import { addedErrors, asksForFigure, differing, UNSUPPORTED } from "./claims.mjs";
+import { addedErrors, asksForFigure, differing, strayDates, UNSUPPORTED } from "./claims.mjs";
 import { READBACK, readBack } from "./readback.mjs";
-import { readAgreed, readConclusions, readStandard, standardSheet } from "./key.mjs";
+import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
 import { checkList, readCriteria } from "./score.mjs";
 import {
   disputeSheet,
@@ -30,9 +30,23 @@ import {
 } from "./trials.mjs";
 
 const PASSED = "passed.json";
+/** Whether the sentence for the user was asked for once more. */
+const ASKED = "asked-says.json";
 /** Written once the first part of a job in two parts is in: what waited is in the folder now. */
 const OPENED = "opened.json";
-const OWN_FILES = new Set([PASSED, OPENED, READBACK, "job.json", "check", "check.cmd", "BRIEF.md"]);
+/** Lies beside a job whose subagent has something to do after it: how it hears of that. */
+export const THEN = "then.json";
+const OWN_FILES = new Set([
+  THEN,
+  PASSED,
+  OPENED,
+  ASKED,
+  READBACK,
+  "job.json",
+  "check",
+  "check.cmd",
+  "BRIEF.md",
+]);
 
 /** Creates a job folder; `write(dir, check)` lays its inputs down and returns the brief. */
 export function createJob(jobsDir, id, spec, write) {
@@ -209,14 +223,23 @@ const firstPartFile = (dir) => path.join(heldDir(dir), "key.json");
 
 /** Closes part 1 of settling the key and hands the standard over, or says what is missing. */
 function openStandard(dir, job) {
+  const value = readJson(path.join(dir, "key.json"));
   const { conclusions, errors } = readAgreed(
-    readJson(path.join(dir, "key.json")),
+    value,
     readJson(path.join(dir, "proposals.json")),
     job.given,
     wrongSource,
   );
   if (errors) return { errors };
-  writeJson(firstPartFile(dir), { conclusions });
+  const settled = conclusions.some((c) => !c.open);
+  const { says, wrong } = settled ? readSays(value.says, conclusions, job.given) : {};
+  // Asked for once: the values count without a good sentence, too.
+  const asked = path.join(dir, ASKED);
+  if (wrong && !fs.existsSync(asked)) {
+    writeJson(asked, { at: new Date().toISOString() });
+    return { errors: [`key.json: ${wrong}`] };
+  }
+  writeJson(firstPartFile(dir), { conclusions, ...(says ? { says } : {}) });
   writeJson(path.join(dir, OPENED), { at: new Date().toISOString() });
   if (conclusions.length === 0) return { next: null };
   const { criteria } = readJson(path.join(heldDir(dir), "standard.json"));
@@ -514,8 +537,16 @@ const readers = {
     const rows = faults.filter((f) => isText(f?.fault) && isText(f.change));
     if (rows.length < faults.length)
       errors.push("log.json: every entry of `faults` needs `fault` and `change`");
-    errors.push(...tooLong(dir, readJson(path.join(dir, "job.json")).first_length));
-    errors.push(...addedErrors(added, readText(path.join(dir, "answer.md")) ?? "", wrongSource));
+    const { first_length, task_text = "" } = readJson(path.join(dir, "job.json"));
+    const answer = readText(path.join(dir, "answer.md")) ?? "";
+    errors.push(...tooLong(dir, first_length));
+    errors.push(...addedErrors(added, answer, wrongSource));
+    const before = `${task_text}\n${readText(path.join(dir, "best", "answer.md")) ?? ""}`;
+    const stray = Array.isArray(added) ? strayDates(added, answer, before) : [];
+    if (stray.length > 0)
+      errors.push(
+        `answer.md names days (month-day) that stand neither in the task nor in the result you started from: ${stray.join(", ")}. Give each such statement a row in \`added\` that says where the day comes from, or take the day out`,
+      );
     if (errors.length > 0) return { errors };
     const pages = pagesIn(added);
     return { result: { faults: rows.slice(0, 6), added, ...(pages.length > 0 ? { pages } : {}) } };
@@ -553,7 +584,7 @@ const readers = {
     return errors ? { errors } : { result };
   },
   agree(dir, job) {
-    const { conclusions } = readJson(firstPartFile(dir));
+    const { conclusions, says } = readJson(firstPartFile(dir));
     if (conclusions.length === 0) return { result: { conclusions } };
     const { criteria } = readJson(path.join(heldDir(dir), "standard.json"));
     const checks = factsIn(criteria);
@@ -563,7 +594,7 @@ const readers = {
       checks,
       given: job.given,
     });
-    return errors ? { errors } : { result: { conclusions, criteria, checks, marks } };
+    return errors ? { errors } : { result: { conclusions, says, criteria, checks, marks } };
   },
   review(dir, job) {
     const value = readJson(path.join(dir, "review.json"));

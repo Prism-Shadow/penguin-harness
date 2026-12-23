@@ -22,7 +22,8 @@ export function figures(text) {
   for (const [, raw, unit] of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(万|亿|k\b)?/gi)) {
     const factor = { 万: 1e4, 亿: 1e8, k: 1e3 }[unit?.toLowerCase()] ?? 1;
     const value = Number(raw.replaceAll(",", ""));
-    if (value >= 10 || !Number.isInteger(value)) found.add(value).add(value * factor);
+    if (value >= 10 || !Number.isInteger(value)) found.add(value);
+    if (value * factor >= 10) found.add(value * factor);
   }
   return found;
 }

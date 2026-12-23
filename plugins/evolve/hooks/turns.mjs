@@ -1,8 +1,7 @@
 // What the main Agent is asked to do when something is due. It speaks to the user and starts the
-// subagents itself; what it says and starts is here, as finished facts. Three moments have words
-// for the user: the start, a new score, the report. Everything else is done without any.
-import path from "node:path";
-import { visiblePath } from "./files.mjs";
+// subagents itself; what it says and starts is here, as finished facts. It is called only when
+// there is something to tell: the start, the first result, a new score, the report.
+import { allHome, hire, lostWork } from "./crew.mjs";
 import { answerText, evolutionBlock, newsOf, reportText, standardText } from "./report.mjs";
 import { figures } from "./score.mjs";
 
@@ -38,46 +37,77 @@ const SEE = {
   zh: (file) => `具体要求见：${file}`,
 };
 
-/** The arguments that start one job: a sentence the user can read first, the path after it. */
-export function startOf(run, job) {
-  const title = TITLES[run.language][job.kind];
-  const file = visiblePath(path.join(job.dir, "BRIEF.md"));
+/** What somebody is there for: the job he has, or the first one he waits for. */
+const KINDS = {
+  base: "work",
+  without: "work",
+  with: "work",
+  settle: "review",
+  round: "optimize",
+  score: "judge",
+  confirm: "judge",
+  try: "judge",
+};
+const kindOf = (step) => {
+  const [kind] = step.replace(/^case-\d+-(?=.)|^kept-|again-/g, "").split("-");
+  return KINDS[kind] ?? kind;
+};
+
+/** The arguments that start one subagent: a sentence the user can read first, the path after it. */
+function startOf(run, w) {
+  const title = TITLES[run.language][kindOf(w.for)];
   const stop = run.language === "zh" ? "。" : ". ";
   return {
     description: title,
-    prompt: `${title}${stop}${SEE[run.language](file)}`,
+    prompt: `${title}${stop}${SEE[run.language](w.brief)}`,
     run_in_background: true,
   };
 }
-
-/** The calls that start the jobs nobody has started yet. */
-const starts = (run) => run.jobs.filter((j) => j.state === "issued").map((j) => startOf(run, j));
 
 /** How often a subagent is asked for before the run gives up on it. */
 const MOST_ASKED = 3;
 
 /**
  * The next thing for the main Agent to do, or null when nothing is due; `{ gaveUp }` when it was
- * asked several times and a subagent never started. What is asked for counts as asked.
+ * asked several times and a subagent never started. What is asked for counts as asked. `also` is
+ * something more to tell.
+ *
+ * A model says something after every tool result, so there are no calls without a message. That is
+ * why a turn is due only when there is something to tell, and why the calls stand before the news:
+ * the one message a turn has is then the news itself.
  */
-export function turnOf(run) {
-  const waiting = run.jobs.filter((j) => j.state === "issued");
-  if (waiting.some((j) => (j.asked ?? 0) >= MOST_ASKED)) return { gaveUp: true };
-  for (const j of waiting) j.asked = (j.asked ?? 0) + 1;
+export function turnOf(run, also = "") {
   run.told ??= [];
-  const news = newsOf(run).filter((n) => !run.told.includes(n.id));
+  const untold = newsOf(run).filter((n) => !run.told.includes(n.id));
   const opening = run.told.length === 0;
+  const open = opening || allHome(run) || untold.some((n) => n.result) || lostWork(run);
+  if (open) {
+    hire(run);
+    delete run.due;
+  }
+  const called = (run.crew ?? []).filter((w) => w.state === "called");
+  if (called.some((w) => w.asked >= MOST_ASKED)) return { gaveUp: true };
+  for (const w of called) w.asked += 1;
+  const news = open ? untold : [];
   run.told.push(...news.map((n) => n.id));
-  const calls = starts(run);
-  if (calls.length === 0 && news.length === 0) return null;
+  const calls = called.map((w) => startOf(run, w));
+  if (calls.length === 0 && news.length === 0 && !also) return null;
   const result = news.find((n) => n.result);
-  const said = news
-    .filter((n) => n !== result)
-    .map((n) => n.text)
+  const said = [also, ...news.filter((n) => n !== result).map((n) => n.text)]
+    .filter(Boolean)
     .join(" ");
+  const tell = opening || result || said;
   return {
     text: [
       "Self-Evolution Mode: the next step.",
+      ...(calls.length > 0
+        ? [
+            `${tell ? "First, before you write anything, call" : "Call"} run_subagent once with each of these arguments, exactly as they stand, all in one go:`,
+            ...calls.map((c) => JSON.stringify(c)),
+            "",
+          ]
+        : []),
+      ...(calls.length > 0 && tell ? ["When all of them have started, write one message:"] : []),
       ...(opening
         ? [
             "Show the user this table as it stands, and say in one sentence that the work has begun and that he can keep talking to you:",
@@ -101,14 +131,8 @@ export function turnOf(run) {
             said,
           ]
         : []),
-      ...(calls.length > 0
-        ? [
-            `${said || result ? "Then call" : "Call"} run_subagent once with each of these arguments, exactly as they stand:`,
-            ...calls.map((c) => JSON.stringify(c)),
-          ]
-        : []),
-      said || result
-        ? "Then end your turn without another word to the user. You are called when there is something new."
+      tell
+        ? "That is your only message: nothing before the calls, nothing about them, nothing after it. End your turn with it. You are called when there is something new."
         : "Then end your turn and write nothing to the user, not even that something runs in the background: he knows, and you are called when there is something new.",
     ].join("\n"),
   };

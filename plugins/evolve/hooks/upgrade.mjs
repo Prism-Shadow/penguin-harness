@@ -83,7 +83,7 @@ export function trialCase(run, lesson, next, c) {
     thawSets(run, "kept-", sets);
     return { id: "kept", at: "kept-", kept_from: kept.run, ...exam };
   }
-  return next?.none ? { ...c, at: `${c.at}again-`, retest: true } : next;
+  return next?.none ? { ...c, at: `${c.at}again-`, sets_at: c.at, retest: true } : next;
 }
 
 /** Tries a lesson out; null until it is known, else `{ harmless, from, to, name, kind }`. */

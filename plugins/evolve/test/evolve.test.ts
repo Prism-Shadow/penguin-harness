@@ -2,6 +2,7 @@
  * Self-Evolution Mode: what an Agent, its user and the files are left with after a run. A cast
  * plays the subagents (stage.ts), so each case says only how good the answers are.
  */
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +38,17 @@ const prop = (report: string, name: string) => {
   if (found === undefined) return undefined;
   return JSON.parse(found.startsWith("{") ? found.slice(1, -1) : found);
 };
+/** The report's buttons by the label a reader of that language sees, with what each one sends. */
+const buttonsOf = (report: string, lang: "en" | "zh"): Record<string, string> =>
+  Object.fromEntries(
+    [...report.matchAll(/^<Button label=\{(.*?)\} send="([^"]+)"/gm)].map(([, label, send]) => [
+      JSON.parse(label!)[lang],
+      send,
+    ]),
+  );
+const buttons = (report: string) => Object.keys(buttonsOf(report, "en"));
+const sends = (report: string, label: string, lang: "en" | "zh" = "en") =>
+  buttonsOf(report, lang)[label]!;
 const row = (report: string, name: string) =>
   prop(report, "scores").find((r: { name: string }) => r.name === name);
 const total = (report: string): number[] => row(report, "Total").values;
@@ -49,6 +61,12 @@ const marks = (report: string) =>
     ]),
   );
 
+/** What the report says in front of its card, and what it folds away behind it. */
+const above = (report: string): string =>
+  report.slice(0, report.indexOf("<Evolution")).split("\n\n").slice(-2, -1).join().trim();
+const details = (report: string): string =>
+  /<Details title=[^\n]*>\n([^]*?)<\/Details>/.exec(report)?.[1] ?? "";
+
 describe("a task whose result can be made better", () => {
   it("ends in the better result, a Skill that says how, and a version more", () => {
     const chat = stage.session();
@@ -56,7 +74,9 @@ describe("a task whose result can be made better", () => {
 
     expect(report).toContain("The answer, quality 12 improved.");
     expect(report).toContain("Your result went from 67 to 83 of 100 points");
-    expect(report).toContain("- **The sum:** missing → worked out step by step");
+    expect(prop(report, "better")).toEqual([
+      { what: "The sum", before: "missing", after: "worked out step by step" },
+    ]);
     expect(prop(report, "outcome")).toBe("improved");
     expect(prop(report, "agent")).toEqual({ from: 4, to: 5 });
     expect(total(report)).toEqual([67, 83]);
@@ -133,6 +153,17 @@ describe("a task whose result can be made better", () => {
     expect(stage.version()).toBe(4);
   });
 
+  it("gives the reason against a round in the figures its chart has, whoever scored the round first", () => {
+    // The two who confirm the gain see more in every improved result than the round's own judge.
+    const report = stage
+      .session()
+      .evolve(TASK, { ...BETTER, rounds: [12, 9, 14], confirms: [0, -10, 2, 2] });
+    expect(prop(report, "versions")).toEqual(["First", "Round 1", "Round 2", "Round 3"]);
+    const [, first, second] = total(report);
+    const { reason } = prop(report, "rejected").find((r: any) => r.version === "Round 2");
+    expect(reason).toBe(`Scored ${second}, against ${first} before it`);
+  });
+
   it("gives a round as good as a perfect one that was refused two judges of its own", () => {
     const report = stage.session().evolve(TASK, {
       ...BETTER,
@@ -155,7 +186,7 @@ describe("a task whose result can be made better", () => {
     expect(prop(report, "outcome")).toBe("rolled_back");
     expect(prop(report, "rejected")).toHaveLength(3);
     expect(report).toMatch(
-      /looked into a gain 3 times in this run: Round 1 was not confirmed \(\d[^]*Round 3 was not confirmed/,
+      /looked into a gain 3 times in this run[^:]*: Round 1 was not confirmed \(\d[^]*Round 3 was not confirmed/,
     );
     const { confirmations } = stage.records().at(-1)!;
     expect(confirmations.map((c: any) => [c.step, c.passed])).toEqual([
@@ -207,7 +238,9 @@ describe("a lesson", () => {
     const report = stage.session().evolve(TASK, { ...BETTER, with: 4 });
     expect(report).toContain("quality 12 improved");
     expect(report).toContain("Your result went from 67 to 83 of 100 points");
-    expect(report).toContain("The Agent stays at version 4: tried on another task of this kind");
+    expect(report).toContain(
+      "the Agent stays at version 4, because what worked here did not help on another task of this kind",
+    );
     expect(prop(report, "check")).toMatchObject({
       name: "Another refund 1",
       from: 67,
@@ -359,11 +392,23 @@ describe("a fact that comes in with an improved answer", () => {
     expect(prop(evolve(adds, sources), "outcome")).toBe(outcome);
   });
 
+  const DAY = { claim: "Pay it", source: "task" };
+  it.each<[string, string, string, Script["sources"], string]>([
+    ["nobody gave", TASK, "Pay it on 3 March 2027.", [], "rolled_back"],
+    ["nobody gave, in Chinese", "退多少钱？", "请在 3月5日 付款。", [], "rolled_back"],
+    ["the task gives", `${TASK} Today is 2027-03-03.`, "Pay it on 3 March.", [], "improved"],
+    ["is said to follow from the task", TASK, "Pay it on March 3rd.", [DAY], "improved"],
+  ])("is refused without a word on where it is from when it is a day %s", (...row) => {
+    const [, task, adds, sources, outcome] = row;
+    const report = stage.session().evolve(task, { ...BETTER, adds, sources });
+    expect(prop(report, "outcome")).toBe(outcome);
+  });
+
   it("is on the judge's list with everything else the answers do not share", () => {
     const lists: any[] = [];
     stage.session().evolve(TASK, {
       ...BETTER,
-      adds: "It is taxed as wages.",
+      adds: "It is taxed as wages.\nMs Li signs for the shop.",
       sources: [TAX],
       act: ({ kind, dir }) => {
         if (kind !== "judge") return;
@@ -372,6 +417,8 @@ describe("a fact that comes in with an improved answer", () => {
       },
     });
     const mine = lists[0].find((l: any) => l.statements.includes("It is taxed as wages."));
+    // A name nobody gave is no date a script could find, so the judge gets the whole statement.
+    expect(mine.statements).toContain("Ms Li signs for the shop.");
     // Nobody in this run opened the page.
     expect(mine.never_opened).toEqual(["It is taxed as wages"]);
     expect(lists[0].filter((l: any) => l.never_opened)).toHaveLength(1);
@@ -401,7 +448,7 @@ describe("a task on which no gain can be confirmed", () => {
     expect(report).toContain("No gain could be confirmed in this run");
     expect(report).toContain("None of 7 rounds scored higher than the first result");
     expect(total(report)).toEqual(Array(8).fill(67));
-    expect(report).toContain('<Button label="Keep improving"');
+    expect(buttons(report)).toContain("Keep improving");
     expect(report).toContain("The first result I showed you above stands.");
     expect(stage.bytes()).toEqual(before);
   });
@@ -416,7 +463,7 @@ describe("a task on which no gain can be confirmed", () => {
   it("is gone on with when the user presses the button, from the best result and with the old points", () => {
     const chat = stage.session();
     const report = chat.evolve(TASK, STUCK);
-    const send = /label="Keep improving" send="([^"]+)"/.exec(report)![1]!;
+    const send = sends(report, "Keep improving");
     const context = chat.send(send);
     expect(context).toContain(" more`");
     chat.goOn();
@@ -427,17 +474,39 @@ describe("a task on which no gain can be confirmed", () => {
     expect(stage.version()).toBe(5);
   });
 
-  it("stops looking once its time is used up, and says how long that was", () => {
+  /** Plays a run that began some minutes ago. */
+  const begunAgo = (minutes: number, script: Script) => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
     const run = chat.current();
-    run.started_at = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    run.started_at = new Date(Date.now() - minutes * 60_000).toISOString();
     fs.writeFileSync(path.join(chat.scratchpad, "EVOLVE.json"), JSON.stringify(run));
-    chat.play(STUCK);
-    const report = chat.said.at(-1)!;
-    expect(report).toMatch(/No gain could be confirmed within \d+ minutes/);
+    chat.play(script);
+    return chat.said.at(-1)!;
+  };
+
+  it("begins no round that leaves no time for the trial of a lesson, and says how long it looked", () => {
+    const report = begunAgo(50, STUCK);
+    expect(report).toMatch(/No gain could be confirmed within 5\d minutes/);
     expect(total(report)).toEqual([67, 67]);
+  });
+
+  it("finishes what a gain brings with it however late that is", () => {
+    expect(prop(begunAgo(24 * 60, BETTER), "outcome")).toBe("improved");
+  });
+
+  it("says at which check in all a gain was confirmed when the user had it go on", () => {
+    const chat = stage.session();
+    const files = () => ({ "note.txt": String(Math.random()) });
+    const refused: Script = { ...BETTER, rounds: [16], files, confirms: [0, -10] };
+    expect(prop(chat.evolve(TASK, refused), "outcome")).toBe("rolled_back");
+    chat.send("Keep looking for an improvement");
+    chat.goOn();
+    chat.play({ ...refused, confirms: [0, -10, 0, 0] });
+    const report = chat.said.at(-1)!;
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(report).toContain("The gain was confirmed at the 5th check.");
   });
 });
 
@@ -445,8 +514,8 @@ describe("a first result that has nothing left to win", () => {
   it("has the Agent tried on harder tasks, and the chart begins where it loses points", () => {
     const report = stage.session().evolve(TASK, { ...BETTER, first: 16, without: [16, 8] });
     expect(report).toContain("The first result I showed you above stands.");
-    expect(report).toContain("Your own result was already good: two reviewers gave it 100");
-    expect(report).toContain("“Another refund 2”, the Agent went from 67 to 83");
+    expect(report).toContain("Your own result was already good (100 of 100 points)");
+    expect(report).toContain("on a harder task of the same kind the Agent went from 67 to 83");
     expect(total(report)).toEqual([67, 83]);
     expect(prop(report, "task")).toBe("Another refund 2");
     expect(stage.version()).toBe(5);
@@ -455,7 +524,7 @@ describe("a first result that has nothing left to win", () => {
   it("is kept as it is when the Agent has nothing to lose on any of them", () => {
     const report = stage.session().evolve(TASK, { first: 16, without: [16, 16, 16] });
     expect(prop(report, "outcome")).toBe("kept");
-    expect(report).toContain("on 3 harder tasks of the same kind the Agent lost next to nothing");
+    expect(report).toContain("so were the Agent's on 3 harder tasks of the same kind");
     expect(stage.version()).toBe(4);
   });
 
@@ -529,20 +598,38 @@ describe("who gets to see what", () => {
     expect(orders[1]).not.toBe(orders[2]);
   });
 
-  it("a reviewer gets the answer only after writing down what is correct", () => {
+  it("a subagent that does two jobs in a row has seen nothing in the first that could sway the second", () => {
+    const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
     const chat = stage.session();
-    chat.send(TASK);
-    chat.start({ context: "", criteria: factual });
-    let refused = "";
-    const waiting = () => [...chat.working.values()].map((w) => w.dir);
-    while (!refused) {
-      const review = waiting().find((d) => fs.existsSync(path.join(d, "facts.json")));
-      if (review) {
-        refused = stage.check(review).text;
-        expect(fs.readdirSync(review)).not.toContain("work");
-      } else chat.step(BETTER);
+    chat.evolve(
+      TASK,
+      {
+        ...{ ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] },
+        ...{ key: [found, found], checkKey: [found, found], concludes: () => "60" },
+      },
+      { context: "", criteria: factual },
+    );
+    const did: Record<string, string[]> = {};
+    for (const { worker, step } of chat.current().jobs) (did[worker] ??= []).push(step);
+    const several = Object.values(did).filter((steps) => steps.length > 1);
+    expect(several.length).toBeGreaterThan(0);
+    // Nobody who made something does anything else, and nobody judges the same results twice.
+    expect(several.flat().filter((s) => /base|round|lesson|with/.test(s))).toEqual([]);
+    for (const steps of several)
+      expect(steps.filter((s) => /^(review|settle|score|confirm)/.test(s))).toHaveLength(1);
+  });
+
+  it("a reviewer gets the answer only after writing down what is correct", () => {
+    const seen: [string, string[]][] = [];
+    const opens: Script["opens"] = (dir, kind) => {
+      if (kind === "review") seen.push([stage.check(dir).text, fs.readdirSync(dir)]);
+    };
+    stage.session().evolve(TASK, { ...BETTER, opens }, { context: "", criteria: factual });
+    expect(seen.length).toBeGreaterThan(0);
+    for (const [refused, files] of seen) {
+      expect(refused).toContain("expected is empty");
+      expect(files).not.toContain("work");
     }
-    expect(refused).toContain("expected is empty");
   });
 });
 
@@ -581,6 +668,18 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     return { chat, report: chat.evolve(TASK, { ...RUNS, ...script }, standard) };
   };
 
+  it("takes no more messages of the main Agent than one that is judged", () => {
+    const { chat, report } = evolve({ alone: false, first: 12 });
+    expect(total(report)).toHaveLength(2);
+    expect(chat.said).toHaveLength(4);
+  });
+
+  it("has a lesson tried on the same trials where the task has no second of its kind", () => {
+    const { report } = evolve({ first: 12 });
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(prop(report, "check")).toMatchObject({ kind: "retest" });
+  });
+
   it("is worth the share of trials it passes, whatever the judges think", () => {
     const { report } = evolve();
     expect(prop(report, "outcome")).not.toBe("kept");
@@ -595,7 +694,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
       "Next step": "judged",
       Risk: "judged",
     });
-    expect(report).toContain("Measured by running the result");
+    expect(details(report)).toMatch(/run with test inputs[^]*: Amount\./);
   });
 
   it("has its gain confirmed on trials that no round was chosen by", () => {
@@ -659,7 +758,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
         fs.writeFileSync(file, JSON.stringify(sheet));
       },
     });
-    expect(report).not.toMatch(/trials=|"measured"|Measured/);
+    expect(report).not.toMatch(/trials=|"measured"|test inputs/);
     expect(row(report, "Amount")).toMatchObject({ judged: true });
   });
 
@@ -814,16 +913,17 @@ describe("the key conclusion of a result that cannot be run", () => {
     });
     expect(row(report, "Amount").values).toEqual([0, 30]);
     expect(total(report)).toEqual([53, 83]);
-    expect(report).toContain(
-      "worked out from your words alone, before anybody opened a result, by two subagents who agreed: the refund: 60.",
-    );
-    expect(report).not.toContain("do not rely on it");
+    expect(above(report)).toContain("They get 60 back.");
+    expect(details(report)).toContain("came to the same");
+    expect(report).not.toContain("Do not rely on");
   });
 
   it("has to be right in the improved result, and the user is warned while it is not", () => {
     const report = evolve({ ...WRONG_AT_FIRST, first: 8, rounds: [12], concludes: () => "40" });
     expect(prop(report, "outcome")).toBe("rolled_back");
-    expect(report).toContain("The result above says something else there, so do not rely on it.");
+    expect(above(report)).toContain(
+      "Do not rely on the result above:** worked out separately, it comes to this: They get 60 back.",
+    );
     expect(stage.version()).toBe(4);
   });
 
@@ -833,7 +933,8 @@ describe("the key conclusion of a result that cannot be run", () => {
       key: [found("40"), found("60")],
       settlesKey: "60",
     });
-    expect(report).toContain("a third who settled where they differed: the refund: 60.");
+    expect(above(report)).toContain("They get 60 back.");
+    expect(details(report)).toContain("where they differed, a third decided");
     expect(row(report, "Amount").values).toEqual([0, 30]);
   });
 
@@ -845,9 +946,8 @@ describe("the key conclusion of a result that cannot be run", () => {
     ],
   ])("earns nothing and is called open when %s", (_, script) => {
     const report = evolve({ ...script, first: 16, rounds: [16], concludes: () => "60" });
-    expect(report).toContain(
-      "could not be settled from the words of the task and earned no points: the refund.",
-    );
+    expect(above(report)).toContain("could not be settled from your message alone");
+    expect(details(report)).toContain("so it earned no points: the refund.");
     expect(row(report, "Amount")).toMatchObject({ unverified: true });
     expect(row(report, "Amount").values[0]).toBeLessThan(30);
   });
@@ -882,9 +982,21 @@ describe("the key conclusion of a result that cannot be run", () => {
       expect(brief).toContain("the whole refund is right");
       expect(brief).not.toMatch(/the amount is right|the limit is right/);
     }
-    expect(report).toContain(
-      "the standard was corrected, because it did not ask for exactly what the task asks for: Amount, Dates.",
-    );
+    expect(details(report)).toMatch(/wording of the scoring was corrected[^]*: Amount, Dates\./);
+  });
+
+  it("reaches the user as the sentence of whoever settled it, and that one is sent back when it says something else", () => {
+    // The script asks once; after that the values it settled speak for themselves.
+    const report = evolve({ ...WRONG_AT_FIRST, says: "They get 75 back." });
+    expect(above(report)).toContain("the refund: 60.");
+    expect(report).not.toContain("75 back");
+  });
+
+  it("stands above the card with the gain and nothing else; how it was checked is folded away", () => {
+    const report = evolve(WRONG_AT_FIRST);
+    expect(above(report)).toMatch(/^\*\*Your result went from [^.]*\.\*\* They get 60 back\.$/);
+    expect(above(report)).not.toMatch(/subagent|judge|standard|criteri|Skill/);
+    expect(details(report)).toMatch(/subagents[^]*judges/);
   });
 
   it("is not told to the optimiser, and the lesson may not name it", () => {
@@ -1095,7 +1207,7 @@ describe("the frozen standard", () => {
 });
 
 describe("the main Agent's part in a run", () => {
-  it("is to speak at the start, at every new score and at the end, and never in between", () => {
+  it("is to speak once for every new score, with whatever else has happened by then", () => {
     const chat = stage.session();
     const told: string[] = [];
     chat.words = (input) => {
@@ -1105,11 +1217,59 @@ describe("the main Agent's part in a run", () => {
     };
     chat.evolve(TASK, { ...BETTER, first: 4, rounds: [4, 12] });
     expect(told).toEqual([
-      expect.stringContaining("The first result scored 50 of 100"),
-      expect.stringContaining("Round 1 brought no gain"),
+      expect.stringMatching(/The first result scored 50 of 100.*Round 1 brought no gain/),
       expect.stringContaining("Round 2: 50 → 83 points."),
-      expect.stringContaining("Two fresh judges confirmed the gain: 50 → 83 points."),
     ]);
+  });
+
+  const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
+  const facts: Script = {
+    ...BETTER,
+    key: [found, found],
+    checkKey: [found, found],
+    concludes: () => "60",
+  };
+  /** The start, the first result, the rounds, the report. */
+  it.each<[string, number, Script, object?]>([
+    ["is judged", 1, BETTER],
+    ["has a key conclusion", 1, facts, { context: "", criteria: factual }],
+    [
+      "has a key conclusion and its first gain refused",
+      2,
+      { ...facts, rounds: [12, 14], confirms: [0, -10, 0, 0] },
+      { context: "", criteria: factual },
+    ],
+    ["has no second of its kind", 1, { ...BETTER, alone: true }],
+    ["needs three rounds", 3, { ...BETTER, first: 4, rounds: [4, 4, 12] }],
+    ["has its first gain refused", 2, { ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] }],
+  ])("is called for no more than its messages when a task %s", (_, rounds, script, setup) => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, script, setup);
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(total(report)).toHaveLength(rounds + 1);
+    expect(chat.said).toHaveLength(3 + rounds);
+    expect(chat.asked).toBe(2 + rounds);
+  });
+
+  it("is not needed to pass a job on: whoever waits for it hears of it by himself", async () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    const { asked } = chat;
+    const workers = [...chat.working.values()];
+    const waits = workers.find((w) => w.waits)!.waits!;
+    const heard = new Promise<string>((done) => {
+      const waiting = spawn(waits);
+      let out = "";
+      waiting.stdout.on("data", (text) => (out += text));
+      waiting.on("close", () => done(out));
+    });
+    const base = workers.find((w) => !w.waits)!;
+    stage.perform(base.dir, BETTER);
+    chat.childEnds(base.session);
+    const brief = /written here: (.*)/.exec(await heard)![1]!;
+    expect(fs.readFileSync(brief, "utf8")).toContain(TASK);
+    expect(chat.asked).toBe(asked);
   });
 
   it("begins with telling the user that he can go on talking", () => {
@@ -1158,6 +1318,15 @@ describe("the main Agent's part in a run", () => {
     chat.start();
     do chat.restartHarness();
     while (chat.step(BETTER));
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("has others started for those who waited when the server went down", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    chat.loseThoseWhoWait();
+    chat.play(BETTER);
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
@@ -1334,6 +1503,7 @@ describe("a crash", () => {
     );
     chat.send("Is it done?");
     chat.endTurn("Let me see.");
+    chat.play(BETTER);
     expect(chat.said.at(-1)).toContain('outcome="improved"');
     expect(stage.version()).toBe(5);
     expect(stage.records()).toHaveLength(1);
@@ -1401,6 +1571,22 @@ describe("subagents that do not do their part", () => {
     expect(stage.bytes()).toEqual(before);
   });
 
+  it("a model whose subagents never wait for their part does not start them for ever", () => {
+    const chat = stage.session();
+    chat.impatient = true;
+    chat.evolve(TASK, BETTER);
+    expect(chat.event).toMatchObject({ status: "failed" });
+    expect(chat.started.length).toBeLessThan(30);
+    expect(stage.version()).toBe(4);
+  });
+
+  it("fewer of them than asked for still get the run to its end", () => {
+    const chat = stage.session();
+    chat.room = 4;
+    chat.evolve(TASK, BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
   it("one that may not be started ends the run in words, and it is tried only once", () => {
     const chat = stage.session();
     chat.refusal = "[denied by the user]";
@@ -1434,8 +1620,7 @@ describe("subagents that do not do their part", () => {
 });
 
 describe("after an upgrade", () => {
-  const undoOf = (report: string) =>
-    /label="Undo[^"]*" send="([^"]+)" anytime \/>/.exec(report)![1]!;
+  const undoOf = (report: string) => sends(report, "Undo this upgrade");
   const named = (name: string): Script => ({ ...BETTER, lesson: skillLesson(name) });
 
   it.each([true, false])("undo takes the lesson and the version back, mode on: %s", (mode) => {
@@ -1535,7 +1720,7 @@ describe("after an upgrade", () => {
   it("what the user says the standard missed becomes a rule of the next run on the same task", () => {
     const chat = stage.session();
     const report = chat.evolve(TASK, BETTER);
-    const send = /label="Add to the standard" send="([^"]+)" \/>/.exec(report)![1]!;
+    const send = sends(report, "Add to the standard");
     const context = chat.send(`${send}say when the money arrives`);
     expect(context).toContain('"mandatory": true');
     expect(context).toContain("the amount is right");
@@ -1548,7 +1733,9 @@ describe("after an upgrade", () => {
 it("speaks Chinese to a Chinese request", () => {
   const chat = stage.session();
   const report = chat.evolve("顾客退三件商品，一共退多少钱？", BETTER);
-  expect(report).toContain("你的结果从 67 分提高到 83 分（满分 100），智能体从版本 4 升级到版本 5");
-  const undo = /label="撤销这次升级" send="([^"]+)" anytime/.exec(report)![1]!;
+  expect(report).toContain(
+    "你的结果从 67 分提高到 83 分（满分 100），智能体从版本 4 升级到版本 5**。",
+  );
+  const undo = sends(report, "撤销这次升级", "zh");
   expect(chat.press(undo)).toContain("back at version 4");
 });

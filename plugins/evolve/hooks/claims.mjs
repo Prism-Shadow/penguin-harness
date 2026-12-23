@@ -32,6 +32,40 @@ export function differing(answers) {
 export const asksForFigure = (criteria) =>
   criteria.some((c) => (c.key ?? []).some((k) => /\d/.test(k.value ?? "")));
 
+const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
+const monthOf = (name) => MONTHS.split("|").indexOf(name.slice(0, 3).toLowerCase()) + 1;
+const NAMED = `(?:${MONTHS})[a-z]*`;
+const DATES = [
+  [/(?:19|20)\d\d\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})(?!\d)/g, (m) => [+m[1], +m[2]]],
+  [/(\d{1,2})\s*月\s*(\d{1,2})(?!\d)/g, (m) => [+m[1], +m[2]]],
+  [
+    new RegExp(`\\b(${NAMED})\\.? (\\d{1,2})(?:st|nd|rd|th)?\\b`, "gi"),
+    (m) => [monthOf(m[1]), +m[2]],
+  ],
+  [
+    new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\.? (?:of )?(${NAMED})\\b`, "gi"),
+    (m) => [monthOf(m[2]), +m[1]],
+  ],
+];
+/** The days a text names, as `month-day`, whatever way they are written. */
+const datesIn = (text) =>
+  new Set(
+    DATES.flatMap(([form, read]) => [...text.matchAll(form)].map(read))
+      .filter(([month, day]) => month >= 1 && month <= 12 && day >= 1 && day <= 31)
+      .map((d) => d.join("-")),
+  );
+
+/** Days an answer names that nobody gave: in no text of `known` and in no statement of `rows`. */
+export function strayDates(rows, answer, known) {
+  const given = datesIn(known);
+  const claims = rows.map((row) => row?.claim?.trim?.()).filter(Boolean);
+  const stray = answer
+    .split("\n")
+    .filter((line) => !claims.some((claim) => line.includes(claim)))
+    .flatMap((line) => [...datesIn(line)].filter((d) => !given.has(d)));
+  return [...new Set(stray)];
+}
+
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 
 /**
