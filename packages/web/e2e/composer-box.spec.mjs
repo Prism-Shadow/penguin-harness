@@ -229,6 +229,8 @@ async function clearOfTheRow(hint, item, height, message) {
       async () => {
         const at = await hint.boundingBox();
         const own = await item.boundingBox();
+        // The Agent's name has just arrived: its item, and the hint with it, is made anew.
+        if (at === null || own === null) return "not there";
         if (at.y < 0 || at.y + at.height > height + 0.5) return "outside the window";
         if (at.y >= own.y + own.height - 6) return "under";
         return at.y + at.height <= own.y + 1 ? "above" : "over the row";
@@ -287,10 +289,7 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   await page.waitForTimeout(900);
   await expect(hint).toHaveCount(1);
   await expect(hint).toHaveText(fs.realpathSync(folder));
-  const at = await hint.boundingBox();
-  const name = await item.boundingBox();
-  expect(at.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
-  expect(at.y + at.height).toBeLessThan(720.5);
+  await clearOfTheRow(hint, item, 720, "at 900 px");
   // Where the path needs more lines than there is room for, it opens above the row.
   await page.mouse.move(300, 200);
   await expect(hint).toHaveCount(0);
