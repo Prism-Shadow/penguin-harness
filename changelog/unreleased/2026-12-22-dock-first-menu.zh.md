@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `ui`
-- **PR:** PRLINK
+- **PR:** [#2428](https://github.com/Prism-Shadow/penguin-harness/pull/2428)
 
 [English](2026-12-22-dock-first-menu.md)
 
