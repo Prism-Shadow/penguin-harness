@@ -4,13 +4,15 @@
  * gone-conversation.tsx). Whoever is typing in it must never find the words in another one.
  *
  * - Deleted in another window: the page stays at its address and says that the conversation was
- *   deleted; what was typed is there to read, also after a reload, and nothing is sent.
+ *   deleted; what was typed is there to read, also after every reload, and nothing is sent.
  * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft.
  * - With nothing typed, the page offers a new chat alone.
  * - Gone from the list and nobody said why: the page asks the server. Not there any more: the same
  *   page. Still there, or no answer: the conversation stays open.
- * - Deleted in this window: the next conversation opens with its own draft, its box without the
- *   keyboard, and not a frame says that the conversation was deleted.
+ * - Deleted in this window: the next conversation opens with its own draft, and not a frame says
+ *   that the conversation was deleted. That its box leaves the keyboard alone is not tested here:
+ *   the box takes it only once its page is shown, which this page without the workspace is not.
+ * - Deleted from the list while another conversation is open: coming back to it, it says so.
  * - A deletion the server refuses leaves the conversation as it was.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,9 +59,10 @@ let world: DraftWorld;
 let place: {
   navigate: (to: string) => void;
   list: ReturnType<typeof useSessions>;
-  /** The sidebar's confirmed deletion of the conversation on screen. */
+  /** The sidebar's confirmed deletion of the conversation on screen, or of `doomed`. */
   deleteOpen: () => Promise<void>;
 };
+let doomed: string | null = null;
 
 /** The sidebar's deletion with the conversation on screen as its target, and the address. */
 function Here() {
@@ -78,7 +81,7 @@ function Here() {
     groupMode: "agent",
     pinnedSessions: new Set(),
     sessionOrder: [],
-    deletingSession: list.sessions.find((s) => s.sessionId === activeSessionId) ?? null,
+    deletingSession: list.sessions.find((s) => s.sessionId === (doomed ?? activeSessionId)) ?? null,
     setDeletingSession: none,
     setDeletingBusy: none,
   } as unknown as Parameters<typeof useMainSidebarArchiveSession>[0]);
@@ -114,6 +117,7 @@ async function open(sessionId: string) {
 /** Two conversations of one Agent. The first was opened from the list. */
 beforeEach(async () => {
   localStorage.clear();
+  doomed = null;
   world = draftWorld();
   for (let i = 0; i < 2; i++) {
     await fetch(`/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/sessions`, {
@@ -139,12 +143,14 @@ describe("a conversation that goes while it is open", () => {
     expect(box()).toBeNull();
     expect(world.tasks()).toHaveLength(0);
 
-    // The window that deleted it cleared the stored draft; a reload still has the words.
-    await unmountAll();
-    await open("session-1");
-    await waitForMotion(() => kept() !== undefined);
-    expect(kept()).toBe(TYPED);
-    expect(address()).toBe("/chat/session-1");
+    // The window that deleted it cleared the stored draft; every reload still has the words.
+    for (let reload = 0; reload < 2; reload++) {
+      await unmountAll();
+      await open("session-1");
+      await waitForMotion(() => kept() !== undefined);
+      expect(kept()).toBe(TYPED);
+      expect(address()).toBe("/chat/session-1");
+    }
   });
 
   it("starts a new chat with what was typed, unsent", async () => {
@@ -189,7 +195,7 @@ describe("a conversation that goes while it is open", () => {
     expect(says(S.chat.sessionDeleted)).toBe(false);
   });
 
-  it("goes on to the next conversation when this window deletes it, without the keyboard", async () => {
+  it("goes on to the next conversation when this window deletes it", async () => {
     await type(box()!, TYPED);
     let said = false;
     const watch = new MutationObserver(() => {
@@ -201,7 +207,16 @@ describe("a conversation that goes while it is open", () => {
     watch.disconnect();
     expect(address()).toBe("/chat/session-2");
     expect(said).toBe(false);
-    expect(document.activeElement).not.toBe(box());
+  });
+
+  it("says so when it is opened again after the list deleted it behind another one", async () => {
+    doomed = "session-1";
+    await run(() => place.navigate("/chat/session-2"));
+    await waitFor(() => box()?.value === "the other draft");
+    await run(() => place.deleteOpen());
+    expect(address()).toBe("/chat/session-2");
+    await run(() => place.navigate("/chat/session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
   });
 
   it("stays as it was when the server refuses the deletion", async () => {

@@ -155,11 +155,16 @@ export function useSessionDraft(sessionId: string | null): {
     if (key) clearDraft(key);
   }, [cancelPending, key]);
 
-  // The refs still hold the last session's draft until the effect above has seeded them.
+  // The refs still hold the last session's draft until the effect above has seeded them, which
+  // comes after the effects of the page inside.
   const typed = useCallback(
     () => (seededKey.current === key ? textRef.current : (initial.text ?? "")),
     [key, initial],
   );
+  const keep = useCallback(() => {
+    if (seededKey.current === key) persistNow();
+    else if (key && initial.text) saveDraft(key, initial);
+  }, [key, initial, persistNow]);
 
   return {
     initial,
@@ -169,6 +174,6 @@ export function useSessionDraft(sessionId: string | null): {
     onSkillsChange,
     discard,
     typed,
-    keep: persistNow,
+    keep,
   };
 }

@@ -199,20 +199,20 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     projectId,
   );
   const routed = draft ? null : heldSession.current;
+  // Until the page leaves the screen: pressing its row again, which the list handed the keyboard
+  // to, is not yet a wish to write in it. A page visited before is still there, and is sent here
+  // like any other.
+  const arrival = useRef({ sessionId: routeSessionId, sentHere: false });
+  const sentNow = cameAfterDelete(scope.location.state);
+  if (sentNow || arrival.current.sessionId !== routeSessionId)
+    arrival.current = { sessionId: routeSessionId, sentHere: sentNow };
   useEffect(() => {
-    if (routeSessionId !== null) return () => leftSession(routeSessionId);
-  }, [routeSessionId]);
-  // Asked once per conversation: pressing its row again, which the list handed the keyboard to,
-  // is not yet a wish to write in it.
-  const arrival = useRef({
-    sessionId: routeSessionId,
-    sentHere: cameAfterDelete(scope.location.state),
-  });
-  if (arrival.current.sessionId !== routeSessionId)
-    arrival.current = {
-      sessionId: routeSessionId,
-      sentHere: cameAfterDelete(scope.location.state),
+    if (routeSessionId === null) return undefined;
+    return () => {
+      leftSession(routeSessionId);
+      if (arrival.current.sessionId === routeSessionId) arrival.current.sentHere = false;
     };
+  }, [routeSessionId]);
   const lastOpen = useRef<string | null>(null);
   if (routed !== null) lastOpen.current = routed.sessionId;
   /** The routed conversation was on screen here, whether or not it still is. */

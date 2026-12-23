@@ -90,7 +90,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     if (!deletingSession) return;
     setDeletingBusy(true);
     const target = deletingSession;
-    const stay = leaveSession(target.sessionId);
+    const stay = activeSessionId === target.sessionId ? leaveSession(target.sessionId) : undefined;
     try {
       const answer = await api.deleteSession(target.sessionId);
       // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
@@ -122,7 +122,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
         navigate(pathAfterDelete([...byAgent.values()].flat(), target), { state: AFTER_DELETE });
       }
     } catch (e) {
-      stay();
+      stay?.();
       toastApiError(e);
     } finally {
       setDeletingBusy(false);
