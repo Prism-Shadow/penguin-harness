@@ -124,21 +124,25 @@ export function isWebPage(message: string | undefined): boolean {
 }
 
 /**
- * Whether a refusal is about something that its code gives another name: the address it came from
- * (a wrong key), an organization nobody has verified (a missing model), or one request above the
- * account's own limit (too many of them). Only the sentence says what to do about these.
+ * Whether a refusal is about something that its code gives another name: an organization nobody has
+ * verified (a missing model), or one request above the account's own limit (too many of them). Only
+ * the sentence says what to do about these.
  */
 export function namesOtherCause(message: string | undefined): boolean {
-  return /\bIP[ _]?(?:address|not|地址|白名单)|must be verified|request too large for[^\n]*\blimit\b/i.test(
-    message ?? "",
-  );
+  return /must be verified|request too large for[^\n]*\blimit\b/i.test(message ?? "");
+}
+
+/** Whether a refusal names the address the request came from, which its code may call a wrong key. */
+export function namesSender(message: string | undefined): boolean {
+  return /\bIP[ _]?(?:address|not|地址|白名单)/i.test(message ?? "");
 }
 
 /** What an SDK says itself when an answer held no sentence that it could read. */
 const SDK_WORDS =
   /^(?:status code \(no body\)|API error occurred\b|Unexpected Status or Content-Type\b)/i;
-/** The error code that core adds after a sentence without it. */
-const ADDED_CODE = / \([a-z]+(?:_[a-z]+)+\)$/;
+/** The error code that core adds after a sentence without it; the provider may name a field like that. */
+const ADDED_CODE =
+  / \([a-z]+(?:_[a-z]+)*_(?:error|exceeded|found|quota|denied|parameter|value|request|api_key|unsupported|failed|disabled|expired|reached|verification)\)$/;
 
 /**
  * The provider's sentence as a notice can show it, once and without a status, a code, a page or a

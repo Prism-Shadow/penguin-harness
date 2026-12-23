@@ -530,6 +530,20 @@ describe("a failed request", () => {
       "model",
       null,
     ],
+    [
+      "rate_limited",
+      "429 Too many requests from this IP address, please try again later.",
+      "Too many requests to DeepSeek right now",
+      "again",
+      null,
+    ],
+    [
+      "rejected",
+      "400 Remove the field (max_tokens)",
+      "DeepSeek refused this request (HTTP 400)",
+      "model",
+      "Remove the field (max_tokens)",
+    ],
     ["network", "408 Request timed out.", "DeepSeek took too long to answer", "again", null],
   ])("%s, %s: “%s”", (errorCode, message, what, fix, words) => {
     setActiveStrings(en);
