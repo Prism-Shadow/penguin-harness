@@ -9,6 +9,9 @@
  * - Given the App Center's tab in front, it opens there and the address stays the conversation's.
  * - Given a page in front of each panel, both come back where they were: two apps one after the
  *   other, or an app and the App Center.
+ * - Given another conversation is gone to and left again, both panels' pages are back with their own
+ *   conversation, and at no moment beside the other one. The same between two pages of one
+ *   conversation, each with panels of its own.
  * - Given a dock the person had put away, nothing opens until they open it.
  * - Given an app the App Center no longer lists, its tab stays, under its name, and says so.
  * - Given tabs of another Project, nothing opens.
@@ -36,7 +39,7 @@ import { usePageWorkspace, type Workspace } from "../src/lib/page-workspace-cont
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { PageSlot } from "../src/lib/page-slot";
 import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
-import type { OpenPage } from "../src/lib/page-layout";
+import { scopedChatId, type OpenPage } from "../src/lib/page-layout";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { useSessions } from "../src/state/sessions";
@@ -89,8 +92,12 @@ const catalog: OpenPage = {
 
 let workspace: Workspace;
 let sessions: ReturnType<typeof useSessions>;
+/** Each page that was drawn beside a conversation, by the conversation's page. */
+let pairs: Set<string>;
 function Probe() {
   workspace = usePageWorkspace()!;
+  const pair = sessionAppPair(workspace.layout);
+  if (pair) pairs.add(`${pair.session.id} ${pair.app.id}`);
   sessions = useSessions();
   return null;
 }
@@ -148,6 +155,7 @@ async function load(workbenches = [board]) {
 let seq = 0;
 beforeEach(() => {
   conversation = `kept-${seq++}`;
+  pairs = new Set();
   dock.setDockScope(conversation);
   setDockConversation({ sessionId: null, workspace: null, machineId: null });
 });
@@ -195,6 +203,36 @@ describe("a window that loads again on a conversation with tabs in its panel", (
     expect(pages.map(({ id }) => dock.isTabShown(dockPageKey(id)))).toEqual([true, true]);
     await run(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/chat");
+  });
+
+  it("has the pages of both panels back after another conversation, which gets none", async () => {
+    leftWith([boardPage, catalog]);
+    dock.moveTab(dockPageKey(catalog.id), "bottom");
+    const router = await load();
+    const here = () => [tabs("right"), tabs("bottom")];
+    const both = [boardPage, catalog].map(({ id }) => [dockPageKey(id)]);
+    await until(() => running() && workspace.layout.pages.some(({ id }) => id === catalog.id));
+    expect(here()).toEqual(both);
+
+    await run(() => router.navigate("/chat/other"));
+    await until(() => workspace.layout.visible[0] === "chat:other");
+    expect(here()).toEqual([[], []]);
+    await run(() => router.navigate(`/chat/${conversation}`));
+    await until(() => beside() !== null);
+    expect(here()).toEqual(both);
+    expect([...pairs].filter((pair) => pair.startsWith("chat:other"))).toEqual([]);
+  });
+
+  it("waits for its own page of the conversation, where that has two", async () => {
+    const own = scopedChatId(PROJECT_ID, null, conversation);
+    dock.setDockScope(conversation, own);
+    leftWith([catalog]);
+    dock.setDockScope(conversation);
+    const router = await load();
+    expect(beside()).toBe(null);
+    await run(() => router.navigate(`/chat/${conversation}?project=${PROJECT_ID}&machine=`));
+    await until(() => beside() === catalog.id);
+    expect([...pairs]).toEqual([`${own} ${catalog.id}`]);
   });
 
   it("opens nothing while the dock is put away", async () => {

@@ -27,6 +27,8 @@
  *   has risen or come meanwhile shows once the pointer has left the sidebar, and what was archived
  *   elsewhere goes then. The search finds a conversation that still waits.
  * - A row that rises from the top of a scrolled list leaves the others where they are.
+ * - A conversation opened from elsewhere shows its row, as its folder opens or in one step without
+ *   motion, whatever stands below that folder.
  */
 import { test, expect, request } from "@playwright/test";
 import { mkdir, mkdtemp } from "node:fs/promises";
@@ -581,6 +583,7 @@ const openRow = (page) =>
       row: row.textContent,
       above: Math.round(box.top - Math.max(...heads.map((head) => head.bottom))),
       below: Math.round(view.bottom - box.bottom),
+      inView: Math.round(box.top - view.top),
       scrolled: list.scrollTop,
     };
   });
@@ -615,7 +618,7 @@ test("a conversation opened from elsewhere shows its row, and a click moves noth
   expect(await places(page)).toEqual(before);
 });
 
-test("a conversation found by the search shows its row in one step", async ({ page }) => {
+test("a conversation found by the search shows its row as its folder opens", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 });
   await openList(page);
   const folder = sidebarOf(page).getByRole("button", { name: "many", exact: true });
@@ -627,15 +630,19 @@ test("a conversation found by the search shows its row in one step", async ({ pa
   await palette.getByRole("combobox").pressSequentially(OLDEST);
   const found = palette.getByRole("option", { name: OLDEST }).first();
   await expect(found).toBeVisible();
-  // Every place the list is drawn at from here on.
+  // From here on, for every painted frame: where the list is, and whether the folder is opening.
   await page.evaluate(() => {
     const list = document.querySelector('[data-sidebar="content"]');
-    globalThis.stops = [list.scrollTop];
-    const look = () => {
-      if (list.scrollTop !== globalThis.stops.at(-1)) globalThis.stops.push(list.scrollTop);
-      requestAnimationFrame(look);
+    const frames = (globalThis.frames = []);
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const opening = list
+        .getAnimations({ subtree: true })
+        .some((a) => a.transitionProperty === "height" && a.playState === "running");
+      frames.push({ top: list.scrollTop, opening });
+      requestAnimationFrame(() => channel.port2.postMessage(0));
     };
-    requestAnimationFrame(look);
+    channel.port2.postMessage(0);
   });
   await found.click();
   await expect(folder).toHaveAttribute("aria-expanded", "true");
@@ -644,7 +651,79 @@ test("a conversation found by the search shows its row in one step", async ({ pa
   expect(shown.row).toContain(OLDEST);
   expect(shown.above).toBeGreaterThanOrEqual(0);
   await page.waitForTimeout(700);
-  expect(await page.evaluate(() => globalThis.stops)).toHaveLength(2);
+  const frames = await page.evaluate(() => globalThis.frames);
+  const [from, to] = [frames[0].top, frames.at(-1).top];
+  expect(to).toBeGreaterThan(from);
+  const between = ({ top }) => top > from && top < to;
+  expect(
+    frames.some((frame) => frame.opening && between(frame)),
+    "on its way with the folder",
+  ).toBe(true);
+  expect(
+    frames.filter((frame) => !frame.opening && between(frame)),
+    "a stop of its own",
+  ).toEqual([]);
+  const tops = frames.map(({ top }) => top);
+  expect(tops, "never back").toEqual([...tops].sort((a, b) => a - b));
+});
+
+test("without motion too a conversation in a closed folder shows its row", async ({ page }) => {
+  test.setTimeout(180_000);
+  // A folder with more of the list below it, which the reader sees before it opens.
+  const who = `listbelow${process.pid}`;
+  const api = await request.newContext();
+  await provisionAndLogin(api, who, P);
+  await setAccountPrefs(api, { lang: "zh", textSize: "m" });
+  const projectId = await projectOf(api);
+  const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
+  const add = async (folder) => {
+    const res = await api.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
+      data: { workspace: join(root, folder) },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return (await res.json()).session.sessionId;
+  };
+  const ids = {};
+  for (const folder of ["low", "middle", "opens"]) {
+    await mkdir(join(root, folder));
+    ids[folder] = [];
+    for (let i = 0; i < FIRST_PAGE + 2; i++) ids[folder].push(await add(folder));
+  }
+  // The one that stays open is in the folder on top, so nothing has to come into view for it.
+  await mkdir(join(root, "top"));
+  const here = await add("top");
+  await api.dispose();
+
+  await login(page.request, who, P);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const folder = sidebarOf(page).getByRole("button", { name: "opens", exact: true });
+  const [last, first] = [ids.opens[0], ids.opens.at(-1)];
+  for (const size of [
+    { width: 1280, height: 560 },
+    { width: 1440, height: 900 },
+  ])
+    for (const [which, id] of Object.entries({ first, last }))
+      for (const from of ["the top", "the end"]) {
+        await page.setViewportSize(size);
+        await page.goto(`${BASE}/chat/${here}`);
+        await expect(rowsOf(page).first()).toBeVisible();
+        if ((await folder.getAttribute("aria-expanded")) === "true") await folder.click();
+        await expect(folder).toHaveAttribute("aria-expanded", "false");
+        await page.locator('[data-sidebar="content"]').evaluate((list, end) => {
+          list.scrollTop = end ? list.scrollHeight : 0;
+        }, from === "the end");
+        // Longer than the list takes a scroll for one that goes on.
+        await page.waitForTimeout(700);
+        await openElsewhere(page, id);
+        await expect(folder).toHaveAttribute("aria-expanded", "true");
+        await page.waitForTimeout(500);
+        const shown = await openRow(page);
+        const at = `the ${which} one from ${from}, ${size.width}x${size.height}`;
+        expect.soft(shown.row, at).not.toBeNull();
+        expect.soft(shown.above, `${at}: under the heads`).toBeGreaterThanOrEqual(0);
+        expect.soft(shown.inView, `${at}: under the list's top`).toBeGreaterThanOrEqual(0);
+        expect.soft(shown.below, `${at}: over the list's end`).toBeGreaterThan(20);
+      }
 });
 
 test("the list stays where the reader is scrolling it", async ({ page }) => {

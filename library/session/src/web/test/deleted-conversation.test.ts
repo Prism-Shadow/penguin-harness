@@ -6,6 +6,8 @@
  * - Deleted in another window: the page stays at its address and says that the conversation was
  *   deleted; what was typed is in a box with the keyboard, where typing goes on. It is there after
  *   a reload too, and nothing is sent.
+ * - Messages a stopped run left: one that came back into the box is there once, one that is not this
+ *   person's is not offered, and one that could not be read yet is there with the words.
  * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft. The page
  *   it came from is kept while it is off the screen: shown again, it has neither words nor files.
  * - A message whose answer never came was handed to another Agent, and began a conversation there:
@@ -54,7 +56,8 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { apiError, json } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
 import {
   loadDraft,
   saveDraft,
@@ -70,6 +73,8 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
 });
 
 const TYPED = "half a sentence about the harbour";
+/** Messages a stopped run left, by what the server answers this person about them. */
+const LEFT = { mine: "gulls first", theirs: "somebody else's plan", unread: "then the tide" };
 const USER = ADMIN_ME.user.userId;
 
 let world: DraftWorld;
@@ -159,10 +164,18 @@ function goneWithAFile() {
 beforeEach(async () => {
   localStorage.clear();
   world = draftWorld({
-    extra: ({ path }) =>
-      path === "/api/sessions/session-2/sent/k"
-        ? json({ taken: { sessionId: "session-2" }, keptMs: 3_600_000 })
-        : undefined,
+    extra: ({ path, method }) => {
+      if (path === "/api/sessions/session-2/sent/k") {
+        return json({ taken: { sessionId: "session-2" }, keptMs: 3_600_000 });
+      }
+      const left = path.split("/api/sessions/session-1/steer/")[1];
+      if (left === undefined) return undefined;
+      if (left === "theirs") return apiError(409, "not_pending");
+      if (left === "unread") return apiError(500, "internal");
+      return method === "GET"
+        ? json({ text: LEFT.mine, images: [], files: [] })
+        : new Response(null, { status: 204 });
+    },
   });
   for (let i = 0; i < 2; i++) {
     await fetch(`/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/sessions`, {
@@ -207,6 +220,24 @@ describe("a conversation that goes while it is open", () => {
       expect(kept()).toBe(whole);
     }
     expect(address()).toBe("/chat/session-1");
+  });
+
+  it("has a message a stopped run left once, and none of another person", async () => {
+    await type(box()!, TYPED);
+    const left = Object.entries(LEFT).map(([id, text]) => ({ id, text, images: 0, files: 0 }));
+    const path = socketWorld.streams.find((s) => s.path.includes("session-1/stream"))!.path;
+    await run(() =>
+      socketWorld.push(path, {
+        type: "task_state",
+        state: "idle",
+        queued: 0,
+        returnedSteering: left,
+      }),
+    );
+    await waitFor(() => box()!.value === `${LEFT.mine}\n${TYPED}`);
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    expect(kept()).toBe(`${LEFT.unread}\n\n${LEFT.mine}\n${TYPED}`);
   });
 
   it("starts a new chat with what was typed, unsent", async () => {

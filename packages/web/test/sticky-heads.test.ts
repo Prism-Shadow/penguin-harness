@@ -51,7 +51,7 @@ async function list() {
       createElement(
         "div",
         { key: "list" },
-        createElement(StickyHeads, { letGoRef: { current: null } }),
+        createElement(StickyHeads, { heldRef: { current: null } }),
         box(
           "section",
           {},

@@ -9,6 +9,8 @@
  *   that stays; a refusal takes away the mark and nothing else.
  * - Given a newer message is on its way from the draft by then, the older one's answer changes
  *   nothing.
+ * - Given the draft took in a message the server handed back and still offers, it stays named there
+ *   when the draft is sent, whether the page is there or gone.
  * - Given two pages with the same draft, a message from either goes out under one key, until it was
  *   sent or the box was emptied: what is written then is another draft.
  * - Given another window sent the message both show, this page is told once it left the draft
@@ -93,6 +95,17 @@ describe("a message on its way out of a conversation's draft", () => {
     answer(draft());
     expect(stored()).toMatchObject(left);
     expect(stored().sending).toBeUndefined();
+  });
+
+  it.each(["there", "gone"])("names a returned message as sent, its page %s", async (where) => {
+    const draft = await page();
+    draft().takeBack("returned", "fix");
+    draft().markSending(sendingMark(sent, { body: "fix" }));
+    if (where === "gone") await unmountAll();
+    draft().discard(sent);
+    expect(stored()).toMatchObject({ sentOn: ["returned"] });
+    expect(stored().tookBack).toBeUndefined();
+    expect(draft().whereIs("returned")).toBe("sent");
   });
 
   it("changes nothing once a newer message is on its way", async () => {

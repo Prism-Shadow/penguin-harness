@@ -161,8 +161,11 @@ describe("a new conversation's first send", () => {
     const world = draftWorld();
     const router = await draftReady("Look at the build");
     world.hold("create");
-    await click(send());
-    await click(send());
+    // The same button both times: it says that the message waits once that has taken a moment.
+    const pressed = send();
+    await click(pressed);
+    await click(pressed);
+    expect(pressed.isConnected).toBe(true);
     world.release();
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(world.creates()).toHaveLength(1);

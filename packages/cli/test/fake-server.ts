@@ -57,6 +57,8 @@ export interface FakeSessionState {
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
+  /** The disk refuses some of its records (`SessionInfo.unsaved`). */
+  unsaved?: { reason: string; since: string };
   /** Bodies of every POST /tasks, in order. */
   tasks: Json[];
   /** What the Session took as steering, in order: POST /steer bodies, and `{ text }` of a task POST it steered with (`steerIfBusy`). */
@@ -670,6 +672,7 @@ export class FakeServer {
       archived: s.archived,
       ...(s.source !== undefined ? { source: s.source } : {}),
       ...(s.client !== undefined ? { client: s.client } : {}),
+      ...(s.unsaved !== undefined ? { unsaved: s.unsaved } : {}),
     };
   }
 
