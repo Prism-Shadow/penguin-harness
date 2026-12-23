@@ -170,6 +170,57 @@ async function moreBehind(rl: Interface): Promise<boolean> {
 /** What was typed at a question: a line, the first line of a paste, or neither because the input ended or Ctrl-C closed it. */
 type Typed = { line: string; pasted: boolean } | null;
 
+/** What a pipe has sent past the answers read so far: its next line answers the next question. */
+const unread = new WeakMap<NodeJS.ReadableStream, string>();
+
+/** Shows `prompt` and reads the next line of a pipe or a file; null when there is none, or on Ctrl-C. */
+function readPiped(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  prompt: string,
+): Promise<string | null> {
+  output.write(prompt);
+  let text = unread.get(input) ?? "";
+  // Node reads a pipe on after `pause()`, and one that its writer keeps open would hold the process
+  // past the end of the command: it counts only while a question is open.
+  const hold = input as Partial<Pick<ReadStream, "ref" | "unref">>;
+  return new Promise((resolve) => {
+    const finish = (line: string | null): void => {
+      if (activePromptDeny === deny) activePromptDeny = null;
+      input.off("data", read).off("end", end).off("close", end).pause();
+      hold.unref?.();
+      unread.set(input, text);
+      resolve(line);
+    };
+    /** Takes the line that is there whole. */
+    const next = (): boolean => {
+      const at = text.indexOf("\n");
+      if (at === -1) return false;
+      const line = text.slice(0, at);
+      text = text.slice(at + 1);
+      finish(line);
+      return true;
+    };
+    const read = (chunk: Buffer | string): void => {
+      text += chunk.toString();
+      next();
+    };
+    // The last line may come without its line break.
+    const end = (): void => {
+      const line = text === "" ? null : text;
+      text = "";
+      finish(line);
+    };
+    const deny = (): void => finish(null);
+    if (next()) return;
+    if (hasEnded(input)) return end();
+    activePromptDeny = deny;
+    hold.ref?.();
+    input.setEncoding("utf8");
+    input.on("data", read).on("end", end).on("close", end).resume();
+  });
+}
+
 /** Shows `prompt` and reads what is typed at it. The readline instance is closed after reading. */
 function readTyped(
   input: NodeJS.ReadableStream,
@@ -177,10 +228,6 @@ function readTyped(
   prompt: string,
 ): Promise<Typed> {
   const rl = createInterface({ input, output });
-  // Once answered, a pipe that its writer keeps open is read on behind `rl.close()`, and would hold
-  // the process past the end of the command: it counts only while a question is open.
-  const hold = input as Partial<Pick<ReadStream, "ref" | "unref">>;
-  hold.ref?.();
   return new Promise<Typed>((resolve) => {
     // Only the first of these counts; closing the readline after a line comes back here.
     const finish = (typed: Typed): void => {
@@ -196,11 +243,9 @@ function readTyped(
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
       // this; this is a defensive check), don't clobber someone else's deny hook.
       if (activePromptDeny === deny) activePromptDeny = null;
-      hold.unref?.();
       resolve(null);
     });
     rl.question(prompt, (line) => {
-      if (!isTerminal(input)) return finish({ line, pasted: false });
       void moreBehind(rl).then((pasted) => {
         // What follows is written on a row of its own, not behind the end of the paste.
         if (pasted && rl.line !== "") output.write("\n");
@@ -232,10 +277,14 @@ export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
   try {
+    if (!isTerminal(input)) {
+      const bareEnter = bareEnterOn(input);
+      const line = await readPiped(input, output, t.approvePrompt(bareEnter));
+      if (line === null) return "deny";
+      return answerFrom(input, line, bareEnter) ?? "deny";
+    }
     for (let bareEnter = bareEnterOn(input); ; bareEnter = "ask") {
-      if (!hasEnded(input) && isTerminal(input) && (await dropTypeAhead(input as ReadStream))) {
-        return "deny";
-      }
+      if (!hasEnded(input) && (await dropTypeAhead(input as ReadStream))) return "deny";
       // A stream that ended under an earlier question says so only once: a new readline on it
       // would wait for an end that has already been.
       if (hasEnded(input)) return "deny";

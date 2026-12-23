@@ -160,6 +160,18 @@ describe("promptApproval", () => {
 });
 
 describe("promptApproval on a pipe", () => {
+  it("takes one line for each question, however the lines arrive", async () => {
+    const input = new PassThrough();
+    const ask = () => promptApproval({ input, output: collector().stream, t });
+    // Three answers at once, the last without its line break and in two pieces.
+    input.write("y\nok\ny\r\n\u6279");
+    expect([await ask(), await ask(), await ask()]).toEqual(["allow", "deny", "allow"]);
+    const last = ask();
+    input.end("\u51c6");
+    expect(await last).toBe("allow");
+    expect(await ask()).toBe("deny");
+  });
+
   it("lets go of a pipe that stays open once the question is answered, each time", async () => {
     let held = true;
     const pipe = Object.assign(new PassThrough(), {
