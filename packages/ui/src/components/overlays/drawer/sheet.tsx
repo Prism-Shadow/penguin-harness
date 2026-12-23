@@ -272,7 +272,7 @@ export function Sheet({
     <div className="fixed inset-0 z-modal" role="dialog" aria-modal="true" aria-label={title}>
       <div
         ref={scrimRef}
-        // ui-scrim: the dimmed layer behind the sheet; a theme may blur the page through it.
+        // ui-scrim: the dimmed layer behind the sheet.
         className={`ui-scrim absolute inset-0 bg-[var(--ui-overlay-backdrop)] ${reduced ? "anim-fade" : ""}`}
         style={{ opacity: 0 }}
         onPointerDown={() => onClose()}
