@@ -53,6 +53,10 @@ const FIGURE_WIDTH = 9;
 const labelRoom = (value: number | null | undefined) =>
   typeof value === "number" ? LABEL_GAP + figure(value).length * FIGURE_WIDTH + 4 : 0;
 
+/** What a name under the axis takes, at the most: a CJK character is as wide as the type. */
+const nameWidth = (name: string) =>
+  [...name].reduce((sum, char) => sum + (char > "\u2e80" ? AXIS_FONT + 1 : 8.5), 0);
+
 export interface ScoreSeries {
   name: string;
   score: FloeEvolutionScore;
@@ -134,31 +138,34 @@ export function ScoreChart({
     [versions, series, t],
   );
 
+  // The outer values stand outside their points. In a narrow card the outer columns move in, so
+  // that the first value stays clear of the axis and the last one of the edge.
+  const end = versions.length - 1;
+  const half = (width - PAD_LEFT) / versions.length / 2;
+  const first = PAD_LEFT + Math.max(half, labelRoom(lead.score.values[0]));
+  const last = width - Math.max(half, labelRoom(lead.score.values[end]));
+  const column = end > 0 ? (last - first) / end : width;
+  // Where the names of two columns would meet, an attempt goes by its short one.
+  const crowded = versions.some(
+    ({ name }, i) => i > 0 && (nameWidth(name) + nameWidth(versions[i - 1]!.name)) / 2 + 6 > column,
+  );
+  const axisNames = versions.map(({ name, rejected }, i) =>
+    crowded && rejected
+      ? t.evolution.attemptShort(versions.slice(0, i + 1).filter((v) => v.rejected).length)
+      : name,
+  );
+
   // On a phone the longer note of a language would run into the next column's; the hollow points
   // and the table's headings say it there.
   const noteWidth = [...t.evolution.notAdopted].length * NOTE_CHAR;
-  const noted =
-    versions.some(({ rejected }) => rejected) && width / versions.length > noteWidth
-      ? NOTE_LINE
-      : 0;
+  const noted = versions.some(({ rejected }) => rejected) && column > noteWidth ? NOTE_LINE : 0;
   const height = HEIGHT + noted;
   const cells = makeRangeGeom(versions.length, 0, TOP, width, 12, {
     h: height,
     padL: PAD_LEFT,
     padB: PAD_B + noted,
   });
-  // The outer values stand outside their points. In a narrow card the outer columns move in, so
-  // that the first value stays clear of the axis and the last one of the edge.
-  const end = versions.length - 1;
-  const geom = {
-    ...cells,
-    x: (i: number) =>
-      i === 0
-        ? Math.max(cells.x(0), PAD_LEFT + labelRoom(lead.score.values[0]))
-        : i === end
-          ? Math.min(cells.x(i), width - labelRoom(lead.score.values[i]))
-          : cells.x(i),
-  };
+  const geom = { ...cells, x: (i: number) => (end > 0 ? first + column * i : cells.x(i)) };
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -178,10 +185,10 @@ export function ScoreChart({
             inspectable
             axisFont={AXIS_FONT}
           >
-            {versions.map(({ name, rejected }, i) => (
+            {versions.map(({ rejected }, i) => (
               <g key={i}>
                 <ChartAxis x={geom.x(i)} y={height - noted - 6} anchor="middle" size={AXIS_FONT}>
-                  {name}
+                  {axisNames[i]}
                 </ChartAxis>
                 {rejected && noted > 0 && (
                   <ChartAxis x={geom.x(i)} y={height - 6} anchor="middle" size={AXIS_FONT}>

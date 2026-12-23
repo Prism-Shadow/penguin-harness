@@ -70,6 +70,8 @@ export interface FloeStrings {
     outOf: (max: string) => string;
     /** Under the name of an attempt that never became a version. */
     notAdopted: string;
+    /** An attempt under a narrow chart, where its whole name has no room. */
+    attemptShort: (n: number) => string;
     /** Over the attempts that were turned down, each with its reason. */
     whyNot: string;
     /** Under the score: the version it belongs to ran them, and how many held before. */
@@ -166,6 +168,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       change: "Change",
       outOf: (max) => `of ${max}`,
       notAdopted: "not adopted",
+      attemptShort: (n) => `Try ${n}`,
       whyNot: "Why not adopted",
       trials: (passed, total, before) =>
         `${passed} of ${total} trials passed${before === undefined ? "" : `, ${before} before`}`,
@@ -253,6 +256,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       change: "变化",
       outOf: (max) => `满分 ${max}`,
       notAdopted: "未采用",
+      attemptShort: (n) => `尝试 ${n}`,
       whyNot: "未采用的原因",
       trials: (passed, total, before) =>
         `${total} 道测试通过 ${passed} 道${before === undefined ? "" : `，原来 ${before} 道`}`,

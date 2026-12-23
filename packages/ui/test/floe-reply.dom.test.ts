@@ -409,6 +409,12 @@ describe("the chart of a self-evolution report", () => {
         const [value] = page().querySelectorAll('[data-part="label"]');
         const axis = [...page().querySelectorAll('[data-part="axis"][text-anchor="end"]')];
         const right = Math.max(...axis.map((el) => Number(el.getAttribute("x"))));
+        // The names under neighbouring columns stay apart, 8 px at the most for a character.
+        const names = [...page().querySelectorAll('[data-part="axis"][text-anchor="middle"]')].map(
+          (el) => ({ x: Number(el.getAttribute("x")), half: el.textContent!.length * 4 }),
+        );
+        for (const [i, name] of names.slice(1).entries())
+          expect(name.x - name.half).toBeGreaterThan(names[i]!.x + names[i]!.half);
         // 9 px holds a figure in every theme's face at this size.
         expect(Number(value!.getAttribute("x")) - value!.textContent!.length * 9).toBeGreaterThan(
           right,

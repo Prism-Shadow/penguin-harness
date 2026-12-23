@@ -143,6 +143,12 @@ test("a report's evidence is one key press away", async ({ page }) => {
   const report = block(page, "Evolution");
   await expect(report).toContainText("v5", { timeout: 30_000 });
   await expect(report).not.toContainText("Used the statewide floor");
+  // Copied, the reply is whole: what the card keeps closed is in the text.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "复制回复" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("Used the statewide floor");
+  expect(copied).toContain("Amount owed");
   await report.getByRole("button", { name: "详情" }).press("Enter");
   await expect(report).toContainText("Used the statewide floor");
   await expect(report.getByRole("table")).toContainText("Amount owed");
