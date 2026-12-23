@@ -251,7 +251,7 @@
   }
 
   .pk-alert-dialog-content {
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-(--dialog-pad) not-data-has-media:pt-(--dialog-top) data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--dialog-pad:--spacing(6)] [--dialog-top:--spacing(5)] [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:var(--dialog-pad)] motion-modal;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-(--dialog-pad) not-data-has-media:pt-(--dialog-top) max-w-[min(var(--container-xs),calc(100%-2rem))] data-[size=default]:sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--dialog-pad:--spacing(6)] [--dialog-top:--spacing(5)] [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:var(--dialog-pad)] motion-modal;
   }
 
   .pk-alert-dialog-header {
