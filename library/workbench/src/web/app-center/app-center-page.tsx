@@ -1151,7 +1151,7 @@ export function AppCenterPage() {
                   onClick={() => {
                     setRestoring(false);
                     saveLayout(null);
-                    offerUndo(S.appCenter.done.restored, () => saveLayout(layout));
+                    hides.moved(offerUndo(S.appCenter.done.restored, () => saveLayout(layout)));
                   }}
                 >
                   {S.appCenter.restoreConfirm}

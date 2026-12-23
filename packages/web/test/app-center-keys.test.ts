@@ -78,10 +78,13 @@ const GROUPED: AppCenterLayout = {
 };
 
 let server: ReturnType<typeof agentServer>;
-async function open(layout: AppCenterLayout | null = null) {
+async function open(
+  layout: AppCenterLayout | null = null,
+  apps = ["alpha", "beta", "gamma", "delta"],
+) {
   setActiveStrings(en);
   server = agentServer(undefined, {
-    workbenches: ["alpha", "beta", "gamma", "delta"].map(workbench),
+    workbenches: apps.map(workbench),
     unavailable: { agents: [], apps: [] },
     ...(layout !== null ? { appCenterLayout: layout } : {}),
   });
@@ -96,7 +99,8 @@ async function open(layout: AppCenterLayout | null = null) {
 
 const item = (id: string) => document.querySelector<HTMLLIElement>(`li[data-app="${key(id)}"]`)!;
 const card = (id: string) => item(id).querySelector<HTMLElement>("button")!;
-const group = () => document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!;
+const group = (id = "f1") =>
+  document.querySelector<HTMLElement>(`li[data-folder="${id}"] > button`)!;
 /** The grid's own items, in order: a group as its name. */
 const shown = () =>
   [
@@ -255,6 +259,44 @@ it("keeps the group when the server refuses to hide either of its two apps", asy
   await waitFor(() => shown().includes("Work"));
   expect(shown()).toEqual(["alpha", "Work", "delta"]);
   expect(server.appCenterLayout()).toEqual(GROUPED);
+});
+
+it("keeps the group when the default order is restored before the server refuses the hiding", async () => {
+  await open(GROUPED);
+  await click(group());
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => !shown().includes("Work"));
+  // The empty space of the grid has a menu of its own.
+  await fromMenu(item("delta").closest("ul")!.parentElement!, en.appCenter.menu.restoreDefault);
+  await click(button(en.appCenter.restoreConfirm));
+  await settle();
+  server.refuseNext(500, "internal", "disk full");
+  slow.release();
+  await waitFor(() => shown().includes("Work"));
+  expect(server.appCenterLayout()).toEqual(GROUPED);
+  // Its Undo went too: it would store the page without the group.
+  await waitForMotion(() => !says(en.appCenter.done.restored));
+});
+
+it("keeps a refused hiding's group when a later hiding is undone", async () => {
+  const [alpha, work, delta] = GROUPED.items;
+  const play = { type: "folder", id: "f2", name: "Play", apps: [key("eps"), key("zeta")] } as const;
+  const both: AppCenterLayout = { v: 1, items: [alpha!, work!, delta!, play] };
+  await open(both, ["alpha", "beta", "gamma", "delta", "eps", "zeta"]);
+  await click(group());
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => group() === null);
+  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
+  await click(group("f2"));
+  await pressOn(card("eps"), "Delete");
+  server.refuseNext(500, "internal", "disk full");
+  slow.release();
+  await settle();
+  await undo();
+  await waitFor(() => group("f2") !== null);
+  expect(server.appCenterLayout()).toEqual(both);
 });
 
 it("keeps a move made after a hiding was undone, when that hiding is refused in the end", async () => {
