@@ -479,6 +479,8 @@ function SlashList({
             onMouseDown={(e) => e.preventDefault()}
             onSelect={() => onRun(i)}
             aria-busy={item.busy || undefined}
+            // An entry acts and is never checked: the words take the check mark's room.
+            className="[&>.pk-command-item-indicator]:hidden"
             ref={i === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
