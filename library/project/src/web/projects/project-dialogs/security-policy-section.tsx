@@ -21,6 +21,7 @@ import {
   SegmentedItem,
   Skeleton,
   Spinner,
+  useFieldReturnFocus,
 } from "@prismshadow/penguin-kit";
 import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
@@ -107,6 +108,7 @@ export function RuleEditor({
   // Checked on Apply (the kit's Forms pattern); after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
   const ids = useId();
+  useFieldReturnFocus();
   const nameError =
     submitted && name.trim() === "" ? S.project.commandPolicyRuleNameRequired : undefined;
   const patternError =
