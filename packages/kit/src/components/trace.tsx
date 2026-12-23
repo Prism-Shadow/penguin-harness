@@ -76,8 +76,17 @@ let sharedMetaWrapRO: ResizeObserver | null = null
 let sharedMetaWrapROImpl: typeof ResizeObserver | null = null
 let sharedMetaWrapFontsAttached = false
 
-function updateMetaWrap(line: HTMLElement) {
-  if (!line.isConnected || line.getClientRects().length === 0) return
+/** What a pass finds out about a line, before anything is written to it. */
+type MetaWrap = {
+  line: HTMLElement
+  hasTarget: boolean
+  hasMeta: boolean
+  hasLeadIcon: boolean
+  wrap: boolean
+  group: HTMLElement | null
+}
+
+function readMetaWrap(line: HTMLElement): MetaWrap {
   const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
   const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
   const firstChild = line.firstElementChild
@@ -86,9 +95,10 @@ function updateMetaWrap(line: HTMLElement) {
       (firstChild.classList.contains("pk-trace-icon") ||
         firstChild.querySelector(':scope > [data-slot="trace-icon"]') !== null)
   )
-  const groupCollapsible = isGroupHead(line)
+  const group = isGroupHead(line)
     ? line.closest<HTMLElement>('[data-slot="trace-collapsible"]')
     : null
+  const found = { line, hasTarget: target !== null, hasMeta: meta !== null, hasLeadIcon, wrap: false, group }
   let yielding: HTMLElement | null = null
   let keep = Number.NaN
   let endCut = false
@@ -97,27 +107,14 @@ function updateMetaWrap(line: HTMLElement) {
     const cut = target.querySelector<HTMLElement>("[data-slot=truncate]")
     keep = Number(cut?.dataset.keep)
     endCut = cut?.dataset.position === "end"
-  } else if (meta && groupCollapsible) {
+  } else if (meta && group) {
     yielding = line.querySelector<HTMLElement>(":scope > .pk-trace-title")
     if (yielding) keep = textExtent(yielding)
   }
-  const hasTargetNow = target !== null
-  const hasMetaNow = meta !== null
-  if (!yielding || !meta || !(keep > 0)) {
-    if (line.hasAttribute("data-has-target") !== hasTargetNow) line.toggleAttribute("data-has-target", hasTargetNow)
-    if (line.hasAttribute("data-has-meta") !== hasMetaNow) line.toggleAttribute("data-has-meta", hasMetaNow)
-    if (line.hasAttribute("data-has-lead-icon") !== hasLeadIcon) line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
-    if ("metaWrap" in line.dataset) delete line.dataset.metaWrap
-    if (groupCollapsible?.hasAttribute("data-head-meta-wrap")) groupCollapsible.removeAttribute("data-head-meta-wrap")
-    return
-  }
-  const wrapped = "metaWrap" in line.dataset
-  if (wrapped) delete line.dataset.metaWrap
-  const room = line.clientWidth
+  if (!yielding || !meta || !(keep > 0)) return found
   const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
   const fixed: number[] = []
-  for (let i = 0; i < line.children.length; i++) {
-    const child = line.children[i]
+  for (const child of line.children) {
     if (
       child instanceof HTMLElement &&
       child !== yielding &&
@@ -127,17 +124,34 @@ function updateMetaWrap(line: HTMLElement) {
       fixed.push(child.getBoundingClientRect().width)
     }
   }
-  const wrap = metaWraps({ room, gap, fixed, keep, endCut })
-  if (line.hasAttribute("data-has-target") !== hasTargetNow) line.toggleAttribute("data-has-target", hasTargetNow)
-  if (line.hasAttribute("data-has-meta") !== hasMetaNow) line.toggleAttribute("data-has-meta", hasMetaNow)
-  if (line.hasAttribute("data-has-lead-icon") !== hasLeadIcon) line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
-  if (wrap) line.dataset.metaWrap = ""
-  else if (wrapped) delete line.dataset.metaWrap
-  groupCollapsible?.toggleAttribute("data-head-meta-wrap", wrap)
+  return { ...found, wrap: metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut }) }
+}
+
+/** Sets a presence flag, touching the element only when it changes. */
+function setFlag(el: HTMLElement | null, name: string, on: boolean) {
+  if (el && el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
+}
+
+/**
+ * All the lines of a pass together: every line is read before one is written. Line by line, each
+ * line's flags would have the browser lay the page out again for the next one's widths, a hundred
+ * times over as a long run of steps opens.
+ */
+function updateMetaWrap(lines: Iterable<HTMLElement>) {
+  const shown = [...lines].filter((line) => line.isConnected && line.getClientRects().length > 0)
+  // The widths are read on one line, whatever the last pass decided.
+  for (const line of shown) setFlag(line, "data-meta-wrap", false)
+  for (const { line, hasTarget, hasMeta, hasLeadIcon, wrap, group } of shown.map(readMetaWrap)) {
+    setFlag(line, "data-has-target", hasTarget)
+    setFlag(line, "data-has-meta", hasMeta)
+    setFlag(line, "data-has-lead-icon", hasLeadIcon)
+    setFlag(line, "data-meta-wrap", wrap)
+    setFlag(group, "data-head-meta-wrap", wrap)
+  }
 }
 
 function onMetaWrapFonts() {
-  for (const line of metaWrapLines) updateMetaWrap(line)
+  updateMetaWrap(metaWrapLines)
 }
 
 function getSharedMetaWrapRO(): ResizeObserver | null {
@@ -146,14 +160,9 @@ function getSharedMetaWrapRO(): ResizeObserver | null {
     sharedMetaWrapRO?.disconnect()
     sharedMetaWrapROImpl = ResizeObserver
     sharedMetaWrapRO = new ResizeObserver((entries) => {
-      if (!entries) {
-        for (const line of metaWrapLines) updateMetaWrap(line)
-        return
-      }
-      for (let i = 0; i < entries.length; i++) {
-        const el = entries[i]?.target
-        if (el instanceof HTMLElement && metaWrapLines.has(el)) updateMetaWrap(el)
-      }
+      updateMetaWrap(
+        entries ? entries.map((entry) => entry.target as HTMLElement).filter((el) => metaWrapLines.has(el)) : metaWrapLines
+      )
     })
   }
   return sharedMetaWrapRO
@@ -165,11 +174,11 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: bo
     if (!line || typeof ResizeObserver === "undefined") return
     const hasNativeRO = String(ResizeObserver).includes("[native code]")
     if (!hasNativeRO) {
-      updateMetaWrap(line)
-      const observer = new ResizeObserver(() => updateMetaWrap(line))
+      updateMetaWrap([line])
+      const observer = new ResizeObserver(() => updateMetaWrap([line]))
       observer.observe(line)
       const fonts = document.fonts
-      const onFonts = () => updateMetaWrap(line)
+      const onFonts = () => updateMetaWrap([line])
       fonts?.addEventListener?.("loadingdone", onFonts)
       return () => {
         observer.disconnect()
