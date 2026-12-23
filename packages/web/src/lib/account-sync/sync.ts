@@ -100,8 +100,10 @@ interface SyncState {
   marks: Map<string, string>;
   /** Saves put off while a message is on its way out of the draft: since when, and until when. */
   putOff: Map<string, { since: number; until: number }>;
-  /** Drafts that were changed elsewhere and not read here since. */
-  behind: Set<string>;
+  /** Where this page's edit of a draft began, should another window have cleared that away. */
+  begun: Map<string, string | null>;
+  /** Drafts that were changed elsewhere and not read here since: the mark of the last change. */
+  behind: Map<string, string | null>;
   readTimer: ReturnType<typeof setTimeout> | null;
   /** Whether drafts that arrive now may still be written into the cache (before the app renders). */
   draftsOpen: boolean;
@@ -211,17 +213,23 @@ function writeJournal(s: SyncState, change?: (journal: Journal) => void): void {
 
 /** A cached draft's text as the account holds it; null for none, and for one that is no JSON. */
 function jsonOf(cached: string | null): string | null {
-  const value = cached === null ? undefined : accountValueOf(cached);
-  return value === undefined ? null : JSON.stringify(value);
+  const value = cached === null ? null : accountValueOf(cached);
+  return value == null ? null : JSON.stringify(value);
 }
 
-/** The account holds `json` of the draft `key` now. What was typed here since began at that. */
-function accountHolds(s: SyncState, key: string, json: string | null): void {
-  s.marks.set(key, draftMark(json));
+/**
+ * The account holds `json` of the draft `key` now, and the cache `cached`. What was typed here
+ * since began at that.
+ */
+function accountHolds(s: SyncState, key: string, json: string | null, cached: string | null): void {
+  const mark = draftMark(json);
+  s.marks.set(key, mark);
   s.putOff.delete(key);
-  s.behind.delete(key);
-  const cacheKey = cacheKeyOf(key, s.userId);
-  const current = cacheKey !== null && jsonOf(rawGet(cacheKey)) === json;
+  // Another change can have been told of before the answer to a save was here.
+  if (s.behind.get(key) === mark) s.behind.delete(key);
+  else if (behindOnScreen(s).includes(key)) readSoon(s, DRAFT_READ_MS);
+  if (s.drafts.has(key)) s.begun.set(key, json);
+  const current = cached === json;
   writeJournal(s, (journal) => {
     if (!current && journal.drafts.includes(key)) journal.starts[key] = { was: json, tried: [] };
     else {
@@ -261,6 +269,7 @@ function onCachedWrite(key: string, before: string | null): void {
   markEdit(state, `d:${draftKey}`);
   // Until now the cache held what the account does: that is where this edit begins.
   if (!begun) {
+    state.begun.set(draftKey, jsonOf(before));
     writeJournal(state, ({ starts }) => (starts[draftKey] ??= { was: jsonOf(before), tried: [] }));
   }
   state.putOff.delete(draftKey);
@@ -367,11 +376,15 @@ async function sendDrafts(s: SyncState): Promise<void> {
     const chunk = writes.slice(at, at + DRAFTS_PATCH_MAX_ENTRIES);
     const texts = chunk.map(([key, value]) => [key, value === null ? null : JSON.stringify(value)]);
     const known: Record<string, string[]> = {};
+    /** Tries whose answer can't have been lost: this is the first. */
+    const first = new Set<string>();
     // Written down before it goes: the save can get through and its answer not.
     writeJournal(s, ({ starts }) => {
       for (const [key, json] of texts as Array<[string, string | null]>) {
-        const start = starts[key];
+        const begun = s.begun.get(key);
+        const start = starts[key] ?? (begun === undefined ? begun : { was: begun, tried: [] });
         if (start === undefined) continue;
+        if (!start.tried.includes(json)) first.add(key);
         known[key] = knownTo(start);
         starts[key] = withTry(start, json);
       }
@@ -389,8 +402,14 @@ async function sendDrafts(s: SyncState): Promise<void> {
     for (const [key, json] of texts as Array<[string, string | null]>) {
       if (Object.hasOwn(held, key)) {
         sent.delete(`d:${key}`);
+        writeJournal(s, ({ starts }) => {
+          const start = starts[key];
+          if (start && first.has(key)) start.tried = start.tried.filter((text) => text !== json);
+        });
         takeIn(s, key, held[key] == null ? null : JSON.stringify(held[key]));
-      } else if (!refused) accountHolds(s, key, json);
+      } else if (!refused) {
+        accountHolds(s, key, json, jsonOf(rawGet(cacheKeyOf(key, s.userId) ?? "")));
+      }
     }
   }
   settle(s, sent);
@@ -413,14 +432,14 @@ function takeIn(s: SyncState, key: string, theirs: string | null): void {
     return;
   }
   const before = rawGet(cacheKey);
-  setDraft(cacheKey, joined);
-  accountHolds(s, key, theirs);
   if (joined === theirs) s.drafts.delete(key);
   else {
     s.drafts.add(key);
-    writeJournal(s, (journal) => (journal.starts[key] = { was: theirs, tried: [] }));
     schedule(s, 0);
   }
+  // Written down before the words are there: another window can answer them at once.
+  accountHolds(s, key, theirs, joined);
+  setDraft(cacheKey, joined);
   tellWatchers(key, cacheKey, { from: "account", before, gone: joined === null });
 }
 
@@ -471,7 +490,7 @@ export function watchDraft(cacheKey: string, listener: (change: DraftChange) => 
 
 /** The drafts on screen that were changed elsewhere since they were read. */
 const behindOnScreen = (s: SyncState): string[] =>
-  [...s.behind].filter((key) => watchers.has(cacheKeyOf(key, s.userId) ?? ""));
+  [...s.behind.keys()].filter((key) => watchers.has(cacheKeyOf(key, s.userId) ?? ""));
 
 function readSoon(s: SyncState, delayMs: number): void {
   if (s.readTimer !== null) clearTimeout(s.readTimer);
@@ -483,15 +502,22 @@ function readSoon(s: SyncState, delayMs: number): void {
 
 async function readBehind(s: SyncState): Promise<void> {
   for (const key of behindOnScreen(s)) {
+    const cacheKey = cacheKeyOf(key, s.userId);
+    if (cacheKey === null) continue;
+    const mark = s.behind.get(key) ?? null;
     s.behind.delete(key);
-    const edits = s.edits.get(`d:${key}`);
+    /** Changes with each edit and save of this page and of the browser's other windows. */
+    const stand = () =>
+      JSON.stringify([rawGet(cacheKey), s.marks.get(key), readJournal(s.userId).starts[key]]);
+    const asked = stand();
     const answer = await api.getDrafts(key).catch(() => null);
     if (state !== s) return;
     // A draft of one's own to save meanwhile: the account answers that with what it holds.
     if (s.drafts.has(key)) continue;
-    const cacheKey = cacheKeyOf(key, s.userId);
-    if (answer === null || cacheKey === null || s.edits.get(`d:${key}`) !== edits) {
-      s.behind.add(key);
+    if (answer === null || stand() !== asked) {
+      if (!s.behind.has(key)) s.behind.set(key, mark);
+      // The answer can be older than what is here by now.
+      if (answer !== null) readSoon(s, DRAFT_READ_MS);
       continue;
     }
     const value = answer.drafts[key];
@@ -521,7 +547,7 @@ function onUserEvent(event: ServerEvent): void {
   if (event.type === "resync_required") {
     for (const cacheKey of watchers.keys()) {
       const key = accountKeyOf(cacheKey, s.userId);
-      if (key !== null) s.behind.add(key);
+      if (key !== null) s.behind.set(key, null);
     }
   } else if (event.type === "drafts_changed") {
     const { starts } = readJournal(s.userId);
@@ -533,8 +559,9 @@ function onUserEvent(event: ServerEvent): void {
       if (cacheKey === null) continue;
       if (s.drafts.has(key)) {
         if (s.putOff.delete(key)) schedule(s, 0);
+        s.behind.set(key, mark);
       } else if (draftMark(jsonOf(rawGet(cacheKey))) === mark) s.marks.set(key, mark);
-      else s.behind.add(key);
+      else s.behind.set(key, mark);
     }
   } else return;
   if (behindOnScreen(s).length > 0) readSoon(s, DRAFT_READ_MS);
@@ -636,13 +663,13 @@ function applyDrafts(
     emptied,
   });
   const gone = new Set(emptied.map((key) => cacheKeyOf(key, s.userId)));
-  for (const [key, value] of plan.cache) {
-    if (value === null && gone.has(key)) setDraft(key, null);
-    else rawSet(key, value);
-  }
   for (const [key, held] of plan.joined) {
     s.marks.set(key, draftMark(held));
     writeJournal(s, ({ starts }) => (starts[key] = { was: held, tried: [] }));
+  }
+  for (const [key, value] of plan.cache) {
+    if (value === null && gone.has(key)) setDraft(key, null);
+    else rawSet(key, value);
   }
   for (const key of plan.upload) {
     s.drafts.add(key);
@@ -671,7 +698,8 @@ export async function startAccountSync(userId: string): Promise<boolean> {
     edits: new Map(),
     marks: new Map(),
     putOff: new Map(),
-    behind: new Set(),
+    begun: new Map(),
+    behind: new Map(),
     readTimer: null,
     draftsOpen: true,
     timer: null,

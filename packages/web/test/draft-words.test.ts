@@ -8,7 +8,10 @@
  *   joined draft is stored; the save after that is an ordinary one.
  * - A message sent on the other device is gone here too, also from a browser that was offline:
  *   only what was typed since is left. While it is on its way out, a save here waits.
- * - A save that got through and whose answer was lost puts no word in twice.
+ * - A save that got through and whose answer was lost puts no word in twice, and one that did not
+ *   costs none: every word of two people who type with pauses is there once, whatever is late.
+ * - Where an edit began is written down before its words, so that another window that answers them
+ *   at once begins at the same. An answer older than a save made meanwhile is read again.
  * - A draft that was changed elsewhere is read once the other side pauses, when a box shows it,
  *   and not when this browser wrote it itself; what another window has still to save is joined to
  *   it. A server from before `known` works as it did.
@@ -20,6 +23,7 @@ import { draftMark } from "@prismshadow/penguin-server/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoxDraft, type ShowText } from "../src/lib/account-sync/box-draft";
 import { syncedStorage } from "../src/lib/account-sync/cache";
+import { joinText } from "../src/lib/account-sync/join-text";
 import {
   DRAFT_READ_MS,
   draftsImportedKey,
@@ -42,6 +46,14 @@ vi.mock("../src/lib/amsp/user-events", () => ({
 }));
 
 const KEY = "session:s1";
+/** Numbers from 0 to 1 that are the same in every run. */
+function numbers(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a * 48_271) % 2_147_483_647;
+    return a / 2_147_483_647;
+  };
+}
 const CACHE = "penguin.chatDraft.session.ann.s1";
 const draft = (text: string, more: object = {}) => ({ text, ...more });
 
@@ -53,6 +65,8 @@ describe("a draft that another device writes too", () => {
   let before: (req: FetchRequest) => Response | undefined;
   let after: () => Response | undefined;
   let older: boolean;
+  /** How long a request takes; the server has read or written the draft at half of it. */
+  let late: (req: FetchRequest) => number;
 
   const answer = (req: FetchRequest): Response => {
     if (req.path === "/api/me/prefs") return json({ prefs: {} });
@@ -92,8 +106,18 @@ describe("a draft that another device writes too", () => {
     account = new Map();
     older = false;
     before = after = () => undefined;
+    late = () => 0;
     store = stubLocalStorage(memoryStorage({ [draftsImportedKey("ann")]: "1" }));
-    fetch = stubFetch((req) => before(req) ?? ((res) => after() ?? res)(answer(req)));
+    const passed = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    fetch = stubFetch((req) => {
+      const ms = late(req);
+      const answered = () => before(req) ?? ((res) => after() ?? res)(answer(req));
+      if (ms === 0) return answered();
+      return passed(ms / 2).then(() => {
+        const res = answered();
+        return passed(ms / 2).then(() => res);
+      });
+    });
   });
   afterEach(() => {
     stopAccountSync();
@@ -222,6 +246,135 @@ describe("a draft that another device writes too", () => {
     expect(account.get(KEY)).toEqual(draft("zero one two three"));
     stop();
   });
+
+  it("writes down where an edit begins before another window can see it", async () => {
+    account.set(KEY, draft("one"));
+    await startAccountSync("ann");
+    /** What is written down as the other windows are told of a change of the draft. */
+    const seen: unknown[] = [];
+    const journal = () => JSON.parse(store.getItem(syncPendingKey("ann")) ?? "{}") as Journal;
+    interface Journal {
+      starts?: Record<string, unknown>;
+    }
+    const { setItem, removeItem } = store;
+    const look = (key: string) => void (key === CACHE && seen.push(journal().starts?.[KEY]));
+    store.setItem = (key, value) => (look(key), setItem(key, value));
+    store.removeItem = (key) => (look(key), removeItem(key));
+    const began = { was: JSON.stringify(draft("one")), tried: [] };
+    type("one two");
+    expect(seen.splice(0)).toEqual([began]);
+    await flushAccountSync();
+    // Taken in from another device: the next edit begins at what the account holds.
+    account.set(KEY, draft("zero one two"));
+    type("one two three");
+    before = ({ method }) =>
+      method === "PATCH" && saves() > 2 ? apiError(503, "unavailable") : undefined;
+    seen.splice(0);
+    await flushAccountSync();
+    expect(seen).toEqual([{ was: JSON.stringify(draft("zero one two")), tried: [] }]);
+    before = () => undefined;
+    await flushAccountSync();
+    const now = JSON.stringify(cached());
+    seen.splice(0);
+    syncedStorage.removeItem(CACHE);
+    expect(seen[0]).toEqual({ was: now, tried: [] });
+  });
+
+  it("takes no answer for new that is older than a save made meanwhile", async () => {
+    account.set(KEY, draft("one"));
+    await startAccountSync("ann");
+    const stop = watchDraft(CACHE, () => {});
+    // The read is answered from what was there, and arrives after another window's save.
+    late = ({ method }) => (method === "GET" ? 300 : 0);
+    elsewhere(draft("one two"));
+    await vi.advanceTimersByTimeAsync(DRAFT_READ_MS + 200);
+    store.setItem(CACHE, JSON.stringify(draft("one two three")));
+    account.set(KEY, draft("one two three"));
+    await vi.advanceTimersByTimeAsync(110);
+    expect(cached()).toEqual(draft("one two three"));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(cached()).toEqual(draft("one two three"));
+    expect(account.get(KEY)).toEqual(draft("one two three"));
+    stop();
+  });
+
+  /**
+   * This page types with pauses, also within a word, while someone else writes in the same draft.
+   * Every answer takes its time, and in some runs a few are lost.
+   */
+  const together = async (seed: number) => {
+    const next = numbers(seed + 1);
+    const chinese = seed % 3 === 0;
+    const loses = seed % 4 === 3;
+    const word = (who: "a" | "b", i: number) =>
+      chinese
+        ? `${who === "a" ? "甲" : "乙"}${String.fromCharCode(0x5200 + i)}，`
+        : `${who === "a" ? "ant" : "bee"}${i} `;
+    await startAccountSync("ann");
+    late = () => 20 + next() * 600;
+    after = () => (loses && next() < 0.2 ? apiError(502, "bad_gateway") : undefined);
+
+    let [box, caret] = ["", 0];
+    const read = () => store.getItem(CACHE);
+    const write = (value: object) => syncedStorage.setItem(CACHE, JSON.stringify(value));
+    const slot = new BoxDraft<{ text?: string }>({ read, write }, {});
+    const show: ShowText = (text, place) => {
+      [box, caret] = [text, place(caret)];
+      return true;
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = (gone = false) => {
+      clearTimeout(timer);
+      slot.save({ text: box }, show, gone);
+    };
+    const stop = watchDraft(CACHE, ({ gone }) => save(gone));
+    const press = (letter: string) => {
+      box = box.slice(0, caret) + letter + box.slice(caret);
+      caret += letter.length;
+      clearTimeout(timer);
+      timer = setTimeout(save, 300);
+    };
+
+    let there = { seen: "", box: "", caret: 0 };
+    const readThere = () => {
+      const now = (account.get(KEY) as { text?: string } | undefined)?.text ?? "";
+      const { text, place } = joinText(there.seen, now, there.box);
+      there = { seen: text, box: text, caret: place(there.caret) };
+      if (text !== now) elsewhere({ text });
+    };
+    const pressThere = (letter: string) => {
+      const { seen, box: text, caret: at } = there;
+      const typed = text.slice(0, at) + letter + text.slice(at);
+      there = { seen, box: typed, caret: at + letter.length };
+    };
+    for (let i = 0; i < 24; i += 1) {
+      for (const letter of word("a", i)) {
+        press(letter);
+        await vi.advanceTimersByTimeAsync(next() < 0.15 ? 300 + next() * 900 : 45);
+      }
+      for (const letter of word("b", i)) pressThere(letter);
+      if (next() < 0.5) readThere();
+    }
+    readThere();
+    late = () => 20;
+    after = () => undefined;
+    for (let i = 0; i < 6; i += 1) {
+      await vi.advanceTimersByTimeAsync(40_000);
+      readThere();
+    }
+    const calm = fetch.requests.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    stop();
+    const words = [...Array(24).keys()].flatMap((i) => [word("a", i).trim(), word("b", i).trim()]);
+    const found = chinese ? (box.match(/[甲乙].，/gu) ?? []) : box.split(/\s+/).filter(Boolean);
+    expect(found.toSorted()).toEqual(words.toSorted());
+    expect([there.box, cached()?.text]).toEqual([box, box]);
+    expect(fetch.requests.length - calm).toBe(0);
+  };
+  it.each(Array.from({ length: 120 }, (_, seed) => seed))(
+    "keeps every word once while both type (%i)",
+    (seed) => together(seed),
+  );
 
   it("saves as before to a server that knows no marks", async () => {
     older = true;

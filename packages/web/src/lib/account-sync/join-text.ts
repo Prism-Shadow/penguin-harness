@@ -181,10 +181,37 @@ function bothAt(
   return [first + line + next, mineFirst ? 0 : first.length + line.length - skipped];
 }
 
-/** Whether what `sent` had added to `was` stands in `now`: whether that save got through. */
+/** The stretches of `sent` that `was` does not have, as whole words. */
+function addedTo(was: string, sent: string): Array<[from: number, to: number]> {
+  let moved = 0;
+  return editsOf(was, sent).flatMap(({ from, to, put }) => {
+    let [start, end] = [from + moved, from + moved + put.length];
+    moved += put.length - (to - from);
+    if (put.trim() === "") return [];
+    while (cutsWord(sent, start)) start -= 1;
+    while (cutsWord(sent, end)) end += 1;
+    return [[start, end] as [number, number]];
+  });
+}
+
+/**
+ * Whether what `sent` had added to `was` stands in `now`, whole and at its place: whether that
+ * save got through. The same letters elsewhere, or as a part of longer words, say nothing: words
+ * that are taken for arrived and are not would be lost.
+ */
 export function hasArrived(was: string, sent: string, now: string): boolean {
-  const added = editsOf(was, sent).flatMap(({ put }) => put.trim() || []);
-  return added.length > 0 && added.every((words) => now.includes(words));
+  const added = addedTo(was, sent);
+  let moved = 0;
+  for (const { from, to, put } of editsOf(sent, now)) {
+    const [start, end] = [from + moved, from + moved + put.length];
+    moved += put.length - (to - from);
+    const joins = cutsWord(now, start) || cutsWord(now, end);
+    const isTouched = added.some(
+      ([a, b]) => (joins && from <= b && to >= a) || Math.max(a, from) < Math.min(b, to),
+    );
+    if (isTouched) return false;
+  }
+  return added.length > 0;
 }
 
 export function joinText(was: string, theirs: string, mine: string): JoinedText {

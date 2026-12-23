@@ -25,7 +25,10 @@ type WriteListener = (key: string, before: string | null) => void;
 const writeListeners = new Set<WriteListener>();
 const appliedListeners = new Set<Listener<void>>();
 
-/** Hears every cached key a user edit wrote or removed. Returns the unsubscribe. */
+/**
+ * Hears every cached key a user edit writes or removes: of a draft just before, for another window
+ * can answer the words as soon as they are there. Returns the unsubscribe.
+ */
 export function subscribeCachedWrites(listener: WriteListener): () => void {
   writeListeners.add(listener);
   return () => void writeListeners.delete(listener);
@@ -64,8 +67,8 @@ export function forgetCachedDraft(key: string): void {
   try {
     const before = localStorage.getItem(key);
     if (before === null) return;
-    localStorage.removeItem(key);
     noteWrite(key, before);
+    localStorage.removeItem(key);
   } catch {
     // Blocked site data: there is no draft either.
   }
@@ -82,14 +85,14 @@ export const syncedStorage: Pick<Storage, "getItem" | "setItem" | "removeItem"> 
   setItem: (key, value) => {
     const before = localStorage.getItem(key);
     if (before === value) return;
-    localStorage.setItem(key, value);
     noteWrite(key, before);
+    localStorage.setItem(key, value);
   },
   removeItem: (key) => {
     const before = localStorage.getItem(key);
-    if (before === null) return;
-    emptyCached(key);
+    if (before === null || before === EMPTIED) return;
     noteWrite(key, before);
+    emptyCached(key);
   },
 };
 

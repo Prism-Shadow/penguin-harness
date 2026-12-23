@@ -9,7 +9,7 @@
  *   each once, and no save after the last one.
  */
 import { describe, expect, it } from "vitest";
-import { joinText } from "../src/lib/account-sync/join-text";
+import { hasArrived, joinText } from "../src/lib/account-sync/join-text";
 
 const join = (was: string, theirs: string, mine: string) => joinText(was, theirs, mine).text;
 
@@ -86,6 +86,21 @@ function numbers(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+describe("whether a save got through", () => {
+  it.each([
+    ["the words stand at their place", "one ", "one two ", "one two three", true],
+    ["they stand there beside the other's", "a\nx", "a bee1\nx", "a bee1\nx ant2 ", true],
+    ["they are read in another way", "ant1 a\nb", "ant1 ant2 a\nb", "ant1 ant2 a\nb bee1 ", true],
+    ["Chinese", "你", "你好吗", "先来\n你好吗", true],
+    ["only the same letters, elsewhere", "bee4 bee1", "bee4 bee14 ", "bee4 bee1\nant0 ", false],
+    ["the same words, elsewhere", "one\ntwo", "one more\ntwo", "one\ntwo more", false],
+    ["only a part of a longer word", "", "an", "answer", false],
+    ["nothing of it", "one", "one two", "one", false],
+  ])("%s", (_name, was, sent, now, arrived) => {
+    expect(hasArrived(was, sent, now)).toBe(arrived);
+  });
+});
 
 describe("two devices that type at once", () => {
   /** One device: its box and caret, and the account's text as it last knew it. */
