@@ -787,7 +787,10 @@ test("a terminal copies and pastes from its menu, and its tab asks before it end
 test("a file, a folder and the empty space of the Files panel", async ({ page }) => {
   await openApp(page);
   await page.goto(`${BASE}/chat/${ids[QUIET]}`);
-  await page.getByRole("button", { name: "Files", exact: true }).first().click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused({ timeout: 60_000 });
+  await page.keyboard.press("Control+Backquote");
+  await page.getByRole("button", { name: "Add panel" }).first().click({ timeout: 60_000 });
+  await page.getByRole("menuitem", { name: "Files" }).click();
   const panel = page.locator("[data-dock-panel]").filter({ hasText: "plan.md" });
   const row = panel.getByText("plan.md", { exact: true }).first();
   await expect(row).toBeVisible({ timeout: 30_000 });
