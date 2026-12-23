@@ -2567,6 +2567,13 @@ export class FakeServer {
         session.aborts += 1;
         return new Response(null, { status: 202 });
       }
+      if (rest === "/approvals" && method === "GET") {
+        const approvals = this.pendingApprovals.map(({ id, toolCall }) => ({
+          id,
+          tool_call: (toolCall as { payload: Json }).payload,
+        }));
+        return this.json({ approvals });
+      }
       if (/^\/approvals\//.test(rest) && method === "POST") {
         const callId = decodeURIComponent(rest.slice("/approvals/".length));
         const refused = await this.onApproval?.(session, callId, body);

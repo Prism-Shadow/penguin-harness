@@ -276,8 +276,7 @@ const callKey = (toolCallId: string, origin?: readonly string[]): string =>
   [...(origin ?? []), toolCallId].join(" ");
 
 /** What a call wants to do, to tell a question told twice from another one. */
-const requestOf = ({ payload }: AmspRecord<ToolCallPayload>): string =>
-  `${payload.name} ${payload.arguments}`;
+const requestOf = (call: ToolCallPayload): string => `${call.name} ${call.arguments}`;
 
 export interface WatchTaskOptions {
   client: ServerClient;
@@ -406,7 +405,7 @@ export async function watchTask(
     const prompt = opts.approvalPrompt;
     const origin = ev.origin ?? [];
     const key = callKey(tc.payload.tool_call_id, origin);
-    const id = ev.id ?? requestOf(tc);
+    const id = ev.id ?? requestOf(tc.payload);
     const before = questions.get(key);
     if (before !== undefined) {
       // Told again after a reconnect; another call under the id means the one before has ended.
@@ -479,6 +478,17 @@ export async function watchTask(
     questions.get(key)?.close(closed);
     questions.delete(key);
   };
+  /** Takes back the questions that the server, back after it was away, does not ask any more. */
+  const takeBackLost = async (): Promise<void> => {
+    const asked = await opts.client
+      .request<{ approvals: Array<{ id?: string; tool_call: ToolCallPayload }> }>(
+        "GET",
+        `/api/sessions/${opts.sessionId}/approvals`,
+      )
+      .then((res) => new Set(res.approvals.map((a) => a.id ?? requestOf(a.tool_call))))
+      .catch(() => new Set<string>());
+    for (const [key, { id }] of [...questions]) if (!asked.has(id)) takeBack(key, "stopped");
+  };
   /** The watch is over, however it ended: no answer given here has a use, and none is waited for. */
   const settleQuestions = async (): Promise<void> => {
     for (const key of [...questions.keys()]) takeBack(key, "over");
@@ -527,7 +537,9 @@ export async function watchTask(
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
         if (ev.state === "idle") {
-          // The run is over, and what stands open is a subagent's in the background.
+          // The run is over, and what stands open is a subagent's in the background, unless the
+          // server restarted: then its questions went with it.
+          if (stream.reopened && questions.size > 0) await takeBackLost();
           stays = questions.size > 0;
           break;
         }

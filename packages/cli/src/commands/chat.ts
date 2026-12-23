@@ -346,7 +346,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         new StreamRenderer(out, t, {
           collapseToolOutput: !verbose,
           echoInput: true,
-          hideInput: () => hideSteeringPrompt(),
+          hideInput: () => hideQuestion() ?? hideSteeringPrompt(),
         });
       let renderer = newRenderer();
 
@@ -465,9 +465,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       };
       // Let readline erase its own wrapped rows. The draft and its cursor survive a
       // run ending or an approval temporarily taking the terminal.
-      const hideSteeringPrompt = (): (() => void) | undefined => {
-        if (!steeringVisible) return;
-        steeringVisible = false;
+      const eraseInput = (): void => {
         const { line, cursor } = rli;
         rli.line = "";
         rli.cursor = 0;
@@ -475,7 +473,23 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         rl.prompt(true);
         rli.line = line;
         rli.cursor = cursor;
+      };
+      const hideSteeringPrompt = (): (() => void) | undefined => {
+        if (!steeringVisible) return;
+        steeringVisible = false;
+        eraseInput();
         return showSteeringPrompt;
+      };
+      // A question is asked again below what is printed while it is open: an Enter approves only
+      // what stands right above it. Over a pipe nothing can be erased, and it stays there too.
+      const hideQuestion = (): (() => void) | undefined => {
+        if (state !== "approving" || pendingApproval === null) return;
+        if (isTTY && out.isTTY) eraseInput();
+        else out.write("\n");
+        return () => {
+          rl.setPrompt(t.approvePrompt(bareEnter));
+          rl.prompt(true);
+        };
       };
       if (isTTY) {
         // Readline echoes a printable key immediately, including keys followed by Enter
