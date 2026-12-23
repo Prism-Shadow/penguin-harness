@@ -1,6 +1,7 @@
 /**
  * Whether a plugin's guide is taking a new account through its first run (`WebAppModule.firstRunGuides`),
- * so that the app's own first-run prompt leaves the first word to it: one prompt, not two.
+ * so that the app's own first-run prompt leaves the first word to it, and what is only offered
+ * waits until it is through: one prompt, not two.
  *
  * A guide of a module that waits for its server module counts only while that module runs
  * (module-gate.ts). Until the server has said which ones run, a declared guide is `pending`.
@@ -21,7 +22,7 @@ export function setFirstRunGuides(next: typeof guides): void {
   guides = next;
 }
 
-/** `active` when some guide is at work, else `pending` while one cannot be told, else `idle`. */
+/** The most binding word of the guides: `active`, else `pending`, else `open`, else `idle`. */
 export function firstRunGuideStatus(): FirstRunGuideStatus {
   let status: FirstRunGuideStatus = "idle";
   for (const { from, guide } of guides) {
@@ -29,7 +30,7 @@ export function firstRunGuideStatus(): FirstRunGuideStatus {
     else if (contributionShown(from)) {
       const now = guide.status();
       if (now === "active") return "active";
-      if (now === "pending") status = "pending";
+      if (now === "pending" || (now === "open" && status === "idle")) status = now;
     }
   }
   return status;

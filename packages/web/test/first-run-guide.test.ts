@@ -7,8 +7,8 @@
  *   opens by itself, as it always has.
  * - Given a guide at work, nothing opens by itself, not even once that guide is closed; asked for
  *   (the guide's own button), the model setup opens.
- * - Given a guide that is not at work, the model setup opens; one that is still being told is
- *   waited for first.
+ * - Given a guide that is not at work, or past the model with steps left, the model setup opens;
+ *   one that is still being told is waited for first.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -117,14 +117,17 @@ describe("the model setup beside a plugin's first-run guide", () => {
     expect(setupShown()).toBe(true);
   });
 
-  it("waits for a guide still being told, then opens when it is not at work", async () => {
-    const at = guide("pending");
-    setFirstRunGuides([{ from: "GuideWebModule", guide: at }]);
-    await openChatPage();
-    await settle();
-    expect(setupShown()).toBe(false);
-    await at.say("idle");
-    await waitFor(setupShown);
-    expect(setupShown()).toBe(true);
-  });
+  it.each<FirstRunGuideStatus>(["idle", "open"])(
+    "waits for a guide still being told, then opens when it says %s",
+    async (word) => {
+      const at = guide("pending");
+      setFirstRunGuides([{ from: "GuideWebModule", guide: at }]);
+      await openChatPage();
+      await settle();
+      expect(setupShown()).toBe(false);
+      await at.say(word);
+      await waitFor(setupShown);
+      expect(setupShown()).toBe(true);
+    },
+  );
 });
