@@ -20,6 +20,9 @@ import { syncedStorage, versionsOf, type Versions } from "@prismshadow/penguin-w
 
 const APPROVAL_MODES: ApprovalMode[] = ["always-ask", "read-only", "allow-all", "deny-all"];
 
+/** Goal mode in a draft: one value, so that a join of two drafts never parts it from its budget. */
+export type DraftGoal = true | { budget: string };
+
 export interface DraftCache {
   /**
    * Names the draft until it is sent: what goes out of it carries the same key from every window
@@ -66,8 +69,8 @@ export interface DraftCache {
   skills?: string[];
   /** Installed skills explicitly picked for an interjection, a subset of skills. */
   steeringSkills?: string[];
-  /** Start in goal mode (written by a plugin's quick start whose demo is a goal); cleared with the draft on send. */
-  goal?: true;
+  /** In goal mode, with the token budget as it was typed, if one was; cleared with the draft on send. */
+  goal?: DraftGoal;
   /** The composer's switches on in this draft (prompt-modes.ts); on send they move to the Session it creates. */
   promptHooks?: string[];
   /**
@@ -206,7 +209,9 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
     }
   }
   if (o.aiPrefill === true) out.aiPrefill = true;
-  if (o.goal === true) out.goal = true;
+  const budget = (o.goal as { budget?: unknown } | null | undefined)?.budget;
+  if (typeof budget === "string") out.goal = { budget };
+  else if (o.goal === true) out.goal = true;
   const sending = parseSending(o.sending);
   if (sending) out.sending = sending;
   for (const list of ["tookBack", "sentOn"] as const) {

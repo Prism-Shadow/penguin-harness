@@ -125,6 +125,7 @@ import {
   saveDraft,
   storedDraft,
   type DraftCache,
+  type DraftGoal,
 } from "../draft-cache";
 
 import {
@@ -401,6 +402,8 @@ export function DraftView({
   const skillsRef = useRef<string[]>(cached.skills ?? []);
   const ownComposerRef = useRef<ComposerControl | null>(null);
   const composerRef = pageComposerRef ?? ownComposerRef;
+  /** Goal mode with its budget, kept like the Skills. */
+  const goalRef = useRef(cached.goal);
   /** The message on its way out of this draft: written with it until it is answered. */
   const markRef = useRef(cached.sending ?? null);
   /** Names this draft until it is sent, in every window that shows it (DraftCache.id). */
@@ -758,6 +761,7 @@ export function DraftView({
       if (modelRef) data.modelRef = modelRef;
       if (promptHooks.length > 0) data.promptHooks = promptHooks;
       if (skillsRef.current.length > 0) data.skills = skillsRef.current;
+      if (goalRef.current) data.goal = goalRef.current;
       // Carried through every write, so a reload finds the prefill still marked as composed
       // rather than resuming it as if it had been typed here.
       if (aiPrefillRef.current) data.aiPrefill = true;
@@ -840,6 +844,11 @@ export function DraftView({
   /** Skill checklist change: writes back to the ref and persists immediately (discrete click, same convention as Agent/Model and other options). */
   const onSkillsChange = useCallback((names: string[]) => {
     skillsRef.current = names;
+    persistRef.current();
+  }, []);
+  const onGoalChange = useCallback((goal: DraftGoal | undefined) => {
+    if (JSON.stringify(goal) === JSON.stringify(goalRef.current)) return;
+    goalRef.current = goal;
     persistRef.current();
   }, []);
 
@@ -931,6 +940,7 @@ export function DraftView({
       // Whatever is written from here on (the unmount flush, an option picked) writes these.
       textRef.current = rest.text;
       skillsRef.current = rest.skills;
+      if (sent.goal) goalRef.current = undefined;
       if (!userId) return;
       // From the draft that holds it by now: the page may have been left and its draft parked, and
       // the new-chat slot may hold what was written since, here or in another window. A sent
@@ -1512,7 +1522,8 @@ export function DraftView({
         skills={agentSkills}
         skillsAnswer={skillsAnswer}
         {...(cached.skills && cached.skills.length > 0 ? { initialSkills: cached.skills } : {})}
-        {...(cached.goal === true ? { initialGoal: true } : {})}
+        initialGoal={cached.goal}
+        onGoalChange={onGoalChange}
         goalPlugin={goalPlugin}
         switches={switches}
         onSkillsChange={onSkillsChange}
