@@ -11,6 +11,7 @@ A finished conversation with a long code block often opened far above its end, w
 
 ## Details
 
+- The same happened when a side panel was opened beside a conversation: the next message sent, and its reply, stayed below the view. Both are now in view.
 - Only a scroll the reader makes ends following the end of a conversation. When the content is redrawn and the browser moves the view for a moment, the view goes back to the end.
 - A reader who scrolled up, with the wheel, a finger, the keyboard, the scrollbar, the find bar, the outline or a screen reader, stays there.
 - A code block in a reply keeps the height of its lines while its colours are put in. It used to stand at 400 px for one frame, which moved everything below it.
