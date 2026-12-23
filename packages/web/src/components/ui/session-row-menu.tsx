@@ -8,7 +8,7 @@
  * menu puts the groups in their one order and a line between them (lib/menu-keys.ts holds the
  * order and the keys).
  */
-import { Fragment, useCallback, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   ArchiveIcon,
@@ -329,6 +329,8 @@ export function RowActionsMenu({
   onOpenChange?: (open: boolean) => void;
 }) {
   const [engaged, setEngaged] = useState(false);
+  /** The plain button had the focus as the menu's own took its place: pressed out of a field, it has none. */
+  const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
   // Until the menu has faded out: the entry that was pressed has the focus, and would take it along.
   const [shown, setShown] = useState(false);
@@ -345,8 +347,9 @@ export function RowActionsMenu({
   // Defer mounting Base UI's DropdownMenu root/portal/menu tree until this row's ellipsis
   // button is actually interacted with, avoiding 40+ idle dropdown instances in the sidebar.
   if (!engaged) {
-    const openNow = () => {
+    const openNow = (e: SyntheticEvent) => {
       setEngaged(true);
+      setFocused(document.activeElement === e.currentTarget);
       handleOpenChange(true);
     };
     return (
@@ -360,12 +363,12 @@ export function RowActionsMenu({
         // A right-click on the button asks for the same menu.
         onContextMenu={(e) => {
           e.preventDefault();
-          openNow();
+          openNow(e);
         }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            openNow();
+            openNow(e);
           }
         }}
       >
@@ -388,7 +391,12 @@ export function RowActionsMenu({
         // It stands in for the plain button that was pressed, and takes over its focus: a dialog
         // the menu opens gives the focus back to a button that is on the page.
         render={
-          <SidebarMenuAction autoFocus showOnHover className={className} aria-label={label} />
+          <SidebarMenuAction
+            autoFocus={focused}
+            showOnHover
+            className={className}
+            aria-label={label}
+          />
         }
       >
         <LineIcon icon={MoreHorizontalIcon} />
