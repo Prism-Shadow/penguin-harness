@@ -8,9 +8,11 @@
  *   background it ends at once, as it would without the replacement.
  * - Given a message while its round runs, then the round takes it; given one after its round ended,
  *   while other work still runs there, then the next round runs on the new Environment.
- * - Given that a round ends, then whoever shows the Session's background work is told so. Given that
- *   the last one does, then the replaced Environment lets go of its subagents, after their reports;
- *   whoever ends the Session then waits for that too.
+ * - Given that a round ends, then whoever shows the Session's background work was shown its records
+ *   and is told so. Given that the last one does, then the replaced Environment lets go of its
+ *   subagents, after their reports; whoever ends the Session then waits for that too. It does so at
+ *   the replacement when no round runs, and not before a poll that waits on the last round has
+ *   returned.
  * - Given that the Session is replaced again, then the work goes along.
  */
 import { beforeEach, expect, it, vi } from "vitest";
@@ -45,6 +47,7 @@ function environment(generation: number) {
         end.set(sessionId, resolve);
         signal?.addEventListener("abort", () => resolve(), { once: true });
       });
+      signal?.throwIfAborted();
       yield { ...assistantText("the answer"), origin: [sessionId] };
       return null;
     },
@@ -57,7 +60,7 @@ function environment(generation: number) {
   const env = new Environment({
     workspaceDir: "/tmp",
     toolConfig: {
-      customTools: ["run_subagent", "input_subagent"].map((name) => ({
+      customTools: ["run_subagent", "input_subagent", "exec_command"].map((name) => ({
         name,
         description: name,
         permission: "rw" as const,
@@ -78,10 +81,17 @@ function environment(generation: number) {
   return { env, reports };
 }
 
-async function call(env: Environment, name: string, args: object, id = name): Promise<string> {
+async function call(
+  env: Environment,
+  name: string,
+  args: object,
+  id = name,
+  signal?: AbortSignal,
+): Promise<string> {
   let output: AmspRecord | undefined;
   const request = toolCall({ name, toolCallId: id, arguments: JSON.stringify(args) });
-  for await (const record of env.executeTool({ toolCall: request })) output = record;
+  for await (const record of env.executeTool({ toolCall: request, ...(signal ? { signal } : {}) }))
+    output = record;
   return (output!.payload as ToolCallOutputPayload).output as string;
 }
 const launch = (env: Environment) =>
@@ -137,12 +147,13 @@ it("its round takes a message; the round after it runs on the new settings", asy
 it("the subagents are let go when the last round has ended, and the Session's end waits for it", async () => {
   let letGo!: () => void;
   released = new Promise((resolve) => (letGo = resolve));
-  const [counts, rounds] = [vi.fn(), vi.fn()];
+  const [counts, rounds, records] = [vi.fn(), vi.fn(), vi.fn()];
   current.env.setBackgroundStateListener(counts);
   current.env.setSubagentStateListener(rounds);
+  current.env.setBackgroundMessageListener(records);
   end.get(FIRST)!();
   await turn();
-  expect([counts.mock.calls.length > 0, rounds.mock.calls.length > 0]).toEqual([true, true]);
+  for (const listener of [counts, rounds, records]) expect(listener).toHaveBeenCalled();
   expect(current.env.hasReportingBackgroundWork(), "one still runs").toBe(true);
   end.get(SECOND)!();
   await turn();
@@ -159,6 +170,39 @@ it("the subagents are let go when the last round has ended, and the Session's en
   letGo();
   await turn();
   expect(events.slice(-3)).toEqual([`1: ${FIRST} released`, `1: ${SECOND} released`, "ended"]);
+});
+
+it("a stop that a poll waits for is reported when that poll is interrupted", async () => {
+  end.get(SECOND)!();
+  await turn();
+  const task = new AbortController();
+  const poll = call(
+    current.env,
+    "input_subagent",
+    { subagent_id: "00000001" },
+    "poll",
+    task.signal,
+  );
+  await turn();
+  current.env.setSubagentStateListener(() => task.abort());
+  expect(current.env.abortBackgroundSubagentRun(FIRST, "the user")).toBe(true);
+  await poll;
+  await turn();
+  expect(current.reports.map(({ status }) => status)).toEqual(["completed", "stopped"]);
+  expect(events).toContain(`1: ${FIRST} released`);
+});
+
+it("an idle subagent is let go at the replacement, a command beside it runs on", async () => {
+  const [before, after] = [environment(3), environment(4)];
+  await launch(before.env);
+  end.get("session-child-00000003")!();
+  await turn();
+  await call(before.env, "exec_command", { cmd: "sleep 60", run_in_background: true });
+  after.env.takeOver(before.env.handOver());
+  await turn();
+  expect(events).toContain("3: session-child-00000003 released");
+  expect(after.env.listBackgroundCommands()).toMatchObject([{ running: true }]);
+  await after.env.dispose();
 });
 
 it("the work goes along when the Session is replaced again", async () => {
