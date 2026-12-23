@@ -6,7 +6,7 @@
 type Fields = Record<string, unknown>;
 
 /** Whether two values as JSON has them say the same: every key of both, nested ones included. */
-function saysTheSame(a: unknown, b: unknown): boolean {
+export function saysTheSame(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   const kind: unknown = Object.getPrototypeOf(a);

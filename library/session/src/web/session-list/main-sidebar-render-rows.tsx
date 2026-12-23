@@ -1,15 +1,18 @@
 import {
   memo,
   useCallback,
+  useMemo,
   useRef,
   useSyncExternalStore,
   type ComponentProps,
   type DragEvent as ReactDragEvent,
   type Ref,
+  type RefObject,
 } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   SESSION_DRAG_MIME,
+  saysTheSame,
   sessionBackgroundTasks,
   sessionRowActivity,
 } from "@prismshadow/penguin-web/internal";
@@ -64,10 +67,90 @@ const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
   );
 });
 
-interface DragRowScope {
+/** Manual sort only: the drag scope (the group's key) and the group's FULL ordered list. A drop commits every loaded row of the partition, not the display-capped slice the user happens to see. */
+export interface DragRowScope {
   scope: string;
   fullRows: SessionInfo[];
 }
+
+/** What the rows of every list are drawn from beside their conversations: the same object until one of these changes. */
+export interface RowsFrom {
+  activeSessionStore: SidebarActiveSessionStore;
+  sessionSeen: Parameters<typeof sessionRowActivity>[1];
+  pinnedSessions: ReadonlySet<string>;
+  dragSession: { scope: string; id: string } | null;
+  dropHint: { id: string; after: boolean } | null;
+  gone: ReadonlySet<string>;
+  searching: boolean;
+  agentNameById: ReadonlyMap<string, string>;
+  openSession: RowBaseProps["onOpen"];
+  rowActs: RowBaseProps["acts"];
+  dragScopeByRowRef: RefObject<Map<string, DragRowScope>>;
+  drag: Pick<RowBaseProps, "onDragStart" | "onDragEnd" | "onDragOver" | "onDragLeave" | "onDrop">;
+}
+
+/** The rows of one list, in their order. */
+export interface RowsShown {
+  rows: SessionInfo[];
+  /** Names each row's Agent in its accessible name (workspace and time modes, where the group does not name the Agent). */
+  withAgentHint: boolean;
+  drag?: DragRowScope;
+}
+
+/** One list's rows, shared by every mode, drawn again only when one of them or what all rows are drawn from has changed. */
+export const SessionRows = memo(
+  function SessionRows({ shown, from }: { shown: RowsShown; from: RowsFrom }) {
+    const { rows, withAgentHint, drag } = shown;
+    const { dragSession, dropHint, pinnedSessions } = from;
+    const order = rows.map((s) => s.sessionId);
+    const layoutDependency = rowSet(order);
+    const dragging = drag !== undefined && dragSession?.scope === drag.scope ? dragSession : null;
+    if (drag !== undefined) {
+      for (const s of rows) {
+        from.dragScopeByRowRef.current.set(s.sessionId, drag);
+      }
+    }
+    return (
+      // A search filters instantly: no motion on what the person is typing.
+      <GradualRows order={order} instant={from.searching}>
+        {rows.map((s) => {
+          // Manual-sort drag wiring (never while searching — a filtered view is not the real
+          // order). A drop stays within its own scope AND its own pin partition: dragging can
+          // reorder but never pin or unpin.
+          const samePartition =
+            dragging !== null &&
+            dragging.id !== s.sessionId &&
+            pinnedSessions.has(dragging.id) === pinnedSessions.has(s.sessionId);
+          const dropEdge =
+            samePartition && dropHint !== null && dropHint.id === s.sessionId
+              ? dropHint.after
+                ? ("below" as const)
+                : ("above" as const)
+              : null;
+          return (
+            <LiveSidebarSessionRow
+              key={s.sessionId}
+              layoutDependency={layoutDependency}
+              activeSessionStore={from.activeSessionStore}
+              sessionSeen={from.sessionSeen}
+              s={s}
+              background={sessionBackgroundTasks(s)}
+              pinned={pinnedSessions.has(s.sessionId)}
+              gone={from.gone.has(s.sessionId)}
+              {...(withAgentHint
+                ? { agentHint: from.agentNameById.get(s.agentId) ?? s.agentId }
+                : {})}
+              {...(drag !== undefined ? { draggable: true, ...from.drag, dropEdge } : {})}
+              onOpen={from.openSession}
+              acts={from.rowActs}
+            />
+          );
+        })}
+      </GradualRows>
+    );
+  },
+  (a, b) => a.from === b.from && saysTheSame(a.shown, b.shown),
+);
 
 function rowSessionIdOf(e: ReactDragEvent): string | null {
   return e.currentTarget.querySelector<HTMLElement>("[data-session-id]")?.dataset.sessionId ?? null;
@@ -177,68 +260,45 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     setHint(null);
   }, []);
 
-  /** Session rows shared by every mode; withAgentHint names each row's Agent in its accessible name (workspace and time modes, where the group does not name the Agent). */
-  const renderRows = (
-    rows: SessionInfo[],
-    withAgentHint: boolean,
-    /** Manual sort only: the drag scope (group key) plus the group's FULL ordered list — the drop must commit every loaded row of the partition, not the display-capped slice the user happens to see. */
-    dragCtx?: { scope: string; fullRows: SessionInfo[] },
-  ) => {
-    const order = rows.map((s) => s.sessionId);
-    const layoutDependency = rowSet(order);
-    const dragging =
-      dragCtx !== undefined && dragSession?.scope === dragCtx.scope ? dragSession : null;
-    if (dragCtx !== undefined) {
-      for (const s of rows) {
-        dragScopeByRowRef.current.set(s.sessionId, dragCtx);
-      }
-    }
-    return (
-      // A search filters instantly: no motion on what the person is typing.
-      <GradualRows order={order} instant={scope.searching}>
-        {rows.map((s) => {
-          // Manual-sort drag wiring (never while searching — a filtered view is not the real
-          // order). A drop stays within its own scope AND its own pin partition: dragging can
-          // reorder but never pin or unpin.
-          const samePartition =
-            dragging !== null &&
-            dragging.id !== s.sessionId &&
-            pinnedSessions.has(dragging.id) === pinnedSessions.has(s.sessionId);
-          const dropEdge =
-            samePartition && dropHint?.id === s.sessionId
-              ? dropHint.after
-                ? ("below" as const)
-                : ("above" as const)
-              : null;
-          return (
-            <LiveSidebarSessionRow
-              key={s.sessionId}
-              layoutDependency={layoutDependency}
-              activeSessionStore={activeSessionStore}
-              sessionSeen={sessionSeen}
-              s={s}
-              background={sessionBackgroundTasks(s)}
-              pinned={pinnedSessions.has(s.sessionId)}
-              gone={scope.gone.has(s.sessionId)}
-              {...(withAgentHint ? { agentHint: agentNameById.get(s.agentId) ?? s.agentId } : {})}
-              {...(dragCtx !== undefined
-                ? {
-                    draggable: true,
-                    onDragStart: handleDragStart,
-                    onDragEnd: handleDragEnd,
-                    onDragOver: handleDragOver,
-                    onDragLeave: handleDragLeave,
-                    onDrop: handleDrop,
-                    dropEdge,
-                  }
-                : {})}
-              onOpen={openSession}
-              acts={rowActs}
-            />
-          );
-        })}
-      </GradualRows>
-    );
-  };
-  return { ...scope, renderRows };
+  const { searching, gone } = scope;
+  const rowsFrom = useMemo<RowsFrom>(
+    () => ({
+      activeSessionStore,
+      sessionSeen,
+      pinnedSessions,
+      dragSession,
+      dropHint,
+      gone,
+      searching,
+      agentNameById,
+      openSession,
+      rowActs,
+      dragScopeByRowRef,
+      drag: {
+        onDragStart: handleDragStart,
+        onDragEnd: handleDragEnd,
+        onDragOver: handleDragOver,
+        onDragLeave: handleDragLeave,
+        onDrop: handleDrop,
+      },
+    }),
+    [
+      activeSessionStore,
+      sessionSeen,
+      pinnedSessions,
+      dragSession,
+      dropHint,
+      gone,
+      searching,
+      agentNameById,
+      openSession,
+      rowActs,
+      handleDragStart,
+      handleDragEnd,
+      handleDragOver,
+      handleDragLeave,
+      handleDrop,
+    ],
+  );
+  return { ...scope, rowsFrom };
 }
