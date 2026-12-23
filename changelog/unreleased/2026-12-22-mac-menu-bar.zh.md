@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `desktop`, `web`
+- **PR:** [#2359](https://github.com/Prism-Shadow/penguin-harness/pull/2359)
 
 [English](2026-12-22-mac-menu-bar.md)
 

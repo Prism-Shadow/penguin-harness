@@ -3909,6 +3909,11 @@
     color: var(--muted-foreground);
   }
 
+  /* A list's own rows are inset; the band around it stays even on both sides. */
+  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
+    padding-inline: calc(var(--spacing) * 2 - 1px);
+  }
+
   .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) :is(.pk-prompt-input-textarea, .pk-prompt-input-header) {
     padding-inline-end: calc(var(--spacing) * 11);
   }
@@ -4091,7 +4096,9 @@
       align-items: center;
       gap: calc(var(--spacing) * 1.5);
       height: calc(var(--spacing) * 7);
+      min-width: calc(var(--spacing) * 6);
       min-height: 0;
+      justify-content: center;
       padding-inline: calc(var(--spacing) * 1.5);
       border: 0;
       background: none;
@@ -4255,7 +4262,7 @@
   }
 
   .pk-model-selector-badges {
-    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[100];
+    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[99999];
   }
 
   /* MARK: Context */
@@ -6025,7 +6032,7 @@
 
   /* MARK: Image */
   .pk-image {
-    @apply @container/image rounded-lg;
+    @apply rounded-lg;
   }
 
   .pk-image-variant-default {
@@ -6052,13 +6059,15 @@
     @apply opacity-100 transition-opacity duration-(--duration-enter);
   }
 
+  /* The container is this layer, which lies over the frame, and never the frame: a container takes
+     no width from what is in it, and a frame without a width of its own is as wide as its picture. */
   .pk-image-error {
-    @apply text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[7rem]/image:[&_svg]:size-5;
+    @apply @container/image text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[6rem]/image:[&_svg]:size-5;
   }
 
   /* Small frames keep the icon only: the words need room. */
   .pk-image-error-text {
-    @apply hidden line-clamp-2 @[7rem]/image:block;
+    @apply hidden line-clamp-2 @[6rem]/image:block;
   }
 
   .pk-image-grid {
@@ -6642,7 +6651,9 @@
   .pk-markdown[data-streaming] {
     & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
     & > :where(ul, ol):last-child > li:last-child::after {
-      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.15em] animate-pulse rounded-full bg-foreground/60 content-[''];
+      /* Hung from the line's top: standing on the baseline, it would make the last line taller, and
+         the text would drop as the reply ends. */
+      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[calc((1lh-1.1em)/2)] align-top animate-pulse rounded-full bg-foreground/60 content-[''];
     }
   }
 

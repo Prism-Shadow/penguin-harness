@@ -90,8 +90,8 @@ export function Modal({
       onAnimationEnd={(e) => {
         if (leaving && e.target === e.currentTarget) setShown(false);
       }}
-      // ui-scrim: the dimmed layer between the page and the dialog; a theme may blur the page
-      // through it. The overlay is the scrim itself, with the dialog inside it.
+      // ui-scrim: the dimmed layer between the page and the dialog. The overlay is the scrim
+      // itself, with the dialog inside it.
       className={`ui-scrim ${leaving ? "anim-fade-out pointer-events-none" : "anim-fade"} fixed inset-0 z-modal flex items-end justify-center bg-[var(--ui-overlay-backdrop)] p-0 pt-[var(--window-band-height,0px)] sm:items-center sm:p-4 sm:pt-[calc(var(--window-band-height,0px)+1rem)]`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
