@@ -295,6 +295,7 @@ function contributedTabs(manifests: readonly Manifest[], uiBase: string): Workbe
           iframe: {
             src: `${uiBase}/${rest}`,
             ...(tab.renderer.iframe.pointerLock === true ? { pointerLock: true } : {}),
+            ...(tab.renderer.iframe.titleRow === true ? { titleRow: true } : {}),
           },
         },
       });

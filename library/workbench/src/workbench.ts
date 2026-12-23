@@ -84,6 +84,8 @@ export type WorkbenchTabRenderer = {
     src: string;
     /** Let a user gesture capture relative mouse movement in this tab. */
     pointerLock?: boolean;
+    /** The page says what stands on the window's top row, and puts its own header away there. */
+    titleRow?: boolean;
   };
 };
 

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.12.23.1",
+    "version": "2026.12.23.2",
     "appCenter": {
       "show": true,
       "icon": "image",
@@ -32,7 +32,8 @@
               "titleZh": "\u56fe\u50cf\u5de5\u4f5c\u5ba4",
               "renderer": {
                 "iframe": {
-                  "src": "ui/index.html"
+                  "src": "ui/index.html",
+                  "titleRow": true
                 }
               }
             }

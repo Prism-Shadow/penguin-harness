@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.12.23.1",
+    "version": "2026.12.23.2",
     "appCenter": {
       "show": true,
       "icon": "headset",
@@ -30,7 +30,8 @@
               "titleZh": "客服工作台",
               "renderer": {
                 "iframe": {
-                  "src": "ui/index.html"
+                  "src": "ui/index.html",
+                  "titleRow": true
                 }
               }
             }
