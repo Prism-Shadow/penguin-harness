@@ -3,11 +3,12 @@
  * `PromptInputDetails`). The home's pickers (draft-view.tsx) are fixed once a Session starts, so
  * here each leads to what it names: the Agent to its page, the Workspace's folder to its files.
  */
-import { AgentAvatar, Button } from "@prismshadow/penguin-kit";
+import { AgentAvatar, Button, Skeleton } from "@prismshadow/penguin-kit";
 import { FolderIcon } from "lucide-react";
 import {
   S,
   agentDisplayName,
+  cachedMachineAgents,
   isTempWorkspace,
   machineForSession,
   machineLink,
@@ -24,17 +25,27 @@ import { MachineFact } from "./machine-fact";
 export function SessionDetails({
   session,
   agent,
+  agentsComing,
   onOpenAgent,
 }: {
   session: SessionInfo;
   agent: AgentSummary | undefined;
+  /** The Agents are being read: the name may still come. */
+  agentsComing: boolean;
   onOpenAgent: () => void;
 }) {
   const { machineLabels } = useSessions();
   const machines = useMachines();
   const avatarSrc = useAgentAvatarSrc();
   const machineId = machineForSession(session.sessionId);
-  const agentName = agent ? agentDisplayName(agent) : session.agentId;
+  // A machine's own Agent is not in this server's list: it has the name it was last seen with.
+  // An Agent nobody can name has no place here, and never its id: the details card has that.
+  const known =
+    agent ??
+    (machineId === null ? [] : cachedMachineAgents(session.projectId, machineId)).find(
+      (a) => a.agentId === session.agentId,
+    );
+  const agentName = known ? agentDisplayName(known) : null;
   const path = session.workspace.trim();
   const folder = isTempWorkspace(path)
     ? S.chat.workspaceAuto
@@ -42,28 +53,37 @@ export function SessionDetails({
   const named = (
     <>
       <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size={16} />
-      <span data-leave="2" className="max-w-40 truncate">
-        {agentName}
-      </span>
+      {agentName === null ? (
+        // As wide as "General Agent", so the folder beside it stays where it is for most.
+        <Skeleton className="h-3 w-21" />
+      ) : (
+        <span data-leave="2" className="max-w-40 truncate">
+          {agentName}
+        </span>
+      )}
     </>
   );
   return (
     <>
-      <DetailTip name={agentName} {...(agent ? { does: S.commandPalette.openAgentPage } : {})}>
-        {agent ? (
-          <Button
-            type="button"
-            variant="ghost"
-            // The name starts with the words on screen, so saying them reaches it (WCAG 2.5.3).
-            aria-label={`${agentName}, ${S.commandPalette.openAgentPage}`}
-            onClick={onOpenAgent}
-          >
-            {named}
-          </Button>
-        ) : (
-          <span>{named}</span>
-        )}
-      </DetailTip>
+      {agentName !== null ? (
+        <DetailTip name={agentName} {...(agent ? { does: S.commandPalette.openAgentPage } : {})}>
+          {agent ? (
+            <Button
+              type="button"
+              variant="ghost"
+              // The name starts with the words on screen, so saying them reaches it (WCAG 2.5.3).
+              aria-label={`${agentName}, ${S.commandPalette.openAgentPage}`}
+              onClick={onOpenAgent}
+            >
+              {named}
+            </Button>
+          ) : (
+            <span>{named}</span>
+          )}
+        </DetailTip>
+      ) : agentsComing ? (
+        <span data-agent-coming="">{named}</span>
+      ) : null}
       <DetailTip name={path === "" ? folder : path} mono={path !== ""}>
         <Button
           type="button"
