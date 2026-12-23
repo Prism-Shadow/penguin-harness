@@ -407,3 +407,96 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (name, [Root, Conte
     expect(document.activeElement).toBe(by("message"))
   })
 })
+
+describe("the focus after a menu's button was pressed", () => {
+  const press = (type: string, Kind: typeof MouseEvent = MouseEvent, init: object = {}) =>
+    new Kind(type, { bubbles: true, cancelable: true, button: 0, ...init })
+  /** As a browser does it: the press moves the focus unless something prevents that. */
+  const mouse = (el: HTMLElement) =>
+    React.act(async () => {
+      el.dispatchEvent(press("pointerdown", PointerEvent as never, { pointerType: "mouse" }))
+      if (el.dispatchEvent(press("mousedown"))) el.focus()
+      el.dispatchEvent(press("mouseup"))
+      el.dispatchEvent(press("click"))
+    })
+  const type = (key: string) =>
+    React.act(async () => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+      document.activeElement!.dispatchEvent(event)
+    })
+  const keyboard = async (el: HTMLElement) => {
+    await React.act(async () => el.focus())
+    await type("Enter")
+    await React.act(async () => el.click())
+  }
+  const entry = () => document.querySelector<HTMLElement>('[role="menuitem"]')!
+  function Page() {
+    const [open, set] = React.useState(false)
+    setOpen = set
+    return (
+      <>
+        <textarea id="message" />
+        <button id="older">Older</button>
+        <DropdownMenu>
+          <DropdownMenuTrigger id="more">More</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onClick={() => set(true)}>Rename</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Dialog open={open} onOpenChange={set}>
+          <DialogContent>
+            <DialogTitle>Rename</DialogTitle>
+            <input id="field" autoFocus />
+          </DialogContent>
+        </Dialog>
+      </>
+    )
+  }
+  beforeEach(async () => {
+    await React.act(async () => root.render(<Page />))
+    // Whoever used the keyboard before.
+    await focus("older")
+    await type("Tab")
+  })
+  const place = { message: () => by("message"), page: () => document.body, button: () => by("more") }
+
+  describe.each([
+    ["the mouse, out of a field", "message", mouse, place.message],
+    ["the mouse", "older", mouse, place.page],
+    ["a key", "older", keyboard, place.button],
+  ] as const)("by %s", (_how, from, open, expected) => {
+    beforeEach(async () => {
+      await focus(from)
+      await open(by("more"))
+      await settle()
+      expect(document.activeElement!.closest('[role="menu"]')).not.toBeNull()
+    })
+
+    it("once its menu has closed", async () => {
+      await type("Escape")
+      await settle()
+      expect(document.activeElement).toBe(expected())
+    })
+
+    it("once a window from its menu has closed", async () => {
+      await React.act(async () => entry().click())
+      await settle()
+      expect(document.activeElement).toBe(by("field"))
+      await React.act(async () => setOpen(false))
+      expect(document.activeElement, "at once").toBe(expected())
+      await settle()
+      expect(document.activeElement).toBe(expected())
+    })
+  })
+
+  it("counts the key that opens the menu, not the mouse before it", async () => {
+    await mouse(by("more"))
+    await type("Escape")
+    await settle()
+    await keyboard(by("more"))
+    await settle()
+    await type("Escape")
+    await settle()
+    expect(document.activeElement).toBe(by("more"))
+  })
+})

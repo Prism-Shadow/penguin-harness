@@ -61,6 +61,7 @@ import {
 import { launcherColumnClearance } from "./launcher-geometry";
 import { useFadePresence } from "./dock-motion";
 import { dockTransitionMs } from "./use-dock-mount";
+import { ToolIcon, useMenuIconsRead } from "./tool-icon";
 
 export interface DockLauncherProps {
   /** A subagent waits for the person: the ball and the agents entry say so. */
@@ -229,7 +230,9 @@ function FloatingLauncher({
   }
 
   const opens = shortcuts.filter((entry) => entry.key !== "hide");
+  useMenuIconsRead(opens.map((entry) => entry.key));
   const hide = shortcuts.find((entry) => entry.key === "hide");
+  const HideIcon = hide?.icon;
   const label = agents ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;
 
   return (
@@ -289,7 +292,7 @@ function FloatingLauncher({
                 // While a subagent waits, its row goes to the question.
                 onClick={entry.key === "agents" && agents ? agents.onShow : entry.choose}
               >
-                {entry.icon}
+                <ToolIcon id={entry.key} icon={entry.icon} />
                 {entry.label}
                 {entry.key === "agents" && agents && (
                   <StatusIcon status="pending" aria-label={S.dock.launcherPending} />
@@ -297,11 +300,14 @@ function FloatingLauncher({
                 {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
               </DropdownMenuItem>
             ))}
-            {hide !== undefined && (
+            {hide !== undefined && HideIcon !== undefined && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem data-testid="dock-launcher-hide" onClick={hide.choose}>
-                  {hide.icon}
+                  {/* A command, not a tool: a line glyph, in the middle of the tools' icon column. */}
+                  <span aria-hidden className="flex size-[1.25rem] items-center justify-center">
+                    <HideIcon />
+                  </span>
                   {hide.label}
                 </DropdownMenuItem>
               </>

@@ -803,7 +803,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether company mode is in their sidebar.",
+      "Once it is open, each person decides under General whether their account menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -821,7 +821,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether company mode is in your sidebar.",
+          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -1256,7 +1256,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Decides only whether company mode is in your sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -1726,7 +1726,7 @@ export const en: Strings = {
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
-        description: "Cards in columns by status, to add, drag and delete",
+        description: "Cards by status, to add, drag and delete",
         prompt:
           "Make a daily to-do board: cards in three columns, To do, Doing and Done, which I can add, drag and delete, with the data kept in the workbench.",
       },
@@ -2015,7 +2015,9 @@ export const en: Strings = {
   },
 
   find: {
-    placeholder: "Find in this area…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "Find here…",
+    placeholderAll: "Find…",
     next: "Next match",
     prev: "Previous match",
     close: "Close",
@@ -3028,7 +3030,7 @@ export const en: Strings = {
       {
         key: "openrouter",
         label: "OpenRouter's popular models",
-        description: "Reads the listing page, adds a group of your own",
+        description: "Reads the listing page into a new group",
         prompt:
           "Add the popular models on https://openrouter.ai/models as a group of my own (ask me for the API key first).",
       },
@@ -3042,14 +3044,14 @@ export const en: Strings = {
       {
         key: "ollama",
         label: "Local Ollama",
-        description: "Adds the models already pulled locally",
+        description: "Adds the models you have pulled",
         prompt:
           "Add the models already available on my local Ollama (http://localhost:11434) as an ollama group.",
       },
       {
         key: "deepseek",
         label: "DeepSeek's official model",
-        description: "Into the deepseek group, set as the default",
+        description: "Added and made the default model",
         prompt:
           "Add DeepSeek's official deepseek-v4-pro to the deepseek group and make it the default model.",
       },
@@ -3581,14 +3583,14 @@ export const en: Strings = {
       {
         key: "audit",
         label: "Find the keys this agent needs",
-        description: "Key names now, values filled in by hand",
+        description: "Key names now, values by hand",
         prompt:
           "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values in the vault myself.",
       },
       {
         key: "rotate",
         label: "Reset an expired token",
-        description: "Clears the value; you paste the new one",
+        description: "Clears it; you paste the new one",
         prompt:
           "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token in the vault myself.",
       },
@@ -3716,7 +3718,7 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
+    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
     useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
@@ -4477,7 +4479,7 @@ export const en: Strings = {
       {
         key: "data-analysis",
         label: "Data analysis",
-        description: "Analyze data and create charts",
+        description: "Analyze data, create charts",
       },
       {
         key: "humanizer",
@@ -6717,7 +6719,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     showWaiting: "Show the subagent's request",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "Subagents",
-    subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
   files: {
@@ -7996,6 +7997,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       file_not_found: "This file no longer exists.",
       not_pending: "This steering message already reached the model and can no longer be recalled.",
       follow_up_started: "This follow-up already started and can no longer be recalled.",
+      subagent_gone: "This subagent’s chat no longer exists and could not be revived.",
+      subagent_busy: "This subagent can’t take a message right now. Send it again in a moment.",
       file_too_large: "The file is too large.",
       too_many_files: "Too many files attached to one message.",
       payload_too_large: "The request is too large.",
