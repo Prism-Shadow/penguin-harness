@@ -273,14 +273,15 @@ export function staysWithPage<T>(root: T): T {
           )
       })
     }, [waking, page])
-    // A hidden tree doesn't hear its own store, and would come back as it went. One that was opened
-    // or closed meanwhile starts again, and is open, or gone, from the first frame on.
+    // A hidden tree doesn't hear its own store, and would come back as it went, or halfway through its
+    // exit. Unless it was open and still is it starts again, and is open, or gone, from the first frame
+    // on.
     const hidden = place === "away" && focus.finalFocus === false
     const [went, setWent] = React.useState<boolean | null>(null)
     const [round, setRound] = React.useState(0)
     if (hidden !== (went !== null)) {
       setWent(hidden ? isOpen.current : null)
-      if (!hidden && went !== isOpen.current) setRound(round + 1)
+      if (!hidden && !(went && isOpen.current)) setRound(round + 1)
     }
     const { onOpenChangeComplete } = props
     const toldOf = React.useRef(0)

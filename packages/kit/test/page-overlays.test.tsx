@@ -55,6 +55,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  useCloseWithPage,
 } from "../src"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -280,6 +281,31 @@ describe("a page's overlays", () => {
       expect(document.activeElement).toBe(next)
       expect(done).toHaveBeenCalledOnce()
     })
+  })
+
+  it("a dialog that hangs on a control closes with its page, and is gone on return", async () => {
+    // A popup whose exit takes a while: it is not over when the page is out of sight.
+    const running = { finished: new Promise(() => {}), effect: null, cancel() {}, finish() {} }
+    Element.prototype.getAnimations = () => [running as unknown as Animation]
+    const closed = vi.fn()
+    function Picker() {
+      const [open, setOpen] = React.useState(true)
+      useCloseWithPage(() => open, () => setOpen(false))
+      return (
+        <Dialog open={open} onOpenChange={setOpen} onOpenChangeComplete={(now) => now || closed()}>
+          <DialogContent><DialogTitle>Model</DialogTitle><Name /></DialogContent>
+        </Dialog>
+      )
+    }
+    await draw(<Picker />)
+    expect(popup("dialog-content")).not.toBeNull()
+    await move("left")
+    await move("away")
+    expect(popup("dialog-content")?.hasAttribute("data-open") ?? false).toBe(false)
+    await move("here")
+    expect(popup("dialog-content")).toBeNull()
+    expect(closed).toHaveBeenCalledOnce()
+    delete (Element.prototype as Partial<Element>).getAnimations
   })
 
   describe.each(Object.entries(CLOSES))("a %s", (_name, [slot, node, open]) => {
