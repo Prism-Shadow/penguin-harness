@@ -16,6 +16,7 @@ interface BuiltinTool {
   name: string;
   definition: ToolDefinitionConfig;
   detachable?: boolean; // has a background form a running call can be moved to (exec_command, run_subagent)
+  fileAccess?(args: Record<string, unknown>, workspaceDir: string): FileAccess; // what a call does to files: its place in the turn
   execute(
     args: Record<string, unknown>,
     ctx: ToolExecutionContext,
@@ -55,6 +56,18 @@ Tools and the Environment never throw into the engine. Errors become `tool_call_
 - the shape of a correct call.
 
 That is enough to repair the call from the output alone. For message structure, see [AMSP Records](/amsp-records).
+
+### Order within a turn
+
+The approved calls of a turn run side by side. A file write is the exception, because the calls the model placed after it count on it. The Environment starts a call only after these earlier calls of the turn have ended:
+
+| Call | Waits for earlier calls that |
+| --- | --- |
+| `edit_file`, `write_file` | read or write the same path with a file tool |
+| `read_file` | write the same path with a file tool |
+| commands, MCP tools, subagents | write a file with a file tool |
+
+Nothing waits for a command, a file write after it included: the command may run for minutes, or be waiting for the very file that the next call writes. A command that has read a file, and writes it back after an edit of that file has landed, still undoes the edit. The wait does not count against the tool's `timeoutMs`, and an interrupt ends it. Until a call's turn has come, it cannot be moved to the background.
 
 ### Recovering oversized output
 
@@ -198,7 +211,7 @@ Failed to write "/etc/hosts": EROFS: read-only file system, open '/etc/hosts' â€
 
 Under the WSL backend the helper runs inside the distro, which the initialization installs `nodejs` into: Windows drive paths are mapped to their `/mnt/<drive>` spelling on the way in and back on the way out. A distro initialized before `nodejs` joined the package list needs initializing again. Without a sandbox, as when the SDK or the CLI runs standalone or the sandbox is off, the port is the harness process itself and the tools run with the user's full permissions, like the shell tool.
 
-`edit_file` and `write_file` serialize per file within the server process, keyed by the file's real path, so a symlink and its target count as one file. Parallel edits of one file are applied one after another, and an `old_string` that an earlier edit removed fails to match instead of overwriting it. Writes from other processes are outside this lock. An edit or a write that is interrupted before its file is replaced leaves the file as it was.
+`edit_file` and `write_file` serialize per file within the server process, keyed by the file's real path, so a symlink and its target count as one file. Parallel edits of one file are applied one after another, and an `old_string` that an earlier edit removed fails to match instead of overwriting it. Other writers, such as a running command or an editor, are outside this lock: `edit_file` checks that the file is still the version it read before it replaces it, and starts over from the saved content when it is not. `read_file` takes the bytes it needs in one read, so a file replaced meanwhile shows as one version, never as parts of two. An edit or a write that is interrupted before its file is replaced leaves the file as it was.
 
 `read_file` reads images as well as text. A file whose magic number or extension says image takes the image branch, and so does an http(s) URL in `file_path`; a URL is only ever an image source. The format is decided by the file's bytes (magic number) only: a png, jpeg, gif or webp up to 5MB is read, and anything else, such as an SVG, a HEIC photo or a renamed web page, is refused with a hint to convert it to PNG or JPEG first. Neither the extension nor the response's content-type decides the format.
 

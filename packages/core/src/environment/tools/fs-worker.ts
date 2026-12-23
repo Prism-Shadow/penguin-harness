@@ -72,7 +72,17 @@ function fromLocal(p, like) {
   }
   return p;
 }
-async function writeAtomic(target, content, mode, followSymlinks, call) {
+async function stat(p) {
+  const s = await fs.stat(p, { bigint: true });
+  return {
+    isFile: s.isFile(),
+    isDirectory: s.isDirectory(),
+    size: Number(s.size),
+    mode: Number(s.mode),
+    version: [s.ino, s.size, s.mtimeNs, s.ctimeNs].join(":"),
+  };
+}
+async function writeAtomic(target, content, mode, followSymlinks, ifVersion, call) {
   let dest = target;
   if (followSymlinks) {
     for (let hop = 0; hop < 40; hop += 1) {
@@ -92,6 +102,12 @@ async function writeAtomic(target, content, mode, followSymlinks, call) {
   try {
     await fs.writeFile(tmp, content, mode === undefined ? { flush: true } : { mode, flush: true });
     if (mode !== undefined) await fs.chmod(tmp, mode);
+    if (ifVersion !== undefined) {
+      const now = await stat(dest).catch(() => null);
+      if (!now || now.version !== ifVersion) {
+        throw Object.assign(new Error("the file changed in the meantime"), { code: "ECHANGED" });
+      }
+    }
     if (call.cancelled) throw new Error("aborted");
     await fs.rename(tmp, dest);
   } catch (err) {
@@ -101,8 +117,7 @@ async function writeAtomic(target, content, mode, followSymlinks, call) {
 }
 const ops = {
   async stat({ p }) {
-    const s = await fs.stat(toLocal(p));
-    return { isFile: s.isFile(), isDirectory: s.isDirectory(), size: s.size, mode: s.mode };
+    return await stat(toLocal(p));
   },
   async readFile({ p }) {
     return (await fs.readFile(toLocal(p))).toString("base64");
@@ -111,8 +126,13 @@ const ops = {
     const fh = await fs.open(toLocal(p), "r");
     try {
       const buf = Buffer.alloc(length);
-      const { bytesRead } = await fh.read(buf, 0, length, position);
-      return buf.subarray(0, bytesRead).toString("base64");
+      let filled = 0;
+      while (filled < length) {
+        const { bytesRead } = await fh.read(buf, filled, length - filled, position + filled);
+        if (bytesRead === 0) break;
+        filled += bytesRead;
+      }
+      return buf.subarray(0, filled).toString("base64");
     } finally {
       await fh.close();
     }
@@ -130,8 +150,8 @@ const ops = {
   async mkdir({ p }) {
     await fs.mkdir(toLocal(p), { recursive: true });
   },
-  async writeFileAtomic({ p, content, mode, followSymlinks }, call) {
-    await writeAtomic(toLocal(p), Buffer.from(content, "base64"), mode, followSymlinks === true, call);
+  async writeFileAtomic({ p, content, mode, followSymlinks, ifVersion }, call) {
+    await writeAtomic(toLocal(p), Buffer.from(content, "base64"), mode, followSymlinks === true, ifVersion, call);
   },
   async fetch({ url, maxBytes }) {
     const res = await fetch(url);
@@ -229,6 +249,7 @@ export class SandboxedFsHost {
           content: content.toString("base64"),
           ...(opts.mode !== undefined ? { mode: opts.mode } : {}),
           ...(opts.followSymlinks !== undefined ? { followSymlinks: opts.followSymlinks } : {}),
+          ...(opts.ifVersion !== undefined ? { ifVersion: opts.ifVersion } : {}),
         };
         await request("writeFileAtomic", args, opts.signal);
       },

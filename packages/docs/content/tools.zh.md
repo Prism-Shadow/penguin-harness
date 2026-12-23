@@ -16,6 +16,7 @@ interface BuiltinTool {
   name: string;
   definition: ToolDefinitionConfig;
   detachable?: boolean; // has a background form a running call can be moved to (exec_command, run_subagent)
+  fileAccess?(args: Record<string, unknown>, workspaceDir: string): FileAccess; // what a call does to files: its place in the turn
   execute(
     args: Record<string, unknown>,
     ctx: ToolExecutionContext,
@@ -55,6 +56,18 @@ interface ToolResult {
 - 一次正确调用应有的结构。
 
 只凭这份输出，就足以修好这次调用。消息结构见 [AMSP 记录](/amsp-records)。
+
+### 一轮之内的次序
+
+一轮中获批的调用并行执行，写文件是例外，因为模型放在它后面的调用要用到它的结果。Environment 会等本轮中以下更早的调用结束后，才开始执行一个调用：
+
+| 调用 | 等待哪些更早的调用 |
+| --- | --- |
+| `edit_file`、`write_file` | 用文件工具读写同一路径的调用 |
+| `read_file` | 用文件工具写同一路径的调用 |
+| 命令、MCP 工具、子 Agent | 用文件工具写文件的调用 |
+
+没有调用会等待命令，写在命令之后的文件写入也不等：命令可能运行数分钟，也可能正在等待下一个调用要写的文件。如果命令先读出文件，在编辑落盘之后再写回，编辑仍会被它抹掉。等待时间不计入工具的 `timeoutMs`，用户中断会结束等待。调用在轮到它之前不能转入后台。
 
 ### 过长输出恢复
 
@@ -198,7 +211,7 @@ Failed to write "/etc/hosts": EROFS: read-only file system, open '/etc/hosts' �
 
 WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进发行版：Windows 盘符路径在进入时映射为 `/mnt/<盘符>` 的写法，返回时还原。在 `nodejs` 加入软件包列表之前初始化的发行版需要重新初始化。没有沙盒时（SDK 或 CLI 独立运行，或沙盒关闭），端口就是 harness 进程本身，文件工具与 shell 工具一样以用户的完整权限运行。
 
-`edit_file` 和 `write_file` 在服务器进程内按文件串行执行，串行键取文件的真实路径，因此符号链接与其目标算作同一个文件。并行编辑同一文件时，会依次应用各次修改；如果前一次编辑已经移除了某个 `old_string`，后续编辑将匹配失败，而不是覆盖前面的修改。其他进程的写入不受这把锁约束。编辑或写入在替换文件之前被中断时，文件保持原样。
+`edit_file` 和 `write_file` 在服务器进程内按文件串行执行，串行键取文件的真实路径，因此符号链接与其目标算作同一个文件。并行编辑同一文件时，会依次应用各次修改；如果前一次编辑已经移除了某个 `old_string`，后续编辑将匹配失败，而不是覆盖前面的修改。正在运行的命令、编辑器等其他写入者不受这把锁约束：`edit_file` 在替换文件之前核对它仍是读到的那个版本，若已被他人保存，则在新内容上重新执行这次编辑。`read_file` 一次读出所需的全部字节，期间被替换的文件只会呈现其中一个版本，不会前后拼接。编辑或写入在替换文件之前被中断时，文件保持原样。
 
 `read_file` 除文本外还能读取图片。魔数或扩展名表明是图片的文件走图片分支，`file_path` 中给出的 http(s) URL 也一样；URL 只能用作图片来源。格式只按文件字节（魔数）判定：不超过 5MB 的 png、jpeg、gif 或 webp 才会被读取，其余格式（如 SVG、HEIC 照片、改了扩展名的网页）一律拒绝，并提示先转换为 PNG 或 JPEG。扩展名和响应的 content-type 都不决定格式。
 

@@ -13,6 +13,8 @@
  * one concern per file in `execution/`:
  * - Entering execution immediately emits `start`; the tool only needs to yield output deltas
  *   (its own start/stop are ignored);
+ * - A call starts after the earlier file writes of its turn that it can see; all else runs side
+ *   by side (`call-order.ts`);
  * - The user's stop and the timeout reach the tool as one signal (`running-call.ts`); the call
  *   ends when its tool does;
  * - Output is bounded online by maxOutputLength as head and tail windows (`output-window.ts`).
@@ -59,6 +61,7 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
+import { CallOrder } from "./execution/call-order.js";
 import { archiveMarker, closingText, judge } from "./execution/outcome.js";
 import { OutputWindow } from "./execution/output-window.js";
 import { RunningCall } from "./execution/running-call.js";
@@ -566,6 +569,9 @@ export class Environment implements EnvironmentInterface {
    */
   private readonly inFlight = new Map<string, RunningCall>();
 
+  /** The place of each unfinished call among the calls of its turn (see execution/call-order.ts). */
+  private readonly callOrder = new CallOrder();
+
   /**
    * Asks one executing call to continue as a background task (see
    * EnvironmentInterface.detachToolCall). Firing the controller is the whole action: the tool
@@ -657,11 +663,17 @@ export class Environment implements EnvironmentInterface {
     const delta = (output: string): AmspRecord =>
       partialToolCallOutput({ eventType: "delta", output, toolCallId });
     const { args, fault } = parseArguments(name, json);
+    // Nothing may be awaited before this line: the engine starts a turn's calls in the order
+    // the model wrote them, and that is the order places are given in.
+    const place = this.callOrder.enter(
+      this.tools.get(name)?.fileAccess?.(args, this.workspaceDir) ?? "any",
+    );
     const call = new RunningCall(name, args, request.signal);
     const end = (): void => {
       call.end();
       // A detach arriving from here on has nothing to act on and must answer "not running".
       if (this.inFlight.get(toolCallId) === call) this.inFlight.delete(toolCallId);
+      place.leave();
     };
 
     try {
@@ -687,6 +699,8 @@ export class Environment implements EnvironmentInterface {
         return;
       }
 
+      if (place.turn) await call.wait(place.turn);
+      // Known to the host only now: a call that waits for its turn has nothing to hand over yet.
       call.detachable = tool.detachable === true;
       this.inFlight.set(toolCallId, call);
       const run = tool.execute(args, {

@@ -9,6 +9,7 @@
  */
 import type { AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
 import type { ApproveFn, ToolDefinitionConfig } from "../../interfaces/index.js";
+import type { FileAccess } from "../execution/call-order.js";
 import type { ToolFs } from "./fs-port.js";
 
 /**
@@ -107,6 +108,11 @@ export interface BuiltinTool {
    * `Environment.detachToolCall` answers `not_detachable`.
    */
   detachable?: boolean;
+  /**
+   * What a call with these arguments does to files: it decides which of the turn's other calls
+   * it runs beside and which it follows (see execution/call-order.ts). Missing = it may touch any.
+   */
+  fileAccess?(args: Record<string, unknown>, workspaceDir: string): FileAccess;
   /** Executes one tool call: args is the already-parsed argument object, ctx is the runtime context. */
   execute(
     args: Record<string, unknown>,

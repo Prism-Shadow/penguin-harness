@@ -97,6 +97,21 @@ describe("the helper's port", () => {
     expect(await readFile(path.join(tmp, "link.txt"), "utf8")).toBe("gamma\n");
   });
 
+  it("writes over the version it saw, and leaves any other as it is", async () => {
+    const file = path.join(tmp, "a.txt");
+    for (const fs of [localFsPort, port]) {
+      await writeFile(file, "one\n");
+      const seen = (await fs.stat(file)).version;
+      await fs.writeFileAtomic(file, Buffer.from("two\n"), { ifVersion: seen });
+      expect(await readFile(file, "utf8")).toBe("two\n");
+      // The same length as before: size alone cannot tell the versions apart.
+      const late = fs.writeFileAtomic(file, Buffer.from("SIX\n"), { ifVersion: seen });
+      await expect(late).rejects.toMatchObject({ code: "ECHANGED" });
+      expect(await readFile(file, "utf8")).toBe("two\n");
+      expect(await readdir(tmp)).toEqual(["a.txt"]);
+    }
+  });
+
   it("carries an error's code across, so the tools diagnose as they do in-process", async () => {
     for (const fs of [localFsPort, port]) {
       await expect(fs.stat(path.join(tmp, "missing"))).rejects.toMatchObject({ code: "ENOENT" });
