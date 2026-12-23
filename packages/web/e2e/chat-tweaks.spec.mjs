@@ -74,7 +74,7 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
     await dlg().getByRole("combobox", { name: "目标" }).click();
     await page.getByRole("option", { name: "绑定已有对话" }).click({ timeout: 2000 });
   }).toPass({ timeout: 15_000 });
-  await page.getByRole("button", { name: "请选择要绑定的对话" }).click();
+  await dlg().getByRole("combobox", { name: "请选择要绑定的对话" }).click();
   const search = page.getByPlaceholder(/搜索标题/);
   await search.waitFor();
   // Filter by the session id tail — deterministic regardless of the generated title.
@@ -83,7 +83,7 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await expect(row.first()).toBeVisible();
   await row.first().click();
   // The trigger now shows the bound session (its title), not the placeholder.
-  await expect(page.getByRole("button", { name: "请选择要绑定的对话" })).not.toContainText(
+  await expect(dlg().getByRole("combobox", { name: "请选择要绑定的对话" })).not.toContainText(
     "请选择要绑定的对话",
   );
 
