@@ -160,7 +160,7 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
 /** A closed step and the gap under it, in px at the default text size. */
 const STEP_PITCH = 28;
 
-/** The steps that wait: eight at a time once the body has its height, or every frame on a scroll. */
+/** The steps that wait: eight at a time once the body has its height, and at once near the window. */
 const queue = drawQueue(8, 100);
 
 /**
@@ -180,9 +180,14 @@ function StepRow({
   const waits = later && !drawn;
   // Drawn for another reason (a search needs every row): it stays.
   if (!later && !drawn) setDrawn(true);
-  useEffect(() => (waits ? queue.later(() => setDrawn(true)) : undefined), [waits]);
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(
+    () => (waits ? queue.later(() => setDrawn(true), () => place.current) : undefined),
+    [waits],
+  );
   return (
     <div
+      ref={place}
       data-row-key={String(rowKey)}
       data-depth="1"
       className={waits ? "h-lh text-sm" : "min-w-0"}

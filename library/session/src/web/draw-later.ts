@@ -2,41 +2,62 @@
  * Rows that wait to be drawn: a few per frame, first come first. A list that opens draws at once
  * what can be seen and hands the rest over here, so no frame pays for all of it. The caller keeps
  * the row's place until its turn.
+ *
+ * A row about to come into view does not wait: as anything scrolls, the rows near the window are
+ * drawn in that same frame, however many they are, so the reader never sees an empty place.
  */
+import { flushSync } from "react-dom";
 
 export interface DrawQueue {
-  /** Calls `draw` when its turn comes; the result takes it off the queue. */
-  later(draw: () => void): () => void;
   /**
-   * Draws nothing for `ms`, while something on screen moves: those frames are for the motion. A
-   * scroll ends the wait, since the reader may be on the way to the rows.
+   * Calls `draw` when its turn comes; the result takes it off the queue. `place` gives the box that
+   * holds the row's place, for a row that has to be there as it scrolls into view.
    */
+  later(draw: () => void, place?: () => Element | null): () => void;
+  /** Leaves the frames of the next `ms` to what moves on screen, but for the rows near the window. */
   rest(ms: number): void;
 }
 
 /**
  * Draws `perFrame` rows a frame, then rests for `pause` ms: any change to a long conversation has a
- * price of its own, whatever its size, so a few larger ones cost less than many small ones. From the
- * moment the reader scrolls there is no pause.
+ * price of its own, whatever its size, so a few larger ones cost less than many small ones.
  */
 export function drawQueue(perFrame: number, pause = 0): DrawQueue {
-  const waiting = new Set<() => void>();
+  const waiting = new Map<() => void, (() => Element | null) | undefined>();
   let frame = 0;
   let timer = 0;
   let restUntil = 0;
-  let scrolled = false;
+  let near = 0;
+  /** What scrolls, and where it stood when its rows were last drawn: null before its first frame. */
+  let view: { scroller: EventTarget | null; top: number | null } = { scroller: null, top: null };
 
-  function onScroll() {
-    scrolled = true;
-    restUntil = 0;
-    clearTimeout(timer);
-    timer = 0;
-    next();
+  function onScroll({ target }: Event) {
+    if (target !== view.scroller) view = { scroller: target, top: null };
+    if (near === 0) near = requestAnimationFrame(drawNear);
+  }
+
+  /** The rows in the window, half a window around it, and as far as the view moves in two frames. */
+  function drawNear() {
+    near = 0;
+    const top = view.scroller instanceof Element ? view.scroller.scrollTop : window.scrollY;
+    const reach = innerHeight / 2 + 2 * Math.abs(top - (view.top ?? top));
+    view.top = top;
+    const due = [...waiting].filter(([, place]) => {
+      const box = place?.()?.getBoundingClientRect();
+      return box !== undefined && box.bottom > -reach && box.top < innerHeight + reach;
+    });
+    if (due.length === 0) return;
+    // In this frame: a render that React puts off would show one frame of empty places.
+    flushSync(() => due.forEach(([draw]) => take(draw)));
+  }
+
+  function take(draw: () => void) {
+    waiting.delete(draw);
+    draw();
   }
 
   function next() {
     if (waiting.size === 0) {
-      scrolled = false;
       document.removeEventListener("scroll", onScroll, true);
       return;
     }
@@ -54,22 +75,18 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
 
   function drawSome() {
     frame = 0;
-    let left = perFrame;
-    for (const draw of waiting) {
-      if (left-- === 0) break;
-      waiting.delete(draw);
-      draw();
-    }
-    if (!scrolled) restUntil = performance.now() + pause;
+    [...waiting.keys()].slice(0, perFrame).forEach(take);
+    restUntil = performance.now() + pause;
     next();
   }
 
   return {
-    later(draw) {
+    later(draw, place) {
       if (waiting.size === 0) {
+        view = { scroller: null, top: null };
         document.addEventListener("scroll", onScroll, { capture: true, passive: true });
       }
-      waiting.add(draw);
+      waiting.set(draw, place);
       next();
       return () => {
         waiting.delete(draw);
