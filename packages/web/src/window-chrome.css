@@ -996,7 +996,7 @@
        the folder itself. Below it hangs a line too faint to change a pixel, which an open folder's
        panel lets through; the list's own end cuts it off, and keeps the moved boxes out of the
        list's length. */
-    & [data-head-cut] > div > div::after {
+    & [data-head-cut="rows"] > div > div::after {
       content: "";
       position: absolute;
       top: 100%;
@@ -1032,21 +1032,29 @@
       pointer-events: auto;
       animation: head-cut-back linear both;
     }
-    /* Both run far past the folder's end: an animation that is over is stopped as well. */
+    /* Both run `--ahead` past the folder's end: an animation that is over is stopped as well, and one
+       that runs costs the page time in every frame of a scroll. */
     & [data-head-cut] > div,
     & [data-head-cut] > div > div {
       animation-timeline: --session-group;
       animation-range: exit-crossing calc(var(--cut-from) - var(--ahead)) exit-crossing
-        calc(var(--cut-from) + 100000px);
+        calc(var(--cut-from) + var(--cut-to));
     }
     /* From the moment the group's row is pinned: the group's top pad and all its rows after it. */
     & [data-head-cut="rows"] {
       --cut-from: calc(var(--spacing) * 0.5);
+      /* At least as far as its rows reach, with a line that shows more of them: a row is 7 units
+         tall, 10 under a finger. More only runs longer. */
+      --cut-to: calc((var(--rows) + 3) * var(--spacing) * 8 + var(--ahead));
+      @media (pointer: coarse) {
+        --cut-to: calc((var(--rows) + 3) * var(--spacing) * 11 + var(--ahead));
+      }
     }
     /* From the moment the group's end reaches its row, which is 6.5 units tall. At rest the row's
        focus ring stands 2px over it: the cut starts that much higher, and that much earlier. */
     & [data-head-cut="head"] {
       --cut-from: calc(100% - var(--spacing) * 6.5 - 2px);
+      --cut-to: calc(var(--spacing) * 6.5 + 2px + var(--ahead));
     }
     & [data-head-cut="head"] > div {
       clip-path: inset(-2px -100vw -100vh);
@@ -1058,7 +1066,7 @@
     transform: translateY(calc(-1 * var(--ahead)));
   }
   to {
-    transform: translateY(100000px);
+    transform: translateY(var(--cut-to));
   }
 }
 @keyframes head-cut-back {
@@ -1066,6 +1074,6 @@
     transform: translateY(var(--ahead));
   }
   to {
-    transform: translateY(-100000px);
+    transform: translateY(calc(-1 * var(--cut-to)));
   }
 }

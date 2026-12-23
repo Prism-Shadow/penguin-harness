@@ -93,6 +93,7 @@ export const Folder = memo(
         pinned={shown.pinned}
         header={shown.draggable ? dragWiring(key, acts) : {}}
         dropEdge={shown.dropEdge}
+        rows={body.current === null ? 0 : body.current.list.rows.length + body.current.held}
         menu={(contributed) => acts.menu(key, contributed)}
         {...(menuLabel !== undefined ? { menuLabel } : {})}
       >
