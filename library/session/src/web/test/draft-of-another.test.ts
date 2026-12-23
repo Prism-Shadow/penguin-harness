@@ -9,19 +9,30 @@
  *   what was sent and nothing else, the second has its words and its Skill.
  * - Given what is typed in the second one begins with the very words that were sent, they stay.
  * - Given a subagent's box, and "google it" typed or pasted over "go" before "go" has gone, it stays.
+ * - Given the run ends as "go" is steered into it, so that it goes out again as a message, the same.
+ * - Given the same words pasted over themselves, they stay; given a key that changes nothing, they go.
+ * - Given a queued message is taken back and another conversation opened before it comes, it is in
+ *   the box of its own conversation, once: opened again before or after that, or loaded again.
  */
 import { createElement as h, useState, type ComponentProps } from "react";
 import { afterEach, expect, it } from "vitest";
+import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import {
   loadDraft,
   saveDraft,
   sessionDraftKey,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import {
+  resetAllSessionUiSnapshots,
+  SessionUiStateProvider,
+} from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
 import { sendingMark } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
+import { S } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
+  click,
   pasteOver,
   run,
   type,
@@ -46,13 +57,17 @@ const enter = () =>
 let open: (id: string) => void;
 let answer: (answer: Answer) => void;
 let steered: string[];
+let takenBack: (message: RecalledMessageResponse) => void;
+
+const QUEUED = { id: "f1", text: "the queued one", imageCount: 0, fileCount: 0 };
+const later = (ms: number) => run(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 /** The page of a running conversation; `open` shows another in its place, as the route does. */
 function Page() {
   const [id, setId] = useState("a");
   open = setId;
   const draft = useSessionDraft(id);
-  return h(ChatInput, {
+  const composer = h(ChatInput, {
     key: id,
     status: "running",
     sessionId: id,
@@ -76,11 +91,16 @@ function Page() {
     onTextChange: draft.onTextChange,
     initialSkills: draft.initial.skills,
     onSkillsChange: draft.onSkillsChange,
+    pendingFollowUps: id === "a" ? [QUEUED] : [],
+    onRecallFollowUp: () =>
+      new Promise<RecalledMessageResponse>((resolve) => (takenBack = resolve)),
   } as unknown as Props);
+  return h(SessionUiStateProvider, { scopeKey: "scope", sessionId: id, children: composer });
 }
 
 afterEach(async () => {
   await unmountAll();
+  resetAllSessionUiSnapshots();
   localStorage.clear();
 });
 
@@ -147,3 +167,61 @@ it.each(["typed", "pasted"])("a subagent's box keeps what is %s over the message
   expect(box().value).toBe("google it");
   expect(steered).toEqual(["go"]);
 });
+
+it.each<[string, string, Answer, string]>([
+  ["other words pasted over", "google it", "not_running", "google it"],
+  ["the same words pasted over", "go", "queued", "go"],
+  ["a key that changes nothing", "", "queued", ""],
+])("%s the message", async (_what, words, came, left) => {
+  draftWorld();
+  steered = [];
+  saveDraft(keyOf("a"), { text: "go" });
+  await mountInWorld(h(Page));
+  await waitFor(() => document.querySelector("textarea")?.value === "go", 40);
+  await enter();
+  await waitFor(() => steered.length === 1, 40);
+  if (words !== "") await pasteOver(box(), words);
+  else {
+    box().setSelectionRange(0, 0);
+    await run(() => box().dispatchEvent(new Event("beforeinput", { bubbles: true })));
+  }
+  await run(() => answer(came));
+  await later(400);
+  expect(box().value).toBe(left);
+  expect(loadDraft(keyOf("a")).text ?? "").toBe(left);
+});
+
+it.each(["opened again after", "opened again before", "loaded again"])(
+  "a message taken back comes to its own conversation, %s",
+  async (when) => {
+    draftWorld();
+    saveDraft(keyOf("a"), { text: "mine" });
+    saveDraft(keyOf("b"), { text: "", skills: ["two"] });
+    await mountInWorld(h(Page));
+    await waitFor(() => document.querySelector("textarea")?.value === "mine", 40);
+    await click(document.querySelector(`button[aria-label="${S.chat.recallQueued}"]`)!);
+    await run(() => open("b"));
+    await waitFor(() => box().value === "", 40);
+    await type(box(), "written in b");
+    if (when === "opened again before") {
+      await run(() => open("a"));
+      await waitFor(() => box().value === "mine", 40);
+      await type(box(), "mine and more");
+    }
+    await run(() => takenBack({ text: QUEUED.text, images: [], files: [] }));
+    await later(400);
+    if (when === "loaded again") {
+      await unmountAll();
+      resetAllSessionUiSnapshots();
+      await mountInWorld(h(Page));
+      await waitFor(() => document.querySelector("textarea") !== null, 40);
+    } else await run(() => open("a"));
+    const whole = `the queued one\nmine${when === "opened again before" ? " and more" : ""}`;
+    await waitFor(() => box().value === whole, 40);
+    await later(400);
+    await unmountAll();
+    expect(loadDraft(keyOf("a"))).toMatchObject({ text: whole });
+    expect(loadDraft(keyOf("a")).skills).toBeUndefined();
+    expect(loadDraft(keyOf("b"))).toMatchObject({ text: "written in b", skills: ["two"] });
+  },
+);

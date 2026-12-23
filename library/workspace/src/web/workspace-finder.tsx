@@ -486,15 +486,19 @@ export function WorkspaceFinder({
 
   // Each open: reveal the host's folder in its parent (on the host's machine), otherwise pick
   // up where the finder was — refreshed, since the disk may have moved on while it was closed.
+  // The effect also runs as the page around an open finder comes back to the screen: not an opening.
+  const wasOpen = useRef(false);
   useEffect(() => {
+    const opens = open && !wasOpen.current;
+    wasOpen.current = open;
     if (!open) {
       // The root menu's state outlives its panel, which unmounts with the finder: left set, the
       // next open would pop the menu up again and pull focus into it.
       setRootMenuOpen(false);
       // A name half typed when the finder closed is not waiting for the next open.
       setNewFolder(null);
-      return;
     }
+    if (!opens) return;
     setAddressEditing(false);
     setSidebarOpen(false);
     const ws = workspace.trim();

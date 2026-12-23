@@ -168,6 +168,7 @@ export type {
   MemoryChangeRow,
   MemoryLocateTarget,
 } from "./lib/amsp/memory-changes";
+export type { WaitingFollowUp } from "./lib/amsp/pending-follow-ups";
 export {
   FIRST_PAINT_BYTES,
   FIRST_READ,
@@ -331,6 +332,7 @@ export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/pag
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
+export { settleOverlays, useAskingPage } from "./lib/page-overlays";
 export * from "./lib/page-slot";
 export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
@@ -406,7 +408,7 @@ export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-se
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { kitLayerOpen } from "./lib/kit-layers";
+export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export { saysTheSame } from "./lib/keep-rows";

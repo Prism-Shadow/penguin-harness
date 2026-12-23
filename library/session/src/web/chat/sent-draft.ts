@@ -104,6 +104,14 @@ export function noteEdit(
   if (at === null || editedAt < at + sent.text.length) rewritten.add(sent.sentAt);
 }
 
+/** The message `first` goes out once more, as `again`: words changed since then stay changed. */
+export function noteResent(
+  first: Pick<SendingMark, "sentAt">,
+  again: Pick<SendingMark, "sentAt">,
+): void {
+  if (rewritten.has(first.sentAt)) rewritten.add(again.sentAt);
+}
+
 /** The mark of a message after such an edit: it names no words once they were changed. */
 export function markAfterEdit(
   mark: SendingMark | null,

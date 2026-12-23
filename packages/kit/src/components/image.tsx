@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cva, type VariantProps } from "class-variance-authority"
 import { ImageOffIcon, XIcon } from "lucide-react"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
 import { useKitStrings } from "./kit-provider"
@@ -102,9 +103,13 @@ function ImageGrid({ className, children, ...props }: React.ComponentProps<"div"
   )
 }
 
+const LightboxRoot = staysWithPage(DialogPrimitive.Root)
+const LightboxPopup = popupOfPage(DialogPrimitive.Popup)
+const PagePortal = portalOfPage(DialogPrimitive.Portal)
+
 /** Opens a picture larger, over the page. A Base UI Dialog: it accepts `open` / `onOpenChange`. */
 function ImageLightbox(props: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="image-lightbox" {...props} />
+  return <LightboxRoot data-slot="image-lightbox" {...props} />
 }
 
 /**
@@ -144,9 +149,9 @@ function ImageLightboxContent({
   const [actual, setActual] = React.useState(false)
   const close = React.useRef<HTMLButtonElement>(null)
   return (
-    <DialogPrimitive.Portal>
+    <PagePortal>
       <DialogPrimitive.Backdrop data-slot="image-lightbox-overlay" className="pk-image-lightbox-overlay fixed inset-0 z-50" />
-      <DialogPrimitive.Popup
+      <LightboxPopup
         data-slot="image-lightbox-content"
         aria-label={alt || t.viewImage}
         data-zoom={actual ? "actual" : "fit"}
@@ -189,8 +194,8 @@ function ImageLightboxContent({
           <XIcon />
           <span className="sr-only">{t.close}</span>
         </DialogPrimitive.Close>
-      </DialogPrimitive.Popup>
-    </DialogPrimitive.Portal>
+      </LightboxPopup>
+    </PagePortal>
   )
 }
 

@@ -27,6 +27,7 @@ import {
   SheetContent,
   SheetTitle,
   cn,
+  useCloseWithPage,
 } from "@prismshadow/penguin-kit";
 import { ModelPickerPanel, type ModelPickerPanelProps } from "./model-picker-panel";
 import { useModelPicker, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
@@ -105,6 +106,11 @@ function PickerFrame({
   foot,
   ...options
 }: ModelPickerPopupProps & { narrow: boolean; frame: Frame; reset: () => void }) {
+  // On its control it closes when its page is left, as a sheet too: a popover does so by itself.
+  useCloseWithPage(
+    () => open && narrow && trigger !== undefined,
+    () => onOpenChange(false),
+  );
   const layout = narrow ? "sheet" : "popup";
   const closed = (next: boolean) => {
     if (!next) reset();
