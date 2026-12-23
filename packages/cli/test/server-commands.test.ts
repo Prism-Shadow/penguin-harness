@@ -1074,7 +1074,7 @@ describe("an approval nobody here can give", () => {
     const [shown, after] = err().split(t.approvePrompt("deny"));
     expect(after).toBeDefined();
     expect(shown).toContain("exec_command");
-    expect(shown).toContain(t.approveNoArguments());
+    expect(shown).toContain("cmd: rm x");
     expect(JSON.parse(out())).toMatchObject({ status: "completed" });
   });
 

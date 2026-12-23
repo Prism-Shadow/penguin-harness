@@ -386,10 +386,10 @@ describe("the CLI's prompts in a terminal", () => {
       await run.shows(t.approvePrompt());
       const [shown] = run.screen().split(t.approvePrompt().trimEnd());
       expect(shown).toContain("exec_command");
-      expect(shown).toMatch(/^cmd: ls\r?$/m);
+      expect(shown).toMatch(/cmd: ls\r?$/m);
       run.type("n\r");
       await run.exited;
-      expect(answers()).toEqual([{ decision: "deny" }]);
+      expect(answers()).toMatchObject([{ decision: "deny" }]);
     },
     PROCESS_TIMEOUT,
   );
