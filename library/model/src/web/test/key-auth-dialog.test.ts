@@ -6,12 +6,16 @@
  * - Given the authorization is still starting as the page is left, when the page comes back, then the
  *   flow is the one that was started: the tab opened for it went to the provider, nothing was
  *   cancelled, and the dialog waits for the answer.
+ * - Given it waits for the person, when the button is pressed again, then the same address opens and no
+ *   second request is made.
+ * - Given the server says that a key can't be saved again, then the button starts a new authorization.
+ * - Given any refusal the server names, the dialog says it in our words, in both languages.
  * - Given the dialog is closed while it starts, the flow the server opened is cancelled and its tab
  *   closed.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Activity, act, createElement as h } from "react";
-import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
+import { ApiError, en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import { KeyAuthDialog } from "../models/key-auth-dialog";
 import {
   button,
@@ -82,5 +86,62 @@ describe("the sign-in of a group whose key the server fetches", () => {
     await answer();
     expect(endpoints.cancel).toHaveBeenCalledWith("p1", FLOW.flowId);
     expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("opens the same page again while it waits, with no second request", async () => {
+    const { endpoints, answer } = await startSlowly();
+    await answer();
+    expect(document.body.textContent).toContain(en.models.oauthWaiting);
+    await click(button(en.models.oauthAuthorize));
+    expect(window.open).toHaveBeenLastCalledWith(
+      FLOW.authorizeUrl,
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(endpoints.start).toHaveBeenCalledTimes(1);
+    expect(endpoints.cancel).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.models.oauthWaiting);
+  });
+
+  it("starts anew once the server says that the key can't be saved again", async () => {
+    const { endpoints, answer } = await startSlowly();
+    endpoints.status.mockResolvedValueOnce({ status: "apply_failed", error: "apply_failed" } as never);
+    endpoints.retryApply.mockRejectedValue(new ApiError(409, "platform_auth_not_retryable", "Raw"));
+    await answer();
+    await settle();
+    await click(button(en.models.oauthRetry));
+    await settle();
+    expect(document.body.textContent).toContain(en.errors.byCode.platform_auth_not_retryable);
+    await click(button(en.models.oauthRetry));
+    expect(endpoints.retryApply).toHaveBeenCalledTimes(1);
+    expect(endpoints.start).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    "platform_unreachable",
+    "platform_start_failed",
+    "modelscope_unreachable",
+    "modelscope_rate_limited",
+    "modelscope_start_failed",
+  ] as const)("says %s in our words", async (code) => {
+    const { endpoints, answer } = await startSlowly();
+    await answer();
+    await unmountAll();
+    endpoints.start.mockRejectedValue(new ApiError(502, code, "Raw server words"));
+    await mount(
+      h(KeyAuthDialog, {
+        projectId: "p1",
+        providerLabel: "Harbour",
+        count: 1,
+        endpoints: endpoints as never,
+        texts: { intro: () => "Intro", appliedBody: () => "Applied", errors: {} as never },
+        onClose: vi.fn(),
+        onApplied: vi.fn(),
+      }),
+    );
+    await click(button(en.models.oauthAuthorize));
+    await settle();
+    expect(document.body.textContent).toContain(en.errors.byCode[code]);
+    expect(document.body.textContent).not.toContain("Raw server words");
   });
 });

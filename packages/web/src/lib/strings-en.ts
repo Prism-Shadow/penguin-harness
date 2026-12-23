@@ -7923,6 +7923,24 @@ Example: Optimize the current app's interface so complete beginners with no tech
     byCode: {
       model_oauth_flow_not_found:
         "This authorization has expired. Start again, then paste the new code.",
+      model_oauth_flow_used:
+        "This authorization has already been used. Start again, then paste the new code.",
+      platform_auth_flow_not_found: "This authorization has expired. Start again.",
+      platform_auth_flow_used:
+        "This authorization has already finished. Check the group's key on the Models page.",
+      platform_auth_not_retryable: "This key can't be saved again. Start again to get a new one.",
+      platform_unreachable:
+        "Couldn't reach Penguin Go. Check your network connection, then try again.",
+      platform_start_failed: "Penguin Go didn't start the authorization. Try again in a moment.",
+      modelscope_auth_flow_not_found: "This authorization has expired. Start again.",
+      modelscope_auth_flow_used:
+        "This authorization has already finished. Check the group's key on the Models page.",
+      modelscope_auth_not_retryable: "This key can't be saved again. Start again to get a new one.",
+      modelscope_unreachable:
+        "Couldn't reach ModelScope's authorization service. Check your network connection, then try again.",
+      modelscope_rate_limited:
+        "Too many ModelScope authorization requests. Try again when the countdown ends.",
+      modelscope_start_failed: "ModelScope didn't start the authorization. Try again in a moment.",
       invalid_credentials: "Incorrect username or password.",
       too_many_attempts: "Too many failed sign-in attempts. Try again shortly.",
       password_mismatch: "The current password is incorrect.",
