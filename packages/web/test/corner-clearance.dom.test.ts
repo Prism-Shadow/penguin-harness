@@ -86,6 +86,23 @@ describe("the corner column beside a composer that moves", () => {
     expect(bottom).toBe(768 - 300 + 8);
   });
 
+  it("asks nothing of the composer of a page that was left", async () => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    vi.stubGlobal("innerWidth", 1024);
+    vi.stubGlobal("innerHeight", 768);
+    await mount(h(Page));
+    const page = document.getElementById("conversation")!;
+    page.dataset.workspacePage = "chat:a";
+    await resized(page);
+    expect(bottom).toBe(768 - 600 + 8);
+
+    page.setAttribute("inert", "");
+    const asked = vi.spyOn(document.getElementById("composer")!, "getBoundingClientRect");
+    await resized(page);
+    expect(bottom).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("positions the bottom toast viewport directly without injecting a <style> tag", async () => {
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
     vi.stubGlobal("innerWidth", 1024);

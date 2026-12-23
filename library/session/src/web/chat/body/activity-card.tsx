@@ -47,6 +47,7 @@ import {
   useSessionUiContext,
   writeGroupDisclosure,
 } from "../session-ui-state";
+import { useRowArrivals } from "./row-arrivals";
 import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
 
 export const DEFAULT_ACTIVITY_DISPLAY_MODE = "standard";
@@ -163,14 +164,26 @@ const queue = drawQueue(2, 8);
  * One step under the line. `later`: it is below the window as the body opens, so its line stands
  * empty until its turn comes.
  */
-function StepRow({ later, children }: { later: boolean; children: ReactNode }) {
+function StepRow({
+  rowKey,
+  later,
+  children,
+}: {
+  rowKey: Key;
+  later: boolean;
+  children: ReactNode;
+}) {
   const [drawn, setDrawn] = useState(!later);
   const waits = later && !drawn;
   // Drawn for another reason (a search needs every row): it stays.
   if (!later && !drawn) setDrawn(true);
   useEffect(() => (waits ? queue.later(() => setDrawn(true)) : undefined), [waits]);
   return (
-    <div data-depth="1" className={waits ? "h-lh text-sm" : "min-w-0"}>
+    <div
+      data-row-key={String(rowKey)}
+      data-depth="1"
+      className={waits ? "h-lh text-sm" : "min-w-0"}
+    >
       {waits ? null : children}
     </div>
   );
@@ -283,15 +296,15 @@ export function ActivityGroup({
         ? (view.open ?? pending)
         : pending || (view.open ?? (displayMode === "expanded" || running))));
 
-  // How many steps are drawn in the frame that opens the body: all, unless a press opened it.
-  const [atOnce, setAtOnce] = useState(Infinity);
+  // The steps that were below the window as a press opened the body: from this one, up to that one.
+  const [below, setBelow] = useState<readonly [number, number]>([0, 0]);
 
   function toggle() {
     const landOnClose = shown && !finding && (compact || !pending);
     if (!shown) {
       const line = rootRef.current?.getBoundingClientRect();
-      const below = line ? Math.max(0, window.innerHeight - line.bottom) : Infinity;
-      setAtOnce(Math.ceil(below / STEP_PITCH) + 2);
+      const room = line ? Math.max(0, window.innerHeight - line.bottom) : Infinity;
+      setBelow([Math.ceil(room / STEP_PITCH) + 2, rows?.length ?? 0]);
       queue.rest(tokenMs("--duration-spring-spatial-default"));
     }
     setView((prior) => {
@@ -455,7 +468,7 @@ export function ActivityGroup({
         const content = typeof row.content === "function" ? row.content() : row.content;
         if (!navigates) {
           return (
-            <StepRow key={row.key} later={false}>
+            <StepRow key={row.key} rowKey={row.key} later={false}>
               {content}
             </StepRow>
           );
@@ -465,7 +478,11 @@ export function ActivityGroup({
         const open = finding || expanded;
         const settled = row.oneLine === true && !row.active && !row.needsAction;
         return (
-          <StepRow key={row.key} later={index >= atOnce && settled && !open}>
+          <StepRow
+            key={row.key}
+            rowKey={row.key}
+            later={index >= below[0] && index < below[1] && settled && !open}
+          >
             <HeldRow
               control={{
                 open,
@@ -488,17 +505,16 @@ export function ActivityGroup({
           </StepRow>
         );
       }),
-    [
-      renderBody,
-      rows,
-      navigates,
-      view.disclosures,
-      displayMode,
-      finding,
-      atOnce,
-      uiCtx,
-      persistKey,
-    ],
+    [renderBody, rows, navigates, view.disclosures, displayMode, finding, below, uiCtx, persistKey],
+  );
+
+  // A row appended while the group is open arrives (row-arrivals.ts).
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useRowArrivals(
+    rowsRef,
+    rows?.map((row) => row.key),
+    shown,
+    state === "running" || state === "waiting",
   );
 
   if (!expandable) {
@@ -542,12 +558,18 @@ export function ActivityGroup({
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent data-slot="body">
           {renderBody && (
-            <div data-slot="rows" className="flex min-w-0 flex-col gap-2">
+            <div ref={rowsRef} data-slot="rows" className="flex min-w-0 flex-col gap-2">
               {rows !== undefined ? stepRows : children}
               {hasActions && (
-                <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <div
+                  data-slot="foot"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+                >
                   {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
-                  <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span
+                    data-slot="actions"
+                    className="flex shrink-0 flex-wrap items-center gap-1.5"
+                  >
                     {actions}
                   </span>
                 </div>

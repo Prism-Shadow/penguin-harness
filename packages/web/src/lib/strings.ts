@@ -118,7 +118,8 @@ export const zh = {
     mainNav: "主导航",
     /** The column's Search row: opens the search palette. */
     search: "搜索",
-    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
+    /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
+    docs: "使用文档",
     help: "帮助",
     roleMember: "成员",
     shortcuts: "键盘快捷键",
@@ -346,6 +347,8 @@ export const zh = {
       use: "使用",
       settings: "设置",
       copyRoot: "复制数据目录",
+      /** Why Sync config and Delete wait: a request about the machines is on its way. */
+      busy: "处理中",
       /** Hands the machine this Project's config now, from the row's More actions. */
       syncConfig: "同步配置",
       delete: "删除",
@@ -718,6 +721,7 @@ export const zh = {
     startPage: "启动页",
     /** A panel tab's × (its content closes; terminal tabs use terminal.killShell instead). */
     closeTab: "关闭面板",
+    closeOtherTabs: "关闭其他面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
@@ -1603,8 +1607,6 @@ export const zh = {
     /** The full page's way out to the app's window (the one it was opened from, or a new one). */
     exitToWindow: "退出全屏（回到应用窗口）",
     exitFullPageButton: "退出全屏",
-    exitBallTuck: "收起到边缘",
-    exitBallShow: "显示退出按钮",
     retryHistory: "重试",
     exitHint: (palette: string | null): string =>
       palette === null ? "打开命令面板可退出全屏。" : `按 ${palette} 打开命令面板可退出全屏。`,
@@ -3449,6 +3451,7 @@ export const zh = {
     } satisfies Record<ModelGroupSort, string>,
     /** The gear menu's last row, under the sort (owner only): opens the group settings dialog. */
     groupSettingsEntry: "分组设置…",
+    copyModelId: "复制模型 ID",
     groupSettingsTitle: (label: string): string => `${label} 分组设置`,
     /** The clear box under a stored group key. */
     clearGroupKey: "清除分组密钥",
@@ -6200,9 +6203,18 @@ export const zh = {
     workGroupSteps: (n: number) => `${n} 步`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "失败",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} 步失败`,
+        denied && `${denied} 步被拒绝`,
+        exits.length > 1 ? `${exits.length} 个命令的退出码不为 0` : exits[0],
+      ]
+        .filter(Boolean)
+        .join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyPlain: "复制为纯文本",

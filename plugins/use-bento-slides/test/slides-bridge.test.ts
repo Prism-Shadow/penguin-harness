@@ -1,11 +1,14 @@
 // A deck opened from a LAN address needs an independent editor token even without randomUUID.
 // Editor and presentation save controls commit active text before requesting a workbench save.
+// A key the App hears counts from this workbench's own window; the copy of one pressed in an app's
+// page, which the App hears on its window, is nobody's.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   captureSave,
   connectSave,
   editorDocument,
   editorToken,
+  pressedAround,
 } from "../workbenches/slides/ui/bridge.js";
 
 // Secure editors let Bento initialize its room. HTTP editors open the same saved document
@@ -89,5 +92,32 @@ describe("saving from an embedded Bento editor or presentation", () => {
     const other = event(false);
     expect(captureSave(other)).toBe(false);
     expect(other.preventDefault).not.toHaveBeenCalled();
+  });
+});
+
+describe("a key pressed in the App around the page", () => {
+  const button = new EventTarget();
+  const host = Object.assign(new EventTarget(), { location: { pathname: "/apps" } });
+  // As the browser's: anything that is no node throws.
+  const win = {
+    contains(target: unknown) {
+      if (target === host) throw new TypeError("parameter 1 is not of type 'Node'");
+      return target === button;
+    },
+  };
+  const frame = (shown = true) => ({
+    getClientRects: () => (shown ? [{}] : []),
+    closest: () => win,
+  });
+  const from = (target: unknown) => ({ target });
+
+  it("counts from the window around it, and nowhere else", () => {
+    expect(pressedAround(from(button), frame(), host)).toBe(true);
+    expect(pressedAround(from(new EventTarget()), frame(), host)).toBe(false);
+    expect(pressedAround(from(button), frame(false), host)).toBe(false);
+  });
+
+  it("is let pass when it is the copy of one pressed in an app's page", () => {
+    expect(pressedAround(from(host), frame(), host)).toBe(false);
   });
 });

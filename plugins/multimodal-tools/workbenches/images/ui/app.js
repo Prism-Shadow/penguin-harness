@@ -31,7 +31,7 @@ async function connect() {
   // The page is served at <apiBase>/projects/<project>/agents/…: the Project is the segment
   // after the runtime's API base.
   const prefix = loaded.apiBase + "/projects/";
-  if (!location.pathname.startsWith(prefix)) throw new Error(S.unavailable);
+  if (!location.pathname.startsWith(prefix)) throw new Told(S.unavailable);
   const project = location.pathname.slice(prefix.length).split("/")[0];
   tools = prefix + project + "/multimodal-tools";
   bindingsUrl = prefix + project + "/models/tool-bindings";
@@ -100,13 +100,13 @@ async function encodeReference(ref) {
   let blob = ref.file;
   if (!blob) {
     const res = await fetch(ref.url, { credentials: "same-origin" });
-    if (!res.ok) throw new Error(S.referenceMissing);
+    if (!res.ok) throw new Told(S.referenceMissing);
     blob = await res.blob();
   }
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error(S.referenceMissing));
+    reader.onerror = () => reject(new Told(S.referenceMissing));
     reader.readAsDataURL(blob);
   });
   return { data: String(dataUrl).slice(String(dataUrl).indexOf(",") + 1) };
@@ -122,6 +122,13 @@ let jobs = [],
   stopping = false,
   submitting = false,
   retry = null;
+/** An error whose message is a sentence for the person; any other's is for the console. */
+class Told extends Error {}
+function words(error, what) {
+  if (error instanceof Told) return error.message;
+  console.error(error);
+  return what;
+}
 async function request(url, method = "GET", body) {
   const res = await fetch(url, {
     method,
@@ -132,7 +139,7 @@ async function request(url, method = "GET", body) {
   });
   if (!res.ok) {
     const payload = await res.json().catch(() => null);
-    throw new Error(payload?.error?.message || S.requestFailed);
+    throw new Told(payload?.error?.message || S.requestFailed);
   }
   return res.status === 204 ? null : res.json();
 }
@@ -234,7 +241,7 @@ async function refresh(job, serial) {
     if (working) timer = setTimeout(() => void refresh(job, serial), 1400);
   } catch (e) {
     if (serial !== generation) return;
-    stage(S.retrieval, e.message);
+    stage(S.retrieval, words(e, ""));
     timer = setTimeout(() => void refresh(job, serial), 4000);
   }
 }
@@ -267,7 +274,7 @@ $("brief").onsubmit = async (event) => {
     if (matchMedia("(max-width:720px)").matches)
       document.querySelector(".preview").scrollIntoView({ block: "start" });
   } catch (e) {
-    problem(e.message);
+    problem(words(e, S.requestFailed));
   } finally {
     submitting = false;
     $("generate").disabled = !binding;
@@ -284,7 +291,7 @@ $("stop").onclick = async () => {
     await connect();
     // Stop the driving Session first so it cannot start another run while existing ones are cancelled.
     const interrupted = await sdk.abortSession(job.sessionId).catch(() => {
-      throw new Error(S.requestFailed);
+      throw new Told(S.requestFailed);
     });
     const { runs } = await request(sessionPath(job.sessionId) + "/runs");
     const active = runs.filter((r) => r.operation === "t2i" && r.status === "running");
@@ -296,7 +303,7 @@ $("stop").onclick = async () => {
     if (serial === generation) await refresh(job, serial);
   } catch (e) {
     if (serial === generation) {
-      problem(e.message);
+      problem(words(e, S.requestFailed));
       $("stop").disabled = false;
     }
   } finally {
@@ -339,7 +346,7 @@ async function start() {
     choose(jobs[0] || null);
   } else {
     showHistory();
-    problem(history.reason.message);
+    problem(words(history.reason, S.requestFailed));
   }
 }
 window.addEventListener("focus", () => void refreshModel());

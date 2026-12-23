@@ -13,7 +13,6 @@
  */
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import { cacheHitRate, formatMonthDay } from "./format";
-import { SERIES_COLORS } from "./category-colors";
 
 /** Quick range choices; `1h`/`1d` are trailing timestamp windows, the rest calendar ranges (`custom` reveals the range picker its pair is picked in). */
 export type RangePreset = "1h" | "1d" | "7d" | "30d" | "90d" | "custom";
@@ -159,12 +158,8 @@ export interface EntitySeries extends EntityCounts {
   other?: boolean;
 }
 
-/**
- * How many entities keep a hue of their own. The palette holds exactly this
- * many distinct, CVD-checked line colors, and past it the stack and the lines
- * would repeat a color — so this is the cap, not a taste setting.
- */
-export const MAX_NAMED_SERIES = SERIES_COLORS.length;
+/** How many entities a requests chart names; the rest fold into one tail, so its lines stay readable. */
+export const MAX_NAMED_SERIES = 4;
 
 /**
  * The slots entitySlots hands out: the first six of the kit's colours for kinds (`--kind-1` …

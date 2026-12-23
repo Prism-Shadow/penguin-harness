@@ -1,41 +1,11 @@
 /**
  * Presence for a swap inside boxes that stay (DESIGN.md §Motion): when `key` changes, each box's
- * new contents fade in on effects.default, and what left them goes at once under that fade, so
- * nothing is drawn twice. The timing is the kit's spring tokens read from the stylesheet
- * (`--duration-spring-*`, `--ease-spring-*`), so no duration is written here; under
- * `prefers-reduced-motion` the fade stays and runs on effects.fast (it never moves anything). The
- * first render never animates.
- *
- * The kit runs the same Web Animations swap for its own parts (`lib/presence.ts`), which it does
- * not export; this is that swap for the Storage page (the settings library keeps its own copy, and
- * a plugin does not import the library).
+ * new contents fade in on the kit's `fadeIn` (effects.default; effects.fast under
+ * `prefers-reduced-motion`, where it never moves anything), and what left them goes at once under
+ * that fade, so nothing is drawn twice. The first render never animates.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
-
-type Spring = "effects-fast" | "effects-default";
-
-function toMs(value: string): number {
-  const n = Number.parseFloat(value);
-  if (Number.isNaN(n)) return 0;
-  return value.endsWith("ms") ? n : n * 1000;
-}
-
-function reduced(el: Element): boolean {
-  return (
-    el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
-  );
-}
-
-/** Fades `el` in from transparent on a kit effects spring; effects.fast under reduced motion. */
-export function fadeIn(el: HTMLElement, spring: Spring = "effects-default"): Animation | undefined {
-  if (typeof el.animate !== "function") return undefined;
-  const style = getComputedStyle(el);
-  const name = reduced(el) ? "effects-fast" : spring;
-  const duration = toMs(style.getPropertyValue(`--duration-spring-${name}`).trim());
-  if (!duration) return undefined;
-  const easing = style.getPropertyValue(`--ease-spring-${name}`).trim() || "ease-out";
-  return el.animate({ opacity: ["0", style.opacity || "1"] }, { duration, easing });
-}
+import { fadeIn } from "@prismshadow/penguin-kit";
 
 /** Fades the boxes' new contents in whenever `key` changes (never on the first render). */
 export function useSwapFade(
@@ -51,7 +21,7 @@ export function useSwapFade(
     running.current = [];
     for (const box of boxes) {
       const el = box instanceof HTMLElement || box === null ? box : box.current;
-      if (!el) continue;
+      if (!el || typeof el.animate !== "function") continue;
       const a = fadeIn(el);
       if (a) running.current.push(a);
     }
