@@ -13,7 +13,7 @@
  * where its lines wrap to more or fewer. What it holds is laid out with it, so only small boxes do
  * that, and none in a transcript.
  */
-import { fitPromptInputDetails } from "@prismshadow/penguin-kit";
+import { fitPageHeaders, fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
 import { readGrids, regrid, type Grids, type Place } from "./fold-grid";
 
@@ -345,9 +345,12 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
   const apply = (roots: HTMLElement[]) => {
-    // Not from the row's own observer, which has its turn after this: the page, or a dock beside it,
-    // has just taken its width.
-    for (const root of roots) fitPromptInputDetails(root);
+    // Not from the rows' own observers, which have their turn after this: the page, or a dock beside
+    // it, has just taken its width.
+    for (const root of roots) {
+      fitPromptInputDetails(root);
+      fitPageHeaders(root);
+    }
     for (const root of roots) {
       const grids = regrid(root, before, placeOf, before.grids);
       copies.push(...grids.copies);

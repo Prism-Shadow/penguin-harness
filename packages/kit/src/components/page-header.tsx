@@ -158,13 +158,8 @@ function PageBar({
 function PageHeader({
   className,
   size = "default",
-  collapseBelow = "md",
   ...props
-}: React.ComponentProps<"header"> & {
-  size?: "default" | "sm"
-  /** The PageFrame width (32, 40 or 56rem) under which the actions take a row of their own. */
-  collapseBelow?: "sm" | "md" | "lg"
-}) {
+}: React.ComponentProps<"header"> & { size?: "default" | "sm" }) {
   const bar = React.useContext(PageBarContext)
   const [intro, setIntro] = React.useState<HTMLElement | null>(null)
   // Kept as the page goes out of sight, so that its description comes back with it.
@@ -176,7 +171,6 @@ function PageHeader({
     <header
       data-slot="page-header"
       data-size={size}
-      data-collapse-below={collapseBelow}
       className={cn(
         "pk-page-header group/page-header flex min-w-0 items-center",
         inBar ? "flex-nowrap" : "flex-wrap",
@@ -264,29 +258,46 @@ function listActions(children: React.ReactNode, rank: Rank = "action"): Action[]
   })
 }
 
-/** The PageFrame widths, in rem, under which a header in the page folds its secondary actions. */
-const COLLAPSE_BELOW: Record<string, number> = { sm: 32, md: 40, lg: 56 }
 /** The least a title is cut to, and the least and the full width of a field, in rem. */
 const TITLE_ROOM = 10
 const FIELD_ROOM = 9
 const FIELD_WIDTH = 12
+/** What a title with a line under it asks for (`.pk-page-header-content`), in rem. */
+const DESCRIBED = 15
 const FIELD =
   ':is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow])'
 
 /** The boxes on the row in `el`, which has none itself. A select's hidden input is fixed elsewhere. */
-function boxesIn(el: Element): DOMRect[] {
+function boxesIn(el: Element): Element[] {
   return [...el.children].flatMap((child) => {
     const { display, position } = getComputedStyle(child)
     if (display === "contents") return boxesIn(child)
-    const box = child.getBoundingClientRect()
-    return box.width && !/absolute|fixed/.test(position) ? [box] : []
+    return /absolute|fixed/.test(position) ? [] : [child]
   })
 }
 
-function widthIn(el: Element) {
-  const boxes = boxesIn(el)
-  return Math.max(0, Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left)))
+function widthOf(boxes: Element[]) {
+  const seen = boxes.map((el) => el.getBoundingClientRect()).filter((box) => box.width)
+  return Math.max(0, Math.max(...seen.map((box) => box.right)) - Math.min(...seen.map((box) => box.left)))
 }
+
+/**
+ * What an action says, as far as its props tell: words, counts and what else they hold. One in the
+ * menu has no width that could change, but another one on the row once this is another.
+ */
+function wordsOf(value: unknown, depth = 6): string {
+  if (typeof value === "function" || typeof value === "symbol") return ""
+  if (typeof value !== "object" || value === null) return `${value}`
+  const inner = React.isValidElement(value)
+    ? value.props
+    : Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype
+      ? value
+      : null
+  return inner && depth ? Object.values(inner).map((part) => wordsOf(part, depth - 1)).join() : ""
+}
+
+const textSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+const gapOf = (el: Element) => parseFloat(getComputedStyle(el).columnGap) || 0
 
 let pen: CanvasRenderingContext2D | null | undefined
 
@@ -307,116 +318,197 @@ function fieldRoom(field: HTMLElement, rem: number) {
 /** Pressed for itself (a menu of its own, a tab, a field's clear button), not to do something and go. */
 const STAYS_OPEN = `[aria-haspopup], [role], ${FIELD} *`
 
+type Seen = { width: number; order: number; words: string }
+/** The keys of the actions in the menu, whether the last one on the row is the solid button, and
+ * whether the row is under the title. */
+type Fit = { folded: string; solid: boolean; wrapped: boolean }
+
+const sameFit = (a: Fit, b: Fit) =>
+  a.folded === b.folded && a.solid === b.solid && a.wrapped === b.wrapped
+
+const fits = new WeakMap<Element, () => void>()
+
+/** Fits the page headers in `within` to the width they have now, for who moves a page before the frame is drawn. */
+function fitPageHeaders(within: ParentNode): void {
+  for (const header of within.querySelectorAll('[data-slot="page-header"]')) fits.get(header)?.()
+}
+
 /**
- * The page's own controls (search, filters, create), at the end of the title's row. What does not
- * fit moves into a "…" menu: first `PageHeaderSecondary`, then the others from the last to the first,
- * then a field, the one solid button last. Each is one labelled child: an icon button's `aria-label`
- * is its name in the menu. A dialog it opens belongs to the page: the action is gone once the menu
- * closes. In a PageFrame narrower than `collapseBelow` only the secondary ones fold, and the actions
- * go under the title, a field (an input part, or anything marked `data-grow`) first, on a line of its
- * own.
+ * The page's own controls (search, filters, create), at the end of the title's row. When they do not
+ * all fit beside the title they go under it, a field (an input part, or anything marked `data-grow`)
+ * first, on a line of its own. Then the `PageHeaderSecondary` ones that still have no room move into
+ * a "…" menu. In a `PageBar`, which has one line, whatever does not fit goes there: the secondary
+ * ones, then the others from the last to the first, then a field, the one solid button last. Each is
+ * one labelled child: an icon button's `aria-label` is its name in the menu. A dialog it opens
+ * belongs to the page: the action is gone once the menu closes.
+ *
+ * What each needs is measured when it or the text changes; a header that gets narrower (a panel's
+ * edge dragged) only compares.
  */
 function PageHeaderActions({ className, children, ref, ...props }: React.ComponentProps<"div">) {
   const inBar = React.useContext(PageIntroContext) !== undefined
   const t = useKitStrings()
   const [open, setOpen] = React.useState(false)
-  /** The keys of the actions in the menu, and whether the last one shown is the solid button. */
-  const [fit, setFit] = React.useState({ folded: "", solid: false })
+  const [fit, setFit] = React.useState<Fit>({ folded: "", solid: false, wrapped: false })
   const actions = listActions(children)
-  const latest = React.useRef(actions)
-  latest.current = actions
-  const seen = React.useRef(new Map<string, { width: number; order: number }>()).current
+  const latest = React.useRef({ actions, fit })
+  latest.current = { actions, fit }
+  const seen = React.useRef(new Map<string, Seen>()).current
+  /** The text size, the room between two actions, and what the title and the rest of the line take. */
+  const line = React.useRef({ rem: 0, gap: 0, beside: 0 })
+  const watched = React.useRef(new Set<Element>()).current
+  const observer = React.useRef<ResizeObserver>(null)
   const box = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(box, ref)
+  const headerOf = () => box.current?.closest<HTMLElement>('[data-slot="page-header"]')
 
-  const measure = React.useCallback(() => {
+  /** Reads what the actions on the row need, and the title. */
+  const read = React.useCallback(() => {
     const row = box.current
     const header = row?.closest<HTMLElement>('[data-slot="page-header"]')
-    if (!row || !header) return
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    const shown = [...row.querySelectorAll<HTMLElement>(":scope > [data-action]")]
-    for (const el of shown) {
+    // Out of sight nothing has a width.
+    if (!row || !header?.clientWidth) return
+    const rem = textSize()
+    const words = new Map(latest.current.actions.map((action) => [action.key, wordsOf(action.node)]))
+    const boxes: Element[] = []
+    for (const el of row.querySelectorAll<HTMLElement>(":scope > [data-action]")) {
+      const key = el.dataset.action!
       const field = el.querySelector<HTMLElement>(FIELD)
-      const kept = field && inBar ? fieldRoom(field, rem) : 0
-      if (kept) field!.style.minWidth = `${kept}px`
-      seen.set(el.dataset.action!, {
-        width: kept || widthIn(el),
+      const kept = !field ? 0 : inBar ? fieldRoom(field, rem) : FIELD_WIDTH * rem
+      if (kept && inBar) field!.style.minWidth = `${kept}px`
+      const own = field ? [] : boxesIn(el)
+      boxes.push(...own)
+      seen.set(key, {
+        width: kept || widthOf(own),
         order: field ? 2 : el.querySelector(".pk-button-variant-default") ? 3 : 1,
+        words: words.get(key) ?? "",
       })
     }
-    const all = latest.current
-    const width = (action: Action) => seen.get(action.key)?.width ?? 0
-    const order = (action: Action) =>
-      action.rank === "secondary" ? 0 : (seen.get(action.key)?.order ?? 1)
-    // The first to go first. An action drawn as nothing takes no room and stays.
-    const movable = all
-      .filter((action) => action.rank !== "more" && width(action) > 0)
-      .reverse()
-      .sort((a, b) => order(a) - order(b))
-    let folded: Action[] = []
-    if (inBar) {
-      const gapOf = (el: Element) => parseFloat(getComputedStyle(el).columnGap) || 0
-      const between = gapOf(header)
-      const content = header.querySelector(':scope > [data-slot="page-header-content"]')
-      let room = header.clientWidth
-      for (const el of header.children) {
-        if (el !== row && el !== content) room -= (el as HTMLElement).offsetWidth + between
-      }
-      const title = content?.querySelector('[data-slot="page-header-title"]')
-      if (title) {
-        const parts = [...title.children]
-        const own = parts.reduce((sum, el) => sum + el.scrollWidth, gapOf(title) * (parts.length - 1))
-        const kept = Math.min(own + 1, TITLE_ROOM * rem)
-        header.style.setProperty("--page-title-room", `${kept}px`)
-        room -= kept + between
-      }
-      const gap = gapOf(row)
-      const more = 2 * rem + gap
-      let used = movable.reduce((sum, action) => sum + width(action) + gap, -gap)
-      if (all.some((action) => action.rank === "more")) used += more
-      else if (used > room) used += more
-      while (used > room && folded.length < movable.length) {
-        const next = movable[folded.length]
-        folded = [...folded, next]
-        used -= width(next) + gap
-      }
-    } else {
-      const frame = header.closest('[data-slot="page-frame"]')
-      const below = (COLLAPSE_BELOW[header.dataset.collapseBelow ?? ""] ?? 0) * rem
-      if (frame && frame.clientWidth < below) folded = movable.filter((a) => a.rank === "secondary")
+    for (const el of boxes) if (!watched.has(el)) observer.current?.observe(el)
+    for (const el of watched) if (!boxes.includes(el)) observer.current?.unobserve(el)
+    watched.clear()
+    for (const el of boxes) watched.add(el)
+    const between = gapOf(header)
+    const content = header.querySelector(':scope > [data-slot="page-header-content"]')
+    let beside = 0
+    for (const el of header.children) {
+      if (el !== row && el !== content) beside += (el as HTMLElement).offsetWidth + between
     }
-    const last = shown.at(-1)?.dataset.action
-    const next = {
-      folded: folded.map((action) => action.key).join("\n"),
-      solid: last !== undefined && seen.get(last)?.order === 3,
+    const title = content?.querySelector('[data-slot="page-header-title"]')
+    if (title && inBar) {
+      const parts = [...title.children]
+      const own = parts.reduce((sum, el) => sum + el.scrollWidth, gapOf(title) * (parts.length - 1))
+      const kept = Math.min(own + 1, TITLE_ROOM * rem)
+      header.style.setProperty("--page-title-room", `${kept}px`)
+      beside += kept + between
+    } else if (title) {
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      const described = content!.querySelector('[data-slot="page-header-description"]')
+      beside += Math.max(range.getBoundingClientRect().width, described ? DESCRIBED * rem : 0) + between
     }
-    setFit((was) => (was.folded === next.folded && was.solid === next.solid ? was : next))
-  }, [inBar, seen])
+    line.current = { rem, gap: gapOf(row), beside }
+  }, [inBar, seen, watched])
 
-  React.useLayoutEffect(measure)
+  /** What a header of `width` has room for. Reads nothing. */
+  const fitTo = React.useCallback(
+    (width: number): Fit => {
+      const { rem, gap, beside } = line.current
+      const all = latest.current.actions
+      const widthOf = (action: Action) => seen.get(action.key)?.width ?? 0
+      const order = (action: Action) =>
+        action.rank === "secondary" ? 0 : (seen.get(action.key)?.order ?? 1)
+      // The first to go first. An action drawn as nothing takes no room and stays.
+      let row = all
+        .filter((action) => action.rank !== "more" && widthOf(action) > 0)
+        .reverse()
+        .sort((a, b) => order(a) - order(b))
+      const more = 2 * rem + gap
+      const menu = all.some((action) => action.rank === "more")
+      const need = () => row.reduce((sum, action) => sum + widthOf(action) + gap, menu ? more - gap : -gap)
+      // Widths come in parts of a pixel.
+      let room = width - beside - 1
+      const wrapped = !inBar && need() > room
+      if (wrapped) {
+        row = row.filter((action) => order(action) !== 2)
+        room = width - 1
+      }
+      let used = need()
+      if (!menu && used > room) used += more
+      let gone = 0
+      while (used > room && gone < row.length && (inBar || order(row[gone]) === 0)) {
+        used -= widthOf(row[gone++]) + gap
+      }
+      const folded = row.slice(0, gone)
+      const last = all.filter((action) => action.rank !== "more" && !folded.includes(action)).at(-1)
+      return {
+        folded: folded.map((action) => action.key).join("\n"),
+        solid: last !== undefined && order(last) === 3,
+        wrapped,
+      }
+    },
+    [inBar, seen]
+  )
+
+  React.useLayoutEffect(() => {
+    read()
+    const width = headerOf()?.clientWidth
+    if (!width) return
+    const next = fitTo(width)
+    const onRow = (key: string) => box.current!.querySelector(`:scope > [data-action="${CSS.escape(key)}"]`)
+    if (!sameFit(next, fit) || (next.folded && next.folded.split("\n").some(onRow))) setFit(next)
+  })
   // Out of sight the words and the text size may change: a page that comes back measures anew.
   React.useLayoutEffect(() => () => seen.clear(), [seen])
   React.useLayoutEffect(() => {
-    const row = box.current
-    const header = row?.closest('[data-slot="page-header"]')
-    if (!row || !header || !hasNativeRO()) return
+    const header = headerOf()
+    if (!header || !hasNativeRO()) return
     // Before the frame is painted, so a window made narrower never draws two controls on one place.
-    const resize = new ResizeObserver(() => (inBar ? flushSync(measure) : measure()))
+    const show = (next: Fit) => {
+      if (!sameFit(next, latest.current.fit)) flushSync(() => setFit(next))
+    }
+    // Another text size or font: what is in the menu goes on the row to be measured, too.
+    const anew = () => {
+      seen.clear()
+      flushSync(() => setFit((was) => ({ ...was })))
+    }
+    const changed = (width: number, own: boolean) => {
+      if (!width) return
+      if (textSize() !== line.current.rem) return anew()
+      if (own) read()
+      show(fitTo(width))
+    }
+    const resize = new ResizeObserver((entries) => {
+      const at = entries.find((entry) => entry.target === header)
+      changed(at ? at.contentRect.width : header.clientWidth, !at)
+    })
+    observer.current = resize
     resize.observe(header)
-    resize.observe(row)
-    return () => resize.disconnect()
-  }, [inBar, measure])
+    for (const el of watched) resize.observe(el)
+    fits.set(header, () => changed(header.clientWidth, false))
+    document.fonts?.addEventListener("loadingdone", anew)
+    return () => {
+      resize.disconnect()
+      observer.current = null
+      fits.delete(header)
+      document.fonts?.removeEventListener("loadingdone", anew)
+    }
+  }, [fitTo, read, seen, watched])
 
   const folded = new Set(fit.folded.split("\n"))
+  // One in the menu that says something else now is drawn on the row first, to be measured there.
+  const inMenu = (action: Action) =>
+    action.rank === "more" ||
+    (folded.has(action.key) && (open || seen.get(action.key)?.words === wordsOf(action.node)))
   const cells = actions
-    .filter((action) => action.rank !== "more" && !folded.has(action.key))
+    .filter((action) => !inMenu(action))
     .map((action) => (
       <div key={action.key} data-action={action.key} className="contents">
         {action.node}
       </div>
     ))
   const menu = [
-    ...actions.filter((action) => action.rank !== "more" && folded.has(action.key)),
+    ...actions.filter((action) => action.rank !== "more" && inMenu(action)),
     ...actions.filter((action) => action.rank === "more"),
   ]
   if (menu.length > 0) {
@@ -460,6 +552,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     <div
       ref={composedRef}
       data-slot="page-header-actions"
+      data-wrapped={fit.wrapped || undefined}
       className={cn("pk-page-header-actions flex max-w-full min-w-0 items-center", className)}
       {...props}
     >
@@ -469,6 +562,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
 }
 
 export {
+  fitPageHeaders,
   PageBar,
   PageFrame,
   PageFrameBleed,

@@ -5,6 +5,7 @@ import { Activity, act, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
+  fitPageHeaders,
   PageBar,
   PageHeader,
   PageHeaderActions,
@@ -214,5 +215,163 @@ describe("PageHeaderActions on a bar", () => {
     act(() => items.find((el) => el.textContent === "Import")!.click())
     expect(pressed).toEqual(["Import"])
     expect(trigger().getAttribute("aria-expanded")).toBe("false")
+  })
+})
+
+/** Reports the sizes a test gives, as the browser's own observer does. */
+class Sizes {
+  static all = new Set<Sizes>()
+  static toString = () => "function ResizeObserver() { [native code] }"
+  targets = new Set<Element>()
+  constructor(private report: (entries: object[]) => void) {
+    Sizes.all.add(this)
+  }
+  observe = (el: Element) => void this.targets.add(el)
+  unobserve = (el: Element) => void this.targets.delete(el)
+  disconnect = () => void this.targets.clear()
+  static changed(target: Element, width: number) {
+    for (const { targets, report } of Sizes.all)
+      if (targets.has(target)) report([{ target, contentRect: { width } }])
+  }
+}
+
+/** A button whose words come in an object, as an app's own do. */
+const Own = ({ control }: { control: { label: string } }) => <button>{control.label}</button>
+
+// The boxes are given: a header of `header` px, a title of 100, `word` px for each button.
+describe("PageHeaderActions in the page", () => {
+  let header = 1000
+  let word = 100
+  let reads = 0
+  const kept: [object, string, PropertyDescriptor | undefined][] = []
+  const give = (target: object, name: string, value: PropertyDescriptor) => {
+    kept.push([target, name, Object.getOwnPropertyDescriptor(target, name)])
+    Object.defineProperty(target, name, { configurable: true, ...value })
+  }
+  beforeEach(() => {
+    header = 1000
+    word = 100
+    reads = 0
+    const box = (width: () => number) => ({
+      value: () => {
+        reads += 1
+        return { left: 0, right: width(), width: width() }
+      },
+    })
+    give(HTMLElement.prototype, "clientWidth", { get: () => (reads++, header) })
+    give(Element.prototype, "getBoundingClientRect", box(() => word))
+    give(Range.prototype, "getBoundingClientRect", box(() => 100))
+    give(globalThis, "ResizeObserver", { value: Sizes, writable: true })
+  })
+  afterEach(() => {
+    act(() => root.render(null))
+    Sizes.all.clear()
+    document.documentElement.style.fontSize = ""
+    for (const [target, name, was] of kept.splice(0).reverse())
+      if (was) Object.defineProperty(target, name, was)
+      else delete (target as Record<string, unknown>)[name]
+  })
+
+  const page = (search: boolean, own = "Archive") => (
+    <PageHeader>
+      <PageHeaderContent>
+        <PageHeaderTitle>Agents</PageHeaderTitle>
+      </PageHeaderContent>
+      <PageHeaderActions>
+        {search && <input data-slot="input" />}
+        <button>Sort</button>
+        <PageHeaderSecondary>
+          <button>Import</button>
+          <Own control={{ label: own }} />
+        </PageHeaderSecondary>
+        <button className="pk-button-variant-default">Create</button>
+      </PageHeaderActions>
+    </PageHeader>
+  )
+  const actions = () => document.querySelector<HTMLElement>('[data-slot="page-header-actions"]')!
+  const shown = () =>
+    [...actions().querySelectorAll("button")].map((el) => el.getAttribute("aria-label") ?? el.textContent)
+  const wrapped = () => actions().hasAttribute("data-wrapped")
+  const at = (width: number, search = false) => {
+    header = width
+    draw(page(search))
+  }
+  const turned = (width: number) => {
+    header = width
+    act(() => Sizes.changed(document.querySelector("header")!, width))
+  }
+  const ALL = ["Sort", "Import", "Archive", "Create"]
+
+  it("has the title and every action on one line while they fit", () => {
+    at(510)
+    expect(shown()).toEqual(ALL)
+    expect(wrapped()).toBe(false)
+  })
+
+  it("has the actions under the title, every one of them, when they don't fit beside it", () => {
+    at(490)
+    expect(wrapped()).toBe(true)
+    expect(shown()).toEqual(ALL)
+  })
+
+  it("gives a search a line of its own before a button leaves the header", () => {
+    at(702, true)
+    expect(wrapped()).toBe(false)
+    turned(690)
+    expect(wrapped()).toBe(true)
+    turned(402)
+    expect(shown()).toEqual(ALL)
+  })
+
+  it("folds only the secondary actions that don't fit, the last one first", () => {
+    at(390)
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
+    turned(250)
+    expect(shown()).toEqual(["Sort", "More actions", "Create"])
+    turned(120)
+    expect(shown()).toEqual(["Sort", "More actions", "Create"])
+    turned(510)
+    expect(shown()).toEqual(ALL)
+    expect(wrapped()).toBe(false)
+  })
+
+  it("only compares while its width changes: nothing is read from the page", () => {
+    at(390)
+    reads = 0
+    for (let width = 389; width > 340; width -= 7) turned(width)
+    expect(reads).toBe(0)
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
+  })
+
+  it("measures all of it again when the text size changes, also what is in the menu", () => {
+    at(390)
+    expect(shown()).not.toContain("Archive")
+    word = 85
+    document.documentElement.style.fontSize = "14px"
+    turned(390)
+    expect(shown()).toEqual(ALL)
+  })
+
+  it("measures again when a button on the row changes by itself", () => {
+    at(410)
+    expect(shown()).toEqual(ALL)
+    word = 120
+    act(() => Sizes.changed(actions().querySelector("button")!, 120))
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
+  })
+
+  it("measures again when the words of a button in the menu change", () => {
+    at(390)
+    expect(shown()).not.toContain("Archive")
+    word = 85
+    draw(page(false, "Put away"))
+    expect(shown()).toEqual(["Sort", "Import", "Put away", "Create"])
+  })
+
+  it("takes its shape at once for who moves the page before the frame is drawn", () => {
+    at(510)
+    header = 390
+    act(() => fitPageHeaders(document.body))
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
   })
 })
