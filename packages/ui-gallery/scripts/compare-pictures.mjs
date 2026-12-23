@@ -4,16 +4,16 @@
  * (kit-site's capture-gallery.mjs).
  *
  * Four numbers come out, 0 to 255. Two say how far the colours are apart, once averaged over cells
- * of 8 CSS px, so WebP and antialiasing drop out. A cell counts as changed by how far it lies
- * outside the colours of its counterpart and that one's neighbours to the left and right: text
- * drawn on another system runs a few pixels ahead or behind.
+ * of 8 CSS px, so that a line of text a pixel lower hardly counts. A cell counts as changed by how
+ * far it lies outside the colours of its counterpart and that one's neighbours to the left and
+ * right: text may run a few pixels ahead or behind.
  *
  * - `region`: the mean of the worst stretch of 48 × 24 px, about a word of text or a small button.
  * - `mean`: that of the whole picture, for a plane that took another colour, too faint to stand out
  *   anywhere.
  *
- * An icon is too small for the first and too little for the second, and a column moved by 8 px is
- * none of the two. So the other two ask whether what one picture shows is in the other at all:
+ * An icon is too small for the first and too little for the second, and neither sees a column moved
+ * by 8 px. So the other two ask whether what one picture shows is in the other at all:
  *
  * - `start`: something begins there after a blank stretch along the line (the first letter of a
  *   text, an icon, the edge of a box), and the other picture is blank in that place.
