@@ -71,6 +71,9 @@ export interface ConfigText {
   /** Follows modelAdded / modelUpdated when the command set a key: where the key was stored. */
   apiKeyOnProvider(group: string): string;
   apiKeyOnModel(model: string): string;
+  /** A key new on a group: its other models that ran on an environment key, or on none, use it now. */
+  apiKeyReplacesEnv(models: number, variable: string): string;
+  apiKeyReplacesNone(models: number): string;
   /** `--api-key-scope provider` for a model the group's key does not reach. */
   apiKeyScopeUnreachable(model: string, group: string): string;
   apiKeyScopeWithoutKey(): string;
@@ -247,6 +250,16 @@ export const configEn: ConfigText = {
 
   apiKeyOnModel: (model) => `The API key is stored for ${model} only.`,
 
+  apiKeyReplacesEnv: (models, variable) =>
+    models === 1
+      ? `1 model that used ${variable} from the environment now uses this key.`
+      : `${models} models that used ${variable} from the environment now use this key.`,
+
+  apiKeyReplacesNone: (models) =>
+    models === 1
+      ? "1 model that was used without a key now sends this one."
+      : `${models} models that were used without a key now send this one.`,
+
   apiKeyScopeUnreachable: (model, group) =>
     `The key of ${group} would not reach model ${model}: the model's base URL is not on the group's endpoint. ` +
     `Leave --api-key-scope out to store the key on the model itself.`,
@@ -412,6 +425,11 @@ export const configZh: ConfigText = {
     `API key 已存为分组 ${group} 的密钥，组内没有自己 key 的模型都使用它。`,
 
   apiKeyOnModel: (model) => `API key 只存给了 ${model}。`,
+
+  apiKeyReplacesEnv: (models, variable) =>
+    `${models} 个原来使用环境变量 ${variable} 的模型从现在起使用这个 key。`,
+
+  apiKeyReplacesNone: (models) => `${models} 个原来不用 key 的模型从现在起也会发送这个 key。`,
 
   apiKeyScopeUnreachable: (model, group) =>
     `分组 ${group} 的密钥借不到模型 ${model}：该模型的 base URL 不在分组端点上。` +

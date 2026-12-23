@@ -20,6 +20,7 @@ import {
   fixedClientTypeRefuses,
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import { groupKeySwitches } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ConfigMessages } from "./config.messages.js";
 import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
 
@@ -69,6 +70,36 @@ export function apiKeyScopeFor(
   const own = (row?.api_key ?? "").trim() !== "";
   const held = (group?.api_key ?? "").trim();
   return shared && !own && (held === "" || held === apiKey.trim()) ? "provider" : "model";
+}
+
+/**
+ * What a key newly stored on `provider`'s group switches over among its other models, one sentence
+ * each: the ones that ran on a key from this shell's environment, and the ones used without a key.
+ * `before` is the config the key was not in yet, `except` the model the command named.
+ */
+export function groupKeySwitchLines(
+  before: ProjectConfig,
+  provider: string,
+  except: string | undefined,
+  t: ConfigMessages,
+): string[] {
+  const { env, keyless } = groupKeySwitches(
+    before.models
+      .filter((m) => m.provider === provider && m.model_id !== except)
+      .map((m) => ({
+        provider,
+        modelId: m.model_id,
+        clientType: m.client_type,
+        baseUrl: m.base_url,
+        apiKey: m.api_key,
+      })),
+    providerConnectionShape(before.providers?.[provider]),
+    (variable) => (process.env[variable] ?? "").trim() !== "",
+  );
+  return [
+    ...env.map(({ variable, models }) => t.apiKeyReplacesEnv(models, variable)),
+    ...(keyless > 0 ? [t.apiKeyReplacesNone(keyless)] : []),
+  ];
 }
 
 /**
@@ -195,6 +226,7 @@ export async function addGroupConnection(
     refuse(t, t.providerInvalidBaseUrl(patch.base_url));
     return;
   }
+  const before = await loadProjectConfig(root, opts.projectId);
   let cfg: ProjectConfig;
   try {
     cfg = await setProviderConnection(root, opts.projectId, group, patch);
@@ -217,6 +249,11 @@ export async function addGroupConnection(
       (patch.client_type !== undefined && own(m.client_type)),
   ).length;
   process.stdout.write(`${t.providerSaved(group, overriding)}\n`);
+  if (typeof patch.api_key === "string") {
+    for (const line of groupKeySwitchLines(before, group, undefined, t)) {
+      process.stdout.write(`${line}\n`);
+    }
+  }
   // A group of the user's own exists only through its models; one with none yet is either
   // about to get them or a typo, and either way the user should know.
   if (rows.length === 0 && providerInfo(group) === undefined) {

@@ -52,7 +52,9 @@
  *   set, and otherwise asks for a key; the key field is never left without a placeholder.
  * - A key typed on a model is saved as its group's key, said under the field before anything is
  *   typed; "This model only" saves it as the model's own. A model with its own key starts on that
- *   choice, and moving it to the group clears its own and names the group's key it replaces. A
+ *   choice, and moving it to the group clears its own and names the group's key it replaces. Where
+ *   the group's other models run on the environment's key today, or on a server used without one,
+ *   the line says how many switch; choosing this model alone takes the note away. A
  *   model whose own endpoint is not the group's takes a key for itself only, with no choice.
  * - The price fields say a model left without prices is not costed.
  * - A chat model's settings offer "Set as default model", however many jobs it could also do; a
@@ -703,6 +705,41 @@ describe("the model config dialog", () => {
     expect(put.providers).toEqual({ deepseek: { apiKey: "sk-typed" } });
     expect(entry.clearApiKey).toBe(true);
     expect(entry).not.toHaveProperty("apiKey");
+  });
+
+  it("says how many of the group's other models a key for all of them switches off the environment's, or off none", async () => {
+    const other = (id: string, more: Partial<ModelInfo> = {}) => ({
+      ...deepseek("sk-e…eeee"),
+      modelId: id,
+      displayName: id,
+      ...more,
+    });
+    await openModelsPage([
+      ATLAS,
+      deepseek("sk-e…eeee"),
+      other("deepseek-v4-pro"),
+      other("deepseek-search"),
+      // On its own host: the group's key does not reach it, so nothing changes for it.
+      other("deepseek-away", { credential: { baseUrl: "https://away.example/v1" } }),
+    ]);
+    await click(card("DeepSeek Flash")!);
+    await waitFor(() => dialogs().length === 1);
+    const note = en.models.keyReplacesEnv(2, "DEEPSEEK_API_KEY");
+    expect(dialogs()[0]!.textContent).not.toContain(note);
+    await type(field(en.models.apiKey), "sk-typed");
+    expect(dialogs()[0]!.textContent).toContain(note);
+    await click(forModel());
+    expect(dialogs()[0]!.textContent).not.toContain(note);
+
+    await unmountAll();
+    const served = (modelId: string) => model({ provider: "vllm", modelId, displayName: modelId });
+    await openModelsPage([ATLAS, served("guarded-a"), served("open-a")], undefined, undefined, {
+      vllm: { baseUrl: "http://10.0.0.5:8000/v1", clientType: "openai-chat-vllm-adapter" },
+    });
+    await click(card("guarded-a")!);
+    await waitFor(() => dialogs().length === 1);
+    await type(field(en.models.apiKey), "sk-typed");
+    expect(dialogs()[0]!.textContent).toContain(en.models.keyReplacesNone(1));
   });
 
   it("offers no choice for a model whose endpoint is its own", async () => {

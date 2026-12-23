@@ -183,6 +183,7 @@ import {
   catalogEntryFor,
   fastModeProtocol,
   isAddableGroup,
+  groupKeySwitches,
   isVendorGroup,
   modelHomepageUrl,
   providerInfo,
@@ -2260,7 +2261,7 @@ export function ModelsPage() {
           addProvider={addingTo ?? "custom"}
           movedToCustom={editingMovedToCustom}
           existingRefs={rows.map(rowRef)}
-          ownKeyRefs={rows.filter((r) => r.credential?.apiKeyMasked).map(rowRef)}
+          rows={rows}
           providers={providers}
           detectedEnvKeys={envKeysDetected}
           currency={currency}
@@ -3204,13 +3205,36 @@ const trimmedRow = (row: RowState): RowState =>
     ]),
   ) as unknown as RowState;
 
+/**
+ * What a key newly stored on a group does to `others`, its models besides the one in the dialog,
+ * as the notes beside the choice of whose key it is; empty when it changes nothing for them.
+ */
+function groupKeyEffects(
+  others: readonly RowState[],
+  group: ProviderConnectionDto | undefined,
+  detectedEnvKeys: ReadonlySet<string>,
+): string[] {
+  const own = others.filter((r) => r.credential?.apiKeyMasked).length;
+  const switches = groupKeySwitches(
+    others.map((r) => ({ ...r, apiKey: r.credential?.apiKeyMasked })),
+    groupShape(group),
+    (variable) => detectedEnvKeys.has(variable),
+  );
+  return [
+    ...(group?.apiKeyMasked ? [S.models.keyReplacesGroup(group.apiKeyMasked)] : []),
+    ...switches.env.map(({ variable, models }) => S.models.keyReplacesEnv(models, variable)),
+    ...(switches.keyless > 0 ? [S.models.keyReplacesNone(switches.keyless)] : []),
+    ...(own > 0 ? [S.models.keyOthersKeepOwn(own)] : []),
+  ];
+}
+
 function ModelDialog({
   projectId,
   row,
   addProvider,
   movedToCustom,
   existingRefs,
-  ownKeyRefs,
+  rows,
   providers,
   detectedEnvKeys,
   currency,
@@ -3229,8 +3253,8 @@ function ModelDialog({
   /** Edit mode: open with the row already moved into the custom group (a card's "move to custom group" action). */
   movedToCustom: boolean;
   existingRefs: ModelRefDto[];
-  /** The models that store a key of their own, which a new group key leaves alone. */
-  ownKeyRefs: ModelRefDto[];
+  /** The saved models: what a key typed for the whole group does to the others is said from them. */
+  rows: readonly RowState[];
   /** Every group's stored connection: what the form's blank fields follow, shown as placeholders. */
   providers: ProviderConnections;
   /** Env-fallback variables the server reported a value for (see detectedEnvKeys): the only ones the key hint may promise. */
@@ -4112,19 +4136,20 @@ function ModelDialog({
             liveEnv.defaultBaseUrl !== undefined
           ? S.models.envBaseUrlNote(liveEnv.defaultBaseUrl, liveEnv.baseUrlEnv)
           : undefined;
-  // What saving a key typed for the whole group does to the keys already there.
-  const otherOwnKeys = ownKeyRefs.filter(
-    (ref) => ref.provider === form.provider && !sameModelRef(ref, form.original),
-  ).length;
   // The line under the key field: a stored key of the model's own, or the choice once one is typed
   // over it. As tall as the choice's control in both, so typing moves nothing below.
   const keyLineClass = `mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400${keyShared ? " min-h-[2.4rem]" : ""}`;
+  // What saving a key typed for the whole group does to the others: the key it replaces, and the
+  // models it switches over or leaves alone.
   const groupKeyNotes =
     keyScope === "group" && form.apiKeyInput.trim() !== ""
-      ? [
-          ...(group?.apiKeyMasked ? [S.models.keyReplacesGroup(group.apiKeyMasked)] : []),
-          ...(otherOwnKeys > 0 ? [S.models.keyOthersKeepOwn(otherOwnKeys)] : []),
-        ]
+      ? groupKeyEffects(
+          rows.filter(
+            (r) => r.provider === form.provider && !sameModelRef(rowRef(r), form.original),
+          ),
+          group,
+          detectedEnvKeys,
+        )
       : [];
   // The add dialog's note on the protocol a new model will speak, inside its Details: the
   // group's (with blank fields following the group where it also names the endpoint, the user's
@@ -4303,7 +4328,9 @@ function ModelDialog({
                     { value: "model", label: S.models.keyScopeModel },
                   ]}
                 />
-                {groupKeyNotes.length > 0 && <span>{groupKeyNotes.join(" · ")}</span>}
+                {groupKeyNotes.length > 0 && (
+                  <span className="min-w-0 flex-1 basis-40">{groupKeyNotes.join(" · ")}</span>
+                )}
               </>
             ) : (
               <span>{S.models.keyThisModelOnly}</span>

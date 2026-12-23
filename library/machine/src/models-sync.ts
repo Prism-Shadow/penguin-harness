@@ -250,11 +250,12 @@ function providerFromLocal(connection: ProviderTable[string]): ProviderConnectio
  *
  * Callers must not reach here with an empty local table — a whole-table replace built from
  * one would delete every model that machine has (syncModelsToMachine is what guards it).
+ * `wroteBefore` answers what an earlier sync wrote on a model there, if one is known to have.
  */
 export function planModelSync(
   local: LocalModels,
   remote: ModelsResponse,
-  sent: (entry: ModelEntry) => SentKey | undefined = () => undefined,
+  wroteBefore: (entry: ModelEntry) => SentKey | undefined = () => undefined,
 ): ModelsUpdateRequest {
   const ours = new Set(local.models.map((entry) => refKey(entry.provider, entry.model_id)));
   const models: ModelUpdateEntry[] = [
@@ -263,7 +264,7 @@ export function planModelSync(
       const theirs = credentialThere(entry, remote);
       return update.apiKey === undefined &&
         theirs?.apiKeyMasked !== undefined &&
-        isOurCopy(entry, theirs, local, remote, sent(entry))
+        isOurCopy(entry, theirs, local, remote, wroteBefore(entry))
         ? { ...update, clearApiKey: true }
         : update;
     }),

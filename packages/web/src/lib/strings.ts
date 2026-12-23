@@ -3016,6 +3016,9 @@ export const zh = {
     keyThisModelOnly: "仅用于此模型",
     /** After the choice, once a key is typed for a group that holds one (`mask`). */
     keyReplacesGroup: (mask: string): string => `替换 ${mask}`,
+    /** The group's other models a new group key switches: off an environment variable, or off no key. */
+    keyReplacesEnv: (n: number, variable: string): string => `另 ${n} 个模型不再使用 ${variable}`,
+    keyReplacesNone: (n: number): string => `另 ${n} 个现在不用 key 的模型也会发送它`,
     keyOthersKeepOwn: (n: number): string => `${n} 个模型仍用自己的 key`,
     keyConfigured: "已配置 key",
     clearApiKey: "清除已存 API key",

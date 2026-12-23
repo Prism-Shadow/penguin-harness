@@ -36,6 +36,7 @@ import {
   addGroupConnection,
   apiKeyScopeFor,
   connectionPatch,
+  groupKeySwitchLines,
   refuse,
   removeGroupConnection,
 } from "./config-group.js";
@@ -232,7 +233,12 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
         : t.modelAdded(formatModelRef(ref), defaultRef);
       process.stdout.write(`${line}\n`);
       if (keyScope === "provider") {
-        process.stdout.write(`${t.apiKeyOnProvider(provider)}\n`);
+        for (const line of [
+          t.apiKeyOnProvider(provider),
+          ...groupKeySwitchLines(before, provider, modelId, t),
+        ]) {
+          process.stdout.write(`${line}\n`);
+        }
       } else if (keyScope === "model") {
         process.stdout.write(`${t.apiKeyOnModel(formatModelRef(ref))}\n`);
       }

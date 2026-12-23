@@ -2820,6 +2820,14 @@ export const en: Strings = {
     keyScopeModel: "This model only",
     keyThisModelOnly: "Used for this model only",
     keyReplacesGroup: (mask: string): string => `Replaces ${mask}`,
+    keyReplacesEnv: (n: number, variable: string): string =>
+      n === 1
+        ? `1 other model stops using ${variable}`
+        : `${n} other models stop using ${variable}`,
+    keyReplacesNone: (n: number): string =>
+      n === 1
+        ? "1 other model that uses no key will send it"
+        : `${n} other models that use no key will send it`,
     keyOthersKeepOwn: (n: number): string =>
       n === 1 ? "1 model keeps its own" : `${n} models keep their own`,
     keyConfigured: "Key configured",

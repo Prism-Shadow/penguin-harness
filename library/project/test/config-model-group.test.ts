@@ -10,6 +10,7 @@
  * `model add --model-id … --api-key` stores the key on the group and says so; it stays on the model
  * when that already has its own, when the group holds another key, or when the group's key would not
  * reach the model. `--api-key-scope` names the place, and is refused where it cannot be followed.
+ * A key new on a group says how many of its models ran on an environment key, or on none, until then.
  * The `--clear-*` flags clear a model's own value too. `model list` prints the groups' tables,
  * then what each model is used with, read from the file alone: a group value marked
  * `(provider)`, nothing from the catalog, and the group key only where it reaches the model.
@@ -163,6 +164,32 @@ describe("penguin config model add without --model-id: the group's connection", 
     expect(await listLine("tokendance", "glm-5.3")).toContain("api_key=****cccc (provider)");
     expect(await listLine("tokendance", "kimi-k3")).toContain("api_key=****cccc (provider)");
     expect(`${first.out}${second.out}`).not.toMatch(/td-(first|second)-key/);
+  });
+
+  it("replaces the key of a model that has its own, and leaves the group without one", async () => {
+    const add = (key: string, ...more: string[]) =>
+      run(["add", "--provider", "tokendance", "--model-id", "kimi-k3", "--api-key", key, ...more]);
+    await add("td-own-key-aaaa", "--api-key-scope", "model");
+    expect((await add("td-newer-key-bbbb")).out).toContain("model_id=kimi-k3) only");
+    expect(await listLine("tokendance", "kimi-k3")).toMatch(/api_key=\*{4}bbbb(\s|$)/);
+    expect((await readConfig()).providers?.tokendance?.api_key).toBeUndefined();
+  });
+
+  it("says which models a key new on the group switches off the environment's key, or off none", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "sk-env-invented-0001");
+    try {
+      const keyed = ["--api-key", "sk-ds-invented-0002"];
+      const one = await run(["add", "--provider", "deepseek", "--model-id", "mine", ...keyed]);
+      expect(one.out).toMatch(/\d+ models that used DEEPSEEK_API_KEY from the environment now/);
+      expect(one.out).not.toContain("sk-env-invented");
+      // The group has the key now: no model is left for a second one to switch.
+      const again = await run(["add", "--provider", "deepseek", ...keyed]);
+      expect(again.out).not.toContain("DEEPSEEK_API_KEY");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const vllm = await run(["add", "--provider", "vllm", "--api-key", "vllm-invented-key-0003"]);
+    expect(vllm.out).toMatch(/\d+ models that were used without a key now send this one/);
   });
 
   it("keeps a key on a model the group's key would not reach, and refuses to put it on the group", async () => {
