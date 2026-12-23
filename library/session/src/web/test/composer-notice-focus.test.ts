@@ -4,7 +4,8 @@
  * (chat-input.tsx) goes with the button in it that was pressed.
  *
  * - Given it, when "Change to 175k" has changed the threshold, or it is dismissed, the keyboard is
- *   in the message box. When the change is refused, the notice and the keyboard stay.
+ *   in the message box. When the change is refused, the notice and the keyboard stay. Given the
+ *   person is in another field by the time the server answers, the keyboard stays there.
  */
 import { act, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
@@ -82,6 +83,18 @@ it("gives the keyboard back to the message box once the threshold is changed", a
   await press(fix());
   expect(change).toHaveBeenCalledOnce();
   expect(document.activeElement).toBe(box());
+});
+
+it("leaves the keyboard in a field the person went to before the answer", async () => {
+  let answer = () => {};
+  await composer("s-elsewhere", () => new Promise<void>((resolve) => (answer = resolve)));
+  await press(fix());
+  const elsewhere = document.body.appendChild(document.createElement("input"));
+  act(() => elsewhere.focus());
+  await act(async () => answer());
+  await settle();
+  expect(document.activeElement).toBe(elsewhere);
+  elsewhere.remove();
 });
 
 it("gives the keyboard back to the message box when it is dismissed", async () => {
