@@ -35,7 +35,8 @@
  * Approvals:
  * - Given a completed `tool_call` with no decision yet, one look at `approvals?wait=30` opens;
  *   the call it returns goes to `onApproval` once with its origin and Session, and the answer is
- *   posted; once the decision is on the stream no further look opens.
+ *   posted with that question's id; the look that follows is closed with the decision.
+ * - Given a call the server asks about again after that answer, the second question is answered too.
  * - Given a call the server decides itself, the open look is closed when its decision arrives and
  *   nothing is posted.
  * - Given no callback, or one that throws, the answer posted is `deny`.
@@ -46,7 +47,7 @@
  * The rest: `agent()`, `session()`, `messages()` with a page, `approvals()` with a wait,
  * `abort()` and `approve()` reach their routes; `parseArguments` reads a call's arguments.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AgentClient, AmspHttpError, AmspStreamError, parseArguments } from "../src/index.js";
 import type { AmspRecord, RunResult, ToolCallPayload } from "../src/index.js";
 import {
@@ -474,13 +475,20 @@ describe("a run that fails", () => {
 describe("approvals", () => {
   const call = (id: string) => toolCall(id);
   const pending = (id: string, origin?: string[]) => ({
+    id: `question of ${id}`,
     tool_call: call(id).payload as ToolCallPayload,
     ...(origin ? { origin } : {}),
   });
 
-  it("looks once for an undecided call, asks the callback once and posts its answer", async () => {
+  /** The server's list of open questions: `listed` at first, and empty, the look held open, once it was answered. */
+  const lists = (fake: ReturnType<typeof createFetchFake>, ...listed: object[]) => {
+    for (const question of listed) fake.json("GET", APPROVALS, 200, { approvals: [question] });
+    fake.json("GET", APPROVALS, 200, { approvals: [] }, never());
+  };
+
+  it("asks the callback once about an undecided call, posts its answer, and closes the next look with the decision", async () => {
     const fake = createFetchFake();
-    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1", ["child-1"])] });
+    lists(fake, pending("call_1", ["child-1"]));
     fake.empty("POST", answerPath("call_1"), 204);
     fake.stream("POST", RUNS, [
       ...opening(),
@@ -503,9 +511,9 @@ describe("approvals", () => {
     expect(result.status).toBe("completed");
     expect(asked).toEqual([["call_1", ["child-1"], SID]]);
     const looks = fake.calls.filter((c) => c.path === APPROVALS);
-    expect(looks).toHaveLength(1);
+    expect(looks.slice(1).map((look) => look.signal?.aborted)).toEqual([true]);
     const answers = fake.calls.filter((c) => c.path === answerPath("call_1"));
-    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow" }]);
+    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_1" }]);
   });
 
   it("closes the open look when the server decides the call itself, and posts nothing", async () => {
@@ -538,7 +546,7 @@ describe("approvals", () => {
     ],
   ])("answers deny %s", async (_name, onApproval) => {
     const fake = createFetchFake();
-    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1")] });
+    lists(fake, pending("call_1"));
     fake.empty("POST", answerPath("call_1"), 204);
     fake.stream("POST", RUNS, [
       ...opening(),
@@ -552,6 +560,7 @@ describe("approvals", () => {
     await clientOf(fake).run({ input: "x", ...(onApproval ? { onApproval } : {}) });
     expect(fake.calls.find((c) => c.path === answerPath("call_1"))?.body).toEqual({
       decision: "deny",
+      id: "question of call_1",
     });
   });
 
@@ -590,7 +599,7 @@ describe("approvals", () => {
 
   it("goes on when someone else answered first", async () => {
     const fake = createFetchFake();
-    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1")] });
+    lists(fake, pending("call_1"));
     fake.json("POST", answerPath("call_1"), 404, {
       error: { code: "approval_not_found", message: "Already decided." },
     });
@@ -610,8 +619,7 @@ describe("approvals", () => {
 
   it("does not look again while an answer is being decided", async () => {
     const fake = createFetchFake();
-    // The server lists the call until the answer lands.
-    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1")] });
+    lists(fake, pending("call_1"));
     fake.empty("POST", answerPath("call_1"), 204);
     const human = gate();
     fake.stream("POST", RUNS, [
@@ -632,9 +640,30 @@ describe("approvals", () => {
     });
     await fake.requested("GET", APPROVALS);
     await new Promise((r) => setTimeout(r, 0));
+    expect(fake.calls.filter((c) => c.path === APPROVALS)).toHaveLength(1);
     human.open();
     await run.result();
-    expect(fake.calls.filter((c) => c.path === APPROVALS)).toHaveLength(1);
+  });
+
+  it("answers a call the server asks about again after the first answer", async () => {
+    const fake = createFetchFake();
+    lists(fake, pending("call_1"), { ...pending("call_1"), id: "asked again" });
+    fake.empty("POST", answerPath("call_1"), 204);
+    const answers = () => fake.calls.filter((c) => c.path === answerPath("call_1"));
+    fake.stream("POST", RUNS, [
+      ...opening(),
+      frame(taskBegin(), "ep-1"),
+      frame(call("call_1"), "ep-2"),
+      () => vi.waitFor(() => expect(answers()).toHaveLength(2)),
+      frame(decision("call_1", "allow"), "ep-3"),
+      frame(taskEnd(), "ep-4"),
+      DONE,
+    ]);
+    await clientOf(fake).run({ input: "x", onApproval: () => "allow" });
+    expect(answers().map((c) => c.body)).toEqual([
+      { decision: "allow", id: "question of call_1" },
+      { decision: "allow", id: "asked again" },
+    ]);
   });
 });
 
@@ -662,8 +691,8 @@ describe("the rest of the client", () => {
     const client = clientOf(fake);
     expect(await client.abort(SID)).toBe(true);
     expect(await client.abort(SID)).toBe(false);
-    await client.approve(SID, "call_9", "allow");
-    expect(fake.calls.at(-1)?.body).toEqual({ decision: "allow" });
+    await client.approve(SID, "call_9", "allow", "question-9");
+    expect(fake.calls.at(-1)?.body).toEqual({ decision: "allow", id: "question-9" });
   });
 
   it("parseArguments reads a call's arguments as an object, or null when they are not one", () => {
