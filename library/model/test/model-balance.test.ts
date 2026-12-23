@@ -260,28 +260,36 @@ describe("whose address a group's key is sent to", () => {
     expect(asked).toEqual([DEEPSEEK_URL]);
   });
 
-  it("Penguin Go: the published origin and the configured one are its own, any other is not", async () => {
-    let baseUrl = "https://go.penguin.ooo/api/v1";
-    const asked: string[] = [];
-    const balances = new ModelBalances({
-      connection: async () => ({ apiKey: KEY, baseUrl }),
-      penguinGoOrigin: "https://token.penguin.ooo",
-      fetchImpl: async (input) => {
-        asked.push(String(input));
-        return json(200, REPLY);
-      },
-    });
-    expect((await balances.read("p1", "penguin-go", true)).ok).toBe(true);
-    baseUrl = "https://token.penguin.ooo/api/v1";
-    expect((await balances.read("p1", "penguin-go", true)).ok).toBe(true);
-    expect(asked).toEqual(Array(2).fill("https://token.penguin.ooo/api/me/by-key"));
-    baseUrl = "https://relay.corp.example/api/v1";
-    expect(await balances.read("p1", "penguin-go", true)).toMatchObject({
-      ok: false,
-      error: "custom_base_url",
-    });
-    expect(asked).toHaveLength(2);
-  });
+  it.each([undefined, "https://token.penguin.ooo", "https://go.staging.example"])(
+    "Penguin Go with %j for authorization: asked at the one of its own origins the group is on",
+    async (penguinGoOrigin) => {
+      let baseUrl = "";
+      const asked: string[] = [];
+      const balances = new ModelBalances({
+        connection: async () => ({ apiKey: KEY, baseUrl }),
+        ...(penguinGoOrigin !== undefined ? { penguinGoOrigin } : {}),
+        fetchImpl: async (input) => {
+          asked.push(String(input));
+          return json(200, REPLY);
+        },
+      });
+      for (const origin of [
+        "https://go.penguin.ooo",
+        "https://token.penguin.ooo",
+        ...(penguinGoOrigin !== undefined ? [penguinGoOrigin] : []),
+      ]) {
+        baseUrl = `${origin}/api/v1`;
+        expect((await balances.read("p1", "penguin-go", true)).ok, origin).toBe(true);
+        expect(asked.splice(0)).toEqual([`${origin}/api/me/by-key`]);
+      }
+      baseUrl = "https://relay.corp.example/api/v1";
+      expect(await balances.read("p1", "penguin-go", true)).toMatchObject({
+        ok: false,
+        error: "custom_base_url",
+      });
+      expect(asked).toEqual([]);
+    },
+  );
 });
 
 describe("balance readers", () => {
@@ -334,18 +342,16 @@ describe("Penguin Go ledger readings", () => {
         },
       }),
     );
-    const deps: ModelBalanceDeps = {
-      connection: async (_project, provider) => atVendor(provider, KEY),
-    };
-    const balances = new ModelBalances(deps);
+    let baseUrl = "https://go.penguin.ooo/api/v1";
+    const balances = new ModelBalances({ connection: async () => ({ apiKey: KEY, baseUrl }) });
     const first = await balances.read("go-cache", "penguin-go");
     expect(first).toMatchObject({ ok: true, amount: "7.00" });
-    deps.penguinGoOrigin = "https://token.penguin.ooo";
+    baseUrl = "https://token.penguin.ooo/api/v1";
     expect(await balances.read("go-cache", "penguin-go")).toMatchObject({
       ok: true,
       amount: "14.00",
     });
-    deps.penguinGoOrigin = undefined;
+    baseUrl = "https://go.penguin.ooo/api/v1";
     expect(await balances.read("go-cache", "penguin-go")).toEqual(first);
     expect(fake.calls.map((call) => call.url)).toEqual([
       "https://go.penguin.ooo/api/me/by-key",
@@ -383,9 +389,12 @@ describe("Penguin Go ledger readings", () => {
 const PROJECT = "default_project";
 
 /** A config store double whose group key the case controls, each group at its vendor's address. */
-function balanceConfigStore(groupKey: () => string | undefined) {
+function balanceConfigStore(groupKey: () => string | undefined, baseUrl?: string) {
   return fakeConfigStore({
-    getGroupBalanceConnection: async (_project, provider) => atVendor(provider, groupKey()),
+    getGroupBalanceConnection: async (_project, provider) => ({
+      ...atVendor(provider, groupKey()),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+    }),
   });
 }
 
@@ -394,10 +403,11 @@ function assembleBalance(
   opts: {
     penguinGoOrigin?: string;
     groupKey?: () => string | undefined;
+    baseUrl?: string;
     access?: ModelsRouteDeps["access"];
   } = {},
 ) {
-  const config = balanceConfigStore(opts.groupKey ?? (() => undefined));
+  const config = balanceConfigStore(opts.groupKey ?? (() => undefined), opts.baseUrl);
   const deps: ModelsRouteDeps = {
     ...(opts.penguinGoOrigin !== undefined ? { penguinGoOrigin: opts.penguinGoOrigin } : {}),
     machines: { syncConfigEverywhere: async () => {} },
@@ -474,10 +484,11 @@ describe("GET /api/projects/:p/models/balance route", () => {
     ]);
   });
 
-  it("Penguin Go: reads the group account at the configured origin, by default the production one, and leaks no account state", async () => {
+  it("Penguin Go: reads the group account where the group is, a configured origin or the production one, and leaks no account state", async () => {
     const configured = assembleBalance({
       penguinGoOrigin: "http://localhost:8787",
       groupKey: () => KEY,
+      baseUrl: "http://localhost:8787/api/v1",
     });
     const fake = stubFetch(() => jsonResponse(REPLY));
     const res = await configured.app.request(balancePath("penguin-go"));
@@ -495,7 +506,7 @@ describe("GET /api/projects/:p/models/balance route", () => {
       ["GET", "http://localhost:8787/api/me/by-key", `Bearer ${KEY}`],
     ]);
 
-    // Without a configured origin the production address answers, and a replacement group key
+    // On the production address that one answers, and a replacement group key
     // is asked with rather than served the old account's reading.
     const production = assembleBalance({ groupKey: () => KEY });
     const second = stubFetch(() => jsonResponse(REPLY));
