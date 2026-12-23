@@ -39,6 +39,7 @@ import {
   toolCallOutput,
   userText,
 } from "@prismshadow/penguin-core";
+import { buildModelSwitchMessage } from "@prismshadow/amsp/markers";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { addToolRun, decodeCursor, mergedIntervalMs } from "../src/message-window.js";
@@ -116,7 +117,11 @@ function conversation(roll: (n: number) => number, units: number, children: stri
     }
     say(requestBegin(), assistantText(`answer ${n} ${"a".repeat(roll(400))}`));
     say(requestEnd("completed"), tokenUsage(counts((tokens += 40)), counts(40)), taskEnd());
-    if (roll(8) === 0) say(sessionUpdate({ provider: "custom", model_id: `m-${n}` }));
+    if (roll(8) === 0) {
+      // The next context opens with a handoff that names the Session itself: no Task of its own.
+      const handoff = buildModelSwitchMessage({ sessionId: S, prevModelId: "m1" });
+      say(sessionUpdate({ provider: "custom", model_id: `m-${n}` }), userText(handoff));
+    }
   }
   return records;
 }
@@ -206,7 +211,8 @@ describe("a page read from marks", () => {
       // Again, now that every mark is there, and by a service that has read nothing yet.
       marked = service(2000);
       await walks();
-    });
+      // Hundreds of reads of whole files: more than the usual 5 s on a busy machine.
+    }, 30_000);
   }
 
   it("reads the end of the file only", async () => {

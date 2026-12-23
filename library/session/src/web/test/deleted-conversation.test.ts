@@ -6,7 +6,8 @@
  * - Deleted in another window: the page stays at its address and says that the conversation was
  *   deleted; what was typed is in a box with the keyboard, where typing goes on. It is there after
  *   a reload too, and nothing is sent.
- * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft.
+ * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft. The page
+ *   it came from is kept while it is off the screen: shown again, it has neither words nor files.
  * - A message whose answer never came was handed to another Agent, and began a conversation there:
  *   the page of the deleted one stays all the same, with the words.
  * - With nothing typed, the page offers a new chat alone.
@@ -21,13 +22,16 @@
  * - A deletion the server refuses leaves the conversation as it was.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { Activity, createElement as h } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
+import { GoneConversation } from "@prismshadow/penguin-library-session/web/chat/gone-conversation";
 import { deleteConversation } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
 import type { ActPlace } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
 import {
+  AttachmentTray,
   CompanyContext,
+  PageArrival,
   S,
   ThemeProvider,
   useSessionsStore,
@@ -35,6 +39,7 @@ import {
 import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
 import {
   click,
+  mount,
   run,
   type,
   unmountAll,
@@ -179,6 +184,56 @@ describe("a conversation that goes while it is open", () => {
     expect(loadDraft(sessionDraftKey(USER, "session-1")).text ?? "").toBe("");
     expect(world.tasks()).toHaveLength(0);
   });
+
+  // Back at once finds the page still there, without having been off the screen.
+  it.each(["was off the screen", "had not gone yet"])(
+    "has nothing again on the way back to a page that %s",
+    async (how) => {
+      await unmountAll();
+      let stored = TYPED;
+      const tray = new AttachmentTray();
+      tray.bringBack([
+        {
+          kind: "file",
+          id: "f",
+          name: "tides.csv",
+          size: 3,
+          type: "text/csv",
+          blob: null,
+          url: null,
+          server: null,
+          upload: null,
+        },
+      ]);
+      const page = (shown: boolean, times: number) =>
+        h(PageArrival.Provider, {
+          value: times,
+          children: h(Activity, {
+            mode: shown ? "visible" : "hidden",
+            children: h(GoneConversation, {
+              deleted: true,
+              typed: () => stored,
+              onTextChange: (text) => (stored = text),
+              keep: (text) => void (stored = text),
+              tray,
+              onNewChat: () => (stored = ""),
+              onOverview: () => {},
+            }),
+          }),
+        });
+      const { rerender } = await mount(page(true, 1));
+      await click(button(S.chat.newChatWithTyped)!);
+      // Until the new chat is there, nothing on it moves.
+      expect(kept()).toBe(TYPED);
+      expect(says("tides.csv")).toBe(true);
+      if (how === "was off the screen") await rerender(page(false, 1));
+      await rerender(page(true, 2));
+      expect(kept()).toBeUndefined();
+      expect(says("tides.csv")).toBe(false);
+      expect(stored).toBe("");
+      expect(button(S.nav.newChat)).toBeDefined();
+    },
+  );
 
   it("stays when a message of it turns out to have begun another conversation", async () => {
     await unmountAll();

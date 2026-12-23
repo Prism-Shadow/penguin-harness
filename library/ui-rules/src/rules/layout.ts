@@ -19,7 +19,7 @@ export const rawLayer: Rule = {
   how: "A number in a z-index, a zIndex or a z-… class, or in the variable it reads. In an app page, below 10 is fine: that orders things inside one box.",
   instead: {
     product:
-      "a layer by what it is for: `z-sticky`, `z-raised`, `z-menu`; a dialog or menu component brings its own",
+      "a layer by what it is for: `z-sticky`, `z-raised`, `z-handle`; a dialog or menu component brings its own, and `z-menu` would cover it",
     "app-tsx":
       "`<Modal>`, `<Menu>` or `<Tooltip>`, which open on top by themselves; `z-index: 1` inside a page's own box",
     "app-plain":

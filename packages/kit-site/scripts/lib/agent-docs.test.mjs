@@ -18,3 +18,14 @@ test("{{origin}} in a fence becomes the site's URL", () => {
   const md = mdxToMarkdown("```text\nRead {{origin}}/llms.txt.\n```\n", { origin: "https://example.test" })
   assert.match(md, /Read https:\/\/example\.test\/llms\.txt\./)
 })
+
+test("a tag in a code span stays, one in prose goes", () => {
+  const md = mdxToMarkdown("Put `<Toaster />` in ``a ` <Fold>`` and <Mark>read</Mark> on: `<KitProvider strings={{ a: 1 }}>`.\n")
+  assert.equal(md, "Put `<Toaster />` in ``a ` <Fold>`` and read on: `<KitProvider strings={{ a: 1 }}>`.")
+})
+
+test("left-out code leaves no heading without a text", () => {
+  const page = 'Text.\n\n## Code\n\n<PatternCode example="button-demo" />\n'
+  assert.equal(mdxToMarkdown(page, { examples: "omit" }), "Text.")
+  assert.match(mdxToMarkdown(page), /^Text\.\n\n## Code\n\n```tsx title="button-demo\.tsx"/)
+})
