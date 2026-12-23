@@ -106,7 +106,7 @@ const QUERIES = [
  * How long the container has to hold still before its size is passed on. Long enough to
  * swallow a soft keyboard's animation, short enough that a deliberate drag lands promptly.
  */
-const RESIZE_SETTLE_MS = 120;
+export const RESIZE_SETTLE_MS = 120;
 
 /**
  * While the box is moving under a mouse, the screen is refitted this often at most, and no more
@@ -649,6 +649,7 @@ export function TerminalView({
       container.addEventListener(
         "focusin",
         () => {
+          catchUp(); // it was written for the size the shell knows so far
           screen.tell();
           connection.send(encodeResize(term.cols, term.rows, "claim"));
         },
@@ -663,12 +664,15 @@ export function TerminalView({
       // line it reads, seen or not.
       let held = "";
       let late = false;
+      /** What was held is with xterm, which reads it in a moment: until then the size stays. */
+      let reading = false;
       const catchUp = (): void => {
         if (held === "" || disposed) return;
         redrawn = true;
         screen.beforeWrite();
+        reading = true;
         term.write("", () => (late = true));
-        term.write(held, () => (late = false));
+        term.write(held, () => (late = reading = false));
         held = "";
       };
       // What a program asked meanwhile gets no answer now: the server gave it one at the time
@@ -815,7 +819,7 @@ export function TerminalView({
       let followAt = 0;
       const follow = (): void => {
         const from = performance.now();
-        if (from < followAt) return;
+        if (reading || from < followAt) return;
         if (term.buffer.active.type === "alternate") {
           if (!redrawn) return;
           settle();
@@ -833,6 +837,8 @@ export function TerminalView({
         resizeTimer = null;
         // It may have left the screen since: parked, it still has the size it had there.
         if (disposed || container.clientHeight === 0) return;
+        catchUp();
+        if (reading) return term.write("", refit);
         applyTheme(term, darkRef.current, container);
         settle();
       };

@@ -20,6 +20,10 @@
  *   view that comes back sends no late answer.
  * - Given a program copies something, that reaches the clipboard on screen; copied off screen, it
  *   does not take the place of what the reader has copied since.
+ * - Given a shell wrote off screen and its panel has another size when it comes back, that is read
+ *   at the size it was written for, and the shell hears of the new one after it.
+ * - Given its panel leaves in the middle of a drag, it settles at the size it left with, also after
+ *   what was written meanwhile, and its scrollback has the usual limit again.
  * - Given a shell ends on screen, or by its own ×, nothing is said about it later.
  */
 import type { Terminal as XTerminal } from "@xterm/xterm";
@@ -50,6 +54,7 @@ import {
 import { TerminalOpcode, encodeFrame } from "../terminal-frames";
 import { killTerminal, refreshTerminals } from "../terminal-list";
 import { TerminalPanel } from "../terminal-panel";
+import { RESIZE_SETTLE_MS } from "../terminal-view";
 import { setTerminalStreamOpener } from "../terminal-stream";
 import { KEPT_VIEWS, TerminalDockRuntime } from "../terminal-view-pool";
 
@@ -58,6 +63,8 @@ interface Stream {
   closed: boolean;
   /** Text the page sent as input. */
   typed: string[];
+  /** The columns the page told the shell, in order. */
+  told: number[];
   /** How often the page asked whether the link is alive. */
   asked: number;
   print(text: string): void;
@@ -117,6 +124,7 @@ beforeEach(() => {
       id,
       closed: false,
       typed: [],
+      told: [],
       asked: 0,
       print: (text) => receive(encodeFrame(TerminalOpcode.Output, text)),
       end(exitCode, signal = 0) {
@@ -134,6 +142,8 @@ beforeEach(() => {
       send: (bytes) => {
         if (bytes[0] === TerminalOpcode.Input)
           stream.typed.push(new TextDecoder().decode(bytes.subarray(2)));
+        if (bytes[0] === TerminalOpcode.Resize)
+          stream.told.push(JSON.parse(new TextDecoder().decode(bytes.subarray(2))).cols);
         if (bytes[0] !== TerminalOpcode.Ping) return;
         stream.asked += 1;
         queueMicrotask(() => receive(encodeFrame(TerminalOpcode.Pong, "")));
@@ -143,7 +153,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+});
 
 let seq = 0;
 /** The app with its terminal panel; `show` puts a conversation on screen, or none. */
@@ -422,6 +435,128 @@ it("lets a program copy on screen, and not late", async () => {
   await settle();
 
   expect(copies).toBe(2);
+});
+
+/**
+ * Gives the panel's body a size, which jsdom has not: `drag` moves its edge to so many columns, and
+ * `rest` is the moment the edge counts as at rest, however long the machine takes for the rest.
+ */
+async function measured() {
+  const { FitAddon } = await import("@xterm/addon-fit");
+  const boxes = new Map<() => void, Element>();
+  let cols = 80;
+  let rests: (() => void)[] = [];
+  const later = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", (run: () => void, ms?: number) => {
+    if (ms !== RESIZE_SETTLE_MS) return later(run, ms);
+    rests = [run];
+    return 0;
+  });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly report: () => void;
+      constructor(changed: (entries: unknown[]) => void) {
+        this.report = () => changed([{ contentRect: { width: cols * 8 } }]);
+      }
+      observe(element: Element) {
+        boxes.set(this.report, element);
+      }
+      unobserve() {}
+      disconnect() {
+        boxes.delete(this.report);
+      }
+    },
+  );
+  // A parked view keeps the size it had.
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  vi.spyOn(FitAddon.prototype, "proposeDimensions").mockImplementation(() => ({ cols, rows: 24 }));
+  return {
+    drag(next: number) {
+      cols = next;
+      for (const [report, element] of boxes)
+        if (element.closest("[data-terminal-parking]") === null) report();
+    },
+    rest() {
+      const [run] = rests;
+      rests = [];
+      run?.();
+    },
+  };
+}
+
+/** The columns of the screen each time it reads one of these. */
+const MARK = "\x1b]777;\x07";
+function columnsRead(terminal: XTerminal): number[] {
+  const read: number[] = [];
+  terminal.parser.registerOscHandler(777, () => read.push(terminal.cols) > 0);
+  return read;
+}
+
+it("reads what came meanwhile at the size it was written for", async () => {
+  const { Terminal } = await import("@xterm/xterm");
+  const write = vi.spyOn(Terminal.prototype, "write");
+  const size = await measured();
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1 && write.mock.contexts.length > 0);
+  const terminal = write.mock.contexts[0] as XTerminal;
+  const read = columnsRead(terminal);
+  const [stream] = attached("a");
+
+  await show(null);
+  // A progress bar over the full width, drawn over itself.
+  stream!.print(MARK + `\r${"=".repeat(80)}`.repeat(5) + "\r\n");
+  const before = stream!.told.length;
+  const shown = show(session!);
+  await vi.waitFor(() => expect(screen()).not.toBeNull());
+  size.drag(40);
+  size.rest();
+  await shown;
+  await waitForMotion(() => terminal.cols === 40);
+
+  expect(read).toEqual([80]);
+  expect(stream!.told.slice(before)).toEqual([80, 40]);
+  const { active } = terminal.buffer;
+  const lines = Array.from({ length: active.length }, (_, y) =>
+    active.getLine(y)!.translateToString(true),
+  );
+  expect(
+    lines.filter((line) => line.includes("=")),
+    "one bar, wrapped",
+  ).toEqual(["=".repeat(40), "=".repeat(40)]);
+});
+
+it("settles at the size it left with, after leaving in the middle of a drag", async () => {
+  const { Terminal } = await import("@xterm/xterm");
+  const write = vi.spyOn(Terminal.prototype, "write");
+  const size = await measured();
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1 && write.mock.contexts.length > 0);
+  const terminal = write.mock.contexts[0] as XTerminal;
+  const read = columnsRead(terminal);
+  const usual = terminal.options.scrollback;
+  const [stream] = attached("a");
+  // A program is taken to be drawing for a moment after it wrote; then the screen follows.
+  await waitForMotion(() => {
+    size.drag(100);
+    return terminal.cols === 100;
+  });
+  expect(terminal.options.scrollback).toBeGreaterThan(usual!);
+
+  // jsdom would give the field its focus back where a parked view, inert, cannot have it.
+  (document.activeElement as HTMLElement).blur();
+  await show(null);
+  stream!.print(MARK);
+  size.rest();
+  await waitForMotion(() => stream!.told.length > 0);
+
+  expect(read).toEqual([80]);
+  expect(stream!.told).toEqual([100]);
+  expect(terminal.options.scrollback).toBe(usual);
 });
 
 it("says nothing of a shell that ended on screen or by its own ×", async () => {
