@@ -977,6 +977,27 @@ test("the find bar comes and goes without moving what the reader is reading", as
   expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
   await expect(page.getByRole("search")).toBeHidden();
   await expect(left.first(), "rows are left out again").toBeAttached();
+
+  // A slow scroll, by a pixel at a time, while the groups fold: it is the reader's.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("search").locator("input").fill("words");
+  await expect(left, "find reads every row").toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  for (let step = 0; step < 12; step += 1) {
+    await page.mouse.wheel(0, 1);
+    await page.waitForTimeout(20);
+  }
+  const seen = await frames(page);
+  const [from, to] = [seen[0].rows, seen.at(-1).rows];
+  const went = Object.keys(from)
+    .filter((key) => key in to)
+    .map((key) => from[key].bottom - to[key].bottom);
+  expect(went.length, "rows on screen before and after").toBeGreaterThan(0);
+  for (const by of went) expect(Math.abs(by - 12), `scrolled by 12, went ${by}`).toBeLessThan(3);
 });
 
 test("find opens and folds groups around the line the reader is at", async ({ page }) => {
