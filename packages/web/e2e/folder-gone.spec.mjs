@@ -17,10 +17,11 @@ import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { composer, mockProject, sentMessages } from "./home-send.mjs";
 
+/** Into the message box: Files, where it is open, has inputs of its own after it. */
 const attach = (page, name) =>
   page
-    .locator("[data-pane] input[type=file]")
-    .last()
+    .locator('[data-pane] input[type="file"]:not([accept])')
+    .first()
     .setInputFiles([{ name, mimeType: "text/plain", buffer: Buffer.from("a plan") }]);
 const attached = (page, name) =>
   page.locator("[data-pane]").getByText(name).filter({ visible: true });
