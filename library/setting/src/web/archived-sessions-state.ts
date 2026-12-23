@@ -40,7 +40,6 @@ import type {
   ArchivedSessionsQuery,
   ServerEvent,
   SessionInfo,
-  SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
 import { isPageSource } from "@prismshadow/amsp/records";
@@ -311,15 +310,15 @@ export function createArchiveStore(
       set({ rows: next });
     };
 
-    /** A loaded row's run state, redrawn where the row stands (its place is not re-sorted). */
-    const patchStatus = (sessionId: string, status: SessionStatus) => {
+    /** What goes on in a loaded row, redrawn where the row stands (its place is not re-sorted). */
+    const patchRow = (sessionId: string, live: Partial<SessionInfo>) => {
       let next: Map<string, GroupRows> | null = null;
       for (const [key, rows] of get().rows) {
         const i = rows.sessions.findIndex((s) => s.sessionId === sessionId);
-        if (i === -1 || rows.sessions[i]!.status === status) continue;
+        if (i === -1) continue;
         next ??= new Map(get().rows);
         const sessions = rows.sessions.slice();
-        sessions[i] = { ...sessions[i]!, status };
+        sessions[i] = { ...sessions[i]!, ...live };
         next.set(key, { ...rows, sessions });
       }
       if (next !== null) set({ rows: next });
@@ -701,7 +700,16 @@ export function createArchiveStore(
         // A machine's own run state arrives wrapped, and redraws its row the same way.
         const said = ev.type === "machine_event" ? ev.event : ev;
         if (said.type === "session_state") {
-          patchStatus(said.sessionId, said.state);
+          patchRow(said.sessionId, { status: said.state });
+          return;
+        }
+        if (said.type === "session_approvals") {
+          patchRow(said.sessionId, { pendingApprovalCount: said.count });
+          return;
+        }
+        if (said.type === "session_background") {
+          const { processes, subagents } = said;
+          patchRow(said.sessionId, { backgroundTasks: { processes, subagents } });
           return;
         }
         if (!touchesArchive(ev) || refreshTimer !== null) return;

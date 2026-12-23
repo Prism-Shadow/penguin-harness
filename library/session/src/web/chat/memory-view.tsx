@@ -22,6 +22,7 @@ import {
   ArrowLeftIcon,
   FolderIcon,
   PaperclipIcon,
+  PencilLineIcon,
   SquareArrowOutUpRightIcon,
   UserIcon,
 } from "lucide-react";
@@ -384,15 +385,16 @@ export function ChatMemoryView({
             // A topic's title is a human title in the UI face; only a kept file's path is code.
             className={`flex items-center gap-1.5 font-medium ${row.kind === "file" ? "font-mono text-xs" : "text-sm"}`}
           >
+            <Truncate className="min-w-0">{row.title}</Truncate>
             {row.changed !== undefined && (
-              // What this conversation changed: a dot with its words for screen readers and
-              // on hover.
+              // What this conversation changed: a pencil, its words on hover and for screen readers.
               <Hinted hint={S.chat.memoryChangedMark}>
-                <span className="size-1.5 rounded-full bg-info" />
-                <span className="sr-only">{S.chat.memoryChangedMark}</span>
+                <span className="flex shrink-0 text-info">
+                  <PencilLineIcon className="size-3.5" />
+                  <span className="sr-only">{S.chat.memoryChangedMark}</span>
+                </span>
               </Hinted>
             )}
-            <Truncate className="min-w-0">{row.title}</Truncate>
             {row.fileCount !== undefined && row.fileCount > 0 && (
               <Hinted hint={S.memory.fileCount(row.fileCount)}>
                 <span className="flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground">
