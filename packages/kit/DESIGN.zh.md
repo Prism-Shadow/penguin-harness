@@ -236,7 +236,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - **本文引用的像素尺寸都是默认 0.25rem 单位下的值。** 在主题包下，把它们读作单位的倍数。
 
 ## 长内容
-<!-- en: "Long content" sha256:01dd21807ae7 -->
+<!-- en: "Long content" sha256:805be81b84de -->
 
 每个部件都能容纳中英文、无法断行的路径和邮箱、单字母名称和超大数字，且不会撑宽页面（`/stress` 页面会检查这一点）。为此与 shadcn/ui 外观不同的地方，只改 class；部件名称、props 和默认值仍沿用 shadcn。
 
@@ -244,7 +244,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - **按钮换行，不截断。** Button 最宽到容器宽度为止，标签在那里换行；各尺寸设定的是最小高度（24/28/32/36），所以单行按钮不受影响。按钮保持 `shrink-0`，因此 `w-full` 输入框旁的按钮不会被挤压。要让按钮更小，用 `size`，不要用 `h-*`。
 - 换行的按钮标签、Card、Dialog、AlertDialog 和 Sheet 的标题、每一段描述（Card、Dialog、Sheet、Drawer、Empty、Field、Item、Popover、Toast、FloatingPanel、Questionnaire 的选项，以及各 Agent 部件的描述）和 Reasoning 正文使用 `text-pretty`，因此段落不会以单个字（「状/态。」）或孤零零的短词结尾。
 - **按钮行会换行。** CardFooter 会换行（shadcn 的不会）；DialogFooter 和 AlertDialogFooter 在窄屏上纵向堆叠（即 shadcn 的 `flex-col-reverse sm:flex-row`），在宽屏上只要有一个按钮会换行就整行改为堆叠（`data-stacked`）。CardFooter 的换行是普通的 `flex-wrap`：放不下的操作移到下一行，仍靠尾部边缘。不做反向，因为 `flex-wrap-reverse` 会对调交叉轴，调用方的 `flex-col items-start` 就会变成右对齐。其他任何一行 Button 也都用 `flex-wrap`：Button 是 `shrink-0` 且 `max-w-full`，不能换行的一行会溢出其容器。在 EmptyContent 中，换行后的各个操作宽度一致。
-- **对话框只有一个表面**（用户 2026-12-24）：标题、正文和按钮在同一片底色上，四周留 24px，正文与按钮之间也是 24px；底栏没有色带，也没有分隔线。内容可滚动时，在一条细线处干净地截断；只有那一侧还藏着内容时才有这条线，文字本身从不渐隐。按钮排在一行；只要有一个放不下，就全部改成等宽竖排，主按钮在最上面，绝不会两个加一个。Dialog 和 AlertDialog 的默认宽度是 28rem，三个普通按钮在中英文下都能排在一行。Sheet、Drawer 和 FloatingPanel 的底栏同样如此。唯一的例外是自身窗格一直铺到边缘的对话框（选择文件夹）：用一条细线收住窗格，仍然没有底色。
+- **对话框只有一个表面**（用户 2026-12-24）：标题、正文和按钮在同一片底色上，四周留 24px，正文与按钮之间也是 24px；底栏没有色带，也没有分隔线。内容可滚动时，在一条细线处干净地截断；只有那一侧还藏着内容时才有这条线，文字本身从不渐隐。按钮排在一行；只要有一个放不下，就全部改成等宽竖排，主按钮在最上面，绝不会两个加一个。底栏里的按钮一律用默认尺寸；在手机上每个高 40px。Dialog 和 AlertDialog 的默认宽度是 28rem，三个普通按钮在中英文下都能排在一行。Sheet、Drawer 和 FloatingPanel 的底栏同样如此。唯一的例外是自身窗格一直铺到边缘的对话框（选择文件夹）：用一条细线收住窗格，仍然没有底色。
 - **这种底栏里的次要按钮是柔和的填充，没有描边**（用户 2026-12-24）：表面色向文字色靠近 6%（深色模式 13%），指针悬停时 10%（18%）。`outline` 和 `secondary` 都由底栏统一处理，调用处照旧写 `variant="outline"`。破坏性按钮和别处一样，是柔和的红色填充加红色文字。
 - **弹出项会换行。** 下拉菜单、右键菜单、菜单栏、select、combobox 和 command 的条目，在标签放不进弹出层时换行；快捷键和勾选标记保留各自的空间。条目使用 `overflow-wrap: anywhere`（`wrap-anywhere`），而不是 `break-word`：标签是一个匿名 flex 项，在 `break-word` 下它的 min-content 仍是一整段不可断开的路径（`a/b/c.tsx` 没有断行机会），会超出弹出层。在有固定最大宽度的弹出层里，更小的 min-content 并无害处，文本仍会优先在空格和连字符处断开。放得下的菜单仍按其最宽条目定宽。
 - **单行标签以省略号结尾，悬停时显示全文**（原则 5，api-spec 7.2）：ItemTitle（ItemDescription 则在两行之后）、Badge、ComboboxChip、SidebarGroupLabel、SidebarMenuBadge、面包屑的各级，以及 select 触发器中的值。这些部件自己会处理。Web App 的界面不要在元素上写 `title`：被 `truncate` 或行数限制截断的内容，悬停时会自动显示全文。

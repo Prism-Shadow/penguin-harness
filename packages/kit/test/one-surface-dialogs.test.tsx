@@ -29,6 +29,12 @@ describe("a dialog is one surface (owner 2026-12-24)", () => {
       expect(recipe(footer)).not.toMatch(/border-t|bg-muted/)
   })
 
+  it("gives every stacked button the height of a finger on a phone", () => {
+    expect(css).toMatch(
+      /:is\(\.pk-dialog-footer, \.pk-alert-dialog-footer\) > \.pk-button \{\s*@apply max-sm:min-h-10;/
+    )
+  })
+
   it("cuts a scrolling body at a line that is there only while something is hidden, and fades no words", () => {
     const body = recipe(":is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-floating-panel-body)")
     expect(body).toContain("var(--_sf-t, 0)")

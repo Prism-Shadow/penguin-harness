@@ -1151,6 +1151,11 @@
     @apply bg-popover -mx-(--dialog-pad) -mt-2 -mb-(--dialog-pad) shrink-0 rounded-b-xl p-(--dialog-pad) pt-4;
   }
 
+  /* On a phone each stacked button is as tall as a finger needs, whatever size it asks for. */
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer) > .pk-button {
+    @apply max-sm:min-h-10;
+  }
+
   /* The quiet button of a footer is a soft fill without an edge, whichever quiet variant it asks
      for: the surface a little of the way to the ink, so it shows on every pack's surface. */
   :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) :is(.pk-button-variant-outline, .pk-button-variant-secondary) {
