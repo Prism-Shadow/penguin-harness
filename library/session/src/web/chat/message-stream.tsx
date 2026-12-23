@@ -78,6 +78,7 @@ import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import {
   createStreamFollow,
+  edgeShift,
   fillUpToPixel,
   followToBottom,
   holdPlace,
@@ -177,6 +178,20 @@ function measureBlockRelativeTop(
   const cRect = scroller.getBoundingClientRect();
   return { top: bRect.top - cRect.top, bottom: bRect.bottom - cRect.top };
 }
+
+/**
+ * The frame's edges, which are the scroller's own: while the message box grows or shrinks the
+ * scroller is drawn on its way along with it, and that is no change of its place.
+ */
+const edgesOf = (scroller: HTMLElement): Edges =>
+  (scroller.parentElement ?? scroller).getBoundingClientRect();
+
+/**
+ * How far a held line is from where the reader had it on the screen. The find bar gives its line in
+ * the header back as the groups fold, and the transcript's top edge goes up without the text.
+ */
+const driftOnScreen = (scroller: HTMLElement, line: ReadingLine & { edges: Edges }): number =>
+  driftOf(scroller, line) + edgeShift(edgesOf(scroller), line.edges);
 
 /**
  * Checks whether `items` produces a top-level transcript block matching `targetKey`
@@ -783,11 +798,12 @@ export const MessageStream = memo(function MessageStream({
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts), around the line
   // the reader is at.
-  const heldLineRef = useRef<(ReadingLine & { until: number }) | null>(null);
+  const heldLineRef = useRef<(ReadingLine & { until: number; edges: Edges }) | null>(null);
   const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
     const el = scrollRef.current;
     const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
-    heldLineRef.current = line === null ? null : { ...line, until: Infinity };
+    heldLineRef.current =
+      el === null || line === null ? null : { ...line, until: Infinity, edges: edgesOf(el) };
   });
   const revealedForFind = revealed !== null;
   const revealedForFindRef = useRef(revealedForFind);
@@ -1236,7 +1252,7 @@ export const MessageStream = memo(function MessageStream({
     }
     // Moved by the reader, or to a hit: the line the groups open and fold around is let go.
     const line = heldLineRef.current;
-    if (line !== null && Math.abs(driftOf(el, line)) > 1) heldLineRef.current = null;
+    if (line !== null && Math.abs(driftOnScreen(el, line)) > 1) heldLineRef.current = null;
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
@@ -1521,9 +1537,7 @@ export const MessageStream = memo(function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
-      // The frame's edges, which are the scroller's own: while the message box grows or shrinks the
-      // scroller is drawn on its way along with it, and that is no change of its place.
-      const edges = (el.parentElement ?? el).getBoundingClientRect();
+      const edges = edgesOf(el);
       let held: Place | null = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
@@ -1545,7 +1559,7 @@ export const MessageStream = memo(function MessageStream({
         const line = heldLineRef.current;
         const now = performance.now();
         if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
-        const drift = driftOf(el, line);
+        const drift = driftOnScreen(el, line);
         if (Math.abs(drift) >= 0.5) {
           el.scrollTop = Math.max(0, el.scrollTop + drift);
           lastTopRef.current = el.scrollTop;
