@@ -1301,9 +1301,22 @@ describe("a right dock with no room beside the sidebar", () => {
     dock.holdBoth(true);
     dock.setDockScope(`held-elsewhere-${scopeSeq}`);
     expect(dock.areBothHeld()).toBe(false);
-    dock.holdBoth(false); // the shell, once nothing is crowded there
     dock.setDockScope(owner);
     expect(dock.areBothHeld()).toBe(true);
+  });
+
+  it("is held open over a reload, and until the dock closes", async () => {
+    const owner = `held-reload-${scopeSeq}`;
+    dock.setDockScope(owner);
+    dock.openPanel("memory", "right");
+    dock.holdBoth(true);
+    vi.resetModules();
+    const fresh = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    fresh.setDockScope(owner);
+    expect(fresh.areBothHeld()).toBe(true);
+    fresh.toggleDock("right");
+    fresh.toggleDock("right");
+    expect([fresh.isDockVisible("right"), fresh.areBothHeld()]).toEqual([true, false]);
   });
 
   it("goes with a draft to the conversation its first message makes, as it stands", () => {

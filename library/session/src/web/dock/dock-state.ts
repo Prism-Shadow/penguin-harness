@@ -161,6 +161,11 @@ interface ScopeLayout {
   shell: string | null;
   /** What the page tabs show, by tab key. An entry without its tab is left over and means nothing. */
   pages: Map<string, DockedPage>;
+  /**
+   * The person unfolded the sidebar beside the open right dock, where there is no room for both:
+   * they stand together until the dock closes or the sidebar is folded by hand.
+   */
+  bothHeld: boolean;
 }
 
 function emptyScope(): ScopeLayout {
@@ -170,6 +175,7 @@ function emptyScope(): ScopeLayout {
     focus: "bottom",
     shell: null,
     pages: new Map(),
+    bothHeld: false,
   };
 }
 
@@ -286,6 +292,7 @@ function sanitizeScope(key: string, stored: unknown): ScopeLayout {
     focus: scope.focus === "right" ? "right" : "bottom",
     shell: typeof scope.shell === "string" && scope.shell !== "" ? scope.shell : null,
     pages: new Map([...kept].map(([tab, { page }]) => [tab, page])),
+    bothHeld: right.open && scope.bothHeld === true,
   };
   const loans = new Map<string, { id: string; borrowed: boolean }>();
   for (const [tab, { native }] of kept)
@@ -483,6 +490,7 @@ function savedScope(s: ScopeLayout) {
     focus: lost ? (beforePageFocus.get(s) ?? s.focus) : s.focus,
     ...(s.shell !== null ? { shell: s.shell } : {}),
     ...(Object.keys(pages).length ? { pages } : {}),
+    ...(s.bothHeld ? { bothHeld: true } : {}),
   };
 }
 
@@ -556,19 +564,16 @@ function bringIfRoom(): void {
   else keptBack.add(layout);
 }
 
-/** Arrangements whose right dock the person holds open beside the sidebar, though it is crowded. */
-const bothHeld = new WeakSet<ScopeLayout>();
-
-/** The person unfolded the sidebar beside the open right dock, or gave that up. */
+/** The person unfolded the sidebar beside the open right dock, or folded it again. */
 export function holdBoth(on: boolean): void {
-  if (on === bothHeld.has(layout)) return;
-  if (on) bothHeld.add(layout);
-  else bothHeld.delete(layout);
+  if (on === layout.bothHeld) return;
+  layout.bothHeld = on;
+  persist();
   notify();
 }
 
 export function areBothHeld(): boolean {
-  return bothHeld.has(layout);
+  return layout.bothHeld;
 }
 
 /** The person went to another page (DockScope). */
@@ -670,6 +675,7 @@ function notify(): void {
 function commit(): void {
   // Whatever opened a dock, it is no longer put away.
   for (const area of [layout.right, layout.bottom]) if (area.open) area.putAway = false;
+  if (!layout.right.open) layout.bothHeld = false;
   const conversation = windowScopes.get(scope);
   if (conversation !== undefined) {
     const target = scopes[conversation] ?? emptyScope();

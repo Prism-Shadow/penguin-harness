@@ -556,11 +556,8 @@ function FoldingShell({
   // back there the column stands as it is, and does not step.
   const crowding = useDockCrowdsChat(sidebarWidth, sidebarMin);
   const dockCrowds = crowding.crowds;
-  useEffect(() => {
-    if (!dockCrowds) dock.holdBoth(false);
-  }, [dockCrowds]);
   const [fold, setFold] = useState({
-    collapsed: collapsed || dockCrowds,
+    collapsed: collapsed || (dockCrowds && !crowding.held),
     crowding,
     atOnce: false,
   });
@@ -590,10 +587,8 @@ function FoldingShell({
   // The reader's fold control acts on what they see: from a stepped rail it unfolds; otherwise it
   // flips the stored preference.
   const toggleShown = useCallback(() => {
-    if (dockCrowds) {
-      dock.holdBoth(shownCollapsed);
-      setFold((now) => ({ ...now, collapsed: !shownCollapsed, atOnce: false }));
-    }
+    dock.holdBoth(shownCollapsed && dockCrowds);
+    if (dockCrowds) setFold((now) => ({ ...now, collapsed: !shownCollapsed, atOnce: false }));
     if (stepped) return;
     setCollapsed((v) => {
       const next = !v;
