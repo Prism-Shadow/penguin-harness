@@ -83,7 +83,8 @@ export function makeWay(
   timing: KeyframeAnimationOptions,
   listMoves: boolean,
 ): () => Animation[] {
-  const early = listMoves ? Math.ceil((APART_MS * SAMPLES) / Number(timing.duration)) : 0;
+  // One at least: between two steps the browser draws a straight line, a little ahead of the rows.
+  const early = listMoves ? Math.ceil((APART_MS * SAMPLES) / Number(timing.duration)) : 1;
   const frames = wayMade(progress(timing), passes, height, early);
   // The open conversation keeps its fill: only what is written on it makes way. And the row itself
   // may be fading in or out.
