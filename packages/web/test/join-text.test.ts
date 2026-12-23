@@ -3,7 +3,8 @@
  *
  * - Words written on either side stay; at the same place theirs come first, mine on a line of its
  *   own, and a word in the middle of being typed isn't torn.
- * - What one side sent or deleted is gone, also with letters added to it on the other.
+ * - What one side sent or deleted is gone; a word of it that the other changed stays, whole.
+ * - No word comes out that nobody wrote, whatever two people do in one text, English or Chinese.
  * - The caret stays behind the words it stood behind.
  * - A long text both wrote in at several places stands once.
  * - A save counts as arrived when its words stand whole at their place, and not for their letters.
@@ -29,17 +30,38 @@ describe("joining two texts", () => {
     ["the same change on both", "ab", "ab c", "ab c", "ab c"],
     ["Chinese at the end", "今天", "今天天气好", "今天去哪", "今天天气好\n去哪"],
     ["Chinese in front and behind", "天气", "今天天气", "天气很好", "今天天气很好"],
+    [
+      "a word taken away and lengthened",
+      "I like red apples a lot",
+      "I like a lot",
+      "I like reddish apples a lot",
+      "I like reddish a lot",
+    ],
+    [
+      "one word mended and lengthened",
+      "the serer is down",
+      "the server is down",
+      "the serers is down",
+      "the server\nserers is down",
+    ],
+    [
+      "two words side by side",
+      "say red apples now",
+      "say green apples now",
+      "say red pears now",
+      "say green apples\nred pears now",
+    ],
     ["not through a pair", "😀", "😀😁", "😀a", "😀😁\na"],
   ])("%s", (_name, was, theirs, mine, joined) => {
     expect(join(was, theirs, mine)).toBe(joined);
   });
 
   it.each([
-    ["one letter behind it", "hello", "hellox", "x"],
+    ["a letter in its last word", "hello there", "hello therex", "therex"],
     ["a word behind it", "hello there", "hello there and more", "and more"],
-    ["a letter at both ends", "hello there", "ahello thereb", "ab"],
+    ["a letter at both ends", "hello there", "ahello thereb", "ahello thereb"],
     ["words inside it", "hello there", "hello my there", "my "],
-    ["letters taken from it", "hello there", "hello the", ""],
+    ["letters taken from it", "hello there", "hello the", "the"],
     ["nothing", "hello there", "hello there", ""],
     ["a word of it rewritten", "hello there", "goodbye there", "goodbye"],
     ["all of it rewritten", "hello there friend", "quite another text", "quite another text"],
@@ -59,8 +81,8 @@ describe("joining two texts", () => {
     ["mid", "front mid", "m|id", "front m|id"],
     ["mid", "mid behind", "mid|", "mid| behind"],
     ["alp", "alp\nbeta", "alpha|", "alpha|\nbeta"],
-    ["hello", "", "hellox|", "x|"],
-    ["hello", "", "he|llox", "|x"],
+    ["hello", "", "hello x|", "x|"],
+    ["hello", "", "he|llox", "he|llox"],
   ])("keeps the caret: %j, %j, %j", (was, theirs, marked, wanted) => {
     const at = marked.indexOf("|");
     const { text, place } = joinText(was, theirs, marked.replace("|", ""));
@@ -88,6 +110,37 @@ function numbers(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+describe("two people who change one text", () => {
+  const ENGLISH = "red apples like server down please the today a lot meeting notes send".split(
+    " ",
+  );
+  const CHINESE = [..."今天天气很好我们去看海"];
+  it.each([
+    ["English", ENGLISH, " "],
+    ["Chinese", CHINESE, ""],
+    ["both", [...ENGLISH, ...CHINESE], " "],
+  ])("make no word that neither wrote (%s)", (_name, words, space) => {
+    const next = numbers(7);
+    const pick = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!;
+    const wordsOf = (text: string) =>
+      text.match(/\p{Script=Han}|(?:(?!\p{Script=Han})[\p{L}\p{N}])+/gu) ?? [];
+    const change = (text: string, tag: string): string => {
+      const at = Math.floor(next() * (text.length + 1));
+      const to = Math.min(text.length, at + Math.floor(next() * 8));
+      return text.slice(0, at) + pick(["", tag, `${tag} `, ` ${tag}`, `${tag}\n`]) + text.slice(to);
+    };
+    for (let i = 0; i < 5_000; i += 1) {
+      const was = Array.from({ length: 1 + Math.floor(next() * 7) }, () => pick(words)).join(space);
+      const theirs = change(change(was, "T"), "甲");
+      const mine = change(change(was, "M"), "乙");
+      const known = new Set([was, theirs, mine].flatMap(wordsOf));
+      const joined = join(was, theirs, mine);
+      const strange = wordsOf(joined).filter((word) => !known.has(word));
+      expect(strange, JSON.stringify({ was, theirs, mine, joined })).toEqual([]);
+    }
+  });
+});
 
 describe("a long text", () => {
   const chinese = (length: number) =>

@@ -4,8 +4,9 @@
  *
  * What either side wrote stays, and what either side took away is gone. That second half is what
  * keeps a sent message from coming back: with `theirs` empty, only what was written here since is
- * left. Where both wrote at the same place, theirs comes first and mine on a line of its own; a
- * side that is in the middle of a word finishes it first, so that no word is torn.
+ * left. Everything goes by whole words, so none comes out that nobody wrote. Where both wrote at
+ * the same place, theirs comes first and mine on a line of its own; where both rewrote the same
+ * word, or two side by side, both versions stand whole.
  */
 
 /** `[from, to)` of the old text became `put`. */
@@ -82,13 +83,12 @@ function sameEnds(a: string, b: string): [start: number, end: number] {
   return [start, end];
 }
 
-/** One change, cut down to the letters when it only adds or only removes some; else whole. */
-function trimmed({ from, put }: Edit, old: string): Edit {
-  const [start, end] = sameEnds(old, put);
-  const rest = old.length - end;
-  if (start < rest && start < put.length - end) return { from, to: from + old.length, put };
-  return { from: from + start, to: from + rest, put: put.slice(start, put.length - end) };
-}
+/** Whether words were put in the place of others. */
+const rewrites = (old: string, put: string) => old.trim() !== "" && put.trim() !== "";
+
+/** `a` and `b` in a row, their words kept apart. */
+const row = (a: string, b: string): string =>
+  a !== "" && b !== "" && inWord(a, a.length - 1) && inWord(b, 0) ? `${a} ${b}` : a + b;
 
 /**
  * Which words of `a` stay in `b`, and where they stand there: -1 for one that goes. As few change
@@ -126,55 +126,51 @@ function keptWords(a: readonly string[], b: readonly string[]): Int32Array | nul
   return null;
 }
 
-/** The changes that make `now` of `was`, in order; a changed word counts as a whole. */
+/** The changes that make `now` of `was`, in order, each of whole words. */
 function editsOf(was: string, now: string): Edit[] {
+  if (was === now) return [];
   let [start, end] = sameEnds(was, now);
-  if (start === was.length - end || start === now.length - end) {
-    if (was === now) return [];
-    return [{ from: start, to: was.length - end, put: now.slice(start, now.length - end) }];
-  }
   while (cutsWord(was, start) || cutsWord(now, start)) start -= 1;
   while (end > 0 && (cutsWord(was, was.length - end) || cutsWord(now, now.length - end))) end -= 1;
-  const a = tokensOf(was.slice(start, was.length - end));
-  const b = tokensOf(now.slice(start, now.length - end));
+  const [old, put] = [was.slice(start, was.length - end), now.slice(start, now.length - end)];
+  const whole = [{ from: start, to: was.length - end, put }];
+  if (old === "" || put === "") return whole;
+  const a = tokensOf(old);
+  const b = tokensOf(put);
   const kept = keptWords(a, b);
-  if (kept === null) return [{ from: start, to: was.length - end, put: b.join("") }];
+  if (kept === null) return whole;
   const edits: Edit[] = [];
   let at = start;
-  let open: (Edit & { old: string }) | null = null;
+  let open: Edit | null = null;
   /** What stands between the change before and the next one, when that is only space. */
   let gap = "";
   const close = () => {
-    if (open !== null) edits.push(trimmed(open, open.old));
+    if (open !== null) edits.push(open);
     open = null;
+    gap = "";
   };
-  const replaces = (edit: (Edit & { old: string }) | null) =>
-    edit !== null && edit.old !== "" && edit.put !== "" && trimmed(edit, edit.old).put === edit.put;
   let i = 0;
   let j = 0;
   while (i < a.length || j < b.length) {
     if (i < a.length && kept[i] === j) {
-      // Words changed side by side are one change: with one of them gone, the space between is too.
-      if (open !== null && a[i]!.trim() === "" && gap === "" && replaces(open)) gap = a[i]!;
-      else {
-        close();
-        gap = "";
-      }
+      // Words rewritten side by side are one change: with one of them gone, the space is too.
+      const isBeside = open !== null && gap === "" && a[i]!.trim() === "";
+      if (isBeside && rewrites(was.slice(open!.from, open!.to), open!.put)) gap = a[i]!;
+      else close();
       at += a[i]!.length;
       i += 1;
       j += 1;
       continue;
     }
-    if (open === null) open = { from: at, to: at, put: "", old: "" };
+    open ??= { from: at, to: at, put: "" };
     if (gap !== "") {
-      open.old += gap;
       open.put += gap;
+      open.to = at;
       gap = "";
     }
-    const removes = i < a.length && kept[i] === -1;
-    if (removes) {
-      open.old += a[i]!;
+    if (i < a.length && kept[i] === -1) {
       at += a[i]!.length;
+      open.to = at;
       i += 1;
     } else {
       open.put += b[j]!;
@@ -185,42 +181,21 @@ function editsOf(was: string, now: string): Edit[] {
   return edits;
 }
 
-/** Both only add at one place, in the middle of the same word: then both words stand, whole. */
-function wholeWords(was: string, there: Edit[], here: Edit[]): void {
-  for (const [t, their] of there.entries()) {
-    const m = here.findIndex(({ from }) => from === their.from);
-    const my = here[m];
-    if (my === undefined || their.to !== their.from || my.to !== my.from) continue;
-    const at = my.from;
-    if (at === 0 || !inWord(was, at - 1) || !inWord(their.put, 0) || !inWord(my.put, 0)) continue;
-    const before = Math.max(0, there[t - 1]?.to ?? 0, here[m - 1]?.to ?? 0);
-    const after = Math.min(
-      was.length,
-      there[t + 1]?.from ?? Infinity,
-      here[m + 1]?.from ?? Infinity,
-    );
-    let from = at;
-    let to = at;
-    while (from > before && (from === at || cutsWord(was, from))) from -= 1;
-    while (to < after && inWord(was, to)) to += 1;
-    const whole = ({ put }: Edit) => was.slice(from, at) + put + was.slice(at, to);
-    there[t] = { from, to, put: whole(their) };
-    here[m] = { from, to, put: whole(my) };
+/** `was` from `from` to `to` with `edits` made in it. */
+function madeIn(was: string, from: number, to: number, edits: readonly Edit[]): string {
+  let text = "";
+  let read = from;
+  for (const edit of edits) {
+    text += was.slice(read, edit.from) + edit.put;
+    read = edit.to;
   }
+  return text + was.slice(read, to);
 }
 
 /** Both wrote at one place: what stands there now, and where in it `mine` begins. */
-function bothAt(
-  was: string,
-  at: number,
-  theirs: string,
-  mine: string,
-): [text: string, mineAt: number] {
+function bothAt(theirs: string, mine: string, mineFirst: boolean): [text: string, mineAt: number] {
   if (theirs === "") return [mine, 0];
   if (mine === "" || mine === theirs) return [theirs, 0];
-  const rank = (put: string) =>
-    at > 0 && inWord(was, at - 1) && inWord(put, 0) ? 0 : put.startsWith("\n") ? 2 : 1;
-  const mineFirst = rank(mine) < rank(theirs);
   const [first, second] = mineFirst ? [mine, theirs] : [theirs, mine];
   const next = second.replace(/^[ \t]+/, "");
   const line = first.endsWith("\n") || next.startsWith("\n") ? "" : "\n";
@@ -228,16 +203,13 @@ function bothAt(
   return [first + line + next, mineFirst ? 0 : first.length + line.length - skipped];
 }
 
-/** The stretches of `sent` that `was` does not have, as whole words. */
+/** The stretches of `sent` that `was` does not have. */
 function addedTo(was: string, sent: string): Array<[from: number, to: number]> {
   let moved = 0;
   return editsOf(was, sent).flatMap(({ from, to, put }) => {
-    let [start, end] = [from + moved, from + moved + put.length];
+    const start = from + moved;
     moved += put.length - (to - from);
-    if (put.trim() === "") return [];
-    while (cutsWord(sent, start)) start -= 1;
-    while (cutsWord(sent, end)) end += 1;
-    return [[start, end] as [number, number]];
+    return put.trim() === "" ? [] : [[start, start + put.length] as [number, number]];
   });
 }
 
@@ -265,16 +237,19 @@ export function joinText(was: string, theirs: string, mine: string): JoinedText 
   if (theirs === was || theirs === mine) return { text: mine, place: (at) => at };
   const there = editsOf(was, theirs);
   const here = editsOf(was, mine);
-  wholeWords(was, there, here);
 
   let text = "";
   /** Stretches of `mine` and where they stand in `text`. */
   const stretches: { from: number; length: number; at: number }[] = [];
   let read = 0;
   let mineRead = 0;
+  const add = (piece: string): number => {
+    text = row(text, piece);
+    return text.length - piece.length;
+  };
   const keep = (to: number) => {
-    stretches.push({ from: mineRead, length: to - read, at: text.length });
-    text += was.slice(read, to);
+    if (to === read) return;
+    stretches.push({ from: mineRead, length: to - read, at: add(was.slice(read, to)) });
     mineRead += to - read;
     read = to;
   };
@@ -285,33 +260,44 @@ export function joinText(was: string, theirs: string, mine: string): JoinedText 
     keep(from);
     // Everything that meets here, from both sides.
     let to = from;
-    const theirPuts: string[] = [];
-    const myPuts: string[] = [];
-    let myRemoved = 0;
-    const meets = (edit: Edit | undefined, others: readonly string[]): edit is Edit =>
+    const theirs: Edit[] = [];
+    const mine: Edit[] = [];
+    const isRewritten = (edits: readonly Edit[]) =>
+      edits.some((edit) => rewrites(was.slice(edit.from, edit.to), edit.put));
+    const meets = (edit: Edit | undefined, others: readonly Edit[]): edit is Edit =>
       edit !== undefined &&
       (edit.from < to ||
         (edit.from === to &&
-          ((to === from && edit.to >= to) || (edit.put !== "" && others.some(Boolean)))));
+          ((to === from && edit.to >= to) ||
+            (edit.put !== "" && others.some(({ put }) => put !== "")))) ||
+        (isRewritten([edit]) && isRewritten(others) && was.slice(to, edit.from).trim() === ""));
     for (;;) {
       const their = there[t];
       const my = here[m];
-      if (meets(their, myPuts)) {
-        theirPuts.push(their.put);
+      if (meets(their, mine)) {
+        theirs.push(their);
         to = Math.max(to, their.to);
         t += 1;
-      } else if (meets(my, theirPuts)) {
-        myPuts.push(my.put);
-        myRemoved += my.to - my.from;
+      } else if (meets(my, theirs)) {
+        mine.push(my);
         to = Math.max(to, my.to);
         m += 1;
       } else break;
     }
-    const mine = myPuts.join("");
-    const [put, mineAt] = bothAt(was, from, theirPuts.join(""), mine);
-    const myLength = to - from - myRemoved + mine.length;
-    stretches.push({ from: mineRead, length: mine.length, at: text.length + mineAt });
-    text += put;
+    const versionOf = (edits: readonly Edit[]) =>
+      isRewritten(theirs) && isRewritten(mine)
+        ? madeIn(was, from, to, edits)
+        : edits.reduce((text, { put }) => row(text, put), "");
+    const [their, my] = [versionOf(theirs), versionOf(mine)];
+    const [firstOfTheirs, firstOfMine] = [theirs[0]?.from ?? from, mine[0]?.from ?? from];
+    const [put, mineAt] = bothAt(
+      their,
+      my,
+      firstOfMine < firstOfTheirs ||
+        (firstOfMine === firstOfTheirs && their.startsWith("\n") && !my.startsWith("\n")),
+    );
+    const myLength = madeIn(was, from, to, mine).length;
+    stretches.push({ from: mineRead, length: my.length, at: add(put) + mineAt });
     mineRead += myLength;
     read = to;
   }
