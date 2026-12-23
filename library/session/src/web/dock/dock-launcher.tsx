@@ -26,6 +26,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { LayoutGridIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -57,7 +58,7 @@ import {
   subscribeLauncherHidden,
   writeLauncherRatio,
 } from "./dock-launcher-state";
-import { LAUNCHER_COLUMN_CLEARANCE } from "./launcher-geometry";
+import { launcherColumnClearance } from "./launcher-geometry";
 import { useFadePresence } from "./dock-motion";
 import { dockTransitionMs } from "./use-dock-mount";
 
@@ -321,7 +322,7 @@ let chosen: Pick<FloatingBallValue, "side" | "tucked"> = { side: "right", tucked
 /**
  * Whether the transcript's column leaves the ball too little room on its side: the free margin
  * between the column's edge (the message list's content box) and the pane's edge is under
- * LAUNCHER_COLUMN_CLEARANCE. Measured on the launcher's host (the chat body), again whenever the
+ * launcherColumnClearance. Measured on the launcher's host (the chat body), again whenever the
  * host resizes (a window resize, a sidebar drag, a dock opening); a column that mounts after the
  * launcher (history still loading) is picked up as it appears.
  */
@@ -343,10 +344,13 @@ function useColumnCrowding(
       const box = host.getBoundingClientRect();
       const col = content.getBoundingClientRect();
       const free = side === "right" ? box.right - col.right : col.left - box.left;
-      lastCrowded = free < LAUNCHER_COLUMN_CLEARANCE;
+      const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      lastCrowded = free < launcherColumnClearance(rootPx);
       setCrowded(lastCrowded);
     };
-    const resize = new ResizeObserver(measure);
+    // Its first report comes once the page is laid out and before it is painted, and what it says
+    // is drawn in that paint: the last page's measure does not hold beside another page's docks.
+    const resize = new ResizeObserver(() => flushSync(measure));
     resize.observe(host);
     // Until the column exists, watch for it; once it does, its own resizes are the host's.
     let appear: MutationObserver | null = null;

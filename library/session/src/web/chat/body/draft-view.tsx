@@ -120,6 +120,7 @@ import {
 } from "../chat-defaults-event";
 import { newChatAgentId } from "../new-chat";
 import {
+  lastSeenDefaults,
   requestedPermission,
   shownPermission,
   useTargetDefaults,
@@ -597,6 +598,16 @@ export function DraftView({
    */
   const selectedAgent = agents.find((a) => a.agentId === agentId) ?? null;
   const resolvedAgentId = selectedAgent?.agentId ?? null;
+  // Until the Project's defaults are in, the chips show what the last ones make of this draft, and
+  // don't change their width once they are.
+  const expected = chatDefaults ?? lastSeenDefaults(projectId);
+  const shownAgent =
+    selectedAgent ??
+    (expected && agentId === null && !stateAgentId
+      ? (agents.find((a) => a.agentId === newChatAgentId(agents, expected)) ?? null)
+      : null);
+  const shownWorkspace =
+    workspaceKnown || stateWorkspace !== undefined ? workspace : (expected?.workspace ?? "");
   // The composer's switches the draft's Agent offers, and the ones on (prompt-modes.ts).
   const promptModes = usePromptModes(projectId, resolvedAgentId, workspaceMachine);
   const switches = useMemo<ComposerSwitches>(
@@ -1300,7 +1311,7 @@ export function DraftView({
     <>
       <AgentSelect
         agents={agents}
-        selected={selectedAgent}
+        selected={shownAgent}
         onSelect={selectAgent}
         empty={
           remoteLink === "connected" && remoteAgentsFailure !== null
@@ -1323,7 +1334,7 @@ export function DraftView({
         chooseMachine
         {...(agentId ? { agentId } : {})}
         trigger={(open, toggle) => (
-          <WorkspaceFact workspace={workspace} open={open} onToggle={toggle} />
+          <WorkspaceFact workspace={shownWorkspace} open={open} onToggle={toggle} />
         )}
       />
       <WorkspaceSelect

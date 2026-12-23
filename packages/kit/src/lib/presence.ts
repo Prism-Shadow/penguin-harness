@@ -21,9 +21,12 @@ type Opts = {
   fade?: boolean
 }
 
-const SPRING_TOKENS = [
+// The tokens read when a motion starts, warmed together.
+const MOTION_TOKENS = [
   "--duration-spring-effects-fast",
   "--ease-spring-effects-fast",
+  "--duration-spring-effects-through",
+  "--ease-spring-effects-through",
   "--duration-spring-effects-default",
   "--ease-spring-effects-default",
   "--duration-spring-spatial-fast",
@@ -39,7 +42,7 @@ let tokenWarmQueued = false
 function warmTokens() {
   if (typeof document === "undefined" || !document.documentElement) return
   const cs = getComputedStyle(document.documentElement)
-  for (const name of SPRING_TOKENS) {
+  for (const name of MOTION_TOKENS) {
     tokenCache.set(name, cs.getPropertyValue(name).trim())
   }
 }
@@ -81,7 +84,7 @@ function readToken(el: Element, name: string) {
     const value = cs.getPropertyValue(name).trim()
     if (watching) {
       tokenCache.set(name, value)
-      for (const token of SPRING_TOKENS) {
+      for (const token of MOTION_TOKENS) {
         if (!tokenCache.has(token)) tokenCache.set(token, cs.getPropertyValue(token).trim())
       }
     }
@@ -139,7 +142,7 @@ function prefersReducedMotion(el: Element) {
 // Fades the element in from transparent on a kit spring (`effects-default` unless named).
 // Uses an implicit final keyframe (WAAPI neutral keyframe) so the browser resolves the element's
 // underlying opacity during its normal style pass without forcing synchronous getComputedStyle().
-function fadeIn(el: HTMLElement, spring = "effects-default") {
+function fadeIn(el: Element, spring = "effects-default") {
   const reduce = prefersReducedMotion(el)
   const timing = timingOf(el, reduce ? "effects-fast" : spring)
   if (!timing.duration) return undefined
@@ -241,9 +244,10 @@ function useHeightTween(el: HTMLElement | null) {
   }, [el])
 }
 
-// Fades the element out on effects.fast and holds it there until it is removed.
-function fadeOut(el: HTMLElement) {
-  const timing = timingOf(el, "effects-fast")
+// Fades the element out on a kit spring (`effects-fast` unless named; `effects-through` where
+// something else fades in at its place) and holds it there until it is removed.
+function fadeOut(el: Element, spring = "effects-fast") {
+  const timing = timingOf(el, spring)
   if (!timing.duration) return undefined
   return el.animate([{ opacity: 0, offset: 1 }], { ...timing, fill: "forwards" })
 }
@@ -368,13 +372,13 @@ function useLeavePlace(ref: React.RefObject<HTMLElement | null>, style: unknown)
 }
 
 /*
- * Base UI panel classes for a fade-through between sibling panels (tabs, dock tabs): the old panel
- * fades out on effects.fast and the new one starts fading in half that time later, on
- * effects.default, so the two texts never show at once at any strength (no double image). Under
- * reduced motion the new one does not wait.
+ * Base UI panel classes for a fade-through between sibling panels (tabs, dock tabs): both fades
+ * start on the same frame, the new panel's on effects.default and the old one's on the much
+ * shorter effects.through, so the panels answer at once and no frame shows two texts. Under
+ * reduced motion the kit's jump cuts from one to the other.
  */
 const panelFadeThrough: string =
-  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) delay-[calc(var(--duration-spring-effects-fast)/2)] motion-reduce:delay-0 data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:delay-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast)"
+  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--duration-spring-effects-through) data-ending-style:ease-(--ease-spring-effects-through)"
 
 // For a dialog's `open`: a dialog that mounts already open (`{x && <Dialog open />}`) opens a
 // moment after it mounts, before the first paint, so Base UI plays its enter as for any open.

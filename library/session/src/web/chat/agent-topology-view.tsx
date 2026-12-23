@@ -427,7 +427,7 @@ export function AgentTopologyView({
               onClickCapture={onClickCapture}
               style={{ height: canvasHeight, touchAction: "none" }}
               className={cn(
-                "relative select-none overflow-hidden rounded-lg border bg-surface outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "relative select-none overflow-hidden rounded-lg border bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 HIDDEN_WHEN_LOW,
                 panning ? "cursor-grabbing" : "cursor-grab",
               )}
@@ -509,7 +509,6 @@ export function AgentTopologyView({
                                 : "hover:bg-muted",
                             )}
                             render={
-                              // kit-native: the kit's Item as a button, the way the kit's own examples render one
                               <button
                                 type="button"
                                 aria-label={

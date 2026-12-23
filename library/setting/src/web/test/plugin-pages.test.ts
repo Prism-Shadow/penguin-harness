@@ -150,10 +150,29 @@ describe("plugin pages", () => {
       pluginTitleZh: "Windows 沙箱",
       configuration: { title: "WSL", properties: {} },
     });
+    expect(pages(true, { entries: [backend] }).at(-1)?.line).toBeUndefined();
     const zhPages = pages(true, { locale: "zh", entries: [...ENTRIES, backend] });
     const wsl = zhPages.find((p) => p.package === "@penguinharness/sandbox-wsl")!;
     expect(wsl.groups).toEqual(["sandbox-wsl"]);
     expect(wsl.title).toBe("Windows 沙箱");
+  });
+
+  it("says in one line what a plugin is, by the library or by its group", () => {
+    const line = (locale: "en" | "zh", from: Partial<PluginConfigEntry>, item?: object) =>
+      pages(true, {
+        locale,
+        entries: [entry("sandbox-wsl", { plugin: "@acme/wsl", ...from })],
+        library: item === undefined ? [] : [{ ...LIBRARY[0]!, package: "@acme/wsl", ...item }],
+      }).find((p) => p.package === "@acme/wsl")!.line;
+    const group = { pluginDescription: "Commands in WSL.", pluginDescriptionZh: "在 WSL 中运行。" };
+    expect(line("en", group)).toBe("Commands in WSL.");
+    expect(line("zh", group)).toBe("在 WSL 中运行。");
+    expect(line("zh", { pluginDescription: "Commands in WSL." })).toBe("Commands in WSL.");
+    expect(line("en", {})).toBeUndefined();
+    const item = { description: "Long.", descriptionZh: "很长。", shortDescription: "Short." };
+    expect(line("en", group, item)).toBe("Short.");
+    // Chinese text, a long one too, comes before an English one.
+    expect(line("zh", group, item)).toBe("很长。");
   });
 
   it("lists a plugin the library does not list with the version its group carries", () => {
