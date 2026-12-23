@@ -204,7 +204,7 @@ export function useSessionDraft(sessionId: string | null): {
 
   /** Stores the draft, with what was written elsewhere; `gone`: the stored one was sent there. */
   const store = useCallback(
-    (gone: DraftChange["gone"]): DraftCache | null => {
+    (gone: DraftChange["gone"], replaced?: string | null): DraftCache | null => {
       cancelPending();
       if (!key || box.current === null) return null;
       const mine = kept({
@@ -220,7 +220,7 @@ export function useSessionDraft(sessionId: string | null): {
       });
       const show: ShowText = (text, place) =>
         seededKey.current === key && showRef.current?.(text, place) === true;
-      const both = box.current.save(mine, show, gone);
+      const both = box.current.save(mine, show, gone, replaced);
       if (box.current.isStored) unstored.delete(key);
       else unstored.add(key);
       if (both === null) return null;
@@ -286,6 +286,8 @@ export function useSessionDraft(sessionId: string | null): {
       if (openKey.current !== key) return;
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") idRef.current = newDraftId();
+      // Stored at once: words typed next, before that, would pass for the old ones written anew.
+      if (text === "") return persistNow();
       cancelPending();
       timer.current = window.setTimeout(() => {
         timer.current = null;
@@ -393,7 +395,7 @@ export function useSessionDraft(sessionId: string | null): {
       if (openKey.current !== key) return;
       const { id, sending: left } = parseDraft(before);
       const shown = idRef.current;
-      store(gone);
+      store(gone, from === "account" ? before : undefined);
       if (sendingRef.current !== null) return;
       const now = loadDraft(key);
       const mine = from === "account" ? now.sending : undefined;

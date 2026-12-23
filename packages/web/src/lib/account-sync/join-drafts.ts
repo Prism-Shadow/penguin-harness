@@ -7,8 +7,8 @@
  * reply's form answers. Their fields are values, and two halves of a value make none.
  */
 import type { DraftKind } from "@prismshadow/penguin-server/api";
-import { hasArrived, joinText, withShared, type Place } from "./join-text";
-import { bothVersions, shareWrites, versionsOf } from "./versions";
+import { hasArrived, joinText, withShared, type JoinedText } from "./join-text";
+import { bothVersions, hasEnded, shareWrites, versionsOf } from "./versions";
 
 export type Fields = Record<string, unknown>;
 
@@ -38,17 +38,31 @@ function joinNames(was: unknown, theirs: unknown, mine: unknown): unknown[] {
   return [...new Set([...t, ...m])].filter((name) => !gone.includes(name));
 }
 
+/**
+ * The words of both sides. One that emptied the draft and wrote on has taken all of it away, and
+ * not put its new words in the place of the old ones: those would stand beside the other's then.
+ */
+function joinWords(was: Fields, theirs: Fields, mine: Fields): JoinedText {
+  const v = versionsOf(was);
+  const [their, my] = [versionsOf(theirs), versionsOf(mine)];
+  const join = (from: string, a: string, b: string) =>
+    joinText(shareWrites(v, their, my) ? withShared(from, a, b) : from, a, b);
+  const [from, a, b] = [textOf(was), textOf(theirs), textOf(mine)];
+  const [theyEnded, iEnded] = [hasEnded(v, their), hasEnded(v, my)];
+  if (iEnded) return join("", theyEnded ? a : joinText(from, a, "").text, b);
+  if (!theyEnded) return join(from, a, b);
+  const left = joinText(from, "", b);
+  const { text, place } = join("", a, left.text);
+  return { text, place: (at) => place(left.place(at)) };
+}
+
 /** A message box's draft: one conversation's, New chat's, a channel's, or a parked one's. */
 export function joinBox(
   was: Fields,
   theirs: Fields,
   mine: Fields,
-): { draft: Fields; place: Place } {
-  const texts = [textOf(was), textOf(theirs), textOf(mine)] as const;
-  const from = shareWrites(versionsOf(was), versionsOf(theirs), versionsOf(mine))
-    ? withShared(...texts)
-    : texts[0];
-  const { text, place } = joinText(from, texts[1], texts[2]);
+): { draft: Fields; place: JoinedText["place"] } {
+  const { text, place } = joinWords(was, theirs, mine);
   // Named as it is there by now, for both send it under one name. One that was sent there has no
   // name any more: what is left here is another draft, and the box names it.
   const id = same(theirs.id, was.id) ? mine.id : theirs.id;
