@@ -102,6 +102,30 @@
     color: var(--ui-fg);
   }
 }
+/* A pinned head of the transcript (the kit's `data-sticky-head`) hides the text that scrolls under
+   it, over an image as everywhere: it paints the page colour and, on it, the image again, fixed to
+   the window as the shell's own layer is, so nothing shows of the head but its words. Both reach
+   from the scroller's left edge, past the head's indent, to the head's own right edge, where the
+   column of text ends: a box that ran on to the right would make the transcript scroll sideways.
+   The image itself comes from the app, as a rule for this same box (web, state/background.tsx).
+   Safari on a phone has no fixed backgrounds: the
+   head keeps the plain page colour there. A dialog has its own surface, and so have its heads. */
+@media not (prefers-reduced-transparency: reduce) {
+  .ui-shell[data-wallpaper] [data-sticky-head][data-stuck]:not([role="dialog"] *) {
+    --trace-sticky-fill: var(--ui-canvas);
+    --trace-sticky-rule: var(--ui-canvas);
+    border-image-outset: 2px 2px 1px 100vw;
+  }
+  @supports not (-webkit-touch-callout: none) {
+    .ui-shell[data-wallpaper] [data-sticky-head][data-stuck]:not([role="dialog"] *)::before {
+      content: "";
+      position: absolute;
+      inset: -2px -2px -1px -100vw;
+      z-index: var(--layer-behind);
+      pointer-events: none;
+    }
+  }
+}
 /* A pinned activity row (a work group's head, an open thinking or tool row) still pins. While it
    is stuck, its backdrop (`WallpaperBackdrop`) paints the page colour and the image again under
    its words, the image fixed to the window as the shell's own layer is, so the row still reads

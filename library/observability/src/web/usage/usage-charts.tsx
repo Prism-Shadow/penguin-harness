@@ -79,16 +79,16 @@ function bucketLabel(key: TokenBucketKey): string {
   return S.usage.colOutput;
 }
 
-/** One ramp, darkest at the bottom of the stack: neighbours stay apart in lightness. */
+/** Three kinds of Token, so three hues of the kit's palette for kinds, never steps of a ramp. */
 const TOKEN_COLOR: Record<TokenBucketKey, string> = {
-  output: "var(--chart-4)",
-  cacheWrite: "var(--chart-3)",
-  cacheRead: "var(--chart-5)",
+  output: "var(--kind-1)",
+  cacheWrite: "var(--kind-2)",
+  cacheRead: "var(--kind-3)",
 };
 
 /**
  * Every rate line (success rates, the cache hit rate), its points and its legend dash: the
- * chart's ink, so a line on the right-hand axis reads apart from the ramp under it and its
+ * chart's ink, so a line on the right-hand axis reads apart from the bars under it and its
  * points are never taken for a series' own data.
  */
 const HIT_RATE_COLOR = "var(--foreground)";
@@ -129,7 +129,7 @@ function useSeriesHighlight(config: ChartConfig) {
  * slot falls back to its place among the drawn ones.
  */
 function entityColor(s: EntitySeries, i: number): string {
-  return s.other ? NEUTRAL_COLOR : `var(--chart-${((s.slot ?? i) % CHART_SLOTS) + 1})`;
+  return s.other ? NEUTRAL_COLOR : `var(--kind-${((s.slot ?? i) % CHART_SLOTS) + 1})`;
 }
 
 /** Smallest multiple of 4 that covers the data (at least 4), so quartered gridlines land on integers. */

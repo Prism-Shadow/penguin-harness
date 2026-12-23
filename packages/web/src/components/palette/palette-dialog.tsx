@@ -577,7 +577,8 @@ function PalettePanel({
         <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
           <SearchIcon aria-hidden size={18} strokeWidth={1.5} trigger="none" />
         </span>
-        {/* kit-native: the kit's CommandInput keeps cmdk's text and highlight; the panel has its own */}
+        {/* ui-allow raw-control: the kit's CommandInput keeps cmdk's text and highlight; the panel has its own */}
+        {/* ui-allow focus-hidden: the palette's one stop, focused for as long as it is open; the caret is in it */}
         <input
           ref={inputRef}
           // The kit's search dialog opens on the field it finds by this name.
@@ -589,7 +590,7 @@ function PalettePanel({
           }}
           onKeyDown={onKeyDown}
           type="text"
-          // kit-native: names the lit one of palette-rows.tsx's rows, which are not all mounted
+          // Names the lit one of palette-rows.tsx's rows, which are not all mounted
           role="combobox"
           aria-expanded
           aria-controls={listId}
@@ -1079,8 +1080,13 @@ function PaletteTabs({
     const { offsetLeft: start, offsetWidth: width } = pressed;
     const least = start + width + beside - box.clientWidth;
     const most = start - beside;
-    if (box.scrollLeft < least || box.scrollLeft > most)
-      box.scrollTo({ left: Math.min(most, Math.max(least, box.scrollLeft)), behavior: "smooth" });
+    if (box.scrollLeft < least || box.scrollLeft > most) {
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      box.scrollTo({
+        left: Math.min(most, Math.max(least, box.scrollLeft)),
+        behavior: still ? "auto" : "smooth",
+      });
+    }
   }, [tab, strip, wide]);
   return (
     <div data-palette-foot="" className={FOOT_BOX}>

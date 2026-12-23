@@ -4,16 +4,16 @@
  *
  * - `WindowChrome`, mounted once beside the router, makes the page the owner of the window's top
  *   row: it sets `data-window-controls` (and the platform) on <html>, which tells the shell to
- *   withdraw its fallback band, and on Windows and Linux it draws minimize, maximize or restore
- *   and close at the row's end (the kit's `TitleBarControls`, pinned to the window's corner). It
- *   sits outside every route so the sign-in page and a full-page Workbench have the buttons too,
- *   and a crashed page cannot take them away. Without the bridge (a browser, or an older desktop
- *   shell) it renders nothing.
+ *   withdraw its fallback band. On Windows and Linux it draws minimize, maximize or restore and
+ *   close at the row's end (the kit's `TitleBarControls`, pinned to the window's corner). On macOS
+ *   it tells the shell where the row's line is, so the traffic lights sit on it, and sets the room
+ *   the row leaves them, which follows the page's zoom. It sits outside every route so the sign-in
+ *   page and a full-page Workbench have the buttons too, and a crashed page cannot take them away.
+ *   Without the bridge (a browser, or an older desktop shell) it renders nothing.
  * - `WindowNav` is the row's start (window-chrome.css): the sidebar's one fold control and, in the
  *   desktop window, back and forward through its history (each live only when there is somewhere to
  *   go) after the traffic lights' room on macOS. The page's title and actions follow on the same
- *   row. Nothing here moves with the fold. It tells the shell where its centre is, so the traffic
- *   lights sit on its line.
+ *   row. Nothing here moves with the fold.
  */
 import { useLayoutEffect, useRef } from "react";
 import { useNavigate } from "react-router";
@@ -30,7 +30,12 @@ import {
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { ArrowLeftIcon, ArrowRightIcon, PanelRightIcon } from "kubai-icons-react/line";
 import { S } from "../lib/strings";
-import { useHistoryReach, useWindowMaximized, windowBridge } from "../lib/window-bridge";
+import {
+  useHistoryReach,
+  useWindowMaximized,
+  useWindowZoom,
+  windowBridge,
+} from "../lib/window-bridge";
 import type { WindowBridge } from "../lib/window-bridge";
 import { CommandKbd } from "../components/ui/chord-kbd";
 import { ControlIcon } from "./sidebar/nav-icon";
@@ -40,8 +45,70 @@ export function kitPlatform(platform: string): "mac" | "windows" | "linux" {
   return platform === "darwin" ? "mac" : platform === "win32" ? "windows" : "linux";
 }
 
+/**
+ * Where the traffic lights end on the row, in the window's points: their 16pt inset (title-bar.ts)
+ * and their span, which is 60pt on macOS 27.
+ */
+const TRAFFIC_LIGHTS_END = 76;
+
+/**
+ * The gap after them: as many of the window's points, and never fewer of the page's pixels than
+ * the first button's focus ring takes (2 and its offset of 2), which grows with the page.
+ */
+const TRAFFIC_LIGHTS_GAP = 4;
+
+/**
+ * The room the row leaves them at its start, in the page's own pixels: the system draws the lights
+ * at one size whatever the page's zoom, so a page at half its size leaves them twice as many. 0
+ * where there are none.
+ */
+export function useTrafficLightsRoom(): number {
+  const bridge = windowBridge();
+  const zoom = useWindowZoom(bridge);
+  if (bridge?.platform !== "darwin") return 0;
+  return TRAFFIC_LIGHTS_END / zoom + TRAFFIC_LIGHTS_GAP * Math.max(1, 1 / zoom);
+}
+
+/** How much more of the row that is than at the page's own size, for what has to hold the row. */
+export function useTrafficLightsGrowth(): number {
+  return Math.max(0, useTrafficLightsRoom() - TRAFFIC_LIGHTS_END - TRAFFIC_LIGHTS_GAP);
+}
+
+/**
+ * Tells the shell where the row's line is: the height of `ref`'s element, now and whenever it
+ * changes (the theme pack's spacing, the text size, the gap a phone-width window drops). Whatever
+ * page is on screen, one that draws no buttons on the row included, the lights follow it.
+ */
+function useTrafficLightsOn(ref: React.RefObject<HTMLElement | null>, bridge: WindowBridge | null) {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const place = bridge?.placeWindowButtons;
+    if (element === null || place === undefined) return;
+    let last = 0;
+    const measure = () => {
+      const { height } = element.getBoundingClientRect();
+      if (height === 0 || height === last) return;
+      last = height;
+      place.call(bridge, height);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, bridge]);
+}
+
 export function WindowChrome() {
   const bridge = windowBridge();
+  const room = useTrafficLightsRoom();
+  useLayoutEffect(() => {
+    const { style } = document.documentElement;
+    if (room > 0) style.setProperty("--window-lights-room", `${room}px`);
+    return () => {
+      style.removeProperty("--window-lights-room");
+    };
+  }, [room]);
   useLayoutEffect(() => {
     if (bridge === null) return;
     const root = document.documentElement;
@@ -52,7 +119,14 @@ export function WindowChrome() {
       root.removeAttribute("data-window-platform");
     };
   }, [bridge]);
-  if (bridge === null || bridge.platform === "darwin") return null;
+  const line = useRef<HTMLDivElement>(null);
+  useTrafficLightsOn(line, bridge);
+  if (bridge === null) return null;
+  // As tall as the row's line lies deep (window-chrome.css).
+  if (bridge.platform === "darwin")
+    return (
+      <div ref={line} aria-hidden="true" data-slot="window-row-line" className="window-row-line" />
+    );
   return <WindowButtons bridge={bridge} />;
 }
 
@@ -155,47 +229,17 @@ function SidebarToggle() {
   );
 }
 
-/**
- * Tells the shell where the cluster's centre is, measured on `ref`'s element, whenever its line
- * changes height (the theme pack's spacing, the text size): the traffic lights follow it.
- */
-function useTrafficLightsOn(ref: React.RefObject<HTMLElement | null>, bridge: WindowBridge | null) {
-  useLayoutEffect(() => {
-    const element = ref.current;
-    const place = bridge?.placeWindowButtons;
-    if (element === null || place === undefined || bridge?.platform !== "darwin") return;
-    let last = Number.NaN;
-    const measure = () => {
-      const box = element.getBoundingClientRect();
-      if (box.height === 0) return;
-      const center = box.top + box.height / 2;
-      if (Math.abs(center - last) < 0.5) return;
-      last = center;
-      place.call(bridge, center);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref, bridge]);
-}
-
 export function WindowNav() {
   const bridge = windowBridge();
   const navigate = useNavigate();
   const reach = useHistoryReach();
-  // The cluster's line: a pane header's height under the window edge's gap, the line the page's
-  // header stands on.
-  const line = useRef<HTMLDivElement>(null);
-  useTrafficLightsOn(line, bridge);
   return (
     <div
       data-slot="window-nav"
       className="shell-nav"
       {...(bridge === null ? {} : { "data-window-drag": "" })}
     >
-      <div ref={line} className="shell-nav-line flex items-center gap-1">
+      <div className="shell-nav-line flex items-center gap-1">
         <SidebarToggle />
         {bridge !== null && (
           <>

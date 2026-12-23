@@ -16,6 +16,18 @@ export const PROCESS_POLL_MS = 15_000;
 
 export interface HeaderStats {
   tokensText: string;
+  /** The token total `tokensText` formats. */
+  tokens: number;
+  /** The cost `costText` formats, in USD; null with it. */
+  costUsd: number | null;
+  /**
+   * Whether a change of these figures now is one the reader watches (LiveNumber counts it): the
+   * history has loaded. `scope` is the conversation they belong to.
+   */
+  counting: boolean;
+  scope: string | null;
+  /** Whether a Task is running, so the figures may still grow. */
+  taskOpen: boolean;
   /** Formatted session cost; null = nothing to show yet for this session (see header-stats.ts). */
   costText: string | null;
   /** Server-reported "some usage had no pricing" flag riding the shown figure (the chip's `*`). */
@@ -30,12 +42,22 @@ export interface HeaderStats {
   elapsedSplit: ReactNode | null;
 }
 
-export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderStats {
+export function headerStats(
+  model: StreamModel,
+  cost: CostStatDisplay,
+  live: { counting: boolean; scope: string | null } = { counting: false, scope: null },
+): HeaderStats {
   const stats = model.stats;
+  const tokens = stats.sessionTotal + stats.subagentTotal;
   return {
-    tokensText: humanizeTokens(stats.sessionTotal + stats.subagentTotal),
+    tokensText: humanizeTokens(tokens),
+    tokens,
     costText: cost.costText,
+    costUsd: cost.costUsd,
     costUncosted: cost.costUncosted,
+    counting: live.counting,
+    scope: live.scope,
+    taskOpen: model.taskOpen,
     elapsedNode: (
       <SessionElapsed
         stats={stats}

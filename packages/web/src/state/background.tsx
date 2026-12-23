@@ -36,6 +36,20 @@ export function backgroundStyle(image: string | null, settings: BackgroundSettin
   return backgroundLayerStyle(image, settings);
 }
 
+/**
+ * The picture for the transcript's pinned heads, as a rule of its own (what it lies on and where:
+ * wallpaper.css). The picture stands in the rule itself: read through a custom property, its whole
+ * data URL is taken in again every time such a head changes, which takes longer than a frame.
+ */
+export function pinnedHeadsRule(image: string, settings: BackgroundSettings): string {
+  const layer = backgroundLayerStyle(image, settings);
+  return (
+    `.ui-shell[data-wallpaper] [data-sticky-head][data-stuck]::before { ` +
+    `background: ${layer.backgroundImage} ${layer.backgroundPosition} / ${layer.backgroundSize} ` +
+    `${layer.backgroundRepeat} fixed; opacity: ${layer.opacity}; }`
+  );
+}
+
 /** The stored background; storage that cannot even be reached reads as none. */
 function storedBackground(): ReturnType<typeof readBackground> {
   try {
@@ -91,6 +105,14 @@ export function BackgroundProvider({ children }: { children: ReactNode }) {
       {children}
     </BackgroundContext.Provider>
   );
+}
+
+/** The reader's wallpaper as a layer's style, or null without one (and outside the app, where none is read). */
+export function useWallpaper(): CSSProperties | null {
+  const context = useContext(BackgroundContext);
+  return context === null || context.image === null
+    ? null
+    : backgroundStyle(context.image, context.settings);
 }
 
 export function useBackground(): BackgroundContextValue {

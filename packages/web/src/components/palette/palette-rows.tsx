@@ -424,7 +424,7 @@ const PaletteRow = memo(function PaletteRow({
   return (
     <div
       id={id}
-      // kit-native: the kit's command items move the highlight among mounted rows; these are the few on screen
+      // ui-allow raw-control: the kit's command items move the highlight among mounted rows; these are the few on screen
       role="option"
       aria-selected="false"
       // Its name is all it says; the group's may be scrolled away.

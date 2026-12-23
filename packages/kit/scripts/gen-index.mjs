@@ -23,7 +23,9 @@ const lines = [
   'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
   'export { spring, type SpringPreset } from "./lib/spring"',
   'export { formatTokenCount } from "./lib/format"',
-  'export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"',
+  // Presence and the kit's motion timing, for an app's own Web Animations: the spring tokens read
+  // once from the live theme (`timingOf`), the reduced-motion test.
+  'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
   // What `scroll-fade-x` and `scroll-fade-y` need on a scroller of a consumer's own: they measure
   // the edges the fade is drawn at. The hook where a component holds the scroller.

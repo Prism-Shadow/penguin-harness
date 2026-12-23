@@ -61,6 +61,26 @@ describe("PasswordInput", () => {
     expect(toggle.getAttribute("aria-label")).toBe("Hide password")
   })
 
+  it("leaves the caret where it was when the text is shown", () => {
+    const el = render(<PasswordInput defaultValue="secret" />)
+    const input = el.querySelector("input")!
+    // As browsers do it: a field that changes its type starts over with its caret.
+    const type = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "type")!
+    Object.defineProperty(input, "type", {
+      configurable: true,
+      get: () => type.get!.call(input),
+      set: (value) => {
+        type.set!.call(input, value)
+        input.setSelectionRange(0, 0)
+      },
+    })
+    input.focus()
+    input.setSelectionRange(2, 4)
+    act(() => el.querySelector<HTMLButtonElement>('[data-slot="password-input-toggle"]')!.click())
+    expect(input.type).toBe("text")
+    expect([input.selectionStart, input.selectionEnd]).toEqual([2, 4])
+  })
+
   // A browser ignores "off" in a password field and fills in the saved login.
   it("keeps the saved login out of a secret that is no login", () => {
     const input = render(<PasswordInput autoComplete="off" />).querySelector("input")!

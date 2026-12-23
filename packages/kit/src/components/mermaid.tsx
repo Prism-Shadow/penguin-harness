@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { useNearViewport, useScrollFocusable } from "../lib/scroll"
+import { flushSync } from "react-dom"
+import { holdBelow, useNearViewport, useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -96,11 +97,14 @@ function loadMermaid() {
         themeVariables: {
           fontFamily: "var(--font-sans)",
           fontSize: `${LABEL_SIZE}px`,
-          pie1: "var(--chart-1)",
-          pie2: "var(--chart-2)",
-          pie3: "var(--chart-3)",
-          pie4: "var(--chart-4)",
-          pie5: "var(--chart-5)",
+          pie1: "var(--kind-1)",
+          pie2: "var(--kind-2)",
+          pie3: "var(--kind-3)",
+          pie4: "var(--kind-4)",
+          pie5: "var(--kind-5)",
+          pie6: "var(--kind-6)",
+          pie7: "var(--kind-7)",
+          pie8: "var(--muted-foreground)",
         },
         themeCSS: THEME_CSS,
       })
@@ -211,11 +215,15 @@ function Mermaid({
     if (!near) return
     let alive = true
     let raf: number | null = null
+    // In place of the placeholder, which has another height.
+    const show = (next: DrawState) => {
+      if (alive) holdBelow(nearRef.current, () => flushSync(() => setDrawn(next)))
+    }
     const start = () => {
       if (!alive) return
       renderMermaid(source).then(
-        (drawing) => alive && setDrawn({ source, ...drawing }),
-        (error: unknown) => alive && setDrawn({ source, error: messageOf(error) })
+        (drawing) => show({ source, ...drawing }),
+        (error: unknown) => show({ source, error: messageOf(error) })
       )
     }
     if (typeof requestAnimationFrame === "function") {
@@ -227,7 +235,7 @@ function Mermaid({
       alive = false
       if (raf !== null) cancelAnimationFrame(raf)
     }
-  }, [source, near, cached])
+  }, [source, near, cached, nearRef])
 
   const current: Drawing | undefined = cached ?? (drawn?.source === source ? drawn : undefined)
   const svg = current && "svg" in current ? current.svg : undefined
@@ -296,18 +304,20 @@ function MermaidDiagram({ html, label }: { html: { __html: string }; label: stri
     scroller.style.setProperty("--mermaid-floor", `${floor}px`)
     // The padding is slack: a drawing whose floor fits the scroller's box but not its padded
     // content box takes some of the padding (data-tight) instead of scrolling a few pixels.
-    let cachedPad: number | null = null
+    // Counted with the padding it has when it is not tight: while the padding gives way the content
+    // box is wider, and judged by that the two would take turns without end.
+    delete scroller.dataset.tight
+    let padding = 0
     const applyFit = (boxWidth: number, contentWidth?: number) => {
       if (boxWidth <= 0) return
-      let inner = contentWidth
-      if (inner === undefined) {
-        if (cachedPad === null) {
+      if (!("tight" in scroller.dataset)) {
+        if (contentWidth !== undefined) padding = boxWidth - contentWidth
+        else {
           const style = getComputedStyle(scroller)
-          cachedPad = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
+          padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
         }
-        inner = boxWidth - cachedPad
       }
-      const tight = floor > inner + 0.5 && floor <= boxWidth
+      const tight = floor > boxWidth - padding + 0.5 && floor <= boxWidth
       if (tight) {
         if (!("tight" in scroller.dataset)) scroller.dataset.tight = ""
       } else if ("tight" in scroller.dataset) {

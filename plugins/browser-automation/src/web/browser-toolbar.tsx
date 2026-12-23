@@ -16,13 +16,9 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BotIcon,
-  CodeIcon,
-  DownloadIcon,
   EllipsisIcon,
-  ExternalLinkIcon,
   HouseIcon,
   RotateCwIcon,
-  Trash2Icon,
   XIcon,
 } from "lucide-react";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
@@ -249,33 +245,30 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
       <DropdownMenu>
         <MoreMenuTrigger />
         <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={props.onImport}>
-              <DownloadIcon />
-              {S.builtinBrowser.importAction}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={props.onClearData}>
-              <Trash2Icon />
-              {S.builtinBrowser.clearDataAction}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={props.onSetHomepage}>
-              <HouseIcon />
-              {S.builtinBrowser.setHomepageAction}
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          {(props.onOpenExternal !== null || props.hostsPage) && <DropdownMenuSeparator />}
           {props.onOpenExternal !== null && (
-            <DropdownMenuItem onClick={props.onOpenExternal}>
-              <ExternalLinkIcon />
+            <DropdownMenuItem hotkey="w" onClick={props.onOpenExternal}>
               {S.builtinBrowser.openExternal}
             </DropdownMenuItem>
           )}
           {props.hostsPage && (
-            <DropdownMenuItem onClick={props.onDevTools}>
-              <CodeIcon />
+            <DropdownMenuItem hotkey="d" onClick={props.onDevTools}>
               {S.builtinBrowser.devTools}
             </DropdownMenuItem>
           )}
+          {(props.onOpenExternal !== null || props.hostsPage) && <DropdownMenuSeparator />}
+          <DropdownMenuGroup>
+            <DropdownMenuItem hotkey="i" onClick={props.onImport}>
+              {S.builtinBrowser.importAction}
+            </DropdownMenuItem>
+            <DropdownMenuItem hotkey="h" onClick={props.onSetHomepage}>
+              {S.builtinBrowser.setHomepageAction}
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          {/* It asks first, and what to clear. */}
+          <DropdownMenuItem hotkey="backspace" onClick={props.onClearData}>
+            {S.builtinBrowser.clearDataAction}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </ToolbarRow>
