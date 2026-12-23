@@ -14,3 +14,4 @@ Hiding an app from App Center said nothing, and the way back was in a menu. The 
 - Hiding an app takes it from the App Center of everybody in the project, and the line says so.
 - F2 renames a group (its name is selected, so typing replaces it), and Delete hides an app or ungroups a group. The arrow keys go on from one section to the next, and the down arrow in the search box goes to the cards.
 - When a card leaves the page, the focus goes to the one beside it, and after ungrouping to the group's first app. An Undo that takes the focused card away gives the focus to what it brought back, and with no card left it goes to the search box.
+- When the server refuses to hide an app, the app is back in its group at once. What was moved in the meantime goes back too, so the group is never lost.

@@ -64,10 +64,10 @@ function ellipsisWidth(style: CSSStyleDeclaration) {
 
 /**
  * A cut head is as wide as the room it is given, but its text ends at a whole character, so up to
- * one character of space is left between the ellipsis and the tail. This narrows the head to the
- * characters that show plus the ellipsis, so the tail starts right after it.
+ * one character of space is left between the ellipsis and the tail. This is the width (px) that
+ * narrows the head to the characters that show plus the ellipsis, so the tail starts right after it.
  */
-function closeGap(head: HTMLElement, force = false) {
+function gapWidth(head: HTMLElement, force = false) {
   const text = head.firstChild
   if (!(text instanceof Text) || (!force && head.scrollWidth <= head.clientWidth + 1)) return
   if (typeof document.createRange !== "function") return
@@ -98,7 +98,11 @@ function closeGap(head: HTMLElement, force = false) {
   // A code point is never split, so the count the browser keeps is the same.
   const shown = reach(low)
   // Half a pixel of slack, so rounding never costs the last character.
-  if (shown > 0 && shown + dots + 0.5 < box.width) head.style.maxWidth = `${shown + dots + 0.5}px`
+  if (shown > 0 && shown + dots + 0.5 < box.width) return shown + dots + 0.5
+}
+
+function closeGap(head: HTMLElement, width: number | undefined) {
+  if (width !== undefined) head.style.maxWidth = `${width}px`
 }
 
 type CutMode = "none" | "head" | "collapsed" | "tail" | "stem"
@@ -308,7 +312,7 @@ function cutStem(tail: HTMLElement) {
   // says a part is missing, and a bare name never reads as a file at the root.
   if (stem.scrollWidth <= stem.clientWidth + 0.5 && stem.clientWidth > 1) stem.style.maxWidth = `${stem.clientWidth - 1}px`
   // Its text ends at a whole character: the extension follows the ellipsis with no gap.
-  closeGap(stem, true)
+  closeGap(stem, gapWidth(stem, true))
 }
 
 /**
@@ -328,13 +332,36 @@ function cutStem(tail: HTMLElement) {
  * inside the stem, keeping the stem's first 4 characters and the extension; an ID: `…` and its
  * tail; an end cut: its first two words or 10 characters, whichever is shorter, and `…`).
  */
-const truncateCallbacks = new Map<HTMLElement, () => void>()
+type Cut = {
+  /** Takes the last pass's state off. */
+  reset: () => void
+  /** Reads what the cut needs and writes nothing; the result writes it. */
+  measure: () => (() => void) | undefined
+}
+const cuts = new Map<HTMLElement, Cut>()
+
+/**
+ * All the texts of a pass together: every one is reset, then read, then written. One by one, each
+ * cut would have the browser lay the page out again for the next text's widths, once for every
+ * path in a long list.
+ */
+function cutAll(pass: Iterable<Cut | undefined>) {
+  const all = [...pass]
+  for (const cut of all) cut?.reset()
+  for (const write of all.map((cut) => cut?.measure())) write?.()
+}
+
+/** The cuts of the texts that are drawn: a hidden one (a closed row) keeps its last state. */
+function shownCuts(els: Iterable<Element>) {
+  return [...els].filter((el) => el.getClientRects().length > 0).map((el) => cuts.get(el as HTMLElement))
+}
+
 let sharedTruncateRO: ResizeObserver | null = null
 let sharedTruncateROImpl: typeof ResizeObserver | null = null
 let sharedTruncateFontsAttached = false
 
 function onTruncateFonts() {
-  for (const fn of truncateCallbacks.values()) fn()
+  cutAll(shownCuts(cuts.keys()))
 }
 
 function getSharedTruncateRO(): ResizeObserver | null {
@@ -343,14 +370,7 @@ function getSharedTruncateRO(): ResizeObserver | null {
     sharedTruncateRO?.disconnect()
     sharedTruncateROImpl = ResizeObserver
     sharedTruncateRO = new ResizeObserver((entries) => {
-      if (!entries) {
-        for (const fn of truncateCallbacks.values()) fn()
-        return
-      }
-      for (let i = 0; i < entries.length; i++) {
-        const el = entries[i]?.target
-        if (el instanceof HTMLElement) truncateCallbacks.get(el)?.()
-      }
+      cutAll(shownCuts(entries ? entries.map((entry) => entry.target) : cuts.keys()))
     })
   }
   return sharedTruncateRO
@@ -373,29 +393,34 @@ function Truncate({
   const [head, end] = position === "middle" ? splitTail(children, tail) : [children, ""]
   const path = position === "middle" && isPathTail(head, end)
   const name = path ? splitName(end) : undefined
-  const [cut, setCut] = React.useState(false)
+  const [isCut, setCut] = React.useState(false)
   const [collapsed, setCollapsed] = React.useState(false)
 
   React.useEffect(() => {
     const el = ref.current
     if (!el) return
-    const update = () => {
-      // Hidden (a closed row, display:none): nothing to measure, keep the last state.
-      if (el.getClientRects().length === 0) return
-      const parts = Array.from(el.querySelectorAll<HTMLElement>("[data-truncate-part]"))
-      const headPart = parts.find((p) => p.dataset.truncatePart === "head")
-      const tailPart = parts.find((p) => p.dataset.truncatePart === "tail")
+    const partOf = (name: string) =>
+      el.querySelector<HTMLElement>(`[data-truncate-part=${name}]`) ?? undefined
+    const cut: Cut = {
       // Measure at the widths the row gives, with no state of an earlier pass applied. Every
       // decision below comes from the room (the container), never from a width set here, so a
       // pass never undoes itself.
-      resetParts(el, headPart, tailPart)
-      if (!headPart || !tailPart) {
-        setCollapsed(false)
-        const over = parts.some((p) => overflowPx(p) > 0)
-        setCut(over)
-        el.dataset.cut = over ? "end" : "none"
-        const only = parts[0]
-        if (only && position === "end") {
+      reset: () => resetParts(el, partOf("head"), partOf("tail")),
+      measure: () => {
+        const headPart = partOf("head")
+        const tailPart = partOf("tail")
+        const parts = [headPart, tailPart].filter((p) => p !== undefined)
+        const settle = (mode: string, keep?: string) => {
+          setCollapsed(mode === "collapsed")
+          setCut(mode !== "none")
+          el.dataset.cut = mode
+          if (keep !== undefined) el.dataset.keep = keep
+        }
+        const cutAt = (mode: string) => (parts.some((p) => overflowPx(p) > 0) ? mode : "none")
+        if (!headPart || !tailPart) {
+          const mode = cutAt("end")
+          const only = parts[0]
+          if (!only || position !== "end") return () => settle(mode)
           // The least an end cut shows: its first two words or 10ch, whichever is shorter, and the
           // ellipsis; all of it when it is shorter still.
           const style = getComputedStyle(only)
@@ -404,57 +429,61 @@ function Truncate({
           const whole = naturalWidth(only)
           const words = textReach(only, endKeepCount(children))
           if (dots !== undefined && cap !== undefined && words !== undefined && words > 0 && whole > 0) {
-            el.dataset.keep = String(Math.ceil(Math.min(whole, Math.min(words, cap) + dots)))
-          } else delete el.dataset.keep
+            const keep = String(Math.ceil(Math.min(whole, Math.min(words, cap) + dots)))
+            return () => settle(mode, keep)
+          }
+          return () => {
+            settle(mode)
+            delete el.dataset.keep
+          }
         }
-        return
-      }
-      const dots = ellipsisWidth(getComputedStyle(headPart))
-      const minHead = path ? 0 : textReach(headPart, 3)
-      if (dots === undefined || minHead === undefined) {
-        setCollapsed(false)
-        const over = parts.some((p) => overflowPx(p) > 0)
-        setCut(over)
-        el.dataset.cut = over ? "head" : "none"
-        closeGap(headPart)
-        return
-      }
-      const headWidth = naturalWidth(headPart)
-      const tailWidth = naturalWidth(tailPart)
-      el.dataset.keep = String(Math.ceil(path ? pathKeep(tailPart, dots, tailWidth) : dots + tailWidth))
-      const room = el.getBoundingClientRect().width || el.clientWidth
-      const mode = middleCut(room, { head: headWidth, tail: tailWidth, minHead: minHead + dots, dots, path })
-      el.dataset.cut = mode
-      setCut(mode !== "none")
-      setCollapsed(mode === "collapsed")
-      if (mode === "head") closeGap(headPart)
-      else if (mode === "collapsed") {
-        // The head leaves the line (a screen reader still reads it) and a literal ellipsis takes
-        // its place: a browser always draws a line's first character, so a head cut to one
-        // character would show a bare letter instead.
-        Object.assign(headPart.style, SR_ONLY)
-        headPart.dataset.headCollapsed = ""
-        holdRoom(el, headWidth)
-      } else if (mode === "stem") {
-        Object.assign(headPart.style, SR_ONLY)
-        headPart.dataset.headCollapsed = ""
-        cutStem(tailPart)
-        holdRoom(el, headWidth + dots)
-      } else if (mode === "tail") {
-        // The head leaves the line (a screen reader still reads it) and the tail is cut at its
-        // start: laid out right to left its overflow is at the start, while its own text stays
-        // in reading order inside an isolate.
-        Object.assign(headPart.style, SR_ONLY)
-        headPart.dataset.headCollapsed = ""
-        tailPart.style.direction = "rtl"
-        tailPart.dataset.tailCut = ""
-        closeTailGap(tailPart, dots)
-        holdRoom(el, headWidth)
-      }
+        const dots = ellipsisWidth(getComputedStyle(headPart))
+        const minHead = path ? 0 : textReach(headPart, 3)
+        if (dots === undefined || minHead === undefined) {
+          const mode = cutAt("head")
+          const width = gapWidth(headPart)
+          return () => {
+            settle(mode)
+            closeGap(headPart, width)
+          }
+        }
+        const headWidth = naturalWidth(headPart)
+        const tailWidth = naturalWidth(tailPart)
+        const keep = String(Math.ceil(path ? pathKeep(tailPart, dots, tailWidth) : dots + tailWidth))
+        const room = el.getBoundingClientRect().width || el.clientWidth
+        const mode = middleCut(room, { head: headWidth, tail: tailWidth, minHead: minHead + dots, dots, path })
+        const width = mode === "head" ? gapWidth(headPart) : undefined
+        return () => {
+          settle(mode, keep)
+          if (mode === "none") return
+          if (mode === "head") return closeGap(headPart, width)
+          // The head leaves the line (a screen reader still reads it).
+          Object.assign(headPart.style, SR_ONLY)
+          headPart.dataset.headCollapsed = ""
+          if (mode === "collapsed") {
+            // A literal ellipsis takes its place: a browser always draws a line's first character,
+            // so a head cut to one character would show a bare letter instead.
+            holdRoom(el, headWidth)
+          } else if (mode === "stem") {
+            cutStem(tailPart)
+            holdRoom(el, headWidth + dots)
+          } else {
+            // The tail is cut at its start: laid out right to left its overflow is at the start,
+            // while its own text stays in reading order inside an isolate.
+            tailPart.style.direction = "rtl"
+            tailPart.dataset.tailCut = ""
+            closeTailGap(tailPart, dots)
+            holdRoom(el, headWidth)
+          }
+        }
+      },
     }
     const hasNativeRO =
       typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]")
     if (!hasNativeRO) {
+      const update = () => {
+        if (el.getClientRects().length > 0) cutAll([cut])
+      }
       update()
       if (typeof ResizeObserver === "undefined") return
       const observer = new ResizeObserver(update)
@@ -468,7 +497,7 @@ function Truncate({
     }
     const ro = getSharedTruncateRO()
     if (!ro) return
-    truncateCallbacks.set(el, update)
+    cuts.set(el, cut)
     ro.observe(el)
     if (!sharedTruncateFontsAttached && typeof document !== "undefined") {
       sharedTruncateFontsAttached = true
@@ -476,7 +505,7 @@ function Truncate({
     }
     return () => {
       ro.unobserve(el)
-      truncateCallbacks.delete(el)
+      cuts.delete(el)
     }
   }, [children, position, tail, path])
 
@@ -485,8 +514,8 @@ function Truncate({
       ref={ref}
       data-slot="truncate"
       data-position={position}
-      data-truncated={cut || undefined}
-      title={title ?? (cut ? children : undefined)}
+      data-truncated={isCut || undefined}
+      title={title ?? (isCut ? children : undefined)}
       className={cn("pk-truncate inline-flex max-w-full min-w-0 whitespace-pre", className)}
       {...props}
     >

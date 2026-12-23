@@ -3343,12 +3343,6 @@
     @apply pointer-events-none absolute inset-0 z-2 outline-2 outline-solid -outline-offset-2 outline-ring content-[''];
   }
 
-  /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head
-     must stay readable there. */
-  .pk-message-scroller-viewport[data-has-stuck] {
-    --scroll-fade-t-size: 0px;
-  }
-
   /* A row off screen is skipped (content-visibility), which also clips each row's paint to its own
      box. The row that holds a stuck head lets it out, so the head's fill and hairline reach the
      scroller's edges through the content's padding, and a row whose control has keyboard focus
@@ -5350,6 +5344,13 @@
      here, not as utilities, so the narrow rules below can change it. */
   .pk-page-header-actions {
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
+
+    /* The field's own full width is the whole block's, which would put the buttons on a line below.
+       A flex-basis, as in the narrow rules: that width is a utility. */
+    > * > [data-slot="search-input"] {
+      flex: 1 1 12rem;
+      max-width: 14rem;
+    }
   }
 
   /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
@@ -5381,6 +5382,7 @@
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
+        max-width: none;
       }
     }
   }
@@ -5394,6 +5396,7 @@
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
+        max-width: none;
       }
     }
   }
@@ -5407,6 +5410,7 @@
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
+        max-width: none;
       }
     }
   }
@@ -5446,8 +5450,9 @@
           @apply flex-none;
         }
 
+        /* Whatever line of its own a page gives the field in its narrow header. */
         > * > [data-slot="search-input"] {
-          @apply w-48 flex-initial;
+          @apply w-48 flex-initial!;
         }
       }
     }

@@ -89,6 +89,7 @@ import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Place, StreamFollow } from "./stream-follow";
+import { WayToEndContext } from "./way-to-end";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
@@ -878,6 +879,11 @@ export const MessageStream = memo(function MessageStream({
     () => followRef.current?.snaps === true && !returningRef.current,
     [],
   );
+  const wayToEnd = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || !followRef.current?.snaps) return 0;
+    return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+  }, []);
   const preparePrependAnchor = useCallback(() => {
     const el = scrollRef.current;
     if (!el || followRef.current?.snaps) return;
@@ -1840,7 +1846,9 @@ export const MessageStream = memo(function MessageStream({
                 <EnterRefContext.Provider value={enterContextValue}>
                   <VirtualScrollContext.Provider value={virtualScrollValue}>
                     <ReplyTableRule>
-                      <MessageItems items={items} ctx={ctx} />
+                      <WayToEndContext.Provider value={wayToEnd}>
+                        <MessageItems items={items} ctx={ctx} />
+                      </WayToEndContext.Provider>
                     </ReplyTableRule>
                     {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
                   </VirtualScrollContext.Provider>
