@@ -241,6 +241,59 @@ test("/agent entered before the Agents are there opens their list and is not sen
   expect(socket.calls.filter((c) => c.method === "POST" && /\/tasks$/.test(c.path))).toEqual([]);
 });
 
+test("the row under the box shows once, with every word in its place", async ({ page }) => {
+  test.setTimeout(180_000);
+  await conversation(page);
+  const here = page.url();
+  // Each read answers at another time, so words that show as they come move their neighbours.
+  const reads = [
+    [/\/agents(\?|$)/, 900],
+    [/\/models(\?|$)/, 400],
+    [/\/chat-defaults/, 1300],
+    [/\/agents\/[^/]+\/config/, 600],
+  ];
+  const socket = await watchSocket(page);
+  socket.slowDown((call) => reads.find(([path]) => path.test(call.path))?.[1] ?? 0);
+  await page.addInitScript(() => {
+    window.__row = [];
+    const look = () => {
+      const row = document.querySelector('[data-pane] [data-slot="prompt-input-details"]');
+      if (row) {
+        const { top, height } = row.getBoundingClientRect();
+        const shown = getComputedStyle(row).visibility === "visible";
+        window.__row.push({
+          room: `${Math.round(top)} ${Math.round(height)}`,
+          items: shown
+            ? [...row.children]
+                .filter((el) => el.offsetWidth > 1)
+                .map(
+                  (el) =>
+                    `${el.innerText.trim()} at ${Math.round(el.getBoundingClientRect().left)}`,
+                )
+                .join(" | ")
+            : "",
+        });
+      }
+      requestAnimationFrame(() => setTimeout(look));
+    };
+    look();
+  });
+  for (const [where, url] of [
+    ["a conversation", here],
+    ["a new chat", "/chat/new"],
+  ]) {
+    await page.goto(url);
+    await expect(page.locator('[data-pane] [data-slot="prompt-input-details"]')).toContainText(
+      "General Agent",
+    );
+    await page.waitForTimeout(2500);
+    const seen = await page.evaluate(() => window.__row);
+    const states = [...new Set(seen.map((s) => s.items).filter(Boolean))];
+    expect(states, `${where}: ${states.join("\n")}`).toHaveLength(1);
+    expect([...new Set(seen.map((s) => s.room))], `${where}: its room`).toHaveLength(1);
+  }
+});
+
 /** The hint is whole in the window, under the item or above it, and the row's words stay free. */
 async function clearOfTheRow(hint, item, height, message) {
   await expect

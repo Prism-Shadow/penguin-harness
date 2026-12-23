@@ -94,7 +94,7 @@ import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/typ
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../chat-input";
-import type { ComposerControl } from "../chat-input";
+import type { ComposerControl, ListRead } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
   offered,
@@ -163,6 +163,7 @@ function saveAppliedRouteKey(field: RouteStateField, key: string): void {
 export function DraftView({
   projectId,
   models,
+  modelsRead,
   draftId,
   composerRef: pageComposerRef,
   onWorkspaceChange,
@@ -175,6 +176,8 @@ export function DraftView({
    * name a model that machine has.
    */
   models: ModelsResponse | null;
+  /** While `models` is null: whether they are on their way. */
+  modelsRead?: ListRead | undefined;
   /** Parked draft conversation id (`/chat/draft-…` — see draft-sessions.ts); absent = the ordinary active draft (`/chat/new`). */
   draftId?: string;
   /**
@@ -190,7 +193,7 @@ export function DraftView({
   const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const location = useLocation();
-  const { agents: localAgents, setCurrentAgentId, currentProject } = useProject();
+  const { agents: localAgents, agentsLoading, setCurrentAgentId, currentProject } = useProject();
   /**
    * Agents on the machine the workspace is on. They are per-server: a Session created on
    * another machine can only name an Agent that exists THERE, so offering this machine's
@@ -1105,6 +1108,16 @@ export function DraftView({
     </>
   );
 
+  // The machine's own link says when there is nothing to wait for. A read that failed is over too.
+  const reachable = remoteLink === null || remoteLink === "unknown" || remoteLink === "connected";
+  const detailsRead =
+    !reachable ||
+    ((selectedAgent !== null ||
+      (workspaceMachine === null ? !agentsLoading : remoteAgentsFailure !== null)) &&
+      modelsRead?.state !== "loading" &&
+      (shownMode !== null || target.failed || here.failed) &&
+      (selectedAgent === null || thinkingLevel !== null || here.failed));
+
   // The message box and its row, which the dashboard pins at the page's foot, where a conversation has it.
   const composer = (
     <>
@@ -1159,6 +1172,7 @@ export function DraftView({
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
         details={details}
+        detailsRead={detailsRead}
       />
     </>
   );

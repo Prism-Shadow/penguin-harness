@@ -1022,6 +1022,24 @@ export interface ComposerControl {
  */
 const dismissedNotices = new Set<string>();
 
+/** How long the row under the box waits for a read that neither answers nor fails. */
+const ROW_WAIT_MS = 5000;
+
+/**
+ * The row's words come from several reads, and each longer or shorter word moves its neighbours: it
+ * shows once, when all are there. After that it stays, whatever is read again.
+ */
+function useRowStands(read: boolean): boolean {
+  const [stands, setStands] = useState(read);
+  if (read && !stands) setStands(true);
+  useEffect(() => {
+    if (stands) return;
+    const timer = setTimeout(() => setStands(true), ROW_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [stands]);
+  return stands || read;
+}
+
 export function ChatInput({
   status,
   onSend,
@@ -1091,6 +1109,7 @@ export function ChatInput({
   draftUploads,
   resizableDraft = false,
   details,
+  detailsRead = true,
   variant = "session",
   cover = null,
 }: {
@@ -1384,6 +1403,8 @@ export function ChatInput({
    * the Agent, the folder and the machine. The permission, the model and the context gauge follow.
    */
   details?: ReactNode;
+  /** What the row says has been read, or will not be. Until then it keeps its room, empty. */
+  detailsRead?: boolean;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -3779,13 +3800,20 @@ export function ChatInput({
     ],
   );
 
+  const rowStands = useRowStands(detailsRead);
   // What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the machine's
   // word, the Agent's, the permission's, the thinking level, the model's family; the folder is then
   // cut to some eight letters and after that left to its icon. The model's own name goes after
   // that, then the word for a machine out of reach; the gauge never does.
   const detailsNode = useMemo(
     () => (
-      <PromptInputDetails>
+      <PromptInputDetails
+        aria-busy={!rowStands || undefined}
+        className={cn(
+          "transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+          !rowStands && "invisible opacity-0",
+        )}
+      >
         {details}
         <PermissionSelect
           approvalMode={approvalMode}
@@ -3802,6 +3830,7 @@ export function ChatInput({
       </PromptInputDetails>
     ),
     [
+      rowStands,
       details,
       approvalMode,
       approvalModes,

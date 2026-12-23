@@ -59,6 +59,7 @@ export function createMainChatView(
     switches,
     agentSkills,
     agentThinkingLevel,
+    agentSettingsRead,
     compactionLimit,
     onChangeCompactionLimit,
     onSend,
@@ -228,6 +229,9 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
+      detailsRead={
+        agentsRead?.state !== "loading" && modelsRead?.state !== "loading" && agentSettingsRead
+      }
       // The home's pickers, settled: where this conversation runs (session-details.tsx).
       details={
         <SessionDetails
