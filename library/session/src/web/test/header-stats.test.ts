@@ -62,6 +62,23 @@ describe("advanceCostStat (chat header cost chip)", () => {
     expect(shown.costUncosted).toBe(true);
   });
 
+  it("says whether a row that is read again brought anything to draw", () => {
+    const hold = createCostStatHold();
+    advanceCostStat(hold, obs());
+    const row = { cost: 0.5, hasUncosted: false };
+    expect(applyUsageFetch(hold, "s1", row)).toBe(true);
+    advanceCostStat(hold, obs());
+    expect(applyUsageFetch(hold, "s1", { ...row })).toBe(false);
+    expect(applyUsageFetch(hold, "s1", null)).toBe(false);
+    expect(applyUsageFetch(hold, "s1", { cost: 0.6, hasUncosted: false })).toBe(true);
+    advanceCostStat(hold, obs());
+    expect(applyUsageFetch(hold, "s1", { cost: 0.6, hasUncosted: true })).toBe(true);
+    advanceCostStat(hold, obs());
+    // Something was counted since: the row takes it in, also with the same figure.
+    advanceCostStat(hold, obs({ taskCount: 2, taskOpen: true, liveUsd: 0.1 }));
+    expect(applyUsageFetch(hold, "s1", { cost: 0.6, hasUncosted: true })).toBe(true);
+  });
+
   it("starts from the row last read for the session, before its history and the next read", () => {
     const known = { cost: 0.5, hasUncosted: true };
     const hold = createCostStatHold();
