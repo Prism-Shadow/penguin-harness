@@ -14,7 +14,11 @@ const mark = (root, kind) =>
       .map((name) => "[" + name + '="system_agent/session-tools-' + kind + '"] img')
       .join(", "),
   );
-const picture = (root, kind) => mark(root, kind).first().getAttribute("src");
+/** The mark's drawing, without the shadow that only a large one has. */
+const picture = async (root, kind) =>
+  decodeURIComponent(await mark(root, kind).first().getAttribute("src"))
+    .replace(/<filter\b.*?<\/filter>/s, "")
+    .replace(/ filter="[^"]*"/g, "");
 
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],
