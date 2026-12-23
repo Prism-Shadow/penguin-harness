@@ -516,13 +516,19 @@ for (const lang of ["zh", "en"]) {
   }
 }
 
-/** The field one types in: how much of it shows words, and where it stands. */
+/** The field one types in: how much of it shows words, where it stands, and the header's height. */
 const field = (page) =>
   page.locator('[data-session-toolbar] [role="search"] input').evaluate((el) => {
     const { paddingLeft, paddingRight } = getComputedStyle(el);
     const { left, top } = el.getBoundingClientRect();
     const words = el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
-    return { words: Math.round(words), left: Math.round(left), top: Math.round(top) };
+    const header = el.closest("[data-session-toolbar]").getBoundingClientRect().height;
+    return {
+      words: Math.round(words),
+      left: Math.round(left),
+      top: Math.round(top),
+      header: Math.round(header),
+    };
   });
 
 for (const [lang, textSize] of [
