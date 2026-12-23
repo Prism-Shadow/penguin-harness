@@ -10,10 +10,12 @@
  *   it lies over the rest or leaves the window.
  * - And the same holds at the extra large text size, but for a conversation's title: it may be
  *   narrower there, down to 5rem (the narrowest measured is 5.5rem, 111 px beside
- *   the open sidebar at 780).
+ *   the open sidebar at 780). A channel's name keeps 5rem at every size, down to 320 px.
  * - Given a company's pages at that size in the Windows window at 780 px, then Finance's periods are
  *   one row of the "…" menu, where they can be chosen, and a channel's Invite is in the channel's
- *   menu: its list opens from there, and Escape gives the focus back to the menu's button.
+ *   menu, as its members are: its list opens from there, and Escape gives the focus back to the
+ *   menu's button. When the window gets wide or narrow under an open one, the menu closes for good
+ *   and the focus is on what came out of it, and the list goes to the button that is there.
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
  *   "…" menu; at 900 px the grouping still fits and stays there, and the menu has the two that
  *   don't, each a row from the menu's one edge to the other that starts at its leading edge; and
@@ -29,6 +31,8 @@ import {
 } from "./shell-pages.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
 
 /** Every 40 px, and the widths at which something changed or broke once. */
 const WIDTHS = [
@@ -102,11 +106,13 @@ function header(phone) {
     );
     const own = Math.max(...texts.map((el) => el.scrollWidth));
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    // At the largest text the buttons beside a conversation's title leave it less.
-    const less = rem > 16 && head?.matches("[data-session-toolbar]");
+    // At the largest text the buttons beside a conversation's title leave it less, and a channel's
+    // name always has the members and the "?" beside it.
+    const channel = head === null;
+    const less = channel || (rem > 16 && head.matches("[data-session-toolbar]"));
     const least = Math.min(own, (less ? 5 : 10) * rem);
     const shown = title.getBoundingClientRect().width;
-    if (!phone && shown < least - 1.5)
+    if ((!phone || channel) && shown < least - 1.5)
       faults.push(`the title is ${shown | 0} px wide, under ${least | 0}`);
     for (const el of texts) {
       if (el.scrollWidth <= el.clientWidth + 1) continue;
@@ -146,38 +152,95 @@ test("every page the shell has is in the list these specs walk", async ({ page }
   expect(missing.map(({ path }) => path)).toEqual([]);
 });
 
+const LONG_NAME = "Release coordination and planning for the spring edition";
+
+/** The entry of a channel with a long name in the company of `pages`, made here. */
+async function longChannel(page, pages) {
+  const release = pages.find((one) => one.name === "company channels/release");
+  const [, , project, org] = release.path.split("/");
+  const made = await page.request.post(
+    `${BASE}/api/projects/${project}/organizations/${org}/channels`,
+    { data: { channelId: "longname", name: LONG_NAME, purpose: "What goes out when" } },
+  );
+  // Two of the forms share an account, whose channel is there already.
+  expect([200, 201, 409]).toContain(made.status());
+  const path = release.path.replace(/release$/, "longname");
+  return { ...release, name: "company channels/longname", path };
+}
+
 test("what a company's page has no room for is in a menu that works", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const pages = await shellPages(page, "heads_menu", "password123");
   await setAccountPrefs(page.request, { lang: "en", textSize: "xl" });
   await page.addInitScript({ content: `(${standInBridge})("win32")` });
+  const size = (width) => page.setViewportSize({ width, height: 900 });
   const open = async (name) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await size(1440);
     await openShellPage(
       page,
       pages.find((one) => one.name === name),
       {},
     );
-    await page.setViewportSize({ width: 780, height: 900 });
   };
+  const popup = page.locator('[data-slot="popover-content"]');
+  // By key: a button that the mouse pressed has no focus afterwards.
+  const press = async (button) => {
+    await button.focus();
+    await page.keyboard.press("Enter");
+  };
+
   await open("company finance");
-  const more = page
-    .locator('[data-slot="page-header-actions"]')
-    .getByRole("button", { name: "More actions" });
-  await more.click();
-  const before = page
-    .locator('[data-slot="popover-content"]')
-    .getByRole("radio", { name: /^Previous period/ });
-  await before.click();
+  await size(780);
+  const row = page.locator('[data-slot="page-header-actions"]');
+  const more = row.getByRole("button", { name: "More actions" });
+  await press(more);
+  const before = popup.getByRole("radio", { name: /^Previous period/ });
+  await expect(popup.getByRole("radio", { name: /^This period/ })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
   await expect(before).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
+  // The window gets wide under the open menu: it is gone for good, and the focus is on what came out.
+  await press(more);
+  await expect(popup).toBeVisible();
+  await size(1300);
+  await expect(more).toHaveCount(0);
+  await expect(row.getByRole("radio", { name: /^Previous period/ })).toBeFocused();
+  await size(780);
+  await expect(more).toBeFocused();
+  await expect(popup).toHaveCount(0);
 
   await open("company channels/release");
+  await size(780);
   const menu = page.getByRole("button", { name: /^Channel actions/ }).filter({ visible: true });
-  await menu.click();
-  await page.getByRole("menuitem", { name: /^Invite/ }).click();
-  await expect(page.getByPlaceholder("Search employees and members")).toBeFocused();
+  const search = page.getByPlaceholder("Search employees and members");
+  await press(menu);
+  await expect(page.getByRole("menuitem", { name: /^Members/ })).toBeVisible();
+  await page.keyboard.press("m");
+  await expect(popup.getByText("heads_menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await press(menu);
+  await expect(page.getByRole("menuitem", { name: /^Invite/ })).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  // One that is open stands at the button that is there: its end is the button's, at every width.
+  const invite = page.getByRole("button", { name: /^Invite/ }).filter({ visible: true });
+  const from = async (button) => {
+    const [own, over] = await Promise.all([button.boundingBox(), popup.boundingBox()]);
+    return (
+      Math.abs(own.x + own.width - over.x - over.width) + Math.abs(own.y + own.height - over.y)
+    );
+  };
+  await size(1300);
+  await press(invite);
+  await expect(search).toBeFocused();
+  await expect.poll(() => from(invite)).toBeLessThan(16);
+  await size(780);
+  await expect(invite).toHaveCount(0);
+  await expect.poll(() => from(menu)).toBeLessThan(16);
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
 });
@@ -370,5 +433,6 @@ for (const [platform, locale, textSize] of [
       await app.page().mouse.move(5, 895);
       await app.evaluate((to) => (window.frameElement.style.width = `${to}px`), WIDTHS[0]);
     };
-    await eachShellPage(page, pages, script, visit, { framed: true });
+    const all = [...pages, await longChannel(page, pages)];
+    await eachShellPage(page, all, script, visit, { framed: true });
   });

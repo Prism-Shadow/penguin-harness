@@ -72,6 +72,7 @@ export const MENU_KEY = {
   /** A channel. */
   leave: "l",
   invite: "i",
+  members: "m",
   /** An employee. */
   budget: "b",
   thinking: "t",

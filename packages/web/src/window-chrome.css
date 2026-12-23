@@ -895,8 +895,15 @@
 :root[data-window-controls] .ui-shell [data-slot="page-bar-row"] {
   padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
 }
+/* A channel's row too: its container then has the width that is left. On a phone's width the window's
+   buttons are on the row above. */
+@media (width >= 48rem) {
+  :root[data-window-controls] .ui-shell [data-top-row="padded"] {
+    padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
+  }
+}
 /* A chat's row gives the room up as a right dock opens beside it, and takes it back. */
-:root[data-window-controls] .ui-shell [data-top-row]::after {
+:root[data-window-controls] .ui-shell [data-top-row]:not([data-top-row="padded"])::after {
   content: "";
   flex: none;
   width: var(--controls-room);
