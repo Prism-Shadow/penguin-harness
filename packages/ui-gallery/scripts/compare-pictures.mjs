@@ -42,7 +42,7 @@ const START = {
 };
 const LINE = { length: 64, even: 12, left: 3 };
 
-export const LIMITS = { region: 24, mean: 3, start: 40, line: 8 };
+export const LIMITS = { region: 24, mean: 3, start: 20, line: 8 };
 
 /** Too far apart to be the same page. */
 export function pictureFails(drift) {

@@ -155,7 +155,20 @@ export async function openSurface(page, base, surface, { mode, lang, quiet } = {
   await settled(page, { quiet });
 }
 
-/** The picture itself, with what loops for ever (a spinner, a shimmer) at the start of its loop. */
-export function takePicture(page) {
+/**
+ * The picture itself, with what loops for ever (a spinner, a shimmer) at the start of its loop.
+ *
+ * A line of text that lies between two pixels is drawn on the one or the other, and one page does
+ * now this, now that. Hidden and shown again before its picture, it is drawn alike each time.
+ */
+export async function takePicture(page) {
+  await page.evaluate(async () => {
+    const drawn = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    document.body.style.opacity = "0";
+    await drawn();
+    document.body.style.opacity = "";
+    await drawn();
+  });
   return page.screenshot({ animations: "disabled" });
 }
