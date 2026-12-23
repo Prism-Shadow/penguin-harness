@@ -995,7 +995,7 @@ export const zh = {
       },
       developer: {
         title: "开发者",
-        description: "是否允许通过 API 调用 Agent。",
+        description: "Agent 的 API，以及由什么保存它们的历史版本。",
       },
       about: {
         title: "关于",
@@ -1018,6 +1018,20 @@ export const zh = {
     agentApiOffConfirm:
       "这个服务端上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
     agentApiOff: "关闭",
+    /** Developer: which Git keeps the versions of every Agent's Workbench. */
+    versionEngine: {
+      card: "历史版本",
+      label: "保存工作台版本的 Git",
+      hint: "Agent 的工作台每保存一个版本，都由它写入。两种 Git 写出的文件相同，可以随时切换。",
+      auto: "自动",
+      gitoxide: "gitoxide",
+      systemGit: "系统 Git",
+      inUse: (version: string): string => `正在使用 ${version}。`,
+      standsIn: (chosen: string, version: string): string =>
+        `${chosen} 在此服务端上不可用，暂由 ${version} 代替。`,
+      none: "此服务端上没有可用的 Git，现在无法保存版本。",
+      switching: "正在切换…",
+    },
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "个人",
     groupServer: "服务端",
