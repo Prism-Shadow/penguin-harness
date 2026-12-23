@@ -1,8 +1,9 @@
 /**
  * What an icon wears on its corner where there is no room for a word: a folded sidebar row, a dock's
- * button, a card (and beside the phone's menu button, too small to wear it). It is a count, or a state as an icon with a shape of
- * its own, never a bare dot, which says nothing but its colour. It is hidden from assistive
- * technology: what wears it says the same in its own name and its tooltip.
+ * button, a card (and beside the phone's menu button, too small to wear it). It is a count, or a
+ * state as an icon with a shape of its own; a bare dot says nothing but its colour, and stands only
+ * on a folded sidebar row, where a number would cover the icon (`CornerDot`). It is hidden from
+ * assistive technology: what wears it says the same in its own name and its tooltip.
  */
 import type { Ref } from "react";
 import { cn, StatusIcon, type RunStatus } from "@prismshadow/penguin-kit";
@@ -43,6 +44,31 @@ export function CornerCount({
     >
       {shownCount(count)}
     </span>
+  );
+}
+
+/**
+ * Something waits behind a folded sidebar row. Such a row has its icon and nothing beside it, so how
+ * much waits is in the row's hint and name, and at the open row's end.
+ */
+export function CornerDot({
+  tone = "neutral",
+  ref,
+}: {
+  /** `attention`: someone asks for the reader (a mention). */
+  tone?: "neutral" | "attention";
+  ref?: Ref<HTMLSpanElement>;
+}) {
+  return (
+    <span
+      ref={ref}
+      aria-hidden
+      data-corner-dot
+      className={cn(
+        "pointer-events-none absolute end-0 top-0 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        tone === "attention" ? "bg-warning" : "bg-info",
+      )}
+    />
   );
 }
 
