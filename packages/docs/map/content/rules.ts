@@ -129,7 +129,7 @@ const defaults: MapNodeInput[] = [
     ),
     {
       more: t(
-        "对你意味着什么：没有沙盒时，Agent 能执行你的系统账户能执行的任何命令，中途不停下来问你。定时任务、Agent API 和公司模式的对话没有人在场，默认同样全部批准。\n\n在哪里改：输入框旁的权限按钮改当前对话；Project 设置里改新对话的默认方式。Project 的命令规则可以让 `rm -rf` 这类命令总是先问你，但要自己打开。",
+        "对你意味着什么：没有沙箱时，Agent 能执行你的系统账户能执行的任何命令，中途不停下来问你。定时任务、Agent API 和公司模式的对话没有人在场，默认同样全部批准。\n\n在哪里改：输入框旁的权限按钮改当前对话；Project 设置里改新对话的默认方式。Project 的命令规则可以让 `rm -rf` 这类命令总是先问你，但要自己打开。",
         "What it means: without a sandbox, an Agent can run any command your system account can, and does not stop to ask. Scheduled Tasks, the Agent API and company mode have nobody present, and approve everything by default too.\n\nWhere to change it: the permission button beside the composer for this chat, the Project's settings for new chats. A Project's command policy can make commands such as `rm -rf` always ask, but you have to switch it on.",
       ),
       facts: [
@@ -168,14 +168,14 @@ const defaults: MapNodeInput[] = [
   rule(
     "sandbox",
     1,
-    t("沙盒默认关闭", "The sandbox is off"),
+    t("沙箱默认关闭", "The sandbox is off"),
     t(
       "打开之前，Agent 能读写你能读写的一切。",
       "Until you turn it on, an Agent can touch every file you can.",
     ),
     {
       more: t(
-        "对你意味着什么：文件和网络都不受限制，唯一的关卡是审批方式。\n\n在哪里改：管理员在设置 › 插件打开沙盒。打开之后，新对话从默认预设开始；已有的对话保持原样。Linux、macOS、Windows 各由一个沙盒插件来执行限制。",
+        "对你意味着什么：文件和网络都不受限制，唯一的关卡是审批方式。\n\n在哪里改：管理员在设置 › 插件打开沙箱。打开之后，新对话从默认预设开始；已有的对话保持原样。Linux、macOS、Windows 各由一个沙箱插件来执行限制。",
         "What it means: files and network are open, and the approval mode is the only gate.\n\nWhere to change it: an administrator turns the sandbox on in Settings › Plugins. New chats then start from the default preset; existing chats keep what they had. A sandbox plugin enforces the limits on each of Linux, macOS and Windows.",
       ),
       facts: [
@@ -188,14 +188,14 @@ const defaults: MapNodeInput[] = [
       code: [
         at(
           "library/sandbox/src/policy.ts",
-          "判断沙盒是否打开，没设置过就是关",
+          "判断沙箱是否打开，没设置过就是关",
           "Whether it is on; never set means off",
           "sandboxEnabledOf",
         ),
       ],
       links: [
         since(975, "开关与命名预设", "the switch and named presets"),
-        doc("settings", "设置沙盒", "Sandbox settings"),
+        doc("settings", "设置沙箱", "Sandbox settings"),
       ],
     },
   ),
