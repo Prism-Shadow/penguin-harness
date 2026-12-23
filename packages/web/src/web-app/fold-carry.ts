@@ -78,6 +78,26 @@ function ownText(el: Element): boolean {
   return false;
 }
 
+/** Where a box can be cut between two of its lines: how much of its bottom is cut off then, the
+ * least first. */
+function lineEnds(el: HTMLElement): number[] {
+  const { bottom } = el.getBoundingClientRect();
+  // A list in an item is told line by line, not as the one box it is as well.
+  const oneLine = 1.5 * parseFloat(getComputedStyle(el).lineHeight);
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const ends: number[] = [];
+  let end = Infinity;
+  for (const line of [...range.getClientRects()].sort((a, b) => a.top - b.top)) {
+    if (line.width === 0 || line.height > oneLine) continue;
+    if (line.top > end - 0.3 * line.height) {
+      ends.unshift(bottom - (end + line.top) / 2);
+      end = line.bottom;
+    } else end = end === Infinity ? line.bottom : Math.max(end, line.bottom);
+  }
+  return ends;
+}
+
 function placeOf(el: HTMLElement): Place {
   const { left, top, width, height } = el.getBoundingClientRect();
   let text = null;
@@ -139,8 +159,10 @@ interface Move {
   el: HTMLElement;
   x: number;
   y: number;
-  /** How high its last lines are, if it has more of them now: what is under it still stands there. */
+  /** How much taller it is now: what is under it still stands there. */
   more?: number;
+  /** The corners of its ground, if that is what is taller. Otherwise its lines are. */
+  round?: string;
 }
 /** How far from their final places the first and the last carried part of a box begin. */
 interface Ends {
@@ -213,6 +235,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
     const cuts = was.reached || (wider && frame);
     const moved = moves.length;
     let more = 0;
+    let round: string | undefined;
     if (cuts) {
       [dx, dy, inside] = [0, 0, true];
     } else if (holding.has(el) || (now.width === 0 && now.height === 0)) {
@@ -232,11 +255,14 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
         dx = was.text - now.text - x;
         more = now.height - was.height;
         inside = false;
+      } else if (!live && now.height - was.height >= STILL && painted(style)) {
+        more = now.height - was.height;
+        round = style.borderRadius;
       }
     }
     if (Math.abs(dx) < STILL && Math.abs(dy) < STILL && more < STILL) [dx, dy] = [0, 0];
     else if (was.text === null && tall(el, now)) [dx, dy, inside] = [0, 0, true];
-    else moves.push({ el, x: dx, y: dy, more });
+    else moves.push({ el, x: dx, y: dy, more, round });
     x += dx;
     y += dy;
     let ends = null as Ends | null;
@@ -348,27 +374,30 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       if ([...resized].some((box) => box.contains(el)))
         go(el, () => ({ minWidth: width, maxWidth: width, overflow: "visible" }));
     const insets = found.cutters.map((el) => getComputedStyle(el).paddingInlineStart);
-    const own = found.moves.map(({ el, more = 0 }) => {
-      const { translate, lineHeight } = getComputedStyle(el);
-      return { translate, lines: Math.max(1, Math.round(more / parseFloat(lineHeight)) || 1) };
-    });
-    found.moves.forEach(({ el, x, y, more = 0 }, i) => {
-      const { translate, lines } = own[i]!;
+    const own = found.moves.map(({ el, more = 0, round }) => ({
+      translate: getComputedStyle(el).translate,
+      cuts: more >= STILL && round === undefined ? [0, ...lineEnds(el)] : [],
+    }));
+    found.moves.forEach(({ el, x, y, more = 0, round }, i) => {
+      const { translate, cuts } = own[i]!;
       const [ownX = "0px", ownY = "0px"] = translate === "none" ? [] : translate.split(" ");
-      const line = more / lines;
+      // What is taller than before shows as far as what is under it has made room: a ground bit by
+      // bit, its lines each as a whole.
+      const clip = (lacks: number) => {
+        if (round !== undefined) return `inset(0 0 ${lacks}px round ${round})`;
+        const cut = cuts.find((end) => end >= lacks - LINE_IN - AT_ONCE / 2) ?? cuts.at(-1)!;
+        return `inset(-4px -100vw ${cut}px)`;
+      };
       const at = (fold: number) => ({
         translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
-        // Lines it did not have before show once what is under them has made room, each as a whole.
-        ...(more >= STILL && {
-          clipPath: `inset(-4px -100vw ${line * Math.ceil((aside(more, fold) - LINE_IN - AT_ONCE / 2) / line)}px)`,
-        }),
+        ...(more >= STILL && { clipPath: clip(aside(more, fold)) }),
       });
-      const bends: number[] = [];
       // Turned back, the fold can go on past where this one began.
-      if (more >= STILL)
-        for (let cut = LINE_IN; cut < Math.max(aside(more, 0), aside(more, 1)); cut += line)
-          for (const hidden of [cut, cut + AT_ONCE])
-            bends.push(rest + ((now - rest) * hidden) / more);
+      const most = Math.max(aside(more, 0), aside(more, 1));
+      const bends = cuts
+        .filter((cut) => cut + LINE_IN < most)
+        .flatMap((cut) => [cut + LINE_IN, cut + LINE_IN + AT_ONCE])
+        .map((lacks) => rest + ((now - rest) * lacks) / more);
       go(el, at, bends);
     });
     found.cutters.forEach((el, i) => {
