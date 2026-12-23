@@ -80,6 +80,37 @@ describe("a reply where blocks cannot be drawn", () => {
     }
   });
 
+  it("says what a check found, never that its score is a pass", () => {
+    const run = (check: string, outcome = "improved", lang: "en" | "zh" = "en"): string =>
+      toFallback(`<Evolution phase="done" outcome="${outcome}" check={${check}} />`, { lang });
+    expect(run(`{from: 33.3, to: 33.3, max: 100, kind: "sibling"}`)).toContain("(not worse)");
+    expect(run(`{from: 33.3, to: 50, max: 100, kind: "sibling"}`)).toContain("(higher)");
+    expect(run(`{from: 33.3, to: 20, max: 100, kind: "sibling"}`)).toContain("(worse)");
+    expect(run(`{from: 80, to: 80, max: 100, kind: "retest"}`)).toContain("(not higher)");
+    expect(run(`{from: 80, to: 80, max: 100, kind: "sibling"}`, "improved", "zh")).toContain(
+      "（没有变差）",
+    );
+    // One judge may have found it worse: a run that adopted nothing gives the figures alone.
+    expect(run(`{from: 80, to: 80, max: 100, kind: "sibling"}`, "rolled_back")).toMatch(
+      /80 → 80 \/ 100$/,
+    );
+  });
+
+  it("says that judges did not know the versions only where they compared any", () => {
+    const run = (outcome: string, mark = ""): string =>
+      toFallback(
+        `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[
+          {name: "Total", values: [66, 100], max: 100, total: true},
+          {name: "Fees", values: [66, 100], max: 100 ${mark}}]} />`,
+        { lang: "en" },
+      );
+    expect(run("improved")).toContain("without knowing which answer");
+    expect(run("rolled_back")).toContain("without knowing which answer");
+    expect(run("kept")).not.toContain("without knowing which answer");
+    // Trials gave every point.
+    expect(run("improved", ", measured: true")).not.toContain("without knowing which answer");
+  });
+
   it("shows no markup, broken blocks included", () => {
     expect(toFallback(reply("broken.md"))).not.toMatch(
       /<\/?(Card|Stat|Chart|Steps|Step|Callout|Select|Toggle|Row)/,
@@ -111,7 +142,47 @@ describe("a run that did not improve", () => {
     expect(run(`${total(60, 88)} check={{from: 85, to: 85}}`)).toContain(
       "The gain was not confirmed",
     );
-    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("did not pass the check");
+    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain(
+      "but lower on a similar task",
+    );
+  });
+});
+
+describe("a run in rounds", () => {
+  const run = (rest: string, lang: "en" | "zh" = "en"): string =>
+    toFallback(
+      `<Evolution phase="done" agent={{from: 4, to: 4}} versions={["First", "Round 1", "Round 2"]} ${rest} />`,
+      { lang },
+    );
+  const total = (...values: number[]): string =>
+    `scores={[{name: "Total", values: [${values.join(", ")}], max: 100, total: true}]}`;
+
+  it("keeps the better result apart from the version that stays", () => {
+    const text = run(
+      `outcome="rolled_back" best="Round 1" rejected={["Round 2"]} ${total(60, 88, 70)} check={{from: 80, to: 64}}
+  better={[{what: "Floor", before: "two thirds", after: "one half"}]}`,
+    );
+    expect(text).toContain("**You have a better result (60 → 88 / 100). The Agent stays on v4.");
+    expect(text).toContain("did not help on another task");
+    expect(text).toContain("- Floor: two thirds → one half");
+    // The change is that of the result in use, not of the last round.
+    expect(text).toContain("| **Total** | 60 / 100 | 88 / 100 | 70 / 100 | +28 |");
+  });
+
+  it("gives one score where the first result stands", () => {
+    expect(run(`outcome="rolled_back" best="First" ${total(62, 58, 60)}`)).toContain(
+      "It did not score higher this time (62 / 100)",
+    );
+    expect(run(`outcome="rolled_back" best="First" ${total(62, 80, 60)}`)).toContain(
+      "The gain was not confirmed (62 / 100)",
+    );
+  });
+
+  it("says when the scores are about another task than the reader's", () => {
+    const task = 'outcome="improved" best="Round 2" task="苏州的一名文员"';
+    expect(run(`${task} ${total(40, 60, 90)}`, "zh")).toContain(
+      "打分的是一道更难的同类题：「苏州的一名文员」",
+    );
   });
 });
 

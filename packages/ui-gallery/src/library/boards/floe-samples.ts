@@ -11,7 +11,8 @@ const js = (value: unknown): string => JSON.stringify(value);
 /** The button pair a report ends with, as the evolution script prints them. */
 const reportButtons = (t: FloeStringsTable, undo: boolean): string =>
   [
-    `<Button label=${js(t.missed)} send=${js(t.missedSend)} />`,
+    // As the script writes it: a label for each language, and the reader's is taken.
+    `<Button label={${js({ en: t.missed, zh: t.missed })}} send=${js(t.missedSend)} />`,
     ...(undo ? [`<Button label=${js(t.undo)} send=${js(t.undoSend)} anytime />`] : []),
   ].join("\n\n");
 
@@ -46,7 +47,96 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
   const check = (from: number, to: number) =>
     `check={{ name: ${js(t.sibling)}, from: ${from}, to: ${to}, max: 100, kind: "sibling" }}`;
   const lesson = `lesson={{ kind: "skill", name: "noncompete-settlement", summary: ${js(t.lesson)} }}`;
+  /** A run in rounds: its totals, which one is in use, and why others are not. */
+  const rounds = (
+    run: { outcome: string; from: number; to: number; best: number },
+    rows: readonly (readonly (number | null)[])[],
+    refused: readonly number[],
+    more: string,
+  ): string => {
+    const totals = rows[0]!.map(Number);
+    const rejected = totals.flatMap((score, i) => {
+      if (i === 0 || i === run.best) return [];
+      const before = Math.max(...totals.slice(0, i));
+      if (score > before && !refused.includes(i)) return [];
+      const reason = refused.includes(i) ? t.roundRefused : t.roundLost(score, before);
+      return [{ version: t.round(i), reason }];
+    });
+    return `<Evolution phase="done" outcome="${run.outcome}" agent={{ from: ${run.from}, to: ${run.to} }}
+  versions={${js(totals.map((_, i) => t.round(i)))}} best=${js(t.round(run.best))} rejected={${js(rejected)}}
+  scores={${scores(rows)}}
+  ${causes} ${more} />`;
+  };
+  const better = `better={${js(t.better)}}`;
   return [
+    {
+      id: "rounds",
+      caption: t.rounds,
+      reply: `${rounds(
+        { outcome: "improved", from: 1, to: 2, best: 6 },
+        [
+          [12, 94, 65, 71, 85, 88, 96],
+          [0, 40, 25, 25, 40, 40, 40],
+          [4, 34, 32, 30, 29, 34, 38],
+          [8, 20, 8, 16, 16, 14, 18],
+        ],
+        [1],
+        `${better} ${check(65, 88)} ${lesson}`,
+      )}
+
+${reportButtons(t, true)}`,
+    },
+    {
+      id: "rounds-better-only",
+      caption: t.roundsBetterOnly,
+      reply: `${rounds(
+        { outcome: "rolled_back", from: 4, to: 4, best: 3 },
+        [
+          [48, 61, 55, 89, 72],
+          [15, 25, 20, 40, 30],
+          [25, 28, 25, 32, 28],
+          [8, 8, 10, 17, 14],
+        ],
+        [],
+        `${better} ${check(80, 64)}`,
+      )}
+
+${reportButtons(t, false)}`,
+    },
+    {
+      id: "rounds-harder",
+      caption: t.roundsHarder,
+      reply: `${rounds(
+        { outcome: "improved", from: 2, to: 3, best: 2 },
+        [
+          [55, 51, 90],
+          [15, 10, 40],
+          [25, 26, 32],
+          [15, 15, 18],
+        ],
+        [],
+        `task=${js(t.harderTask)} ${better} ${check(70, 85)} ${lesson}`,
+      )}
+
+${reportButtons(t, true)}`,
+    },
+    {
+      id: "rounds-none",
+      caption: t.roundsNone,
+      reply: `${rounds(
+        { outcome: "rolled_back", from: 4, to: 4, best: 0 },
+        [
+          [78, 74, 82, 70, 76],
+          [30, 30, 32, 26, 30],
+          [32, 30, 34, 30, 32],
+          [16, 14, 16, 14, 14],
+        ],
+        [2],
+        "",
+      )}
+
+${reportButtons(t, false)}`,
+    },
     {
       id: "improved",
       caption: t.improved,

@@ -218,6 +218,21 @@ describe("names a model brings from elsewhere", () => {
   });
 });
 
+describe("a text written once per language", () => {
+  const label = (written: string, lang: "en" | "zh") => {
+    const doc = parseFloe(`<Button label={${written}} send="undo" />`);
+    const button = doc.nodes[0] as FloeElement<"Button">;
+    return resolveProps(button, createScope(doc), lang).props?.label;
+  };
+
+  it("is the reader's own, or the one there is", () => {
+    const both = '{en: "Undo", zh: "撤销"}';
+    expect(label(both, "en")).toBe("Undo");
+    expect(label(both, "zh")).toBe("撤销");
+    expect(label('{zh: "撤销"}', "en")).toBe("撤销");
+  });
+});
+
 describe("an Evolution", () => {
   const block = (rest: string): string =>
     `<Evolution phase="done" scores={[{name: "Total", values: [60, 100], max: 100, total: true}]} versions={["V1", "V2"]} ${rest} />`;
@@ -246,6 +261,7 @@ describe("an Evolution", () => {
       phase: "verify",
       versions: [],
       scores: [],
+      better: [],
       causes: [],
       rejected: [],
       check: { name: "Clerk", from: 70, max: 100, kind: "sibling" },
@@ -323,6 +339,41 @@ describe("an Evolution", () => {
       "第 1 次尝试",
     ]);
     expect(names(`${two} outcome="improved"`)).toEqual(["V1", "V2"]);
+  });
+
+  it("calls a round what the run calls it, and rejects only what is listed", () => {
+    const rounds = (names: string, rest: string) =>
+      evolutionVersions(
+        props("Evolution", `<Evolution phase="done" versions={${names}} ${rest} />`)!,
+        "en",
+      ).map(({ name, round, rejected }) => [name, round, rejected]);
+    const zh = '["初版", "第 1 轮", "第 3 轮"]';
+    expect(
+      rounds(
+        zh,
+        'outcome="improved" agent={{from: 1, to: 2}} best="第 3 轮" rejected={["第 1 轮"]}',
+      ),
+    ).toEqual([
+      ["初版", undefined, false],
+      ["第 1 轮", 1, true],
+      ["第 3 轮", 3, false],
+    ]);
+    // Helped, and yet nothing was adopted: the Agent stayed, the round was not turned down.
+    expect(rounds('["First", "Round 1"]', 'outcome="rolled_back" best="First"')).toEqual([
+      ["First", undefined, false],
+      ["Round 1", 1, false],
+    ]);
+  });
+
+  it("reads what is better only where all three parts are written", () => {
+    const read = props(
+      "Evolution",
+      `<Evolution phase="done" outcome="improved" task="A clerk in Suzhou" versions={["First", "Round 1"]} best="Round 9"
+        better={[{what: "Floor", before: "two thirds", after: "one half"}, {what: "Steps", after: "in order"}]} />`,
+    );
+    expect(read?.better).toEqual([{ what: "Floor", before: "two thirds", after: "one half" }]);
+    expect(read?.task).toBe("A clerk in Suzhou");
+    expect(read).not.toHaveProperty("best");
   });
 
   it("has no outcome before it is over", () => {

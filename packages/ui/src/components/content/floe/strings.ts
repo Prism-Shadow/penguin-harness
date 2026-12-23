@@ -4,7 +4,7 @@
  * read by the language the host gives (`useFloeHost().lang`), so a page outside the Web App (the
  * public site's replays) draws the blocks without a dictionary of its own.
  */
-import type { FloeLang } from "@prismshadow/floe";
+import type { FloeCheckResult, FloeEvolutionCheck, FloeLang } from "@prismshadow/floe";
 
 export interface FloeStrings {
   source: string;
@@ -37,7 +37,7 @@ export interface FloeStrings {
   evolution: {
     name: string;
     running: string;
-    outcome: { improved: string; kept: string; rolled_back: string };
+    outcome: { improved: string; kept: string; rolled_back: string; better: string };
     /** Under the outcome of an upgrade that was taken back after the report. */
     undone: string;
     undoneTag: string;
@@ -48,26 +48,44 @@ export interface FloeStrings {
     doing: { baseline: string; review: string; optimize: string; verify: string };
     /** The outcome in one sentence: what this run measured, and the version in use now. */
     result: {
-      improved: (version?: string) => string;
+      improved: (harder: boolean, version?: string) => string;
       kept: string;
       noPointsLost: string;
       notHigher: (version?: string) => string;
-      checkWorse: (version?: string) => string;
+      checkWorse: (kind: FloeEvolutionCheck["kind"], version?: string) => string;
       notConfirmed: (version?: string) => string;
+      /** The result is better and the reader has it, but the Agent did not change. */
+      better: (harder: boolean, version?: string) => string;
     };
+    /** Under that: what became of the lesson, with the reason where the check is one. */
+    notSaved: (check?: FloeEvolutionCheck["kind"]) => string;
+    /** The scores are about a harder task than the reader's own, and why. */
+    harder: (title: string) => string;
     score: string;
+    scoreHarder: string;
+    /** Over what is better in words, and before each of its two states where they are read out. */
+    gains: string;
+    gainsHarder: string;
+    was: string;
+    now: string;
     agent: string;
     unchanged: string;
     skill: string;
     agentsMd: string;
-    chart: string;
-    axis: string;
+    chart: (rounds: boolean) => string;
+    /** Over the chart: what its points are, whose task they are about, and the axis. */
+    axis: (rounds: boolean, harder: boolean) => string;
+    /** Beside the mark of the chart's line, and where a refused result scored above that line. */
+    bestOf: (score: string) => string;
+    inUse: (score: string) => string;
     /** Before the criteria a reader can add to the chart, one at a time. */
     compare: string;
     compareNone: string;
     criterion: string;
     change: string;
     outOf: (max: string) => string;
+    /** Under a table that has no room for every round. */
+    between: string;
     /** Under the name of an attempt that never became a version. */
     notAdopted: string;
     /** An attempt under a narrow chart, where its whole name has no room. */
@@ -78,7 +96,7 @@ export interface FloeStrings {
     trials: (passed: number, total: number, before?: number) => string;
     /** The row of the points, and the headings over what was measured and what was judged. */
     trialsPassed: string;
-    measured: (trials?: number) => string;
+    measured: (rounds: boolean, trials?: number) => string;
     byJudges: (kept: boolean) => string;
     /** Over a table in which nothing was measured. A run that kept its version had reviewers only. */
     allOpinion: (kept: boolean) => string;
@@ -88,8 +106,10 @@ export interface FloeStrings {
     opinion: (kept: boolean, testPossible: boolean) => string;
     sibling: string;
     retest: string;
-    checkPassed: string;
-    checkFailed: string;
+    /** What the check's two figures say. Not "passed": a low score that held is no pass. */
+    checkResult: Record<FloeEvolutionCheck["kind"], Record<FloeCheckResult, string>>;
+    /** How judges compared the versions, where they did. */
+    blind: string;
     causes: string;
     lesson: string;
     /** Beside a criterion nobody could look up or run, which therefore has no points. */
@@ -133,7 +153,12 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
     evolution: {
       name: "Self-evolution",
       running: "Running",
-      outcome: { improved: "Upgraded", kept: "Unchanged", rolled_back: "Rolled back" },
+      outcome: {
+        improved: "Upgraded",
+        kept: "Unchanged",
+        rolled_back: "Rolled back",
+        better: "Better result",
+      },
       undone: "This upgrade was undone later. The report shows the run as it was.",
       undoneTag: "Undone",
       details: "Details",
@@ -142,49 +167,68 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         baseline: "Doing the task properly first",
         review: "Scoring the first answer and finding why points were lost",
         optimize: "Turning the causes into a lesson the Agent can reuse",
-        verify: "Redoing the task with the lesson, then scoring both blind",
+        verify: "Redoing the task with the lesson, then scoring both versions",
       },
       result: {
-        improved: (v) =>
-          v === undefined
-            ? "It scored higher this time, and the new version is saved"
-            : `It scored higher this time and moved up to ${v}`,
+        improved: (harder, v) =>
+          `It scored higher ${harder ? "on a harder task" : "this time"}${v === undefined ? ", and the new version is saved" : ` and moved up to ${v}`}`,
         kept: "Nothing was changed",
         noPointsLost: "No points lost in this review, so nothing was changed",
         notHigher: (v) => `It did not score higher this time, so ${staysEn(v)}`,
-        checkWorse: (v) => `It scored higher here but did not pass the check, so ${staysEn(v)}`,
+        checkWorse: (kind, v) =>
+          `It scored higher here but ${kind === "retest" ? "not when tested again" : "lower on a similar task"}, so ${staysEn(v)}`,
         notConfirmed: (v) => `The gain was not confirmed, so ${staysEn(v)}`,
+        better: (harder, v) =>
+          `${harder ? "The harder task went better" : "You have a better result"}; ${staysEn(v)}`,
       },
-      score: "Blind score",
+      notSaved: (check) =>
+        check === undefined
+          ? "What worked here was not saved as a lesson."
+          : `What worked here did not help ${check === "retest" ? "when tested again" : "on another task"}, so it was not saved as a lesson.`,
+      harder: (title) =>
+        `Your own result had next to nothing left to improve, so the Agent was tried on a harder task: ${title}.`,
+      score: "Score",
+      scoreHarder: "Score on the harder task",
+      gains: "What is better in your result",
+      gainsHarder: "What is better on the harder task",
+      was: "Before:",
+      now: "Now:",
       agent: "Agent version",
       unchanged: "not changed",
       skill: "Skill",
       agentsMd: "Standing rule",
-      chart: "Score by version",
-      axis: "Share of full marks, %",
+      chart: (rounds) => `Score by ${rounds ? "round" : "version"}`,
+      axis: (rounds, harder) =>
+        `Score by ${rounds ? "round" : "version"}${harder ? " on the harder task" : ""}, % of full marks`,
+      bestOf: (score) => `${score}, best so far`,
+      inUse: (score) => `${score}, result in use`,
       compare: "Compare with",
       compareNone: "None",
       criterion: "Criterion",
       change: "Change",
       outOf: (max) => `of ${max}`,
+      between: "The chart has the results left out here.",
       notAdopted: "not adopted",
       attemptShort: (n) => `Try ${n}`,
       whyNot: "Why not adopted",
       trials: (passed, total, before) =>
         `${passed} of ${total} trials passed${before === undefined ? "" : `, ${before} before`}`,
       trialsPassed: "Trials passed",
-      measured: (trials) =>
+      measured: (rounds, trials) =>
         trials === undefined
           ? "Measured by running it"
-          : `Measured: every version ran the same ${trials} trials`,
+          : `Measured: every ${rounds ? "round" : "version"} ran the same ${trials} trials`,
       byJudges: (kept) => `Scored by ${kept ? "reviewers" : "judges"}`,
       allOpinion: (kept) => `All points are the ${kept ? "reviewers'" : "judges'"} opinion`,
       opinion: (kept, testPossible) =>
         `All points are the ${kept ? "reviewers'" : "judges'"} opinion. ${testPossible ? "No test was run." : "No test could be run."}`,
       sibling: "Checked on another task",
       retest: "Second independent retest",
-      checkPassed: "Passed",
-      checkFailed: "Not passed",
+      checkResult: {
+        sibling: { higher: "Higher", same: "Not worse", lower: "Worse" },
+        retest: { higher: "Higher", same: "Not higher", lower: "Worse" },
+      },
+      blind: "The judges scored without knowing which answer was the new one.",
       causes: "Why points were lost",
       lesson: "What it learned",
       unverified: "not verified",
@@ -223,7 +267,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
     evolution: {
       name: "自进化",
       running: "进行中",
-      outcome: { improved: "已升级", kept: "未改动", rolled_back: "已退回" },
+      outcome: { improved: "已升级", kept: "未改动", rolled_back: "已退回", better: "结果更好" },
       undone: "这次升级后来已撤销，报告保留当时的记录。",
       undoneTag: "已撤销",
       details: "详情",
@@ -232,45 +276,68 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         baseline: "先认真完成一遍任务",
         review: "正在给初版打分，并找出丢分原因",
         optimize: "正在把丢分原因整理成可复用的经验",
-        verify: "正在带着新经验重做，并对两版盲评打分",
+        verify: "正在带着新经验重做，并给两个版本打分",
       },
       result: {
-        improved: (v) =>
-          v === undefined ? "这次考得更好，新版本已保存" : `这次考得更好，已升级到 ${v}`,
+        improved: (harder, v) =>
+          `${harder ? "更难的题考得更好" : "这次考得更好"}，${v === undefined ? "新版本已保存" : `已升级到 ${v}`}`,
         kept: "未作改动",
         noPointsLost: "这次评审没有丢分，未作改动",
         notHigher: (v) => `这次没有考得更好，${staysZh(v)}`,
-        checkWorse: (v) => `本题得分更高，但没有通过检查，${staysZh(v)}`,
+        checkWorse: (kind, v) =>
+          `本题得分更高，但${kind === "retest" ? "再测一次没有提高" : "同类题变差了"}，${staysZh(v)}`,
         notConfirmed: (v) => `提高没有得到确认，${staysZh(v)}`,
+        better: (harder, v) =>
+          `${harder ? "更难的那道题做得更好了" : "你拿到的结果更好了"}，${staysZh(v)}`,
       },
-      score: "盲评总分",
+      notSaved: (check) =>
+        check === undefined
+          ? "这次有效的做法没有保存为经验。"
+          : `这次有效的做法${check === "retest" ? "再测一次没有帮助" : "放到另一道题上没有帮助"}，所以没有保存为经验。`,
+      harder: (title) =>
+        `你自己的结果几乎没有可提高的地方，所以换了一道更难的同类题来考智能体：「${title}」。`,
+      score: "得分",
+      scoreHarder: "更难那道题的得分",
+      gains: "你的结果好在哪里",
+      gainsHarder: "更难那道题好在哪里",
+      was: "之前：",
+      now: "现在：",
       agent: "智能体版本",
       unchanged: "未变",
       skill: "Skill",
       agentsMd: "长期规则",
-      chart: "各版本得分",
-      axis: "得分占满分的比例，%",
+      chart: (rounds) => (rounds ? "各轮得分" : "各版本得分"),
+      axis: (rounds, harder) =>
+        `${harder ? "更难那道题的" : ""}${rounds ? "各轮得分" : "各版本得分"}，占满分的 %`,
+      bestOf: (score) => `${score}（迄今最高）`,
+      inUse: (score) => `${score}（采用的结果）`,
       compare: "对照",
       compareNone: "无",
       criterion: "指标",
       change: "变化",
       outOf: (max) => `满分 ${max}`,
+      between: "这里没有列出的各轮见上图。",
       notAdopted: "未采用",
       attemptShort: (n) => `尝试 ${n}`,
       whyNot: "未采用的原因",
       trials: (passed, total, before) =>
         `${total} 道测试通过 ${passed} 道${before === undefined ? "" : `，原来 ${before} 道`}`,
       trialsPassed: "通过的测试",
-      measured: (trials) =>
-        trials === undefined ? "实测" : `实测：每个版本都跑同样的 ${trials} 道测试`,
+      measured: (rounds, trials) =>
+        trials === undefined
+          ? "实测"
+          : `实测：每${rounds ? "一轮" : "个版本"}都跑同样的 ${trials} 道测试`,
       byJudges: (kept) => `由${kept ? "复核者" : "评委"}打分`,
       allOpinion: (kept) => `得分全部是${kept ? "复核者" : "评委"}的判断`,
       opinion: (kept, testPossible) =>
         `得分全部是${kept ? "复核者" : "评委"}的判断，${testPossible ? "没有运行测试" : "没有可运行的测试"}。`,
       sibling: "换一道同类题检查",
       retest: "第二次独立复测",
-      checkPassed: "通过",
-      checkFailed: "未通过",
+      checkResult: {
+        sibling: { higher: "提高了", same: "没有变差", lower: "变差了" },
+        retest: { higher: "提高了", same: "没有提高", lower: "变差了" },
+      },
+      blind: "评委打分时不知道哪一份是改进后的。",
       causes: "丢分原因",
       lesson: "学到的经验",
       unverified: "未核实",

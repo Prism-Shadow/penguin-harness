@@ -6,7 +6,7 @@
  * reasons in themselves; anything else that kept a version out (two judges who did not agree,
  * say) is only "not confirmed". A value the report does not give stays unknown, never zero.
  */
-import { evolutionVersions } from "@prismshadow/floe";
+import { betterOnly, evolutionVersions } from "@prismshadow/floe";
 import type {
   FloeEvolutionCheck,
   FloeEvolutionProps,
@@ -36,12 +36,18 @@ export interface EvolutionView {
   state: EvolutionState;
   /** The step under way; undefined once the run is over. */
   stage?: EvolutionStage;
-  /** Why nothing was adopted; only when rolled back. */
+  /** Why nothing was adopted; only when rolled back, and then only as far as the scores say. */
   reason?: EvolutionReason;
-  /** The total before and after: after is the adopted version, or the last attempt that was not. */
+  /** The reader has a better result although the Agent stayed as it was. */
+  betterOnly: boolean;
+  /** The entries are rounds the run named itself, not versions of the Agent. */
+  rounds: boolean;
+  /** The total before and after: after is the result in use, or an older run's last attempt. */
   total?: EvolutionScoreline;
   /** The index in `versions` that `total.to` belongs to; 0 when there is only the first. */
   shownIndex: number;
+  /** The index of the result that is in use; differs where an older run shows what it refused. */
+  inUse: number;
   /** The trials the shown version passed, and the first one's count beside it. */
   trials?: { passed: number; before?: number; total: number };
   /**
@@ -88,13 +94,16 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
   const state: EvolutionState = props.phase === "done" ? (props.outcome ?? "running") : "running";
   const total = totalScore(props.scores);
   const versions = evolutionVersions(props, lang);
-  // The last attempt decided a run that was rolled back, and it is the one the check belongs to.
-  const shownIndex = Math.max(
-    0,
-    state === "rolled_back"
-      ? versions.findLastIndex((_, i) => known(total?.values[i]))
-      : versions.findLastIndex((version) => !version.rejected),
-  );
+  // A report that does not name its best result: the last attempt decided a run that was rolled
+  // back, and it is the one the check belongs to.
+  const shownIndex =
+    props.best ??
+    Math.max(
+      0,
+      state === "rolled_back"
+        ? versions.findLastIndex((_, i) => known(total?.values[i]))
+        : versions.findLastIndex((version) => !version.rejected),
+    );
   const from = total?.values[0];
   const to = shownIndex > 0 ? total?.values[shownIndex] : undefined;
   const line: EvolutionScoreline | undefined =
@@ -105,7 +114,15 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
           ...(known(from) ? { from } : {}),
           ...(known(to) ? { to } : {}),
         };
-  const view: EvolutionView = { state, shownIndex, versions, ...(line ? { total: line } : {}) };
+  const view: EvolutionView = {
+    state,
+    shownIndex,
+    inUse: props.best ?? (state === "rolled_back" ? 0 : shownIndex),
+    betterOnly: betterOnly(props),
+    rounds: versions.some(({ round }) => round !== undefined),
+    versions,
+    ...(line ? { total: line } : {}),
+  };
   const { trials } = props;
   const passed = trials?.passed[shownIndex];
   const before = shownIndex > 0 ? trials?.passed[0] : undefined;
@@ -120,15 +137,20 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
   }
   if (props.phase !== "done") view.stage = props.phase;
   if (state === "rolled_back") {
-    view.reason =
-      known(from) && known(to) && to <= from
-        ? "not_higher"
-        : checkHeld(props.check) === false
-          ? "check"
-          : "not_confirmed";
+    // Where the first result stays in use, the rounds after it say whether any scored higher.
+    const reached =
+      props.best === 0 ? Math.max(...(total?.values.filter(known) ?? []), -Infinity) : to;
+    const failed = checkHeld(props.check) === false;
+    if (known(from) && known(reached) && reached <= from) view.reason = "not_higher";
+    else if (failed) view.reason = "check";
+    else if (!view.betterOnly) view.reason = "not_confirmed";
   }
   return view;
 }
+
+/** Which attempt the entry at `index` is, counted among the ones that were turned down. */
+export const attemptNumber = (versions: readonly FloeEvolutionVersion[], index: number): number =>
+  versions.slice(0, index + 1).filter(({ rejected }) => rejected).length;
 
 /** A score as a share of its own maximum, 0 to 100; null when it is unknown. */
 export function shareOf(value: number | null | undefined, max: number): number | null {

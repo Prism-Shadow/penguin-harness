@@ -6,16 +6,21 @@
  * place. "Rolled back" is as plain as "Upgraded", because a run that found nothing to keep is a
  * normal result and not a footnote. Only the colour and the words differ.
  *
- * What the reader needs to believe it stands under it: why nothing was adopted, that every point
- * is an opinion when nothing was measured, the chart, and what the Agent learned. The evidence
+ * Then the gain: the score before and after, and what is better in plain words. What the reader
+ * needs to believe it follows: that every point is an opinion when nothing was measured, the
+ * chart, and what the Agent learned. The evidence
  * (the points, the check, the reasons of earlier attempts, the causes) is one fold away. While the
  * run goes on the same card shows where it stands, and a fact it does not know yet is absent
  * rather than zero. The buttons a report ends with are the card's own foot (`actions`).
  *
+ * The result and the version are two answers. A result can be better and with the reader while the
+ * lesson was not kept; the headline then says both. And the scores can be about a harder task than
+ * the reader's own: each place that shows them says so.
+ *
  * The report is a record: an upgrade that was taken back later (`undone`) is said beside it, and
  * nothing in it is rewritten.
  */
-import { formatChange } from "@prismshadow/floe";
+import { evolutionCheckResult, formatChange, judgedBlind } from "@prismshadow/floe";
 import type { FloeEvolutionProps } from "@prismshadow/floe";
 import type { ReactNode } from "react";
 import { Badge } from "../../../feedback/badge/badge";
@@ -27,7 +32,8 @@ import { useFloeHost, useFloeStrings } from "../host";
 import { Plate } from "../plate";
 import { Change } from "../stat";
 import type { FloeStrings } from "../strings";
-import { EVOLUTION_STAGES, checkHeld, evolutionView } from "./evolution-model";
+import { Gains } from "./gains";
+import { EVOLUTION_STAGES, evolutionView } from "./evolution-model";
 import type { EvolutionState, EvolutionView } from "./evolution-model";
 import { ScoreChart, figure, scoreSeries } from "./score-chart";
 import { ScoreTable } from "./score-table";
@@ -42,18 +48,15 @@ function sentenceOf(
   view: EvolutionView,
   t: FloeStrings["evolution"],
   version: string | undefined,
+  { check, task }: FloeEvolutionProps,
 ): string {
   if (view.state === "running") return t.doing[view.stage ?? "baseline"];
+  if (view.betterOnly) return t.result.better(task !== undefined, version);
   if (view.state === "rolled_back") {
-    const say =
-      view.reason === "not_higher"
-        ? t.result.notHigher
-        : view.reason === "check"
-          ? t.result.checkWorse
-          : t.result.notConfirmed;
-    return say(version);
+    if (view.reason === "check") return t.result.checkWorse(check?.kind ?? "sibling", version);
+    return (view.reason === "not_higher" ? t.result.notHigher : t.result.notConfirmed)(version);
   }
-  if (view.state === "improved") return t.result.improved(version);
+  if (view.state === "improved") return t.result.improved(task !== undefined, version);
   // Full marks say what this review found, not that the answer is beyond question.
   const { total } = view;
   if (view.state === "kept" && total?.from !== undefined && total.from >= total.max) {
@@ -77,25 +80,24 @@ export function EvolutionCard({
   const { lang } = useFloeHost();
   const e = t.evolution;
   const view = evolutionView(props, lang);
-  const { state, total, shownIndex, trials, opinion, versions } = view;
+  const { state, total, shownIndex, trials, opinion, rounds, versions } = view;
   const series = scoreSeries(props.scores, e.score);
   const change =
     total?.from !== undefined && total.to !== undefined
       ? formatChange(total.from, total.to, {}, lang)
       : undefined;
-  const { agent, lesson, check, causes, untested } = props;
-  // One judge may have turned the new version down on this check while the mean of both rose, and
-  // the report does not say so: a run that adopted nothing shows the scores and claims no pass.
-  const held = checkHeld(check);
-  const verdict = held === true && state === "rolled_back" ? undefined : held;
+  const { agent, better, task, lesson, check, causes, untested } = props;
+  const harder = task !== undefined;
+  // The later score counts where its result is in use, whatever became of the version.
+  const holds = state !== "rolled_back" || view.betterOnly;
+  const found = evolutionCheckResult(props);
   // A lesson is something the Agent has: a version that was not adopted left nothing behind.
   const learned = state === "improved" ? lesson : undefined;
   const turnedDown = versions.filter(({ reason }) => reason !== undefined);
   // A run that adopted nothing is decided by the attempt it shows: its reason is part of the
   // outcome, or the check that failed where an older report gives no reason.
-  const decisive = state === "rolled_back" ? versions[shownIndex] : undefined;
-  const checkDecides =
-    state === "rolled_back" && view.reason === "check" && decisive?.reason === undefined;
+  const decisive = holds ? undefined : versions[shownIndex];
+  const checkDecides = view.reason === "check" && decisive?.reason === undefined;
   const reasons = turnedDown.length === 1 && turnedDown[0] === decisive ? [] : turnedDown;
   const checked = check !== undefined && (
     <Fact title={check.kind === "retest" ? e.retest : e.sibling}>
@@ -107,9 +109,17 @@ export function EvolutionCard({
             <span className="font-normal text-fg-muted">{e.outOf(figure(check.max))}</span>
           </span>
         )}
-        {verdict !== undefined && (
-          <Badge tone={verdict ? "success" : "attention"}>
-            {verdict ? e.checkPassed : e.checkFailed}
+        {found !== undefined && (
+          <Badge
+            tone={
+              found === "higher"
+                ? "success"
+                : found === "same" && check.kind === "sibling"
+                  ? "neutral"
+                  : "attention"
+            }
+          >
+            {e.checkResult[check.kind][found]}
           </Badge>
         )}
       </div>
@@ -134,8 +144,8 @@ export function EvolutionCard({
           <Badge size="md">{e.running}</Badge>
         ) : (
           <span className="flex gap-1.5">
-            <Badge size="md" tone={OUTCOME[state]}>
-              {e.outcome[state]}
+            <Badge size="md" tone={view.betterOnly ? "success" : OUTCOME[state]}>
+              {e.outcome[view.betterOnly ? "better" : state]}
             </Badge>
             {undone && <Badge size="md">{e.undoneTag}</Badge>}
           </span>
@@ -145,16 +155,20 @@ export function EvolutionCard({
       {...(actions !== undefined ? { foot: actions } : {})}
     >
       <div data-outcome={state} className="floe-verdict">
-        {sentenceOf(view, e, agent && `v${agent.to}`)}
+        {sentenceOf(view, e, agent && `v${agent.to}`, props)}
       </div>
       {undone && <div>{e.undone}</div>}
+      {view.betterOnly && (
+        <div>{e.notSaved(view.reason === "check" ? check?.kind : undefined)}</div>
+      )}
+      {harder && <div>{e.harder(task)}</div>}
       {decisive?.reason !== undefined && (
         <div>
           {reasons.length > 0 && <span className="mr-3 text-fg-muted">{decisive.name}</span>}
           {decisive.reason}
         </div>
       )}
-      {checkDecides && checked}
+      {checkDecides && !view.betterOnly && checked}
 
       {view.stage !== undefined && (
         <div className="flex flex-col gap-1.5">
@@ -178,12 +192,12 @@ export function EvolutionCard({
         <div data-report className="floe-stats">
           {total !== undefined && (
             <div className="floe-stat">
-              <div className="floe-stat-label">{e.score}</div>
+              <div className="floe-stat-label">{harder ? e.scoreHarder : e.score}</div>
               <div data-figure className="floe-figure text-fg-emphasis">
                 <FromTo
                   {...(total.from !== undefined ? { from: figure(total.from) } : {})}
                   {...(total.to !== undefined ? { to: figure(total.to) } : {})}
-                  stays={state === "rolled_back"}
+                  stays={!holds}
                 />
               </div>
               <div className="floe-stat-change">
@@ -191,7 +205,7 @@ export function EvolutionCard({
                   <Change
                     text={change.text}
                     direction={change.direction}
-                    {...(state !== "rolled_back" || change.direction === "down"
+                    {...(holds || change.direction === "down"
                       ? { good: change.direction === "up" }
                       : {})}
                   />
@@ -223,13 +237,21 @@ export function EvolutionCard({
         </div>
       )}
 
+      {better.length > 0 && <Gains title={harder ? e.gainsHarder : e.gains} gains={better} />}
+
       {opinion !== undefined && total !== undefined && state !== "running" && (
         <div className="floe-note">{e.opinion(state === "kept", opinion.testPossible)}</div>
       )}
 
       {versions.length > 1 && series.length > 0 && (
-        <ScoreChart versions={versions} series={series} />
+        <ScoreChart
+          versions={versions}
+          series={series}
+          inUse={view.inUse}
+          title={e.axis(rounds, harder)}
+        />
       )}
+      {checkDecides && view.betterOnly && checked}
       {learned !== undefined && (
         <Fact title={e.lesson}>
           <div className="flex flex-wrap items-baseline gap-x-2">
@@ -253,9 +275,11 @@ export function EvolutionCard({
               series={series}
               shownIndex={shownIndex}
               kept={state === "kept"}
+              rounds={rounds}
               {...(props.trials !== undefined ? { trials: props.trials } : {})}
             />
           )}
+          {scored && judgedBlind(props) && <div className="floe-note">{e.blind}</div>}
           {reasons.length > 0 && (
             <Fact title={e.whyNot}>
               {reasons.map(({ name, reason }) => (

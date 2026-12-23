@@ -1625,6 +1625,26 @@ export const en: GalleryStrings = {
         "Each way a run can end, and how it looks while it goes on. The scores are made up for this board, not from a real run.",
       improved: "Upgraded",
       undone: "Upgraded, and undone later",
+      rounds: "Six rounds, the best confirmed at last",
+      roundsBetterOnly: "A better result, but the version stays",
+      roundsHarder: "Nothing to improve in the reader's own result: a harder task",
+      roundsNone: "Four rounds without a confirmed gain",
+      round: (n: number) => (n === 0 ? "First" : `Round ${n}`),
+      roundLost: (score: number, best: number) => `Scored ${score}, against ${best} before it`,
+      roundRefused: "Two fresh judges did not both find it better",
+      harderTask: "Severance for a manager who moved cities",
+      better: [
+        {
+          what: "Amount owed",
+          before: "Used the statewide floor and came to $6,000.",
+          after: "Uses the higher city rule and comes to $7,500, with the rule named.",
+        },
+        {
+          what: "Next steps",
+          before: "One sentence that a payment is due.",
+          after: "Who approves, who pays and by when, and what to do if the clerk objects.",
+        },
+      ],
       rolledBack: "The score did not rise: rolled back",
       rolledBackReasons: [
         "Scored 58, against 62 without the lesson",

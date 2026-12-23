@@ -100,7 +100,7 @@ const ElementNode = memo(function ElementNode({
   const Markdown = useFloeMarkdown();
   const { scope } = useFloeScope();
   const { lang } = useFloeHost();
-  const resolved = resolveProps(node, scope);
+  const resolved = resolveProps(node, scope, lang);
   if (resolved.hidden) return null;
   // A block takes its place once its tag is whole, so its head never rewrites itself; a chart may
   // draw what it has, since its plot keeps one height. A report is long to write: its plate says
@@ -245,8 +245,9 @@ function Report({
   ...props
 }: FloePropsMap["Evolution"] & { busy: boolean; buttons: readonly FloeElement[] }) {
   const { scope } = useFloeScope();
+  const { lang } = useFloeHost();
   const shown = buttons.flatMap((node) => {
-    const { props: button, hidden } = resolveProps(node, scope);
+    const { props: button, hidden } = resolveProps(node, scope, lang);
     return hidden || button === null
       ? []
       : [{ id: node.id, ...(button as FloePropsMap["Button"]) }];
@@ -315,9 +316,10 @@ function GridCell({ node }: { node: FloeNode }) {
 
 function TabsNode({ node }: { node: FloeElement }) {
   const { scope } = useFloeScope();
+  const { lang } = useFloeHost();
   const panels = node.children.flatMap((child) => {
     if (child.kind !== "element" || child.name !== "Tab") return [];
-    const { props, hidden } = resolveProps(child, scope);
+    const { props, hidden } = resolveProps(child, scope, lang);
     if (hidden || props === null) return [];
     return [
       {

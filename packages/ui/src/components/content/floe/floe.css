@@ -381,6 +381,43 @@
   /* The version never stands alone on a second line. */
   text-wrap: balance;
 }
+/* What is better, one thing a row: its name, how it was, how it is now. */
+.floe-gains {
+  display: grid;
+  gap: calc(var(--ui-space-unit) * 2);
+  border-top: 1px solid var(--ui-line-muted);
+  padding-top: calc(var(--ui-space-unit) * 3);
+}
+.md-body .floe-gains ul,
+.floe-gains ul {
+  display: grid;
+  gap: calc(var(--ui-space-unit) * 2.5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.md-body .floe-gains li,
+.floe-gains li {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: calc(var(--ui-space-unit) * 0.5) calc(var(--ui-space-unit) * 4);
+  margin: 0;
+}
+.floe-gain-what {
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-gain-now {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: calc(var(--ui-space-unit) * 1.5);
+}
+@container (max-width: 40rem) {
+  .md-body .floe-gains li,
+  .floe-gains li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .floe-stages {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -415,6 +452,18 @@
 /* The one that holds for the whole table is read before its figures. */
 .floe-table-group[data-whole] {
   color: var(--ui-fg);
+}
+/* A criterion keeps room for a few characters a line; a longer word breaks before the table grows. */
+.floe-table-name {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--ui-space-unit) * 2);
+  min-width: 4.5rem;
+  overflow-wrap: anywhere;
+}
+/* While a column can still be left out, a whole word counts for more than the column. */
+[data-can-drop] .floe-table-name {
+  overflow-wrap: break-word;
 }
 .floe-fact > .floe-stat-label {
   padding-top: 0.1em;
@@ -456,6 +505,13 @@
   margin-bottom: 0;
 }
 
+/* Beside an open panel the table's text is small, so that a long word keeps its line. */
+@container (max-width: 18rem) {
+  .md-body .floe-table :is(th, td),
+  .floe-table :is(th, td) {
+    font-size: var(--ui-text-small-size);
+  }
+}
 @container (max-width: 26rem) {
   /* The heading over a count of trials already says how many there are. */
   .floe-table-of {

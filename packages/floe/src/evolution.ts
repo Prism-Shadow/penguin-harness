@@ -6,6 +6,7 @@ import type { AttrReader } from "./attr-reader.js";
 import { formatChange, formatFigure } from "./format.js";
 import type {
   FloeEvolutionCheck,
+  FloeEvolutionGain,
   FloeEvolutionLesson,
   FloeEvolutionOutcome,
   FloeEvolutionPhase,
@@ -54,9 +55,13 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
   const agent = rowOf(read.value("agent"));
   const versions = listOf(read.value("versions")).flatMap((name) => textOf(name) ?? []);
   const scores = listOf(read.value("scores")).flatMap((item) => scoreOf(item, versions.length));
+  const best = versions.indexOf(textOf(read.value("best")) ?? "");
+  const { task } = read.text("task", "task");
+  const better = listOf(read.value("better")).flatMap(gainOf);
   const written = read.value("rejected");
+  // A report that names its best result says of every other what became of it.
   const rejected =
-    written === undefined
+    written === undefined && best < 0
       ? inferRejected(phase, outcome, versions.length).map((index) => ({ index }))
       : listOf(written).flatMap((item) => rejectedOf(item, versions));
   const reasons = Object.fromEntries(
@@ -79,11 +84,14 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
     phase,
     versions,
     scores,
+    better,
     causes,
     rejected: rejected.map(({ index }) => index),
     ...known({
       outcome: phase === "done" ? outcome : undefined,
       agent: from !== undefined && to !== undefined ? { from, to } : undefined,
+      best: best < 0 ? undefined : best,
+      task,
       reasons: Object.keys(reasons).length > 0 ? reasons : undefined,
       trials,
       check,
@@ -91,6 +99,14 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
       untested: untested !== undefined && untested > 0 ? untested : undefined,
     }),
   };
+}
+
+function gainOf(item: FloeValue): FloeEvolutionGain[] {
+  const row = rowOf(item);
+  const [what, before, after] = [textOf(row?.what), textOf(row?.before), textOf(row?.after)];
+  return what === undefined || before === undefined || after === undefined
+    ? []
+    : [{ what, before, after }];
 }
 
 interface Rejected {
@@ -174,8 +190,12 @@ const ATTEMPT: Record<FloeLang, (n: number) => string> = {
   zh: (n) => `第 ${n} 次尝试`,
 };
 
+/** `V2` only counts; any other name is what the run calls it, and the reader knows it by that. */
+const COUNTED = /^v\d+$/i;
+
 /**
- * What to call each entry of `versions`. The first was scored on the version the Agent was at, and
+ * What to call each entry of `versions`. A name the run gave is kept, whatever became of the round.
+ * Entries that are only counted are named by what they are to the Agent. The first was scored on the version the Agent was at, and
  * an adopted one is the version the Agent moved to; both carry the Agent's own number, the only
  * number there is. Anything else never became a version, so it is an attempt. A report that does
  * not give the Agent's version keeps the names it wrote.
@@ -183,38 +203,85 @@ const ATTEMPT: Record<FloeLang, (n: number) => string> = {
 export function evolutionVersions(
   props: Pick<
     FloeEvolutionProps,
-    "agent" | "outcome" | "phase" | "reasons" | "rejected" | "versions"
+    "agent" | "best" | "outcome" | "phase" | "reasons" | "rejected" | "versions"
   >,
   lang: FloeLang,
 ): FloeEvolutionVersion[] {
-  const { agent, outcome, phase, versions } = props;
-  // A run that was rolled back adopted nothing, whatever it lists.
-  const rejected = versions.map(
-    (_, i) => i > 0 && (outcome === "rolled_back" || props.rejected.includes(i)),
-  );
-  const adopted = phase === "done" && outcome === "improved" ? rejected.lastIndexOf(false) : 0;
-  return versions.map((written, i) => ({
-    name:
-      i > 0 && i !== adopted
-        ? ATTEMPT[lang](i)
-        : agent === undefined
-          ? written
-          : `v${i === 0 ? agent.from : agent.to}`,
-    adopted: i === adopted && i > 0,
-    rejected: rejected[i]!,
-    ...known({ reason: rejected[i] ? props.reasons?.[i] : undefined }),
-  }));
+  const { agent, best, outcome, phase, versions } = props;
+  // An older run that was rolled back adopted nothing, whatever it lists.
+  const none = best === undefined && outcome === "rolled_back";
+  const rejected = versions.map((_, i) => i > 0 && (none || props.rejected.includes(i)));
+  const adopted =
+    phase === "done" && outcome === "improved" ? (best ?? rejected.lastIndexOf(false)) : 0;
+  const counted = (i: number, written: string): string =>
+    i > 0 && i !== adopted
+      ? ATTEMPT[lang](i)
+      : agent === undefined
+        ? written
+        : `v${i === 0 ? agent.from : agent.to}`;
+  return versions.map((written, i) => {
+    const named = !COUNTED.test(written);
+    const number = named ? /\d+/.exec(written)?.[0] : undefined;
+    return {
+      name: named ? written : counted(i, written),
+      adopted: i === adopted && i > 0,
+      rejected: rejected[i]!,
+      ...known({
+        round: number === undefined ? undefined : Number(number),
+        reason: rejected[i] ? props.reasons?.[i] : undefined,
+      }),
+    };
+  });
 }
 
-/** The first and the deciding total: the adopted version's, or the last attempt's. */
+/**
+ * The run found a result that is better, confirmed it and gave it to the reader, and still the
+ * Agent stayed as it was: the result and the lesson are decided separately.
+ */
+export const betterOnly = ({ phase, outcome, best = 0, rejected }: FloeEvolutionProps): boolean =>
+  phase === "done" && outcome === "rolled_back" && best > 0 && !rejected.includes(best);
+
+/** The first and the deciding total: that of the result in use, or in an older report the last. */
 export function evolutionTotal(
   props: FloeEvolutionProps,
 ): { from: number; to: number; max: number } | null {
   const total = props.scores.find((score) => score.total);
   const from = total?.values[0];
-  const last = total?.values.findLast((value) => value !== null);
+  const last =
+    props.best === undefined
+      ? total?.values.findLast((value) => value !== null)
+      : total?.values[props.best];
   if (total === undefined || typeof from !== "number" || typeof last !== "number") return null;
   return { from, to: last, max: total.max };
+}
+
+/** How a check came out, said by its two figures alone: "passed" would read as a mark of its own. */
+export type FloeCheckResult = "higher" | "same" | "lower";
+
+/**
+ * What a report may say of its check; undefined without both figures. A run that adopted nothing
+ * although the check held says none: one judge may have found the new version worse on it, and
+ * the report holds only the mean of both.
+ */
+export function evolutionCheckResult(props: FloeEvolutionProps): FloeCheckResult | undefined {
+  const { from, to, kind } = props.check ?? {};
+  if (from === undefined || to === undefined) return undefined;
+  const result = to > from ? "higher" : to < from ? "lower" : "same";
+  const held = result === "higher" || (result === "same" && kind === "sibling");
+  return held && props.outcome === "rolled_back" ? undefined : result;
+}
+
+/**
+ * Whether judges gave points without knowing which version wrote what: once a new version was
+ * held against the old one, on every criterion that no trial measured. A run that lost no points
+ * has reviewers of one answer and nothing to compare.
+ */
+export function judgedBlind({ phase, outcome, scores }: FloeEvolutionProps): boolean {
+  if (phase !== "done" || (outcome !== "improved" && outcome !== "rolled_back")) return false;
+  const criteria = scores.filter(({ total }) => !total);
+  return criteria.length === 0
+    ? scores.length > 0
+    : criteria.some(({ measured, unverified }) => !measured && !unverified);
 }
 
 /** The check fell although the task itself did not: the other reason a version is not adopted. */
@@ -231,13 +298,13 @@ const RUNNING: Record<FloeLang, Record<Exclude<FloeEvolutionPhase, "done">, stri
     baseline: "Self-evolution is running: doing the task as the Agent does it today.",
     review: "Self-evolution is running: scoring the first answer.",
     optimize: "Self-evolution is running: turning the lost points into a lesson.",
-    verify: "Self-evolution is running: testing the new version blind.",
+    verify: "Self-evolution is running: redoing the task and comparing both versions.",
   },
   zh: {
     baseline: "自进化进行中：先按现在的水平完成任务。",
     review: "自进化进行中：正在给初版评分。",
     optimize: "自进化进行中：把丢分的原因总结成经验。",
-    verify: "自进化进行中：正在盲测新版本。",
+    verify: "自进化进行中：正在带着经验重做，并比较两个版本。",
   },
 };
 
@@ -247,8 +314,11 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
   const zh = lang === "zh";
   const total = evolutionTotal(props);
   const points = (value: number): string => formatFigure(value, {}, lang);
+  // Where the first result is still the one in use, there is one score and no way it went.
   const scores =
-    total === null ? "" : `${points(total.from)} → ${points(total.to)} / ${points(total.max)}`;
+    total === null
+      ? ""
+      : `${points(total.from)}${props.best === 0 ? "" : ` → ${points(total.to)}`} / ${points(total.max)}`;
   const inside = scores === "" ? "" : zh ? `（${scores}）` : ` (${scores})`;
   const { from, to } = props.agent ?? {};
   const stays =
@@ -272,13 +342,31 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
         : `It scored higher this time${rise}.${version}`;
     }
     case "rolled_back": {
+      if (betterOnly(props)) {
+        const lost = worseOnCheck(props)
+          ? zh
+            ? "这次有效的做法放到另一道题上没有帮助，没有保存。"
+            : " What worked here did not help on another task, so it was not saved."
+          : "";
+        const better =
+          props.task === undefined
+            ? zh
+              ? "你拿到的结果更好了"
+              : "You have a better result"
+            : zh
+              ? "更难的那道题做得更好了"
+              : "The harder task went better";
+        return zh ? `${better}${inside}。${stays}${lost}` : `${better}${inside}.${stays}${lost}`;
+      }
       if (worseOnCheck(props)) {
+        const again = props.check?.kind === "retest";
         return zh
-          ? `本题得分更高${inside}，但没有通过检验题。${stays}`
-          : `It scored higher here${inside} but did not pass the check.${stays}`;
+          ? `本题得分更高${inside}，但${again ? "再测一次变低了" : "同类题变差了"}。${stays}`
+          : `It scored higher here${inside} but lower ${again ? "when tested again" : "on a similar task"}.${stays}`;
       }
       // With two judges a run can be refused although the mean rose and the check held.
-      if (total !== null && total.to > total.from) {
+      const totals = props.scores.find((score) => score.total)?.values ?? [];
+      if (total !== null && Math.max(...totals.map((value) => value ?? 0)) > total.from) {
         return zh
           ? `提高没有得到确认${inside}。${stays}`
           : `The gain was not confirmed${inside}.${stays}`;

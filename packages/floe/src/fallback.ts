@@ -4,7 +4,12 @@
  * control its current value) and nothing reads like markup.
  */
 import { FLOE_NAMES } from "./catalog.js";
-import { evolutionSentence, evolutionVersions } from "./evolution.js";
+import {
+  evolutionCheckResult,
+  evolutionSentence,
+  evolutionVersions,
+  judgedBlind,
+} from "./evolution.js";
 import { answerText, fieldsIn, type FloeField } from "./form.js";
 import { formatChange, formatFigure, UNKNOWN } from "./format.js";
 import { detectLang } from "./lang.js";
@@ -54,7 +59,15 @@ const WORDS = {
     criterion: "Criterion",
     change: "Change",
     notAdopted: "not adopted",
+    task: (title: string) =>
+      `Your own result had next to nothing left to improve, so a harder task was scored: “${title}”.`,
+    better: "What is better",
     check: { sibling: "Another task of the same kind", retest: "The same task again" },
+    checked: {
+      sibling: { higher: "higher", same: "not worse", lower: "worse" },
+      retest: { higher: "higher", same: "not higher", lower: "worse" },
+    },
+    blind: "The judges scored without knowing which answer was the new one.",
     causes: "Why points were lost",
     skill: "Saved as the Skill",
     agentsMd: "Saved in AGENTS.md",
@@ -85,7 +98,15 @@ const WORDS = {
     criterion: "评分项",
     change: "变化",
     notAdopted: "未采用",
+    task: (title: string) =>
+      `你自己的结果几乎没有可提高的地方，所以打分的是一道更难的同类题：「${title}」。`,
+    better: "哪里更好了",
     check: { sibling: "同类检验题", retest: "同题重测" },
+    checked: {
+      sibling: { higher: "提高了", same: "没有变差", lower: "变差了" },
+      retest: { higher: "提高了", same: "没有提高", lower: "变差了" },
+    },
+    blind: "评委打分时不知道哪一份是改进后的。",
     causes: "丢分原因",
     skill: "已保存为 Skill",
     agentsMd: "已写入 AGENTS.md",
@@ -384,9 +405,10 @@ class Writer {
 
   private evolution(props: FloeEvolutionProps): string {
     const { words } = this;
-    const { scores, trials, check, causes, lesson, untested } = props;
+    const { scores, trials, better, task, check, causes, lesson, untested } = props;
     const versions = evolutionVersions(props, this.lang);
-    const last = versions.length - 1;
+    // The version the change is measured to; the first when no other is in use.
+    const last = props.best ?? versions.length - 1;
     // A run that kept its version had reviewers and no judges.
     const kept = props.outcome === "kept";
     // Only a row marked as measured is: with none, one line over the table says that every point is
@@ -445,6 +467,12 @@ class Writer {
               ];
             }),
           );
+    const gains =
+      better.length === 0
+        ? ""
+        : `${words.better}${words.colon.trimEnd()}\n\n${better
+            .map(({ what, before, after }) => `- ${what}${words.colon}${before} → ${after}`)
+            .join("\n")}`;
     const turnedDown = versions.flatMap(({ name, reason }) =>
       reason === undefined ? [] : [`- ${name}${words.colon}${reason}`],
     );
@@ -452,10 +480,11 @@ class Writer {
       turnedDown.length === 0
         ? ""
         : `${words.reasons}${words.colon.trimEnd()}\n\n${turnedDown.join("\n")}`;
+    const result = evolutionCheckResult(props);
     const checked =
       check === undefined || (check.from === undefined && check.to === undefined)
         ? ""
-        : `${words.check[check.kind]}${check.name === undefined ? "" : words.note(check.name)}${words.colon}${this.figure(check.from ?? null, {})} → ${this.figure(check.to ?? null, {})} / ${this.figure(check.max, {})}`;
+        : `${words.check[check.kind]}${check.name === undefined ? "" : words.note(check.name)}${words.colon}${this.figure(check.from ?? null, {})} → ${this.figure(check.to ?? null, {})} / ${this.figure(check.max, {})}${result === undefined ? "" : words.note(words.checked[check.kind][result])}`;
     const why =
       causes.length === 0
         ? ""
@@ -466,8 +495,11 @@ class Writer {
         : `${lesson.kind === "skill" ? words.skill : words.agentsMd}${lesson.name === undefined ? "" : ` \`${lesson.name}\``}${lesson.summary === undefined ? "" : `${words.colon}${lesson.summary}`}`;
     return paragraphs(
       bold(evolutionSentence(props, this.lang)),
+      task === undefined ? "" : words.task(task),
+      gains,
       table === "" || scores.length === 0 || tested ? "" : words.allOpinion(kept),
       table,
+      table !== "" && judgedBlind(props) ? words.blind : "",
       reasons,
       checked,
       why,

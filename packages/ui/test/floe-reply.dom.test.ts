@@ -212,6 +212,76 @@ describe("the buttons a self-evolution report ends with", () => {
   });
 });
 
+describe("a self-evolution report in rounds", () => {
+  const rounds = (rest: string) =>
+    `<Evolution phase="done" versions={["First", "Round 1"]} best="Round 1" scores={[{ name: "Total", values: [60, 88], max: 100, total: true }]} ${rest} />`;
+  const better = `better={[{ what: "Floor", before: "two thirds", after: "one half" }]}`;
+
+  it("says that the result is better and the reader's, and apart from it that the lesson was not kept", async () => {
+    await reply(
+      rounds(
+        `outcome="rolled_back" agent={{ from: 4, to: 4 }} ${better} check={{ from: 80, to: 64 }}`,
+      ),
+    );
+    const text = page().textContent!;
+    expect(text).toContain("You have a better result; the Agent stays on v4");
+    expect(text).toContain("did not help on another task");
+    expect(text).not.toContain("Rolled back");
+    // The gain comes before the reasons of the version: score, words, chart.
+    expect(text.indexOf("88")).toBeLessThan(text.indexOf("two thirds"));
+    expect(text.indexOf("one half")).toBeLessThan(text.indexOf("Score by round"));
+  });
+
+  it("keeps the first result, the one in use and the change where all rounds have no room", async () => {
+    const values = [4, 98, 65, 67, 85, 89, 96];
+    const names = values.map((_, i) => (i === 0 ? "First" : `Round ${i}`));
+    const heads = async (count: number, width: number) => {
+      const box = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, 0, width, 200));
+      // A layout: each column of the table as it is drawn takes 50 px.
+      const table = vi
+        .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+        .mockImplementation(function (this: HTMLElement) {
+          return this.querySelectorAll("thead th").length * 50;
+        });
+      try {
+        await reply(
+          `<Evolution phase="done" outcome="improved" versions={${JSON.stringify(names.slice(0, count))}} best="${names[count - 1]}" scores={[{ name: "Total", values: ${JSON.stringify(values.slice(0, count))}, max: 100, total: true }]} />`,
+        );
+        await openDetails();
+        return [...page().querySelectorAll(".floe-table thead th")].map((el) => el.textContent);
+      } finally {
+        await unmountAll();
+        box.mockRestore();
+        table.mockRestore();
+      }
+    };
+    expect(await heads(7, 736)).toEqual(["Criterion", ...names, "Change"]);
+    expect(await heads(7, 334)).toEqual(["Criterion", "First", "Round 6", "Change"]);
+    expect(await heads(3, 334)).toEqual(["Criterion", "First", "Round 1", "Round 2", "Change"]);
+    expect(await heads(3, 240)).toEqual(["Criterion", "First", "Round 2", "Change"]);
+  });
+
+  it("calls its line the best so far only while no refused result stands above it", async () => {
+    const run = (values: string) =>
+      `<Evolution phase="done" outcome="rolled_back" versions={["First", "Round 1", "Round 2"]} best="First" scores={[{ name: "Total", values: ${values}, max: 100, total: true }]} />`;
+    await reply(run("[70, 60, 65]"));
+    expect(page().textContent).toContain("Total, best so far");
+    await unmountAll();
+    await reply(run("[70, 90, 65]"));
+    expect(page().textContent).not.toContain("best so far");
+  });
+
+  it("names the harder task, and never calls its score the reader's", async () => {
+    await reply(rounds(`outcome="improved" task="A clerk in Suzhou" ${better}`));
+    const text = page().textContent!;
+    expect(text).toContain("harder task: A clerk in Suzhou");
+    expect(text).toContain("Score by round on the harder task");
+    expect(text).not.toContain("in your result");
+  });
+});
+
 describe("what a self-evolution report says about its scores", () => {
   const report = (more: string) =>
     `<Evolution phase="done" outcome="improved" agent={{ from: 1, to: 2 }} versions={["V1", "V2", "V3"]} scores={[
@@ -243,6 +313,30 @@ describe("what a self-evolution report says about its scores", () => {
     expect(page().textContent).not.toContain("It scored 17");
     await openDetails();
     expect(page().textContent).toContain("Attempt 1It scored 17");
+  });
+
+  it("explains blind judging in the details, only where versions were compared", async () => {
+    const run = (outcome: string) =>
+      `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[{ name: "Total", values: [66, 100], max: 100, total: true }]} />`;
+    for (const outcome of ["improved", "rolled_back"]) {
+      await reply(run(outcome));
+      expect(page().textContent).not.toMatch(/blind|without knowing/i);
+      await openDetails();
+      expect(page().textContent).toContain("without knowing which answer");
+      await unmountAll();
+    }
+    await reply(run("kept"));
+    await openDetails();
+    expect(page().textContent).not.toMatch(/blind|without knowing/i);
+  });
+
+  it("says a check that held at a low score is not worse, not that it passed", async () => {
+    await reply(
+      report(`check={{ name: "Other task", from: 33.3, to: 33.3, max: 100, kind: "sibling" }}`),
+    );
+    await openDetails();
+    expect(page().textContent).toContain("Not worse");
+    expect(page().textContent).not.toContain("Passed");
   });
 
   it("keeps what trials measured apart from what judges decided", async () => {
@@ -362,36 +456,26 @@ describe("the chart of a self-evolution report", () => {
     }
   });
 
-  it("draws no line two attempts share, whether they lie near each other or tie", async () => {
+  it("keeps the line of the best result level through weaker rounds, and every round's point", async () => {
     const box = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 0, 600, 200));
     try {
-      for (const [old, first, second] of [
-        [79.4, 65.8, 55.7],
-        [91, 74.3, 74.3],
-        [60, 74.3, 90],
-      ] as const) {
-        await reply(
-          `<Evolution phase="done" outcome="rolled_back" versions={["V1", "V2", "V3"]} scores={[{ name: "Total", values: [${old}, ${first}, ${second}], max: 100, total: true }]} />`,
-        );
-        const lines = [...page().querySelectorAll('[data-score="Total"] [data-part="series"]')].map(
-          (line) =>
-            [...line.getAttribute("d")!.matchAll(/[ML]([\d.]+),([\d.]+)/g)].map(([, x, y]) => [
-              Number(x),
-              Number(y),
-            ]),
-        );
-        const upright = lines.filter(([a, b]) => a![0] === b![0]);
-        const level = lines.filter(([a, b]) => a![1] === b![1]);
-        // One level for the version both are held against, and one line in each attempt's column.
-        expect([lines.length, level.length, upright.length]).toEqual([3, 1, 2]);
-        expect(upright[0]![0]![0]).not.toBe(upright[1]![0]![0]);
-        for (const [foot] of upright) expect(foot![1]).toBe(level[0]![0]![1]);
-        const drawn = drawnShares("Total");
-        [old, first, second].forEach((value, i) => expect(drawn[i]).toBeCloseTo(value, 5));
-        await unmountAll();
-      }
+      const totals = [4.3, 97.9, 64.9, 66.9, 85.2, 89.4, 97.9];
+      const names = ["First", ...[1, 2, 3, 4, 5, 6].map((n) => `Round ${n}`)];
+      await reply(
+        `<Evolution phase="done" outcome="improved" agent={{ from: 1, to: 2 }} versions={${JSON.stringify(names)}} best="Round 6" rejected={["Round 2", "Round 3"]} scores={[{ name: "Total", values: ${JSON.stringify(totals)}, max: 100, total: true }]} />`,
+      );
+      const lines = page().querySelectorAll('[data-score="Total"] [data-part="series"]');
+      expect(lines).toHaveLength(1);
+      const heights = [...lines[0]!.getAttribute("d")!.matchAll(/[ML][\d.]+,([\d.]+)/g)].map(
+        (match) => Number(match[1]),
+      );
+      // The page's y grows downwards.
+      heights.slice(1).forEach((y, i) => expect(y).toBeLessThanOrEqual(heights[i]!));
+      const drawn = drawnShares("Total");
+      expect(drawn).toHaveLength(totals.length);
+      totals.forEach((value, i) => expect(drawn[i]).toBeCloseTo(value, 5));
     } finally {
       box.mockRestore();
     }
