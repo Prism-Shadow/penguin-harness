@@ -23,6 +23,8 @@ const lines = [
   'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
   'export { spring, type SpringPreset } from "./lib/spring"',
   'export { formatTokenCount } from "./lib/format"',
+  // For an app that gives a page its new width in one step: the message box's row takes its words then.
+  'export { fitPromptInputDetails } from "./lib/prompt-input-layout"',
   // Presence and the kit's motion timing, for an app's own Web Animations: the spring tokens read
   // once from the live theme (`timingOf`), the reduced-motion test.
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',

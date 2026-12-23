@@ -438,10 +438,27 @@
   .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
+  /* Beside the rail a conversation's title has more room: it starts at the row's buttons. The bar
+     that is asked for its width (`@container/session-toolbar`) has that room too, so the figures of
+     a run stand there as soon as they fit; what is in the bar stays where the row's rules put it. */
+  .ui-shell[data-page-beside="rail"] [data-session-toolbar] {
+    --title-start: max(var(--sidebar-width-icon), var(--shell-nav-end));
+    --title-room: calc(var(--shell-bar-start) - var(--title-start));
+    margin-inline-start: calc(var(--title-start) - var(--sidebar-width-icon));
+    &::before {
+      margin-inline-start: var(--title-room);
+    }
+    > [data-fold-title] {
+      position: relative;
+      inset-inline-start: var(--title-room);
+      margin-inline-end: var(--title-room);
+    }
+  }
   .ui-shell[data-column-next]
     [data-page-wait]
     > [data-pane]:not([data-stands])
     :is(.pk-page-bar-row, [data-top-row]) {
+    --title-room: 0px;
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
   /* A full page has no sidebar and no buttons on its row but the traffic lights. */
