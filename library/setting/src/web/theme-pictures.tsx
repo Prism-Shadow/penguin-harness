@@ -130,7 +130,10 @@ export function ModePicture({
   if (mode !== "system") return <WindowPicture {...look} dark={mode === "dark"} small />;
   return (
     <>
-      <WindowPicture {...look} dark={false} small />
+      {/* Each half ends where the other begins, so neither shines through at the other's corners. */}
+      <span className="absolute inset-0 [clip-path:inset(0_49%_0_0)]">
+        <WindowPicture {...look} dark={false} small />
+      </span>
       <span className="absolute inset-0 [clip-path:inset(0_0_0_50%)]">
         <WindowPicture {...look} dark small />
       </span>

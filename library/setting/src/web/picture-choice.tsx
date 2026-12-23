@@ -1,7 +1,7 @@
 /**
  * A choice made by its picture: a theme, light or dark, a typeface. One radio group, so it is one
  * tab stop and the arrow keys move the choice, with a picture and a name to each option. The radio
- * itself covers the whole option and is not drawn; what it says is drawn by the picture's ring and
+ * itself is as large as the whole option and is not drawn; what it says is drawn by the picture's ring and
  * the weight of the name, so the chosen one is not told by colour alone.
  */
 import { useId, type ReactNode } from "react";
@@ -55,18 +55,18 @@ export function PictureChoice({
 }) {
   const id = useId();
   return (
-    <label className="relative flex min-w-0 flex-col items-center gap-2 text-center text-sm">
+    <label className="group/choice relative flex min-w-0 flex-col items-center gap-2 text-center text-sm">
       <RadioGroupItem
         value={value}
         aria-labelledby={id}
-        className="absolute inset-0 z-1 aspect-auto size-full rounded-lg opacity-0 after:hidden"
+        className="absolute inset-0 aspect-auto size-full rounded-lg opacity-0 after:hidden"
       />
       <span
         aria-hidden
         className={cn(
           "relative block w-full overflow-hidden rounded-lg ring-1 ring-foreground/15 outline-ring",
           "transition-shadow duration-(--duration-state) ease-(--ease-out)",
-          "peer-hover:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6",
+          "group-hover/choice:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6",
           "peer-data-checked:ring-2 peer-data-checked:ring-primary peer-data-checked:ring-offset-2 peer-data-checked:ring-offset-card",
           className,
         )}

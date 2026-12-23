@@ -117,7 +117,10 @@ function Ground({ stuck }: { stuck: boolean }) {
       data-sticky-head=""
       data-stuck={stuck ? "" : undefined}
       className="absolute -inset-x-px top-0 isolate hidden h-[32px] bg-background [@media(min-height:640px)]:data-stuck:block"
-    />
+    >
+      {/* The tone a Settings page stands on (settings-route.tsx). */}
+      <div className="absolute inset-0 bg-surface/40" />
+    </div>
   );
 }
 
@@ -144,8 +147,9 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       </div>
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @lg:my-1.5 @lg:me-1.5 @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
-          !wallpaper && "bg-background",
+          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @lg:my-1.5 @lg:me-1.5",
+          // Over a wallpaper the page is the picture itself, up to the sidebar's edge.
+          !wallpaper && "bg-background @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
         )}
       >
         {/* Up from the message box, as in a conversation; what does not fit is left out whole. */}
