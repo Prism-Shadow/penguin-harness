@@ -436,7 +436,8 @@ function MessageScrollerFrame({
 }: MessageScrollerFrameProps) {
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
-  const composedRef = useComposedRefs(ref, stuckRef)
+  const pointedRef = usePointedRow<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef, pointedRef)
   return (
     <div
       data-slot="message-scroller"
