@@ -124,7 +124,7 @@ describe("a plugin offered to an Agent made before it", () => {
     await page();
     expect(offered()).toBe(true);
     expect(document.body.textContent).toContain("adds the Charts skill to this Agent");
-    expect(document.body.textContent).toContain("from your next conversation on");
+    expect(document.body.textContent).toContain("for new conversations");
     expect(writes()).toEqual([]);
   });
 
@@ -141,7 +141,7 @@ describe("a plugin offered to an Agent made before it", () => {
 
   it("on a new chat page it works in the conversation about to start", async () => {
     const { toasts } = await page("old", { begun: false });
-    expect(document.body.textContent).not.toContain("next conversation");
+    expect(document.body.textContent).not.toContain("new conversations");
     await click(button("Add"));
     await settle();
     expect(toasts()).toContain("Added Charts to Helper");

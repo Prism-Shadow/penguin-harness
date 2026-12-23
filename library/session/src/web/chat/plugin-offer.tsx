@@ -143,7 +143,7 @@ function Offer({
       }}
       action={{ label: words.add, busy: answer === "adding", onClick: () => void add() }}
     >
-      {offer.words.promise()} {words.adds(title, begun)}
+      {words.line(offer.words.promise(), title, begun)}
     </Notice>
   );
 }

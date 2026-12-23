@@ -5524,8 +5524,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalPluginMissing: "Goal mode needs the goal plugin: install it on this Agent to start a goal.",
     goalPluginInstall: "Install on this Agent",
     pluginOffer: {
-      adds: (title: string, begun: boolean): string =>
-        `This adds the ${title} skill to this Agent${begun ? ", from your next conversation on" : ""}.`,
+      line: (promise: string, title: string, begun: boolean): string =>
+        `${promise} This adds the ${title} skill to this Agent${begun ? ", for new conversations" : ""}.`,
       add: "Add",
       notNow: "Not now",
       added: (title: string, agent: string, begun: boolean): string =>

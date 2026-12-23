@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** feat
 - **Scope:** `floe`, `web`, `server`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2410](https://github.com/Prism-Shadow/penguin-harness/pull/2410)
 
 [中文版](2026-12-23-floe-existing-agents.zh.md)
 

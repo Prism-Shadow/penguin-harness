@@ -5830,8 +5830,8 @@ export const zh = {
      * started, and its model context keeps the Skills it opened with.
      */
     pluginOffer: {
-      adds: (title: string, begun: boolean): string =>
-        cjk`会为此 Agent 添加 ${title} 技能${begun ? "，从下次对话开始生效" : ""}。`,
+      line: (promise: string, title: string, begun: boolean): string =>
+        cjk`${promise}会为此 Agent 添加「${title}」技能${begun ? "，从下次对话开始生效" : ""}。`,
       add: "添加",
       notNow: "暂不",
       added: (title: string, agent: string, begun: boolean): string =>

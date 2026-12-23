@@ -11,7 +11,7 @@ const zh = {
 const en: typeof zh = {
   offer: {
     title: "Floe",
-    promise: "Replies can show charts, forms and small calculators you can use in the chat.",
+    promise: "Replies can show charts, forms and calculators you can use.",
   },
 };
 
