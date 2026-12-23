@@ -294,23 +294,48 @@ test("the row under the box shows once, with every word in its place", async ({ 
   }
 });
 
-/** The hint is whole in the window, under the item or above it, and the row's words stay free. */
+/** The hint is whole in the window, under the item or above the box, and the words stay free. */
 async function clearOfTheRow(hint, item, height, message) {
   await expect
     .poll(
       async () => {
         const at = await hint.boundingBox();
         const own = await item.boundingBox();
+        const box = await item.page().locator("[data-pane] .pk-prompt-input-group").boundingBox();
         // The Agent's name has just arrived: its item, and the hint with it, is made anew.
         if (at === null || own === null) return "not there";
         if (at.y < 0 || at.y + at.height > height + 0.5) return "outside the window";
         if (at.y >= own.y + own.height - 6) return "under";
-        return at.y + at.height <= own.y + 1 ? "above" : "over the row";
+        return at.y + at.height <= box.y + 1 ? "above" : "over the text or the row";
       },
       { message },
     )
     .toMatch(/^(under|above)$/);
 }
+
+test("each queued message lifts the conversation as softly as the first", async ({ page }) => {
+  test.setTimeout(120_000);
+  const text = await conversation(page);
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  for (const words of ["the first one", "the second one", "the third one"]) {
+    await text.fill(words);
+    const steps = page.evaluate(async () => {
+      const dock = document.querySelector('[data-pane] [data-slot="prompt-input-dock"]');
+      const read = () => Math.round(dock.getBoundingClientRect().height);
+      const heights = [read()];
+      for (const until = performance.now() + 1500; performance.now() < until;) {
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+        if (read() !== heights.at(-1)) heights.push(read());
+      }
+      return heights;
+    });
+    await page.keyboard.press("Enter");
+    const heights = await steps;
+    expect(heights.length, `${words}: ${heights.join(" ")}`).toBeGreaterThan(3);
+  }
+});
 
 test("a hint of the row stands under it, and a press beside it lands", async ({ page }) => {
   const text = await conversation(page);
