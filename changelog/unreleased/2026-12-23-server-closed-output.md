@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `server`
-- **PR:** PRLINK
+- **PR:** [#2437](https://github.com/Prism-Shadow/penguin-harness/pull/2437)
 
 [中文版](2026-12-23-server-closed-output.zh.md)
 
