@@ -43,6 +43,17 @@ pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.sp
 SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
+The job "What the owner sees" of Kit Checks runs the specs that `owner-sees.mjs` lists: faults a
+person notices at once, such as something that jumps when another conversation is opened, a menu
+whose keys do nothing, or a picture that is not there. Each entry says in plain words what a red
+spec means; `owner-sees-reporter.mjs` puts those words into the run's summary. An entry's `known`
+names tests that are red because of a fault somebody is repairing, with the branch: they run, are
+named, and do not turn the job red. To run the same set here:
+
+```sh
+pnpm --filter @prismshadow/penguin-web test:e2e $(node packages/web/e2e/owner-sees.mjs) --reporter=list,./e2e/owner-sees-reporter.mjs
+```
+
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
 ⌘C on the conversation, its menu's Copy row, the Files panel's Markdown preview — writes the
 selection's text as `text/plain` alone, and a selection in the composer still copies the
