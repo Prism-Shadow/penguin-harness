@@ -502,10 +502,19 @@ test("a press takes the panel's edge or the scrollbar beside it, never both", as
       await page.mouse.down();
       const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
       const held = async () => (await resizing(page).count()) > 0;
+      const over = await page.evaluate(
+        ([left, top]) =>
+          document
+            .elementsFromPoint(left, top)
+            .slice(0, 3)
+            .map((el) => el.dataset.findRegion ?? el.role ?? el.className)
+            .join(" over "),
+        [x + across, 560],
+      );
       await expect
         .poll(
           async () => (await held()) || (await scrolled()),
-          `${across} px: a press takes one (${size})`,
+          `${across} px from ${x}: a press takes one (${size}, ${over})`,
         )
         .toBe(true);
       // Time for the other to answer as well.
