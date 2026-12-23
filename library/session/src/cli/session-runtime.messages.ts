@@ -100,6 +100,8 @@ export interface SessionRuntimeText {
   approvePrompt(bareEnter?: BareEnter): string;
   /** A line that was neither yes nor no: the question follows again. */
   approveUnclear(): string;
+  /** A yes that came before anybody can have read the question: it follows again. */
+  approveTooSoon(): string;
   /** The open question was answered on another surface; the decision follows. */
   approveElsewhere(): string;
   /** The open question went with the run that asked it. */
@@ -175,6 +177,8 @@ export const sessionruntimeEn: SessionRuntimeText = {
   approvePrompt: (bareEnter = BARE_ENTER) => `? Approve this tool call? ${answerKeys(bareEnter)} `,
   approveUnclear: () =>
     "That is neither yes nor no, so nothing has run. Type y to approve or n to deny.",
+  approveTooSoon: () =>
+    "That came before you could read the question, so nothing has run. Type y to approve or n to deny.",
   approveElsewhere: () => "Answered elsewhere.",
   approveStopped: () => "The run that asked was stopped. There is nothing left to answer.",
   approveStays: () =>
@@ -242,6 +246,8 @@ export const sessionruntimeZh: SessionRuntimeText = {
   approvePrompt: (bareEnter = BARE_ENTER) => `? 批准此工具调用？${answerKeys(bareEnter)} `,
   approveUnclear: () =>
     "这既不是“是”也不是“否”，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
+  approveTooSoon: () =>
+    "问题刚刚出现，你还来不及看清，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
   approveElsewhere: () => "已在别处回答。",
   approveStopped: () => "提出此问题的运行已停止，无需再回答。",
   approveStays: () => "后台的子 Agent 仍在等待审批，请在 Web App 中回答。",

@@ -515,7 +515,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       let pendingApproval: ((decision: ApprovalDecision | null) => void) | null = null;
       /** What Enter alone does at the open approval question. */
       let bareEnter: BareEnter = BARE_ENTER;
-      /** When that question went on the screen. */
+      /** When that question went on the screen, the last time it was asked. */
       let askedAt = 0;
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
@@ -697,13 +697,14 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (state === "approving" && pendingApproval) {
           // Somebody writing "why" when the question comes has typed `y` and Enter after it.
           if (typesOn) typedOn(line);
-          // An Enter alone that comes before anybody can have read the question was not for it.
-          const early = Date.now() - askedAt < SETTLE_MS;
-          const decision = typesOn ? null : answerFrom(stdin, line, early ? "ask" : bareEnter);
-          if (decision === null) {
-            // Neither yes nor no: the call goes on waiting, and the question comes again. Its
-            // Enter alone answers nothing: the line may be the first of several.
-            out.write(`${t.approveUnclear()}\n`);
+          const decision = typesOn ? null : answerFrom(stdin, line, bareEnter);
+          // A yes that comes before anybody can have read the question was not for it.
+          const unread = isTTY && decision === "allow" && Date.now() - askedAt < SETTLE_MS;
+          if (decision === null || unread) {
+            // The call goes on waiting, and the question comes again. Its Enter alone answers
+            // nothing: the line may be the first of several.
+            out.write(`${unread ? t.approveTooSoon() : t.approveUnclear()}\n`);
+            askedAt = Date.now();
             bareEnter = "ask";
             rl.setPrompt(t.approvePrompt(bareEnter));
             rl.prompt();

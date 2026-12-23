@@ -5,7 +5,8 @@
  * - Given `penguin chat`, when a local command is typed, the chat answers it, and `/exit` then
  *   ends it with status 0.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
- *   typed at the prompt, the server is told `allow` and the run ends with status 0.
+ *   typed at the prompt before anybody can have read it, nothing is allowed and it comes again; the
+ *   next `y` tells the server `allow`, and the run ends with status 0.
  * - Given a run that asks three times, when a yes is typed before each question is there, then it
  *   answers nothing; a paste with a blank line and a `y` in it is asked for again, and `n` denies.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
@@ -22,11 +23,12 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPty } from "node-pty";
 import { toolCall } from "@prismshadow/penguin-core";
-import { getMessages } from "@prismshadow/penguin-server/cli";
+import { getMessages, SETTLE_MS } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
 const resolveHere = createRequire(import.meta.url);
@@ -296,6 +298,11 @@ describe("the CLI's prompts in a terminal", () => {
     async (launch) => {
       const run = runAsking(launch);
       await run.shows(t.approvePrompt());
+      run.type("y\r");
+      await run.shows(t.approveTooSoon());
+      await run.shows(t.approvePrompt("ask"));
+      expect(answers()).toEqual([]);
+      await delay(SETTLE_MS);
       run.type("y\r");
       expect(await run.exited).toBe(0);
       expect(answers()).toEqual([{ decision: "allow", id: "question-1" }]);

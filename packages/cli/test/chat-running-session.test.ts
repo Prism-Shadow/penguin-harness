@@ -612,20 +612,26 @@ describe("chat --resume on a Session that is still running", () => {
     await endAndExit(chat, session, "\r");
   });
 
-  it("asks again after an Enter alone that comes before anybody can have read the question", async () => {
-    const session = runningSession();
-    const chat = await resumeRunning(true);
-    const question = chat.next(t.approvePrompt());
-    askApproval();
-    await question();
-    const again = chat.next(t.approvePrompt("ask"));
-    chat.type("\r");
-    await again();
-    expect(decisions()).toEqual([]);
-    chat.type("n\r");
-    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
-    await endAndExit(chat, session, "\r");
-  });
+  it.each(["\r", "y\r"])(
+    "asks again after %j before anybody can have read the question",
+    async (yes) => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      const question = chat.next(t.approvePrompt());
+      askApproval();
+      await question();
+      for (const keys of [yes, "y\r"]) {
+        const again = chat.next(t.approvePrompt("ask"));
+        chat.type(keys);
+        await again();
+      }
+      expect(chat.printed()).toContain(t.approveTooSoon());
+      expect(decisions()).toEqual([]);
+      chat.type("n\r");
+      await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+      await endAndExit(chat, session, "\r");
+    },
+  );
 
   it("denies when the input ends at the question", async () => {
     runningSession();

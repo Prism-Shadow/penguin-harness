@@ -138,9 +138,9 @@ function defaultApprovalMessages(): ApprovalMessages {
 export const TYPE_AHEAD_MS = 30;
 
 /**
- * How long nobody has read what has just come on the screen. Enter alone in that time answers
- * nothing: it was meant for what stood there before. After a question that was taken back, whose
- * reader was about to answer, no key counts for as long.
+ * How long nobody has read what has just come on the screen. A yes in that time, typed or by Enter
+ * alone, allows nothing: it was meant for what stood there before. After a question that was taken
+ * back, whose reader was about to answer, no key counts for as long.
  */
 export const SETTLE_MS = 700;
 
@@ -303,8 +303,8 @@ function readTyped(
  * tool call has already been streamed above.
  *
  * On a terminal, what was typed before the question is no answer to it, at the first question of a
- * run and at every later one, and neither is an Enter alone that comes before anybody can have read
- * it. A line that is neither yes nor no is said to be so and the question comes again
+ * run and at every later one, and neither is a yes that comes before anybody can have read it; a no
+ * counts at once. A line that is neither yes nor no is said to be so and the question comes again
  * (approval-answer.ts), and so is a paste, whatever its lines say: they were written for something
  * else. Asked again, Enter alone answers nothing.
  *
@@ -345,11 +345,10 @@ export async function promptApproval(
       if (hasEnded(input)) return "deny";
       const typed = await readTyped(input, output, t.approvePrompt(bareEnter), signal);
       if ("decision" in typed) return typed.decision;
-      const decision = typed.pasted
-        ? null
-        : answerFrom(input, typed.line, typed.early ? "ask" : bareEnter);
-      if (decision !== null) return decision;
-      output.write(`${t.approveUnclear()}\n`);
+      const decision = typed.pasted ? null : answerFrom(input, typed.line, bareEnter);
+      const unread = typed.early && decision === "allow";
+      if (decision !== null && !unread) return decision;
+      output.write(`${unread ? t.approveTooSoon() : t.approveUnclear()}\n`);
       settle = TYPE_AHEAD_MS;
       bareEnter = "ask";
     }

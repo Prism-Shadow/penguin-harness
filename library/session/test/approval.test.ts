@@ -3,8 +3,8 @@
  * modes that decide whether it is asked.
  *
  * - Given a line that clearly says yes or no, in English or Chinese, then that is the decision;
- *   Enter alone does what the prompt's capital says, once there was time to read the question:
- *   sooner it answers nothing.
+ *   Enter alone does what the prompt's capital says. Before there was time to read the question a
+ *   yes, typed or by Enter alone, allows nothing and the question comes again; a no counts.
  * - Given any other line, then nothing is decided: the person is told so and asked again, and the
  *   input ending there denies.
  * - Given an input that is no terminal, then each line answers one question and any but a clear yes
@@ -259,6 +259,7 @@ describe("promptApproval on a terminal", () => {
     setImmediate(() => input.write("\ny\n"));
     await vi.waitFor(() => expect(text()).toContain(t.approvePrompt("ask")));
     expect(text().split(t.approveUnclear())).toHaveLength(2);
+    look();
     input.write("y\n");
     expect(await decision).toBe("allow");
   });
@@ -271,25 +272,29 @@ describe("promptApproval on a terminal", () => {
 });
 
 describe("a question on a terminal nobody has read yet", () => {
-  it("is not answered by an Enter alone, and comes again", async () => {
+  it.each(["\r", "y\r", "批准\r"])("is not allowed by %j, and comes again", async (yes) => {
     const input = terminal();
     const { stream, text } = collector();
     const decision = promptApproval({ input, output: stream, t });
     await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
-    input.write("\r");
+    input.write(yes);
     await vi.waitFor(() => expect(text()).toContain(t.approvePrompt("ask")));
-    expect(text()).toContain(t.approveUnclear());
-    input.write("n\r");
-    expect(await decision).toBe("deny");
-  });
-
-  it("takes a typed yes at once", async () => {
-    const input = terminal();
-    const { stream, text } = collector();
-    const decision = promptApproval({ input, output: stream, t });
-    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    expect(text()).toContain(t.approveTooSoon());
+    // Neither has anybody read it there yet.
+    input.write("y\r");
+    await vi.waitFor(() => expect(text().split(t.approvePrompt("ask"))).toHaveLength(3));
+    look();
     input.write("y\r");
     expect(await decision).toBe("allow");
+  });
+
+  it("takes a no at once", async () => {
+    const input = terminal();
+    const { stream, text } = collector();
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.write("n\r");
+    expect(await decision).toBe("deny");
   });
 });
 
@@ -341,6 +346,7 @@ describe("a question that is taken back", () => {
     keys.write("\r");
     await asks(2, "[y/n]");
     expect(text()).toContain(t.approveUnclear());
+    look();
     keys.write("y\r");
     expect(await next).toBe("allow");
   });
