@@ -22,6 +22,7 @@
  *   without a person; an organization's Session denies what would wait for a person, while a
  *   development Session under the same mode still waits; a mode PATCHed mid-run applies to the
  *   next decision; an abort collapses pending approvals to deny before the signal fires.
+ * - A subagent that works on after a reload replaced its runtime still asks through the Session.
  * - A sub-session inherits its parent's organization stamp and persists its session_meta.
  *
  * Lifecycle:
@@ -1633,6 +1634,33 @@ describe("session-manager", () => {
     await manager.startTask("session-3", [userText("c")]);
     await waitFor(() => manager.statusOf("session-3") === "idle");
     expect(loads).toBe(2);
+  });
+
+  it("lists and answers the question of a subagent whose runtime reloads replaced", async () => {
+    let loads = 0;
+    const manager = makeManager({
+      load: async () => (loads++, approvalFakeSession("session-1")),
+    });
+    let ask!: ApproveFn;
+    manager.adopt(ROW, {
+      ...approvalFakeSession("session-1"),
+      hasRunningBackgroundSubagents: () => true,
+      setSubagentApprovalFallback: (approve) => (ask = approve),
+    });
+    manager.invalidateProjectRuntimes("p1");
+    await manager.preload("session-1");
+
+    const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "call-1" });
+    const answer = ask(withOrigin(call, "session-child"));
+    expect(manager.pendingApprovalCount("session-1")).toBe(1);
+
+    // The open question does not hold back the next change of the settings.
+    manager.invalidateProjectRuntimes("p1");
+    await manager.preload("session-1");
+    expect(loads).toBe(2);
+    expect(manager.pendingApprovalCount("session-1")).toBe(1);
+    expect(manager.decideApproval("session-1", "call-1", "allow")).toBe(true);
+    expect(await answer).toBe("allow");
   });
 
   it("sweepIdle: entries that are running / have pending approvals are not evicted", async () => {
