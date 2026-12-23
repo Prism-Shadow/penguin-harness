@@ -1114,6 +1114,9 @@ export class SessionManager {
    * take back into a composer. `sender` is the person, where one is signed in: it is theirs only.
    *
    * One sent again after a server that stopped replaces what that server left of it.
+   *
+   * `takenAt` is for a message that starts a run at once: the row says so from the beginning. A
+   * second write would copy the whole row again, and with it every picture the message carries.
    */
   private keepQueued(
     entry: RuntimeEntry,
@@ -1134,6 +1137,7 @@ export class SessionManager {
       sentAt: own?.timestamp ?? new Date().toISOString(),
       takenAt,
     });
+    if (takenAt !== null && takenAt !== WAITS_AS_STEERING) entry.takenMessages.push(id);
     this.settled.add(id);
     // The row is new: what was still to be done to one of the same message is not for it.
     this.owedRows.delete(id);
@@ -2164,8 +2168,7 @@ export class SessionManager {
       );
       // A run can take its time until its first request (an MCP server that is slow to connect).
       // Until it has recorded the message, the row is all that a server that dies leaves of it.
-      this.keepQueued(entry, message, sender);
-      this.giveToRun(entry, message.id, new Date().toISOString());
+      this.keepQueued(entry, message, sender, new Date().toISOString());
       this.launchTask(entry, withHooks, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
@@ -2284,8 +2287,7 @@ export class SessionManager {
         input: args.messages,
         recall: { ...recallStoreOf(args.messages), text: args.objective },
       };
-      this.keepQueued(entry, message, args.sender);
-      this.giveToRun(entry, message.id, new Date().toISOString());
+      this.keepQueued(entry, message, args.sender, new Date().toISOString());
       const ac = new AbortController();
       // A goal drives itself round after round: it runs for nobody (RuntimeEntry.runDriver).
       entry.runDriver = null;
