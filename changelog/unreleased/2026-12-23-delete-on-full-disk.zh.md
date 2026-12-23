@@ -2,7 +2,8 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `session`, `trace`, `db`
+- **Scope:** `session`, `trace`
+- **PR:** [#2422](https://github.com/Prism-Shadow/penguin-harness/pull/2422)
 
 [English](2026-12-23-delete-on-full-disk.md)
 
