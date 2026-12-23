@@ -47,7 +47,8 @@ Every neutral is achromatic (chroma 0). The planes (chrome, sheet, recessed, rai
 | `ring` / `info` | glacier, hue 248 | lighter | Focus and information. The focus ring is the one cool color always on screen, because it has to be found |
 | `success` / `warning` / `destructive` | hues 162 / 52 / 25 | lighter | Status only, never decoration |
 | `brand` / `brand-ink` | emperor gold `oklch(0.815 0.155 82)` / `oklch(0.56 0.12 70)` | gold | The logo, and at most one primary call to action per view. Never a rule, stripe, marker, outline or chart series |
-| `chart-1`…`chart-5` | one glacier ramp, hue 248: L 0.55, 0.8, 0.68, 0.45, 0.9 (C 0.15…0.04) | L 0.75, 0.5, 0.62, 0.86, 0.4 | Chart series, in one cool hue as ui.shadcn.com draws its charts in one blue. Neighbouring series alternate strong and pale: `chart-1` and `chart-2` are at least 0.25 apart in L and 2.5:1 against each other, so two stacked series never read as one; `chart-1` is the strong step (at least 4.5:1 on the canvas) so a single series also reads as a line. Never the brand gold, success, warning or destructive. `chart-1` shares `info`’s hue. A chart that must tell five or more series apart by hue passes its own colors |
+| `chart-1`…`chart-5` | one glacier ramp, hue 248: L 0.55, 0.8, 0.68, 0.45, 0.9 (C 0.15…0.04) | L 0.75, 0.5, 0.62, 0.86, 0.4 | How much: one measure, or two series of it, in one cool hue as ui.shadcn.com draws its charts in one blue. Never a legend of kinds, which takes `kind-1`…`kind-7`. The steps alternate strong and pale: `chart-1` and `chart-2` are at least 0.25 apart in L and 2.5:1 against each other, so two stacked series never read as one; `chart-1` is the strong step (at least 4.5:1 on the canvas) so a single series also reads as a line. Never the brand gold, success, warning or destructive. `chart-1` shares `info`’s hue |
+| `kind-1`…`kind-7` | seven hues in a fixed order: blue 261, orange 41, teal 189, violet 303, olive 101, pink 340, green 141 | the same names, their own steps | Which kind: the parts of a whole and the entities a legend names. Each reaches 3:1 on the canvas, the card and the overlay of every built-in theme pack. Any two of the first six can stand side by side, for color-blind readers too; the seventh only after the sixth. A kind keeps its color when others are missing or change size. The rest, and what is free, is grey. More than seven kinds: fold the tail into the rest, never start again at `kind-1` |
 | `code` / `code-foreground` / `code-highlight` / `code-number` | = `surface` / foreground / `oklch(0.94 0 0)` / muted | = `surface` / foreground / `oklch(0.269 0 0)` / muted | A code block's well, its text, a highlighted line, line numbers |
 | Syntax `code-keyword` `code-string` `code-comment` `code-tag` `code-constant` `code-inserted` `code-deleted` `code-warning` | ink, glacier 248, muted, teal 200, violet 292, green 162, destructive, orange 60 | the same roles, lighter (`code-string` is `info`, `code-inserted` `success`) | Syntax colors. Each is at least 4.5:1 on `code` and on `code-highlight`; red appears only on a diff's deleted lines |
 | `overlay` | black at 30% | black at 30% | Modal scrim: Fluent's Smoke, a dim with no blur |
@@ -218,7 +219,7 @@ A pack may not change, and the bridge never maps:
 
 - **The focus ring** (`ring`, `sidebar-ring`): glacier under every pack. A pack's accent is also its primary fill, so a ring in that colour disappears on a checked switch or a primary button.
 - **The modal scrim** (`overlay`): black at 30%, no blur, a search overlay's included.
-- **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue.
+- **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue. **The colors for kinds** (`kind-1`…`kind-7`): a pack’s own accents would flatten them.
 - **What a status hue means**, or where status colour may appear.
 
 Two rules follow for the kit itself:
@@ -278,7 +279,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 
 A thing (a conversation, a folder, a file, a running app, a message) has one menu. A right-click on it and the "…" at its end open the same entries, from one definition, and the thing keeps its hover fill while the menu is open. Where a hover shows none (a message), it takes the fill then: a menu opened on one line of a reply copies the whole reply.
 
-- **When a thing has one.** When it can be acted on in several ways, or in a way no button on screen offers. A place with nothing of its own to offer opens nothing, and a menu is never the only button beside it over again. A text field keeps the system's menu, and so does a link in a browser.
+- **When a thing has one.** When it can be acted on in several ways, or in a way no button on screen offers. The empty space under a list has one when it stands for a place, as a folder does: what goes into it, and Refresh. A place with nothing of its own to offer opens nothing, and a menu is never the only button beside it over again. A text field keeps the system's menu, and so does a link in a browser.
 - **Order.** Open, change, move, copy or share, remove, with a line between the groups. What ends the thing stands last, and the destructive entry last of all.
 - **Words, no icons.** Menus of actions on a thing have words, groups and keys, no icons; an icon stays where it tells things apart rather than decorates (the apps in "Open with", models and providers, what a + adds), and a check marks a chosen item.
 - **Every action has a key** (`hotkey`), one letter at the entry's end, which runs it while the menu is open. A verb has the same letter in every menu, so what is learned on a conversation holds on a file:
@@ -294,7 +295,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
   | E | Edit | A | Archive |
   | S | Settings | ⌫ | Delete |
 
-  A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute, a reply has T Copy as plain text beside its C, and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
+  A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
 - **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out.
 - **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves. A row that leaves by its own menu hands the focus to the next one.
 - **A slip costs nothing.** ⌫ asks first. An entry that acts at once and takes the thing out of sight (Archive) can be undone from its toast.
@@ -455,6 +456,7 @@ Budgets: a card or section description and a lead, one sentence and 90 character
 - All-caps labels, middle-dot meta chains with three or more parts, "→" appended to buttons.
 - Colored dots that mean nothing.
 - An initial, a first character or a monogram used as an icon or an avatar.
+- A ramp used for kinds: a legend or a stacked bar whose parts are strengths of one hue.
 - A focus ring in the primary colour, a scrim that hides the page behind a dialog, a chart series in another hue because a theme pack said so.
 - A scroll hint that shows as a band, a bar or a slab.
 - A description under every card, a hint that restates its label, a tooltip that repeats visible text, a page subtitle that says what the page is.

@@ -46,24 +46,32 @@ export function kitPlatform(platform: string): "mac" | "windows" | "linux" {
 }
 
 /**
- * What the traffic lights take of the row's start, in the window's points: their 16pt inset
- * (title-bar.ts), their span, which is 60pt on macOS 27, and what is left as a gap.
+ * Where the traffic lights end on the row, in the window's points: their 16pt inset (title-bar.ts)
+ * and their span, which is 60pt on macOS 27.
  */
-const TRAFFIC_LIGHTS_ROOM = 80;
+const TRAFFIC_LIGHTS_END = 76;
 
 /**
- * The same in the page's own pixels: the system draws the lights at one size whatever the page's
- * zoom, so a page at half its size leaves them twice as many. 0 where there are none.
+ * The gap after them: as many of the window's points, and never fewer of the page's pixels than
+ * the first button's focus ring takes (2 and its offset of 2), which grows with the page.
+ */
+const TRAFFIC_LIGHTS_GAP = 4;
+
+/**
+ * The room the row leaves them at its start, in the page's own pixels: the system draws the lights
+ * at one size whatever the page's zoom, so a page at half its size leaves them twice as many. 0
+ * where there are none.
  */
 export function useTrafficLightsRoom(): number {
   const bridge = windowBridge();
   const zoom = useWindowZoom(bridge);
-  return bridge?.platform === "darwin" ? TRAFFIC_LIGHTS_ROOM / zoom : 0;
+  if (bridge?.platform !== "darwin") return 0;
+  return TRAFFIC_LIGHTS_END / zoom + TRAFFIC_LIGHTS_GAP * Math.max(1, 1 / zoom);
 }
 
 /** How much more of the row that is than at the page's own size, for what has to hold the row. */
 export function useTrafficLightsGrowth(): number {
-  return Math.max(0, useTrafficLightsRoom() - TRAFFIC_LIGHTS_ROOM);
+  return Math.max(0, useTrafficLightsRoom() - TRAFFIC_LIGHTS_END - TRAFFIC_LIGHTS_GAP);
 }
 
 /**

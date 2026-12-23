@@ -4,7 +4,7 @@ import { PageWorkspace } from "../../src/lib/page-workspace";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
-import { click } from "./dom";
+import { click, entryWords } from "./dom";
 
 export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactNode {
   // The Apps group is built of the kit's Sidebar menu parts, which read the sidebar's context.
@@ -15,13 +15,6 @@ export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactN
     h(AppCenterWindows),
     children,
   );
-}
-
-/** A menu entry's words, without the key that stands at its end. */
-export function entryWords(entry: Element) {
-  const words = entry.cloneNode(true) as Element;
-  words.querySelector('[data-slot="menu-hotkey"]')?.remove();
-  return words.textContent?.trim();
 }
 
 /**

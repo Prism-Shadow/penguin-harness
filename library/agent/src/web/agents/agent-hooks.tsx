@@ -25,10 +25,10 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { HookItem } from "@prismshadow/penguin-library-plugin/types";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import { Badge, DropdownMenuItem, DropdownMenuSeparator } from "@prismshadow/penguin-kit";
-import { DownloadIcon, FishingHookIcon, Trash2Icon } from "lucide-react";
+import { Badge } from "@prismshadow/penguin-kit";
+import { FishingHookIcon } from "lucide-react";
 import { ConfirmDialog } from "./kit-parts";
-import { PartRow, RowMenu, SourceMark } from "./part-row";
+import { PartRow, RowMenu, SourceMark, partMenu } from "./part-row";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -135,19 +135,15 @@ export function useHookRows({
         }
         description={description}
         meta={hook.version || undefined}
-        trailing={
-          <RowMenu name={hook.name} disabled={busy}>
-            <DropdownMenuItem onClick={() => void exportHook(hook.name)}>
-              <DownloadIcon aria-hidden />
-              <span>{S.hooks.exportHook}</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => setRemoving(hook.name)}>
-              <Trash2Icon aria-hidden />
-              <span>{S.skills.uninstall}</span>
-            </DropdownMenuItem>
-          </RowMenu>
+        getItems={() =>
+          busy
+            ? []
+            : partMenu({
+                onExport: { label: S.hooks.exportHook, run: () => void exportHook(hook.name) },
+                onUninstall: () => setRemoving(hook.name),
+              })
         }
+        trailing={<RowMenu name={hook.name} disabled={busy} />}
       />
     );
   };

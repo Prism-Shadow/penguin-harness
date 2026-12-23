@@ -4499,7 +4499,8 @@ export abstract class SessionServiceIface {
    * picker's "recently used") and once over the active ones (`workspaceLatestActive`) — so the
    * sidebar can list every Workspace that holds active Sessions (not only the ones its loaded
    * pages happen to touch) and place the groups by the recency of what they show, all without
-   * loading them.
+   * loading them. It also returns the user's own archived conversations with a run going on
+   * (`archivedAtWork`): archiving stops no work, and what they ask has to reach the person.
    *
    * `workspaceGroup` filters the same way, to one Workspace group (see workspace-group.ts),
    * so a sidebar grouped by Workspace pages each group down its OWN stream instead of
@@ -4545,6 +4546,7 @@ export abstract class SessionServiceIface {
     workspaceCounts?: Record<string, SessionCategoryCounts>;
     workspaceLatest?: Record<string, string>;
     workspaceLatestActive?: Record<string, string>;
+    archivedAtWork?: SessionInfo[];
   }>;
   /**
    * The archive page's walk (services/archived-sessions-service.ts): every row of the Agent the

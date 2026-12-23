@@ -2279,7 +2279,7 @@
        both modes, hover 30% of it and pressed 65%. See-through, so they read on every pack and on
        the window material; the current row is at least 1.12:1 from hover and has the edge below
        (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -2350,7 +2350,7 @@
 
   .pk-sidebar-menu-sub-button {
     /* The states of .pk-sidebar-menu-button. */
-    @apply relative text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -5755,7 +5755,7 @@
   }
 
   /* MARK: File Icon */
-  /* Muted by default. The color variant gives each kind a quiet chart hue, never a status hue. */
+  /* Muted by default. The color variant gives each group of kinds a hue of the palette for kinds, never a status hue. */
   .pk-file-icon {
     @apply [&:not([class*='size-'])]:size-4;
     stroke-width: 1.75;
@@ -5765,10 +5765,10 @@
     @apply text-muted-foreground;
   }
 
-  /* Only the chart steps that reach 3:1 on the background in both modes (chart-1, chart-4), plus
-     the foreground; the rest keep the muted default. */
+  /* Two colors for kinds (each 3:1 on the background in both modes) and the foreground; the rest
+     keep the muted default. */
   .pk-file-icon-variant-color {
-    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=markdown]:text-chart-1 data-[kind=folder]:text-chart-1 data-[kind=data]:text-chart-4 data-[kind=spreadsheet]:text-chart-4 data-[kind=database]:text-chart-4 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
+    @apply text-muted-foreground data-[kind=code]:text-kind-1 data-[kind=markdown]:text-kind-1 data-[kind=folder]:text-kind-1 data-[kind=data]:text-kind-3 data-[kind=spreadsheet]:text-kind-3 data-[kind=database]:text-kind-3 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
   }
 
   /* MARK: Tree */

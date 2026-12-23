@@ -33,7 +33,7 @@ import {
   topDialog,
 } from "./helpers/agent-app";
 import { adminSettingsServer } from "./helpers/admin-settings";
-import { button, click, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, menuItem, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
 import type { FetchRequest } from "./helpers/fetch";
 
 const KEY: AgentApiKeyInfo = {
@@ -78,15 +78,6 @@ function rowSwitch(label: string): HTMLElement {
   return found;
 }
 
-/** The row of the open menu whose text is `label`. */
-function menuRow(label: string): HTMLElement {
-  const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (row) => row.textContent?.trim() === label,
-  );
-  if (found === undefined) throw new Error(`no menu row ${JSON.stringify(label)}`);
-  return found;
-}
-
 /** A section of the server's Settings, its switch on, against the server-global settings. */
 const settingsSection = (section: () => ReturnType<typeof h>, label: string) => async () => {
   const server = adminSettingsServer();
@@ -124,7 +115,7 @@ const ACTIONS: Action[] = [
     press: async () => {
       // Delete is in the key's row menu.
       await click(button(en.agent.actionsFor(KEY.name)));
-      await click(menuRow(en.agent.apiDeleteKey));
+      await click(menuItem(en.agent.apiDeleteKey));
     },
     confirm: en.common.delete,
     write: { method: "DELETE", path: `${AGENT_PATH}/api/keys/${KEY.keyId}` },

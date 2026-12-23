@@ -85,7 +85,13 @@ import {
 
 import { machineChip } from "@prismshadow/penguin-library-machine/web/machine-detail-view";
 import { readMachine, updateNotice } from "@prismshadow/penguin-library-machine/web/machines-view";
-import { formatShortDateTime, S } from "@prismshadow/penguin-web/internal";
+import {
+  formatShortDateTime,
+  S,
+  ThingMenu,
+  ThingMenuButton,
+  type RowActionItem,
+} from "@prismshadow/penguin-web/internal";
 import { clickOn, fakeElement } from "@prismshadow/penguin-web/test-helpers/fake-dom";
 import { elementsOf, readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 
@@ -254,7 +260,13 @@ type RetryProps = ReturnType<typeof retryStatus>;
 /** The kit's components: the browser renders them; here they stay as they are. */
 const KIT: ReadonlySet<unknown> = new Set(Object.values(kit));
 /** These read state or context, so let React render them when reading static markup. */
-const STATEFUL: ReadonlySet<unknown> = new Set([LogFold, RetryRow, ReportIssueAction]);
+const STATEFUL: ReadonlySet<unknown> = new Set([
+  LogFold,
+  RetryRow,
+  ReportIssueAction,
+  ThingMenu,
+  ThingMenuButton,
+]);
 
 /** A node's children as one flat list: a component may hand on a list inside its own. */
 const nodes = (node: ReactNode): ReactNode[] =>
@@ -360,15 +372,34 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     onRetry: vi.fn(async () => {}),
     onStopRetry: vi.fn(async () => {}),
   };
-  // The card's own element is the kit card that takes a click anywhere on its body.
-  const element = MachineCard(props) as AnyElement;
-  const tree = drawn(element);
-  /** The row's presses — its buttons and its menu's items — by their `data-action`. */
-  const buttons = new Map(
-    tree
+  const tree = drawn(MachineCard(props) as AnyElement);
+  // The row's menu goes around the kit row, which takes a click anywhere on its body.
+  const thing = tree.find((el) => el.type === ThingMenu)!.props as {
+    render: AnyElement;
+    getItems: () => RowActionItem[];
+  };
+  const element = thing.render;
+  /** The row's presses — its buttons by their `data-action`, its menu's entries by their ID. */
+  const buttons = new Map<string, { props: { disabled: boolean; onClick: unknown } }>([
+    ...tree
       .filter((el) => pressable(el) && typeof el.props["data-action"] === "string")
-      .map((el) => [String(el.props["data-action"]), el]),
-  );
+      .map(
+        (el) =>
+          [
+            String(el.props["data-action"]),
+            { props: { disabled: el.props.disabled === true, onClick: el.props.onClick } },
+          ] as const,
+      ),
+    ...thing
+      .getItems()
+      .map(
+        (item) =>
+          [
+            item.id,
+            { props: { disabled: item.disabled !== undefined, onClick: item.onSelect } },
+          ] as const,
+      ),
+  ]);
   /** The press that opens the Machine sheet: Settings. */
   const main = tree.find((el) => el.type === Button && el.props["aria-haspopup"] === "dialog");
   const html = renderToStaticMarkup(createElement(MachineCard, props));
@@ -438,7 +469,7 @@ describe("a machine's card", () => {
     const onClick = element.props.onClick as (event: never) => void;
     onClick(clickOn(rootLine, box));
     onClick(clickOn(box, box));
-    expect(main).toBe(buttons.get("settings"));
+    expect(main.props.onClick).toBe(buttons.get("settings")!.props.onClick);
     (main.props.onClick as () => void)();
     expect(props.onOpen).toHaveBeenCalledTimes(3);
   });
@@ -548,7 +579,14 @@ describe("a machine's card", () => {
 
   it("this server's own card starts a conversation here, opens its dialog, and cannot be deleted", () => {
     const { buttons, props } = card(here);
-    expect([...buttons.keys()]).toEqual(["use", "settings"]);
+    expect([...buttons.keys()]).toEqual([
+      "use",
+      "settings",
+      // Its menu, without a Delete.
+      "use-machine",
+      "machine-settings",
+      "copy-root",
+    ]);
     expect(buttons.get("use")!.props.disabled).toBe(false);
     (buttons.get("use")!.props.onClick as () => void)();
     expect(props.onUse).toHaveBeenCalledOnce();

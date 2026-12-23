@@ -347,14 +347,18 @@ export function isSidebarRow(s: SessionInfo): boolean {
   return sessionCategory(s) === "active" && !isOrgSession(s);
 }
 
+/** Whether the person opened this conversation and archived it; a program's own Session is not theirs. */
+export function isOwnArchived(s: SessionInfo): boolean {
+  return s.archived && s.source === "user" && !isOrgSession(s);
+}
+
 /**
  * Whether a conversation waits for the person: an approval is pending in one the sidebar lists, or
- * in one they opened themselves and archived while it worked. Archiving stops no work, so what it
- * asks still has to reach them; what a program opened and nobody kept is not theirs to answer.
+ * in one they archived while it worked. Archiving stops no work, so what it asks still has to
+ * reach them.
  */
 export function waitsForPerson(s: SessionInfo): boolean {
-  if (s.pendingApprovalCount === 0) return false;
-  return isSidebarRow(s) || (s.archived && s.source === "user" && !isOrgSession(s));
+  return s.pendingApprovalCount > 0 && (isSidebarRow(s) || isOwnArchived(s));
 }
 
 /**
