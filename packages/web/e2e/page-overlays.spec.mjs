@@ -156,8 +156,9 @@ for (const [kind, slot, button, entry] of DIALOGS)
   test(`${kind} goes and comes with its page`, async ({ page }) => {
     await models(page);
     const opener = pane(page, MODELS).getByRole("button", { name: button }).first();
-    await opener.click();
-    if (entry) await page.getByRole("button", { name: entry }).click();
+    // With the keyboard: a button the mouse pressed doesn't get the focus back from its dialog.
+    await opener.press("Enter");
+    if (entry) await page.getByRole("button", { name: entry }).press("Enter");
     await expect(dialog(page)).toBeVisible();
     await page.waitForTimeout(300);
 
