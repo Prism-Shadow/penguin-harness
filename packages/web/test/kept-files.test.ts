@@ -11,7 +11,7 @@
  *   does not come back; given a composer that only leaves the page, it does, and its upload is
  *   not taken from the server.
  * - Given a new conversation's draft that is parked, or becomes a conversation, then its files go
- *   along, also when no composer had it open.
+ *   along, also when no composer had it open, and none stay for the one opened in its place.
  * - Given a file whose bytes were not kept (no room, too old, crowded out by newer ones, a page
  *   closed before they were read), then the draft says its name, and nothing of it can be sent.
  * - Given a draft of another data root behind the same address, then its files stay away.
@@ -187,6 +187,19 @@ describe("the files of an unsent message", () => {
     // After a reload nobody has the parked draft open.
     await new KeptFiles(store).move("parked", DRAFT);
     expect(shown((await open()).tray)).toEqual(["sales.csv: ready"]);
+  });
+
+  it("stay with the parked draft when a new conversation is opened in the same moment", async () => {
+    (await open("new")).tray.addFiles([file("waiting.csv")], CTX);
+    await settle();
+    // The page is loaded again, on another conversation; then New chat is pressed.
+    const { kept } = await open();
+    const next = new AttachmentTray(ports);
+    void kept.move("new", "parked");
+    kept.attach(next, "new");
+    await settle();
+    expect(shown(next)).toEqual([]);
+    expect(shown((await open("parked")).tray)).toEqual(["waiting.csv: ready"]);
   });
 });
 

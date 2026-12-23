@@ -89,8 +89,19 @@ function installId(): string | null {
 export class KeptFiles {
   /** Drafts whose rows are still being read back. */
   readonly #reading = new WeakSet<TrayKeep>();
+  #last: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly store: KeptStore) {}
+
+  /**
+   * One thing at a time, in the order asked for: filing a draft's rows elsewhere reads them first,
+   * and whoever asked for that draft meanwhile would still find them there.
+   */
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.#last.then(work);
+    this.#last = done.catch(() => {});
+    return done;
+  }
 
   /**
    * Keeps what `tray` holds under `draft` from now on. An empty tray new to this gets what the
@@ -116,7 +127,7 @@ export class KeptFiles {
   ): Promise<void> {
     try {
       if (movedFrom !== null) await this.move(movedFrom, keep.draft);
-      const rows = (await this.store.ofDraft(keep.draft))
+      const rows = (await this.#inTurn(() => this.store.ofDraft(keep.draft)))
         .filter((row) => row.install === installId())
         .sort((a, b) => a.keptAt - b.keptAt || a.order - b.order);
       if (rows.length === 0 || tray.keep !== keep) return;
@@ -156,7 +167,7 @@ export class KeptFiles {
       const keptAt = before?.keptAt ?? Date.now();
       written.set(item.id, { keptAt, blob, url, uploadId });
       if (before && before.blob === blob && before.url === url) {
-        void this.store.change([item.id], { upload }).catch(() => {});
+        void this.#inTurn(() => this.store.change([item.id], { upload })).catch(() => {});
         return;
       }
       const size = item.kind === "image" ? (blob?.size ?? 0) : item.size;
@@ -179,56 +190,62 @@ export class KeptFiles {
     });
     if (gone.size > 0) {
       for (const id of gone) written.delete(id);
-      void this.store.remove([...gone]).catch(() => {});
+      void this.#inTurn(() => this.store.remove([...gone])).catch(() => {});
     }
   }
 
   async #put(row: KeptFile): Promise<void> {
     try {
-      await this.store.put(row);
+      await this.#inTurn(() => this.store.put(row));
       if (row.blob !== null) await this.sweep();
     } catch {
       // No room for the bytes: the name at least.
       if (row.blob !== null || row.url !== null) {
-        await this.store.put({ ...row, blob: null, url: null }).catch(() => {});
+        await this.#inTurn(() => this.store.put({ ...row, blob: null, url: null })).catch(() => {});
       }
     }
   }
 
   /** Files what `from` holds under `to`: a draft parked while no composer has it open. */
-  async move(from: string, to: string): Promise<void> {
-    const rows = await this.store.ofDraft(from);
-    await this.store.change(
-      rows.map((row) => row.id),
-      { draft: to },
-    );
+  move(from: string, to: string): Promise<void> {
+    return this.#inTurn(async () => {
+      const rows = await this.store.ofDraft(from);
+      await this.store.change(
+        rows.map((row) => row.id),
+        { draft: to },
+      );
+    });
   }
 
   /** Drops the drafts that were discarded, whose conversation was deleted, or, at sign-out, all. */
-  async forget(gone: (draft: string) => boolean): Promise<void> {
-    const rows = (await this.store.all()).filter((row) => gone(row.draft));
-    if (rows.length > 0) await this.store.remove(rows.map((row) => row.id));
+  forget(gone: (draft: string) => boolean): Promise<void> {
+    return this.#inTurn(async () => {
+      const rows = (await this.store.all()).filter((row) => gone(row.draft));
+      if (rows.length > 0) await this.store.remove(rows.map((row) => row.id));
+    });
   }
 
   /** Keeps within the limits on age and size. */
-  async sweep(): Promise<void> {
-    const now = Date.now();
-    const install = installId();
-    const gone: string[] = [];
-    const nameOnly: string[] = [];
-    let bytes = 0;
-    for (const row of (await this.store.all()).sort((a, b) => b.keptAt - a.keptAt)) {
-      const age = now - row.keptAt;
-      if (row.install !== install || age > NAME_MAX_AGE_MS) {
-        gone.push(row.id);
-        continue;
+  sweep(): Promise<void> {
+    return this.#inTurn(async () => {
+      const now = Date.now();
+      const install = installId();
+      const gone: string[] = [];
+      const nameOnly: string[] = [];
+      let bytes = 0;
+      for (const row of (await this.store.all()).sort((a, b) => b.keptAt - a.keptAt)) {
+        const age = now - row.keptAt;
+        if (row.install !== install || age > NAME_MAX_AGE_MS) {
+          gone.push(row.id);
+          continue;
+        }
+        if (row.blob === null && row.url === null) continue;
+        bytes += row.blob?.size ?? row.url?.length ?? 0;
+        if (age > KEPT_MAX_AGE_MS || bytes > KEPT_MAX_BYTES) nameOnly.push(row.id);
       }
-      if (row.blob === null && row.url === null) continue;
-      bytes += row.blob?.size ?? row.url?.length ?? 0;
-      if (age > KEPT_MAX_AGE_MS || bytes > KEPT_MAX_BYTES) nameOnly.push(row.id);
-    }
-    if (nameOnly.length > 0) await this.store.change(nameOnly, { blob: null, url: null });
-    if (gone.length > 0) await this.store.remove(gone);
+      if (nameOnly.length > 0) await this.store.change(nameOnly, { blob: null, url: null });
+      if (gone.length > 0) await this.store.remove(gone);
+    });
   }
 }
 
