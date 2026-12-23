@@ -1,7 +1,7 @@
 import { Scanner } from "@tailwindcss/oxide";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- a plain .mjs build script, without declarations
-import { dropDeadDeclarations } from "../scripts/dedupe-declarations.mjs";
+import { dropDeadDeclarations, dropUnreadTailwindVariables } from "../scripts/dedupe-declarations.mjs";
 // @ts-expect-error -- a plain .mjs build script, without declarations
 import { classWordsUsed } from "../scripts/not-classes.mjs";
 // @ts-expect-error -- a plain .mjs build script, without declarations
@@ -59,6 +59,30 @@ describe("dropping dead declarations from the built CSS", () => {
     expect(dedupe(css)).toBe(css);
   });
 });
+
+describe("dropping Tailwind's private variables nobody reads", () => {
+  const lean = (css: string) =>
+    (dropUnreadTailwindVariables(css) as { code: string; dropped: number }).code
+
+  it("drops an unread one with its @property, and what only that one read", () => {
+    expect(
+      lean(
+        ".a{--tw-w:600;font-weight:600}.b{color:red;--tw-w:1}" +
+          '.c{--tw-x:var(--tw-y);--tw-y:1px;top:0}@property --tw-w{syntax:"*";inherits:false}.d{top:1px}',
+      ),
+    ).toBe(".a{font-weight:600}.b{color:red}.c{top:0}.d{top:1px}")
+  })
+
+  it("keeps one that a value, a query or a transition names, and every name of our own", () => {
+    for (const css of [
+      '.a{--tw-w:1px}.b{width:var(--tw-w,2px)}@property --tw-w{syntax:"*";inherits:false}',
+      ".a{--tw-w:1px}@container style(--tw-w:1px){.b{top:0}}",
+      ".a{--tw-w:1px;transition-property:--tw-w}",
+      ".a{--pk-w:1px;--w:2px}",
+    ])
+      expect(lean(css)).toBe(css)
+  })
+})
 
 describe("scanning the kit's source for utilities", () => {
   const scan = (source: string) =>
