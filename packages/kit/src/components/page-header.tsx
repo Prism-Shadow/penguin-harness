@@ -341,7 +341,8 @@ function fitPageHeaders(within: ParentNode): void {
  * all fit beside the title they go under it, a field (an input part, or anything marked `data-grow`)
  * first, on a line of its own. Then the `PageHeaderSecondary` ones that still have no room move into
  * a "…" menu. In a `PageBar`, which has one line, whatever does not fit goes there: the secondary
- * ones, then the others from the last to the first, then a field, the one solid button last. Each is
+ * ones, then the others from the last to the first, then a field, the one solid button last; the one
+ * that went before a wide one stays if it has room again. Each is
  * one labelled child: an icon button's `aria-label` is its name in the menu. A dialog it opens
  * belongs to the page: the action is gone once the menu closes.
  *
@@ -475,6 +476,11 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
         used -= widthOf(row[gone++]) + gap
       }
       const folded = row.slice(0, gone)
+      // Once a wide one has gone the one that went before it may have room again. No lesser one takes
+      // its place: they would follow each other on the row every few pixels.
+      for (let i = folded.length - 2; i >= 0 && used + widthOf(folded[i]!) + gap <= room; i--) {
+        used += widthOf(folded.splice(i, 1)[0]!) + gap
+      }
       const last = all.filter((action) => action.rank !== "more" && !folded.includes(action)).at(-1)
       return {
         folded: folded.map((action) => action.key).join("\n"),
