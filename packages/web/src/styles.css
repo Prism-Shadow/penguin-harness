@@ -249,8 +249,9 @@
   pointer-events: auto;
 }
 
-/* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
+/* Let the textarea scroll its own caret into view when the whole draft cannot fit. It never gets
+   taller here than it is where everything fits. */
 .dock-composer-scroll [data-slot="composer"] textarea {
-  max-height: var(--dock-composer-max-height);
-  min-height: min(60px, var(--dock-composer-max-height));
+  max-height: var(--dock-composer-text-max-height);
+  min-height: min(60px, var(--dock-composer-text-max-height));
 }

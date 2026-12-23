@@ -10,9 +10,12 @@
  * - One size of the window has one height of the box and one of the panel, by whatever steps and
  *   from whichever side it was reached, with one line and with ten. Both stand in the first frame.
  * - The box is never cut while there is room for it: one line is whole in the lowest window.
+ * - What the window changed is told apart from what was written: the panel gives a motion only to
+ *   the second.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  composerChangedByRoom,
   composerHeight,
   measureMergedComposer,
 } from "@prismshadow/penguin-library-session/web/dock/composer-height";
@@ -150,4 +153,18 @@ describe("measureMergedComposer", () => {
         }
         for (const height of [860, 500, 460, 500, 860, 420, 500]) visit(height);
       });
+
+  it("tells a change the window made from one that was written", () => {
+    const { now, frame } = page(false);
+    now.lines = 10;
+    frame();
+    now.window = 440;
+    frame();
+    expect(composerHeight()).toBe(440 - TOP - UNDER - 140);
+    expect(composerChangedByRoom()).toBe(true);
+    now.lines = 2;
+    frame();
+    expect(composerHeight()).toBe(AROUND + 2 * LINE + EDGE);
+    expect(composerChangedByRoom()).toBe(false);
+  });
 });
