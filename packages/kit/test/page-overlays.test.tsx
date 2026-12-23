@@ -474,6 +474,42 @@ describe("a page's overlays", () => {
     expect(popup("dialog-content")!.hasAttribute("data-open")).toBe(true)
   })
 
+  it("a closed dialog asks for no render of its own, so its page's late effects wait for the next frame", async () => {
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const early: boolean[] = []
+    function Probe({ n }: { n: number }) {
+      const late = React.useRef(0)
+      React.useLayoutEffect(() => {
+        // React answers a render that is asked for in a commit in a microtask, the late effects first.
+        void (async () => {
+          for (let i = 0; i < 20; i++) await null
+          early.push(late.current === n)
+        })()
+      }, [n])
+      React.useEffect(() => void (late.current = n), [n])
+      return null
+    }
+    env.IS_REACT_ACT_ENVIRONMENT = false
+    try {
+      for (let n = 1; n <= 4; n++) {
+        root.render(
+          <PageOverlaysProvider value={page}>
+            <Dialog>
+              <DialogTrigger>Rename</DialogTrigger>
+              <DialogContent><DialogTitle>Rename</DialogTitle></DialogContent>
+            </Dialog>
+            <Probe n={n} />
+          </PageOverlaysProvider>
+        )
+        await vi.waitFor(() => expect(early).toHaveLength(n))
+        await new Promise((done) => setTimeout(done, 30))
+      }
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true
+    }
+    expect(early).toEqual([false, false, false, false])
+  })
+
   it("every portal of the kit's overlays goes through the page's layer", () => {
     const dir = path.join(import.meta.dirname, "../src/components")
     const bare = fs
