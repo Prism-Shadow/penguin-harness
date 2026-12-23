@@ -5,11 +5,16 @@
  */
 
 /**
- * Holds the page's date at `time`, in its iframes too, and nothing else. Playwright's own fixed
- * clock also replaces the timers, the animation frames and `performance.now`, which it carries on
- * from one page load to the next: a page that times its settling by them then settles elsewhere.
+ * Prepares a page for its pictures, its iframes too; once, before it opens anything.
+ *
+ * Its date stays at `time`, and nothing else of its clock does. Playwright's own fixed clock also
+ * replaces the timers, the animation frames and `performance.now`, which it carries on from one
+ * page load to the next: a page that times its settling by them then settles elsewhere.
+ *
+ * And it counts what its workers have been asked and not yet answered (`workersOwe`, read by
+ * `settled`): code takes its colours from one, which on a busy machine outlasts any pause.
  */
-export async function fixDate(page, time) {
+export async function holdStill(page, time) {
   await page.addInitScript((at) => {
     globalThis.Date = new Proxy(Date, {
       construct: (target, args, newTarget) =>
@@ -17,28 +22,64 @@ export async function fixDate(page, time) {
       apply: (target) => new target(at).toString(),
       get: (target, key) => (key === "now" ? () => at : Reflect.get(target, key)),
     });
+
+    const asked = new Map();
+    globalThis.workersOwe = () => [...asked.values()].reduce((sum, ids) => sum + ids.size, 0);
+    const { postMessage } = Worker.prototype;
+    Worker.prototype.postMessage = function (question, ...rest) {
+      if (question?.id !== undefined) {
+        if (!asked.has(this)) {
+          asked.set(this, new Set());
+          this.addEventListener("message", (answer) => asked.get(this).delete(answer.data?.id));
+          this.addEventListener("error", () => asked.get(this).clear());
+        }
+        asked.get(this).add(question.id);
+      }
+      return postMessage.call(this, question, ...rest);
+    };
   }, Date.parse(time));
 }
 
 const STEP_MS = 100;
 
-/** What the page and its iframes have drawn, in numbers; null while an iframe is still empty. */
+/**
+ * What the page and its iframes have drawn, in numbers, and what they still wait for (`owed`): an
+ * iframe with nothing in it, an answer from a worker, an image on screen that has not arrived. An
+ * image that arrives changes neither the elements nor the text, so nothing else would tell.
+ */
 async function drawn(page) {
   try {
     const frames = await Promise.all(
       page.frames().map((frame) =>
-        frame.evaluate(() => ({
-          loaded: document.readyState === "complete",
-          elements: document.querySelectorAll("*").length,
-          text: document.body.innerText.length,
-        })),
+        frame.evaluate(() => {
+          const elements = document.querySelectorAll("*").length;
+          const text = document.body.innerText.length;
+          const owed = [...document.images]
+            .filter((image) => {
+              const box = image.getBoundingClientRect();
+              return (
+                !(image.complete && image.naturalWidth > 0) &&
+                image.checkVisibility() &&
+                box.bottom >= 0 &&
+                box.right >= 0 &&
+                box.top <= innerHeight &&
+                box.left <= innerWidth
+              );
+            })
+            .map((image) => `the image ${(image.currentSrc || image.src).slice(0, 120)}`);
+          if (globalThis.workersOwe?.()) owed.push("a worker's answer");
+          if (document.readyState !== "complete" || text === 0) owed.push(location.pathname);
+          return { owed, seen: `${elements}:${text}` };
+        }),
       ),
     );
-    if (frames.some((frame) => !frame.loaded || frame.text === 0)) return null;
-    return frames.map((frame) => `${frame.elements}:${frame.text}`).join(" ");
+    return {
+      owed: frames.flatMap((frame) => frame.owed),
+      seen: frames.map((frame) => frame.seen).join(" "),
+    };
   } catch {
     // An iframe left or navigated during the reading.
-    return null;
+    return { owed: [], seen: null };
   }
 }
 
@@ -50,16 +91,71 @@ async function drawn(page) {
  *
  * Returns once `quiet` ms of readings in a row are the same. Each reading waits for the page's
  * main thread, so a busy page is given longer. A page still changing after `limit` ms is left as
- * it is: the picture then shows it.
+ * it is: the picture then shows it. A page without one of its images is no such page: it is given
+ * `patience` ms, and then there is no picture of it.
  */
-export async function settled(page, { quiet = 1500, limit = 30_000 } = {}) {
-  const until = Date.now() + limit;
+export async function settled(page, { quiet = 1500, limit = 30_000, patience = 120_000 } = {}) {
+  const begun = Date.now();
+  let until = begun + limit;
   let last = null;
   let still = 0;
   while (still < quiet && Date.now() < until) {
     await page.waitForTimeout(STEP_MS);
-    const now = await drawn(page);
-    still = now !== null && now === last ? still + STEP_MS : 0;
-    last = now;
+    const { owed, seen } = await drawn(page);
+    if (owed.length > 0) {
+      if (Date.now() > begun + patience)
+        throw new Error(`Still not there after ${patience / 1000} s: ${owed.join(", ")}`);
+      until = Date.now() + limit;
+    }
+    still = owed.length === 0 && seen !== null && seen === last ? still + STEP_MS : 0;
+    last = seen;
   }
+}
+
+/**
+ * How the browser is started. On Linux, headless Chromium fits glyphs to whole pixels, which makes
+ * text run wider than on macOS until a line breaks at another word; without hinting both lay it out
+ * alike. Elsewhere the flag changes nothing.
+ */
+export const LAUNCH = { args: ["--font-render-hinting=none"] };
+
+/** The windows a surface is photographed in: CSS pixels, and device pixels to each. */
+export const VIEWS = {
+  desktop: { width: 1440, height: 900, scale: 1 },
+  phone: { width: 390, height: 844, scale: 2 },
+};
+
+/**
+ * Opens a surface of the Gallery as its picture shows it, on the capture's date, and waits until
+ * the page stands still. `base` is the served framed document (`…/app.html`); the page's own
+ * context gives the window (`VIEWS`) and the timezone (`CAPTURE_CLOCK`). A page opened before
+ * keeps its date, so one page can be led through many surfaces.
+ */
+export async function openSurface(page, base, surface, { mode, lang, quiet } = {}) {
+  const url = new URL(base);
+  const { route, signedOut, open, window, company } = surface;
+  const query = {
+    route,
+    mode,
+    lang,
+    still: "1",
+    auth: signedOut && "out",
+    open,
+    window,
+    company: company && "1",
+  };
+  for (const [name, value] of Object.entries(query)) if (value) url.searchParams.set(name, value);
+  // A machine at work on other things is slow, not wrong.
+  const timeout = 120_000;
+  await page.goto(url.href, { waitUntil: "load", timeout });
+  await page.waitForSelector("html[data-gallery-ready]", { timeout });
+  // A surface that opens Settings is not ready until its page is on screen.
+  if (open) await page.waitForSelector("[data-settings-page]", { timeout });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settled(page, { quiet });
+}
+
+/** The picture itself, with what loops for ever (a spinner, a shimmer) at the start of its loop. */
+export function takePicture(page) {
+  return page.screenshot({ animations: "disabled" });
 }

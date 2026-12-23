@@ -1,0 +1,264 @@
+/**
+ * How far two pictures of one page are apart: what the picture check fails on
+ * (e2e/kit-snapshots.spec.mjs) and what tells the capture script which pictures are out of date
+ * (kit-site's capture-gallery.mjs).
+ *
+ * Four numbers come out, 0 to 255. Two say how far the colours are apart, once averaged over cells
+ * of 8 CSS px, so WebP and antialiasing drop out. A cell counts as changed by how far it lies
+ * outside the colours of its counterpart and that one's neighbours to the left and right: text
+ * drawn on another system runs a few pixels ahead or behind.
+ *
+ * - `region`: the mean of the worst stretch of 48 × 24 px, about a word of text or a small button.
+ * - `mean`: that of the whole picture, for a plane that took another colour, too faint to stand out
+ *   anywhere.
+ *
+ * An icon is too small for the first and too little for the second, and a column moved by 8 px is
+ * none of the two. So the other two ask whether what one picture shows is in the other at all:
+ *
+ * - `start`: something begins there after a blank stretch along the line (the first letter of a
+ *   text, an icon, the edge of a box), and the other picture is blank in that place.
+ * - `line`: a straight line of 64 px or more, however faint, and the other has none there.
+ */
+
+/** The WebP quality of the pictures. */
+export const QUALITY = 0.74;
+
+const CELL = 8;
+const REGION = { cols: 6, rows: 3 };
+
+/** In CSS px, and colours from 0 to 255. */
+const START = {
+  // Rows are read in bands of 8, a line of text being two or three.
+  band: 8,
+  // Blank before it: more than a letter's space.
+  gap: 4,
+  // How far off it may begin in the other picture, sideways and up or down.
+  aside: 4,
+  above: 2,
+  // WebP leaves a trace of a letter in the blank round it.
+  blank: 12,
+  // What is left in the other picture counts this many times: a letter drawn thinner is no loss.
+  left: 2,
+};
+const LINE = { length: 64, even: 12, left: 3 };
+
+export const LIMITS = { region: 24, mean: 3, start: 40, line: 8 };
+
+/** Too far apart to be the same page. */
+export function pictureFails(drift) {
+  return Object.entries(LIMITS).some(([name, limit]) => drift[name] > limit);
+}
+
+/**
+ * The page has moved, though the check may still let it pass: time for a new picture. On the
+ * machine that took it, an unchanged page comes out at 0.
+ */
+export function pictureMoved(drift) {
+  return Object.entries(LIMITS).some(([name, limit]) => drift[name] > limit / 2);
+}
+
+/** The four numbers in words, each with where it is. */
+export function tellDrift({ region, mean, start, line, at }) {
+  const put = (name, value) => `${name} ${value.toFixed(1)} at ${at[name].join(",")}`;
+  return `${put("region", region)}, mean ${mean.toFixed(2)}, ${put("start", start)}, ${put("line", line)}`;
+}
+
+/**
+ * Compares a WebP (the reference) with a PNG in `page`, any page: the pictures are decoded and
+ * read there. `scale` is device pixels to a CSS pixel. Null when the sizes differ.
+ */
+export function comparePictures(page, reference, actual, scale) {
+  return page.evaluate(
+    async ({ sources, quality, scale, CELL, REGION, START, LINE }) => {
+      const read = async (source) => {
+        const image = new Image();
+        image.src = source;
+        await image.decode();
+        const { width, height } = image;
+        const canvas = new OffscreenCanvas(width, height);
+        const g = canvas.getContext("2d", { willReadFrequently: true });
+        g.drawImage(image, 0, 0);
+        return { canvas, width, height, data: g.getImageData(0, 0, width, height).data };
+      };
+      // The page's picture becomes a WebP as well: what the format wears away, such as a faint
+      // line on a dark ground, is then gone from both.
+      const worn = async (source) => {
+        const { canvas } = await read(source);
+        const url = URL.createObjectURL(
+          await canvas.convertToBlob({ type: "image/webp", quality }),
+        );
+        try {
+          return await read(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      const [a, b] = await Promise.all([read(sources[0]), worn(sources[1])]);
+      if (a.width !== b.width || a.height !== b.height) return null;
+      const width = Math.floor(a.width / scale);
+      const height = Math.floor(a.height / scale);
+      const cols = Math.ceil(width / CELL);
+      const rows = Math.ceil(height / CELL);
+
+      const cells = ({ width, height, data }) => {
+        const step = CELL * scale;
+        const colour = new Float64Array(cols * rows * 3);
+        const count = new Float64Array(cols * rows);
+        for (let y = 0; y < height; y++)
+          for (let x = 0; x < width; x++) {
+            const at = Math.floor(y / step) * cols + Math.floor(x / step);
+            const pixel = (y * width + x) * 4;
+            for (let c = 0; c < 3; c++) colour[at * 3 + c] += data[pixel + c];
+            count[at]++;
+          }
+        return colour.map((v, i) => v / count[Math.floor(i / 3)]);
+      };
+      const [ours, theirs] = [cells(a), cells(b)];
+      // How far a cell of `one` lies outside what the same cell of `other` and its neighbours span.
+      const outside = (one, other, x, y) => {
+        let worst = 0;
+        for (let c = 0; c < 3; c++) {
+          const span = [x - 1, x, x + 1]
+            .filter((at) => at >= 0 && at < cols)
+            .map((at) => other[(y * cols + at) * 3 + c]);
+          const value = one[(y * cols + x) * 3 + c];
+          worst = Math.max(worst, Math.min(...span) - value, value - Math.max(...span));
+        }
+        return worst;
+      };
+      // Sums over the rectangle from the corner to each cell, so a region's sum is four look-ups.
+      const sums = new Float64Array((cols + 1) * (rows + 1));
+      const sum = (x, y) => sums[y * (cols + 1) + x];
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < cols; x++) {
+          const gap = Math.max(outside(ours, theirs, x, y), outside(theirs, ours, x, y));
+          sums[(y + 1) * (cols + 1) + x + 1] = gap + sum(x, y + 1) + sum(x + 1, y) - sum(x, y);
+        }
+      const found = { region: 0, start: 0, line: 0, mean: sum(cols, rows) / (cols * rows), at: {} };
+      for (const name of ["region", "start", "line"]) found.at[name] = [0, 0];
+      const keep = (name, value, at) => {
+        if (value <= found[name]) return;
+        found[name] = value;
+        found.at[name] = at;
+      };
+      for (let y = 0; y + REGION.rows <= rows; y++)
+        for (let x = 0; x + REGION.cols <= cols; x++) {
+          const [right, below] = [x + REGION.cols, y + REGION.rows];
+          const total = sum(right, below) - sum(right, y) - sum(x, below) + sum(x, y);
+          keep("region", total / (REGION.cols * REGION.rows), [x * CELL, y * CELL]);
+        }
+
+      // The brightness of each CSS pixel; turned, a column is a row.
+      const plane = ({ width: across, data }) => {
+        const light = new Float32Array(width * height);
+        for (let y = 0; y < height * scale; y++)
+          for (let x = 0; x < width * scale; x++) {
+            const at = (y * across + x) * 4;
+            light[Math.floor(y / scale) * width + Math.floor(x / scale)] +=
+              (0.299 * data[at] + 0.587 * data[at + 1] + 0.114 * data[at + 2]) / scale ** 2;
+          }
+        return { light, width, height };
+      };
+      const turned = ({ light, width, height }) => ({
+        light: light.map((_, i) => light[(i % height) * width + Math.floor(i / height)]),
+        width: height,
+        height: width,
+      });
+
+      /** How far the brightness of a row ranges from `from` up to `to`. */
+      const range = ({ light, width }, y, from, to) => {
+        let [low, high] = [255, 0];
+        for (let x = Math.max(0, from); x < Math.min(width, to); x++) {
+          const value = light[y * width + x];
+          if (value < low) low = value;
+          if (value > high) high = value;
+        }
+        return Math.max(0, high - low);
+      };
+      const starts = (one, other) => {
+        const { light, width, height } = one;
+        for (let top = 0; top < height; top += START.band) {
+          const end = Math.min(height, top + START.band);
+          for (let x = START.gap; x < width - 2; x++) {
+            let step = 0;
+            for (let y = top; y < end; y++) {
+              const before = light[y * width + x - 1];
+              for (let k = 0; k < 3; k++)
+                step = Math.max(step, Math.abs(light[y * width + x + k] - before));
+            }
+            if (step <= found.start) continue;
+            let blank = 0;
+            for (let y = top; y < end && blank <= START.blank; y++)
+              blank = Math.max(blank, range(one, y, x - START.gap, x));
+            if (blank > START.blank) continue;
+            let left = 0;
+            const [from, to] = [x - START.aside - 1, x + START.aside + 2];
+            for (
+              let y = Math.max(0, top - START.above);
+              y < Math.min(height, end + START.above);
+              y++
+            )
+              left = Math.max(left, range(other, y, from, to));
+            keep("start", step - START.left * left, [x, top]);
+          }
+        }
+      };
+
+      /** How far each row stands off the rows round it, over `LINE.length` px from every 8th on. */
+      const lineAt = ({ light, width }) => {
+        const mean = new Map();
+        return (x, y) => {
+          const over = (y) => {
+            const at = y * width + x;
+            if (!mean.has(at)) {
+              let sum = 0;
+              for (let k = 0; k < LINE.length; k++) sum += light[at + k];
+              mean.set(at, sum / LINE.length);
+            }
+            return mean.get(at);
+          };
+          return Math.abs(over(y) - (over(y - 3) + over(y - 2) + over(y + 2) + over(y + 3)) / 4);
+        };
+      };
+      const lines = (one, other, place) => {
+        const { width, height } = one;
+        const [here, there] = [lineAt(one), lineAt(other)];
+        const spread = new Map();
+        const even = (x, y) => {
+          const at = y * width + x;
+          if (!spread.has(at)) spread.set(at, range(one, y, x, x + LINE.length) <= LINE.even);
+          return spread.get(at);
+        };
+        for (let y = 4; y < height - 4; y++)
+          for (let x = 0; x + LINE.length <= width; x += CELL) {
+            const off = here(x, y);
+            if (off <= found.line) continue;
+            if (![-3, -2, -1, 0, 1, 2, 3].every((k) => even(x, y + k))) continue;
+            const left = Math.max(there(x, y - 1), there(x, y), there(x, y + 1));
+            keep("line", off - LINE.left * left, place(x, y));
+          }
+      };
+      const [one, other] = [plane(a), plane(b)];
+      starts(one, other);
+      starts(other, one);
+      lines(one, other, (x, y) => [x, y]);
+      lines(other, one, (x, y) => [x, y]);
+      const [upright, others] = [turned(one), turned(other)];
+      lines(upright, others, (y, x) => [x, y]);
+      lines(others, upright, (y, x) => [x, y]);
+      return found;
+    },
+    {
+      sources: [
+        `data:image/webp;base64,${reference.toString("base64")}`,
+        `data:image/png;base64,${actual.toString("base64")}`,
+      ],
+      quality: QUALITY,
+      scale,
+      CELL,
+      REGION,
+      START,
+      LINE,
+    },
+  );
+}

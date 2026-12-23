@@ -1,93 +1,86 @@
 /**
- * The Gallery's reviewed WebPs are the single baseline. Compare low-frequency layout and
- * colour so font hinting and WebP compression differences do not count as a redesign.
- * On failure the full-resolution pair goes to the test report for inspection.
+ * Holds every surface of the app to its reviewed picture (packages/kit-site/public/gallery/after),
+ * then breaks the page on purpose and expects the same comparison to fail: a check that cannot see
+ * a blank column or a missing title says nothing about the page that passed.
+ *
+ * A change that is meant to alter what a page looks like takes new pictures in the same branch:
+ * `pnpm gallery:recapture`.
  */
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
-import { fixDate, settled } from "../scripts/still-picture.mjs";
+import { comparePictures, pictureFails, tellDrift } from "../scripts/compare-pictures.mjs";
+import { PICTURE_BREAKS, breakPage, mendPage } from "../scripts/picture-breaks.mjs";
+import { LAUNCH, VIEWS, holdStill, openSurface, takePicture } from "../scripts/still-picture.mjs";
 import { CAPTURE_CLOCK, SURFACES } from "../src/app/surfaces.ts";
 
-const views = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
+test.use({ launchOptions: LAUNCH });
+// A page is photographed once as it is and once for each fault.
+test.describe.configure({ timeout: 180_000 });
 
-for (const [view, viewport] of Object.entries(views)) {
+/** A fault shows alike in every language: two looks put it on each surface, light and dark. */
+const FAULT_LOOKS = ["light-en", "dark-zh"];
+
+for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
   for (const mode of ["light", "dark"]) {
     for (const lang of ["en", "zh"]) {
       test.describe(`Gallery ${view} ${mode} ${lang}`, () => {
         test.use({
-          viewport,
-          deviceScaleFactor: view === "phone" ? 2 : 1,
+          viewport: { width, height },
+          deviceScaleFactor: scale,
           timezoneId: CAPTURE_CLOCK.timezoneId,
         });
         for (const surface of SURFACES) {
-          test(surface.id, async ({ page }, testInfo) => {
-            const query = new URLSearchParams({ route: surface.route, mode, lang, still: "1" });
-            if (surface.signedOut) query.set("auth", "out");
-            if (surface.open) query.set("open", surface.open);
-            if (surface.window) query.set("window", surface.window);
-            if (surface.company) query.set("company", "1");
-            await fixDate(page, CAPTURE_CLOCK.time);
-            await page.goto(`/app.html?${query}`);
-            await page.locator("html[data-gallery-ready]").waitFor();
-            if (surface.open) await page.locator("[data-settings-page]").waitFor();
-            await page.evaluate(() => document.fonts.ready.then(() => undefined));
-            // As capture-gallery.mjs waits.
-            await settled(page);
+          test(surface.id, async ({ page, baseURL }, testInfo) => {
+            await holdStill(page, CAPTURE_CLOCK.time);
+            await openSurface(page, new URL("app.html", baseURL), surface, { mode, lang });
             await expect(
               page.getByText(/Something broke the page|页面出错了/, { exact: true }),
             ).toHaveCount(0);
-            const path = new URL(
-              `../../kit-site/public/gallery/after/${view}/${mode}-${lang}/${surface.id}.webp`,
-              import.meta.url,
+            const reference = await readFile(
+              new URL(
+                `../../kit-site/public/gallery/after/${view}/${mode}-${lang}/${surface.id}.webp`,
+                import.meta.url,
+              ),
             );
-            const expected = await readFile(path);
-            const actual = await page.screenshot();
-            const delta = await page.evaluate(
-              async ([reference, screenshot]) => {
-                const canvas = document.createElement("canvas");
-                canvas.width = Math.round(innerWidth / 16);
-                canvas.height = Math.round(innerHeight / 16);
-                const ctx = canvas.getContext("2d", { willReadFrequently: true });
-                const pixels = async (source) => {
-                  const image = new Image();
-                  image.src = source;
-                  await image.decode();
-                  if (
-                    image.width !== innerWidth * devicePixelRatio ||
-                    image.height !== innerHeight * devicePixelRatio
-                  )
-                    throw new Error("Wrong capture dimensions");
-                  ctx.imageSmoothingQuality = "high";
-                  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-                  return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-                };
-                const a = await pixels(reference),
-                  b = await pixels(screenshot);
-                let changed = 0,
-                  total = 0;
-                for (let i = 0; i < a.length; i += 4) {
-                  const gap = Math.max(...[0, 1, 2].map((c) => Math.abs(a[i + c] - b[i + c])));
-                  total += gap;
-                  if (gap > 32) changed++;
-                }
-                return { mean: (total * 4) / a.length, changed: (changed * 4) / a.length };
-              },
-              [
-                `data:image/webp;base64,${expected.toString("base64")}`,
-                `data:image/png;base64,${actual.toString("base64")}`,
-              ],
-            );
-            if (delta.mean > 7 || delta.changed > 0.06) {
+            const compare = async (picture) => {
+              const drift = await comparePictures(page, reference, picture, scale);
+              expect(drift, "the picture and the page are of one size").not.toBeNull();
+              return drift;
+            };
+            const actual = await takePicture(page);
+            const drift = await compare(actual);
+            const told = [`${view} ${mode} ${lang} ${surface.id}: ${tellDrift(drift)}`];
+            if (pictureFails(drift)) {
               // The list reporter embeds byte attachments only in the trace.
               // Keep the originals directly inspectable in the uploaded job artifact.
               await Promise.all([
-                writeFile(testInfo.outputPath("reference.webp"), expected),
+                writeFile(testInfo.outputPath("reference.webp"), reference),
                 writeFile(testInfo.outputPath("actual.png"), actual),
               ]);
-              await testInfo.attach("reference", { body: expected, contentType: "image/webp" });
+              await testInfo.attach("reference", { body: reference, contentType: "image/webp" });
               await testInfo.attach("actual", { body: actual, contentType: "image/png" });
-              throw new Error(`Gallery changed on ${surface.id}: ${JSON.stringify(delta)}`);
+              throw new Error(
+                `${surface.id} no longer looks like its picture: ${tellDrift(drift)}. ` +
+                  "If the change is meant, run `pnpm gallery:recapture` and look at what it wrote.",
+              );
             }
+            const faults = FAULT_LOOKS.includes(`${mode}-${lang}`) ? PICTURE_BREAKS : [];
+            for (const fault of faults) {
+              const parts = await breakPage(page, fault);
+              expect
+                .soft(parts > 0, `${fault.name}: its parts are on screen`)
+                .toBe(fault.shows(surface, view));
+              if (parts > 0) {
+                const seen = await compare(await takePicture(page));
+                expect
+                  .soft(pictureFails(seen), `the check sees ${fault.name}: ${tellDrift(seen)}`)
+                  .toBe(true);
+                told.push(`${fault.name}: ${tellDrift(seen)}`);
+              }
+              await mendPage(page);
+            }
+            // The limits are chosen from these lines of CI's log (compare-pictures.mjs).
+            console.log(told.join(" | "));
           });
         }
       });

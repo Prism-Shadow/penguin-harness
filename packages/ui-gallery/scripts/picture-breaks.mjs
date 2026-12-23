@@ -1,0 +1,141 @@
+/**
+ * Deliberate faults, each of which the picture check must see on every surface that shows the
+ * thing it breaks (e2e/kit-snapshots.spec.mjs puts them on the page it has just compared). A
+ * comparison that lets one through is too loose, whatever it says about an unbroken page.
+ *
+ * `shows` says where the thing is on screen, and the page has to agree: a renamed part must not
+ * quietly take its fault out of the check. `parts` finds it, `only` takes a slice of the parts
+ * instead of all, `style` breaks what was taken, and `onto` lays it over the first of those parts.
+ * `rule` breaks every element of the page and of its iframes at once.
+ */
+
+/** A plugin's own app fills the page, in an iframe: its title and its icons are none of ours. */
+const framed = (surface) => surface.route.startsWith("/apps?app=");
+/** The sidebar stands beside the page; Settings puts its own list of categories in its place. */
+const sidebar = (surface, view) => view === "desktop" && !surface.signedOut;
+/** Not `visibility`, which would take the keyboard from a field and its ring from the page too. */
+const HIDDEN = { opacity: "0" };
+
+export const PICTURE_BREAKS = [
+  { name: "the main column blank", parts: "main > *", style: HIDDEN, shows: () => true },
+  {
+    name: "no page title",
+    parts: 'h1, [data-slot$="header-title"]',
+    style: HIDDEN,
+    // Storage opens at a card further down, its title scrolled away.
+    shows: (surface) => !framed(surface) && surface.id !== "settings-storage",
+  },
+  {
+    name: "no composer",
+    parts: '[data-slot="prompt-input"]',
+    style: HIDDEN,
+    shows: (surface) => surface.group === "conversation" || surface.id === "company-channel",
+  },
+  {
+    name: "a sidebar row half over the one above it",
+    parts: '[data-sidebar="menu-item"]',
+    only: [2, 3],
+    style: { translate: "0 -50%" },
+    // On a phone Settings opens on its categories: rows of the sidebar's kind.
+    shows: (surface, view) => sidebar(surface, view) || surface.id === "settings",
+  },
+  {
+    name: "the header's buttons under the window's",
+    parts: ':root[data-window-controls] [data-slot="page-header-actions"]',
+    onto: '[data-slot="window-nav"] button',
+    shows: (surface, view) => Boolean(surface.window) && view === "desktop",
+  },
+  {
+    name: "the icons at the sidebar's foot gone",
+    // After the user's own: help, archived chats and Settings.
+    parts: '[data-sidebar="footer"] button svg',
+    only: [1],
+    style: HIDDEN,
+    shows: (surface, view) => sidebar(surface, view) && !surface.open,
+  },
+  {
+    name: "one icon gone",
+    parts: "main svg",
+    only: [0, 1],
+    style: HIDDEN,
+    shows: (surface) => !framed(surface),
+  },
+  {
+    name: "the main column 8 px too far right",
+    parts: "main > *",
+    style: { translate: "8px 0" },
+    shows: () => true,
+  },
+  {
+    name: "no borders",
+    // Many an edge is a shadow without blur.
+    rule: "border-color: transparent !important; box-shadow: none !important",
+    shows: () => true,
+  },
+];
+
+/** Puts a fault on the page and returns how many of its parts are on screen; `mendPage` undoes it. */
+export async function breakPage(page, { parts, only, style = {}, onto, rule }) {
+  if (rule) {
+    const counts = await Promise.all(page.frames().map((frame) => frame.evaluate(breakAll, rule)));
+    return counts.reduce((sum, count) => sum + count, 0);
+  }
+  return page.evaluate(
+    ({ parts, only, style, onto }) => {
+      const shown = (selector) =>
+        [...document.querySelectorAll(selector)].filter((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+            Math.min(box.width, box.height) > 2 &&
+            box.bottom > 0 &&
+            box.right > 0 &&
+            box.top < innerHeight &&
+            box.left < innerWidth
+          );
+        });
+      const taken = shown(parts).slice(...(only ?? []));
+      const at = onto && shown(onto)[0]?.getBoundingClientRect();
+      const from = taken[0]?.getBoundingClientRect();
+      if (at && from) style = { translate: `${at.x - from.x}px ${at.y - from.y}px` };
+      globalThis.mendPicture = taken.map((el) => {
+        const was = el.style.cssText;
+        const put = (styles) => {
+          for (const [name, value] of Object.entries(styles))
+            el.style.setProperty(name, value, "important");
+        };
+        put({ transition: "none", ...style });
+        return () => {
+          el.style.cssText = was;
+          put({ transition: "none" });
+          // Laid out once without a transition, the part is back at once and does not glide there.
+          el.getBoundingClientRect();
+          el.style.cssText = was;
+        };
+      });
+      return Object.keys(style).length > 0 ? taken.length : 0;
+    },
+    { parts, only, style, onto },
+  );
+}
+
+/** Runs in the page. */
+function breakAll(rule) {
+  const sheet = document.createElement("style");
+  const put = (rule) => {
+    sheet.textContent = `* { transition: none !important; ${rule} }`;
+    document.body.getBoundingClientRect();
+  };
+  document.head.append(sheet);
+  put(rule);
+  globalThis.mendPicture = [() => (put(""), sheet.remove())];
+  return document.querySelectorAll("body *").length;
+}
+
+export async function mendPage(page) {
+  const mend = () => {
+    globalThis.mendPicture?.forEach((mend) => mend());
+    globalThis.mendPicture = undefined;
+  };
+  await Promise.all(page.frames().map((frame) => frame.evaluate(mend)));
+}
