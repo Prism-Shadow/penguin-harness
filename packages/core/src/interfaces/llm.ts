@@ -219,13 +219,6 @@ export function isInterruptedToolCall(record: AmspRecord): boolean {
 export interface LLMInterface {
   streamGenerate(parameters: GenerativeModelParameters): AsyncGenerator<AmspRecord, LLMOutcome>;
   /**
-   * Adds a turn the model did not write to the history: `input`, which may be empty, and the
-   * `reply` a hook gave to it (see `ScriptedReply`), whose tool calls the model must not take for
-   * its own (see llm/hook-calls.ts). Without this method such a turn is shown
-   * and recorded, but the model does not know of it until the Session is resumed.
-   */
-  appendTurn?(input: AmspRecord[], reply: AmspRecord[]): void;
-  /**
    * The level this object sends when a request names none (its construction default). The
    * engine reads it to resolve each request's effective level once — pin, else this — and
    * both sends that value and records it on the request's `request_begin`, so the record

@@ -221,14 +221,6 @@ describe("script hooks", () => {
       hold: { notices: ["a", "b"], until: ["a"] },
     });
     expect(parseStopHookResult({ hold_notices: ["a"], until: [] })).toEqual({});
-    // A call without a name or an argument object is no call; nothing to say is an answer, too.
-    const call = { name: "run", arguments: { x: 1 } };
-    expect(
-      parseStopHookResult({
-        reply: { calls: [call, { name: "run" }, { arguments: {} }], text: "Hi", role: "user" },
-      }),
-    ).toEqual({ reply: { calls: [call], text: "Hi" } });
-    expect(parseStopHookResult({ reply: {} })).toEqual({ reply: {} });
     expect(parseStopHookResult("nope")).toBeUndefined();
     expect(parseStopHookResult(null)).toBeUndefined();
   });

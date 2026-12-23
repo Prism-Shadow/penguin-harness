@@ -117,17 +117,6 @@ export type PreToolUseFn = (
  */
 export interface UserPromptOutcome {
   records: AmspRecord[];
-  /** The Task's reply, written by a hook: the model is not asked (see {@link ScriptedReply}). */
-  reply?: ScriptedReply;
-}
-
-/**
- * A reply that is given instead of asked for: tool calls, which pass approval like the model's
- * and run, then a text. With neither, nothing is said and the Task ends.
- */
-export interface ScriptedReply {
-  calls?: { name: string; arguments: Record<string, unknown> }[];
-  text?: string;
 }
 
 /**

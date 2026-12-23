@@ -12,9 +12,8 @@
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
- *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`, `reply`,
- *         `hold_notices` with `until`), a
- *         PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
+ *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`,
+ *         `hold_notices` with `until`), a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
  *
@@ -205,20 +204,6 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   const notices = stringList(v.hold_notices);
   const until = stringList(v.until);
   if (notices.length > 0 && until.length > 0) result.hold = { notices, until };
-  const reply = objectAnswer(v.reply);
-  if (reply) {
-    const calls = (Array.isArray(reply.calls) ? reply.calls : [])
-      .map(objectAnswer)
-      .filter((call) => typeof call?.name === "string" && objectAnswer(call.arguments))
-      .map((call) => ({
-        name: call!.name as string,
-        arguments: call!.arguments as Record<string, unknown>,
-      }));
-    result.reply = {
-      ...(calls.length > 0 ? { calls } : {}),
-      ...(typeof reply.text === "string" && reply.text ? { text: reply.text } : {}),
-    };
-  }
   return result;
 }
 

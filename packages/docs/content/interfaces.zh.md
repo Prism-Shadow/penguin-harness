@@ -97,12 +97,11 @@ CLI 把终端 I/O 接到这条边界上，Server 把 HTTP 请求和 SSE 通道�
 
 ## LLMInterface
 
-模型侧的完整契约是一个方法，外加一个可选方法和一个可选属性：
+模型侧的完整契约是一个方法，外加一个可选属性：
 
 ```ts
 interface LLMInterface {
   streamGenerate(parameters: GenerativeModelParameters): AsyncGenerator<AmspRecord, LLMOutcome>;
-  appendTurn?(input: AmspRecord[], reply: AmspRecord[]): void;   // 把停止钩子写的一轮加入历史
   readonly defaultThinkingLevel?: ThinkingLevelName; // the level a request with no pin goes out at;
                                                      // the engine sends and records it per request
 }

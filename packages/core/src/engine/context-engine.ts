@@ -110,7 +110,6 @@ import { askHost } from "./host-calls.js";
 import { isText, isToolOutput, messageOf, textOf } from "./payloads.js";
 import { asRetriedAttempt, errorPairOf, isTransient, refusalAnswer } from "./refusal.js";
 import { hasInputImages, replaceInputImages } from "./rejected-images.js";
-import { ScriptedLLM } from "./scripted-reply.js";
 import { carriesSteering, steeringMessages } from "./steering.js";
 import { deniedOutput, outputsInCallOrder, toolErrorOutput } from "./tool-calls.js";
 import { openFileBestEffort, writeBestEffort } from "./trace-writes.js";
@@ -181,8 +180,6 @@ interface RequestPlan {
    * commit instead of running as they arrive.
    */
   inCompaction: boolean;
-  /** Answers the request in the model's place: a reply a hook wrote. */
-  scripted?: ScriptedLLM | undefined;
   /** Attempts made before this one: the ordinal its `request_end` carries. */
   priorAttempts: number;
   /** The sender's policy: reads the raw outcome and whether anything was received. */
@@ -215,8 +212,6 @@ interface Task {
   preToolUse?: PreToolUseFn | undefined;
   /** Refusals this Task answered by a hand-off (at most `MAX_REFUSAL_HANDOFFS`). */
   handOffs: number;
-  /** The reply a hook wrote for this Task, while there is some of it left to play. */
-  scripted?: ScriptedLLM | undefined;
 }
 
 /**
@@ -590,9 +585,8 @@ export class ContextEngine {
         approve: opts?.approve ?? DENY_ALL,
         preToolUse: opts?.preToolUse,
         handOffs: 0,
-        ...(opts?.reply ? { scripted: new ScriptedLLM(opts.reply, this.llm) } : {}),
       };
-      const first = yield* this.startTask(prompt, opts?.userPrompt, task);
+      const first = yield* this.startTask(prompt, opts?.userPrompt, task.signal);
       if (!Array.isArray(first)) return first;
 
       let turn = newTurn(first);
@@ -603,7 +597,6 @@ export class ContextEngine {
           approve: task.approve,
           preToolUse: task.preToolUse,
           inCompaction: false,
-          scripted: task.scripted,
           priorAttempts: turn.attempts,
           judge: (raw, received) => this.judgeTurnRequest(raw, received, turn, task),
         });
@@ -618,19 +611,6 @@ export class ContextEngine {
 
         switch (reply.next.step) {
           case "commit": {
-            if (task.scripted) {
-              if (task.scripted.left > 0) {
-                turn = newTurn(reply.toolOutputs);
-                break;
-              }
-              // All of it was said. Only a steering message is left for the model to answer;
-              // a completion notice opens a Task of its own.
-              task.scripted = undefined;
-              if (this.steeringQueue.length === 0) {
-                this.carryOver = reply.toolOutputs;
-                return null;
-              }
-            }
             const next = yield* this.afterTurn(reply, task);
             if (!Array.isArray(next)) return next;
             // The turn cap. The input the next turn would send answers calls MMSP has
@@ -720,15 +700,14 @@ export class ContextEngine {
 
   /**
    * Opens a Task: assembles the first turn's input and writes what is new of it. Returns that
-   * input; null when there is nothing to send, or a hook answered with nothing to say; a cut-off
-   * when the user stopped the Task before its first request.
+   * input; null when there is nothing to send; a cut-off when the user stopped the Task before
+   * its first request.
    */
   private async *startTask(
     prompt: AmspRecord[],
     userPrompt: UserPromptFn | undefined,
-    task: Task,
+    signal: AbortSignal | undefined,
   ): AsyncGenerator<AmspRecord, AmspRecord[] | RunCutoff | null> {
-    const { signal } = task;
     // What the engine holds for the model goes first: the context's opening, then the
     // carry-over, then the Prompt.
     const held = this.takePendingInput();
@@ -736,7 +715,7 @@ export class ContextEngine {
     // A run with no Prompt (a host's Retry) sends what is held. With nothing held either, and
     // no background notice to ride the first request, there is no request to make: end before
     // anything is written rather than send an empty input.
-    if (input.length === 0 && !this.hasNotices() && !task.scripted) return null;
+    if (input.length === 0 && !this.hasNotices()) return null;
 
     // Only the Prompt is written: what was held is on the Trace already where it is real, and
     // never written where it is synthetic. The first write after a compaction or a switch
@@ -762,7 +741,6 @@ export class ContextEngine {
         if (isModelMessage(record)) added.push(record);
       }
       if (added.length > 0) input = [...input, ...added];
-      if (answer?.reply) task.scripted = new ScriptedLLM(answer.reply, this.llm);
     }
 
     // The first run only: the MCP connect pair, then the toolset, follow the input into the
@@ -778,13 +756,6 @@ export class ContextEngine {
     if (signal?.aborted) {
       this.carryOver = input;
       return yield* this.abortRun("user_abort");
-    }
-
-    // A hook answers. With nothing to say there is no request: the input waits for the next one.
-    if (task.scripted) {
-      if (task.scripted.left > 0) return input;
-      this.carryOver = input;
-      return null;
     }
 
     // Background notices that arrived while the Session sat idle ride the first request,
@@ -1050,9 +1021,10 @@ export class ContextEngine {
   ): Promise<void> {
     // The level is resolved once per request, so the value on `request_begin` is the value
     // the LLM is handed.
-    const llm = plan.scripted ?? this.llm;
     const level =
-      llm.withholdsThinking === true ? undefined : (this.thinkingLevel ?? llm.defaultThinkingLevel);
+      this.llm.withholdsThinking === true
+        ? undefined
+        : (this.thinkingLevel ?? this.llm.defaultThinkingLevel);
     await this.publish(calls.out, requestBegin(level));
 
     let raw: LLMOutcome;
@@ -1063,7 +1035,7 @@ export class ContextEngine {
     const partials = { text: false, thinking: false };
     let stream: AsyncGenerator<AmspRecord, LLMOutcome> | undefined;
     try {
-      stream = llm.streamGenerate({
+      stream = this.llm.streamGenerate({
         newMessages: input,
         ...(plan.signal ? { signal: plan.signal } : {}),
         ...(level !== undefined ? { thinkingLevel: level } : {}),
@@ -1107,10 +1079,8 @@ export class ContextEngine {
     reply.outcome = outcome;
     reply.next = next;
     // (1) A turn counts once its request commits and reported usage; a compaction's request
-    // is no turn, and a hook's reply is one without usage. With a turn completed, the text the
-    // context opened with is history.
-    const isTurn = plan.scripted !== undefined || (!plan.inCompaction && reportedUsage);
-    if (isTurn && outcome.status === "completed") {
+    // is no turn. With a turn completed, the text the context opened with is history.
+    if (!plan.inCompaction && reportedUsage && outcome.status === "completed") {
       this.sessionTurns += 1;
       this.opening = null;
     }

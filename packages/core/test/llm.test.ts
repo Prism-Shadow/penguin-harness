@@ -1425,7 +1425,7 @@ describe("GenerativeModel rotating credentials", () => {
       tools: [],
       resolveApiKey: async () => resolvedKeys[resolutions++]!,
     });
-    model.setHistory([userText("prior turn"), assistantText("prior answer")]);
+    model.setHistory([userText("prior turn")]);
 
     const drain = async (): Promise<void> => {
       const stream = model.streamGenerate({ newMessages: [userText("next")] });
@@ -1440,7 +1440,7 @@ describe("GenerativeModel rotating credentials", () => {
     expect(observed.map((item) => item.apiKey)).toEqual(["new-key", "new-key", "newer-key"]);
     expect(observed[1]!.client).toBe(observed[0]!.client);
     expect(observed[2]!.client).not.toBe(observed[1]!.client);
-    expect(observed.map((item) => item.historyLength)).toEqual([2, 2, 2]);
+    expect(observed.map((item) => item.historyLength)).toEqual([1, 1, 1]);
   });
 });
 

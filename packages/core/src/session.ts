@@ -698,8 +698,7 @@ export class Session {
    *
    * When the Task ends, the Session's stop hooks are consulted (see hooks/stop-hook.ts):
    * every answer is recorded as a `hook` event on the stream and in the Trace, and the first
-   * `continue` drives another Task inside this same call, with a pair of its own; a `reply` a
-   * hook wrote instead is played as more of this Task, and the hooks are asked again. A Task
+   * `continue` drives another Task inside this same call, with a pair of its own. A Task
    * that opens on notices a hook had kept back is put to that hook before the model. The input is
    * yielded right after its Task's `task_begin`, as a user text message, since a plain run
    * never yields its own input and hosts render the injected one from the stream. No
@@ -768,11 +767,8 @@ export class Session {
           ? (prompt, signal) => this.consultUserPromptHooks(prompt, signal)
           : async () => {
               const outcome = await this.consultStopHooks(holders, opts, true);
-              const records =
-                outcome.next === null
-                  ? outcome.events
-                  : [...outcome.events, userText(outcome.next, "harness")];
-              return { records, ...(outcome.reply ? { reply: outcome.reply } : {}) };
+              const { events, next } = outcome;
+              return { records: next === null ? events : [...events, userText(next, "harness")] };
             },
     };
     let input = newMessages;
@@ -808,13 +804,14 @@ export class Session {
         taskOpts = opts;
         for (;;) {
           const res = await it.next();
-          if (!res.done) {
-            if (isOwnAbort(res.value)) sawAbort = true;
-            yield res.value;
-            continue;
+          if (res.done) {
+            cutoff = res.value;
+            break;
           }
-          cutoff = res.value;
-          if (this.stopHooks.length === 0) break;
+          if (isOwnAbort(res.value)) sawAbort = true;
+          yield res.value;
+        }
+        if (this.stopHooks.length > 0) {
           const outcome = await this.consultStopHooks(this.stopHooks, opts);
           for (const ev of outcome.events) {
             await this.writeTrace(ev, "hook event");
@@ -822,8 +819,6 @@ export class Session {
           }
           next = outcome.next;
           this.noticeHolds = outcome.holds;
-          if (outcome.reply === null || cutoff !== null || opts?.signal?.aborted) break;
-          it = this.runTask([], { ...opts, reply: outcome.reply });
         }
         // Reached when the Task returned, however it ended; a throw or an abandoned run closes
         // the pair below instead.

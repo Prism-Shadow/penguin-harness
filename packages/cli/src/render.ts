@@ -1119,10 +1119,9 @@ export class StreamRenderer {
         this.useToolSchemas((payload as ToolListReadyPayload).tools);
       } else if (payload.type === "hook") {
         // A hook's answer, one dim line — except the goal hook's: goal mode's own round and
-        // summary lines (watchTask) already say what it decided — and one that says neither what
-        // was decided nor why, as in front of a reply the hook wrote, which speaks for itself.
+        // summary lines (watchTask) already say what it decided.
         const p = payload as HookPayload;
-        if (p.name === "goal" || (!p.decision && !p.reason)) return;
+        if (p.name === "goal") return;
         this.finishLine();
         this.out.write(`${dim(this.t.hookEvent(p.name, p.decision, p.reason), this.c)}\n`);
         this.lastLineKey = null;

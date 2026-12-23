@@ -14,9 +14,7 @@
  * `continue` wins; the Session refuses to continue after a cutoff or once its signal is
  * aborted (the answer is still recorded). A hook whose flow runs several background tasks may
  * also name completion notices that can wait for one another (`hold`); an answer that says only
- * this is not recorded. Where the words or the calls are settled, it gives them itself
- * (`reply`) instead of asking the model to pass them on: they become the Task's reply, and the
- * hooks are asked again after it. A hook that throws is recorded with the error as
+ * this is not recorded. A hook that throws is recorded with the error as
  * its reason and treated as having no opinion, so a broken hook never takes the run down.
  *
  * Hooks installed into an Agent's `agent_state/hooks/` are scripts run through
@@ -26,7 +24,7 @@
  */
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
-import type { ApproveFn, ScriptedReply } from "../interfaces/index.js";
+import type { ApproveFn } from "../interfaces/index.js";
 import { errorMessage, failedAnswer } from "./answer.js";
 import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
@@ -41,9 +39,8 @@ export interface StopHookInput {
   tracePath?: string;
   /**
    * The hook is asked before the model: the Task that just opened holds nothing but completion
-   * notices this hook had kept back (see NoticeHold), already in the Trace. Its `reply` answers
-   * them, one with neither calls nor text by saying nothing; a `continue`'s `input` goes to the
-   * model behind them; with no answer the model gets them as they are.
+   * notices this hook had kept back (see NoticeHold), already in the Trace. The `input` of a
+   * `continue` goes to the model behind them; without one the model gets them as they are.
    */
   notices?: true;
   /** The run's abort signal. */
@@ -83,8 +80,6 @@ export interface StopHookResult {
   output?: Record<string, string | number | boolean>;
   /** Work to hand off: a detached background child Session; its session id joins `output` as `session_id`. */
   subagent?: HookSubagentRequest;
-  /** The assistant's next words, and the tool calls before them, given by the hook: played in this Task, then the hooks are asked again. */
-  reply?: ScriptedReply;
   /** Completion notices the Session keeps back for now. It stands until the hooks are asked again, after the next Task. */
   hold?: NoticeHold;
 }
@@ -126,7 +121,7 @@ export interface SessionHooks {
 
 /**
  * What one pass over the stop hooks produced: the messages to record and stream, in order,
- * and the first `continue`'s input or `reply`, whichever came first (neither = the run ends). Behind a hook's `hook` event comes
+ * and the first `continue`'s input (null = the run ends). Behind a hook's `hook` event comes
  * the origin-stamped session_meta of a child it spawned — stream material only (the Trace
  * writer drops origin-stamped messages, as it does for a tool-spawned child's). The parent
  * Trace keeps no pointer to the child: a hook's child is detached by design, out of the
@@ -135,7 +130,6 @@ export interface SessionHooks {
 export interface StopHooksOutcome {
   events: AmspRecord[];
   next: string | null;
-  reply: ScriptedReply | null;
   holds: StandingHold[];
 }
 
@@ -146,7 +140,7 @@ export interface StandingHold extends NoticeHold {
 
 /**
  * Runs the stop hooks in registration order and turns every non-void answer into a `hook`
- * event. The first `continue` that carries an input, or `reply`, decides the continuation; later
+ * event. The first `continue` that carries an input decides the continuation; later
  * ones are recorded but not honored. A `subagent` request is handed to `spawn` and the child's session
  * id recorded on the event (`output.session_id`), with the child's session_meta following the
  * event; a failed spawn, or no spawner, is recorded in the reason. A throwing hook is
@@ -159,7 +153,6 @@ export async function runStopHooks(
 ): Promise<StopHooksOutcome> {
   const events: AmspRecord[] = [];
   let next: string | null = null;
-  let reply: ScriptedReply | null = null;
   const holds: StandingHold[] = [];
   for (const hook of hooks) {
     let result: StopHookResult | void;
@@ -171,13 +164,9 @@ export async function runStopHooks(
     if (!result) continue;
     const { hold, ...said } = result;
     if (hold) holds.push({ ...hold, hook });
-    const undecided = next === null && reply === null;
-    if (undecided && result.reply) reply = result.reply;
-    else if (undecided && result.decision === "continue" && result.input) next = result.input;
-    // Nothing to record: a hold alone, or the answer that nothing is to be said.
-    const silent = !said.reply?.text && !said.reply?.calls?.length;
-    const nothingElse = Object.keys(said).every((key) => key === "reply");
-    if (silent && nothingElse && (hold || said.reply)) continue;
+    // A hold alone is nothing to record.
+    if (hold && Object.keys(said).length === 0) continue;
+    if (result.decision === "continue" && next === null && result.input) next = result.input;
     let output = result.output;
     let reason = result.reason;
     const childRecords: AmspRecord[] = [];
@@ -205,5 +194,5 @@ export async function runStopHooks(
       ...childRecords,
     );
   }
-  return { events, next, reply, holds };
+  return { events, next, holds };
 }
