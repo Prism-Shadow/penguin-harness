@@ -16,7 +16,7 @@
  *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
  * - And the sidebar's edge is dragged from either side of the card's visible edge, and its handle
  *   says the width one sees.
- * - And the row that has the keyboard's focus keeps it, a folded channel's unread count is a dot at
+ * - And the row that has the keyboard's focus keeps it, a folded channel's unread count is at
  *   its icon's corner, and a channel that fails to load says so clear of the card's corners.
  * - Given reduced motion, the fold is there on the next frame.
  */
@@ -605,7 +605,9 @@ test("the row that has the focus keeps it as the sidebar folds and unfolds", asy
   }
 });
 
-test("a folded channel shows its unread count as a dot beside the icon", async ({ page }) => {
+test("a folded channel shows its unread count on the icon's corner, clear of its middle", async ({
+  page,
+}) => {
   await allowCompanyMode();
   await provisionAndLogin(page.request, "fold_unread", P);
   await prepare(page, { prefs: { workMode: "company" } });
@@ -632,17 +634,17 @@ test("a folded channel shows its unread count as a dot beside the icon", async (
       part.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     const icon = el.querySelector(".sidebar-row-icon");
     const { left, right, top, bottom } = icon.getBoundingClientRect();
-    const dots = [...icon.querySelectorAll('[data-only="rail"] *')].filter(shown);
-    const box = dots.at(-1)?.getBoundingClientRect();
+    const corner = [...icon.querySelectorAll("[data-corner-count]")].filter(shown).at(-1);
+    const box = corner?.getBoundingClientRect();
     return {
       count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
-      dot: box && box.width,
+      corner: corner?.textContent,
       // From the middle of the icon.
       aside: box && [box.left - (left + right) / 2, (top + bottom) / 2 - box.bottom],
     };
   });
   expect(seen.count).toBe(false);
-  expect(seen.dot).toBeGreaterThan(3);
+  expect(seen.corner).toBe("3");
   expect(Math.min(...seen.aside)).toBeGreaterThan(0);
   await expect(row).toHaveAccessibleName(/3/);
 });

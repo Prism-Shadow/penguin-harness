@@ -229,7 +229,7 @@ export function createMainSidebarNavigation(
                 <DestinationIcon name={icon} />
                 {note !== null && (
                   <span data-only="rail" className="absolute inset-0">
-                    <CornerCount count={note.count} />
+                    <CornerCount count={note.count} className="-end-1.5" />
                   </span>
                 )}
               </>

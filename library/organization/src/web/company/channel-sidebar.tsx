@@ -413,5 +413,12 @@ function RailCount({ count, mention }: { count: number; mention: boolean }) {
   const show = count > 0;
   const last = useLastWhile({ count, mention }, show);
   if (!usePresence(ref, show)) return null;
-  return <CornerCount ref={ref} count={last.count} tone={last.mention ? "attention" : "neutral"} />;
+  return (
+    <CornerCount
+      ref={ref}
+      count={last.count}
+      tone={last.mention ? "attention" : "neutral"}
+      className="-end-1.5"
+    />
+  );
 }
