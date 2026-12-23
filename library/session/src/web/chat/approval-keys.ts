@@ -4,8 +4,8 @@
  *
  * Nobody approves what they have not seen. One card at a time takes the keys: the one holding the
  * focus, else the first that shows, the page in front before any beside it. It answers them, and
- * its buttons show them, once
- * - each part of it has stood in view for ARM_MS, from its title down, and so has the whole of a
+ * its buttons show them undimmed, once
+ * - each part of it has stood in view for STOOD_MS, from its title down, and so has the whole of a
  *   command that scrolls in its own box;
  * - it is in view whole, or by its buttons where it is taller than the pane.
  * Until then a press decides nothing: it brings what has not been seen. As the keys pass to another
@@ -13,8 +13,8 @@
  * answers once until it is let go, whatever its repeats look like by the time they arrive.
  *
  * Enter and Space on a card's own button are such keys too. As the keyboard enters a card that fits
- * its pane, the card comes into view whole. A click decides at once, and so does a screen reader's
- * press, which is no key.
+ * its pane, the card comes into view whole. A click, and a screen reader's press, which is no key,
+ * decide as soon as the card has stood in view (lib/stood.ts): nobody has to scroll through for them.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
@@ -24,11 +24,12 @@ import {
   keyboardLayout,
   onCommand,
   useDisplayedBinding,
+  STOOD_MS,
+  sayEarly,
   usePaneFocus,
   useShortcutLabel,
 } from "@prismshadow/penguin-web/internal";
 
-const ARM_MS = 500;
 /** How closely a card is looked over, down its side. */
 const STEP = 32;
 const EDGE = 2;
@@ -160,13 +161,13 @@ export function refreshApprovalKeys(): void {
     if (as !== stands) {
       stands = as;
       clearTimeout(timer);
-      if (!armed) timer = setTimeout(settle, ARM_MS);
+      if (!armed) timer = setTimeout(settle, STOOD_MS);
     }
   }
   if ((armed && next) !== before) for (const read of readers) read();
 }
 
-/** It has stood like this for ARM_MS: what shows of it is seen. */
+/** It has stood like this for STOOD_MS: what shows of it is seen. */
 function settle(): void {
   const stood = stands;
   refreshApprovalKeys();
@@ -183,7 +184,8 @@ function reveal(card: HTMLElement): void {
   const { read: shown, end, inner, tall } = look(card);
   const read = seen.get(card) ?? 0;
   // Something new shows already: it only has to stand its time.
-  if (shown > read || boxes(card).some((box, at) => inner[at]! > (seen.get(box) ?? 0))) return;
+  if (shown > read || boxes(card).some((box, at) => inner[at]! > (seen.get(box) ?? 0)))
+    return sayEarly(card);
   const room = pane(card);
   const height = room.bottom - room.top;
   const box = read < end ? undefined : boxes(card).find((el) => !isSeen(el));

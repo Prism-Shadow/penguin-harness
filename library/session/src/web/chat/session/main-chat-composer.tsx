@@ -11,7 +11,6 @@ import {
 import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web/internal";
 
 import type { A2uiActions } from "../message-stream";
-import { answerOnce } from "../approval-press";
 import type { ComposerControl } from "../chat-input";
 import { sentFromStored } from "../sent-draft";
 
@@ -171,22 +170,20 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     async (toolCallId: string, decision: "allow" | "deny", origin: string[], id?: string) => {
       if (!selected) return;
       const key = approvalKey(origin, toolCallId);
-      await answerOnce(`${selected.sessionId} ${key}`, async () => {
-        // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
-        stream.markLocalDecision(toolCallId);
-        try {
-          await api.postApproval(selected.sessionId, toolCallId, {
-            decision,
-            ...(id !== undefined ? { id } : {}),
-          });
-          stream.resolveApproval(key, id);
-        } catch (e) {
-          // Somebody else answered first, or the answer never arrived: it is not this person's.
-          stream.forgetLocalDecision(origin, toolCallId);
-          if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, id);
-          else toastApiError(e);
-        }
-      });
+      // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
+      stream.markLocalDecision(toolCallId);
+      try {
+        await api.postApproval(selected.sessionId, toolCallId, {
+          decision,
+          ...(id !== undefined ? { id } : {}),
+        });
+        stream.resolveApproval(key, id);
+      } catch (e) {
+        // Somebody else answered first, or the answer never arrived: it is not this person's.
+        stream.forgetLocalDecision(origin, toolCallId);
+        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, id);
+        else toastApiError(e);
+      }
     },
     [selected, stream],
   );
