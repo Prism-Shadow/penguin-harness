@@ -360,7 +360,7 @@ A value above the model's window is accepted, with a note that the window's size
 
 ## Organize the conversation list
 
-The sidebar lists the Project's active conversations. Archived ones, including the conversations a program opens, are listed under [Settings › Archived chats](/settings#archived-chats) instead; see [Archived conversations](#archived-conversations). **Search chats** filters the titles of the conversations already loaded.
+The sidebar lists the Project's active conversations. Archived ones, including the conversations a program opens, are listed under [Settings › Archived chats](/settings#archived-chats) instead; see [Archived conversations](#archived-conversations). **Search chats** searches the titles of all of them, on this server and on connected machines: the loaded matches show at once, and the rest join as each server answers. If one does not answer, the list says which.
 
 In **List options** (the sliders icon at the top of the list):
 
@@ -371,7 +371,7 @@ The button beside it follows the grouping: **New workspace**, **Create agent** o
 
 When grouped by Workspace, the directories the system creates for itself fold into one **Temporary workspaces** group: the Workspace a conversation gets when you choose none, and the Test Workspace an evaluation creates for each case and run. Both live directly under the agent's `workspaces/` directory, and every directory there joins this group. A Workspace whose conversations are all archived has no group, and the Workspace groups come in the order of their newest active conversation: an archived run does not move one up.
 
-A group shows ten conversations at a time. **Show N more chats** reveals ten more; rows already loaded come first, and more are fetched from the server only when they run out. Once more than ten show, **Show less** folds back to the first ten. When grouped by time, the three periods are one list: ten conversations show in all, the next ones fill in period by period, and a single **Show N more chats** row sits below the last; a folded period does not count toward the ten. With more than ten groups, the list shows ten groups per page, with a pager below it.
+A group shows its ten most recent conversations. **Show N more chats** shows all the others at once, and **Show less** folds back to the first ten. When grouped by time, the three periods are one list: ten conversations show in all, and a single **Show N more chats** row below the last period shows the rest; a folded period does not count toward the ten. Every group is in the list, however many there are.
 
 ### Row actions
 
@@ -432,6 +432,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+N | Start a new chat |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
 | Ctrl+Shift+F | Find in every area on screen |
+| Ctrl+Z | While a notice with **Undo** is showing, undo what it names |
 | Ctrl+Alt+1 | Show or hide the sidebar |
 | Ctrl+Alt+2 | Show or hide the right sidebar |
 | Ctrl+Alt+3 | Show or hide the bottom panel |
@@ -440,7 +441,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+` | Close the focused terminal, after confirmation |
 | Ctrl+S | Save in the Files panel's editor or the handbook |
 
-On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
+On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+Z, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
 
 ## Limits
 

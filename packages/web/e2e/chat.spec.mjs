@@ -331,7 +331,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const renameTarget = sidebar.locator("li", { hasText: "Configure Tailwind theme" }).first();
   await renameTarget.hover();
   await renameTarget.getByRole("button", { name: "更多操作" }).click();
-  await page.getByRole("menuitem", { name: "重命名对话" }).click();
+  await page.getByRole("menuitem", { name: "重命名" }).click();
   await page.getByLabel("标题").fill("My renamed title");
   await page.getByRole("button", { name: "保存" }).click();
   await expect(sidebar.getByText("My renamed title")).toBeVisible();
