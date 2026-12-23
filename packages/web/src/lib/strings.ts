@@ -5317,10 +5317,10 @@ export const zh = {
     /** Above the composer while the disk refuses the conversation's Trace, by the reason. */
     unsaved: {
       disk_full:
-        "这段对话有一部分没有保存：运行 PenguinHarness 的电脑磁盘已满。腾出空间后会自动保存。",
+        "这段对话有一部分没有保存：运行 PenguinHarness 的电脑磁盘已满。请保持 PenguinHarness 运行，腾出空间后会自动保存。",
       no_permission:
-        "这段对话有一部分没有保存：PenguinHarness 没有写入数据文件夹的权限。恢复权限后会自动保存。",
-      other: "这段对话有一部分没有保存：PenguinHarness 无法写入数据文件夹，原因见它的日志。",
+        "这段对话有一部分没有保存：PenguinHarness 没有写入数据文件夹的权限。请保持它运行，恢复权限后会自动保存。",
+      other: "这段对话有一部分没有保存：PenguinHarness 无法写入数据文件夹。请保持它运行，原因见它的日志。",
     },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
@@ -7375,6 +7375,7 @@ export const zh = {
       machine_answered: "机器给出的应答无法使用，请重试。",
       trace_changed: "读取期间这个对话的 Trace 一再变化，请重试。",
       internal: "服务器内部错误，请稍后重试。",
+      disk_full: "运行 PenguinHarness 的电脑磁盘已满，请腾出空间后重试。",
       agent_not_found: "该 Agent 已不存在。",
       job_running: "这台机器上有任务在执行，请等它完成。",
       password_refused:
