@@ -10,10 +10,12 @@
  * - Given the keyboard is on Retry when the notice goes, it moves on to the page.
  * - Given the notice closes, whoever makes room for it is told it is there until it has closed.
  * - Given the file is mended, whoever reads this Project's models is told, once; not before.
+ * - Given a form holds words that are not saved when the file is mended, the page keeps them.
  * - Given another Project is broken, nothing is said about it here.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
+import { clearUnsaved, markUnsaved } from "@prismshadow/penguin-ui";
 import { ProjectProvider, useProject } from "../src/state/project";
 import {
   ProjectConfigNotice,
@@ -164,6 +166,23 @@ it("tells once that the Project's models can be read, when they can", async () =
   await waitFor(() => page.text() === "");
   expect(told).toEqual(["p1"]);
   stop();
+});
+
+it("leaves the page as it is while words in it are not saved", async () => {
+  const told: string[] = [];
+  const stop = onModelsChanged((projectId) => told.push(projectId));
+  const typed = markUnsaved(null, null);
+  try {
+    const page = await open([project("p1", "7")], [project("p1")]);
+    await waitFor(() => page.text() !== "");
+    await page.retry();
+    await waitFor(() => page.text() === "");
+    expect(told).toEqual(["p1"]);
+    expect(page.mended()).toBe(0);
+  } finally {
+    clearUnsaved(typed);
+    stop();
+  }
 });
 
 it("says nothing about a Project that is not the current one", async () => {

@@ -312,7 +312,7 @@ test("a message sent before the history is in goes to the conversation on screen
 });
 
 test("another kind of page is visible from its first frame, and alone", async ({ page }) => {
-  const [a] = await seed(page, "switchkinds");
+  const [a, b] = await seed(page, "switchkinds");
   await page.goto(`/chat/${a}`);
   await expect(lastRow(page, a)).toBeVisible();
   const away = (id) => page.locator(`[data-page-viewport] :is(${id})`).first();
@@ -320,6 +320,9 @@ test("another kind of page is visible from its first frame, and alone", async ({
     [nav(page, "/agents"), away("[data-page-route]")],
     [nav(page, "/apps"), away('[data-workspace-page="catalog"][data-pane]')],
     [row(page, a), lastRow(page, a)],
+    [nav(page, "/agents"), away("[data-page-route]")],
+    // Not the conversation the workspace still holds from before.
+    [row(page, b), lastRow(page, b)],
   ]) {
     const frames = await framesOf(page, target, arrived);
     expect(scenes(frames)).toHaveLength(2);

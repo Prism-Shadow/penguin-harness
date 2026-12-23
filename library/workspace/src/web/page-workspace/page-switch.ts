@@ -89,6 +89,13 @@ function settle(page: Element): void {
  */
 function standIn(area: HTMLElement, standing: readonly Element[], done: () => void): () => void {
   for (const page of standing) page.setAttribute("data-stands", "");
+  // What is inert has every element styled again, a whole transcript. The page that leaves turns
+  // inert with the frame it is gone in, and only gives up the keyboard now.
+  const leaving = standing.filter((page) => !page.hasAttribute("data-pane"));
+  for (const page of leaving) {
+    page.removeAttribute("inert");
+    if (page.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  }
   area.dataset.pageWait = "";
   const since = performance.now();
   let frame = 0;
@@ -97,6 +104,13 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
     area.removeEventListener("pointerdown", show, true);
     delete area.dataset.pageWait;
     for (const page of standing) page.removeAttribute("data-stands");
+    for (const page of leaving) {
+      const gone = !page.hasAttribute("data-pane");
+      page.toggleAttribute("inert", gone);
+      // The browser looks for the caret after each frame, and lays out a hidden page to find it.
+      const selection = getSelection();
+      if (gone && page.contains(selection?.anchorNode ?? null)) selection!.removeAllRanges();
+    }
   };
   function show() {
     for (const page of area.querySelectorAll("[data-pane]")) settle(page);

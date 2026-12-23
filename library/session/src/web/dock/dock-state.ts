@@ -22,11 +22,12 @@
  * The draft page (scoped per Project) and pages with no Session use placeholder scopes; an
  * arrangement made while drafting is handed to the Session the first send creates
  * (adoptDockScope).
- * Everything persists (one localStorage entry, least-recently-used scopes aging out), so
- * a reload restores each conversation's docks. A page's tab (an app, a Session tool, the App
- * Center) is stored with what brings the page back (`DockedPage`), written when it changes: the
- * tab is there after a reload, and its page loads when it is shown. Sizes are the exception: how
- * wide/tall the user likes a dock is one preference, not one per conversation.
+ * Everything persists (one localStorage entry for all windows, each writing what it changed;
+ * least-recently-used scopes aging out), so a reload restores each conversation's docks. A page's
+ * tab (an app, a Session tool, the App Center) is stored with what brings the page back
+ * (`DockedPage`), written when it changes: the tab is there after a reload, and its page loads when
+ * it is shown. Sizes are the exception: how wide/tall the user likes a dock is one preference, not
+ * one per conversation.
  *
  * Closing a TAB removes it and leaves its dock where it is, on its start page once the last
  * one goes: only the dock's own controls put it away (its ×, the toolbar's toggle, the keyboard
@@ -433,15 +434,23 @@ function markBroughtBack(entry: ScopeLayout): void {
   broughtBack.set(entry, new Set([...entry.right.tabs, ...entry.bottom.tabs].map(tabKey)));
 }
 
+/** The key of a panel's tab, or of the page standing in for it. */
+function standingFor(panel: string): string {
+  const loans = [...(contextualPanels.get(layout) ?? [])];
+  return loans.find(([, loan]) => loan.id === panel)?.[0] ?? panel;
+}
+
 /**
  * Whether a panel's tab (or the page standing in for it) came back with its conversation, rather
  * than being opened in it since.
  */
 export function panelBroughtBack(panel: string): boolean {
-  const back = broughtBack.get(layout);
-  if (!back?.size) return false;
-  const standsIn = [...(contextualPanels.get(layout) ?? [])].find(([, loan]) => loan.id === panel);
-  return back.has(standsIn?.[0] ?? panel);
+  return broughtBack.get(layout)?.has(standingFor(panel)) ?? false;
+}
+
+/** A panel that came back is in use: from now on it is like one opened by hand. */
+export function panelInUse(panel: string): void {
+  broughtBack.get(layout)?.delete(standingFor(panel));
 }
 
 function storedArea(area: DockAreaState, pages: ReadonlyMap<string, unknown>) {
@@ -488,6 +497,14 @@ function savedScope(s: ScopeLayout) {
   };
 }
 
+/** A scope as storage keeps it: with the conversation it is a window of, if it is one. */
+type SavedEntry = NonNullable<ReturnType<typeof savedScope>> & { window?: string };
+function savedEntry(key: string, s: ScopeLayout): SavedEntry | null {
+  const value = savedScope(s);
+  const window = windowScopes.get(key);
+  return value && { ...value, ...(window !== undefined && { window }) };
+}
+
 interface StoredLayout {
   scopes: Record<string, unknown>;
   bottomRatio: unknown;
@@ -512,6 +529,19 @@ function loadStored(): { scopes: Record<string, ScopeLayout>; bottomRatio: numbe
 /** A qualified window owns its layout separately from the historical bare Session id. */
 const windowScopes = new Map<string, string>();
 let { scopes, bottomRatio: ratio } = loadStored();
+/**
+ * What this window last read from storage or wrote there, by scope, and the ratio. The entry is one
+ * for every window of the browser, so only what differs from this is written: a conversation
+ * arranged in another window meanwhile stays as that one left it.
+ */
+const synced = new Map<string, string>();
+let syncedRatio = ratio;
+for (const [key, s] of Object.entries(scopes)) {
+  const entry = savedEntry(key, s);
+  if (entry) synced.set(key, JSON.stringify(entry));
+}
+/** Conversations deleted in this window: what their docks showed is not kept. */
+const deleted = new Set<string>();
 let scope = NO_SCOPE;
 // Unpacked into a local rather than read through `scopes[scope]` everywhere: the reads
 // are on every render path, and one live object per scope keeps switching cheap.
@@ -552,7 +582,7 @@ function sharePutAway(from: ScopeLayout, to: ScopeLayout): void {
 function persist(owner = scope, arrangement = layout): void {
   // An untouched scope is not worth a storage entry: visiting a conversation without ever
   // opening a dock would otherwise leave one behind for every conversation visited.
-  if (scopeIsEmpty(arrangement)) {
+  if (scopeIsEmpty(arrangement) || deleted.has(windowScopes.get(owner) ?? owner)) {
     const { [owner]: _dropped, ...rest } = scopes;
     scopes = rest;
   } else {
@@ -561,28 +591,47 @@ function persist(owner = scope, arrangement = layout): void {
     const { [owner]: _previous, ...rest } = scopes;
     scopes = { ...rest, [owner]: arrangement };
   }
-  writeScopes();
+  writeScopes(owner);
 }
 
-/** The size limits apply to saved layouts, the least recently touched first. */
-function writeScopes(): void {
-  const saved: Record<string, NonNullable<ReturnType<typeof savedScope>> & { window?: string }> =
-    {};
-  for (const [key, s] of Object.entries(scopes)) {
-    const value = savedScope(s);
-    const window = windowScopes.get(key);
-    if (value) saved[key] = { ...value, ...(window !== undefined && { window }) };
+/**
+ * Brings this window's changes into storage (`synced`); `touched` becomes the most recent there.
+ * The size limits apply to saved layouts, the least recently touched first.
+ */
+function writeScopes(touched?: string): void {
+  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {});
+  const saved = { ...(stored.scopes as Record<string, SavedEntry | undefined> | undefined) };
+  for (const key of new Set([...synced.keys(), ...Object.keys(scopes)])) {
+    const entry = scopes[key] ? savedEntry(key, scopes[key]) : null;
+    const text = entry ? JSON.stringify(entry) : undefined;
+    const changed = text !== synced.get(key);
+    if (!changed && key !== touched) continue;
+    const kept = changed ? entry : saved[key];
+    delete saved[key];
+    if (kept) saved[key] = kept;
+    if (text === undefined) synced.delete(key);
+    else synced.set(key, text);
   }
-  const windows = Object.keys(saved).filter((key) => windowScopes.has(key));
+  const windowOf = (key: string) => windowScopes.get(key) ?? saved[key]?.window;
+  for (const key of Object.keys(saved)) if (deleted.has(windowOf(key) ?? key)) delete saved[key];
+  const windows = Object.keys(saved).filter((key) => windowOf(key) !== undefined);
   for (const key of windows.slice(0, -MAX_WINDOWS)) delete saved[key];
-  const own = Object.keys(saved).filter((key) => !windowScopes.has(key));
+  const own = Object.keys(saved).filter((key) => windowOf(key) === undefined);
   for (const key of own.slice(0, -MAX_SCOPES)) {
     delete saved[key];
-    const entry = scopes[key]!;
-    if (![...entry.right.tabs, ...entry.bottom.tabs].some((t) => !isPanelId(tabKey(t))))
+    const entry = scopes[key];
+    if (entry && ![...entry.right.tabs, ...entry.bottom.tabs].some((t) => !isPanelId(tabKey(t))))
       delete scopes[key];
   }
-  writeJson(LAYOUT_KEY, { scopes: saved, bottomRatio: ratio });
+  const bottomRatio = ratio === syncedRatio ? (stored.bottomRatio ?? ratio) : ratio;
+  syncedRatio = ratio;
+  writeJson(LAYOUT_KEY, { scopes: saved, bottomRatio });
+}
+
+/** The conversation is deleted: what its docks showed goes from storage, and does not come back. */
+export function forgetDockScope(sessionId: string): void {
+  deleted.add(sessionId);
+  writeScopes();
 }
 
 const listeners = new Set<() => void>();
@@ -646,15 +695,36 @@ export function subscribeDock(listener: () => void): () => void {
  * conversation that is chosen, never clobbering one that has an arrangement of its own.
  */
 export function setDockScope(next: string | null, windowKey?: string): void {
+  const target = windowKey ?? next ?? NO_SCOPE;
+  if (next && windowKey) windowScopes.set(windowKey, next);
+  if (target !== scope) catchUp(target);
   if (next && windowKey) {
-    windowScopes.set(windowKey, next);
     const conversation = next === scope ? layout : scopes[next];
     const arrangement = scopes[windowKey] ?? emptyScope();
     if (conversation !== undefined) sharePutAway(conversation, arrangement);
     if (scopes[windowKey] === undefined && !scopeIsEmpty(arrangement))
       scopes = { ...scopes, [windowKey]: arrangement };
   }
-  switchScope(windowKey ?? next ?? NO_SCOPE, !windowKey && scope === NO_SCOPE);
+  switchScope(target, !windowKey && scope === NO_SCOPE);
+}
+
+/**
+ * Takes over what another window made of a conversation since this one last read or wrote it, as
+ * it comes on screen; what was changed here and is not written yet stays. Of two windows showing
+ * the same conversation, the last to change it decides.
+ */
+function catchUp(key: string): void {
+  const saved = (s: ScopeLayout | undefined) => {
+    const entry = s && savedEntry(key, s);
+    return entry ? JSON.stringify(entry) : undefined;
+  };
+  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes?.[key];
+  if (!stored || saved(scopes[key]) !== synced.get(key)) return;
+  const theirs = sanitizeScope(key, stored);
+  const text = saved(theirs);
+  if (text === undefined || text === synced.get(key)) return;
+  scopes = { ...scopes, [key]: theirs };
+  synced.set(key, text);
 }
 
 /**

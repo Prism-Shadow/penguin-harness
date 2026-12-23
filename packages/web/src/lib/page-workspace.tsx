@@ -267,10 +267,15 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     current?.kind === "system" && location.state?.nativeAppFullScreen === current.id;
   const dockedFullScreen =
     current?.kind === "window" && location.state?.dockedFullScreen === current.id;
+  // Whether the page on screen is one of the arrangement, and can stand until the next is ready. One
+  // outside it (Agents, Settings) goes with its address.
+  const canStand = useRef(false);
   useLayoutEffect(() => {
     // The address, and with it the sidebar's row, has changed already.
+    const stands = canStand.current;
+    canStand.current = current !== null;
     const show = (next: PageLayout) =>
-      current?.kind === "session" && next !== layout ? prepare(next) : publish(next);
+      stands && current?.kind === "session" && next !== layout ? prepare(next) : publish(next);
     const request = pending.current;
     const arrived =
       request?.to === path &&
