@@ -462,6 +462,23 @@ describe("chat --resume on a Session that is still running", () => {
     },
   );
 
+  it("keeps a message being typed when Ctrl-C denies the question over it", async () => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    chat.type("wh");
+    const question = chat.next(t.approvePrompt("ask").trimEnd());
+    askApproval();
+    await question();
+    chat.type("y");
+    chat.type("\x03");
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    // Long after the question the keys are the message's, as before it.
+    pause();
+    chat.type(" now\r");
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["why now"]));
+    await endAndExit(chat, session, "\r");
+  });
+
   it("sends a message whose keys were on their way when the question came, and answers nothing with it", async () => {
     const session = runningSession();
     const chat = await resumeRunning(true);
