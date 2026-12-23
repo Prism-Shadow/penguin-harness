@@ -7,7 +7,10 @@ import {
   ConfirmationAction,
   ConfirmationActions,
   ConfirmationTitle,
+  cn,
 } from "@prismshadow/penguin-kit";
+import { useRef } from "react";
+import { EARLY_RING, useStood } from "@prismshadow/penguin-web/internal";
 
 export type TryDecision = "allow" | "deny";
 
@@ -16,21 +19,26 @@ export type TryDecision = "allow" | "deny";
  * keyboard while the focus is in it. Both stay disabled while the answer is being sent.
  */
 export function TryApproval({
+  asked,
   onDecide,
   labels,
 }: {
+  /** The call that waits. */
+  asked: string;
   /** Sends the decision; the buttons stay disabled until it settles. */
   onDecide: (decision: TryDecision) => Promise<void>;
   labels: { title: string; allow: string; deny: string };
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const counts = useStood(ref, asked);
   return (
-    <Confirmation state="approval-requested" className="gap-2">
+    <Confirmation ref={ref} state="approval-requested" className={cn("gap-2", EARLY_RING)}>
       <ConfirmationTitle>{labels.title}</ConfirmationTitle>
       <ConfirmationActions className="gap-2">
-        <ConfirmationAction decision="allow" onClick={() => onDecide("allow")}>
+        <ConfirmationAction decision="allow" onClick={() => counts() && onDecide("allow")}>
           {labels.allow}
         </ConfirmationAction>
-        <ConfirmationAction decision="deny" onClick={() => onDecide("deny")}>
+        <ConfirmationAction decision="deny" onClick={() => counts() && onDecide("deny")}>
           {labels.deny}
         </ConfirmationAction>
       </ConfirmationActions>

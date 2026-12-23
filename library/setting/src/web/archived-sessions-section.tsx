@@ -207,7 +207,8 @@ export function ArchivedSessionsSection() {
             size="sm"
             value={q}
             onValueChange={setQ}
-            placeholder={S.archivedSessions.search}
+            // Short, so that it is whole beside the filters; the field's name says what it searches.
+            placeholder={S.nav.search}
             aria-label={S.archivedSessions.search}
             autoFocus={autoFocus}
             className="min-w-0 flex-[4_1_13rem]"
@@ -462,7 +463,7 @@ function ArchiveGroup({
           {allChosen ? S.archivedSessions.deselectAll : S.archivedSessions.selectAll}
         </Button>
       </div>
-      <div ref={bodyRef}>
+      <div ref={bodyRef} className="@container/archived-rows">
         {waiting ? (
           <WaitingRows rows={Math.min(group.count, 3)} />
         ) : (
@@ -598,11 +599,12 @@ function ArchiveRow({
         </ItemTitle>
         <ItemDescription>{formatDateTime(s.lastActiveAt)}</ItemDescription>
       </ItemContent>
-      {/* At phone width: the two actions in one menu, so the title keeps the line. */}
-      <ItemActions className="sm:hidden">
+      {/* In a narrow list, on a phone or beside the sidebar: the two actions in one menu, so the
+          title keeps the line. */}
+      <ItemActions className="@lg/archived-rows:hidden">
         <ThingMenuButton label={S.archivedSessions.rowActions(title)} disabled={busy} />
       </ItemActions>
-      <ItemActions className="max-sm:hidden">
+      <ItemActions className="@max-lg/archived-rows:hidden">
         {/* Named with the row's title; the tooltip says the verb alone, which is what the icon is. */}
         <Tooltip>
           <TooltipTrigger

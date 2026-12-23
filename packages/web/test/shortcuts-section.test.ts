@@ -48,13 +48,18 @@ afterEach(() => {
 });
 
 describe("ShortcutsSection", () => {
-  it("lists every command under its group, in both dictionaries", () => {
+  it("lists every command under its group with its icon and what it does, in both dictionaries", () => {
     for (const dict of [zh, en]) {
       setActiveStrings(dict);
       const html = render();
       // A marked command's last word shares an unbreakable span with its mark, so read the text.
       const text = html.replace(/<[^>]*>/g, "").replace(/\u00A0/g, " ");
-      for (const cmd of SHORTCUT_COMMANDS) expect(text).toContain(dict.shortcuts.commands[cmd.id]);
+      for (const cmd of SHORTCUT_COMMANDS) {
+        expect(text).toContain(dict.shortcuts.commands[cmd.id]);
+        expect(text, `what ${cmd.id} does`).toContain(dict.settingsPage.commandHints[cmd.id]);
+      }
+      // Every command's row and the reset's carry a drawing, so names start at one place.
+      expect(count(html, 'data-slot="item-media"')).toBe(SHORTCUT_COMMANDS.length + 1);
       for (const group of ["general", "panels", "terminal", "editor"] as const) {
         expect(count(html, `>${dict.shortcuts.groups[group]}<`)).toBe(1);
       }
@@ -77,11 +82,22 @@ describe("ShortcutsSection", () => {
     expect(mac).not.toContain("Ctrl");
   });
 
+  it("names each key button by its command and its keys, for a screen reader", () => {
+    setPlatformForTests("mac");
+    configureKeybindingsStoreForTests({
+      storage: keybindings({ v: 1, mac: { "editor.save": null } }),
+    });
+    const html = render();
+    const { commands, unbound } = S.shortcuts;
+    expect(html).toContain(`aria-label="${commands["palette.toggle"]}: ⇧⌘P"`);
+    expect(html).toContain(`aria-label="${commands["editor.save"]}: ${unbound}"`);
+  });
+
   it("offers the per-row reset only on an overridden row, and Reset all only when something is", () => {
     const clean = render();
     expect(count(clean, `aria-label="${S.shortcuts.resetRow}: `)).toBe(0);
     const resetAll = new RegExp(
-      `<button(?=[^>]* disabled="")[^>]* aria-label="${S.shortcuts.resetAll}"`,
+      `<button(?=[^>]* aria-disabled="true")[^>]* aria-label="${S.shortcuts.resetAll}"`,
     );
     expect(clean).toMatch(resetAll);
 
@@ -127,7 +143,7 @@ describe("ShortcutsSection", () => {
   });
 
   it("says nothing of the kind of a command that leaves its key alone when it has nothing to do", () => {
-    const undo = SHORTCUT_COMMANDS.find((cmd) => cmd.id === "undo")!;
+    const undo = SHORTCUT_COMMANDS.find((cmd) => cmd.id === "notice.undo")!;
     expect(browserCommon(defaultChord(undo, "linux")!, "linux")).toBe(true);
     const shared = SHORTCUT_COMMANDS.filter((cmd) => {
       const chord = defaultChord(cmd, "linux");
@@ -150,12 +166,39 @@ describe("ShortcutsSection", () => {
     expect(
       count(
         html,
-        S.shortcuts.conflictShadowed(
+        `${S.shortcuts.conflictShadowed(
           S.shortcuts.commands["terminal.close"],
           S.shortcuts.scopes.terminal,
-        ),
+        )}</p>`,
       ),
     ).toBe(1);
+  });
+
+  it("keeps the room of the longest warnings in every row, in both dictionaries", () => {
+    for (const dict of [zh, en]) {
+      setActiveStrings(dict);
+      const kept = [
+        ...render()
+          .replaceAll("&quot;", "”")
+          .matchAll(/data-room="([^"]*)"/g),
+      ].map((m) => m[1]!.length);
+      const { commands, scopes, conflictWins, conflictLoses, conflictShadowed } = dict.shortcuts;
+      const names = Object.values(commands);
+      const longest = (all: string[]) => Math.max(...all.map((text) => text.length));
+      const same = longest(names.flatMap((name) => [conflictWins(name), conflictLoses(name)]));
+      const shadowed = longest([
+        conflictShadowed(commands["terminal.close"], scopes.terminal),
+        conflictShadowed(commands["editor.save"], scopes.editor),
+      ]);
+      expect(kept).toEqual(SHORTCUT_COMMANDS.flatMap(() => [same, shadowed]));
+    }
+  });
+
+  it("keeps the place of the browser's mark after every name that has none", () => {
+    const html = render();
+    const marks = count(html, 'role="img"');
+    expect(marks).toBeGreaterThan(0);
+    expect(marks + count(html, "inline-block size-3.5")).toBe(SHORTCUT_COMMANDS.length);
   });
 
   it("reports a same-scope clash on both rows", () => {
@@ -163,7 +206,15 @@ describe("ShortcutsSection", () => {
       storage: keybindings({ v: 1, linux: { "palette.toggle": "Ctrl+Backquote" } }),
     });
     const html = render();
-    expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["terminal.toggle"]));
-    expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["palette.toggle"]));
+    // The one a person chose opens, and the other says who has its keys.
+    expect(html).toContain(S.shortcuts.conflictWins(S.shortcuts.commands["terminal.toggle"]));
+    expect(html).toContain(S.shortcuts.conflictLoses(S.shortcuts.commands["palette.toggle"]));
+    // In the place of what each does, which goes on holding it: a line more, or one less, would move
+    // every row under the pointer.
+    const room = (id: "terminal.toggle" | "palette.toggle" | "chat.new") =>
+      `data-room="${S.settingsPage.commandHints[id]}"`;
+    expect(html).toContain(room("terminal.toggle"));
+    expect(html).toContain(room("palette.toggle"));
+    expect(html).not.toContain(room("chat.new"));
   });
 });
