@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** process
 - **Scope:** `ci`, `web`
-- **PR:** PRLINK
+- **PR:** [#2438](https://github.com/Prism-Shadow/penguin-harness/pull/2438)
 
 [English](2026-12-23-browser-specs-on-pull-requests.md)
 
