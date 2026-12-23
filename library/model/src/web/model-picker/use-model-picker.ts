@@ -155,8 +155,8 @@ export function useModelPicker({
   const active = moved >= 0 ? moved : openingItem(items, value, searching);
 
   /**
-   * How tall the popup stands, in spacing units, settled as it opens: a search or another provider
-   * changes what is in it, never its size. Null in a list of its own height (the empty state).
+   * How tall the list stands, in spacing units, settled as it opens: a search or another provider
+   * changes what is in it, never its size. Null until there is something to list.
    */
   const [settled, setSettled] = useState<{ popup: number; sheet: number } | null>(null);
   if (live && settled === null && (items.length > 0 || !catalog.keyed)) {

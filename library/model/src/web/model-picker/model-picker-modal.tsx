@@ -4,8 +4,9 @@
  * model), and for both, in a window narrower than the picker, a sheet of the window's width at its
  * bottom.
  *
- * The popup's size is settled as it opens (use-model-picker.ts): searching or choosing another
- * provider changes what is in it, and nothing around it moves.
+ * The list's height is settled as the popup opens (use-model-picker.ts): searching or choosing
+ * another provider changes what is in it, and nothing around it moves. The popup is as high as the
+ * list, the search box and the foot need together, and never higher than there is room for.
  */
 import {
   createContext,
@@ -43,27 +44,15 @@ function onNarrow(changed: () => void) {
 
 /** What the popup itself depends on; everything else in the picker happens inside it. */
 interface Frame {
-  settled: ModelPicker["settled"];
   solo: boolean;
   keyed: boolean;
 }
 
-/** The popup's width, and its height as it opened: never more than there is room for. */
+/** The popup's width: the names keep their size where a theme packs closer. */
 const widthOf = ({ solo, keyed }: Frame) =>
-  // The names keep their size where a theme packs closer, and the thinking level stands on one line
-  // in English too.
   solo || !keyed
-    ? "w-[max(calc(var(--spacing)*104),26rem)]"
-    : "w-[max(calc(var(--spacing)*144),36rem)]";
-const heightOf = (
-  { settled, keyed }: Frame,
-  layout: "popup" | "sheet",
-  around: number,
-  room: string,
-) =>
-  settled === null || !keyed
-    ? undefined
-    : { height: `min(calc(var(--spacing) * ${settled[layout] + around}), ${room})` };
+    ? "w-[max(calc(var(--spacing)*96),24rem)]"
+    : "w-[max(calc(var(--spacing)*140),35rem)]";
 
 interface ModelPickerPopupProps extends ModelPickerOptions {
   open: boolean;
@@ -88,11 +77,11 @@ const Picker = createContext<ModelPicker | null>(null);
 export function ModelPickerPopup(props: ModelPickerPopupProps) {
   const narrow = useSyncExternalStore(onNarrow, narrowNow, () => false);
   const picker = useModelPicker(props);
-  const { settled, solo, reset } = picker;
+  const { solo, reset } = picker;
   const { keyed } = picker.catalog;
   const popup = useMemo(
-    () => <PickerFrame {...props} narrow={narrow} frame={{ settled, solo, keyed }} reset={reset} />,
-    [props, narrow, settled, solo, keyed, reset],
+    () => <PickerFrame {...props} narrow={narrow} frame={{ solo, keyed }} reset={reset} />,
+    [props, narrow, solo, keyed, reset],
   );
   return <Picker value={picker}>{popup}</Picker>;
 }
@@ -129,17 +118,13 @@ function PickerFrame({
       onClose={() => onOpenChange(false)}
     />
   );
-  // The search box, and at the foot what the host adds or, under the providers, the way to the
-  // Models page. The half is for the lines between them.
-  const around = 11.5 + (foot || (options.stay !== true && !narrow && !frame.solo) ? 11 : 0);
   const sheet = (
     <Sheet open={open && narrow} onOpenChange={onOpenChange} onOpenChangeComplete={closed}>
       <SheetContent
         side="bottom"
         showCloseButton={false}
         // The list says what it hides, so the sheet's own hint for that goes.
-        className="gap-0 overflow-hidden rounded-t-xl p-0 after:hidden"
-        style={heightOf(frame, layout, around + (frame.solo ? 1 : 12), "88dvh")}
+        className="max-h-[88dvh] gap-0 overflow-hidden rounded-t-xl p-0 after:hidden"
         initialFocus={() => firstFocus("sheet-content")}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
@@ -155,10 +140,9 @@ function PickerFrame({
             showCloseButton={false}
             // Opened many times a day, it only fades, as the command palette does.
             className={cn(
-              "gap-0 overflow-hidden p-0 [--motion-from-scale:1] after:hidden sm:max-w-none",
+              "flex flex-col gap-0 overflow-hidden p-0 [--motion-from-scale:1] after:hidden sm:max-w-none",
               widthOf(frame),
             )}
-            style={heightOf(frame, layout, around, "100dvh - 2rem")}
             initialFocus={() => firstFocus("dialog-content")}
           >
             <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -178,10 +162,9 @@ function PickerFrame({
           side={side}
           align={align}
           className={cn(
-            "max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-0",
+            "max-h-(--available-height) max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-0",
             widthOf(frame),
           )}
-          style={heightOf(frame, layout, around, "var(--available-height)")}
         >
           {panel}
         </PopoverContent>

@@ -270,13 +270,15 @@ export function ModelPickerPanel({
       )}
       <div
         className={cn(
-          "grid min-h-0 flex-1",
-          solo
-            ? "grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
-            : sheet
-              ? "grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]"
-              : "grid-cols-[max(calc(var(--spacing)*46),11.5rem)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
+          "grid min-h-0",
+          solo || sheet
+            ? "grid-cols-[minmax(0,1fr)]"
+            : "grid-cols-[max(calc(var(--spacing)*46),11.5rem)_minmax(0,1fr)]",
         )}
+        // The list's own height, or what is left for it; the foot takes what it needs.
+        style={{
+          gridTemplateRows: `${sheet && !solo ? "auto " : ""}minmax(0, calc(var(--spacing) * ${picker.settled?.[layout] ?? 13})) auto`,
+        }}
       >
         {!solo && (
           <Rail ref={rail} sheet={sheet} onKeyDown={onRailKey}>
