@@ -5,6 +5,10 @@
  *   mode, when the sidebar folds, unfolds, is turned back half way in either direction, or its button
  *   is pressed twice within 15, 60 or 150 ms, then each icon that is on screen both open and folded is one element,
  *   drawn once: it never moves by more than half a pixel, and it never fades.
+ * - And help, the archived chats and Settings at the foot, which stand beside the account's name open
+ *   and above its picture folded, are in no other place, and one of the two is whole in every frame:
+ *   not dimmed, and not under the card's edge.
+ * - And meanwhile the keyboard reaches each of them once, and a press the one that is seen.
  * - And the folder of a group in the conversation list opens and closes in one step.
  *
  * What is shared is found by name, whatever draws it, so a rail of its own that takes the column's
@@ -50,7 +54,7 @@ function installRecorder() {
         const { left, top, width } = icon.getBoundingClientRect();
         if (width === 0) continue;
         if (!found.has(name)) found.set(name, []);
-        found.get(name).push({ icon, left, top, opacity: opacity(icon) });
+        found.get(name).push({ icon, left, top, width, opacity: opacity(icon) });
       }
     return found;
   };
@@ -69,6 +73,9 @@ function installRecorder() {
       }),
     );
   let shared = new Map();
+  /** The icons with a place of their own in each state: where they stand, open and folded. */
+  let placed = new Map();
+  const cardEdge = () => document.querySelector(".shell-card").getBoundingClientRect().left;
   window.__icons = {
     /** Presses a row and says, for every painted frame, how strong each icon at its start is. */
     async watch(row) {
@@ -89,8 +96,13 @@ function installRecorder() {
       const folded = icons();
       toggle().click();
       await wait(1200);
-      shared = new Map([...open].filter(([name, at]) => at.length === 1 && folded.has(name)));
-      return [...shared.keys()];
+      const both = [...open].filter(([name, at]) => at.length === 1 && folded.has(name));
+      const atFoot = ([, [{ icon }]]) => icon.closest(".sidebar-foot > [data-only]") !== null;
+      shared = new Map(both.filter((entry) => !atFoot(entry)));
+      placed = new Map(
+        both.filter(atFoot).map(([name, at]) => [name, [...at, ...folded.get(name)]]),
+      );
+      return [...shared.keys(), ...placed.keys()];
     },
     /**
      * Presses the button `presses` times, `apart` ms between two, and holds every painted frame to
@@ -119,6 +131,20 @@ function installRecorder() {
         frames += 1;
         titles.push(title());
         const now = icons();
+        const edge = cardEdge();
+        for (const [name, places] of placed) {
+          const at = now.get(name) ?? [];
+          let most = 0;
+          for (const { left, top, width, opacity } of at) {
+            const off = Math.min(
+              ...places.map((was) => Math.max(Math.abs(left - was.left), Math.abs(top - was.top))),
+            );
+            if (off > STILL) note(name, "moved, px", off);
+            const uncovered = Math.min(1, Math.max(0, (edge - left) / width));
+            most = Math.max(most, opacity * uncovered);
+          }
+          if (most < 0.999) note(name, "faded in both places, by", 1 - most);
+        }
         for (const [name, [was]] of shared) {
           const at = now.get(name) ?? [];
           if (at.length !== 1) note(name, `drawn ${at.length} times`, 1);
@@ -199,6 +225,7 @@ async function prepare(page, user, prefs = {}) {
 
 const ROW = ["the sidebar's button", "后退", "前进"];
 const NAV = ["新建对话", "Agent", "应用中心", "搜索"];
+const FOOT = ["帮助", "已归档对话", "设置"];
 
 /** One conversation in the user's Project, on screen. */
 async function conversation(page, id) {
@@ -214,7 +241,45 @@ async function conversation(page, id) {
 test("a conversation", async ({ page }) => {
   test.setTimeout(120_000);
   await conversation(page, await prepare(page, "icons_chat"));
-  await holdStill(page, [...ROW, ...NAV, "icons_chat", "下侧栏", "右侧栏"]);
+  await holdStill(page, [...ROW, ...NAV, ...FOOT, "icons_chat", "下侧栏", "右侧栏"]);
+});
+
+test("the foot's icons are reached once on the way, and a press takes the one seen", async ({
+  page,
+}) => {
+  await conversation(page, await prepare(page, "icons_foot"));
+  for (const way of ["folding", "unfolding"]) {
+    const { names, pressed } = await page.evaluate(async () => {
+      const foot = document.querySelector('[data-slot="sidebar-footer"]');
+      const buttons = [...foot.querySelectorAll("[data-only] button")];
+      document.querySelector('[data-slot="window-nav"] button').click();
+      await new Promise((done) => requestAnimationFrame(done));
+      const runs = document
+        .getAnimations()
+        .filter((run) => run.id === "fold" || run.transitionProperty === "--fold");
+      for (const run of runs) {
+        run.pause();
+        run.currentTime = 60;
+      }
+      const reached = buttons.filter(
+        (el) => el.tabIndex === 0 && el.closest('[aria-hidden="true"]') === null,
+      );
+      const edge = document.querySelector(".shell-card").getBoundingClientRect().left;
+      const pressed = buttons
+        .map((el) => ({ el, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.right < edge)
+        .map(({ el, box }) =>
+          el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+        );
+      const names = reached.map((el) => el.getAttribute("aria-label"));
+      for (const run of runs) run.finish();
+      return { names, pressed };
+    });
+    expect(names, way).toEqual(FOOT);
+    expect(pressed.length, way).toBeGreaterThanOrEqual(3);
+    expect(pressed, way).not.toContain(false);
+    await page.waitForTimeout(600);
+  }
 });
 
 test("a group's folder turns in one step, at full strength", async ({ page }) => {
@@ -234,7 +299,7 @@ test("a page with a header", async ({ page }) => {
   await prepare(page, "icons_agents");
   await page.goto(`${BASE}/agents`);
   await expect(page.locator('[data-slot="page-header"] h1').first()).toBeVisible();
-  await holdStill(page, [...ROW, ...NAV, "icons_agents"]);
+  await holdStill(page, [...ROW, ...NAV, ...FOOT, "icons_agents"]);
 });
 
 test("Settings", async ({ page }) => {
@@ -255,5 +320,5 @@ test("company mode", async ({ page }) => {
   expect([200, 201, 409], await made.text()).toContain(made.status());
   await page.goto(`${BASE}/org`);
   await expect(page.getByRole("button", { name: /^Folding CEO/ }).first()).toBeVisible();
-  await holdStill(page, [...ROW, "概览", "全员频道", "Folding CEO", "icons_company"]);
+  await holdStill(page, [...ROW, ...FOOT, "概览", "全员频道", "Folding CEO", "icons_company"]);
 });
