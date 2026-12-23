@@ -16,7 +16,7 @@
  * hover (and as the button's description) what the word does not. While the server install the
  * action started runs, its staged bar sits under the action.
  */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   Badge,
   Button,
@@ -154,9 +154,14 @@ export function MarketPluginCard({
   const progress = typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
   // For a word with a hover note: under a cover card's stretched title the pointer never reaches it
   // and the note never shows. Positioned, and after the title in the card, it lies over it; a press
-  // there still opens the card.
+  // there still opens the card, from the title, where the focus is again once the card closes.
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const openFromTitle = () => {
+    titleRef.current?.focus({ preventScroll: true });
+    onOpen();
+  };
   const noted: Partial<Noted> =
-    layout === "cover" ? { className: "relative cursor-default", onClick: onOpen } : {};
+    layout === "cover" ? { className: "relative cursor-default", onClick: openFromTitle } : {};
   const actions =
     action === "pending" ? (
       <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
@@ -233,7 +238,7 @@ export function MarketPluginCard({
       </EntityCardMedia>
       <EntityCardContent>
         <EntityCardTitle
-          render={<button type="button" data-store-open="" onClick={onOpen} />}
+          render={<button ref={titleRef} type="button" data-store-open="" onClick={onOpen} />}
           {...titleHint}
         >
           {title}

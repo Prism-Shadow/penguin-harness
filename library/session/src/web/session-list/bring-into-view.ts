@@ -37,6 +37,8 @@ export function bringIntoView(
   const until = performance.now() + LONGEST_MS;
   /** The share of the way that is behind the list. */
   let behind = 0;
+  /** Whether the row comes down from above the list's top. */
+  let down = false;
   const step = () => {
     if (stop()) return;
     const row = find();
@@ -51,7 +53,7 @@ export function bringIntoView(
       if (open > behind) {
         keep?.();
         // Of what is left: the folder may be too short yet for the list to have come all the way.
-        show(row, list, (open - behind) / (1 - behind));
+        down = show(row, list, (open - behind) / (1 - behind), down) < 0 || down;
       }
       behind = Math.max(behind, open);
       if (behind === 1) return;
@@ -90,22 +92,28 @@ function openShare(row: HTMLElement): number | null {
   return opening ? Math.min(opening.effect?.getComputedTiming().progress ?? 0, 1) : 1;
 }
 
-/** Scrolls the list a `share` of the way to where the row shows. */
-function show(row: HTMLElement, list: HTMLElement, share: number): void {
+/**
+ * Scrolls the list a `share` of the way to where the row shows, and says how long the way is. A row
+ * on its way `down` from above is there only with its gap under the heads: the last frames would
+ * leave out what is still missing of it once the row's top is past the edge.
+ */
+function show(row: HTMLElement, list: HTMLElement, share: number, down: boolean): number {
   const head = row
     .closest("[data-group-key]")
     ?.querySelector<HTMLElement>("[data-session-group-head]");
   const box = list.getBoundingClientRect();
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pinned = head ? parseFloat(getComputedStyle(head).top) + head.offsetHeight : 0;
+  const gap = UNDER_HEAD_REM * rem;
   const by = leastScroll(row.getBoundingClientRect(), {
-    top: box.top + pinned,
+    top: box.top + pinned + (down ? gap : 0),
     bottom: box.bottom - FADE_REM * rem,
-    gap: UNDER_HEAD_REM * rem,
+    gap: down ? 0 : gap,
   });
-  if (by === 0) return;
+  if (by === 0) return 0;
   list.scrollTop += by * share;
   // The browser says so only with the next frame. What keeps the list's view in place would take
   // the scroll for one it has to undo.
   list.dispatchEvent(new Event("scroll"));
+  return by;
 }

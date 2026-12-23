@@ -42,6 +42,15 @@ describe("the focus after a row has left", () => {
     expect(focused()).toBe("garden-head");
   });
 
+  it("goes on from what the row stood in, where a dialog left it", () => {
+    const settle = afterLeaving(at("tides").closest("li"));
+    at("tides").closest("li")!.remove();
+    at("harbour").tabIndex = -1;
+    at("harbour").focus();
+    settle();
+    expect(focused()).toBe("moorings");
+  });
+
   it("stays with a person who writes", () => {
     const settle = afterLeaving(at("tides").closest("li"));
     at("message").focus();
