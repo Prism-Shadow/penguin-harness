@@ -75,6 +75,8 @@
  *   JSON object, nothing is written and the answer says which.
  * - Given a workbench switched off, by its own switch or the Agent's, it has no tile; its row
  *   still names its declaration and icon, and the App Center switch writes it without loading it.
+ * - Given a workbench is hidden and shown again before the first answer, it ends as asked last, and
+ *   the list asked for after them has it.
  *
  * Only the switch, the held load, the bad icons' hints, the bad colour icons' hints and the icon
  * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
@@ -724,6 +726,22 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
     expect(written.penguin.appCenter).toEqual({ show: false });
     expect(await ids()).not.toContain(`${DEFAULTED}/quiet`);
+  });
+
+  it("ends as asked last when a hidden workbench is shown again before the answer", async () => {
+    const dir = await writeWorkbench(t.root, DEFAULTED, "flip", packageJson({}), {
+      "index.ts": HANDLER,
+      "ui/index.html": "<h1>flip</h1>",
+    });
+    const flip = `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches/flip/app-center`;
+    for (let round = 0; round < 5; round++) {
+      const hidden = owner.patch(flip, { show: false });
+      const shown = owner.patch(flip, { show: true });
+      expect(await ids()).toContain(`${DEFAULTED}/flip`);
+      expect([(await hidden).status, (await shown).status]).toEqual([200, 200]);
+      const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
+      expect(written.penguin.appCenter).toEqual({ show: true });
+    }
   });
 
   it("lists explicitly hidden workbenches separately, including disabled ones, without showing or enabling them", async () => {

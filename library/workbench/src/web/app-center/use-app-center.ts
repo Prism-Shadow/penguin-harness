@@ -10,7 +10,8 @@
  * each. Only the newest read's answer is applied, and a read that fails keeps what is shown.
  *
  * An arrangement the viewer makes is shown at once and then written; a write that fails is said
- * in a toast and the list is read back, so the grid returns to what is stored.
+ * in a toast and the list is read back, so the grid returns to what is stored. An app the viewer
+ * hides leaves the same way, and comes back to its place when that is undone.
  *
  * The newest answer is kept for the tab, per Project and account, and shown at once the next time
  * a page asks, while the server is asked again; the shell asks once ahead of the first visit
@@ -178,6 +179,11 @@ export interface AppCenterData {
   reload: () => void;
   /** Shows and stores an arrangement; null restores the server's order. */
   saveLayout: (layout: AppCenterLayout | null) => void;
+  /**
+   * Hides an app, this server's at once and a machine's when it has answered. `stored` rejects when
+   * that is refused; `undo` shows the app again in its place.
+   */
+  hide: (shortcut: LocatedShortcut) => { stored: Promise<void>; undo: () => Promise<void> };
 }
 
 export function useAppCenter(
@@ -215,7 +221,15 @@ export function useAppCenter(
   const [error, setError] = useState<ReactNode>(null);
   /** Reads and writes so far: a read's answer applies only while nothing newer was asked. */
   const asked = useRef(0);
-  const writes = useRef(Promise.resolve());
+  /**
+   * The writes still without an answer: a read waits for them. A write itself waits for nothing
+   * (the server takes them in the order they come), so a page left right after an Undo has sent it.
+   */
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const sent = useCallback(<T>(write: Promise<T>): Promise<T> => {
+    writes.current = Promise.allSettled([writes.current, write]);
+    return write;
+  }, []);
 
   const load = useCallback(async () => {
     if (projectId === null) return;
@@ -325,16 +339,12 @@ export function useAppCenter(
       // A read already under way answers with the arrangement from before this one.
       const revision = ++asked.current;
       take({ ...shown.current, layout });
-      writes.current = writes.current.then(async () => {
-        try {
-          await api.putAppCenterLayout(projectId, layout);
-        } catch (err) {
-          toastApiError(err);
-          if (revision === asked.current) void load();
-        }
+      sent(api.putAppCenterLayout(projectId, layout)).catch((err: unknown) => {
+        toastApiError(err);
+        if (revision === asked.current) void load();
       });
     },
-    [projectId, load, take],
+    [projectId, load, take, sent],
   );
   const machineIds = useMemo(
     () => (machinesSettled && machineList !== null ? machines.map((m) => m.machineId) : null),
@@ -367,6 +377,34 @@ export function useAppCenter(
     [load],
   );
 
+  const hide = useCallback(
+    (shortcut: LocatedShortcut) => {
+      const { agentId, workbenchId, machineId } = shortcut;
+      const isIt = (other: AppCenterShortcut) =>
+        other.agentId === agentId && other.workbenchId === workbenchId;
+      const place = shown.current?.shortcuts.findIndex(isIt) ?? -1;
+      const show = async (on: boolean) => {
+        if (projectId === null) return;
+        if (machineId === undefined && shown.current !== null) {
+          const shortcuts = shown.current.shortcuts.filter((other) => !isIt(other));
+          if (on) shortcuts.splice(place, 0, shortcut);
+          // As for an arrangement: a read already under way answers with the list from before.
+          asked.current++;
+          take({ ...shown.current, shortcuts });
+        }
+        try {
+          await sent(
+            api.setWorkbenchAppCenter(projectId, agentId, workbenchId, on, machineId ?? null),
+          );
+        } finally {
+          refreshMachine(machineId);
+        }
+      };
+      return { stored: show(false), undo: () => show(true) };
+    },
+    [projectId, take, sent, refreshMachine],
+  );
+
   const located = machines.flatMap((machine) => machine.apps);
   const failures = remotes.filter((r) => r.error && r.machine.link === "connected");
   return {
@@ -387,5 +425,6 @@ export function useAppCenter(
     error,
     reload: () => void load(),
     saveLayout,
+    hide,
   };
 }

@@ -60,6 +60,7 @@ export function NewFolderDialog({
   titleOf,
   onCreate,
   onClose,
+  focusNext,
 }: {
   /** The apps picked when it opens; null while the dialog is closed. */
   picked: readonly string[] | null;
@@ -68,6 +69,8 @@ export function NewFolderDialog({
   /** Makes the folder: its trimmed name and the picked apps. */
   onCreate: (name: string, apps: string[]) => void;
   onClose: () => void;
+  /** The card the closing dialog hands the focus to; null for what had it before. */
+  focusNext: () => HTMLElement | null;
 }) {
   return (
     <DialogPresence when={picked}>
@@ -78,6 +81,7 @@ export function NewFolderDialog({
           titleOf={titleOf}
           onCreate={onCreate}
           onClose={onClose}
+          focusNext={focusNext}
           {...presence}
         />
       )}
@@ -93,12 +97,14 @@ function NewFolderForm({
   titleOf,
   onCreate,
   onClose,
+  focusNext,
 }: {
   picked: readonly string[];
   grid: readonly GridItem[];
   titleOf: (shortcut: AppCenterShortcut) => string;
   onCreate: (name: string, apps: string[]) => void;
   onClose: () => void;
+  focusNext: () => HTMLElement | null;
 } & DialogPresenceProps) {
   const form = useFormDraft<Draft>(
     { name: S.appCenter.newFolder, apps: [...picked] },
@@ -161,7 +167,10 @@ function NewFolderForm({
         if (!open) requestClose();
       }}
     >
-      <DialogContent className="max-h-[min(40rem,100dvh-2rem)] sm:max-w-md">
+      <DialogContent
+        className="max-h-[min(40rem,100dvh-2rem)] sm:max-w-md"
+        finalFocus={() => focusNext() ?? true}
+      >
         <DialogHeader>
           <DialogTitle>{S.appCenter.newFolderTitle}</DialogTitle>
         </DialogHeader>
@@ -181,7 +190,6 @@ function NewFolderForm({
                 aria-invalid={nameError !== undefined || undefined}
                 value={form.draft.name}
                 maxLength={FOLDER_NAME_MAX * 2}
-                autoFocus
                 aria-describedby={`${id}-hint`}
                 onFocus={(e) => {
                   if (!unselected.current) return;

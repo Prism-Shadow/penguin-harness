@@ -21,6 +21,11 @@ export const MENU_KEY = {
   /** Remote control. */
   remote: "t",
   move: "m",
+  /** One place on, towards the start or the end: where nothing is written, as in a mail list. */
+  before: "k",
+  after: "j",
+  /** Out of the group it is in. */
+  takeOut: "u",
   fork: "f",
   /** Copies what the thing is known by: its text, its path, its ID. */
   copy: "c",
@@ -37,6 +42,11 @@ export const MENU_KEY = {
   reload: "r",
   mute: "m",
   close: "x",
+  /** What went wrong with it. */
+  error: "e",
+  /** A page's hidden things, and its order as it came. */
+  hidden: "h",
+  defaults: "d",
 } as const;
 
 /** What a menu offers, in the order it offers it: the group that ends the thing comes last. */

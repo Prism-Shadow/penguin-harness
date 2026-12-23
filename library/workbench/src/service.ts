@@ -396,6 +396,8 @@ export class WorkbenchService implements Workbenches {
   private readonly loading = new Map<string, Promise<Loaded>>();
   /** The revision the newest queued load will load, while one is queued (see reloadIfChanged). */
   private readonly loadingRevision = new Map<string, string>();
+  /** The newest App Center switch being written per workbench: the next one and the list wait. */
+  private readonly switching = new Map<string, Promise<void>>();
   /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
   private readonly removing = new Set<string>();
   private resources: ClassCtx["resources"] | null = null;
@@ -811,6 +813,9 @@ export class WorkbenchService implements Workbenches {
     hidden = false,
     unavailable?: AppCenterUnavailable,
   ): Promise<AppCenterShortcut[]> {
+    // An app hidden and shown again at once is never listed as it was in between.
+    const written = [...this.switching].filter(([k]) => k.startsWith(`${projectId}/`));
+    await Promise.allSettled(written.map(([, write]) => write));
     const out: AppCenterShortcut[] = [];
     // The index's order is the Agents list's (created, then id); a row whose folder is no longer
     // an Agent is not one the list shows either.
@@ -921,16 +926,27 @@ export class WorkbenchService implements Workbenches {
     show: boolean,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
+    const k = key(projectId, agentId, workbenchId);
+    const before = this.switching.get(k);
+    const write = (async () => {
+      await before?.catch(() => undefined);
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      try {
+        await writeAppCenterShow(folder.dir, show);
+      } catch (err) {
+        if (!(err instanceof AppCenterManifestInvalid)) throw err;
+        throw new HttpError(
+          409,
+          "workbench_manifest_invalid",
+          `The workbench's ${err.message}, so it cannot be changed from here.`,
+        );
+      }
+    })();
+    this.switching.set(k, write);
     try {
-      await writeAppCenterShow(folder.dir, show);
-    } catch (err) {
-      if (!(err instanceof AppCenterManifestInvalid)) throw err;
-      throw new HttpError(
-        409,
-        "workbench_manifest_invalid",
-        `The workbench's ${err.message}, so it cannot be changed from here.`,
-      );
+      await write;
+    } finally {
+      if (this.switching.get(k) === write) this.switching.delete(k);
     }
     // The watcher sees the same edit; a load of the revision just written is shared, not repeated.
     // One that does not run is written all the same and answered from its folder.
