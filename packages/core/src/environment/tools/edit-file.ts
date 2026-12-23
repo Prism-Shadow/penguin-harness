@@ -29,7 +29,7 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { fileLockKey, withFileLock } from "../../internal/file-lock.js";
-import { describeFsError, errorCode, localFs } from "./fs-port.js";
+import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { buildReplacementHunks, renderHunk } from "./diff.js";
 import { missingPathHint } from "./path-hint.js";
@@ -137,6 +137,7 @@ async function applyEdit(params: {
     await fs.writeFileAtomic(resolved, Buffer.from(newContent, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
     if (signal?.aborted) return { kind: "aborted" };
@@ -212,12 +213,12 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       const resolved = path.resolve(ctx.workspaceDir, filePath);
       // Every file-system effect goes through the Session's port: its sandboxed helper
       // when the Session is confined, this process otherwise (see fs-port.ts).
-      const fs = ctx.fs ?? localFs(signal);
+      const fs = ctx.fs ?? localFsPort;
       const { sandboxed } = fs;
       // One file, one writer at a time: the read and the write that follows it are a single
       // critical section, so a concurrent edit lands entirely before or entirely after this
       // one instead of being overwritten by it.
-      const key = await fileLockKey(resolved, fs.hostRealpath);
+      const key = await fileLockKey(resolved);
       const outcome = await withFileLock(
         key,
         () =>

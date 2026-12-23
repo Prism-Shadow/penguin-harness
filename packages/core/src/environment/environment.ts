@@ -13,8 +13,8 @@
  * one concern per file in `execution/`:
  * - Entering execution immediately emits `start`; the tool only needs to yield output deltas
  *   (its own start/stop are ignored);
- * - The call ends with its tool, or without it when the tool does not heed a stop or its
- *   timeout (`running-call.ts`);
+ * - The user's stop and the timeout reach the tool as one signal (`running-call.ts`); the call
+ *   ends when its tool does;
  * - Output is bounded online by maxOutputLength as head and tail windows (`output-window.ts`).
  *   The truncation marker, the tool's self-reported end marker (`ToolResult.note`, e.g. exit
  *   code), and timeout/interruption/error markers (`outcome.ts`) are all emitted as part of the
@@ -54,9 +54,8 @@ import type {
 import type { BuiltinTool, ToolResult } from "./tools/types.js";
 import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
-import { lazyToolFs } from "./tools/fs-port.js";
+import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
-import { hostFs } from "./tools/host-fs.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -127,9 +126,6 @@ function parseArguments(
   }
 }
 
-/** How long the spare file helper stays without work (ms): a process is not kept for a disk that is well again. */
-const SPARE_HELPER_IDLE_MS = 60_000;
-
 export class Environment implements EnvironmentInterface {
   private readonly workspaceDir: string;
   /** The running model context's tool configuration; replaced as a whole by `reconfigure`. */
@@ -157,8 +153,6 @@ export class Environment implements EnvironmentInterface {
   private readonly confineSpawn: (() => SpawnConfiner | null) | undefined;
   /** The file tools' sandboxed helper (see tools/fs-worker.ts): started at the first confined file operation, kept for the Session, restarted when the confiner's answer changes. */
   private readonly fsHost = new SandboxedFsHost();
-  /** The file tools' helper outside the sandbox: at work only while this process's file threads hang (see tools/host-fs.ts). */
-  private readonly spareFsHost = new SandboxedFsHost(undefined, SPARE_HELPER_IDLE_MS);
 
   constructor(config: EnvironmentConfig) {
     this.workspaceDir = config.workspaceDir;
@@ -256,14 +250,12 @@ export class Environment implements EnvironmentInterface {
    * every call that touches a file, like for a command at every spawn: an answer that
    * leaves the argv alone is the confiner's word for "unconfined" (see SpawnConfiner), and
    * the tools then work in this process; any other answer names the sandboxed helper to
-   * work through, started from that very answer (see fs-worker.ts). The port is for one call:
-   * its operations end with `signal`.
+   * work through, started from that very answer (see fs-worker.ts).
    */
-  private fileSystem(signal: AbortSignal): ToolFs {
-    const argv = fsWorkerArgv();
-    const host = hostFs(() => this.spareFsHost.portFor({ argv }, signal), signal);
+  private fileSystem(): ToolFs {
     const confiner = this.confineSpawn?.() ?? null;
-    if (confiner === null) return host;
+    if (confiner === null) return localFsPort;
+    const argv = fsWorkerArgv();
     const confined = confiner(argv, {
       cwd: this.workspaceDir,
       workspaceDir: this.workspaceDir,
@@ -273,12 +265,7 @@ export class Environment implements EnvironmentInterface {
       confined.env === undefined &&
       confined.argv.length === argv.length &&
       confined.argv.every((arg, i) => arg === argv[i]);
-    if (unchanged) return host;
-    return {
-      ...this.fsHost.portFor(confined, signal),
-      sandboxed: true,
-      hostRealpath: host.realpath,
-    };
+    return unchanged ? localFsPort : this.fsHost.portFor(confined);
   }
 
   /**
@@ -326,7 +313,7 @@ export class Environment implements EnvironmentInterface {
     return this.mcp?.pendingServerNames() ?? [];
   }
 
-  /** Releases runtime resources held by Environment: finalizes all managed background sessions (command and subagent), closes MCP clients (stdio server processes included) and stops the file tools' helpers. Idempotent. */
+  /** Releases runtime resources held by Environment: finalizes all managed background sessions (command and subagent), closes MCP clients (stdio server processes included) and stops the file tools' sandboxed helper. Idempotent. */
   dispose(): Promise<void> {
     // Suppress completion reports first: dispose kills the remaining background sessions, and
     // their exits must not masquerade as task completions after the Session has ended.
@@ -337,7 +324,6 @@ export class Environment implements EnvironmentInterface {
     const settled = this.subagentSessions.dispose();
     this.mcp?.closeQuietly();
     this.fsHost.dispose();
-    this.spareFsHost.dispose();
     return settled;
   }
 
@@ -710,7 +696,7 @@ export class Environment implements EnvironmentInterface {
         detachSignal: call.detachSignal,
         // The file system a file tool works through, decided from the Session's confiner
         // when the tool first touches a file (see fileSystem below).
-        fs: lazyToolFs(() => this.fileSystem(call.signal)),
+        fs: lazyToolFs(() => this.fileSystem()),
         onSpawnPid: (pid) => (call.pid = pid),
         onSubagentSession: (sessionId) => (call.subagentSessionId = sessionId),
         // Pass through the parent's approve callback (run_subagent uses it so the child Session
@@ -731,8 +717,7 @@ export class Environment implements EnvironmentInterface {
       try {
         // Iterated by hand for the generator's return value.
         for (;;) {
-          const step = await call.next();
-          if (step === null) break; // The tool heeds no signal: the call ends without it
+          const step = await call.next(run);
           if (step.done) {
             result = step.value ?? undefined;
             break;

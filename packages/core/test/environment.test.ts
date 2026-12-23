@@ -1209,16 +1209,13 @@ describe("Environment.executeTool — timeoutMs (PRN-013)", () => {
   });
 });
 
-describe("Environment.executeTool — a tool that heeds no signal", () => {
-  const STUCK = "__stuck_tool__";
-  let toolSignal: AbortSignal | undefined;
-
-  beforeEach(() => {
-    // It says something and then hangs for good, as a read from a dead mount does.
-    BUILTIN_TOOL_FACTORIES[STUCK] = (definition) => ({
-      name: STUCK,
+describe("Environment.executeTool — a caller that leaves the stream", () => {
+  it("stops the tool", async () => {
+    let toolSignal: AbortSignal | undefined;
+    const name = "__waiting_tool__";
+    BUILTIN_TOOL_FACTORIES[name] = (definition) => ({
+      name,
       definition,
-      detachable: true,
       async *execute(_args, ctx) {
         toolSignal = ctx.signal;
         yield partialToolCallOutput({
@@ -1226,61 +1223,24 @@ describe("Environment.executeTool — a tool that heeds no signal", () => {
           output: "begun",
           toolCallId: ctx.toolCallId,
         });
-        await new Promise(() => undefined);
       },
     });
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    delete BUILTIN_TOOL_FACTORIES[STUCK];
-  });
-
-  const start = (signal?: AbortSignal) => {
-    const env = new Environment({
-      workspaceDir: tmp,
-      toolConfig: makeToolConfig({ name: STUCK, description: "stuck", permission: "rw" }),
-    });
-    const stream = env.executeTool({
-      toolCall: toolCall({ name: STUCK, arguments: "{}", toolCallId: "s1" }),
-      ...(signal ? { signal } : {}),
-    });
-    return { env, stream };
-  };
-
-  it("ends the call without the tool some seconds after the user's stop", async () => {
-    const stop = new AbortController();
-    const { env, stream } = start(stop.signal);
-    const messages = collect(stream);
-    await vi.advanceTimersByTimeAsync(1_000);
-    stop.abort();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect((await messages).at(-1)!.payload).toMatchObject({
-      type: "tool_call_output",
-      status: "aborted",
-      output: "begun\n[interrupted: tool aborted by user]",
-    });
-    expect(env.listToolCalls()).toEqual([]);
-  });
-
-  it("ends the call without the tool some seconds after its timeout", async () => {
-    const { stream } = start();
-    const messages = collect(stream);
-    await vi.advanceTimersByTimeAsync(130_000);
-    expect((await messages).at(-1)!.payload).toMatchObject({
-      status: "fatal",
-      output: "begun\n[tool timeout: exceeded 120000ms]",
-    });
-  });
-
-  it("stops the tool when the caller leaves the stream", async () => {
-    const { env, stream } = start();
-    await stream.next(); // start
-    await stream.next(); // "begun"
-    await stream.return(undefined);
-    expect(toolSignal?.aborted).toBe(true);
-    expect(env.detachToolCall("s1")).toBe("not_running");
+    try {
+      const env = new Environment({
+        workspaceDir: tmp,
+        toolConfig: makeToolConfig({ name, description: "waiting", permission: "rw" }),
+      });
+      const stream = env.executeTool({
+        toolCall: toolCall({ name, arguments: "{}", toolCallId: "s1" }),
+      });
+      await stream.next(); // start
+      await stream.next(); // "begun"
+      await stream.return(undefined);
+      expect(toolSignal?.aborted).toBe(true);
+      expect(env.detachToolCall("s1")).toBe("not_running");
+    } finally {
+      delete BUILTIN_TOOL_FACTORIES[name];
+    }
   });
 });
 
