@@ -10,5 +10,5 @@ When a chat asks for several permissions in a row, the hourglass now stays from 
 
 ## Details
 
-- The mark beside a chat in the sidebar and the state at the top of the chat used to turn to "Running" and back at every answer, for as little as a thirtieth of a second.
+- The mark beside a chat in the sidebar, the state at the top of the chat and the line above its steps used to turn to "Running" and back at every answer, for as little as a thirtieth of a second.
 - A new question still shows at once, and a run that ends or that you stop shows its result at once.

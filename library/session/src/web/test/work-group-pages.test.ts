@@ -2,7 +2,7 @@
 /** The public Session stream drives all three display modes, including live updates and history. */
 import { createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ThemeProvider,
   FindRevealContext,
@@ -135,6 +135,7 @@ describe("work display modes", () => {
     expect(document.querySelector(".animate-spin")).toBeNull();
     // Another conversation's approval, or none, leaves it running.
     await view.rerender(group([call(1), spawned]));
+    await waitForMotion(() => title() !== S.chat.runWaiting);
     expect(title()).toBe(S.chat.workRunning);
     expect(document.querySelector(".animate-spin")).not.toBeNull();
   });
@@ -143,17 +144,36 @@ describe("work display modes", () => {
   function sayings() {
     const said: string[] = [];
     const read = () => {
+      if (!header()) return;
       const title = header().querySelector("[data-slot=trace-title]")?.textContent;
       const now = `${title}${header().querySelector(".animate-spin") ? ", turns" : ""}`;
       if (said.at(-1) !== now) said.push(now);
     };
     read();
-    const watch = new MutationObserver(read);
     const all = { attributes: true, childList: true, characterData: true, subtree: true };
-    watch.observe(document.body, all);
-    onTestFinished(() => watch.disconnect());
+    new MutationObserver(read).observe(document.body, all);
     return said;
   }
+
+  it("goes on saying that it waits when one answer is followed by the next question", async () => {
+    const asked = [call(1), call(2)].map((item) => ({
+      ...item,
+      output: "",
+      outputComplete: false,
+    }));
+    const [first, second] = asked as [ToolCallItem, ToolCallItem];
+    const asks = (calls: ToolCallItem[]) => ({ ...context, pendingApprovals: waitingOn(calls) });
+    const view = await mount(group([first], asks([first])));
+    const said = sayings();
+    // Answered, and the next step asks a moment later.
+    await view.rerender(group([first, second], asks([])));
+    await view.rerender(group([first, second], asks([second])));
+    expect(said).toEqual([S.chat.runWaiting]);
+    // Answered, and nothing asks: it runs.
+    await view.rerender(group([first, second], asks([])));
+    await waitForMotion(() => said.length > 1);
+    expect(said).toEqual([S.chat.runWaiting, `${S.chat.workRunning}, turns`]);
+  });
 
   it("goes from waiting to stopped without running in between", async () => {
     const asked = { ...call(2), output: "", outputComplete: false };

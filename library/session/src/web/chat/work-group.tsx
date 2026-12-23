@@ -19,7 +19,7 @@
  *   beside its steps (step-group.tsx).
  */
 import { memo } from "react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, useLastingWait } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { MessageItem } from "./message-item";
@@ -46,8 +46,8 @@ function hasWaitingRetry(items: ChatItem[]): boolean {
   return items.some((it) => it.kind === "reconnect" && !it.gaveUp && !it.retrying);
 }
 
-/** The run's head: its title as status, its state and its activity clock. */
-function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): StepGroupHead {
+/** Where a run stands: how it ended, whether it goes on, and whether a step waits for the person. */
+function runStanding(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean) {
   const stepRunning = items.some((it) => stepActive(it, ctx));
   // Last segment + Task running = the model might still call another tool → Running, even with
   // no active item right now.
@@ -58,11 +58,23 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
       ? last
       : undefined;
   const outcome = work?.workOutcome;
-  // One step that waits for the person outranks those that run: the line says so and holds still.
   const waiting =
     running &&
     outcome === undefined &&
     items.some((it) => it.kind === "tool_call" && toolAwaitsReader(it, ctx));
+  return { stepRunning, running, outcome, waiting };
+}
+
+/**
+ * The run's head: its title as status, its state and its activity clock. One step that waits for
+ * the person (`waiting`) outranks those that run: the line says so and holds still.
+ */
+function runHead(
+  items: ChatItem[],
+  ctx: StreamRenderContext,
+  isLast: boolean,
+  { stepRunning, running, outcome, waiting }: ReturnType<typeof runStanding>,
+): StepGroupHead {
   const { durationMs, startMs } = summarizeWork(
     items,
     isLast && ctx.taskRunning && !outcome ? (item) => stepNeedsAction(item, ctx) : undefined,
@@ -120,9 +132,15 @@ export const SessionWorkGroup = memo(
     isLast: boolean;
   }) {
     const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
+    const standing = runStanding(items, ctx, isLast);
+    // An answer followed by the next question does not make it run in between.
+    const waiting = useLastingWait(
+      standing.waiting,
+      standing.running && standing.outcome === undefined,
+    );
     return (
       <SessionStepGroup
-        head={runHead(items, ctx, isLast)}
+        head={runHead(items, ctx, isLast, { ...standing, waiting })}
         steps={items}
         ctx={ctx}
         renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
