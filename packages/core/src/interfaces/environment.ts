@@ -159,6 +159,8 @@ export interface SubagentHandle {
   abortBackgroundSubagentRun?(childSessionId: string): boolean;
   /** Subscribes nested subagent run-state changes on the child Session. Optional. */
   onSubagentState?(listener: () => void): void;
+  /** Ends the child Session's own subagent children (see EnvironmentInterface.disposeSubagents). Optional. */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /** Releases runtime resources held by the child Session (e.g. its managed command sessions). Idempotent. */
   dispose(): void | Promise<void>;
 }
@@ -612,8 +614,12 @@ export interface EnvironmentInterface {
    * listBackgroundCommands.
    */
   hasRunningBackgroundSubagents?(): boolean;
-  /** On parent removal, close child admission immediately and drain pending revivals and runs. */
-  disposeSubagents?(): Promise<void>;
+  /**
+   * On parent removal, close child admission immediately and drain pending revivals and runs.
+   * `reason` becomes the children's abort reason (a server shutdown's, see
+   * serverShutdownAbortReason), so their Traces record why they stopped.
+   */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /**
    * All live subagent child sessions (foreground-window ones included), for a host UI's
    * subagents panel. Optional, like listBackgroundCommands.

@@ -8,10 +8,10 @@
  * right of copy — forking asks for confirmation first (it duplicates the conversation into a new
  * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
  * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
- * the cost, then the token counts, last the time it took); whatever left is one press away behind
- * the "…" at the line's end, which lists all five by name. The timestamp gives way after them. Below sm elapsed also loses
- * excess decimals (the compact duration variant; cost already carries at most three decimals at
- * every width).
+ * the cost, then the token counts, last the time it took); whatever left is one press away
+ * behind the "…" at the line's end, which lists all five by name. The timestamp gives way after
+ * them. Below sm elapsed also loses excess decimals (the compact duration variant; cost already
+ * carries at most three decimals at every width).
  * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
  * the reply or the line itself — matching the same convention, font size, and color as the user
  * message footer: the AI's footer sits bottom-left, the user's sits bottom-right, symmetric on
@@ -209,7 +209,7 @@ export function TaskStatsLine({
   // read aloud, fork) starting at the reply's own text edge, then its metadata in the muted ink —
   // when it was said, and what the turn took. One line at every width (see the file's note).
   return (
-    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground">
+    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground [:is([role=alert],[data-retry-phase])+*_&]:mt-2">
       {/* Pulled back by the buttons' own inset, so the first glyph stands on the text edge. */}
       <span className="-ms-1.5 flex shrink-0 items-center gap-1">
         {readAloudText && <ReadReply text={readAloudText} />}

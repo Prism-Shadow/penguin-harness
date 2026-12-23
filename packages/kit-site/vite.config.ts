@@ -5,6 +5,7 @@
  */
 import mdx from "@mdx-js/rollup";
 import tailwindcss from "@tailwindcss/vite";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import react from "@vitejs/plugin-react";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
@@ -381,7 +382,7 @@ export default defineConfig({
     },
     demoLocale(),
     react({ include: /\.(mdx|tsx?)$/ }),
-    tailwindcss(),
+    minifySurely(tailwindcss({ optimize: false }), import.meta.url),
     agentDocs(),
     galleryApp(),
   ],

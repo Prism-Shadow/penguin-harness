@@ -10,7 +10,7 @@ import {
   createSidebarActiveSessionStore,
   type SidebarActiveSessionStore,
 } from "./active-session-store";
-import { holdWords } from "../chat/type-ahead";
+import { holdWords } from "../chat";
 import type { useMainSidebarApplyRegistryChange } from "./main-sidebar-apply-registry-change";
 
 /** Consecutive live main statements 132..133, called once in original hook order. */

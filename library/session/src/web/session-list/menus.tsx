@@ -49,7 +49,7 @@ export function conversationMenu(
     run: Partial<Record<SessionRowAction, () => void>>;
     entries?: readonly SessionRowEntry[];
     /** Opens a contributed entry's dialog on this conversation. */
-    onEntry: (id: string) => void;
+    onEntry?: (id: string) => void;
   },
 ): RowActionItem[] {
   const contributed = new Map(
@@ -61,7 +61,7 @@ export function conversationMenu(
         icon: <RegistryIcon name={entry.icon} />,
         group: "change",
         ...(entry.hotkey !== undefined ? { hotkey: entry.hotkey } : {}),
-        onSelect: () => onEntry(entry.id),
+        onSelect: () => onEntry?.(entry.id),
       },
     ]),
   );
